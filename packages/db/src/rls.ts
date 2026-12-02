@@ -17,6 +17,8 @@ import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
 import { publicSchema, workspaces } from "./schema/workspaces";
 
+export type { Principal };
+
 export type NechDatabase = PostgresJsDatabase<typeof publicSchema>;
 export type RlsTx = Parameters<Parameters<NechDatabase["transaction"]>[0]>[0];
 

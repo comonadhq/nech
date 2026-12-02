@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B02.md"],
+  "tests": [
+    "packages/supabase/supabase/tests/rls_isolation.test.sql",
+    "packages/db/tests/rls-pool.test.ts",
+    "tests/schema-drift.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "RLS-01",
+      "controls": ["pgtap-workspace-isolation", "pooled-rls-isolation"]
+    },
+    {
+      "criterion": "DB-ENTRY-01",
+      "controls": ["unbound-db-entry"]
+    },
+    {
+      "criterion": "RLS-02",
+      "controls": ["revoke-write-race"]
+    },
+    {
+      "criterion": "APPEND-ORDER-01",
+      "controls": ["append-order-concurrency"]
+    },
+    {
+      "criterion": "AUDIT-INTEGRITY-01",
+      "controls": ["audit-immutability"]
+    },
+    {
+      "criterion": "MIGRATION-RESUME-01",
+      "controls": ["migration-resume-converges"]
+    },
+    {
+      "criterion": "SCHEMA-SECURITY-01",
+      "controls": ["schema-security-drift"]
+    }
+  ]
+}
