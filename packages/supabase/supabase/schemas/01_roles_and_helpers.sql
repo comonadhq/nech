@@ -15,25 +15,33 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'nech_audit_reader') then
     create role nech_audit_reader nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
   end if;
+  if not exists (select 1 from pg_roles where rolname = 'nech_auth_helper') then
+    create role nech_auth_helper nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'nech_audit_writer') then
+    create role nech_audit_writer nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
+  end if;
 end
 $$;
 
 grant nech_tenant to nech_runtime with inherit false, set true;
 grant nech_worker to nech_runtime with inherit false, set true;
-grant nech_audit_reader to nech_runtime with inherit false, set true;
+revoke nech_audit_reader from nech_runtime;
+revoke nech_auth_helper from nech_runtime;
+revoke nech_audit_writer from nech_runtime;
 grant nech_runtime, nech_tenant, nech_worker, nech_audit_reader to postgres with inherit false, set true;
+grant nech_auth_helper, nech_audit_writer to postgres with inherit true, set true;
 
-revoke all on schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
-revoke all on schema util from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+revoke all on schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
+revoke all on schema util from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 
-grant usage on schema public to nech_tenant, nech_worker, nech_audit_reader;
-grant usage on schema private to nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+grant usage on schema public to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
+grant usage on schema private to nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 grant usage on schema util to nech_tenant, nech_worker;
 
 create or replace function util.set_updated_at()
 returns trigger
 language plpgsql
-security definer
 set search_path = ''
 as $$
 begin
@@ -42,7 +50,7 @@ begin
 end;
 $$;
 
-revoke all on function util.set_updated_at() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+revoke all on function util.set_updated_at() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 
 create or replace function private.read_uuid_claim(claim_name text)
 returns uuid
@@ -136,11 +144,11 @@ revoke all on function private.current_contact_id() from public, anon, authentic
 revoke all on function private.current_outbox_id() from public, anon, authenticated;
 revoke all on function private.current_principal_kind() from public, anon, authenticated;
 
-grant execute on function private.read_uuid_claim(text) to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_workspace_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_participant_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_user_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_credential_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_contact_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_outbox_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_principal_kind() to nech_tenant, nech_worker, nech_audit_reader;
+grant execute on function private.read_uuid_claim(text) to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_workspace_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_participant_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_user_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_credential_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_contact_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_outbox_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_principal_kind() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;

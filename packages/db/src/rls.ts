@@ -403,9 +403,7 @@ export function createPgCredentialLookupStore(
         const rows = await rlsDb.db.execute(
           sql`select
             workspace_id,
-            outbox_id,
-            message_id,
-            status
+            outbox_id
           from private.lookup_outbox_for_worker(${workspaceId}::uuid, ${outboxId}::uuid)`,
         );
         const first = rows[0];
@@ -421,14 +419,7 @@ export function createPgCredentialLookupStore(
         }
         const wsId = first.workspace_id;
         const foundOutboxId = first.outbox_id;
-        const messageId = first.message_id;
-        const status = first.status;
-        if (
-          typeof wsId !== "string" ||
-          typeof foundOutboxId !== "string" ||
-          typeof messageId !== "string" ||
-          typeof status !== "string"
-        ) {
+        if (typeof wsId !== "string" || typeof foundOutboxId !== "string") {
           return {
             ok: false,
             error: {
@@ -442,8 +433,6 @@ export function createPgCredentialLookupStore(
           value: {
             workspaceId: wsId,
             outboxId: foundOutboxId,
-            messageId,
-            status,
           },
         };
       } catch (error) {

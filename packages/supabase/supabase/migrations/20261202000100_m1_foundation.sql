@@ -1,5 +1,6 @@
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists pgtap with schema extensions;
+
 create schema if not exists private;
 create schema if not exists util;
 
@@ -17,25 +18,33 @@ begin
   if not exists (select 1 from pg_roles where rolname = 'nech_audit_reader') then
     create role nech_audit_reader nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
   end if;
+  if not exists (select 1 from pg_roles where rolname = 'nech_auth_helper') then
+    create role nech_auth_helper nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'nech_audit_writer') then
+    create role nech_audit_writer nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
+  end if;
 end
 $$;
 
 grant nech_tenant to nech_runtime with inherit false, set true;
 grant nech_worker to nech_runtime with inherit false, set true;
-grant nech_audit_reader to nech_runtime with inherit false, set true;
+revoke nech_audit_reader from nech_runtime;
+revoke nech_auth_helper from nech_runtime;
+revoke nech_audit_writer from nech_runtime;
 grant nech_runtime, nech_tenant, nech_worker, nech_audit_reader to postgres with inherit false, set true;
+grant nech_auth_helper, nech_audit_writer to postgres with inherit true, set true;
 
-revoke all on schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
-revoke all on schema util from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+revoke all on schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
+revoke all on schema util from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 
-grant usage on schema public to nech_tenant, nech_worker, nech_audit_reader;
-grant usage on schema private to nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+grant usage on schema public to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
+grant usage on schema private to nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 grant usage on schema util to nech_tenant, nech_worker;
 
 create or replace function util.set_updated_at()
 returns trigger
 language plpgsql
-security definer
 set search_path = ''
 as $$
 begin
@@ -44,7 +53,7 @@ begin
 end;
 $$;
 
-revoke all on function util.set_updated_at() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+revoke all on function util.set_updated_at() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 
 create or replace function private.read_uuid_claim(claim_name text)
 returns uuid
@@ -138,14 +147,15 @@ revoke all on function private.current_contact_id() from public, anon, authentic
 revoke all on function private.current_outbox_id() from public, anon, authenticated;
 revoke all on function private.current_principal_kind() from public, anon, authenticated;
 
-grant execute on function private.read_uuid_claim(text) to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_workspace_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_participant_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_user_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_credential_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_contact_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_outbox_id() to nech_tenant, nech_worker, nech_audit_reader;
-grant execute on function private.current_principal_kind() to nech_tenant, nech_worker, nech_audit_reader;
+grant execute on function private.read_uuid_claim(text) to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_workspace_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_participant_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_user_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_credential_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_contact_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_outbox_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_principal_kind() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+
 create table if not exists public.workspaces (
   id uuid not null default gen_random_uuid(),
   slug text not null,
@@ -562,15 +572,14 @@ as $$
     and p.revoked_at is null
 $$;
 
+drop function if exists private.lookup_outbox_for_worker(uuid, uuid);
 create or replace function private.lookup_outbox_for_worker(
   p_workspace_id uuid,
   p_outbox_id uuid
 )
 returns table (
   workspace_id uuid,
-  outbox_id uuid,
-  message_id uuid,
-  status text
+  outbox_id uuid
 )
 language sql
 stable
@@ -579,9 +588,7 @@ set search_path = ''
 as $$
   select
     oe.workspace_id,
-    oe.id,
-    oe.message_id,
-    oe.status
+    oe.id
   from public.outbox_events oe
   where oe.workspace_id = p_workspace_id
     and oe.id = p_outbox_id
@@ -755,23 +762,41 @@ begin
 end;
 $$;
 
-revoke all on function private.is_active_principal() from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
-revoke all on function private.is_active_member_of(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
-revoke all on function private.is_conversation_member(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
-revoke all on function private.lookup_credential(text) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader;
-revoke all on function private.lookup_human_participant(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader;
-revoke all on function private.lookup_outbox_for_worker(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader;
-revoke all on function private.lock_active_credential(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
-revoke all on function private.lock_active_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
-revoke all on function private.lock_active_membership(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
-revoke all on function private.worker_owns_outbox(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader;
-revoke all on function private.worker_can_read_message(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader;
-revoke all on function private.prevent_audit_mutation() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
-revoke all on function private.record_message_audit() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+grant create on schema private to nech_auth_helper, nech_audit_writer;
 
-grant execute on function private.is_active_principal() to nech_tenant;
-grant execute on function private.is_active_member_of(uuid, uuid, uuid) to nech_tenant;
-grant execute on function private.is_conversation_member(uuid, uuid) to nech_tenant;
+alter function private.is_active_principal() owner to nech_auth_helper;
+alter function private.is_active_member_of(uuid, uuid, uuid) owner to nech_auth_helper;
+alter function private.is_conversation_member(uuid, uuid) owner to nech_auth_helper;
+alter function private.lookup_credential(text) owner to nech_auth_helper;
+alter function private.lookup_human_participant(uuid, uuid) owner to nech_auth_helper;
+alter function private.lookup_outbox_for_worker(uuid, uuid) owner to nech_auth_helper;
+alter function private.lock_active_credential(uuid, uuid) owner to nech_auth_helper;
+alter function private.lock_active_participant(uuid, uuid) owner to nech_auth_helper;
+alter function private.lock_active_membership(uuid, uuid, uuid) owner to nech_auth_helper;
+alter function private.worker_owns_outbox(uuid, uuid) owner to nech_auth_helper;
+alter function private.worker_can_read_message(uuid, uuid) owner to nech_auth_helper;
+alter function private.prevent_audit_mutation() owner to nech_audit_writer;
+alter function private.record_message_audit() owner to nech_audit_writer;
+
+revoke create on schema private from nech_auth_helper, nech_audit_writer;
+
+revoke all on function private.is_active_principal() from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.is_active_member_of(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.is_conversation_member(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_credential(text) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_human_participant(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_outbox_for_worker(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_credential(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_membership(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.worker_owns_outbox(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
+revoke all on function private.worker_can_read_message(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
+revoke all on function private.prevent_audit_mutation() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+revoke all on function private.record_message_audit() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+
+grant execute on function private.is_active_principal() to nech_tenant, nech_auth_helper;
+grant execute on function private.is_active_member_of(uuid, uuid, uuid) to nech_tenant, nech_auth_helper;
+grant execute on function private.is_conversation_member(uuid, uuid) to nech_tenant, nech_auth_helper;
 grant execute on function private.lookup_credential(text) to nech_runtime;
 grant execute on function private.lookup_human_participant(uuid, uuid) to nech_runtime;
 grant execute on function private.lookup_outbox_for_worker(uuid, uuid) to nech_runtime;
@@ -956,12 +981,78 @@ drop policy if exists audit_events_select_reader on public.audit_events;
 create policy audit_events_select_reader on public.audit_events
   for select to nech_audit_reader
   using (
-    workspace_id = private.current_workspace_id()
+    private.current_principal_kind() = 'audit-reader'
+    and workspace_id = private.current_workspace_id()
     and private.current_workspace_id() is not null
   );
 
-revoke all on all tables in schema public from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
-revoke all on all tables in schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+drop policy if exists audit_events_insert_writer on public.audit_events;
+create policy audit_events_insert_writer on public.audit_events
+  for insert to nech_audit_writer
+  with check (true);
+
+drop policy if exists credentials_select_auth_helper on private.credentials;
+create policy credentials_select_auth_helper on private.credentials
+  for select to nech_auth_helper
+  using (true);
+
+drop policy if exists credentials_lock_auth_helper on private.credentials;
+create policy credentials_lock_auth_helper on private.credentials
+  for update to nech_auth_helper
+  using (true)
+  with check (false);
+
+drop policy if exists participants_select_auth_helper on public.participants;
+create policy participants_select_auth_helper on public.participants
+  for select to nech_auth_helper
+  using (true);
+
+drop policy if exists participants_lock_auth_helper on public.participants;
+create policy participants_lock_auth_helper on public.participants
+  for update to nech_auth_helper
+  using (true)
+  with check (false);
+
+drop policy if exists connections_select_auth_helper on public.connections;
+create policy connections_select_auth_helper on public.connections
+  for select to nech_auth_helper
+  using (true);
+
+drop policy if exists connections_lock_auth_helper on public.connections;
+create policy connections_lock_auth_helper on public.connections
+  for update to nech_auth_helper
+  using (true)
+  with check (false);
+
+drop policy if exists contacts_select_auth_helper on public.contacts;
+create policy contacts_select_auth_helper on public.contacts
+  for select to nech_auth_helper
+  using (true);
+
+drop policy if exists contacts_lock_auth_helper on public.contacts;
+create policy contacts_lock_auth_helper on public.contacts
+  for update to nech_auth_helper
+  using (true)
+  with check (false);
+
+drop policy if exists conversation_members_select_auth_helper on public.conversation_members;
+create policy conversation_members_select_auth_helper on public.conversation_members
+  for select to nech_auth_helper
+  using (true);
+
+drop policy if exists conversation_members_lock_auth_helper on public.conversation_members;
+create policy conversation_members_lock_auth_helper on public.conversation_members
+  for update to nech_auth_helper
+  using (true)
+  with check (false);
+
+drop policy if exists outbox_events_select_auth_helper on public.outbox_events;
+create policy outbox_events_select_auth_helper on public.outbox_events
+  for select to nech_auth_helper
+  using (true);
+
+revoke all on all tables in schema public from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
+revoke all on all tables in schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 
 grant select on table public.workspaces to nech_tenant;
 grant select on table public.participants to nech_tenant;
@@ -980,3 +1071,11 @@ grant select, update (status, attempts, updated_at) on table public.outbox_event
 grant select, insert, update (status, attempt, updated_at) on table public.deliveries to nech_worker;
 
 grant select on table public.audit_events to nech_audit_reader;
+grant insert on table public.audit_events to nech_audit_writer;
+
+grant select, update (revoked_at) on table private.credentials to nech_auth_helper;
+grant select, update (revoked_at) on table public.participants to nech_auth_helper;
+grant select, update (revoked_at) on table public.connections to nech_auth_helper;
+grant select, update (revoked_at) on table public.contacts to nech_auth_helper;
+grant select, update (revoked_at) on table public.conversation_members to nech_auth_helper;
+grant select on table public.outbox_events to nech_auth_helper;

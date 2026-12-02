@@ -397,6 +397,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     };
 
     const statements = [
+      sql`set local role nech_audit_reader`,
       sql`select id from public.audit_events limit 1`,
       sql`insert into public.audit_events (workspace_id, actor_participant_id, event_type, entity_type, entity_id)
         values (${wsAId}::uuid, ${partAHumanId}::uuid, 'forged', 'message', ${seeded.value.id}::uuid)`,

@@ -1,6 +1,6 @@
 begin;
 
-select plan(35);
+select plan(40);
 
 select is(
   (
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader')
+    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  4,
-  'all 4 restricted roles lack superuser, bypassrls, and inherit'
+  6,
+  'all 6 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -46,10 +46,23 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader')
+      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer')
   ),
   0,
   'restricted roles own zero tables'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.prosecdef = true
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer')
+  ),
+  0,
+  'every private SECURITY DEFINER function is owned by nech_auth_helper or nech_audit_writer'
 );
 
 select is(
@@ -190,6 +203,22 @@ select throws_ok(
 
 grant usage on schema extensions to nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
 
+select is(
+  pg_has_role('nech_runtime', 'nech_audit_reader', 'member'),
+  false,
+  'nech_runtime is not a member of nech_audit_reader'
+);
+select is(
+  pg_has_role('nech_runtime', 'nech_auth_helper', 'member'),
+  false,
+  'nech_runtime is not a member of nech_auth_helper'
+);
+select is(
+  pg_has_role('nech_runtime', 'nech_audit_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_audit_writer'
+);
+
 set local role nech_runtime;
 select throws_ok(
   $$select * from public.workspaces$$,
@@ -316,6 +345,13 @@ select throws_ok(
 reset role;
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+set local role nech_audit_reader;
+select is((select count(*)::integer from public.audit_events), 0, 'nech_audit_reader sees 0 rows without audit-reader principal_kind');
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'audit-reader', true);
 set local role nech_audit_reader;
 select is((select count(*)::integer from public.audit_events), 2, 'nech_audit_reader sees only bound workspace audit_events');
 select throws_ok(

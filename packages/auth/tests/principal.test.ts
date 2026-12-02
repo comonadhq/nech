@@ -23,7 +23,6 @@ const CONNECTION_A = "55555555-5555-4555-8555-555555555555";
 const CREDENTIAL_A = "66666666-6666-4666-8666-666666666666";
 const CONTACT_A = "77777777-7777-4777-8777-777777777777";
 const OUTBOX_A = "88888888-8888-4888-8888-888888888888";
-const MESSAGE_A = "99999999-9999-4999-8999-999999999999";
 
 function createFakeStore(options: {
   readonly credentials?: Readonly<Record<string, CredentialLookupRow>>;
@@ -190,8 +189,6 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
       outbox: {
         workspaceId: WORKSPACE_A,
         outboxId: OUTBOX_A,
-        messageId: MESSAGE_A,
-        status: "pending",
       },
     });
 

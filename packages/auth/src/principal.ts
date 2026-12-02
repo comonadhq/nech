@@ -186,8 +186,6 @@ export interface HumanLookupRow {
 export interface WorkerOutboxLookupRow {
   readonly workspaceId: string;
   readonly outboxId: string;
-  readonly messageId: string;
-  readonly status: string;
 }
 
 export interface CredentialLookupStore {
