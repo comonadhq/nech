@@ -446,6 +446,7 @@ export interface RlsBinding {
   readonly participantId: string;
   readonly userId: string;
   readonly credentialId: string;
+  readonly connectionId: string;
   readonly contactId: string;
   readonly outboxId: string;
   readonly authMode: string;
@@ -461,6 +462,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         participantId: principal.participantId,
         userId: principal.userId,
         credentialId: "",
+        connectionId: "",
         contactId: "",
         outboxId: "",
         authMode: "supabase-jwt",
@@ -476,6 +478,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
           principal.authentication.kind === "participant-token"
             ? principal.authentication.credentialId
             : "",
+        connectionId: principal.connectionId,
         contactId: "",
         outboxId: "",
         authMode: principal.authentication.kind,
@@ -488,6 +491,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         participantId: principal.participantId,
         userId: "",
         credentialId: principal.credentialId,
+        connectionId: "",
         contactId: principal.contactId,
         outboxId: "",
         authMode: "external-contact-token",
@@ -500,6 +504,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         participantId: "",
         userId: "",
         credentialId: "",
+        connectionId: "",
         contactId: "",
         outboxId: principal.outboxId,
         authMode: "worker-task",

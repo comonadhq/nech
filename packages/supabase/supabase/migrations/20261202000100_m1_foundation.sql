@@ -111,6 +111,15 @@ as $$
   select private.read_uuid_claim('nech.credential_id')
 $$;
 
+create or replace function private.current_connection_id()
+returns uuid
+language sql
+stable
+set search_path = ''
+as $$
+  select private.read_uuid_claim('nech.connection_id')
+$$;
+
 create or replace function private.current_contact_id()
 returns uuid
 language sql
@@ -143,6 +152,7 @@ revoke all on function private.current_workspace_id() from public, anon, authent
 revoke all on function private.current_participant_id() from public, anon, authenticated;
 revoke all on function private.current_user_id() from public, anon, authenticated;
 revoke all on function private.current_credential_id() from public, anon, authenticated;
+revoke all on function private.current_connection_id() from public, anon, authenticated;
 revoke all on function private.current_contact_id() from public, anon, authenticated;
 revoke all on function private.current_outbox_id() from public, anon, authenticated;
 revoke all on function private.current_principal_kind() from public, anon, authenticated;
@@ -152,6 +162,7 @@ grant execute on function private.current_workspace_id() to nech_tenant, nech_wo
 grant execute on function private.current_participant_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_user_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_credential_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_connection_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_contact_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_outbox_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_principal_kind() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
@@ -377,7 +388,7 @@ create table if not exists public.audit_events (
 create or replace function private.is_active_principal()
 returns boolean
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -387,8 +398,8 @@ declare
   v_kind text := private.current_principal_kind();
   v_user_id uuid := private.current_user_id();
   v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
   v_contact_id uuid := private.current_contact_id();
-  v_auth_mode text := nullif(pg_catalog.current_setting('nech.auth_mode', true), '');
   v_participant_kind text;
   v_participant_user_id uuid;
 begin
@@ -414,32 +425,28 @@ begin
   end if;
 
   if v_kind = 'machine' then
-    if v_participant_kind not in ('agent', 'service') then
+    if v_participant_kind not in ('agent', 'service')
+       or v_credential_id is null
+       or v_connection_id is null then
       return false;
     end if;
-    if v_credential_id is not null then
-      return exists (
-        select 1
-          from private.credentials c
-          where c.workspace_id = v_workspace_id
-            and c.id = v_credential_id
-            and c.participant_id = v_participant_id
-            and c.principal_kind = 'machine'
-            and c.revoked_at is null
-            and (c.expires_at is null or c.expires_at > now())
-      );
-    end if;
-    if v_auth_mode = 'provider-webhook' then
-      return exists (
-        select 1
-          from public.connections conn
-          where conn.workspace_id = v_workspace_id
-            and conn.participant_id = v_participant_id
-            and conn.status = 'active'
-            and conn.revoked_at is null
-      );
-    end if;
-    return false;
+    return exists (
+      select 1
+        from private.credentials c
+        join public.connections conn
+          on conn.workspace_id = c.workspace_id
+         and conn.id = c.connection_id
+         and conn.participant_id = c.participant_id
+       where c.workspace_id = v_workspace_id
+         and c.id = v_credential_id
+         and c.participant_id = v_participant_id
+         and c.connection_id = v_connection_id
+         and c.principal_kind = 'machine'
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+         and conn.status = 'active'
+         and conn.revoked_at is null
+    );
   end if;
 
   if v_kind = 'external-contact' then
@@ -460,7 +467,7 @@ begin
          and c.id = v_credential_id
          and c.principal_kind = 'external-contact'
          and c.revoked_at is null
-         and (c.expires_at is null or c.expires_at > now())
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
     );
   end if;
 
@@ -475,7 +482,7 @@ create or replace function private.is_active_member_of(
 )
 returns boolean
 language sql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -516,7 +523,7 @@ create or replace function private.is_conversation_member(
 )
 returns boolean
 language sql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -538,7 +545,7 @@ returns table (
   expires_at timestamptz
 )
 language sql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -556,13 +563,19 @@ as $$
   join public.participants p
     on p.workspace_id = c.workspace_id
    and p.id = c.participant_id
+  left join public.connections conn
+    on conn.workspace_id = c.workspace_id
+   and conn.id = c.connection_id
+   and conn.participant_id = c.participant_id
   left join public.contacts ct
     on ct.workspace_id = c.workspace_id
    and ct.id = c.contact_id
+   and ct.participant_id = c.participant_id
   where c.token_hash = p_token_hash
     and c.revoked_at is null
-    and (c.expires_at is null or c.expires_at > now())
+    and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
     and p.revoked_at is null
+    and (c.connection_id is null or (conn.status = 'active' and conn.revoked_at is null))
     and (c.contact_id is null or ct.revoked_at is null)
 $$;
 
@@ -644,7 +657,74 @@ begin
       and c.id = p_credential_id
       and c.participant_id = private.current_participant_id()
       and c.revoked_at is null
-      and (c.expires_at is null or c.expires_at > now())
+      and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+    for share;
+
+  return found;
+end;
+$$;
+
+create or replace function private.lock_active_connection(
+  p_workspace_id uuid,
+  p_connection_id uuid
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_workspace_id is null
+     or p_connection_id is null
+     or private.current_workspace_id() is null
+     or private.current_connection_id() is null
+     or private.current_participant_id() is null
+     or p_workspace_id is distinct from private.current_workspace_id()
+     or p_connection_id is distinct from private.current_connection_id() then
+    return false;
+  end if;
+
+  perform 1
+    from public.connections conn
+    where conn.workspace_id = p_workspace_id
+      and conn.id = p_connection_id
+      and conn.participant_id = private.current_participant_id()
+      and conn.status = 'active'
+      and conn.revoked_at is null
+    for share;
+
+  return found;
+end;
+$$;
+
+create or replace function private.lock_active_contact(
+  p_workspace_id uuid,
+  p_contact_id uuid
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_workspace_id is null
+     or p_contact_id is null
+     or private.current_workspace_id() is null
+     or private.current_contact_id() is null
+     or private.current_participant_id() is null
+     or p_workspace_id is distinct from private.current_workspace_id()
+     or p_contact_id is distinct from private.current_contact_id() then
+    return false;
+  end if;
+
+  perform 1
+    from public.contacts ct
+    where ct.workspace_id = p_workspace_id
+      and ct.id = p_contact_id
+      and ct.participant_id = private.current_participant_id()
+      and ct.revoked_at is null
     for share;
 
   return found;
@@ -815,6 +895,8 @@ alter function private.lookup_credential(text) owner to nech_auth_helper;
 alter function private.lookup_human_participant(uuid, uuid) owner to nech_auth_helper;
 alter function private.lookup_outbox_for_worker(uuid, uuid) owner to nech_auth_helper;
 alter function private.lock_active_credential(uuid, uuid) owner to nech_auth_helper;
+alter function private.lock_active_connection(uuid, uuid) owner to nech_auth_helper;
+alter function private.lock_active_contact(uuid, uuid) owner to nech_auth_helper;
 alter function private.lock_active_participant(uuid, uuid) owner to nech_auth_helper;
 alter function private.lock_active_membership(uuid, uuid, uuid) owner to nech_auth_helper;
 alter function private.worker_owns_outbox(uuid, uuid) owner to nech_auth_helper;
@@ -831,6 +913,8 @@ revoke all on function private.lookup_credential(text) from public, anon, authen
 revoke all on function private.lookup_human_participant(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lookup_outbox_for_worker(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lock_active_credential(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_connection(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_contact(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lock_active_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lock_active_membership(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.worker_owns_outbox(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
@@ -845,6 +929,8 @@ grant execute on function private.lookup_credential(text) to nech_runtime;
 grant execute on function private.lookup_human_participant(uuid, uuid) to nech_runtime;
 grant execute on function private.lookup_outbox_for_worker(uuid, uuid) to nech_runtime;
 grant execute on function private.lock_active_credential(uuid, uuid) to nech_tenant;
+grant execute on function private.lock_active_connection(uuid, uuid) to nech_tenant;
+grant execute on function private.lock_active_contact(uuid, uuid) to nech_tenant;
 grant execute on function private.lock_active_participant(uuid, uuid) to nech_tenant;
 grant execute on function private.lock_active_membership(uuid, uuid, uuid) to nech_tenant;
 grant execute on function private.worker_owns_outbox(uuid, uuid) to nech_worker;

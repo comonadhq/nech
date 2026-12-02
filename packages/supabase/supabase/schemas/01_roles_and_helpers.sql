@@ -108,6 +108,15 @@ as $$
   select private.read_uuid_claim('nech.credential_id')
 $$;
 
+create or replace function private.current_connection_id()
+returns uuid
+language sql
+stable
+set search_path = ''
+as $$
+  select private.read_uuid_claim('nech.connection_id')
+$$;
+
 create or replace function private.current_contact_id()
 returns uuid
 language sql
@@ -140,6 +149,7 @@ revoke all on function private.current_workspace_id() from public, anon, authent
 revoke all on function private.current_participant_id() from public, anon, authenticated;
 revoke all on function private.current_user_id() from public, anon, authenticated;
 revoke all on function private.current_credential_id() from public, anon, authenticated;
+revoke all on function private.current_connection_id() from public, anon, authenticated;
 revoke all on function private.current_contact_id() from public, anon, authenticated;
 revoke all on function private.current_outbox_id() from public, anon, authenticated;
 revoke all on function private.current_principal_kind() from public, anon, authenticated;
@@ -149,6 +159,7 @@ grant execute on function private.current_workspace_id() to nech_tenant, nech_wo
 grant execute on function private.current_participant_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_user_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_credential_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+grant execute on function private.current_connection_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_contact_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_outbox_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 grant execute on function private.current_principal_kind() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;

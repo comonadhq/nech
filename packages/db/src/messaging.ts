@@ -24,6 +24,7 @@ import {
   inboxItems,
   messages,
   outboxEvents,
+  participants,
 } from "./schema/workspaces";
 
 export interface TextBlock {
@@ -97,7 +98,6 @@ export async function appendMessageInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: MessageToAppend,
-  beforeCommit?: () => Promise<void>,
 ): Promise<Result<PostedMessage, AppendFailure | StorageFailure>> {
   if (!principal.scopes.includes("messages:send")) {
     return {
@@ -116,6 +116,32 @@ export async function appendMessageInTx(
       return {
         ok: false,
         error: { _tag: "Forbidden", reason: "credential revoked or expired" },
+      };
+    }
+  }
+
+  if (principal.kind === "machine") {
+    const connectionLock = await tx.execute(
+      sql`select private.lock_active_connection(${principal.workspaceId}::uuid, ${principal.connectionId}::uuid) as active`,
+    );
+    const firstConnection = connectionLock[0];
+    if (!isRecord(firstConnection) || firstConnection.active !== true) {
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "connection revoked" },
+      };
+    }
+  }
+
+  if (principal.kind === "external-contact") {
+    const contactLock = await tx.execute(
+      sql`select private.lock_active_contact(${principal.workspaceId}::uuid, ${principal.contactId}::uuid) as active`,
+    );
+    const firstContact = contactLock[0];
+    if (!isRecord(firstContact) || firstContact.active !== true) {
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "external contact revoked" },
       };
     }
   }
@@ -271,11 +297,19 @@ export async function appendMessageInTx(
   const memberRows = await tx
     .select({ participantId: conversationMembers.participantId })
     .from(conversationMembers)
+    .innerJoin(
+      participants,
+      and(
+        eq(participants.workspaceId, conversationMembers.workspaceId),
+        eq(participants.id, conversationMembers.participantId),
+      ),
+    )
     .where(
       and(
         eq(conversationMembers.workspaceId, principal.workspaceId),
         eq(conversationMembers.conversationId, input.conversationId),
         isNull(conversationMembers.revokedAt),
+        isNull(participants.revokedAt),
       ),
     );
 
@@ -302,10 +336,6 @@ export async function appendMessageInTx(
     eventType: "message.appended",
     status: "pending",
   });
-
-  if (beforeCommit !== undefined) {
-    await beforeCommit();
-  }
 
   const parsedId = parseMessageId(insertedMessage.id);
   const parsedConv = parseConversationId(insertedMessage.conversationId);
@@ -338,10 +368,9 @@ export async function appendMessage(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: MessageToAppend,
-  beforeCommit?: () => Promise<void>,
 ): Promise<Result<PostedMessage, AppendFailure | StorageFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
-    appendMessageInTx(tx, principal, input, beforeCommit),
+    appendMessageInTx(tx, principal, input),
   );
 }
 

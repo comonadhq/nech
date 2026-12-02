@@ -133,6 +133,7 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.participant_id', ${binding.participantId}, true),
           set_config('nech.user_id', ${binding.userId}, true),
           set_config('nech.credential_id', ${binding.credentialId}, true),
+          set_config('nech.connection_id', ${binding.connectionId}, true),
           set_config('nech.contact_id', ${binding.contactId}, true),
           set_config('nech.outbox_id', ${binding.outboxId}, true),
           set_config('nech.auth_mode', ${binding.authMode}, true)`,

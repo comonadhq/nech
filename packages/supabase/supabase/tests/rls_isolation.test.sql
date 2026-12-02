@@ -1,6 +1,6 @@
 begin;
 
-select plan(48);
+select plan(51);
 
 select is(
   (
@@ -271,6 +271,16 @@ select is(
   'unbound nech_tenant cannot lock credential with NULL claims'
 );
 select is(
+  private.lock_active_connection('10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001'),
+  false,
+  'unbound nech_tenant cannot lock connection with NULL claims'
+);
+select is(
+  private.lock_active_contact('10000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001'),
+  false,
+  'unbound nech_tenant cannot lock contact with NULL claims'
+);
+select is(
   private.is_active_member_of('10000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000004'),
   false,
   'unbound nech_tenant cannot probe membership via is_active_member_of'
@@ -330,6 +340,7 @@ select set_config('nech.principal_kind', 'machine', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
 select set_config('nech.user_id', '', true);
 select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
 select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'participant-token', true);
 set local role nech_tenant;
@@ -340,6 +351,12 @@ select is(
   'machine Agent A cannot probe membership of private channel it does not belong to'
 );
 reset role;
+
+update public.connections set status = 'revoked', revoked_at = now() where id = '40000000-0000-4000-8000-000000000001';
+set local role nech_tenant;
+select is((select count(*)::integer from public.messages), 0, 'revoked machine connection immediately sees 0 messages');
+reset role;
+update public.connections set status = 'active', revoked_at = null where id = '40000000-0000-4000-8000-000000000001';
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'external-contact', true);

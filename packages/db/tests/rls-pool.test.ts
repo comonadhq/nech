@@ -19,6 +19,7 @@ import postgres from "postgres";
 import { checkSchemaDrift } from "../../../tooling/schema-drift";
 import {
   appendMessage,
+  appendMessageInTx,
   bindWorkspace,
   createPgCredentialLookupStore,
   createRlsDb,
@@ -54,6 +55,24 @@ function pgErrorCode(error: unknown): string | undefined {
     return error.cause.code;
   }
   return undefined;
+}
+
+async function waitForLockWaiter(
+  admin: postgres.Sql,
+  marker: string,
+): Promise<boolean> {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const rows = await admin<{ pid: number }[]>`
+      select pid
+      from pg_stat_activity
+      where wait_event_type = 'Lock'
+        and query like ${`%${marker}%`}
+        and pid <> pg_backend_pid()`;
+    if (rows.length > 0) return true;
+    await Bun.sleep(5);
+  }
+  return false;
 }
 
 describe("pooled RLS isolation, unbound entry, revoke races, append order, audit integrity, and migration resume", () => {
@@ -428,33 +447,53 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     expect(adminDeleteCode).toBe("42501");
   });
 
-  test("[control:revoke-write-race] linearizes credential and membership revocation against concurrent appendMessage", async () => {
+  test("[control:revoke-write-race] linearizes credential, contact, connection, expiry, and membership revocation against concurrent appendMessage", async () => {
     const raceWsId = randomUUID();
     const raceUserId = randomUUID();
     const raceHumanId = randomUUID();
     const raceAgentId = randomUUID();
+    const raceGuestId = randomUUID();
+    const raceRevokedMemberId = randomUUID();
     const raceConnId = randomUUID();
+    const raceConnRevokedId = randomUUID();
+    const raceContactId = randomUUID();
     const raceCred1Id = randomUUID();
     const raceCred2Id = randomUUID();
+    const raceCredGuestId = randomUUID();
+    const raceCredConnRevokedId = randomUUID();
+    const raceCredExpiringId = randomUUID();
     const raceConvId = randomUUID();
     const token1 = `nech_race_tok1_${randomUUID()}`;
     const token2 = `nech_race_tok2_${randomUUID()}`;
+    const tokenGuest = `nech_race_guest_${randomUUID()}`;
+    const tokenConnRevoked = `nech_race_conn_${randomUUID()}`;
+    const tokenExpiring = `nech_race_exp_${randomUUID()}`;
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${raceWsId}::uuid, ${`race-${raceWsId.slice(0, 8)}`}, 'Race WS')`;
-    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
-      (${raceHumanId}::uuid, ${raceWsId}::uuid, 'human', 'owner', ${raceUserId}::uuid, 'Race Human'),
-      (${raceAgentId}::uuid, ${raceWsId}::uuid, 'agent', 'member', null, 'Race Agent')`;
-    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
-      (${raceConnId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, 'mcp', 'grok')`;
-    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${raceCred1Id}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, 'machine', ${hashBearerToken(token1)}, array['messages:send', 'messages:read']),
-      (${raceCred2Id}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, 'machine', ${hashBearerToken(token2)}, array['messages:send', 'messages:read'])`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, revoked_at) values
+      (${raceHumanId}::uuid, ${raceWsId}::uuid, 'human', 'owner', ${raceUserId}::uuid, 'Race Human', null),
+      (${raceAgentId}::uuid, ${raceWsId}::uuid, 'agent', 'member', null, 'Race Agent', null),
+      (${raceGuestId}::uuid, ${raceWsId}::uuid, 'external_contact', 'contact', null, 'Race Guest', null),
+      (${raceRevokedMemberId}::uuid, ${raceWsId}::uuid, 'agent', 'member', null, 'Revoked Member', now())`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status, revoked_at) values
+      (${raceConnId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, 'mcp', 'grok', 'active', null),
+      (${raceConnRevokedId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, 'mcp', 'chatgpt', 'active', null)`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${raceContactId}::uuid, ${raceWsId}::uuid, ${raceGuestId}::uuid, 'race-guest@external.test', array['messages:send', 'messages:read'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes, expires_at) values
+      (${raceCred1Id}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, null, 'machine', ${hashBearerToken(token1)}, array['messages:send', 'messages:read'], null),
+      (${raceCred2Id}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, null, 'machine', ${hashBearerToken(token2)}, array['messages:send', 'messages:read'], null),
+      (${raceCredGuestId}::uuid, ${raceWsId}::uuid, ${raceGuestId}::uuid, null, ${raceContactId}::uuid, 'external-contact', ${hashBearerToken(tokenGuest)}, array['messages:send', 'messages:read'], null),
+      (${raceCredConnRevokedId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnRevokedId}::uuid, null, 'machine', ${hashBearerToken(tokenConnRevoked)}, array['messages:send', 'messages:read'], null),
+      (${raceCredExpiringId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, null, 'machine', ${hashBearerToken(tokenExpiring)}, array['messages:send', 'messages:read'], pg_catalog.clock_timestamp() + interval '150 milliseconds')`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${raceConvId}::uuid, ${raceWsId}::uuid, 'public_channel')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceHumanId}::uuid, 'owner'),
-      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceAgentId}::uuid, 'member')`;
+      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceAgentId}::uuid, 'member'),
+      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceGuestId}::uuid, 'guest'),
+      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceRevokedMemberId}::uuid, 'member')`;
 
     const ws = parseWorkspaceId(raceWsId);
     const user = parseUserId(raceUserId);
@@ -463,8 +502,20 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     const key2 = parseIdempotencyKey("race-member-loses");
     const key3 = parseIdempotencyKey("race-write-first");
     const key4 = parseIdempotencyKey("race-after-revoke");
+    const key5 = parseIdempotencyKey("race-contact-write-first");
+    const key6 = parseIdempotencyKey("race-contact-after-revoke");
+    const key7 = parseIdempotencyKey("race-expired-mid-tx");
     expect(
-      ws.ok && user.ok && conv.ok && key1.ok && key2.ok && key3.ok && key4.ok,
+      ws.ok &&
+        user.ok &&
+        conv.ok &&
+        key1.ok &&
+        key2.ok &&
+        key3.ok &&
+        key4.ok &&
+        key5.ok &&
+        key6.ok &&
+        key7.ok,
     ).toBe(true);
     if (
       !ws.ok ||
@@ -473,7 +524,10 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       !key1.ok ||
       !key2.ok ||
       !key3.ok ||
-      !key4.ok
+      !key4.ok ||
+      !key5.ok ||
+      !key6.ok ||
+      !key7.ok
     ) {
       return;
     }
@@ -481,22 +535,59 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     const store = createPgCredentialLookupStore(concurrentDb);
     const agent1 = await authenticateBearerToken(store, token1, ws.value);
     const agent2 = await authenticateBearerToken(store, token2, ws.value);
+    const guest = await authenticateBearerToken(store, tokenGuest, ws.value);
+    const connAgent = await authenticateBearerToken(
+      store,
+      tokenConnRevoked,
+      ws.value,
+    );
+    const expiringAgent = await authenticateBearerToken(
+      store,
+      tokenExpiring,
+      ws.value,
+    );
     const human = await authenticateHumanUser(store, user.value, ws.value);
-    expect(agent1.ok && agent2.ok && human.ok).toBe(true);
-    if (!agent1.ok || !agent2.ok || !human.ok) return;
+    expect(
+      agent1.ok &&
+        agent2.ok &&
+        guest.ok &&
+        connAgent.ok &&
+        expiringAgent.ok &&
+        human.ok,
+    ).toBe(true);
+    if (
+      !agent1.ok ||
+      !agent2.ok ||
+      !guest.ok ||
+      !connAgent.ok ||
+      !expiringAgent.ok ||
+      !human.ok
+    ) {
+      return;
+    }
 
-    const credRevokePromise = admin.begin(async (tx) => {
-      await tx`update private.credentials set revoked_at = now() where id = ${raceCred1Id}::uuid`;
-      await Bun.sleep(80);
+    let releaseCredRevoke: (() => void) | undefined;
+    let credRevokeLocked: (() => void) | undefined;
+    const credRevokeReady = new Promise<void>((resolveReady) => {
+      credRevokeLocked = resolveReady;
     });
-    await Bun.sleep(20);
-    const credRaceResult = await appendMessage(concurrentDb, agent1.value, {
+    const credRevokeDone = admin.begin(async (tx) => {
+      await tx`update private.credentials set revoked_at = now() where id = ${raceCred1Id}::uuid`;
+      credRevokeLocked?.();
+      await new Promise<void>((resolveRelease) => {
+        releaseCredRevoke = resolveRelease;
+      });
+    });
+    await credRevokeReady;
+    const credRacePending = appendMessage(concurrentDb, agent1.value, {
       conversationId: conv.value,
       idempotencyKey: key1.value,
       blocks: [{ type: "text", text: "Must fail after credential revoke" }],
     });
-    await credRevokePromise;
-
+    expect(await waitForLockWaiter(admin, "lock_active_credential")).toBe(true);
+    releaseCredRevoke?.();
+    await credRevokeDone;
+    const credRaceResult = await credRacePending;
     expect(credRaceResult).toEqual({
       ok: false,
       error: { _tag: "Forbidden", reason: "credential revoked or expired" },
@@ -512,21 +603,31 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     );
     expect(revokedRead).toEqual({ ok: true, value: 0 });
 
-    const memberRevokePromise = admin.begin(async (tx) => {
+    let releaseMemberRevoke: (() => void) | undefined;
+    let memberRevokeLocked: (() => void) | undefined;
+    const memberRevokeReady = new Promise<void>((resolveReady) => {
+      memberRevokeLocked = resolveReady;
+    });
+    const memberRevokeDone = admin.begin(async (tx) => {
       await tx`update public.conversation_members set revoked_at = now()
         where workspace_id = ${raceWsId}::uuid
           and conversation_id = ${raceConvId}::uuid
           and participant_id = ${raceHumanId}::uuid`;
-      await Bun.sleep(80);
+      memberRevokeLocked?.();
+      await new Promise<void>((resolveRelease) => {
+        releaseMemberRevoke = resolveRelease;
+      });
     });
-    await Bun.sleep(20);
-    const memberRaceResult = await appendMessage(concurrentDb, human.value, {
+    await memberRevokeReady;
+    const memberRacePending = appendMessage(concurrentDb, human.value, {
       conversationId: conv.value,
       idempotencyKey: key2.value,
       blocks: [{ type: "text", text: "Must fail after membership revoke" }],
     });
-    await memberRevokePromise;
-
+    expect(await waitForLockWaiter(admin, "lock_active_membership")).toBe(true);
+    releaseMemberRevoke?.();
+    await memberRevokeDone;
+    const memberRaceResult = await memberRacePending;
     expect(memberRaceResult).toEqual({
       ok: false,
       error: {
@@ -535,28 +636,33 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       },
     });
 
-    let revokeCompletedDuringWrite = false;
-    let revokeTask: Promise<void> | undefined;
-    const writeFirst = await appendMessage(
+    let credRevokeFinishedDuringWrite = false;
+    let credRevokeTask: Promise<void> | undefined;
+    const writeFirst = await withRlsTransaction(
       concurrentDb,
       agent2.value,
-      {
-        conversationId: conv.value,
-        idempotencyKey: key3.value,
-        blocks: [{ type: "text", text: "Write acquired FOR SHARE first" }],
-      },
-      async () => {
-        revokeTask = (async () => {
+      async (tx) => {
+        const appended = await appendMessageInTx(tx, agent2.value, {
+          conversationId: conv.value,
+          idempotencyKey: key3.value,
+          blocks: [{ type: "text", text: "Write acquired FOR SHARE first" }],
+        });
+        if (!appended.ok) return appended;
+        expect(appended.value.inboxCount).toBe(1);
+        credRevokeTask = (async () => {
           await admin`update private.credentials set revoked_at = now() where id = ${raceCred2Id}::uuid`;
-          revokeCompletedDuringWrite = true;
+          credRevokeFinishedDuringWrite = true;
         })();
-        await Bun.sleep(60);
-        expect(revokeCompletedDuringWrite).toBe(false);
+        expect(await waitForLockWaiter(admin, "private.credentials")).toBe(
+          true,
+        );
+        expect(credRevokeFinishedDuringWrite).toBe(false);
+        return appended;
       },
     );
     expect(writeFirst.ok).toBe(true);
-    if (revokeTask !== undefined) await revokeTask;
-    expect(revokeCompletedDuringWrite).toBe(true);
+    if (credRevokeTask !== undefined) await credRevokeTask;
+    expect(credRevokeFinishedDuringWrite).toBe(true);
 
     const afterRevokeWrite = await appendMessage(concurrentDb, agent2.value, {
       conversationId: conv.value,
@@ -568,15 +674,86 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       error: { _tag: "Forbidden", reason: "credential revoked or expired" },
     });
 
-    const afterRevokeRead = await withRlsTransaction<number, never>(
+    let contactRevokeFinishedDuringWrite = false;
+    let contactRevokeTask: Promise<void> | undefined;
+    const contactWriteFirst = await withRlsTransaction(
       concurrentDb,
-      agent2.value,
+      guest.value,
+      async (tx) => {
+        const appended = await appendMessageInTx(tx, guest.value, {
+          conversationId: conv.value,
+          idempotencyKey: key5.value,
+          blocks: [{ type: "text", text: "Guest acquired FOR SHARE first" }],
+        });
+        if (!appended.ok) return appended;
+        contactRevokeTask = (async () => {
+          await admin`update public.contacts set revoked_at = now() where id = ${raceContactId}::uuid`;
+          contactRevokeFinishedDuringWrite = true;
+        })();
+        expect(await waitForLockWaiter(admin, "public.contacts")).toBe(true);
+        expect(contactRevokeFinishedDuringWrite).toBe(false);
+        return appended;
+      },
+    );
+    expect(contactWriteFirst.ok).toBe(true);
+    if (contactRevokeTask !== undefined) await contactRevokeTask;
+    expect(contactRevokeFinishedDuringWrite).toBe(true);
+
+    const afterContactRevoke = await appendMessage(concurrentDb, guest.value, {
+      conversationId: conv.value,
+      idempotencyKey: key6.value,
+      blocks: [{ type: "text", text: "Blocked after contact revoke" }],
+    });
+    expect(afterContactRevoke).toEqual({
+      ok: false,
+      error: { _tag: "Forbidden", reason: "external contact revoked" },
+    });
+
+    await admin`update public.connections set status = 'revoked', revoked_at = now() where id = ${raceConnRevokedId}::uuid`;
+    expect(
+      await authenticateBearerToken(store, tokenConnRevoked, ws.value),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "credential not found" },
+    });
+    const revokedConnRead = await withRlsTransaction<number, never>(
+      concurrentDb,
+      connAgent.value,
       async (tx) => {
         const rows = await tx.select({ id: messages.id }).from(messages);
         return { ok: true, value: rows.length };
       },
     );
-    expect(afterRevokeRead).toEqual({ ok: true, value: 0 });
+    expect(revokedConnRead).toEqual({ ok: true, value: 0 });
+
+    const midTxExpiry = await withRlsTransaction<
+      { readonly before: number; readonly after: number },
+      string
+    >(concurrentDb, expiringAgent.value, async (tx) => {
+      const beforeRows = await tx.select({ id: messages.id }).from(messages);
+      await Bun.sleep(190);
+      const afterRows = await tx.select({ id: messages.id }).from(messages);
+      const expiredAppend = await appendMessageInTx(tx, expiringAgent.value, {
+        conversationId: conv.value,
+        idempotencyKey: key7.value,
+        blocks: [{ type: "text", text: "Must fail after wall-clock expiry" }],
+      });
+      if (expiredAppend.ok) {
+        return { ok: false, error: "expired-append-succeeded" };
+      }
+      expect(expiredAppend.error).toEqual({
+        _tag: "Forbidden",
+        reason: "credential revoked or expired",
+      });
+      return {
+        ok: true,
+        value: { before: beforeRows.length, after: afterRows.length },
+      };
+    });
+    expect(midTxExpiry).toEqual({
+      ok: true,
+      value: { before: 2, after: 0 },
+    });
   });
 
   test("[control:migration-resume-converges] rolls back mid-migration failure and converges cleanly on resume", async () => {
