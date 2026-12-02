@@ -1,0 +1,31 @@
+# 0005. Restricted credential lookup and row locks linearize revocation with writes
+
+Status: Accepted
+Date: 2026-12-02
+Supersedes: none
+Amends: 0002
+
+## Context
+
+`ADR 0002 D3` requires every application database query to run inside a transaction under a restricted Postgres role with `SET LOCAL ROLE` and transaction-local `set_config` claims, with zero `BYPASSRLS` grants. Before binding those claims for a machine Participant or External Contact bearer token, the API must verify the token against stored credentials. Checking credentials only outside the write transaction allows a concurrent revocation to lose a race against an in-flight `appendMessage` commit.
+
+## Decisions
+
+### D1. Narrow SECURITY DEFINER lookup and live FOR SHARE locks order revocation and writes
+
+A narrow `SECURITY DEFINER` PostgreSQL function owned by a dedicated auth-helper role performs credential verification by token hash and returns only minimal identity fields (`workspace_id`, `participant_id`, `connection_id`, `contact_id`, `credential_id`, `scopes`, and `revoked_at`). Neither the API role nor Drizzle ever receives `BYPASSRLS` or direct read access to credential secrets. Inside the transaction that executes `appendMessage`, PostgreSQL takes live `FOR SHARE` row locks on the active credential row (when token-authenticated) and the canonical `conversation_members` row before allocating the message sequence and writing rows, so any concurrent revocation (`FOR UPDATE`) either commits first and blocks the write or waits until the atomic append completes.
+
+## Domain and effects
+
+Terms. Workspace, Participant, Connection, Conversation, External Contact
+
+None. `B02.md` defines the executable domain block, pgTAP isolation checks, and revoke-race tests that enforce D1.
+
+## Consequences
+
+Revoking a credential or removing a conversation member linearizes deterministically with `appendMessage` over pooled PostgreSQL connections without expanding database privileges. The auth-helper `SECURITY DEFINER` function fixes `SET search_path = pg_catalog, public` and exposes no raw secrets or cross-workspace enumeration.
+
+## Alternatives considered
+
+- Verify credentials only before opening the write transaction and trust session claims alone. Rejected because a concurrent revocation can commit while an append is in flight, permitting a revoked caller to persist a Message.
+- Grant `BYPASSRLS` to the application database role for credential lookups. Rejected because a single tenant-wide bypass defeats `FORCE ROW LEVEL SECURITY` defense in depth.

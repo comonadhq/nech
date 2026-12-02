@@ -65,7 +65,7 @@ Demo. A developer runs one local gate command to pass lint, typecheck, Effect ru
 Proof. `bun run check`
 Depends on. None.
 Blocks.
-- B01 Monorepo scaffold, pinned toolchain, license gate, and local CI checks. Lane. a. Brief. B01.md.
+- B01 Monorepo scaffold, pinned toolchain, license gate, and local CI checks. Lane. a. Brief. done.
 - B02 Declarative Supabase schema, transaction-scoped RLS for humans and machines, and Drizzle drift gate. Lane. b. Depends on. B01. Brief. B02.md.
 - B03 Effect 4 domain core, all-doors Hono API, Node 22 worker, and ChatGPT plus Grok transport spikes. Lane. c. Depends on. B01, B02. Brief. B03.md.
 - B04 Web application shell with workspace routing, onboarding shell, Playwright baseline, and UI SDK primitive gate. Lane. d. Depends on. B01, B03. Brief. stub.
