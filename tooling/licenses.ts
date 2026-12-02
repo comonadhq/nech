@@ -10,9 +10,7 @@ import {
 import { join, resolve } from "node:path";
 import type { Result } from "./result";
 
-export type { Result } from "./result";
-
-export const REPO_ROOT = resolve(import.meta.dir, "..");
+const REPO_ROOT = resolve(import.meta.dir, "..");
 
 export const ALLOWED_LICENSES: readonly string[] = [
   "MIT",
@@ -92,13 +90,12 @@ export const DEFAULT_POLICY: LicensePolicy = {
   ],
 };
 
-export type SpdxEvaluation =
-  | {
-      readonly ok: true;
-      readonly selected: string;
-      readonly source: "allowlist" | "exception";
-    }
-  | { readonly ok: false; readonly reason: string };
+export interface SpdxSelection {
+  readonly selected: string;
+  readonly source: "allowlist" | "exception";
+}
+
+export type SpdxEvaluation = Result<SpdxSelection, string>;
 
 export interface EvaluatedPackage {
   readonly key: string;
@@ -185,11 +182,7 @@ type Token =
   | { readonly kind: "with" }
   | { readonly kind: "id"; readonly value: string };
 
-type TokenizeResult =
-  | { readonly ok: true; readonly tokens: readonly Token[] }
-  | { readonly ok: false; readonly error: string };
-
-function tokenizeSpdx(raw: string): TokenizeResult {
+function tokenizeSpdx(raw: string): Result<readonly Token[], string> {
   const tokens: Token[] = [];
   let index = 0;
   while (index < raw.length) {
@@ -229,7 +222,7 @@ function tokenizeSpdx(raw: string): TokenizeResult {
       return { ok: false, error: `invalid SPDX token "${word}"` };
     }
   }
-  return { ok: true, tokens };
+  return { ok: true, value: tokens };
 }
 
 type SpdxNode =
@@ -241,16 +234,12 @@ type SpdxNode =
   | { readonly kind: "and"; readonly left: SpdxNode; readonly right: SpdxNode }
   | { readonly kind: "or"; readonly left: SpdxNode; readonly right: SpdxNode };
 
-function parseSpdx(
-  raw: string,
-):
-  | { readonly ok: true; readonly node: SpdxNode }
-  | { readonly ok: false; readonly error: string } {
+function parseSpdx(raw: string): Result<SpdxNode, string> {
   const tokenized = tokenizeSpdx(raw.trim());
   if (!tokenized.ok) {
     return { ok: false, error: tokenized.error };
   }
-  const { tokens } = tokenized;
+  const tokens = tokenized.value;
   if (tokens.length === 0) {
     return { ok: false, error: "empty SPDX expression" };
   }
@@ -261,9 +250,7 @@ function parseSpdx(
     return tokens[cursor];
   }
 
-  function parseOr():
-    | { readonly ok: true; readonly node: SpdxNode }
-    | { readonly ok: false; readonly error: string } {
+  function parseOr(): Result<SpdxNode, string> {
     let left = parseAnd();
     if (!left.ok) return left;
     while (peek()?.kind === "or") {
@@ -272,15 +259,13 @@ function parseSpdx(
       if (!right.ok) return right;
       left = {
         ok: true,
-        node: { kind: "or", left: left.node, right: right.node },
+        value: { kind: "or", left: left.value, right: right.value },
       };
     }
     return left;
   }
 
-  function parseAnd():
-    | { readonly ok: true; readonly node: SpdxNode }
-    | { readonly ok: false; readonly error: string } {
+  function parseAnd(): Result<SpdxNode, string> {
     let left = parsePrimary();
     if (!left.ok) return left;
     while (peek()?.kind === "and") {
@@ -289,15 +274,13 @@ function parseSpdx(
       if (!right.ok) return right;
       left = {
         ok: true,
-        node: { kind: "and", left: left.node, right: right.node },
+        value: { kind: "and", left: left.value, right: right.value },
       };
     }
     return left;
   }
 
-  function parsePrimary():
-    | { readonly ok: true; readonly node: SpdxNode }
-    | { readonly ok: false; readonly error: string } {
+  function parsePrimary(): Result<SpdxNode, string> {
     const token = peek();
     if (token === undefined) {
       return { ok: false, error: "unexpected end of SPDX expression" };
@@ -327,7 +310,10 @@ function parseSpdx(
         cursor += 1;
         exception = excToken.value;
       }
-      return { ok: true, node: { kind: "atom", id: token.value, exception } };
+      return {
+        ok: true,
+        value: { kind: "atom", id: token.value, exception },
+      };
     }
     return { ok: false, error: `unexpected token "${token.kind}"` };
   }
@@ -349,16 +335,21 @@ function stripBaseLicense(id: string): string {
   return id;
 }
 
+interface PackageContext {
+  readonly name: string;
+  readonly version: string;
+  readonly patched: boolean;
+  readonly policy: LicensePolicy;
+}
+
 function findException(
-  policy: LicensePolicy,
-  pkgName: string,
-  version: string,
+  ctx: PackageContext,
   declared: string,
 ): LicenseException | undefined {
-  const pinned = `${pkgName}@${version}`;
-  return policy.exceptions.find(
+  const pinned = `${ctx.name}@${ctx.version}`;
+  return ctx.policy.exceptions.find(
     (row) =>
-      (row.package === pinned || row.package === pkgName) &&
+      (row.package === pinned || row.package === ctx.name) &&
       row.license === declared,
   );
 }
@@ -366,110 +357,92 @@ function findException(
 function evaluateAtom(
   id: string,
   exception: string | undefined,
-  pkgName: string,
-  version: string,
-  patched: boolean,
-  policy: LicensePolicy,
+  ctx: PackageContext,
 ): SpdxEvaluation {
   const label = exception !== undefined ? `${id} WITH ${exception}` : id;
   const refusedId = matchRefused(id);
   if (refusedId !== undefined) {
-    return { ok: false, reason: `refused license "${label}" (${refusedId})` };
+    return { ok: false, error: `refused license "${label}" (${refusedId})` };
   }
   if (exception !== undefined) {
     const refusedException = matchRefused(exception);
     if (refusedException !== undefined) {
       return {
         ok: false,
-        reason: `refused exception "${label}" (${refusedException})`,
+        error: `refused exception "${label}" (${refusedException})`,
       };
     }
     if (!ALLOWED_SPDX_EXCEPTIONS.includes(exception)) {
-      const matchedWithException = findException(
-        policy,
-        pkgName,
-        version,
-        label,
-      );
+      const matchedWithException = findException(ctx, label);
       if (matchedWithException !== undefined) {
-        return { ok: true, selected: label, source: "exception" };
+        return { ok: true, value: { selected: label, source: "exception" } };
       }
       return {
         ok: false,
-        reason: `unapproved SPDX WITH exception "${label}"`,
+        error: `unapproved SPDX WITH exception "${label}"`,
       };
     }
   }
 
   const base = stripBaseLicense(id);
   if (ALLOWED_LICENSES.includes(base)) {
-    return { ok: true, selected: label, source: "allowlist" };
+    return { ok: true, value: { selected: label, source: "allowlist" } };
   }
   if (base === "MPL-2.0") {
-    if (patched) {
+    if (ctx.patched) {
       return {
         ok: false,
-        reason: `patched MPL-2.0 package "${pkgName}@${version}" is disallowed`,
+        error: `patched MPL-2.0 package "${ctx.name}@${ctx.version}" is disallowed`,
       };
     }
-    return { ok: true, selected: label, source: "allowlist" };
+    return { ok: true, value: { selected: label, source: "allowlist" } };
   }
   if (base === "OFL-1.1") {
-    if (policy.fontPackages.includes(pkgName)) {
-      return { ok: true, selected: label, source: "allowlist" };
+    if (ctx.policy.fontPackages.includes(ctx.name)) {
+      return { ok: true, value: { selected: label, source: "allowlist" } };
     }
     return {
       ok: false,
-      reason: `OFL-1.1 is allowed only for font packages ("${pkgName}" excluded)`,
+      error: `OFL-1.1 is allowed only for font packages ("${ctx.name}" excluded)`,
     };
   }
 
-  const matchedException = findException(policy, pkgName, version, label);
+  const matchedException = findException(ctx, label);
   if (matchedException !== undefined) {
-    return { ok: true, selected: label, source: "exception" };
+    return { ok: true, value: { selected: label, source: "exception" } };
   }
-  return { ok: false, reason: `unapproved license "${label}"` };
+  return { ok: false, error: `unapproved license "${label}"` };
 }
 
-function evaluateNode(
-  node: SpdxNode,
-  pkgName: string,
-  version: string,
-  patched: boolean,
-  policy: LicensePolicy,
-): SpdxEvaluation {
+function evaluateNode(node: SpdxNode, ctx: PackageContext): SpdxEvaluation {
   switch (node.kind) {
     case "atom":
-      return evaluateAtom(
-        node.id,
-        node.exception,
-        pkgName,
-        version,
-        patched,
-        policy,
-      );
+      return evaluateAtom(node.id, node.exception, ctx);
     case "or": {
-      const left = evaluateNode(node.left, pkgName, version, patched, policy);
+      const left = evaluateNode(node.left, ctx);
       if (left.ok) return left;
-      const right = evaluateNode(node.right, pkgName, version, patched, policy);
+      const right = evaluateNode(node.right, ctx);
       if (right.ok) return right;
       return {
         ok: false,
-        reason: `no permitted OR branch (${left.reason}; ${right.reason})`,
+        error: `no permitted OR branch (${left.error}; ${right.error})`,
       };
     }
     case "and": {
-      const left = evaluateNode(node.left, pkgName, version, patched, policy);
+      const left = evaluateNode(node.left, ctx);
       if (!left.ok) return left;
-      const right = evaluateNode(node.right, pkgName, version, patched, policy);
+      const right = evaluateNode(node.right, ctx);
       if (!right.ok) return right;
       return {
         ok: true,
-        selected: `${left.selected} AND ${right.selected}`,
-        source:
-          left.source === "exception" || right.source === "exception"
-            ? "exception"
-            : "allowlist",
+        value: {
+          selected: `${left.value.selected} AND ${right.value.selected}`,
+          source:
+            left.value.source === "exception" ||
+            right.value.source === "exception"
+              ? "exception"
+              : "allowlist",
+        },
       };
     }
     default: {
@@ -486,9 +459,10 @@ export function evaluateSpdxExpression(
   patched: boolean,
   policy: LicensePolicy,
 ): SpdxEvaluation {
+  const ctx: PackageContext = { name: pkgName, version, patched, policy };
   const trimmed = rawExpression.trim();
   if (trimmed === "") {
-    return { ok: false, reason: "missing license metadata" };
+    return { ok: false, error: "missing license metadata" };
   }
 
   const parsed = parseSpdx(trimmed);
@@ -497,20 +471,20 @@ export function evaluateSpdxExpression(
     if (refusedRaw !== undefined) {
       return {
         ok: false,
-        reason: `refused non-SPDX license "${trimmed}" (${refusedRaw})`,
+        error: `refused non-SPDX license "${trimmed}" (${refusedRaw})`,
       };
     }
-    const matchedException = findException(policy, pkgName, version, trimmed);
+    const matchedException = findException(ctx, trimmed);
     if (matchedException !== undefined) {
-      return { ok: true, selected: trimmed, source: "exception" };
+      return { ok: true, value: { selected: trimmed, source: "exception" } };
     }
     return {
       ok: false,
-      reason: `malformed or non-SPDX license "${trimmed}": ${parsed.error}`,
+      error: `malformed or non-SPDX license "${trimmed}": ${parsed.error}`,
     };
   }
 
-  return evaluateNode(parsed.node, pkgName, version, patched, policy);
+  return evaluateNode(parsed.value, ctx);
 }
 
 function splitSpec(spec: string): {
@@ -821,12 +795,21 @@ export function renderNoticeSection(
   return lines.join("\n");
 }
 
+function findNoticeBounds(
+  noticeContent: string,
+): { readonly start: number; readonly end: number } | undefined {
+  const start = noticeContent.indexOf(NOTICE_START);
+  const end = noticeContent.indexOf(NOTICE_END);
+  if (start === -1 || end === -1 || end < start) return undefined;
+  return { start, end };
+}
+
 function extractNoticeBlock(noticeContent: string): string | undefined {
-  const startIndex = noticeContent.indexOf(NOTICE_START);
-  const endIndex = noticeContent.indexOf(NOTICE_END);
-  if (startIndex === -1 || endIndex === -1 || endIndex < startIndex)
-    return undefined;
-  return noticeContent.slice(startIndex + NOTICE_START.length, endIndex).trim();
+  const bounds = findNoticeBounds(noticeContent);
+  if (bounds === undefined) return undefined;
+  return noticeContent
+    .slice(bounds.start + NOTICE_START.length, bounds.end)
+    .trim();
 }
 
 export async function checkLicenses(
@@ -967,7 +950,7 @@ export async function checkLicenses(
         name,
         version,
         declared,
-        reason: verdict.reason,
+        reason: verdict.error,
       });
       continue;
     }
@@ -977,8 +960,8 @@ export async function checkLicenses(
       name,
       version,
       declared,
-      selected: verdict.selected,
-      source: verdict.source,
+      selected: verdict.value.selected,
+      source: verdict.value.source,
       patched,
     });
   }
@@ -1082,15 +1065,14 @@ function updateNoticeFile(
     return { ok: false, error: "NOTICE.md does not exist" };
   }
   const current = readFileSync(noticePath, "utf8");
-  const startIndex = current.indexOf(NOTICE_START);
-  const endIndex = current.indexOf(NOTICE_END);
-  if (startIndex === -1 || endIndex === -1 || endIndex < startIndex) {
+  const bounds = findNoticeBounds(current);
+  if (bounds === undefined) {
     return {
       ok: false,
       error: `NOTICE.md must contain ${NOTICE_START} and ${NOTICE_END} markers`,
     };
   }
-  const updated = `${current.slice(0, startIndex + NOTICE_START.length)}\n${rendered}\n${current.slice(endIndex)}`;
+  const updated = `${current.slice(0, bounds.start + NOTICE_START.length)}\n${rendered}\n${current.slice(bounds.end)}`;
   writeFileSync(noticePath, updated);
   return { ok: true, value: undefined };
 }

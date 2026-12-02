@@ -10,6 +10,15 @@ import {
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 
+function createStepClock(ticks: readonly number[]): () => number {
+  let index = 0;
+  return () => {
+    const value = ticks[index] ?? ticks[ticks.length - 1] ?? 0;
+    index += 1;
+    return value;
+  };
+}
+
 describe("composite gate runner", () => {
   test("[control:gates-run-all-legs] runs every leg after a failure and exits 1 with full summary", async () => {
     const parsed = parseLegs([
@@ -21,13 +30,16 @@ describe("composite gate runner", () => {
     if (!parsed.ok) return;
 
     const executed: string[] = [];
+    const clock = createStepClock([0, 1250, 1250, 1750, 1750, 1850]);
     const run = await runGates(
-      parsed.legs,
+      parsed.value,
       async (leg): Promise<LegOutcome> => {
         executed.push(leg.name);
         if (leg.name === "beta") return { kind: "exit", code: 1 };
         return { kind: "pass" };
       },
+      undefined,
+      clock,
     );
 
     expect(executed).toEqual(["alpha", "beta", "gamma"]);
@@ -39,9 +51,9 @@ describe("composite gate runner", () => {
     expect(summary.failed).toBe(1);
     expect(summary.skipped).toBe(0);
     expect(summary.results.map((row) => formatLine(row))).toEqual([
-      "PASS alpha (0.00 s)",
-      "FAIL beta: exit 1 (0.00 s)",
-      "PASS gamma (0.00 s)",
+      "PASS alpha (1.25 s)",
+      "FAIL beta: exit 1 (0.50 s)",
+      "PASS gamma (0.10 s)",
     ]);
   });
 
@@ -51,12 +63,15 @@ describe("composite gate runner", () => {
     if (!parsed.ok) return;
 
     const executed: string[] = [];
+    const clock = createStepClock([100, 500]);
     const run = await runGates(
-      parsed.legs,
+      parsed.value,
       async (leg): Promise<LegOutcome> => {
         executed.push(leg.name);
         return { kind: "signal", signal: "SIGTERM" };
       },
+      undefined,
+      clock,
     );
 
     expect(executed).toEqual(["first"]);
@@ -66,13 +81,26 @@ describe("composite gate runner", () => {
     expect(summary.exitCode).toBe(1);
     expect(summary.failed).toBe(1);
     expect(summary.skipped).toBe(1);
+    expect(summary.results.map((row) => formatLine(row))).toEqual([
+      "FAIL first: killed by SIGTERM (0.40 s)",
+      "SKIP second: not run, an earlier leg was killed (0.00 s)",
+    ]);
   });
 
   test("[control:gates-parse-validation] rejects duplicate, empty, or flag-shaped leg arguments", () => {
-    expect(parseLegs([]).ok).toBe(false);
-    expect(parseLegs(["missing-equals"]).ok).toBe(false);
-    expect(parseLegs(["-flag=cmd"]).ok).toBe(false);
-    expect(parseLegs(["a=echo 1", "a=echo 2"]).ok).toBe(false);
+    expect(parseLegs([])).toEqual({ ok: false, error: "no leg given" });
+    expect(parseLegs(["missing-equals"])).toEqual({
+      ok: false,
+      error: 'argument 1 "missing-equals" has no "="',
+    });
+    expect(parseLegs(["-flag=cmd"])).toEqual({
+      ok: false,
+      error: 'argument 1 "-flag=cmd" is a flag, not a leg',
+    });
+    expect(parseLegs(["a=echo 1", "a=echo 2"])).toEqual({
+      ok: false,
+      error: 'argument 2 "a=echo 2" repeats the name "a"',
+    });
   });
 });
 

@@ -99,8 +99,7 @@ describe("SPDX expression evaluation", () => {
     );
     expect(dualOr).toEqual({
       ok: true,
-      selected: "MIT",
-      source: "allowlist",
+      value: { selected: "MIT", source: "allowlist" },
     });
 
     const dualAnd = evaluateSpdxExpression(
@@ -110,7 +109,10 @@ describe("SPDX expression evaluation", () => {
       false,
       DEFAULT_POLICY,
     );
-    expect(dualAnd.ok).toBe(false);
+    expect(dualAnd).toEqual({
+      ok: false,
+      error: 'refused license "GPL-3.0-only" (GPL family)',
+    });
 
     const withAllowed = evaluateSpdxExpression(
       "Apache-2.0 WITH LLVM-exception",
@@ -121,8 +123,10 @@ describe("SPDX expression evaluation", () => {
     );
     expect(withAllowed).toEqual({
       ok: true,
-      selected: "Apache-2.0 WITH LLVM-exception",
-      source: "allowlist",
+      value: {
+        selected: "Apache-2.0 WITH LLVM-exception",
+        source: "allowlist",
+      },
     });
 
     const withRefused = evaluateSpdxExpression(
@@ -132,7 +136,10 @@ describe("SPDX expression evaluation", () => {
       false,
       DEFAULT_POLICY,
     );
-    expect(withRefused.ok).toBe(false);
+    expect(withRefused).toEqual({
+      ok: false,
+      error: 'refused exception "MIT WITH GPL-exception" (GPL family)',
+    });
 
     const withUnknown = evaluateSpdxExpression(
       "MIT WITH MadeUp",
@@ -141,7 +148,10 @@ describe("SPDX expression evaluation", () => {
       false,
       DEFAULT_POLICY,
     );
-    expect(withUnknown.ok).toBe(false);
+    expect(withUnknown).toEqual({
+      ok: false,
+      error: 'unapproved SPDX WITH exception "MIT WITH MadeUp"',
+    });
 
     const orLater = evaluateSpdxExpression(
       "Apache-2.0+",
@@ -152,8 +162,7 @@ describe("SPDX expression evaluation", () => {
     );
     expect(orLater).toEqual({
       ok: true,
-      selected: "Apache-2.0+",
-      source: "allowlist",
+      value: { selected: "Apache-2.0+", source: "allowlist" },
     });
 
     const malformed = evaluateSpdxExpression(
@@ -163,7 +172,11 @@ describe("SPDX expression evaluation", () => {
       false,
       DEFAULT_POLICY,
     );
-    expect(malformed.ok).toBe(false);
+    expect(malformed).toEqual({
+      ok: false,
+      error:
+        'malformed or non-SPDX license "(MIT OR": unexpected end of SPDX expression',
+    });
 
     const unapprovedRef = evaluateSpdxExpression(
       "LicenseRef-Proprietary",
@@ -172,7 +185,10 @@ describe("SPDX expression evaluation", () => {
       false,
       DEFAULT_POLICY,
     );
-    expect(unapprovedRef.ok).toBe(false);
+    expect(unapprovedRef).toEqual({
+      ok: false,
+      error: 'unapproved license "LicenseRef-Proprietary"',
+    });
 
     const approvedRef = evaluateSpdxExpression(
       "LicenseRef-Permissive-Data",
@@ -183,8 +199,7 @@ describe("SPDX expression evaluation", () => {
     );
     expect(approvedRef).toEqual({
       ok: true,
-      selected: "LicenseRef-Permissive-Data",
-      source: "exception",
+      value: { selected: "LicenseRef-Permissive-Data", source: "exception" },
     });
 
     const refusedOverridesException = evaluateSpdxExpression(
@@ -199,7 +214,10 @@ describe("SPDX expression evaluation", () => {
         ],
       },
     );
-    expect(refusedOverridesException.ok).toBe(false);
+    expect(refusedOverridesException).toEqual({
+      ok: false,
+      error: 'refused license "AGPL-3.0" (GPL family)',
+    });
   });
 });
 
@@ -248,16 +266,47 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
     expect(report.ok).toBe(false);
     if (report.ok) return;
 
-    const failedKeys = report.error.failures.map((item) => item.key).sort();
-    expect(failedKeys).toEqual([
-      "NOTICE.md",
-      "no-license",
-      "not-a-font",
-      "parent/nested-bad",
-      "parent/shared",
-      "patched-mpl",
-      "safe-alias",
-      "win-only-opt",
+    const failureReasons = [...report.error.failures]
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+      .map((item) => ({ key: item.key, reason: item.reason }));
+    expect(failureReasons).toEqual([
+      {
+        key: "NOTICE.md",
+        reason:
+          "NOTICE.md license inventory is stale; run bun run licenses:write",
+      },
+      {
+        key: "no-license",
+        reason:
+          'unable to resolve license metadata for "no-license@1.0.0" (key "no-license")',
+      },
+      {
+        key: "not-a-font",
+        reason:
+          'OFL-1.1 is allowed only for font packages ("not-a-font" excluded)',
+      },
+      {
+        key: "parent/nested-bad",
+        reason: 'refused license "BUSL-1.1" (BUSL)',
+      },
+      {
+        key: "parent/shared",
+        reason:
+          'unable to resolve license metadata for "shared@2.0.0" (key "parent/shared")',
+      },
+      {
+        key: "patched-mpl",
+        reason: 'patched MPL-2.0 package "patched-mpl@1.0.0" is disallowed',
+      },
+      {
+        key: "safe-alias",
+        reason: 'refused license "GPL-3.0-only" (GPL family)',
+      },
+      {
+        key: "win-only-opt",
+        reason:
+          'unable to resolve license metadata for "win-only-opt@1.0.0" (key "win-only-opt")',
+      },
     ]);
 
     const payload = new TextEncoder().encode(
