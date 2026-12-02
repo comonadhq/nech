@@ -133,5 +133,28 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(supabasePos).toBeGreaterThan(-1);
     expect(bunPosAfterSupabase).toBeGreaterThan(supabasePos);
+    expect(workflow).toContain("bun run check:static");
+
+    const pkgText = readFileSync(join(REPO_ROOT, "package.json"), "utf8");
+    const pkg: unknown = JSON.parse(pkgText);
+    const scripts =
+      typeof pkg === "object" &&
+      pkg !== null &&
+      "scripts" in pkg &&
+      typeof pkg.scripts === "object" &&
+      pkg.scripts !== null
+        ? pkg.scripts
+        : undefined;
+    const checkStatic =
+      scripts !== undefined &&
+      "check:static" in scripts &&
+      typeof scripts["check:static"] === "string"
+        ? scripts["check:static"]
+        : "";
+    expect(checkStatic).toContain("bun tooling/gates.ts");
+    expect(checkStatic).toContain("format=bun run format:check");
+    expect(checkStatic).toContain("lint=bun run lint");
+    expect(checkStatic).toContain("licenses=bun run licenses:check");
+    expect(checkStatic).toContain("typecheck=bun run typecheck");
   });
 });
