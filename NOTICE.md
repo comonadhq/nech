@@ -24,16 +24,17 @@ Ownership, license policy, and third-party dependency inventory for Nech (`comon
 
 <!-- licenses:start -->
 
-Inventory digest: `sha256:dc70253e923f1655cdcf8242f11c423beaa047fd26fd1589ef9405843b9a3bf8` (98 resolved packages)
+Inventory digest: `sha256:119018057832759b5a8d86ac6e7b14c715867bd06c15c2da8135ad3223980981` (100 resolved packages)
 
 ### License counts
 
 | License        | Packages |
 | -------------- | -------- |
-| `Apache-2.0`   | 21       |
+| `Apache-2.0`   | 22       |
 | `BSD-2-Clause` | 1        |
 | `ISC`          | 7        |
 | `MIT`          | 69       |
+| `Unlicense`    | 1        |
 
 ### Attribution and exception inventory
 
@@ -59,6 +60,7 @@ Inventory digest: `sha256:dc70253e923f1655cdcf8242f11c423beaa047fd26fd1589ef9405
 | `@typescript/typescript-sunos-x64@7.0.2`      | `Apache-2.0`                          | `Apache-2.0`   | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@typescript/typescript-win32-arm64@7.0.2`    | `Apache-2.0`                          | `Apache-2.0`   | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@typescript/typescript-win32-x64@7.0.2`      | `Apache-2.0`                          | `Apache-2.0`   | allowlist | Apache-2.0 notice in package LICENSE    |
+| `drizzle-orm@0.45.4`                          | `Apache-2.0`                          | `Apache-2.0`   | allowlist | Apache-2.0 notice in package LICENSE    |
 | `rc@1.2.8`                                    | `(BSD-2-Clause OR MIT OR Apache-2.0)` | `BSD-2-Clause` | allowlist | Selected BSD-2-Clause from dual license |
 | `typescript@7.0.2`                            | `Apache-2.0`                          | `Apache-2.0`   | allowlist | Apache-2.0 notice in package LICENSE    |
 

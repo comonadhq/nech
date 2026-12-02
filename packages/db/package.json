@@ -1,0 +1,21 @@
+{
+  "name": "@nech/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/workspaces.ts",
+    "./rls": "./src/rls.ts",
+    "./messaging": "./src/messaging.ts"
+  },
+  "dependencies": {
+    "@nech/auth": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "postgres": "catalog:"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  }
+}

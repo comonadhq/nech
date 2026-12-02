@@ -353,7 +353,7 @@ create table if not exists public.audit_events (
   metadata jsonb not null default '{}',
   occurred_at timestamptz not null default now(),
   constraint audit_events_pkey primary key (id),
-  constraint audit_events_workspace_id_fkey foreign key (workspace_id) references public.workspaces (id) on delete cascade,
+  constraint audit_events_workspace_id_fkey foreign key (workspace_id) references public.workspaces (id) on delete restrict,
   constraint audit_events_workspace_actor_fkey foreign key (workspace_id, actor_participant_id) references public.participants (workspace_id, id) on delete restrict
 );
 
@@ -615,6 +615,62 @@ begin
 end;
 $$;
 
+create or replace function private.lock_active_participant(
+  p_workspace_id uuid,
+  p_participant_id uuid
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_workspace_id <> private.current_workspace_id()
+     or p_participant_id <> private.current_participant_id() then
+    return false;
+  end if;
+
+  perform 1
+    from public.participants p
+    where p.workspace_id = p_workspace_id
+      and p.id = p_participant_id
+      and p.revoked_at is null
+    for share;
+
+  return found;
+end;
+$$;
+
+create or replace function private.lock_active_membership(
+  p_workspace_id uuid,
+  p_conversation_id uuid,
+  p_participant_id uuid
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_workspace_id <> private.current_workspace_id()
+     or p_participant_id <> private.current_participant_id() then
+    return false;
+  end if;
+
+  perform 1
+    from public.conversation_members cm
+    where cm.workspace_id = p_workspace_id
+      and cm.conversation_id = p_conversation_id
+      and cm.participant_id = p_participant_id
+      and cm.revoked_at is null
+    for share;
+
+  return found;
+end;
+$$;
+
 create or replace function private.worker_owns_outbox(
   p_workspace_id uuid,
   p_outbox_id uuid
@@ -705,6 +761,8 @@ revoke all on function private.lookup_credential(text) from public, anon, authen
 revoke all on function private.lookup_human_participant(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader;
 revoke all on function private.lookup_outbox_for_worker(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader;
 revoke all on function private.lock_active_credential(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
+revoke all on function private.lock_active_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
+revoke all on function private.lock_active_membership(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader;
 revoke all on function private.worker_owns_outbox(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader;
 revoke all on function private.worker_can_read_message(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader;
 revoke all on function private.prevent_audit_mutation() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
@@ -717,6 +775,8 @@ grant execute on function private.lookup_credential(text) to nech_runtime;
 grant execute on function private.lookup_human_participant(uuid, uuid) to nech_runtime;
 grant execute on function private.lookup_outbox_for_worker(uuid, uuid) to nech_runtime;
 grant execute on function private.lock_active_credential(uuid, uuid) to nech_tenant;
+grant execute on function private.lock_active_participant(uuid, uuid) to nech_tenant;
+grant execute on function private.lock_active_membership(uuid, uuid, uuid) to nech_tenant;
 grant execute on function private.worker_owns_outbox(uuid, uuid) to nech_worker;
 grant execute on function private.worker_can_read_message(uuid, uuid) to nech_worker;
 

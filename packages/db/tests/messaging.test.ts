@@ -1,0 +1,186 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  authenticateBearerToken,
+  authenticateHumanUser,
+  authorizeWorkerOutbox,
+  hashBearerToken,
+  parseConversationId,
+  parseIdempotencyKey,
+  parseUserId,
+  parseWorkspaceId,
+} from "@nech/auth";
+import postgres from "postgres";
+import {
+  appendMessage,
+  createPgCredentialLookupStore,
+  createRlsDb,
+  loadOutboxForWorker,
+  type RlsDb,
+} from "../src";
+
+const ADMIN_URL =
+  process.env.NECH_TEST_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const RUNTIME_URL =
+  process.env.NECH_TEST_RUNTIME_DB_URL ??
+  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+
+describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
+  const admin = postgres(ADMIN_URL, { max: 2, prepare: false });
+  const wsAId = randomUUID();
+  const wsBId = randomUUID();
+  const userAId = randomUUID();
+  const userBId = randomUUID();
+  const partAHumanId = randomUUID();
+  const partAAgentId = randomUUID();
+  const partBHumanId = randomUUID();
+  const connAAgentId = randomUUID();
+  const credAAgentId = randomUUID();
+  const convAId = randomUUID();
+  const convBId = randomUUID();
+  const agentToken = `nech_live_test_agent_${randomUUID()}`;
+  let runtimeDb: RlsDb;
+
+  beforeAll(async () => {
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 4 });
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsAId}::uuid, ${`step3-a-${wsAId.slice(0, 8)}`}, 'Workspace A'),
+      (${wsBId}::uuid, ${`step3-b-${wsBId.slice(0, 8)}`}, 'Workspace B')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
+      (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${userBId}::uuid, 'Bob')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read'])`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
+  });
+
+  afterAll(async () => {
+    await runtimeDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  test("writes Message, Inbox, Outbox, and Audit Event atomically and supports authorized replay and worker load", async () => {
+    const wsA = parseWorkspaceId(wsAId);
+    const convA = parseConversationId(convAId);
+    const key1 = parseIdempotencyKey("step3-atomic-key-1");
+    expect(wsA.ok && convA.ok && key1.ok).toBe(true);
+    if (!wsA.ok || !convA.ok || !key1.ok) return;
+
+    const store = createPgCredentialLookupStore(runtimeDb);
+    const auth = await authenticateBearerToken(store, agentToken, wsA.value);
+    expect(auth.ok).toBe(true);
+    if (!auth.ok) return;
+
+    const appended = await appendMessage(runtimeDb, auth.value, {
+      conversationId: convA.value,
+      idempotencyKey: key1.value,
+      blocks: [{ type: "text", text: "Hello from Agent A" }],
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+
+    expect(appended.value.sequence).toBe(1n);
+    expect(appended.value.inboxCount).toBe(1);
+    expect(appended.value.replayed).toBe(false);
+    expect(appended.value.outboxId).toBeDefined();
+
+    const [msgCount] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.messages where id = ${appended.value.id}::uuid`;
+    const [inboxCount] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.inbox_items where message_id = ${appended.value.id}::uuid`;
+    const [outboxCount] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.outbox_events where message_id = ${appended.value.id}::uuid`;
+    const [auditCount] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.audit_events where entity_id = ${appended.value.id}::uuid and event_type = 'message.appended'`;
+
+    expect(msgCount?.count).toBe("1");
+    expect(inboxCount?.count).toBe("1");
+    expect(outboxCount?.count).toBe("1");
+    expect(auditCount?.count).toBe("1");
+
+    const replay = await appendMessage(runtimeDb, auth.value, {
+      conversationId: convA.value,
+      idempotencyKey: key1.value,
+      blocks: [{ type: "text", text: "Hello from Agent A" }],
+    });
+    expect(replay.ok).toBe(true);
+    if (replay.ok) {
+      expect(replay.value.replayed).toBe(true);
+      expect(replay.value.id).toBe(appended.value.id);
+      expect(replay.value.sequence).toBe(1n);
+    }
+
+    const conflict = await appendMessage(runtimeDb, auth.value, {
+      conversationId: convA.value,
+      idempotencyKey: key1.value,
+      blocks: [{ type: "text", text: "Mutated payload" }],
+    });
+    expect(conflict).toEqual({
+      ok: false,
+      error: {
+        _tag: "IdempotencyConflict",
+        reason: "idempotency key reused with different payload",
+      },
+    });
+
+    if (appended.value.outboxId !== undefined) {
+      const worker = await authorizeWorkerOutbox(
+        store,
+        wsA.value,
+        appended.value.outboxId,
+      );
+      expect(worker.ok).toBe(true);
+      if (worker.ok) {
+        const loaded = await loadOutboxForWorker(runtimeDb, worker.value);
+        expect(loaded).toEqual({
+          ok: true,
+          value: {
+            outboxId: appended.value.outboxId,
+            messageId: appended.value.id,
+            conversationId: convA.value,
+            sequence: 1n,
+            status: "pending",
+          },
+        });
+      }
+    }
+  });
+
+  test("rejects cross-workspace write attempts through RLS and membership locks", async () => {
+    const wsA = parseWorkspaceId(wsAId);
+    const userA = parseUserId(userAId);
+    const convB = parseConversationId(convBId);
+    const key = parseIdempotencyKey("cross-ws-attempt");
+    expect(wsA.ok && userA.ok && convB.ok && key.ok).toBe(true);
+    if (!wsA.ok || !userA.ok || !convB.ok || !key.ok) return;
+
+    const store = createPgCredentialLookupStore(runtimeDb);
+    const humanA = await authenticateHumanUser(store, userA.value, wsA.value);
+    expect(humanA.ok).toBe(true);
+    if (!humanA.ok) return;
+
+    const denied = await appendMessage(runtimeDb, humanA.value, {
+      conversationId: convB.value,
+      idempotencyKey: key.value,
+      blocks: [{ type: "text", text: "Cross-tenant attempt" }],
+    });
+    expect(denied).toEqual({
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "participant is not an active conversation member",
+      },
+    });
+  });
+});
