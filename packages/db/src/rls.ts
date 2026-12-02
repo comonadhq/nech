@@ -33,9 +33,10 @@ export interface RlsDb {
   close(): Promise<void>;
 }
 
-export type StorageFailure =
-  | { readonly _tag: "StorageUnavailable"; readonly reason: string }
-  | { readonly _tag: "CommitOutcomeUnknown"; readonly reason: string };
+export type StorageFailure = {
+  readonly _tag: "StorageUnavailable";
+  readonly reason: string;
+};
 
 export interface TenantProbe {
   readonly workspaceId: WorkspaceId;
@@ -58,7 +59,9 @@ export type IsolationResult =
       readonly leakedWorkspaceIds: readonly string[];
     };
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+export function isRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -66,14 +69,22 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function parseDateOrNull(value: unknown): Date | null {
-  if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value;
+export function parseOptionalDate(value: unknown): Result<Date | null, string> {
+  if (value === null) return { ok: true, value: null };
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return { ok: false, error: "invalid Date timestamp" };
+    }
+    return { ok: true, value };
+  }
   if (typeof value === "string") {
     const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
+    if (Number.isNaN(parsed.getTime())) {
+      return { ok: false, error: `invalid timestamp string "${value}"` };
+    }
+    return { ok: true, value: parsed };
   }
-  return null;
+  return { ok: false, error: "unexpected timestamp value type" };
 }
 
 function parseStringArray(value: unknown): readonly string[] | undefined {
@@ -200,7 +211,16 @@ export async function bindWorkspace(
           ? firstPid.pid
           : isRecord(firstPid) && typeof firstPid.pid === "string"
             ? Number.parseInt(firstPid.pid, 10)
-            : -1;
+            : Number.NaN;
+      if (!Number.isSafeInteger(backendPid) || backendPid <= 0) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "unable to read PostgreSQL backend pid",
+          },
+        };
+      }
 
       if (binding.role === "nech_worker") {
         return {
@@ -313,6 +333,17 @@ export function createPgCredentialLookupStore(
             },
           };
         }
+        const revokedAt = parseOptionalDate(first.revoked_at);
+        const expiresAt = parseOptionalDate(first.expires_at);
+        if (!revokedAt.ok || !expiresAt.ok) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "corrupt credential timestamps",
+            },
+          };
+        }
         return {
           ok: true,
           value: {
@@ -323,8 +354,8 @@ export function createPgCredentialLookupStore(
             contactId,
             principalKind,
             scopes,
-            revokedAt: parseDateOrNull(first.revoked_at),
-            expiresAt: parseDateOrNull(first.expires_at),
+            revokedAt: revokedAt.value,
+            expiresAt: expiresAt.value,
           },
         };
       } catch (error) {
@@ -378,6 +409,16 @@ export function createPgCredentialLookupStore(
             },
           };
         }
+        const revokedAt = parseOptionalDate(first.revoked_at);
+        if (!revokedAt.ok) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "corrupt human participant timestamp",
+            },
+          };
+        }
         return {
           ok: true,
           value: {
@@ -385,7 +426,7 @@ export function createPgCredentialLookupStore(
             participantId,
             userId: foundUserId,
             role,
-            revokedAt: parseDateOrNull(first.revoked_at),
+            revokedAt: revokedAt.value,
           },
         };
       } catch (error) {

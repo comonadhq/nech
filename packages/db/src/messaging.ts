@@ -13,6 +13,7 @@ import {
 } from "@nech/auth";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
+  isRecord,
   withRlsTransaction,
   type RlsDb,
   type RlsTx,
@@ -65,10 +66,6 @@ export type DeliveryLoadFailure =
   | StorageFailure
   | { readonly _tag: "OutboxUnavailable"; readonly reason: string };
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 export function hashMessagePayload(blocks: readonly TextBlock[]): string {
   const canonical = blocks.map((block) => ({
     type: block.type,
@@ -82,9 +79,7 @@ function credentialIdFor(principal: ParticipantPrincipal): string | undefined {
     case "human":
       return undefined;
     case "machine":
-      return principal.authentication.kind === "participant-token"
-        ? principal.authentication.credentialId
-        : undefined;
+      return principal.credentialId;
     case "external-contact":
       return principal.credentialId;
     default: {

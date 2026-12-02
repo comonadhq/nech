@@ -1,8 +1,19 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Result } from "./result";
 
 declare const idBrand: unique symbol;
 const verifiedAuthority: unique symbol = Symbol("nech.verifiedAuthority");
+const verifiedPrincipals = new WeakSet<object>();
+
+function sealPrincipal<T extends object>(value: T): T {
+  const frozen = Object.freeze(value);
+  verifiedPrincipals.add(frozen);
+  return frozen;
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 type Brand<Tag extends string> = { readonly [idBrand]: Tag };
 type Id<Tag extends string> = string & Brand<Tag>;
@@ -131,14 +142,10 @@ export interface HumanPrincipal extends ParticipantAuthority {
   readonly userId: UserId;
 }
 
-export type MachineAuthentication =
-  | { readonly kind: "participant-token"; readonly credentialId: CredentialId }
-  | { readonly kind: "provider-webhook" };
-
 export interface MachinePrincipal extends ParticipantAuthority {
   readonly kind: "machine";
   readonly connectionId: ConnectionId;
-  readonly authentication: MachineAuthentication;
+  readonly credentialId: CredentialId;
 }
 
 export interface ExternalContactPrincipal extends ParticipantAuthority {
@@ -202,36 +209,185 @@ export interface CredentialLookupStore {
   ): Promise<Result<WorkerOutboxLookupRow | undefined, AuthFailure>>;
 }
 
+export interface VerifiedHumanJwtClaims {
+  readonly userId: UserId;
+}
+
+export interface HumanJwtVerifier {
+  verify(
+    rawJwt: string,
+    now: Date,
+  ): Promise<Result<VerifiedHumanJwtClaims, AuthFailure>>;
+}
+
+export interface Hs256JwtVerifierConfig {
+  readonly secret: string;
+  readonly issuer: string;
+  readonly audience: string;
+}
+
+const BASE64URL_PART = /^[A-Za-z0-9_-]+$/;
+
+function decodeJsonBase64Url(part: string): Result<unknown, AuthFailure> {
+  if (!BASE64URL_PART.test(part)) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "malformed jwt encoding" },
+    };
+  }
+  try {
+    const decoded = Buffer.from(part, "base64url").toString("utf8");
+    return { ok: true, value: JSON.parse(decoded) };
+  } catch {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "invalid jwt json" },
+    };
+  }
+}
+
+export function createHs256JwtVerifier(
+  config: Hs256JwtVerifierConfig,
+): HumanJwtVerifier {
+  return {
+    async verify(
+      rawJwt: string,
+      now: Date,
+    ): Promise<Result<VerifiedHumanJwtClaims, AuthFailure>> {
+      const trimmed = rawJwt.trim();
+      const parts = trimmed.split(".");
+      if (parts.length !== 3) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "malformed jwt token" },
+        };
+      }
+      const [rawHeader, rawPayload, rawSignature] = parts;
+      if (
+        rawHeader === undefined ||
+        rawPayload === undefined ||
+        rawSignature === undefined ||
+        !BASE64URL_PART.test(rawSignature)
+      ) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "malformed jwt segments" },
+        };
+      }
+
+      const headerResult = decodeJsonBase64Url(rawHeader);
+      if (!headerResult.ok) return headerResult;
+      if (!isRecord(headerResult.value) || headerResult.value.alg !== "HS256") {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "unsupported jwt alg" },
+        };
+      }
+
+      const expectedSignature = createHmac("sha256", config.secret)
+        .update(`${rawHeader}.${rawPayload}`, "utf8")
+        .digest();
+      const actualSignature = Buffer.from(rawSignature, "base64url");
+      if (
+        actualSignature.length !== expectedSignature.length ||
+        !timingSafeEqual(actualSignature, expectedSignature)
+      ) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "invalid jwt signature" },
+        };
+      }
+
+      const payloadResult = decodeJsonBase64Url(rawPayload);
+      if (!payloadResult.ok) return payloadResult;
+      const payload = payloadResult.value;
+      if (!isRecord(payload)) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "invalid jwt payload" },
+        };
+      }
+
+      if (payload.iss !== config.issuer) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt issuer mismatch" },
+        };
+      }
+      const audienceMatches =
+        payload.aud === config.audience ||
+        (Array.isArray(payload.aud) && payload.aud.includes(config.audience));
+      if (!audienceMatches) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt audience mismatch" },
+        };
+      }
+      if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt missing exp" },
+        };
+      }
+      if (payload.exp * 1000 <= now.getTime()) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt expired" },
+        };
+      }
+      if (payload.nbf !== undefined) {
+        if (
+          typeof payload.nbf !== "number" ||
+          !Number.isFinite(payload.nbf) ||
+          payload.nbf * 1000 > now.getTime()
+        ) {
+          return {
+            ok: false,
+            error: { _tag: "Unauthenticated", reason: "jwt not yet valid" },
+          };
+        }
+      }
+      if (typeof payload.sub !== "string") {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt missing sub" },
+        };
+      }
+      const parsedUser = parseUserId(payload.sub);
+      if (!parsedUser.ok) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt invalid sub" },
+        };
+      }
+      return { ok: true, value: { userId: parsedUser.value } };
+    },
+  };
+}
+
 export function isVerifiedPrincipal(value: Principal): boolean {
-  return value[verifiedAuthority] === true;
+  return (
+    verifiedPrincipals.has(value) &&
+    value[verifiedAuthority] === true &&
+    Object.isFrozen(value)
+  );
 }
 
 export function hashBearerToken(rawToken: string): string {
   return createHash("sha256").update(rawToken, "utf8").digest("hex");
 }
 
-export function verifyMachineWebhookPrincipal(input: {
-  readonly workspaceId: WorkspaceId;
-  readonly participantId: ParticipantId;
-  readonly connectionId: ConnectionId;
-  readonly scopes: readonly ParticipantScope[];
-}): MachinePrincipal {
-  return Object.freeze({
-    [verifiedAuthority]: true as const,
-    kind: "machine" as const,
-    workspaceId: input.workspaceId,
-    participantId: input.participantId,
-    connectionId: input.connectionId,
-    authentication: Object.freeze({ kind: "provider-webhook" as const }),
-    scopes: Object.freeze([...input.scopes]),
-  });
-}
-
-export async function authenticateHumanUser(
+export async function authenticateHumanJwt(
+  verifier: HumanJwtVerifier,
   store: CredentialLookupStore,
-  userId: UserId,
+  rawJwt: string,
   workspaceId: WorkspaceId,
+  now: () => Date = () => new Date(),
 ): Promise<Result<HumanPrincipal, AuthFailure>> {
+  const verified = await verifier.verify(rawJwt, now());
+  if (!verified.ok) return verified;
+  const userId = verified.value.userId;
+
   const lookup = await store.lookupHumanParticipant(userId, workspaceId);
   if (!lookup.ok) return lookup;
   const row = lookup.value;
@@ -258,7 +414,7 @@ export async function authenticateHumanUser(
   }
   return {
     ok: true,
-    value: Object.freeze({
+    value: sealPrincipal({
       [verifiedAuthority]: true as const,
       kind: "human" as const,
       workspaceId: parsedWorkspace.value,
@@ -345,16 +501,13 @@ export async function authenticateBearerToken(
       }
       return {
         ok: true,
-        value: Object.freeze({
+        value: sealPrincipal({
           [verifiedAuthority]: true as const,
           kind: "machine" as const,
           workspaceId: parsedWorkspace.value,
           participantId: parsedParticipant.value,
           connectionId: parsedConnection.value,
-          authentication: Object.freeze({
-            kind: "participant-token" as const,
-            credentialId: parsedCredential.value,
-          }),
+          credentialId: parsedCredential.value,
           scopes: parsedScopes.value,
         }),
       };
@@ -378,7 +531,7 @@ export async function authenticateBearerToken(
       }
       return {
         ok: true,
-        value: Object.freeze({
+        value: sealPrincipal({
           [verifiedAuthority]: true as const,
           kind: "external-contact" as const,
           workspaceId: parsedWorkspace.value,
@@ -429,7 +582,7 @@ export async function authorizeWorkerOutbox(
   }
   return {
     ok: true,
-    value: Object.freeze({
+    value: sealPrincipal({
       [verifiedAuthority]: true as const,
       kind: "worker" as const,
       workspaceId: parsedWorkspace.value,
@@ -474,14 +627,11 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         principalKind: "machine",
         participantId: principal.participantId,
         userId: "",
-        credentialId:
-          principal.authentication.kind === "participant-token"
-            ? principal.authentication.credentialId
-            : "",
+        credentialId: principal.credentialId,
         connectionId: principal.connectionId,
         contactId: "",
         outboxId: "",
-        authMode: principal.authentication.kind,
+        authMode: "participant-token",
       };
     case "external-contact":
       return {

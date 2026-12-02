@@ -2,12 +2,11 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   authenticateBearerToken,
-  authenticateHumanUser,
+  authenticateHumanJwt,
   authorizeWorkerOutbox,
   hashBearerToken,
   parseConversationId,
   parseIdempotencyKey,
-  parseUserId,
   parseWorkspaceId,
 } from "@nech/auth";
 import postgres from "postgres";
@@ -16,15 +15,16 @@ import {
   createPgCredentialLookupStore,
   createRlsDb,
   loadOutboxForWorker,
+  parseOptionalDate,
+  withRlsTransaction,
   type RlsDb,
 } from "../src";
-
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+import {
+  ADMIN_URL,
+  RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
 
 describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
   const admin = postgres(ADMIN_URL, { max: 2, prepare: false });
@@ -157,16 +157,22 @@ describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
     }
   });
 
-  test("rejects cross-workspace write attempts through RLS and membership locks", async () => {
+  test("rejects cross-workspace write attempts, spread-forged principals, and corrupt timestamps", async () => {
     const wsA = parseWorkspaceId(wsAId);
-    const userA = parseUserId(userAId);
+    const wsB = parseWorkspaceId(wsBId);
     const convB = parseConversationId(convBId);
     const key = parseIdempotencyKey("cross-ws-attempt");
-    expect(wsA.ok && userA.ok && convB.ok && key.ok).toBe(true);
-    if (!wsA.ok || !userA.ok || !convB.ok || !key.ok) return;
+    expect(wsA.ok && wsB.ok && convB.ok && key.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok || !convB.ok || !key.ok) return;
 
     const store = createPgCredentialLookupStore(runtimeDb);
-    const humanA = await authenticateHumanUser(store, userA.value, wsA.value);
+    const verifier = createTestHumanJwtVerifier();
+    const humanA = await authenticateHumanJwt(
+      verifier,
+      store,
+      signHumanTestJwt(userAId),
+      wsA.value,
+    );
     expect(humanA.ok).toBe(true);
     if (!humanA.ok) return;
 
@@ -182,5 +188,24 @@ describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
         reason: "participant is not an active conversation member",
       },
     });
+
+    const forgedSpread = { ...humanA.value, workspaceId: wsB.value };
+    const forgedOutcome = await withRlsTransaction<string, never>(
+      runtimeDb,
+      forgedSpread,
+      async () => ({ ok: true, value: "unreachable" }),
+    );
+    expect(forgedOutcome).toEqual({
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "unverified principal rejected at database boundary",
+      },
+    });
+
+    expect(parseOptionalDate(null)).toEqual({ ok: true, value: null });
+    expect(parseOptionalDate("not-a-timestamp").ok).toBe(false);
+    expect(parseOptionalDate(undefined).ok).toBe(false);
+    expect(parseOptionalDate(12345).ok).toBe(false);
   });
 });

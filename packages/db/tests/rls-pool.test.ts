@@ -4,13 +4,12 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   authenticateBearerToken,
-  authenticateHumanUser,
+  authenticateHumanJwt,
   authorizeWorkerOutbox,
   hashBearerToken,
   parseConversationId,
   parseIdempotencyKey,
   parseOutboxId,
-  parseUserId,
   parseWorkspaceId,
   type Principal,
 } from "@nech/auth";
@@ -28,19 +27,17 @@ import {
   type RlsDb,
 } from "../src";
 import { messages } from "../src/schema/workspaces";
+import {
+  ADMIN_URL,
+  ANON_KEY,
+  REST_URL,
+  RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
-const REST_URL =
-  process.env.NECH_TEST_REST_URL ?? "http://127.0.0.1:55321/rest/v1";
-const ANON_KEY =
-  process.env.NECH_TEST_ANON_KEY ??
-  "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
 const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..");
+const jwtVerifier = createTestHumanJwtVerifier();
 
 function pgErrorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
@@ -125,14 +122,22 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
   test("[control:pooled-rls-isolation] reuses one pooled backend PID across commits and rollbacks with zero claim or workspace leaks", async () => {
     const wsA = parseWorkspaceId(wsAId);
     const wsB = parseWorkspaceId(wsBId);
-    const userA = parseUserId(userAId);
-    const userB = parseUserId(userBId);
-    expect(wsA.ok && wsB.ok && userA.ok && userB.ok).toBe(true);
-    if (!wsA.ok || !wsB.ok || !userA.ok || !userB.ok) return;
+    expect(wsA.ok && wsB.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok) return;
 
     const store = createPgCredentialLookupStore(singleConnDb);
-    const alice = await authenticateHumanUser(store, userA.value, wsA.value);
-    const bob = await authenticateHumanUser(store, userB.value, wsB.value);
+    const alice = await authenticateHumanJwt(
+      jwtVerifier,
+      store,
+      signHumanTestJwt(userAId),
+      wsA.value,
+    );
+    const bob = await authenticateHumanJwt(
+      jwtVerifier,
+      store,
+      signHumanTestJwt(userBId),
+      wsB.value,
+    );
     expect(alice.ok && bob.ok).toBe(true);
     if (!alice.ok || !bob.ok) return;
 
@@ -230,7 +235,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
   test("[control:append-order-concurrency] orders concurrent appends and lets two senders share one idempotency key", async () => {
     const wsA = parseWorkspaceId(wsAId);
-    const userA = parseUserId(userAId);
     const convA = parseConversationId(convAId);
     const sharedKey = parseIdempotencyKey("shared-key-between-senders");
     const aliceRetryKey = parseIdempotencyKey("alice-concurrent-retry");
@@ -238,7 +242,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     const agentKey2 = parseIdempotencyKey("agent-distinct-2");
     expect(
       wsA.ok &&
-        userA.ok &&
         convA.ok &&
         sharedKey.ok &&
         aliceRetryKey.ok &&
@@ -247,7 +250,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     ).toBe(true);
     if (
       !wsA.ok ||
-      !userA.ok ||
       !convA.ok ||
       !sharedKey.ok ||
       !aliceRetryKey.ok ||
@@ -258,7 +260,12 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     }
 
     const store = createPgCredentialLookupStore(concurrentDb);
-    const alice = await authenticateHumanUser(store, userA.value, wsA.value);
+    const alice = await authenticateHumanJwt(
+      jwtVerifier,
+      store,
+      signHumanTestJwt(userAId),
+      wsA.value,
+    );
     const agent = await authenticateBearerToken(store, agentToken, wsA.value);
     expect(alice.ok && agent.ok).toBe(true);
     if (!alice.ok || !agent.ok) return;
@@ -349,14 +356,18 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       (${wsAId}::uuid, ${auditConvId}::uuid, ${partAHumanId}::uuid, 'owner')`;
 
     const wsA = parseWorkspaceId(wsAId);
-    const userA = parseUserId(userAId);
     const auditConv = parseConversationId(auditConvId);
     const auditKey = parseIdempotencyKey("audit-immutability-seed");
-    expect(wsA.ok && userA.ok && auditConv.ok && auditKey.ok).toBe(true);
-    if (!wsA.ok || !userA.ok || !auditConv.ok || !auditKey.ok) return;
+    expect(wsA.ok && auditConv.ok && auditKey.ok).toBe(true);
+    if (!wsA.ok || !auditConv.ok || !auditKey.ok) return;
 
     const store = createPgCredentialLookupStore(concurrentDb);
-    const alice = await authenticateHumanUser(store, userA.value, wsA.value);
+    const alice = await authenticateHumanJwt(
+      jwtVerifier,
+      store,
+      signHumanTestJwt(userAId),
+      wsA.value,
+    );
     expect(alice.ok).toBe(true);
     if (!alice.ok) return;
 
@@ -496,7 +507,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceRevokedMemberId}::uuid, 'member')`;
 
     const ws = parseWorkspaceId(raceWsId);
-    const user = parseUserId(raceUserId);
     const conv = parseConversationId(raceConvId);
     const key1 = parseIdempotencyKey("race-cred-loses");
     const key2 = parseIdempotencyKey("race-member-loses");
@@ -507,7 +517,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     const key7 = parseIdempotencyKey("race-expired-mid-tx");
     expect(
       ws.ok &&
-        user.ok &&
         conv.ok &&
         key1.ok &&
         key2.ok &&
@@ -519,7 +528,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     ).toBe(true);
     if (
       !ws.ok ||
-      !user.ok ||
       !conv.ok ||
       !key1.ok ||
       !key2.ok ||
@@ -546,7 +554,12 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       tokenExpiring,
       ws.value,
     );
-    const human = await authenticateHumanUser(store, user.value, ws.value);
+    const human = await authenticateHumanJwt(
+      jwtVerifier,
+      store,
+      signHumanTestJwt(raceUserId),
+      ws.value,
+    );
     expect(
       agent1.ok &&
         agent2.ok &&

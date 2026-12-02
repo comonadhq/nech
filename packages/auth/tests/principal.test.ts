@@ -1,12 +1,13 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
   authenticateBearerToken,
-  authenticateHumanUser,
+  authenticateHumanJwt,
   authorizeWorkerOutbox,
+  createHs256JwtVerifier,
   hashBearerToken,
   isVerifiedPrincipal,
   parseOutboxId,
-  parseUserId,
   parseWorkspaceId,
   toRlsBinding,
   type CredentialLookupRow,
@@ -14,6 +15,27 @@ import {
   type HumanLookupRow,
   type WorkerOutboxLookupRow,
 } from "../src/principal";
+
+const TEST_SECRET = "nech-unit-test-hs256-secret-32-bytes";
+const TEST_ISS = "http://127.0.0.1:55321/auth/v1";
+const TEST_AUD = "authenticated";
+
+function signJwt(
+  payload: Readonly<Record<string, unknown>>,
+  secret: string = TEST_SECRET,
+  header: Readonly<Record<string, unknown>> = { alg: "HS256", typ: "JWT" },
+): string {
+  const encodedHeader = Buffer.from(JSON.stringify(header), "utf8").toString(
+    "base64url",
+  );
+  const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url",
+  );
+  const signature = createHmac("sha256", secret)
+    .update(`${encodedHeader}.${encodedPayload}`, "utf8")
+    .digest("base64url");
+  return `${encodedHeader}.${encodedPayload}.${signature}`;
+}
 
 const WORKSPACE_A = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_B = "22222222-2222-4222-8222-222222222222";
@@ -172,13 +194,12 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     });
   });
 
-  test("authenticates human users and restricts workers to one workspace and outbox row", async () => {
+  test("authenticates verified human JWTs, blocks spread forgery, and restricts workers to one workspace and outbox row", async () => {
     const wsA = parseWorkspaceId(WORKSPACE_A);
     const wsB = parseWorkspaceId(WORKSPACE_B);
-    const userA = parseUserId(USER_A);
     const outboxA = parseOutboxId(OUTBOX_A);
-    expect(wsA.ok && wsB.ok && userA.ok && outboxA.ok).toBe(true);
-    if (!wsA.ok || !wsB.ok || !userA.ok || !outboxA.ok) return;
+    expect(wsA.ok && wsB.ok && outboxA.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok || !outboxA.ok) return;
 
     const store = createFakeStore({
       human: {
@@ -193,10 +214,85 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         outboxId: OUTBOX_A,
       },
     });
+    const verifier = createHs256JwtVerifier({
+      secret: TEST_SECRET,
+      issuer: TEST_ISS,
+      audience: TEST_AUD,
+    });
+    const fixedNow = () => new Date("2026-12-02T00:00:00Z");
+    const fixedSec = Math.floor(fixedNow().getTime() / 1000);
 
-    const human = await authenticateHumanUser(store, userA.value, wsA.value);
+    const validJwt = signJwt({
+      sub: USER_A,
+      iss: TEST_ISS,
+      aud: TEST_AUD,
+      exp: fixedSec + 600,
+    });
+    const badSigJwt = signJwt(
+      { sub: USER_A, iss: TEST_ISS, aud: TEST_AUD, exp: fixedSec + 600 },
+      "wrong-secret",
+    );
+    const algNoneJwt = signJwt(
+      { sub: USER_A, iss: TEST_ISS, aud: TEST_AUD, exp: fixedSec + 600 },
+      TEST_SECRET,
+      { alg: "none", typ: "JWT" },
+    );
+    const expiredJwt = signJwt({
+      sub: USER_A,
+      iss: TEST_ISS,
+      aud: TEST_AUD,
+      exp: fixedSec - 1,
+    });
+
+    expect(
+      await authenticateHumanJwt(
+        verifier,
+        store,
+        badSigJwt,
+        wsA.value,
+        fixedNow,
+      ),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "invalid jwt signature" },
+    });
+    expect(
+      await authenticateHumanJwt(
+        verifier,
+        store,
+        algNoneJwt,
+        wsA.value,
+        fixedNow,
+      ),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "unsupported jwt alg" },
+    });
+    expect(
+      await authenticateHumanJwt(
+        verifier,
+        store,
+        expiredJwt,
+        wsA.value,
+        fixedNow,
+      ),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "jwt expired" },
+    });
+
+    const human = await authenticateHumanJwt(
+      verifier,
+      store,
+      validJwt,
+      wsA.value,
+      fixedNow,
+    );
     expect(human.ok).toBe(true);
     if (human.ok) {
+      expect(isVerifiedPrincipal(human.value)).toBe(true);
+      const spreadForged = { ...human.value, workspaceId: wsB.value };
+      expect(isVerifiedPrincipal(spreadForged)).toBe(false);
       expect(toRlsBinding(human.value)).toEqual({
         role: "nech_tenant",
         workspaceId: wsA.value,
@@ -214,6 +310,10 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     const worker = await authorizeWorkerOutbox(store, wsA.value, outboxA.value);
     expect(worker.ok).toBe(true);
     if (worker.ok) {
+      expect(isVerifiedPrincipal(worker.value)).toBe(true);
+      expect(
+        isVerifiedPrincipal({ ...worker.value, workspaceId: wsB.value }),
+      ).toBe(false);
       expect(toRlsBinding(worker.value)).toEqual({
         role: "nech_worker",
         workspaceId: wsA.value,

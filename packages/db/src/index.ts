@@ -4,6 +4,7 @@ export {
   createPgCredentialLookupStore,
   createRlsDb,
   inspectIsolation,
+  parseOptionalDate,
   withRlsTransaction,
   type IsolationResult,
   type NechDatabase,
