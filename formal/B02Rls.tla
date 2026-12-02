@@ -8,7 +8,8 @@ VARIABLES
   connRole,
   connWs,
   callerWs,
-  revoked,
+  credRevoked,
+  accessRevoked,
   writeLock,
   writesCommitted,
   leaked,
@@ -19,7 +20,8 @@ vars == <<
   connRole,
   connWs,
   callerWs,
-  revoked,
+  credRevoked,
+  accessRevoked,
   writeLock,
   writesCommitted,
   leaked,
@@ -30,12 +32,15 @@ TxStates == {"idle", "bound", "locked"}
 Roles == {"unbound", "tenant", "worker"}
 WsOrNone == Workspaces \cup {"none"}
 
+IsRevoked(ws) == credRevoked[ws] \/ accessRevoked[ws]
+
 TypeOK ==
   /\ txState \in TxStates
   /\ connRole \in Roles
   /\ connWs \in WsOrNone
   /\ callerWs \in WsOrNone
-  /\ revoked \in [Workspaces -> BOOLEAN]
+  /\ credRevoked \in [Workspaces -> BOOLEAN]
+  /\ accessRevoked \in [Workspaces -> BOOLEAN]
   /\ writeLock \in WsOrNone
   /\ writesCommitted \in 0..MaxWrites
   /\ leaked \in BOOLEAN
@@ -57,7 +62,8 @@ Init ==
   /\ connRole = "unbound"
   /\ connWs = "none"
   /\ callerWs = "none"
-  /\ revoked = [ws \in Workspaces |-> FALSE]
+  /\ credRevoked = [ws \in Workspaces |-> FALSE]
+  /\ accessRevoked = [ws \in Workspaces |-> FALSE]
   /\ writeLock = "none"
   /\ writesCommitted = 0
   /\ leaked = FALSE
@@ -70,7 +76,7 @@ BeginBindWorkspace(ws) ==
   /\ connRole' = "tenant"
   /\ connWs' = ws
   /\ callerWs' = ws
-  /\ UNCHANGED <<revoked, writeLock, writesCommitted, leaked, committedAfterRevoke>>
+  /\ UNCHANGED <<credRevoked, accessRevoked, writeLock, writesCommitted, leaked, committedAfterRevoke>>
 
 BeginBindWorker(ws) ==
   /\ txState = "idle"
@@ -79,7 +85,7 @@ BeginBindWorker(ws) ==
   /\ connRole' = "worker"
   /\ connWs' = ws
   /\ callerWs' = ws
-  /\ UNCHANGED <<revoked, writeLock, writesCommitted, leaked, committedAfterRevoke>>
+  /\ UNCHANGED <<credRevoked, accessRevoked, writeLock, writesCommitted, leaked, committedAfterRevoke>>
 
 UnboundQueryDenied ==
   /\ txState = "idle"
@@ -90,21 +96,21 @@ ReadTenant(targetWs) ==
   /\ txState \in {"bound", "locked"}
   /\ connRole = "tenant"
   /\ targetWs \in Workspaces
-  /\ IF connWs = targetWs /\ ~revoked[targetWs]
+  /\ IF connWs = targetWs /\ ~IsRevoked(targetWs)
      THEN leaked' = (leaked \/ (targetWs /= callerWs))
      ELSE UNCHANGED leaked
-  /\ UNCHANGED <<txState, connRole, connWs, callerWs, revoked, writeLock, writesCommitted, committedAfterRevoke>>
+  /\ UNCHANGED <<txState, connRole, connWs, callerWs, credRevoked, accessRevoked, writeLock, writesCommitted, committedAfterRevoke>>
 
 AcquireWriteLock ==
   /\ txState = "bound"
   /\ connRole = "tenant"
   /\ connWs \in Workspaces
   /\ writesCommitted < MaxWrites
-  /\ ~revoked[connWs]
+  /\ ~IsRevoked(connWs)
   /\ writeLock = "none"
   /\ txState' = "locked"
   /\ writeLock' = connWs
-  /\ UNCHANGED <<connRole, connWs, callerWs, revoked, writesCommitted, leaked, committedAfterRevoke>>
+  /\ UNCHANGED <<connRole, connWs, callerWs, credRevoked, accessRevoked, writesCommitted, leaked, committedAfterRevoke>>
 
 CommitWrite ==
   /\ txState = "locked"
@@ -112,13 +118,13 @@ CommitWrite ==
   /\ connWs \in Workspaces
   /\ writesCommitted < MaxWrites
   /\ writesCommitted' = writesCommitted + 1
-  /\ committedAfterRevoke' = (committedAfterRevoke \/ revoked[connWs])
+  /\ committedAfterRevoke' = (committedAfterRevoke \/ IsRevoked(connWs))
   /\ txState' = "idle"
   /\ connRole' = "unbound"
   /\ connWs' = "none"
   /\ callerWs' = "none"
   /\ writeLock' = "none"
-  /\ UNCHANGED <<revoked, leaked>>
+  /\ UNCHANGED <<credRevoked, accessRevoked, leaked>>
 
 CommitReadOnly ==
   /\ txState = "bound"
@@ -127,7 +133,7 @@ CommitReadOnly ==
   /\ connWs' = "none"
   /\ callerWs' = "none"
   /\ writeLock' = "none"
-  /\ UNCHANGED <<revoked, writesCommitted, leaked, committedAfterRevoke>>
+  /\ UNCHANGED <<credRevoked, accessRevoked, writesCommitted, leaked, committedAfterRevoke>>
 
 RollbackTx ==
   /\ txState \in {"bound", "locked"}
@@ -136,14 +142,21 @@ RollbackTx ==
   /\ connWs' = "none"
   /\ callerWs' = "none"
   /\ writeLock' = "none"
-  /\ UNCHANGED <<revoked, writesCommitted, leaked, committedAfterRevoke>>
+  /\ UNCHANGED <<credRevoked, accessRevoked, writesCommitted, leaked, committedAfterRevoke>>
 
 RevokeCredential(ws) ==
   /\ ws \in Workspaces
-  /\ ~revoked[ws]
+  /\ ~credRevoked[ws]
   /\ writeLock /= ws
-  /\ revoked' = [revoked EXCEPT ![ws] = TRUE]
-  /\ UNCHANGED <<txState, connRole, connWs, callerWs, writeLock, writesCommitted, leaked, committedAfterRevoke>>
+  /\ credRevoked' = [credRevoked EXCEPT ![ws] = TRUE]
+  /\ UNCHANGED <<txState, connRole, connWs, callerWs, accessRevoked, writeLock, writesCommitted, leaked, committedAfterRevoke>>
+
+RevokeAccess(ws) ==
+  /\ ws \in Workspaces
+  /\ ~accessRevoked[ws]
+  /\ writeLock /= ws
+  /\ accessRevoked' = [accessRevoked EXCEPT ![ws] = TRUE]
+  /\ UNCHANGED <<txState, connRole, connWs, callerWs, credRevoked, writeLock, writesCommitted, leaked, committedAfterRevoke>>
 
 Next ==
   \/ \E ws \in Workspaces : BeginBindWorkspace(ws)
@@ -155,6 +168,7 @@ Next ==
   \/ CommitReadOnly
   \/ RollbackTx
   \/ \E ws \in Workspaces : RevokeCredential(ws)
+  \/ \E ws \in Workspaces : RevokeAccess(ws)
 
 Spec ==
   /\ Init

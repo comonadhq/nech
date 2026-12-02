@@ -21,6 +21,23 @@ export const DEFAULT_MIGRATIONS_DIR = join(
   "migrations",
 );
 
+const RESTRICTED_ROLES = [
+  "nech_runtime",
+  "nech_tenant",
+  "nech_worker",
+  "nech_audit_reader",
+  "nech_auth_helper",
+  "nech_audit_writer",
+] as const;
+
+const POLICY_CHECKED_ROLES = new Set<string>([
+  "nech_tenant",
+  "nech_worker",
+  "nech_audit_reader",
+  "nech_auth_helper",
+  "nech_audit_writer",
+]);
+
 export interface ColumnSpec {
   readonly name: string;
   readonly sqlType: string;
@@ -31,6 +48,7 @@ export interface TableSpec {
   readonly schema: string;
   readonly name: string;
   readonly columns: ReadonlyMap<string, ColumnSpec>;
+  readonly foreignKeys: ReadonlySet<string>;
 }
 
 export interface SchemaDriftSummary {
@@ -61,6 +79,91 @@ function normalizeSqlType(raw: string): string {
   if (lowered === "int8" || lowered === "bigint") return "bigint";
   if (lowered === "text[]" || lowered === "array") return "text[]";
   return lowered;
+}
+
+function formatForeignKey(
+  columns: readonly string[],
+  refSchema: string,
+  refTable: string,
+  refColumns: readonly string[],
+): string {
+  const cols = columns.map((col) => col.trim().toLowerCase()).join(",");
+  const refs = refColumns.map((col) => col.trim().toLowerCase()).join(",");
+  return `(${cols})->${refSchema.toLowerCase()}.${refTable.toLowerCase()}(${refs})`;
+}
+
+export function stripSqlComments(sqlText: string): string {
+  let out = "";
+  let index = 0;
+  const len = sqlText.length;
+
+  while (index < len) {
+    const ch = sqlText[index];
+    const next = sqlText[index + 1];
+
+    if (ch === "-" && next === "-") {
+      index += 2;
+      while (index < len && sqlText[index] !== "\n") {
+        index += 1;
+      }
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      index += 2;
+      let depth = 1;
+      while (index < len && depth > 0) {
+        if (sqlText[index] === "/" && sqlText[index + 1] === "*") {
+          depth += 1;
+          index += 2;
+        } else if (sqlText[index] === "*" && sqlText[index + 1] === "/") {
+          depth -= 1;
+          index += 2;
+        } else {
+          index += 1;
+        }
+      }
+      out += " ";
+      continue;
+    }
+
+    if (ch === "'") {
+      out += ch;
+      index += 1;
+      while (index < len) {
+        const current = sqlText[index];
+        out += current;
+        index += 1;
+        if (current === "'") {
+          if (sqlText[index] === "'") {
+            out += "'";
+            index += 1;
+          } else {
+            break;
+          }
+        }
+      }
+      continue;
+    }
+
+    if (ch === "$") {
+      const tagMatch = /^\$[a-z0-9_]*\$/i.exec(sqlText.slice(index));
+      if (tagMatch !== null) {
+        const tag = tagMatch[0];
+        const endPos = sqlText.indexOf(tag, index + tag.length);
+        if (endPos !== -1) {
+          out += sqlText.slice(index, endPos + tag.length);
+          index = endPos + tag.length;
+          continue;
+        }
+      }
+    }
+
+    out += ch;
+    index += 1;
+  }
+
+  return out;
 }
 
 function loadConcatenatedSql(dir: string): Result<string, string> {
@@ -98,23 +201,24 @@ function splitTopLevelCommas(body: string): readonly string[] {
 }
 
 export function parseSqlTables(sqlText: string): readonly TableSpec[] {
+  const stripped = stripSqlComments(sqlText);
   const tables: TableSpec[] = [];
   const headerPattern =
     /create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(/gi;
 
-  for (const match of sqlText.matchAll(headerPattern)) {
+  for (const match of stripped.matchAll(headerPattern)) {
     const schema = match[1]?.toLowerCase();
     const name = match[2]?.toLowerCase();
     const startIndex = match.index;
     if (schema === undefined || name === undefined || startIndex === undefined)
       continue;
 
-    const openParen = sqlText.indexOf("(", startIndex);
+    const openParen = stripped.indexOf("(", startIndex);
     if (openParen === -1) continue;
     let depth = 0;
     let closeParen = -1;
-    for (let cursor = openParen; cursor < sqlText.length; cursor += 1) {
-      const ch = sqlText[cursor];
+    for (let cursor = openParen; cursor < stripped.length; cursor += 1) {
+      const ch = stripped[cursor];
       if (ch === "(") depth += 1;
       else if (ch === ")") {
         depth -= 1;
@@ -126,12 +230,31 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
     }
     if (closeParen === -1) continue;
 
-    const body = sqlText.slice(openParen + 1, closeParen);
+    const body = stripped.slice(openParen + 1, closeParen);
     const columns = new Map<string, ColumnSpec>();
+    const foreignKeys = new Set<string>();
     for (const rawItem of splitTopLevelCommas(body)) {
       const normalized = rawItem.replace(/\s+/g, " ").trim();
+      if (normalized === "") continue;
+
+      const fkMatch =
+        /^(?:constraint\s+[a-z_][a-z0-9_]*\s+)?foreign\s+key\s*\(([^)]+)\)\s+references\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/i.exec(
+          normalized,
+        );
+      if (fkMatch !== null) {
+        const localCols = fkMatch[1]?.split(",") ?? [];
+        const refSchema = fkMatch[2];
+        const refTable = fkMatch[3];
+        const refCols = fkMatch[4]?.split(",") ?? [];
+        if (refSchema !== undefined && refTable !== undefined) {
+          foreignKeys.add(
+            formatForeignKey(localCols, refSchema, refTable, refCols),
+          );
+        }
+        continue;
+      }
+
       if (
-        normalized === "" ||
         /^(constraint|primary\s+key|unique|foreign\s+key|check)\b/i.test(
           normalized,
         )
@@ -154,7 +277,7 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
           /\bnot\s+null\b/i.test(rest) || /\bprimary\s+key\b/i.test(rest),
       });
     }
-    tables.push({ schema, name, columns });
+    tables.push({ schema, name, columns, foreignKeys });
   }
   return tables;
 }
@@ -174,19 +297,110 @@ function extractDrizzleTables(
         notNull: column.notNull || column.primary,
       });
     }
+    const foreignKeys = new Set<string>();
+    for (const fk of config.foreignKeys) {
+      const ref = fk.reference();
+      const refTableConfig = getTableConfig(ref.foreignTable);
+      foreignKeys.add(
+        formatForeignKey(
+          ref.columns.map((col) => col.name),
+          refTableConfig.schema ?? "public",
+          refTableConfig.name,
+          ref.foreignColumns.map((col) => col.name),
+        ),
+      );
+    }
     result.set(config.name, {
       schema: config.schema ?? "public",
       name: config.name,
       columns,
+      foreignKeys,
     });
   }
   return result;
+}
+
+function extractGrantedTableActions(strippedSql: string): ReadonlySet<string> {
+  const granted = new Set<string>();
+  const grantPattern =
+    /\bgrant\s+([^;]+?)\s+on\s+table\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+to\s+([^;]+);/gi;
+
+  for (const match of strippedSql.matchAll(grantPattern)) {
+    const privList = match[1];
+    const schema = match[2]?.toLowerCase();
+    const table = match[3]?.toLowerCase();
+    const roleList = match[4];
+    if (
+      privList === undefined ||
+      schema === undefined ||
+      table === undefined ||
+      roleList === undefined
+    ) {
+      continue;
+    }
+
+    const actions = new Set<string>();
+    for (const rawPriv of splitTopLevelCommas(privList)) {
+      const action = rawPriv
+        .replace(/\([^)]*\)/g, "")
+        .trim()
+        .toLowerCase();
+      if (action === "all" || action === "all privileges") {
+        actions.add("select");
+        actions.add("insert");
+        actions.add("update");
+        actions.add("delete");
+      } else if (
+        action === "select" ||
+        action === "insert" ||
+        action === "update" ||
+        action === "delete"
+      ) {
+        actions.add(action);
+      }
+    }
+
+    for (const rawRole of roleList.split(",")) {
+      const role = rawRole.trim().toLowerCase();
+      if (!POLICY_CHECKED_ROLES.has(role)) continue;
+      for (const action of actions) {
+        granted.add(`${schema}.${table}|${role}|${action}`);
+      }
+    }
+  }
+  return granted;
+}
+
+function extractPolicyActions(strippedSql: string): ReadonlySet<string> {
+  const covered = new Set<string>();
+  const policyPattern =
+    /\bcreate\s+policy\s+[a-z_][a-z0-9_]*\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+(?:as\s+(?:permissive|restrictive)\s+)?(?:for\s+(all|select|insert|update|delete)\s+)?to\s+([a-z0-9_,\s]+?)(?:\s+using\b|\s+with\s+check\b|;)/gi;
+
+  for (const match of strippedSql.matchAll(policyPattern)) {
+    const schema = match[1]?.toLowerCase();
+    const table = match[2]?.toLowerCase();
+    const command = (match[3] ?? "all").toLowerCase();
+    const roleList = match[4];
+    if (schema === undefined || table === undefined || roleList === undefined) {
+      continue;
+    }
+    const commands =
+      command === "all" ? ["select", "insert", "update", "delete"] : [command];
+    for (const rawRole of roleList.split(",")) {
+      const role = rawRole.trim().toLowerCase();
+      for (const cmd of commands) {
+        covered.add(`${schema}.${table}|${role}|${cmd}`);
+      }
+    }
+  }
+  return covered;
 }
 
 function checkSqlSecurityInvariants(
   sqlText: string,
   tables: readonly TableSpec[],
 ): readonly string[] {
+  const stripped = stripSqlComments(sqlText);
   const errors: string[] = [];
 
   for (const table of tables) {
@@ -195,36 +409,48 @@ function checkSqlSecurityInvariants(
       errors.push("forbidden table channel_members found (ADR 0002 D1)");
     }
     const enablePattern = new RegExp(
-      `alter\\s+table\\s+${qualified.replace(".", "\\.")}\\s+enable\\s+row\\s+level\\s+security`,
+      `\\balter\\s+table\\s+${qualified.replace(".", "\\.")}\\s+enable\\s+row\\s+level\\s+security\\b`,
       "i",
     );
     const forcePattern = new RegExp(
-      `alter\\s+table\\s+${qualified.replace(".", "\\.")}\\s+force\\s+row\\s+level\\s+security`,
+      `\\balter\\s+table\\s+${qualified.replace(".", "\\.")}\\s+force\\s+row\\s+level\\s+security\\b`,
       "i",
     );
-    if (!enablePattern.test(sqlText)) {
+    if (!enablePattern.test(stripped)) {
       errors.push(`missing ENABLE ROW LEVEL SECURITY on ${qualified}`);
     }
-    if (!forcePattern.test(sqlText)) {
+    if (!forcePattern.test(stripped)) {
       errors.push(`missing FORCE ROW LEVEL SECURITY on ${qualified}`);
     }
     if (table.schema === "public") {
       const policyPattern = new RegExp(
-        `create\\s+policy\\s+[a-z_][a-z0-9_]*\\s+on\\s+${qualified.replace(".", "\\.")}\\b`,
+        `\\bcreate\\s+policy\\s+[a-z_][a-z0-9_]*\\s+on\\s+${qualified.replace(".", "\\.")}\\b`,
         "i",
       );
-      if (!policyPattern.test(sqlText)) {
+      if (!policyPattern.test(stripped)) {
         errors.push(`missing RLS policy on ${qualified}`);
       }
     }
   }
 
-  const fnBlocks = sqlText
-    .split(/create\s+or\s+replace\s+function\s+/i)
+  const grantedActions = extractGrantedTableActions(stripped);
+  const coveredActions = extractPolicyActions(stripped);
+  for (const grantKey of grantedActions) {
+    if (!coveredActions.has(grantKey)) {
+      const [qualified, role, action] = grantKey.split("|");
+      errors.push(
+        `missing RLS policy on ${qualified} for role ${role} action ${action}`,
+      );
+    }
+  }
+
+  const fnBlocks = stripped
+    .split(/\bcreate\s+(?:or\s+replace\s+)?function\s+/i)
     .slice(1);
   for (const block of fnBlocks) {
-    const headerEnd = block.indexOf("as $$");
-    const header = headerEnd === -1 ? block : block.slice(0, headerEnd);
+    const headerMatch = /\bas\s+\$[a-z0-9_]*\$/i.exec(block);
+    const header =
+      headerMatch === null ? block : block.slice(0, headerMatch.index);
     const fnName = header.split("(")[0]?.trim() ?? "(unknown)";
     if (
       /\bsecurity\s+definer\b/i.test(header) &&
@@ -288,6 +514,20 @@ function compareTables(
         );
       }
     }
+    for (const sqlFk of sqlTable.foreignKeys) {
+      if (!drizzleTable.foreignKeys.has(sqlFk)) {
+        errors.push(
+          `SQL foreign key on ${name} ${sqlFk} missing from Drizzle schema`,
+        );
+      }
+    }
+    for (const drizzleFk of drizzleTable.foreignKeys) {
+      if (!sqlTable.foreignKeys.has(drizzleFk)) {
+        errors.push(
+          `Drizzle foreign key on ${name} ${drizzleFk} missing from SQL`,
+        );
+      }
+    }
   }
 
   for (const sqlTable of publicSqlTables) {
@@ -321,9 +561,20 @@ async function checkLiveDatabase(
       where n.nspname in ('public', 'private')
         and c.relkind = 'r'`;
 
+    const expectedTables = new Map(
+      sqlTables.map((table) => [`${table.schema}.${table.name}`, table]),
+    );
     const rlsMap = new Map(
       rlsRows.map((row) => [`${row.nspname}.${row.relname}`, row]),
     );
+
+    for (const key of rlsMap.keys()) {
+      if (!expectedTables.has(key)) {
+        errors.push(
+          `unexpected live table ${key} missing from declarative SQL`,
+        );
+      }
+    }
     for (const table of sqlTables) {
       const key = `${table.schema}.${table.name}`;
       const live = rlsMap.get(key);
@@ -332,6 +583,228 @@ async function checkLiveDatabase(
       } else if (!live.relrowsecurity || !live.relforcerowsecurity) {
         errors.push(
           `live database table ${key} lacks FORCE ROW LEVEL SECURITY`,
+        );
+      }
+    }
+
+    const liveColRows = await client<
+      {
+        table_schema: string;
+        table_name: string;
+        column_name: string;
+        formatted_type: string;
+        not_null: boolean;
+      }[]
+    >`select
+        n.nspname as table_schema,
+        c.relname as table_name,
+        a.attname as column_name,
+        pg_catalog.format_type(a.atttypid, a.atttypmod) as formatted_type,
+        a.attnotnull as not_null
+      from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('public', 'private')
+        and c.relkind = 'r'
+        and a.attnum > 0
+        and not a.attisdropped`;
+
+    const liveColsByTable = new Map<string, Map<string, ColumnSpec>>();
+    for (const row of liveColRows) {
+      const key = `${row.table_schema}.${row.table_name}`;
+      let cols = liveColsByTable.get(key);
+      if (cols === undefined) {
+        cols = new Map<string, ColumnSpec>();
+        liveColsByTable.set(key, cols);
+      }
+      cols.set(row.column_name, {
+        name: row.column_name,
+        sqlType: normalizeSqlType(row.formatted_type),
+        notNull: row.not_null,
+      });
+    }
+
+    for (const table of sqlTables) {
+      const key = `${table.schema}.${table.name}`;
+      const liveCols = liveColsByTable.get(key);
+      if (liveCols === undefined) continue;
+      for (const [colName, sqlCol] of table.columns) {
+        const liveCol = liveCols.get(colName);
+        if (liveCol === undefined) {
+          errors.push(`live column ${key}.${colName} missing`);
+          continue;
+        }
+        if (liveCol.sqlType !== sqlCol.sqlType) {
+          errors.push(
+            `live column type drift on ${key}.${colName}: live=${liveCol.sqlType}, SQL=${sqlCol.sqlType}`,
+          );
+        }
+        if (liveCol.notNull !== sqlCol.notNull) {
+          errors.push(
+            `live column nullability drift on ${key}.${colName}: live=${String(liveCol.notNull)}, SQL=${String(sqlCol.notNull)}`,
+          );
+        }
+      }
+      for (const liveColName of liveCols.keys()) {
+        if (!table.columns.has(liveColName)) {
+          errors.push(
+            `extra live column ${key}.${liveColName} missing from SQL`,
+          );
+        }
+      }
+    }
+
+    const liveFkRows = await client<
+      {
+        src_schema: string;
+        src_table: string;
+        src_cols: string[];
+        ref_schema: string;
+        ref_table: string;
+        ref_cols: string[];
+      }[]
+    >`select
+        sn.nspname as src_schema,
+        sc.relname as src_table,
+        array(
+          select a.attname
+          from unnest(con.conkey) with ordinality as k(attnum, ord)
+          join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.attnum
+          order by k.ord
+        ) as src_cols,
+        rn.nspname as ref_schema,
+        rc.relname as ref_table,
+        array(
+          select a.attname
+          from unnest(con.confkey) with ordinality as k(attnum, ord)
+          join pg_attribute a on a.attrelid = con.confrelid and a.attnum = k.attnum
+          order by k.ord
+        ) as ref_cols
+      from pg_constraint con
+      join pg_class sc on sc.oid = con.conrelid
+      join pg_namespace sn on sn.oid = sc.relnamespace
+      join pg_class rc on rc.oid = con.confrelid
+      join pg_namespace rn on rn.oid = rc.relnamespace
+      where con.contype = 'f'
+        and sn.nspname in ('public', 'private')`;
+
+    const liveFksByTable = new Map<string, Set<string>>();
+    for (const row of liveFkRows) {
+      const key = `${row.src_schema}.${row.src_table}`;
+      let fks = liveFksByTable.get(key);
+      if (fks === undefined) {
+        fks = new Set<string>();
+        liveFksByTable.set(key, fks);
+      }
+      fks.add(
+        formatForeignKey(
+          row.src_cols,
+          row.ref_schema,
+          row.ref_table,
+          row.ref_cols,
+        ),
+      );
+    }
+
+    for (const table of sqlTables) {
+      const key = `${table.schema}.${table.name}`;
+      const liveFks = liveFksByTable.get(key) ?? new Set<string>();
+      for (const sqlFk of table.foreignKeys) {
+        if (!liveFks.has(sqlFk)) {
+          errors.push(`live foreign key on ${key} ${sqlFk} missing`);
+        }
+      }
+      for (const liveFk of liveFks) {
+        if (!table.foreignKeys.has(liveFk)) {
+          errors.push(`extra live foreign key on ${key} ${liveFk}`);
+        }
+      }
+    }
+
+    const liveGrants = await client<
+      {
+        table_schema: string;
+        table_name: string;
+        grantee: string;
+        privilege_type: string;
+      }[]
+    >`select distinct table_schema, table_name, grantee, privilege_type
+      from (
+        select table_schema, table_name, grantee, privilege_type
+        from information_schema.role_table_grants
+        where table_schema in ('public', 'private')
+          and privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
+        union
+        select table_schema, table_name, grantee, privilege_type
+        from information_schema.role_column_grants
+        where table_schema in ('public', 'private')
+          and privilege_type in ('SELECT', 'INSERT', 'UPDATE')
+      ) g
+      where grantee in ('nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer')`;
+
+    const livePolicies = await client<
+      {
+        schemaname: string;
+        tablename: string;
+        cmd: string;
+        roles: string[];
+      }[]
+    >`select schemaname, tablename, cmd, roles
+      from pg_policies
+      where schemaname in ('public', 'private')`;
+
+    const livePolicySet = new Set<string>();
+    for (const policy of livePolicies) {
+      const cmds =
+        policy.cmd.toUpperCase() === "ALL"
+          ? ["select", "insert", "update", "delete"]
+          : [policy.cmd.toLowerCase()];
+      for (const role of policy.roles) {
+        for (const cmd of cmds) {
+          livePolicySet.add(
+            `${policy.schemaname}.${policy.tablename}|${role}|${cmd}`,
+          );
+        }
+      }
+    }
+
+    for (const grant of liveGrants) {
+      const key = `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`;
+      if (!livePolicySet.has(key)) {
+        errors.push(
+          `live database missing RLS policy on ${grant.table_schema}.${grant.table_name} for role ${grant.grantee} action ${grant.privilege_type.toLowerCase()}`,
+        );
+      }
+    }
+
+    const definerRows = await client<
+      {
+        proname: string;
+        owner: string;
+        proconfig: string[] | null;
+      }[]
+    >`select
+        p.proname,
+        pg_get_userbyid(p.proowner) as owner,
+        p.proconfig
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private'
+        and p.prosecdef = true`;
+
+    for (const fn of definerRows) {
+      if (fn.owner !== "nech_auth_helper" && fn.owner !== "nech_audit_writer") {
+        errors.push(
+          `live SECURITY DEFINER function private.${fn.proname} has forbidden owner ${fn.owner}`,
+        );
+      }
+      const hasEmptySearchPath =
+        fn.proconfig?.some(
+          (entry) => entry === "search_path=" || entry === 'search_path=""',
+        ) ?? false;
+      if (!hasEmptySearchPath) {
+        errors.push(
+          `live SECURITY DEFINER function private.${fn.proname} lacks search_path=''`,
         );
       }
     }
@@ -345,17 +818,31 @@ async function checkLiveDatabase(
       }[]
     >`select rolname, rolsuper, rolbypassrls, rolinherit
       from pg_roles
-      where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader')`;
+      where rolname = any(${[...RESTRICTED_ROLES]}::text[])`;
 
-    if (roleRows.length !== 4) {
+    if (roleRows.length !== RESTRICTED_ROLES.length) {
       errors.push(
-        `expected 4 restricted nech_* roles in live DB, found ${roleRows.length}`,
+        `expected ${RESTRICTED_ROLES.length} restricted nech_* roles in live DB, found ${roleRows.length}`,
       );
     }
     for (const role of roleRows) {
       if (role.rolsuper || role.rolbypassrls || role.rolinherit) {
         errors.push(
           `restricted role ${role.rolname} has forbidden privilege flags`,
+        );
+      }
+    }
+
+    const forbiddenMemberships = await client<
+      { role_name: string; is_member: boolean }[]
+    >`select
+        r as role_name,
+        pg_has_role('nech_runtime', r, 'member') as is_member
+      from unnest(array['nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer']) as r`;
+    for (const membership of forbiddenMemberships) {
+      if (membership.is_member) {
+        errors.push(
+          `nech_runtime must not be a member of ${membership.role_name}`,
         );
       }
     }

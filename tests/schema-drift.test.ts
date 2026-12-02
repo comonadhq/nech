@@ -26,6 +26,10 @@ function cloneSqlDirs(): {
   readonly root: string;
   readonly schemasDir: string;
   readonly migrationsDir: string;
+  readonly schemaPath: string;
+  readonly migrationPath: string;
+  readonly originalSchema: string;
+  readonly originalMigration: string;
 } {
   const root = mkdtempSync(join(tmpdir(), "nech-schema-drift-"));
   tempDirs.push(root);
@@ -33,66 +37,92 @@ function cloneSqlDirs(): {
   const migrationsDir = join(root, "migrations");
   cpSync(DEFAULT_SCHEMAS_DIR, schemasDir, { recursive: true });
   cpSync(DEFAULT_MIGRATIONS_DIR, migrationsDir, { recursive: true });
-  return { root, schemasDir, migrationsDir };
+  const schemaPath = join(schemasDir, "10_messaging.sql");
+  const migrationPath = join(migrationsDir, "20261202000100_m1_foundation.sql");
+  return {
+    root,
+    schemasDir,
+    migrationsDir,
+    schemaPath,
+    migrationPath,
+    originalSchema: readFileSync(schemaPath, "utf8"),
+    originalMigration: readFileSync(migrationPath, "utf8"),
+  };
 }
 
 describe("SQL and Drizzle schema:drift gate", () => {
-  test("[control:schema-security-drift] passes clean repo and fails on missing FORCE RLS, missing policy, column drift, or channel_members", async () => {
+  test("[control:schema-security-drift] passes clean repo and fails on commented FORCE RLS, partial policy loss, column drift, FK drift, or channel_members", async () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
       value: { sqlTables: 13, drizzleTables: 12, liveChecked: false },
     });
 
-    const missingPolicy = cloneSqlDirs();
-    const sqlPath = join(missingPolicy.schemasDir, "10_messaging.sql");
-    const migPath = join(
-      missingPolicy.migrationsDir,
-      "20261202000100_m1_foundation.sql",
+    const commentedForce = cloneSqlDirs();
+    writeFileSync(
+      commentedForce.schemaPath,
+      commentedForce.originalSchema.replace(
+        "alter table public.workspaces force row level security;",
+        "-- alter table public.workspaces force row level security;",
+      ),
     );
-    const originalSchema = readFileSync(sqlPath, "utf8");
-    const originalMigration = readFileSync(migPath, "utf8");
-    const strippedPolicy = originalSchema.replace(
-      /create policy workspaces_select_tenant[\s\S]*?;\n/,
-      "",
+    writeFileSync(
+      commentedForce.migrationPath,
+      commentedForce.originalMigration.replace(
+        "alter table public.workspaces force row level security;",
+        "-- alter table public.workspaces force row level security;",
+      ),
     );
-    const strippedMigration = originalMigration.replace(
-      /create policy workspaces_select_tenant[\s\S]*?;\n/,
-      "",
-    );
-    writeFileSync(sqlPath, strippedPolicy);
-    writeFileSync(migPath, strippedMigration);
-
-    const policyVerdict = await checkSchemaDrift({
-      schemasDir: missingPolicy.schemasDir,
-      migrationsDir: missingPolicy.migrationsDir,
+    const forceVerdict = await checkSchemaDrift({
+      schemasDir: commentedForce.schemasDir,
+      migrationsDir: commentedForce.migrationsDir,
     });
-    expect(policyVerdict).toEqual({
+    expect(forceVerdict).toEqual({
       ok: false,
-      error: ["missing RLS policy on public.workspaces"],
+      error: ["missing FORCE ROW LEVEL SECURITY on public.workspaces"],
+    });
+
+    const partialPolicy = cloneSqlDirs();
+    writeFileSync(
+      partialPolicy.schemaPath,
+      partialPolicy.originalSchema.replace(
+        /create policy messages_insert_member[\s\S]*?;\n/,
+        "",
+      ),
+    );
+    writeFileSync(
+      partialPolicy.migrationPath,
+      partialPolicy.originalMigration.replace(
+        /create policy messages_insert_member[\s\S]*?;\n/,
+        "",
+      ),
+    );
+    const partialPolicyVerdict = await checkSchemaDrift({
+      schemasDir: partialPolicy.schemasDir,
+      migrationsDir: partialPolicy.migrationsDir,
+    });
+    expect(partialPolicyVerdict).toEqual({
+      ok: false,
+      error: [
+        "missing RLS policy on public.messages for role nech_tenant action insert",
+      ],
     });
 
     const columnDrift = cloneSqlDirs();
-    const driftSqlPath = join(columnDrift.schemasDir, "10_messaging.sql");
-    const driftMigPath = join(
-      columnDrift.migrationsDir,
-      "20261202000100_m1_foundation.sql",
-    );
     writeFileSync(
-      driftSqlPath,
-      originalSchema.replace(
+      columnDrift.schemaPath,
+      columnDrift.originalSchema.replace(
         "name text not null,",
         "name text not null,\n  extra_col text,",
       ),
     );
     writeFileSync(
-      driftMigPath,
-      originalMigration.replace(
+      columnDrift.migrationPath,
+      columnDrift.originalMigration.replace(
         "name text not null,",
         "name text not null,\n  extra_col text,",
       ),
     );
-
     const driftVerdict = await checkSchemaDrift({
       schemasDir: columnDrift.schemasDir,
       migrationsDir: columnDrift.migrationsDir,
@@ -101,5 +131,55 @@ describe("SQL and Drizzle schema:drift gate", () => {
       ok: false,
       error: ["SQL column workspaces.extra_col missing from Drizzle schema"],
     });
+
+    const fkDrift = cloneSqlDirs();
+    writeFileSync(
+      fkDrift.schemaPath,
+      fkDrift.originalSchema.replace(
+        "foreign key (workspace_id, conversation_id, message_id) references public.messages (workspace_id, conversation_id, id)",
+        "foreign key (workspace_id, message_id) references public.messages (workspace_id, id)",
+      ),
+    );
+    writeFileSync(
+      fkDrift.migrationPath,
+      fkDrift.originalMigration.replace(
+        "foreign key (workspace_id, conversation_id, message_id) references public.messages (workspace_id, conversation_id, id)",
+        "foreign key (workspace_id, message_id) references public.messages (workspace_id, id)",
+      ),
+    );
+    const fkVerdict = await checkSchemaDrift({
+      schemasDir: fkDrift.schemasDir,
+      migrationsDir: fkDrift.migrationsDir,
+    });
+    expect(fkVerdict.ok).toBe(false);
+    if (!fkVerdict.ok) {
+      expect(fkVerdict.error.some((msg) => msg.includes("foreign key"))).toBe(
+        true,
+      );
+    }
+
+    const forbiddenTable = cloneSqlDirs();
+    const channelMembersSql =
+      "\ncreate table if not exists public.channel_members (id uuid primary key);\nalter table public.channel_members enable row level security;\nalter table public.channel_members force row level security;\ncreate policy cm_sel on public.channel_members for select to nech_tenant using (true);\n";
+    writeFileSync(
+      forbiddenTable.schemaPath,
+      `${forbiddenTable.originalSchema}${channelMembersSql}`,
+    );
+    writeFileSync(
+      forbiddenTable.migrationPath,
+      `${forbiddenTable.originalMigration}${channelMembersSql}`,
+    );
+    const forbiddenVerdict = await checkSchemaDrift({
+      schemasDir: forbiddenTable.schemasDir,
+      migrationsDir: forbiddenTable.migrationsDir,
+    });
+    expect(forbiddenVerdict.ok).toBe(false);
+    if (!forbiddenVerdict.ok) {
+      expect(
+        forbiddenVerdict.error.some((msg) =>
+          msg.includes("forbidden table channel_members"),
+        ),
+      ).toBe(true);
+    }
   });
 });

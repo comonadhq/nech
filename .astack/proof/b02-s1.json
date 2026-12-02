@@ -141,7 +141,7 @@
     "config": "formal/B02Rls.cfg",
     "dependencies": [],
     "bounds": [
-      "Workspaces = {\"wsA\", \"wsB\"} and MaxWrites = 2 on a single reused pooled connection cycling across tenant, worker, read, write, rollback, and concurrent revocation steps"
+      "Workspaces = {\"wsA\", \"wsB\"} and MaxWrites = 2 on a single reused pooled connection cycling across tenant, worker, read, write, rollback, credential revocation, and membership or contact revocation steps"
     ],
     "fairness": [
       "Weak fairness on CommitWrite, CommitReadOnly, and RollbackTx ensures every opened transaction releases its local role, claims, and FOR SHARE lock"
