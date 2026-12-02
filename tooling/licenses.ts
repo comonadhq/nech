@@ -8,6 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import type { Result } from "./result";
+
+export type { Result } from "./result";
 
 export const REPO_ROOT = resolve(import.meta.dir, "..");
 
@@ -108,13 +111,16 @@ export interface LicenseFailure {
   readonly reason: string;
 }
 
-export type LicenseReport =
-  | { readonly ok: true; readonly packages: readonly EvaluatedPackage[] }
-  | {
-      readonly ok: false;
-      readonly packages: readonly EvaluatedPackage[];
-      readonly failures: readonly LicenseFailure[];
-    };
+export interface LicenseAuditPass {
+  readonly packages: readonly EvaluatedPackage[];
+}
+
+export interface LicenseAuditFailure {
+  readonly packages: readonly EvaluatedPackage[];
+  readonly failures: readonly LicenseFailure[];
+}
+
+export type LicenseReport = Result<LicenseAuditPass, LicenseAuditFailure>;
 
 export type TarballLicenseResolver = (
   name: string,
@@ -717,16 +723,18 @@ export async function checkLicenses(
   if (!existsSync(lockfilePath)) {
     return {
       ok: false,
-      packages: [],
-      failures: [
-        {
-          key: "bun.lock",
-          name: "bun.lock",
-          version: "",
-          declared: "",
-          reason: "bun.lock not found",
-        },
-      ],
+      error: {
+        packages: [],
+        failures: [
+          {
+            key: "bun.lock",
+            name: "bun.lock",
+            version: "",
+            declared: "",
+            reason: "bun.lock not found",
+          },
+        ],
+      },
     };
   }
 
@@ -736,16 +744,18 @@ export async function checkLicenses(
   if (!isRecord(parsedLock) || !isRecord(parsedLock.packages)) {
     return {
       ok: false,
-      packages: [],
-      failures: [
-        {
-          key: "bun.lock",
-          name: "bun.lock",
-          version: "",
-          declared: "",
-          reason: "invalid bun.lock packages map",
-        },
-      ],
+      error: {
+        packages: [],
+        failures: [
+          {
+            key: "bun.lock",
+            name: "bun.lock",
+            version: "",
+            declared: "",
+            reason: "invalid bun.lock packages map",
+          },
+        ],
+      },
     };
   }
 
@@ -848,9 +858,9 @@ export async function checkLicenses(
   }
 
   if (failures.length > 0) {
-    return { ok: false, packages: evaluated, failures };
+    return { ok: false, error: { packages: evaluated, failures } };
   }
-  return { ok: true, packages: evaluated };
+  return { ok: true, value: { packages: evaluated } };
 }
 
 function prepareAllPlatformNodeModules(repoRoot: string): string {
@@ -944,7 +954,7 @@ async function runCli(args: readonly string[]): Promise<number> {
   const report = await checkLicenses(options);
 
   if (!report.ok) {
-    for (const failure of report.failures) {
+    for (const failure of report.error.failures) {
       process.stderr.write(
         `FAIL ${failure.key} (${failure.declared}): ${failure.reason}\n`,
       );
@@ -952,17 +962,17 @@ async function runCli(args: readonly string[]): Promise<number> {
     return 1;
   }
 
-  const rendered = renderNoticeSection(report.packages);
+  const rendered = renderNoticeSection(report.value.packages);
   if (writeMode) {
     updateNoticeFile(REPO_ROOT, rendered);
     process.stdout.write(
-      `Updated NOTICE.md (${report.packages.length} resolved packages).\n`,
+      `Updated NOTICE.md (${report.value.packages.length} resolved packages).\n`,
     );
     return 0;
   }
 
   process.stdout.write(
-    `PASS licenses (${report.packages.length} resolved packages verified).\n`,
+    `PASS licenses (${report.value.packages.length} resolved packages verified).\n`,
   );
   return 0;
 }

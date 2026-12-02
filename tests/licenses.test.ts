@@ -237,7 +237,7 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
     expect(report.ok).toBe(false);
     if (report.ok) return;
 
-    const failedKeys = report.failures.map((item) => item.key).sort();
+    const failedKeys = report.error.failures.map((item) => item.key).sort();
     expect(failedKeys).toEqual([
       "NOTICE.md",
       "no-license",
@@ -280,7 +280,7 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
     expect(initial.ok).toBe(true);
     if (!initial.ok) return;
 
-    const rendered = `# NOTICE\n\n<!-- licenses:start -->\n${renderNoticeSection(initial.packages)}\n<!-- licenses:end -->\n`;
+    const rendered = `# NOTICE\n\n<!-- licenses:start -->\n${renderNoticeSection(initial.value.packages)}\n<!-- licenses:end -->\n`;
     writeFileSync(join(dir, "NOTICE.md"), rendered);
 
     const verified = await checkLicenses({

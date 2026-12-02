@@ -1,4 +1,7 @@
 import { writeSync } from "node:fs";
+import type { Result } from "./result";
+
+export type { Result } from "./result";
 
 export interface GateLeg {
   readonly name: string;
@@ -89,11 +92,13 @@ async function spawnLeg(leg: GateLeg): Promise<LegOutcome> {
   return code === 0 ? { kind: "pass" } : { kind: "exit", code };
 }
 
+export type GateRunResult = Result<GateSummary, GateSummary>;
+
 export async function runGates(
   legs: readonly GateLeg[],
   runner: LegRunner = spawnLeg,
   log?: (line: string) => void,
-): Promise<GateSummary> {
+): Promise<GateRunResult> {
   const results: GateResult[] = [];
   let killed = false;
 
@@ -143,13 +148,16 @@ export async function runGates(
     }
   }
 
-  return {
+  const summary: GateSummary = {
     results,
     passed,
     failed,
     skipped,
     exitCode: failed === 0 ? 0 : 1,
   };
+  return failed === 0
+    ? { ok: true, value: summary }
+    : { ok: false, error: summary };
 }
 
 async function main(args: readonly string[]): Promise<number> {
@@ -158,7 +166,8 @@ async function main(args: readonly string[]): Promise<number> {
     writeSync(2, `gates: ${parsed.error}\n${USAGE}\n`);
     return 2;
   }
-  const summary = await runGates(parsed.legs, spawnLeg, printLine);
+  const run = await runGates(parsed.legs, spawnLeg, printLine);
+  const summary = run.ok ? run.value : run.error;
   printLine(
     `=== gates: ${summary.passed} PASS, ${summary.failed} FAIL, ${summary.skipped} SKIP`,
   );

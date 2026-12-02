@@ -21,7 +21,7 @@ describe("composite gate runner", () => {
     if (!parsed.ok) return;
 
     const executed: string[] = [];
-    const summary = await runGates(
+    const run = await runGates(
       parsed.legs,
       async (leg): Promise<LegOutcome> => {
         executed.push(leg.name);
@@ -31,6 +31,9 @@ describe("composite gate runner", () => {
     );
 
     expect(executed).toEqual(["alpha", "beta", "gamma"]);
+    expect(run.ok).toBe(false);
+    if (run.ok) return;
+    const summary = run.error;
     expect(summary.exitCode).toBe(1);
     expect(summary.passed).toBe(2);
     expect(summary.failed).toBe(1);
@@ -48,7 +51,7 @@ describe("composite gate runner", () => {
     if (!parsed.ok) return;
 
     const executed: string[] = [];
-    const summary = await runGates(
+    const run = await runGates(
       parsed.legs,
       async (leg): Promise<LegOutcome> => {
         executed.push(leg.name);
@@ -57,6 +60,9 @@ describe("composite gate runner", () => {
     );
 
     expect(executed).toEqual(["first"]);
+    expect(run.ok).toBe(false);
+    if (run.ok) return;
+    const summary = run.error;
     expect(summary.exitCode).toBe(1);
     expect(summary.failed).toBe(1);
     expect(summary.skipped).toBe(1);

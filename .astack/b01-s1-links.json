@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B01.md"],
+  "tests": [
+    "tests/gates.test.ts",
+    "tests/hooks.test.ts",
+    "tests/licenses.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "GATES-ALL-01",
+      "controls": [
+        "gates-run-all-legs",
+        "gates-skip-after-signal",
+        "gates-parse-validation"
+      ]
+    },
+    {
+      "criterion": "LICENSE-COVERAGE-01",
+      "controls": ["license-gate-blocks-copyleft", "license-notice-freshness"]
+    },
+    {
+      "criterion": "LICENSE-EXPRESSION-01",
+      "controls": ["license-spdx-expressions"]
+    },
+    {
+      "criterion": "HOOK-INDEX-01",
+      "controls": ["hooks-preserve-index", "hooks-reject-warning"]
+    },
+    {
+      "criterion": "CI-TRUST-01",
+      "controls": ["ci-workflow-least-privilege"]
+    }
+  ]
+}
