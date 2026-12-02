@@ -605,7 +605,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       (${raceCred2Id}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, null, 'machine', ${hashBearerToken(token2)}, array['messages:send', 'messages:read'], null),
       (${raceCredGuestId}::uuid, ${raceWsId}::uuid, ${raceGuestId}::uuid, null, ${raceContactId}::uuid, 'external-contact', ${hashBearerToken(tokenGuest)}, array['messages:send', 'messages:read'], null),
       (${raceCredConnRevokedId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnRevokedId}::uuid, null, 'machine', ${hashBearerToken(tokenConnRevoked)}, array['messages:send', 'messages:read'], null),
-      (${raceCredExpiringId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, null, 'machine', ${hashBearerToken(tokenExpiring)}, array['messages:send', 'messages:read'], pg_catalog.clock_timestamp() + interval '150 milliseconds')`;
+      (${raceCredExpiringId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, null, 'machine', ${hashBearerToken(tokenExpiring)}, array['messages:send', 'messages:read'], pg_catalog.clock_timestamp() + interval '10 seconds')`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${raceConvId}::uuid, ${raceWsId}::uuid, 'public_channel')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
@@ -847,12 +847,16 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     );
     expect(revokedConnRead).toEqual({ ok: true, value: 0 });
 
+    await admin`update private.credentials
+      set expires_at = pg_catalog.clock_timestamp() + interval '120 milliseconds'
+      where id = ${raceCredExpiringId}::uuid`;
+
     const midTxExpiry = await withRlsTransaction<
       { readonly before: number; readonly after: number },
       string
     >(concurrentDb, expiringAgent.value, async (tx) => {
       const beforeRows = await tx.select({ id: messages.id }).from(messages);
-      await Bun.sleep(190);
+      await Bun.sleep(160);
       const afterRows = await tx.select({ id: messages.id }).from(messages);
       const expiredAppend = await appendMessageInTx(tx, expiringAgent.value, {
         conversationId: conv.value,

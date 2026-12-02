@@ -475,6 +475,75 @@ begin
 end;
 $$;
 
+create or replace function private.has_scope(p_required_scope text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_participant_id uuid := private.current_participant_id();
+  v_kind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
+  v_contact_id uuid := private.current_contact_id();
+begin
+  if p_required_scope is null or not private.is_active_principal() then
+    return false;
+  end if;
+
+  if v_kind = 'human' then
+    return true;
+  end if;
+
+  if v_kind = 'machine' then
+    return exists (
+      select 1
+        from private.credentials c
+        join public.connections conn
+          on conn.workspace_id = c.workspace_id
+         and conn.id = c.connection_id
+         and conn.participant_id = c.participant_id
+       where c.workspace_id = v_workspace_id
+         and c.id = v_credential_id
+         and c.participant_id = v_participant_id
+         and c.connection_id = v_connection_id
+         and c.principal_kind = 'machine'
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+         and conn.status = 'active'
+         and conn.revoked_at is null
+         and p_required_scope = any(c.scopes)
+    );
+  end if;
+
+  if v_kind = 'external-contact' then
+    return exists (
+      select 1
+        from public.contacts ct
+        join private.credentials c
+          on c.workspace_id = ct.workspace_id
+         and c.contact_id = ct.id
+         and c.participant_id = ct.participant_id
+       where ct.workspace_id = v_workspace_id
+         and ct.id = v_contact_id
+         and ct.participant_id = v_participant_id
+         and ct.revoked_at is null
+         and c.id = v_credential_id
+         and c.principal_kind = 'external-contact'
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+         and p_required_scope = any(ct.scopes)
+         and p_required_scope = any(c.scopes)
+    );
+  end if;
+
+  return false;
+end;
+$$;
+
 create or replace function private.is_active_member_of(
   p_workspace_id uuid,
   p_conversation_id uuid,
@@ -889,6 +958,7 @@ $$;
 grant create on schema private to nech_auth_helper, nech_audit_writer;
 
 alter function private.is_active_principal() owner to nech_auth_helper;
+alter function private.has_scope(text) owner to nech_auth_helper;
 alter function private.is_active_member_of(uuid, uuid, uuid) owner to nech_auth_helper;
 alter function private.is_conversation_member(uuid, uuid) owner to nech_auth_helper;
 alter function private.lookup_credential(text) owner to nech_auth_helper;
@@ -907,6 +977,7 @@ alter function private.record_message_audit() owner to nech_audit_writer;
 revoke create on schema private from nech_auth_helper, nech_audit_writer;
 
 revoke all on function private.is_active_principal() from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.has_scope(text) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.is_active_member_of(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.is_conversation_member(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lookup_credential(text) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
@@ -923,6 +994,7 @@ revoke all on function private.prevent_audit_mutation() from public, anon, authe
 revoke all on function private.record_message_audit() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 
 grant execute on function private.is_active_principal() to nech_tenant, nech_auth_helper;
+grant execute on function private.has_scope(text) to nech_tenant, nech_auth_helper;
 grant execute on function private.is_active_member_of(uuid, uuid, uuid) to nech_tenant, nech_auth_helper;
 grant execute on function private.is_conversation_member(uuid, uuid) to nech_tenant, nech_auth_helper;
 grant execute on function private.lookup_credential(text) to nech_runtime;
@@ -1027,8 +1099,8 @@ create policy conversations_select_member on public.conversations
 drop policy if exists conversations_update_sequence_member on public.conversations;
 create policy conversations_update_sequence_member on public.conversations
   for update to nech_tenant
-  using (private.is_conversation_member(workspace_id, id))
-  with check (private.is_conversation_member(workspace_id, id));
+  using (private.is_conversation_member(workspace_id, id) and private.has_scope('messages:send'))
+  with check (private.is_conversation_member(workspace_id, id) and private.has_scope('messages:send'));
 
 drop policy if exists channels_select_member on public.channels;
 create policy channels_select_member on public.channels
@@ -1043,7 +1115,7 @@ create policy conversation_members_select_member on public.conversation_members
 drop policy if exists messages_select_member on public.messages;
 create policy messages_select_member on public.messages
   for select to nech_tenant
-  using (private.is_conversation_member(workspace_id, conversation_id));
+  using (private.is_conversation_member(workspace_id, conversation_id) and private.has_scope('messages:read'));
 
 drop policy if exists messages_insert_member on public.messages;
 create policy messages_insert_member on public.messages
@@ -1051,6 +1123,7 @@ create policy messages_insert_member on public.messages
   with check (
     private.is_conversation_member(workspace_id, conversation_id)
     and sender_participant_id = private.current_participant_id()
+    and private.has_scope('messages:send')
   );
 
 drop policy if exists messages_select_worker on public.messages;
@@ -1064,6 +1137,7 @@ create policy inbox_items_select_recipient on public.inbox_items
   using (
     workspace_id = private.current_workspace_id()
     and private.is_active_principal()
+    and private.has_scope('messages:read')
     and recipient_participant_id = private.current_participant_id()
   );
 
@@ -1072,13 +1146,14 @@ create policy inbox_items_insert_member on public.inbox_items
   for insert to nech_tenant
   with check (
     private.is_conversation_member(workspace_id, conversation_id)
+    and private.has_scope('messages:send')
     and private.is_active_member_of(workspace_id, conversation_id, recipient_participant_id)
   );
 
 drop policy if exists outbox_events_insert_member on public.outbox_events;
 create policy outbox_events_insert_member on public.outbox_events
   for insert to nech_tenant
-  with check (private.is_conversation_member(workspace_id, conversation_id));
+  with check (private.is_conversation_member(workspace_id, conversation_id) and private.has_scope('messages:send'));
 
 drop policy if exists outbox_events_select_worker on public.outbox_events;
 create policy outbox_events_select_worker on public.outbox_events

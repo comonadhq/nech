@@ -1,6 +1,6 @@
 begin;
 
-select plan(51);
+select plan(53);
 
 select is(
   (
@@ -368,6 +368,23 @@ select set_config('nech.auth_mode', 'external-contact-token', true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.messages), 1, 'external contact Guest A sees only its member channel message');
 reset role;
+
+update public.contacts set scopes = array['messages:send'] where id = '50000000-0000-4000-8000-000000000001';
+set local role nech_tenant;
+select is((select count(*)::integer from public.messages), 0, 'send-only external contact without messages:read sees 0 messages');
+reset role;
+
+update public.contacts set scopes = array['messages:read'] where id = '50000000-0000-4000-8000-000000000001';
+set local role nech_tenant;
+select throws_ok(
+  $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000003', 99, 'no-send-scope', 'h', '[]'::jsonb)$$,
+  '42501',
+  null,
+  'read-only external contact without messages:send fails INSERT on messages'
+);
+reset role;
+update public.contacts set scopes = array['messages:send', 'messages:read'] where id = '50000000-0000-4000-8000-000000000001';
 
 update private.credentials set revoked_at = now() where id = '60000000-0000-4000-8000-000000000001';
 select set_config('nech.principal_kind', 'machine', true);
