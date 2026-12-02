@@ -83,6 +83,7 @@ async function waitForLockWaiter(
 
 describe("pooled RLS isolation, unbound entry, revoke races, append order, audit integrity, and migration resume", () => {
   const admin = postgres(ADMIN_URL, { max: 4, prepare: false });
+  const rawRuntime = postgres(RUNTIME_URL, { max: 1, prepare: false });
   const wsAId = randomUUID();
   const wsBId = randomUUID();
   const userAId = randomUUID();
@@ -125,6 +126,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
   afterAll(async () => {
     await singleConnDb.close();
     await concurrentDb.close();
+    await rawRuntime.end({ timeout: 5 });
     await admin.end({ timeout: 5 });
   });
 
@@ -180,11 +182,24 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
     let unboundCode: string | undefined;
     try {
-      await singleConnDb.client`select id from public.workspaces`;
+      await rawRuntime`select id from public.workspaces`;
     } catch (error) {
       unboundCode = pgErrorCode(error);
     }
     expect(unboundCode).toBe("42501");
+
+    const forgedHandle = await withRlsTransaction<string, never>(
+      { close: async () => {} },
+      alice.value,
+      async () => ({ ok: true, value: "unreachable" }),
+    );
+    expect(forgedHandle).toEqual({
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "unrecognized database handle rejected at boundary",
+      },
+    });
 
     const probeB2 = await bindWorkspace(bob.value, singleConnDb);
     expect(probeB2.ok).toBe(true);
@@ -209,9 +224,25 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       expect(probe.value.visibleWorkspaceIds).toEqual([expectedWs]);
     }
 
-    const preparedCount = await singleConnDb.client<{ count: string }[]>`
-      select count(*)::text as count from pg_prepared_statements`;
-    expect(preparedCount[0]?.count).toBe("0");
+    const preparedCount = await withRlsTransaction<number, never>(
+      singleConnDb,
+      alice.value,
+      async (tx) => {
+        const rows = await tx.execute(
+          sql`select count(*)::integer as count from pg_prepared_statements`,
+        );
+        const first = rows[0];
+        const count =
+          typeof first === "object" &&
+          first !== null &&
+          "count" in first &&
+          typeof first.count === "number"
+            ? first.count
+            : -1;
+        return { ok: true, value: count };
+      },
+    );
+    expect(preparedCount).toEqual({ ok: true, value: 0 });
   });
 
   test("[control:unbound-db-entry] denies unbound nech_runtime reads and writes and exposed PostgREST anon and authenticated reads and writes", async () => {
@@ -230,7 +261,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     for (const statement of unboundStatements) {
       let code: string | undefined;
       try {
-        await singleConnDb.client.unsafe(statement);
+        await rawRuntime.unsafe(statement);
       } catch (error) {
         code = pgErrorCode(error);
       }

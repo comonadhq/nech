@@ -27,9 +27,14 @@ export interface RlsDbConfig {
   readonly max?: number;
 }
 
-export interface RlsDb {
+interface InternalRlsHandle {
   readonly db: NechDatabase;
   readonly client: Sql;
+}
+
+const rlsHandles = new WeakMap<RlsDb, InternalRlsHandle>();
+
+export interface RlsDb {
   close(): Promise<void>;
 }
 
@@ -109,13 +114,13 @@ export function createRlsDb(config: RlsDbConfig): RlsDb {
     prepare: false,
   });
   const db = drizzle(client, { schema: publicSchema });
-  return {
-    db,
-    client,
+  const handle: RlsDb = Object.freeze({
     close: async () => {
       await client.end({ timeout: 5 });
     },
-  };
+  });
+  rlsHandles.set(handle, { db, client });
+  return handle;
 }
 
 export async function withRlsTransaction<T, E>(
@@ -123,6 +128,16 @@ export async function withRlsTransaction<T, E>(
   principal: Principal,
   run: (tx: RlsTx) => Promise<Result<T, E>>,
 ): Promise<Result<T, E | StorageFailure>> {
+  const internal = rlsHandles.get(rlsDb);
+  if (internal === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "unrecognized database handle rejected at boundary",
+      },
+    };
+  }
   if (!isVerifiedPrincipal(principal)) {
     return {
       ok: false,
@@ -136,7 +151,7 @@ export async function withRlsTransaction<T, E>(
   let rolledBack: { readonly error: E } | undefined;
 
   try {
-    const value = await rlsDb.db.transaction(async (tx) => {
+    const value = await internal.db.transaction(async (tx) => {
       await tx.execute(
         sql`select
           set_config('nech.workspace_id', ${binding.workspaceId}, true),
@@ -283,8 +298,18 @@ export function createPgCredentialLookupStore(
     async lookupCredentialByHash(
       tokenHash: string,
     ): Promise<Result<CredentialLookupRow | undefined, AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
       try {
-        const rows = await rlsDb.db.execute(
+        const rows = await internal.db.execute(
           sql`select
             credential_id,
             workspace_id,
@@ -370,8 +395,18 @@ export function createPgCredentialLookupStore(
       userId: UserId,
       workspaceId: WorkspaceId,
     ): Promise<Result<HumanLookupRow | undefined, AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
       try {
-        const rows = await rlsDb.db.execute(
+        const rows = await internal.db.execute(
           sql`select
             workspace_id,
             participant_id,
@@ -441,8 +476,18 @@ export function createPgCredentialLookupStore(
       workspaceId: WorkspaceId,
       outboxId: OutboxId,
     ): Promise<Result<WorkerOutboxLookupRow | undefined, AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
       try {
-        const rows = await rlsDb.db.execute(
+        const rows = await internal.db.execute(
           sql`select
             workspace_id,
             outbox_id
