@@ -1,0 +1,15 @@
+{
+  "name": "@nech/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./principal": "./src/principal.ts",
+    "./result": "./src/result.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  }
+}

@@ -44,7 +44,7 @@
     "supabase:start": "bun run --cwd packages/supabase start",
     "supabase:status": "bun run --cwd packages/supabase status",
     "supabase:stop": "bun run --cwd packages/supabase stop",
-    "test": "bun test tests",
+    "test": "bun test tests packages/auth/tests",
     "typecheck": "bunx --no-install tsc --noEmit"
   },
   "devDependencies": {

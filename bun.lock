@@ -14,6 +14,14 @@
         "typescript": "catalog:",
       },
     },
+    "packages/auth": {
+      "name": "@nech/auth",
+      "version": "0.0.0",
+    },
+    "packages/supabase": {
+      "name": "@nech/supabase",
+      "version": "0.0.0",
+    },
   },
   "catalog": {
     "@manypkg/cli": "0.25.1",
@@ -41,6 +49,10 @@
     "@manypkg/get-packages": ["@manypkg/get-packages@3.1.0", "", { "dependencies": { "@manypkg/find-root": "^3.1.0", "@manypkg/tools": "^2.1.0" } }, "sha512-0TbBVyvPrP7xGYBI/cP8UP+yl/z+HtbTttAD7FMAJgn/kXOTwh5/60TsqP9ZYY710forNfyV0N8P/IE/ujGZJg=="],
 
     "@manypkg/tools": ["@manypkg/tools@2.1.2", "", { "dependencies": { "jju": "^1.4.0", "tinyglobby": "^0.2.13", "yaml": "^2.9.0" } }, "sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ=="],
+
+    "@nech/auth": ["@nech/auth@workspace:packages/auth"],
+
+    "@nech/supabase": ["@nech/supabase@workspace:packages/supabase"],
 
     "@oxlint/binding-android-arm-eabi": ["@oxlint/binding-android-arm-eabi@1.96.0", "", { "os": "android", "cpu": "arm" }, "sha512-SCINGNIfxMCeONnTjTQdm27XYY3zWv5olN/RIJmoTbMgphJ8JkZMeivswWqPdjwYpTAuskGNpHbevtECumuIxg=="],
 
