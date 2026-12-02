@@ -523,9 +523,18 @@ function extractDeclaredLicense(parsed: unknown): string | undefined {
   return undefined;
 }
 
-function readDeclaredLicense(manifestPath: string): string | undefined {
+function readVerifiedManifestLicense(
+  manifestPath: string,
+  expectedName: string,
+  expectedVersion: string,
+): string | undefined {
   if (!existsSync(manifestPath)) return undefined;
   const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+  if (!isRecord(parsed)) return undefined;
+  if (parsed.name !== expectedName) return undefined;
+  if (expectedVersion !== "" && parsed.version !== expectedVersion) {
+    return undefined;
+  }
   return extractDeclaredLicense(parsed);
 }
 
@@ -577,11 +586,12 @@ export function extractPackageJsonFromTarball(
   return undefined;
 }
 
-function resolvePackageManifestPath(
+function resolveDeclaredLicenseFromDisk(
   nodeModulesRoot: string,
   key: string,
   pkgName: string,
-): string {
+  version: string,
+): string | undefined {
   const segments = key.split("/");
   const nestedParts: string[] = [];
   let index = 0;
@@ -600,17 +610,17 @@ function resolvePackageManifestPath(
     index += 1;
   }
 
-  const nestedPath = join(
-    nodeModulesRoot,
-    nestedParts.join("/node_modules/"),
-    "package.json",
-  );
-  if (existsSync(nestedPath)) return nestedPath;
+  const candidates = [
+    join(nodeModulesRoot, nestedParts.join("/node_modules/"), "package.json"),
+    join(nodeModulesRoot, key, "package.json"),
+    join(nodeModulesRoot, pkgName, "package.json"),
+  ];
 
-  const directKeyPath = join(nodeModulesRoot, key, "package.json");
-  if (existsSync(directKeyPath)) return directKeyPath;
-
-  return join(nodeModulesRoot, pkgName, "package.json");
+  for (const candidate of candidates) {
+    const license = readVerifiedManifestLicense(candidate, pkgName, version);
+    if (license !== undefined) return license;
+  }
+  return undefined;
 }
 
 function registryTarballUrl(name: string, version: string): string {
@@ -638,21 +648,27 @@ function createCachedTarballResolver(repoRoot: string): TarballLicenseResolver {
       .update(`${name}@${version}:${integrity}`)
       .digest("hex")
       .slice(0, 24);
-    const cachePath = join(cacheRoot, `${cacheKey}.json`);
+    const cachePath = join(cacheRoot, `${cacheKey}.tgz`);
 
+    let tarGzBytes: Uint8Array<ArrayBuffer>;
     if (existsSync(cachePath)) {
-      const cached: unknown = JSON.parse(readFileSync(cachePath, "utf8"));
-      return extractDeclaredLicense(cached);
+      const buf = readFileSync(cachePath);
+      const copy = new Uint8Array(buf.byteLength);
+      copy.set(buf);
+      tarGzBytes = copy;
+    } else {
+      const response = await fetch(registryTarballUrl(name, version));
+      if (!response.ok) return undefined;
+      tarGzBytes = new Uint8Array(await response.arrayBuffer());
+      writeFileSync(cachePath, tarGzBytes);
     }
 
-    const response = await fetch(registryTarballUrl(name, version));
-    if (!response.ok) return undefined;
-    const tarGzBytes = new Uint8Array(await response.arrayBuffer());
     const manifestText = extractPackageJsonFromTarball(tarGzBytes, integrity);
     if (manifestText === undefined) return undefined;
 
-    writeFileSync(cachePath, manifestText);
     const parsed: unknown = JSON.parse(manifestText);
+    if (!isRecord(parsed)) return undefined;
+    if (parsed.name !== name || parsed.version !== version) return undefined;
     return extractDeclaredLicense(parsed);
   };
 }
@@ -802,8 +818,12 @@ export async function checkLicenses(
     const { name, version } = splitSpec(spec);
     const integrity = typeof rawEntry[3] === "string" ? rawEntry[3] : "";
     const patched = patchedKeys.has(spec) || patchedKeys.has(name);
-    const manifestPath = resolvePackageManifestPath(nodeModulesRoot, key, name);
-    let declared = readDeclaredLicense(manifestPath);
+    let declared = resolveDeclaredLicenseFromDisk(
+      nodeModulesRoot,
+      key,
+      name,
+      version,
+    );
 
     if (
       declared === undefined &&
@@ -909,6 +929,11 @@ function prepareAllPlatformNodeModules(repoRoot: string): string {
   cpSync(join(repoRoot, "bun.lock"), join(cacheDir, "bun.lock"));
   if (existsSync(join(repoRoot, "bunfig.toml"))) {
     cpSync(join(repoRoot, "bunfig.toml"), join(cacheDir, "bunfig.toml"));
+  }
+  if (existsSync(join(repoRoot, "patches"))) {
+    cpSync(join(repoRoot, "patches"), join(cacheDir, "patches"), {
+      recursive: true,
+    });
   }
 
   const proc = Bun.spawnSync(

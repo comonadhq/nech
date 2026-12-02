@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   mkdtempSync,
@@ -11,6 +12,7 @@ import { join } from "node:path";
 import {
   checkLicenses,
   evaluateSpdxExpression,
+  extractPackageJsonFromTarball,
   renderNoticeSection,
   type LicensePolicy,
 } from "../tooling/licenses";
@@ -229,6 +231,12 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
         { key: "no-license", spec: "no-license@1.0.0", license: null },
         { key: "patched-mpl", spec: "patched-mpl@1.0.0", license: "MPL-2.0" },
         { key: "not-a-font", spec: "not-a-font@1.0.0", license: "OFL-1.1" },
+        { key: "shared", spec: "shared@1.0.0", license: "MIT" },
+        {
+          key: "parent/shared",
+          spec: "shared@2.0.0",
+          installed: false,
+        },
       ],
       patchedDependencies: {
         "patched-mpl@1.0.0": "patches/patched-mpl@1.0.0.patch",
@@ -252,10 +260,55 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
       "no-license",
       "not-a-font",
       "parent/nested-bad",
+      "parent/shared",
       "patched-mpl",
       "safe-alias",
       "win-only-opt",
     ]);
+
+    const payload = new TextEncoder().encode(
+      JSON.stringify({
+        name: "win-only-opt",
+        version: "1.0.0",
+        license: "MIT",
+      }),
+    );
+    const header = new Uint8Array(512);
+    header.set(new TextEncoder().encode("package/package.json"), 0);
+    header.set(
+      new TextEncoder().encode(payload.length.toString(8).padStart(11, "0")),
+      124,
+    );
+    const tar = new Uint8Array(
+      512 + Math.ceil(payload.length / 512) * 512 + 1024,
+    );
+    tar.set(header, 0);
+    tar.set(payload, 512);
+    const tarGz = Bun.gzipSync(tar);
+    const integrity = `sha512-${createHash("sha512").update(tarGz).digest("base64")}`;
+
+    expect(extractPackageJsonFromTarball(tarGz, integrity)).toContain('"MIT"');
+    const tampered = new Uint8Array(tarGz);
+    tampered[0] = (tampered[0] ?? 0) ^ 0xff;
+    expect(extractPackageJsonFromTarball(tampered, integrity)).toBeUndefined();
+
+    const optDir = createLockfileFixture({
+      packages: [
+        {
+          key: "win-only-opt",
+          spec: "win-only-opt@1.0.0",
+          installed: false,
+          meta: { os: "win32" },
+        },
+      ],
+    });
+    const resolvedReport = await checkLicenses({
+      repoRoot: optDir,
+      policy: DEFAULT_POLICY,
+      checkNotice: false,
+      resolveUninstalled: async () => "MIT",
+    });
+    expect(resolvedReport.ok).toBe(true);
   });
 
   test("[control:license-notice-freshness] passes when every resolved package complies and NOTICE.md matches rendered inventory", async () => {
