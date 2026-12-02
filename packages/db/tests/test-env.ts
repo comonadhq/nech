@@ -1,5 +1,9 @@
 import { createHmac } from "node:crypto";
+import { join, resolve } from "node:path";
 import { createHs256JwtVerifier, type HumanJwtVerifier } from "@nech/auth";
+
+export const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..");
+export const SUPABASE_WORKDIR = join(REPO_ROOT, "packages", "supabase");
 
 export const ADMIN_URL =
   process.env.NECH_TEST_ADMIN_DB_URL ??
@@ -15,6 +19,35 @@ export const REST_URL =
 export const ANON_KEY =
   process.env.NECH_TEST_ANON_KEY ??
   "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
+
+export function readLocalSupabaseJwtSecret(): string {
+  const fromEnv = process.env.NECH_TEST_SUPABASE_JWT_SECRET;
+  if (fromEnv !== undefined && fromEnv.trim() !== "") return fromEnv;
+  const proc = Bun.spawnSync(
+    ["supabase", "status", "--workdir", SUPABASE_WORKDIR, "--output", "json"],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  if (proc.exitCode !== 0) {
+    throw new Error(
+      `failed to read local supabase status: ${proc.stderr.toString()}`,
+    );
+  }
+  const stdout = proc.stdout.toString();
+  const jsonStart = stdout.indexOf("{");
+  const parsed: unknown = JSON.parse(
+    jsonStart >= 0 ? stdout.slice(jsonStart) : stdout,
+  );
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "JWT_SECRET" in parsed &&
+    typeof parsed.JWT_SECRET === "string" &&
+    parsed.JWT_SECRET.length > 0
+  ) {
+    return parsed.JWT_SECRET;
+  }
+  throw new Error("supabase status JSON missing JWT_SECRET");
+}
 
 export const TEST_JWT_SECRET = "nech-local-test-jwt-secret-key-32b";
 export const TEST_JWT_ISSUER = "http://127.0.0.1:55321/auth/v1";

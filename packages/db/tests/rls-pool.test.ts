@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   authenticateBearerToken,
@@ -32,11 +39,13 @@ import {
   ANON_KEY,
   REST_URL,
   RUNTIME_URL,
+  SUPABASE_WORKDIR,
   createTestHumanJwtVerifier,
+  readLocalSupabaseJwtSecret,
   signHumanTestJwt,
+  signTestJwt,
 } from "./test-env";
 
-const REPO_ROOT = resolve(import.meta.dir, "..", "..", "..");
 const jwtVerifier = createTestHumanJwtVerifier();
 
 function pgErrorCode(error: unknown): string | undefined {
@@ -199,38 +208,106 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       expect(inspectIsolation(probe.value).isolated).toBe(true);
       expect(probe.value.visibleWorkspaceIds).toEqual([expectedWs]);
     }
+
+    const preparedCount = await singleConnDb.client<{ count: string }[]>`
+      select count(*)::text as count from pg_prepared_statements`;
+    expect(preparedCount[0]?.count).toBe("0");
   });
 
-  test("[control:unbound-db-entry] denies unbound nech_runtime queries and exposed PostgREST endpoints", async () => {
-    const tables = [
-      "public.workspaces",
-      "public.participants",
-      "public.messages",
-      "public.audit_events",
-      "private.credentials",
+  test("[control:unbound-db-entry] denies unbound nech_runtime reads and writes and exposed PostgREST anon and authenticated reads and writes", async () => {
+    const unboundStatements = [
+      "select * from public.workspaces limit 1",
+      "select * from public.participants limit 1",
+      "select * from public.messages limit 1",
+      "select * from public.audit_events limit 1",
+      "select * from private.credentials limit 1",
+      `insert into public.workspaces (id, slug, name) values ('${randomUUID()}'::uuid, 'unbound-ws', 'Unbound')`,
+      `update public.workspaces set name = 'Tampered' where id = '${wsAId}'::uuid`,
+      `delete from public.workspaces where id = '${wsAId}'::uuid`,
+      `insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values ('${wsAId}'::uuid, '${convAId}'::uuid, '${partAHumanId}'::uuid, 999, 'unbound-msg', 'h', '[]'::jsonb)`,
+      `set role nech_audit_reader`,
     ];
-    for (const table of tables) {
+    for (const statement of unboundStatements) {
       let code: string | undefined;
       try {
-        await singleConnDb.client.unsafe(`select * from ${table} limit 1`);
+        await singleConnDb.client.unsafe(statement);
       } catch (error) {
         code = pgErrorCode(error);
       }
       expect(code).toBe("42501");
     }
 
-    const restWorkspaces = await fetch(`${REST_URL}/workspaces`, {
-      headers: { apikey: ANON_KEY },
-    });
-    expect(restWorkspaces.status).toBe(401);
-    const restBody = await restWorkspaces.text();
-    expect(restBody).toContain("42501");
+    const supabaseJwtSecret = readLocalSupabaseJwtSecret();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const authenticatedJwt = signTestJwt(
+      {
+        iss: "supabase-demo",
+        role: "authenticated",
+        aud: "authenticated",
+        sub: userAId,
+        iat: nowSec,
+        exp: nowSec + 3600,
+      },
+      supabaseJwtSecret,
+    );
 
-    const restMessages = await fetch(`${REST_URL}/messages`, {
-      headers: { apikey: ANON_KEY },
-    });
-    expect(restMessages.status).toBe(401);
-    expect(await restMessages.text()).toContain("42501");
+    const headerSets: readonly Readonly<Record<string, string>>[] = [
+      { apikey: ANON_KEY, "content-type": "application/json" },
+      {
+        apikey: ANON_KEY,
+        authorization: `Bearer ${authenticatedJwt}`,
+        "content-type": "application/json",
+      },
+    ];
+
+    const restProbes: readonly {
+      readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+      readonly path: string;
+      readonly body?: string;
+    }[] = [
+      { method: "GET", path: "/workspaces" },
+      { method: "GET", path: "/messages" },
+      { method: "GET", path: "/audit_events" },
+      {
+        method: "POST",
+        path: "/workspaces",
+        body: JSON.stringify({ slug: "rest-forged", name: "Rest Forged" }),
+      },
+      {
+        method: "POST",
+        path: "/messages",
+        body: JSON.stringify({
+          workspace_id: wsAId,
+          conversation_id: convAId,
+          sender_participant_id: partAHumanId,
+          sequence: 998,
+          idempotency_key: "rest-forged",
+          payload_hash: "h",
+          blocks: [],
+        }),
+      },
+      {
+        method: "PATCH",
+        path: `/workspaces?id=eq.${wsAId}`,
+        body: JSON.stringify({ name: "Rest Tampered" }),
+      },
+      {
+        method: "DELETE",
+        path: `/workspaces?id=eq.${wsAId}`,
+      },
+    ];
+
+    for (const headers of headerSets) {
+      for (const probe of restProbes) {
+        const response = await fetch(`${REST_URL}${probe.path}`, {
+          method: probe.method,
+          headers,
+          body: probe.body,
+        });
+        expect([401, 403]).toContain(response.status);
+        expect(await response.text()).toContain("42501");
+      }
+    }
   });
 
   test("[control:append-order-concurrency] orders concurrent appends and lets two senders share one idempotency key", async () => {
@@ -769,19 +846,9 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
   });
 
-  test("[control:migration-resume-converges] rolls back mid-migration failure and converges cleanly on resume", async () => {
+  test("[control:migration-resume-converges] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
     const tempDbName = `nech_resume_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-    const migrationSql = readFileSync(
-      join(
-        REPO_ROOT,
-        "packages",
-        "supabase",
-        "supabase",
-        "migrations",
-        "20261202000100_m1_foundation.sql",
-      ),
-      "utf8",
-    );
+    const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-resume-"));
 
     await admin.unsafe(`create database ${tempDbName}`);
     const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
@@ -793,21 +860,41 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
     try {
       await tempAdmin.unsafe("create schema if not exists extensions");
-      const splitIndex = migrationSql.indexOf(
+      cpSync(
+        join(SUPABASE_WORKDIR, "supabase"),
+        join(tempWorkdir, "supabase"),
+        { recursive: true },
+      );
+
+      const migrationPath = join(
+        tempWorkdir,
+        "supabase",
+        "migrations",
+        "20261202000100_m1_foundation.sql",
+      );
+      const originalSql = readFileSync(migrationPath, "utf8");
+      const splitIndex = originalSql.indexOf(
         "create table if not exists public.messages",
       );
       expect(splitIndex).toBeGreaterThan(0);
-      const failingMigration = `${migrationSql.slice(0, splitIndex)}\nselect 1 / 0;\n${migrationSql.slice(splitIndex)}`;
+      writeFileSync(
+        migrationPath,
+        `${originalSql.slice(0, splitIndex)}\nselect 1 / 0;\n${originalSql.slice(splitIndex)}`,
+      );
 
-      let failedCode: string | undefined;
-      try {
-        await tempAdmin.begin(async (tx) => {
-          await tx.unsafe(failingMigration);
-        });
-      } catch (error) {
-        failedCode = pgErrorCode(error);
-      }
-      expect(failedCode).toBe("22012");
+      const failedApply = Bun.spawnSync(
+        [
+          "supabase",
+          "migration",
+          "up",
+          `--remote=${tempUrl}`,
+          "--workdir",
+          tempWorkdir,
+          "--yes",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(failedApply.exitCode).not.toBe(0);
 
       const partialTables = await tempAdmin<{ count: string }[]>`
         select count(*)::text as count
@@ -815,12 +902,49 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         where schemaname = 'public'`;
       expect(partialTables[0]?.count).toBe("0");
 
-      await tempAdmin.begin(async (tx) => {
-        await tx.unsafe(migrationSql);
-      });
-      await tempAdmin.begin(async (tx) => {
-        await tx.unsafe(migrationSql);
-      });
+      const recordedAfterFailure = await tempAdmin<{ version: string }[]>`
+        select version
+        from supabase_migrations.schema_migrations
+        order by version`;
+      expect(recordedAfterFailure.map((row) => row.version)).toEqual([]);
+
+      writeFileSync(migrationPath, originalSql);
+
+      const resumedApply = Bun.spawnSync(
+        [
+          "supabase",
+          "migration",
+          "up",
+          `--remote=${tempUrl}`,
+          "--workdir",
+          tempWorkdir,
+          "--yes",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(resumedApply.exitCode).toBe(0);
+
+      const secondApply = Bun.spawnSync(
+        [
+          "supabase",
+          "migration",
+          "up",
+          `--remote=${tempUrl}`,
+          "--workdir",
+          tempWorkdir,
+          "--yes",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(secondApply.exitCode).toBe(0);
+
+      const recordedAfterResume = await tempAdmin<{ version: string }[]>`
+        select version
+        from supabase_migrations.schema_migrations
+        order by version`;
+      expect(recordedAfterResume.map((row) => row.version)).toEqual([
+        "20261202000100",
+      ]);
 
       const converged = await checkSchemaDrift({
         liveConnectionString: tempUrl,
@@ -830,6 +954,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         value: { sqlTables: 13, drizzleTables: 12, liveChecked: true },
       });
     } finally {
+      rmSync(tempWorkdir, { recursive: true, force: true });
       await tempAdmin.end({ timeout: 5 });
       await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
     }
