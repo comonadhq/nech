@@ -17,7 +17,11 @@
     },
     {
       "criterion": "LICENSE-COVERAGE-01",
-      "controls": ["license-gate-blocks-copyleft", "license-notice-freshness"]
+      "controls": [
+        "license-gate-blocks-copyleft",
+        "license-notice-freshness",
+        "license-edge-fail-closed"
+      ]
     },
     {
       "criterion": "LICENSE-EXPRESSION-01",

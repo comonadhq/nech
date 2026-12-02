@@ -150,6 +150,26 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function parseJsonSafe(raw: string): Result<unknown, string> {
+  try {
+    return { ok: true, value: JSON.parse(raw) };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
+function parseJsoncSafe(raw: string): Result<unknown, string> {
+  try {
+    return { ok: true, value: Bun.JSONC.parse(raw) };
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
 function matchRefused(value: string): string | undefined {
   for (const [pattern, label] of REFUSED_PATTERNS) {
     if (pattern.test(value)) return label;
@@ -529,7 +549,9 @@ function readVerifiedManifestLicense(
   expectedVersion: string,
 ): string | undefined {
   if (!existsSync(manifestPath)) return undefined;
-  const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const parsedResult = parseJsonSafe(readFileSync(manifestPath, "utf8"));
+  if (!parsedResult.ok) return undefined;
+  const parsed = parsedResult.value;
   if (!isRecord(parsed)) return undefined;
   if (parsed.name !== expectedName) return undefined;
   if (expectedVersion !== "" && parsed.version !== expectedVersion) {
@@ -546,7 +568,12 @@ export function extractPackageJsonFromTarball(
   const actualIntegrity = `sha512-${createHash("sha512").update(tarGzBytes).digest("base64")}`;
   if (actualIntegrity !== expectedIntegrity) return undefined;
 
-  const tar = Bun.gunzipSync(tarGzBytes);
+  let tar: Uint8Array;
+  try {
+    tar = Bun.gunzipSync(tarGzBytes);
+  } catch {
+    return undefined;
+  }
   const decoder = new TextDecoder("utf8");
   let offset = 0;
 
@@ -610,14 +637,22 @@ function resolveDeclaredLicenseFromDisk(
     index += 1;
   }
 
+  const isFileSpec = version.startsWith("file:");
+  const expectedVersion = isFileSpec ? "" : version;
   const candidates = [
     join(nodeModulesRoot, nestedParts.join("/node_modules/"), "package.json"),
     join(nodeModulesRoot, key, "package.json"),
-    join(nodeModulesRoot, pkgName, "package.json"),
   ];
+  if (!isFileSpec || !key.includes("/")) {
+    candidates.push(join(nodeModulesRoot, pkgName, "package.json"));
+  }
 
   for (const candidate of candidates) {
-    const license = readVerifiedManifestLicense(candidate, pkgName, version);
+    const license = readVerifiedManifestLicense(
+      candidate,
+      pkgName,
+      expectedVersion,
+    );
     if (license !== undefined) return license;
   }
   return undefined;
@@ -666,7 +701,9 @@ function createCachedTarballResolver(repoRoot: string): TarballLicenseResolver {
     const manifestText = extractPackageJsonFromTarball(tarGzBytes, integrity);
     if (manifestText === undefined) return undefined;
 
-    const parsed: unknown = JSON.parse(manifestText);
+    const parsedResult = parseJsonSafe(manifestText);
+    if (!parsedResult.ok) return undefined;
+    const parsed = parsedResult.value;
     if (!isRecord(parsed)) return undefined;
     if (parsed.name !== name || parsed.version !== version) return undefined;
     return extractDeclaredLicense(parsed);
@@ -815,9 +852,25 @@ export async function checkLicenses(
     };
   }
 
-  const parsedLock: unknown = Bun.JSONC.parse(
-    readFileSync(lockfilePath, "utf8"),
-  );
+  const parsedLockResult = parseJsoncSafe(readFileSync(lockfilePath, "utf8"));
+  if (!parsedLockResult.ok) {
+    return {
+      ok: false,
+      error: {
+        packages: [],
+        failures: [
+          {
+            key: "bun.lock",
+            name: "bun.lock",
+            version: "",
+            declared: "",
+            reason: `failed to parse bun.lock: ${parsedLockResult.error}`,
+          },
+        ],
+      },
+    };
+  }
+  const parsedLock = parsedLockResult.value;
   if (!isRecord(parsedLock) || !isRecord(parsedLock.packages)) {
     return {
       ok: false,
@@ -849,10 +902,28 @@ export async function checkLicenses(
   const failures: LicenseFailure[] = [];
 
   for (const [key, rawEntry] of Object.entries(parsedLock.packages)) {
-    if (!Array.isArray(rawEntry) || rawEntry.length === 0) continue;
+    if (!Array.isArray(rawEntry) || rawEntry.length === 0) {
+      failures.push({
+        key,
+        name: key,
+        version: "",
+        declared: "(malformed)",
+        reason: `malformed bun.lock entry for "${key}"`,
+      });
+      continue;
+    }
     const spec = rawEntry[0];
-    if (typeof spec !== "string") continue;
-    if (spec.includes("@workspace:") || spec.includes("@file:")) continue;
+    if (typeof spec !== "string" || spec.trim() === "") {
+      failures.push({
+        key,
+        name: key,
+        version: "",
+        declared: "(malformed)",
+        reason: `malformed bun.lock spec for "${key}"`,
+      });
+      continue;
+    }
+    if (spec.includes("@workspace:")) continue;
 
     const { name, version } = splitSpec(spec);
     const integrity = typeof rawEntry[3] === "string" ? rawEntry[3] : "";
@@ -944,7 +1015,9 @@ export async function checkLicenses(
   return { ok: true, value: { packages: evaluated } };
 }
 
-function prepareAllPlatformNodeModules(repoRoot: string): string {
+function prepareAllPlatformNodeModules(
+  repoRoot: string,
+): Result<string, string> {
   const lockBytes = readFileSync(join(repoRoot, "bun.lock"));
   const hash = createHash("sha256")
     .update(lockBytes)
@@ -959,7 +1032,7 @@ function prepareAllPlatformNodeModules(repoRoot: string): string {
   );
   const markerPath = join(cacheDir, ".complete");
   if (existsSync(markerPath)) {
-    return join(cacheDir, "node_modules");
+    return { ok: true, value: join(cacheDir, "node_modules") };
   }
 
   rmSync(cacheDir, { recursive: true, force: true });
@@ -991,26 +1064,35 @@ function prepareAllPlatformNodeModules(repoRoot: string): string {
     },
   );
   if (proc.exitCode !== 0) {
-    throw new Error(
-      `all-platform install failed: ${proc.stderr.toString("utf8")}`,
-    );
+    return {
+      ok: false,
+      error: `all-platform install failed: ${proc.stderr.toString("utf8")}`,
+    };
   }
   writeFileSync(markerPath, hash);
-  return join(cacheDir, "node_modules");
+  return { ok: true, value: join(cacheDir, "node_modules") };
 }
 
-function updateNoticeFile(repoRoot: string, rendered: string): void {
+function updateNoticeFile(
+  repoRoot: string,
+  rendered: string,
+): Result<void, string> {
   const noticePath = join(repoRoot, "NOTICE.md");
+  if (!existsSync(noticePath)) {
+    return { ok: false, error: "NOTICE.md does not exist" };
+  }
   const current = readFileSync(noticePath, "utf8");
   const startIndex = current.indexOf(NOTICE_START);
   const endIndex = current.indexOf(NOTICE_END);
   if (startIndex === -1 || endIndex === -1 || endIndex < startIndex) {
-    throw new Error(
-      `NOTICE.md must contain ${NOTICE_START} and ${NOTICE_END} markers`,
-    );
+    return {
+      ok: false,
+      error: `NOTICE.md must contain ${NOTICE_START} and ${NOTICE_END} markers`,
+    };
   }
   const updated = `${current.slice(0, startIndex + NOTICE_START.length)}\n${rendered}\n${current.slice(endIndex)}`;
   writeFileSync(noticePath, updated);
+  return { ok: true, value: undefined };
 }
 
 async function runCli(args: readonly string[]): Promise<number> {
@@ -1018,9 +1100,17 @@ async function runCli(args: readonly string[]): Promise<number> {
   const checkMode = args.includes("--check");
   const localOnly = args.includes("--local");
 
-  const nodeModulesRoot = localOnly
-    ? join(REPO_ROOT, "node_modules")
-    : prepareAllPlatformNodeModules(REPO_ROOT);
+  let nodeModulesRoot: string;
+  if (localOnly) {
+    nodeModulesRoot = join(REPO_ROOT, "node_modules");
+  } else {
+    const prepared = prepareAllPlatformNodeModules(REPO_ROOT);
+    if (!prepared.ok) {
+      process.stderr.write(`FAIL licenses: ${prepared.error}\n`);
+      return 1;
+    }
+    nodeModulesRoot = prepared.value;
+  }
 
   const options: CheckLicensesOptions = localOnly
     ? {
@@ -1050,7 +1140,11 @@ async function runCli(args: readonly string[]): Promise<number> {
 
   const rendered = renderNoticeSection(report.value.packages);
   if (writeMode) {
-    updateNoticeFile(REPO_ROOT, rendered);
+    const updated = updateNoticeFile(REPO_ROOT, rendered);
+    if (!updated.ok) {
+      process.stderr.write(`FAIL NOTICE.md: ${updated.error}\n`);
+      return 1;
+    }
     process.stdout.write(
       `Updated NOTICE.md (${report.value.packages.length} resolved packages).\n`,
     );

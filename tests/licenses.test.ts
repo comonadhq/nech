@@ -391,4 +391,103 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
       },
     ]);
   });
+
+  test("[control:license-edge-fail-closed] fails closed on malformed bun.lock, malformed package entries, @file: copyleft deps, and corrupt manifests", async () => {
+    const badLockDir = mkdtempSync(join(tmpdir(), "nech-bad-lock-"));
+    tempDirs.push(badLockDir);
+    writeFileSync(join(badLockDir, "bun.lock"), "{ not valid jsonc");
+
+    const badLockReport = await checkLicenses({
+      repoRoot: badLockDir,
+      policy: DEFAULT_POLICY,
+      checkNotice: false,
+    });
+    expect(badLockReport.ok).toBe(false);
+    if (!badLockReport.ok) {
+      expect(badLockReport.error.failures[0]?.key).toBe("bun.lock");
+      expect(badLockReport.error.failures[0]?.reason).toContain(
+        "failed to parse bun.lock",
+      );
+    }
+
+    const edgeDir = createLockfileFixture({
+      packages: [
+        {
+          key: "vendored-gpl",
+          spec: "vendored-gpl@file:./vendor/vendored-gpl",
+          license: "GPL-3.0-only",
+        },
+        { key: "corrupt-pkg", spec: "corrupt-pkg@1.0.0", license: "MIT" },
+      ],
+    });
+    writeFileSync(
+      join(edgeDir, "node_modules", "corrupt-pkg", "package.json"),
+      "{ corrupt json",
+    );
+    writeFileSync(
+      join(edgeDir, "bun.lock"),
+      JSON.stringify(
+        {
+          lockfileVersion: 2,
+          workspaces: { "": { name: "fixture-repo" } },
+          packages: {
+            "vendored-gpl": [
+              "vendored-gpl@file:./vendor/vendored-gpl",
+              "",
+              {},
+              "",
+            ],
+            "corrupt-pkg": ["corrupt-pkg@1.0.0", "", {}, "sha512-test"],
+            "malformed-entry": { not: "an-array" },
+            "bad-spec": [123],
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const edgeReport = await checkLicenses({
+      repoRoot: edgeDir,
+      policy: DEFAULT_POLICY,
+      checkNotice: false,
+    });
+    expect(edgeReport.ok).toBe(false);
+    if (!edgeReport.ok) {
+      const sortedFailures = [...edgeReport.error.failures].sort((a, b) =>
+        a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+      );
+      expect(sortedFailures).toEqual([
+        {
+          key: "bad-spec",
+          name: "bad-spec",
+          version: "",
+          declared: "(malformed)",
+          reason: 'malformed bun.lock spec for "bad-spec"',
+        },
+        {
+          key: "corrupt-pkg",
+          name: "corrupt-pkg",
+          version: "1.0.0",
+          declared: "(missing)",
+          reason:
+            'unable to resolve license metadata for "corrupt-pkg@1.0.0" (key "corrupt-pkg")',
+        },
+        {
+          key: "malformed-entry",
+          name: "malformed-entry",
+          version: "",
+          declared: "(malformed)",
+          reason: 'malformed bun.lock entry for "malformed-entry"',
+        },
+        {
+          key: "vendored-gpl",
+          name: "vendored-gpl",
+          version: "file:./vendor/vendored-gpl",
+          declared: "GPL-3.0-only",
+          reason: 'refused license "GPL-3.0-only" (GPL family)',
+        },
+      ]);
+    }
+  });
 });
