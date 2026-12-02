@@ -46,7 +46,7 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D5 | | Superseded by D16 | | | | |
 | D6 | rule | Public `comonadhq/nech` uses `AGPL-3.0`, `MIT` for published SDK packages, and a permissive-only dependency gate with `sumdoor` SPDX rules | Private repo or non-AGPL license | one-way | user R3 | ADR 0001 D1 |
 | D7 | tech | Standalone ACP leaves Release 1 because IBM Agent Communication Protocol merged into A2A and Zed Agent Client Protocol belongs in Phase 4 | Keeping an ambiguous ACP adapter in `M7` | two-way | user R2 | plan |
-| D8 | tech | Local Nech services reserve port bases `3700` for apps and `55020` for Supabase to avoid sibling repo collisions | Default ports colliding with `almetia` | two-way | user R2 | plan |
+| D8 | | Superseded by D17 | | | | |
 | D9 | tech | Domain and runtime packages pin Effect `4.x` LTS (`4.2.0`), and client apps never import Effect | Pinning Effect `3.21.2` | one-way | user R2 | ADR 0003 D1 |
 | D10 | tech | One Hono-on-Bun API projects `tRPC` `.meta({ rest, mcp, scope })` with `parity:doors` plus dedicated routes for MCP Events, webhooks, and A2A | Hand-wired separate REST and MCP handlers | one-way | user R2 | ADR 0003 D2 |
 | D11 | tech | Web UI uses `@ui-sdk/core`, `@ui-sdk/react`, Next.js 16, Tailwind v4, and AI SDK 7 on Vercel `lhr1`, while API runs on Fly.io `lhr` | Radix shadcn AI Elements or web on Fly.io | one-way | user R2 | ADR 0004 D1 |
@@ -55,6 +55,7 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D14 | tech | Declarative Supabase SQL, hand-written migrations, `FORCE ROW LEVEL SECURITY`, and pgTAP own the schema, checked by Drizzle `schema:drift` | Generated Drizzle migrations | one-way | user R2 | ADR 0002 D2 |
 | D15 | tech | Application operations own one `UnitOfWork` over process-scoped Effect Layers, and `ContractBridge` generates Effect-free `packages/contracts` from `effect/Schema` | Request-owned ingress transaction or duplicate Zod | one-way | user R3 | ADR 0003 D4 |
 | D16 | rule | Release 1 targets weekly milestones with no fixed launch date, uses verified UK or EEA residency (`lhr` and `lhr1`), and enforces tenant RLS from `M1` | Strict EU-only Frankfurt pinning | one-way | user R3 | ADR 0004 D2 |
+| D17 | tech | Local Nech services reserve port bases `3700` for apps and `55320` for Supabase after empirical check found `almetia-b19-s1` live on `55021` and `55022` | Keeping `55020` and colliding with `almetia-b19-s1` | two-way | evidence | plan |
 
 ## Milestones
 

@@ -40,6 +40,10 @@
     "licenses:check": "bun tooling/licenses.ts --check",
     "licenses:write": "bun tooling/licenses.ts --write",
     "lint": "bun tooling/gates.ts \"oxlint=bunx --no-install oxlint --deny-warnings .\" \"manypkg=bunx --no-install manypkg check\"",
+    "supabase:reset": "bun run --cwd packages/supabase reset",
+    "supabase:start": "bun run --cwd packages/supabase start",
+    "supabase:status": "bun run --cwd packages/supabase status",
+    "supabase:stop": "bun run --cwd packages/supabase stop",
     "test": "bun test tests",
     "typecheck": "bunx --no-install tsc --noEmit"
   },
