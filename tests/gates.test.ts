@@ -1,0 +1,103 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  formatLine,
+  parseLegs,
+  runGates,
+  type LegOutcome,
+} from "../tooling/gates";
+
+const REPO_ROOT = resolve(import.meta.dir, "..");
+
+describe("composite gate runner", () => {
+  test("[control:gates-run-all-legs] runs every leg after a failure and exits 1 with full summary", async () => {
+    const parsed = parseLegs([
+      "alpha=echo ok",
+      "beta=exit 1",
+      "gamma=echo still-runs",
+    ]);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const executed: string[] = [];
+    const summary = await runGates(
+      parsed.legs,
+      async (leg): Promise<LegOutcome> => {
+        executed.push(leg.name);
+        if (leg.name === "beta") return { kind: "exit", code: 1 };
+        return { kind: "pass" };
+      },
+    );
+
+    expect(executed).toEqual(["alpha", "beta", "gamma"]);
+    expect(summary.exitCode).toBe(1);
+    expect(summary.passed).toBe(2);
+    expect(summary.failed).toBe(1);
+    expect(summary.skipped).toBe(0);
+    expect(summary.results.map((row) => formatLine(row))).toEqual([
+      "PASS alpha (0.00 s)",
+      "FAIL beta: exit 1 (0.00 s)",
+      "PASS gamma (0.00 s)",
+    ]);
+  });
+
+  test("[control:gates-skip-after-signal] skips remaining legs when an earlier leg dies by signal", async () => {
+    const parsed = parseLegs(["first=kill", "second=echo never"]);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const executed: string[] = [];
+    const summary = await runGates(
+      parsed.legs,
+      async (leg): Promise<LegOutcome> => {
+        executed.push(leg.name);
+        return { kind: "signal", signal: "SIGTERM" };
+      },
+    );
+
+    expect(executed).toEqual(["first"]);
+    expect(summary.exitCode).toBe(1);
+    expect(summary.failed).toBe(1);
+    expect(summary.skipped).toBe(1);
+  });
+
+  test("[control:gates-parse-validation] rejects duplicate, empty, or flag-shaped leg arguments", () => {
+    expect(parseLegs([]).ok).toBe(false);
+    expect(parseLegs(["missing-equals"]).ok).toBe(false);
+    expect(parseLegs(["-flag=cmd"]).ok).toBe(false);
+    expect(parseLegs(["a=echo 1", "a=echo 2"]).ok).toBe(false);
+  });
+});
+
+describe("PR CI workflow security and pin invariants", () => {
+  test("[control:ci-workflow-least-privilege] enforces read-only permissions, pinned action SHAs, zero release secrets, and setup order", () => {
+    const workflow = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "check.yml"),
+      "utf8",
+    );
+
+    expect(workflow).toContain("pull_request:");
+    expect(workflow).not.toContain("pull_request_target");
+    expect(workflow).toMatch(/permissions:\s*\n\s*contents:\s*read/);
+    expect(workflow).not.toMatch(/:\s*write\b/);
+    expect(workflow).not.toMatch(/\$\{\{\s*secrets\./);
+    expect(workflow).toContain("bun install --frozen-lockfile");
+
+    const usesMatches = [...workflow.matchAll(/uses:\s*([^\s#]+)/g)].map(
+      (match) => match[1] ?? "",
+    );
+    expect(usesMatches.length).toBeGreaterThanOrEqual(3);
+    for (const actionRef of usesMatches) {
+      expect(actionRef).toMatch(/^[^@]+@[0-9a-f]{40}$/);
+    }
+
+    const supabasePos = workflow.indexOf("supabase/setup-cli@");
+    const bunPosAfterSupabase = workflow.indexOf(
+      "oven-sh/setup-bun@",
+      supabasePos,
+    );
+    expect(supabasePos).toBeGreaterThan(-1);
+    expect(bunPosAfterSupabase).toBeGreaterThan(supabasePos);
+  });
+});
