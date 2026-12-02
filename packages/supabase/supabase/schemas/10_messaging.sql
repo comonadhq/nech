@@ -315,18 +315,35 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1
-      from public.conversation_members cm
-      join public.participants p
-        on p.workspace_id = cm.workspace_id
-       and p.id = cm.participant_id
-     where cm.workspace_id = p_workspace_id
-       and cm.conversation_id = p_conversation_id
-       and cm.participant_id = p_participant_id
-       and cm.revoked_at is null
-       and p.revoked_at is null
-  )
+  select p_workspace_id is not null
+    and p_conversation_id is not null
+    and p_participant_id is not null
+    and private.current_workspace_id() is not null
+    and p_workspace_id is not distinct from private.current_workspace_id()
+    and private.is_active_principal()
+    and (
+      p_participant_id is not distinct from private.current_participant_id()
+      or exists (
+        select 1
+          from public.conversation_members self_cm
+         where self_cm.workspace_id = p_workspace_id
+           and self_cm.conversation_id = p_conversation_id
+           and self_cm.participant_id = private.current_participant_id()
+           and self_cm.revoked_at is null
+      )
+    )
+    and exists (
+      select 1
+        from public.conversation_members cm
+        join public.participants p
+          on p.workspace_id = cm.workspace_id
+         and p.id = cm.participant_id
+       where cm.workspace_id = p_workspace_id
+         and cm.conversation_id = p_conversation_id
+         and cm.participant_id = p_participant_id
+         and cm.revoked_at is null
+         and p.revoked_at is null
+    )
 $$;
 
 create or replace function private.is_conversation_member(
@@ -447,8 +464,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_workspace_id <> private.current_workspace_id()
-     or p_credential_id <> private.current_credential_id() then
+  if p_workspace_id is null
+     or p_credential_id is null
+     or private.current_workspace_id() is null
+     or private.current_credential_id() is null
+     or private.current_participant_id() is null
+     or p_workspace_id is distinct from private.current_workspace_id()
+     or p_credential_id is distinct from private.current_credential_id() then
     return false;
   end if;
 
@@ -476,8 +498,12 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_workspace_id <> private.current_workspace_id()
-     or p_participant_id <> private.current_participant_id() then
+  if p_workspace_id is null
+     or p_participant_id is null
+     or private.current_workspace_id() is null
+     or private.current_participant_id() is null
+     or p_workspace_id is distinct from private.current_workspace_id()
+     or p_participant_id is distinct from private.current_participant_id() then
     return false;
   end if;
 
@@ -504,8 +530,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_workspace_id <> private.current_workspace_id()
-     or p_participant_id <> private.current_participant_id() then
+  if p_workspace_id is null
+     or p_conversation_id is null
+     or p_participant_id is null
+     or private.current_workspace_id() is null
+     or private.current_participant_id() is null
+     or p_workspace_id is distinct from private.current_workspace_id()
+     or p_participant_id is distinct from private.current_participant_id() then
     return false;
   end if;
 

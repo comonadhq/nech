@@ -1,6 +1,6 @@
 begin;
 
-select plan(40);
+select plan(45);
 
 select is(
   (
@@ -231,6 +231,26 @@ reset role;
 set local role nech_tenant;
 select is((select count(*)::integer from public.workspaces), 0, 'unbound nech_tenant sees 0 workspaces');
 select is((select count(*)::integer from public.messages), 0, 'unbound nech_tenant sees 0 messages');
+select is(
+  private.lock_active_participant('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001'),
+  false,
+  'unbound nech_tenant cannot lock participant with NULL claims'
+);
+select is(
+  private.lock_active_membership('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001'),
+  false,
+  'unbound nech_tenant cannot lock membership with NULL claims'
+);
+select is(
+  private.lock_active_credential('10000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000001'),
+  false,
+  'unbound nech_tenant cannot lock credential with NULL claims'
+);
+select is(
+  private.is_active_member_of('10000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000004'),
+  false,
+  'unbound nech_tenant cannot probe membership via is_active_member_of'
+);
 select throws_ok(
   $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
     values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 99, 'unbound', 'h', '[]'::jsonb)$$,
@@ -290,6 +310,11 @@ select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'participant-token', true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.messages), 1, 'machine Agent A sees only its member channel message');
+select is(
+  private.is_active_member_of('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001'),
+  false,
+  'machine Agent A cannot probe membership of private channel it does not belong to'
+);
 reset role;
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
