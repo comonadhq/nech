@@ -25,7 +25,6 @@
       "next": "16.5.0",
       "oxlint": "1.96.0",
       "react": "19.3.1",
-      "react-doctor": "0.9.23",
       "turbo": "2.11.13",
       "typescript": "7.0.2"
     }
@@ -35,7 +34,6 @@
     "check": "bun tooling/gates.ts \"format=bun run format:check\" \"lint=bun run lint\" \"licenses=bun run licenses:check\" \"typecheck=bun run typecheck\" \"test=bun run test\"",
     "check:static": "bun tooling/gates.ts \"format=bun run format:check\" \"lint=bun run lint\" \"licenses=bun run licenses:check\" \"typecheck=bun run typecheck\"",
     "dev": "turbo run dev",
-    "doctor": "bunx --no-install react-doctor --help",
     "format": "bun fmt --no-script --ignore-path .gitignore --ignore-path .formatignore .",
     "format:check": "bun fmt --no-script --check --ignore-path .gitignore --ignore-path .formatignore .",
     "hooks:install": "bunx --no-install lefthook install",
@@ -51,7 +49,6 @@
     "@types/node": "catalog:",
     "lefthook": "catalog:",
     "oxlint": "catalog:",
-    "react-doctor": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:"
   }

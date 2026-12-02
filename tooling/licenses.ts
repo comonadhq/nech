@@ -56,38 +56,7 @@ export interface LicensePolicy {
 
 export const DEFAULT_POLICY: LicensePolicy = {
   fontPackages: ["geist"],
-  exceptions: [
-    {
-      package: "caniuse-lite",
-      license: "CC-BY-4.0",
-      reason:
-        "Transitive browser-support data table used by dev tooling; LICENSE is Creative Commons Attribution 4.0 International.",
-    },
-    {
-      package: "minimatch",
-      license: "BlueOak-1.0.0",
-      reason:
-        "Transitive devDependency of eslint via react-doctor; LICENSE.md is Blue Oak Model License 1.0.0 (permissive with notice).",
-    },
-    {
-      package: "@isaacs/nonrecursive-glob-match",
-      license: "BlueOak-1.0.0",
-      reason:
-        "Transitive devDependency of minimatch; LICENSE.md is Blue Oak Model License 1.0.0 (permissive with notice).",
-    },
-    {
-      package: "react-doctor@0.9.23",
-      license: "SEE LICENSE IN LICENSE",
-      reason:
-        "Pinned dev-only React linter CLI (never shipped in app bundles); LICENSE is Million Software Modified MIT (MIT plus no-AI-training clause).",
-    },
-    {
-      package: "oxlint-plugin-react-doctor@0.9.23",
-      license: "SEE LICENSE IN LICENSE",
-      reason:
-        "Pinned dev-only oxlint plugin for react-doctor (never shipped in app bundles); LICENSE is Million Software Modified MIT.",
-    },
-  ],
+  exceptions: [],
 };
 
 export interface SpdxSelection {
