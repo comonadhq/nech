@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+.next/
+.turbo/
+dist/
+build/
+out/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Local tools and caches
+.DS_Store
+*.log
+.scratch/
+.audit/
+coverage/
+.supabase/
