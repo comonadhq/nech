@@ -1,0 +1,4 @@
+[install]
+linker = "hoisted"
+minimumReleaseAge = 3600
+linkWorkspacePackages = false
