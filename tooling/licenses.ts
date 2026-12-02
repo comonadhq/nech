@@ -25,6 +25,13 @@ export const ALLOWED_LICENSES: readonly string[] = [
   "Unlicense",
 ];
 
+export const ALLOWED_SPDX_EXCEPTIONS: readonly string[] = [
+  "LLVM-exception",
+  "Font-exception-2.0",
+  "Swift-exception",
+  "Universal-FOSS-exception-1.0",
+];
+
 const REFUSED_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/gpl|general[\s-]*public[\s-]*licen[cs]e/i, "GPL family"],
   [/sspl|server[\s-]*side[\s-]*public/i, "SSPL"],
@@ -355,6 +362,21 @@ function evaluateAtom(
       return {
         ok: false,
         reason: `refused exception "${label}" (${refusedException})`,
+      };
+    }
+    if (!ALLOWED_SPDX_EXCEPTIONS.includes(exception)) {
+      const matchedWithException = findException(
+        policy,
+        pkgName,
+        version,
+        label,
+      );
+      if (matchedWithException !== undefined) {
+        return { ok: true, selected: label, source: "exception" };
+      }
+      return {
+        ok: false,
+        reason: `unapproved SPDX WITH exception "${label}"`,
       };
     }
   }

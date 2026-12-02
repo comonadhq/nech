@@ -138,6 +138,15 @@ describe("SPDX expression evaluation", () => {
     );
     expect(withRefused.ok).toBe(false);
 
+    const withUnknown = evaluateSpdxExpression(
+      "MIT WITH MadeUp",
+      "pkg-d2",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(withUnknown.ok).toBe(false);
+
     const orLater = evaluateSpdxExpression(
       "Apache-2.0+",
       "pkg-e",
