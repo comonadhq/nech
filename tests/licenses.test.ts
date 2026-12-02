@@ -1,0 +1,299 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  checkLicenses,
+  evaluateSpdxExpression,
+  renderNoticeSection,
+  type LicensePolicy,
+} from "../tooling/licenses";
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const DEFAULT_POLICY: LicensePolicy = {
+  fontPackages: ["geist"],
+  exceptions: [
+    {
+      package: "caniuse-lite",
+      license: "CC-BY-4.0",
+      reason: "Permissive browser-support data table attribution license",
+    },
+    {
+      package: "custom-data@1.0.0",
+      license: "LicenseRef-Permissive-Data",
+      reason: "Audited permissive data license fixture",
+    },
+  ],
+};
+
+interface FixturePackage {
+  readonly key: string;
+  readonly spec: string;
+  readonly license?: string | null;
+  readonly installed?: boolean;
+  readonly meta?: Readonly<Record<string, unknown>>;
+}
+
+function createLockfileFixture(options: {
+  readonly packages: readonly FixturePackage[];
+  readonly patchedDependencies?: Readonly<Record<string, string>>;
+  readonly noticeOverride?: string;
+}): string {
+  const dir = mkdtempSync(join(tmpdir(), "nech-licenses-"));
+  tempDirs.push(dir);
+  const lockPackages: Record<string, unknown> = {};
+
+  for (const pkg of options.packages) {
+    lockPackages[pkg.key] = [pkg.spec, "", pkg.meta ?? {}, "sha512-test"];
+    if (pkg.installed !== false) {
+      const targetDir = join(dir, "node_modules", pkg.key);
+      mkdirSync(targetDir, { recursive: true });
+      const manifest: Record<string, unknown> = {
+        name: pkg.spec.slice(0, pkg.spec.lastIndexOf("@")),
+        version: pkg.spec.slice(pkg.spec.lastIndexOf("@") + 1),
+      };
+      if (pkg.license !== undefined && pkg.license !== null) {
+        manifest.license = pkg.license;
+      }
+      writeFileSync(
+        join(targetDir, "package.json"),
+        JSON.stringify(manifest, null, 2),
+      );
+    }
+  }
+
+  const lockfile: Record<string, unknown> = {
+    lockfileVersion: 2,
+    workspaces: { "": { name: "fixture-repo" } },
+    packages: lockPackages,
+  };
+  if (options.patchedDependencies !== undefined) {
+    lockfile.patchedDependencies = options.patchedDependencies;
+  }
+
+  writeFileSync(join(dir, "bun.lock"), JSON.stringify(lockfile, null, 2));
+
+  if (options.noticeOverride !== undefined) {
+    writeFileSync(join(dir, "NOTICE.md"), options.noticeOverride);
+  }
+  return dir;
+}
+
+describe("SPDX expression evaluation", () => {
+  test("[control:license-spdx-expressions] enforces AND, OR, WITH, -or-later, malformed, and LicenseRef rules", () => {
+    const dualOr = evaluateSpdxExpression(
+      "GPL-3.0-only OR MIT",
+      "pkg-a",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(dualOr).toEqual({
+      ok: true,
+      selected: "MIT",
+      source: "allowlist",
+    });
+
+    const dualAnd = evaluateSpdxExpression(
+      "MIT AND GPL-3.0-only",
+      "pkg-b",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(dualAnd.ok).toBe(false);
+
+    const withAllowed = evaluateSpdxExpression(
+      "Apache-2.0 WITH LLVM-exception",
+      "pkg-c",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(withAllowed).toEqual({
+      ok: true,
+      selected: "Apache-2.0 WITH LLVM-exception",
+      source: "allowlist",
+    });
+
+    const withRefused = evaluateSpdxExpression(
+      "MIT WITH GPL-exception",
+      "pkg-d",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(withRefused.ok).toBe(false);
+
+    const orLater = evaluateSpdxExpression(
+      "Apache-2.0+",
+      "pkg-e",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(orLater).toEqual({
+      ok: true,
+      selected: "Apache-2.0+",
+      source: "allowlist",
+    });
+
+    const malformed = evaluateSpdxExpression(
+      "(MIT OR",
+      "pkg-f",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(malformed.ok).toBe(false);
+
+    const unapprovedRef = evaluateSpdxExpression(
+      "LicenseRef-Proprietary",
+      "pkg-g",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(unapprovedRef.ok).toBe(false);
+
+    const approvedRef = evaluateSpdxExpression(
+      "LicenseRef-Permissive-Data",
+      "custom-data",
+      "1.0.0",
+      false,
+      DEFAULT_POLICY,
+    );
+    expect(approvedRef).toEqual({
+      ok: true,
+      selected: "LicenseRef-Permissive-Data",
+      source: "exception",
+    });
+
+    const refusedOverridesException = evaluateSpdxExpression(
+      "AGPL-3.0",
+      "bad-pkg",
+      "1.0.0",
+      false,
+      {
+        fontPackages: [],
+        exceptions: [
+          { package: "bad-pkg", license: "AGPL-3.0", reason: "never allowed" },
+        ],
+      },
+    );
+    expect(refusedOverridesException.ok).toBe(false);
+  });
+});
+
+describe("lockfile license coverage and NOTICE.md verification", () => {
+  test("[control:license-gate-blocks-copyleft] blocks copyleft, aliases, optional missing, patched MPL, non-font OFL, missing metadata, and stale notices", async () => {
+    const dir = createLockfileFixture({
+      packages: [
+        { key: "ok-mit", spec: "ok-mit@1.0.0", license: "MIT" },
+        { key: "ok-mpl", spec: "ok-mpl@1.0.0", license: "MPL-2.0" },
+        { key: "geist", spec: "geist@1.7.0", license: "OFL-1.1" },
+        { key: "safe-alias", spec: "evil-gpl@2.0.0", license: "GPL-3.0-only" },
+        {
+          key: "parent/nested-bad",
+          spec: "nested-bad@0.1.0",
+          license: "BUSL-1.1",
+        },
+        {
+          key: "win-only-opt",
+          spec: "win-only-opt@1.0.0",
+          installed: false,
+          meta: { os: "win32" },
+        },
+        { key: "no-license", spec: "no-license@1.0.0", license: null },
+        { key: "patched-mpl", spec: "patched-mpl@1.0.0", license: "MPL-2.0" },
+        { key: "not-a-font", spec: "not-a-font@1.0.0", license: "OFL-1.1" },
+      ],
+      patchedDependencies: {
+        "patched-mpl@1.0.0": "patches/patched-mpl@1.0.0.patch",
+      },
+      noticeOverride:
+        "# NOTICE\n\n<!-- licenses:start -->\nstale\n<!-- licenses:end -->\n",
+    });
+
+    const report = await checkLicenses({
+      repoRoot: dir,
+      policy: DEFAULT_POLICY,
+      checkNotice: true,
+    });
+
+    expect(report.ok).toBe(false);
+    if (report.ok) return;
+
+    const failedKeys = report.failures.map((item) => item.key).sort();
+    expect(failedKeys).toEqual([
+      "NOTICE.md",
+      "no-license",
+      "not-a-font",
+      "parent/nested-bad",
+      "patched-mpl",
+      "safe-alias",
+      "win-only-opt",
+    ]);
+  });
+
+  test("[control:license-notice-freshness] passes when every resolved package complies and NOTICE.md matches rendered inventory", async () => {
+    const dir = createLockfileFixture({
+      packages: [
+        { key: "alpha", spec: "alpha@1.2.3", license: "MIT" },
+        {
+          key: "beta",
+          spec: "beta@2.0.0",
+          license: "GPL-3.0-only OR Apache-2.0",
+        },
+        { key: "geist", spec: "geist@1.7.0", license: "OFL-1.1" },
+        {
+          key: "unmodified-mpl",
+          spec: "unmodified-mpl@1.0.0",
+          license: "MPL-2.0",
+        },
+        {
+          key: "caniuse-lite",
+          spec: "caniuse-lite@1.0.3000",
+          license: "CC-BY-4.0",
+        },
+      ],
+    });
+
+    const initial = await checkLicenses({
+      repoRoot: dir,
+      policy: DEFAULT_POLICY,
+      checkNotice: false,
+    });
+    expect(initial.ok).toBe(true);
+    if (!initial.ok) return;
+
+    const rendered = `# NOTICE\n\n<!-- licenses:start -->\n${renderNoticeSection(initial.packages)}\n<!-- licenses:end -->\n`;
+    writeFileSync(join(dir, "NOTICE.md"), rendered);
+
+    const verified = await checkLicenses({
+      repoRoot: dir,
+      policy: DEFAULT_POLICY,
+      checkNotice: true,
+    });
+    expect(verified.ok).toBe(true);
+    expect(readFileSync(join(dir, "NOTICE.md"), "utf8")).toContain(
+      "Apache-2.0",
+    );
+    expect(readFileSync(join(dir, "NOTICE.md"), "utf8")).toContain(
+      "caniuse-lite@1.0.3000",
+    );
+  });
+});

@@ -1,0 +1,110 @@
+# NOTICE.md
+
+Ownership, license policy, and third-party dependency inventory for Nech (`comonadhq/nech`).
+
+## Ownership
+
+| Fact                  | Value                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner                 | Comonad Limited (UK)                                                                                                                  |
+| Copyright             | Copyright (c) 2026-present Comonad Limited.                                                                                           |
+| Repository license    | GNU Affero General Public License v3.0 (`AGPL-3.0`). Separate commercial licenses are available from Comonad Limited (`ADR 0001 D1`). |
+| Published SDK license | `MIT` under `packages/sdk` (`ADR 0001 D1`).                                                                                           |
+
+## Dependency license policy
+
+`tooling/licenses.ts` checks every direct, dev, optional, aliased, and transitive package in `bun.lock` (`ADR 0001 D2`):
+
+- Allowed: `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `0BSD`, `CC0-1.0`, `Unlicense`, `OFL-1.1` for listed font packages, and unmodified `MPL-2.0`.
+- Refused without exception: `GPL`, `LGPL`, `AGPL`, `SSPL`, `BUSL`, `Elastic-2.0`, `Commons Clause`, non-commercial, and source-available terms.
+- Compound expressions: `A OR B` passes if either side passes and records the chosen alternative, `A AND B` passes only if both pass, and `WITH` or `-or-later` evaluates the base license.
+- Exceptions require an audited row in `tooling/licenses.ts` and appear in the generated inventory below.
+
+## Third-party dependency inventory
+
+<!-- licenses:start -->
+
+### License counts
+
+| License                  | Packages |
+| ------------------------ | -------- |
+| `0BSD`                   | 1        |
+| `Apache-2.0`             | 46       |
+| `BlueOak-1.0.0`          | 2        |
+| `BSD-2-Clause`           | 8        |
+| `BSD-3-Clause`           | 3        |
+| `CC-BY-4.0`              | 1        |
+| `ISC`                    | 18       |
+| `MIT`                    | 264      |
+| `MPL-2.0`                | 12       |
+| `SEE LICENSE IN LICENSE` | 2        |
+
+### Attribution and exception inventory
+
+| Package                                       | Declared                 | Selected                 | Source    |
+| --------------------------------------------- | ------------------------ | ------------------------ | --------- |
+| `@eslint/config-array@0.23.7`                 | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@eslint/config-helpers@0.7.0`                | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@eslint/core@1.2.1`                          | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@eslint/object-schema@3.0.5`                 | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@eslint/plugin-kit@0.7.3`                    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@humanfs/core@0.19.2`                        | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@humanfs/node@0.16.8`                        | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@humanfs/types@0.15.0`                       | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@humanwhocodes/module-importer@1.0.1`        | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@humanwhocodes/retry@0.4.3`                  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@isaacs/nonrecursive-glob-match@1.1.0`       | `BlueOak-1.0.0`          | `BlueOak-1.0.0`          | exception |
+| `@opentelemetry/api@1.9.1`                    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@opentelemetry/api-logs@0.220.0`             | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@opentelemetry/core@2.12.1`                  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@opentelemetry/instrumentation@0.220.0`      | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@opentelemetry/resources@2.12.1`             | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@opentelemetry/sdk-trace@2.12.1`             | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@opentelemetry/sdk-trace-base@2.12.1`        | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@opentelemetry/semantic-conventions@1.45.0`  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-aix-ppc64@7.0.2`      | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-darwin-arm64@7.0.2`   | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-darwin-x64@7.0.2`     | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-freebsd-arm64@7.0.2`  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-freebsd-x64@7.0.2`    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-arm@7.0.2`      | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-arm64@7.0.2`    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-loong64@7.0.2`  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-mips64el@7.0.2` | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-ppc64@7.0.2`    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-riscv64@7.0.2`  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-s390x@7.0.2`    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-linux-x64@7.0.2`      | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-netbsd-arm64@7.0.2`   | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-netbsd-x64@7.0.2`     | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-openbsd-arm64@7.0.2`  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-openbsd-x64@7.0.2`    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-sunos-x64@7.0.2`      | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-win32-arm64@7.0.2`    | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `@typescript/typescript-win32-x64@7.0.2`      | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `baseline-browser-mapping@2.11.41`            | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `caniuse-lite@1.0.30001829`                   | `CC-BY-4.0`              | `CC-BY-4.0`              | exception |
+| `detect-libc@2.1.2`                           | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `eslint-visitor-keys@3.4.3`                   | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `eslint-visitor-keys@5.0.1`                   | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `import-in-the-middle@3.7.1`                  | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `lightningcss@1.33.0`                         | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-android-arm64@1.33.0`           | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-darwin-arm64@1.33.0`            | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-darwin-x64@1.33.0`              | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-freebsd-x64@1.33.0`             | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-linux-arm-gnueabihf@1.33.0`     | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-linux-arm64-gnu@1.33.0`         | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-linux-arm64-musl@1.33.0`        | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-linux-x64-gnu@1.33.0`           | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-linux-x64-musl@1.33.0`          | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-win32-arm64-msvc@1.33.0`        | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `lightningcss-win32-x64-msvc@1.33.0`          | `MPL-2.0`                | `MPL-2.0`                | allowlist |
+| `minimatch@11.0.10`                           | `BlueOak-1.0.0`          | `BlueOak-1.0.0`          | exception |
+| `oxlint-plugin-react-doctor@0.9.23`           | `SEE LICENSE IN LICENSE` | `SEE LICENSE IN LICENSE` | exception |
+| `playwright-core@1.65.2`                      | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `react-doctor@0.9.23`                         | `SEE LICENSE IN LICENSE` | `SEE LICENSE IN LICENSE` | exception |
+| `typescript@5.9.3`                            | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+| `typescript@7.0.2`                            | `Apache-2.0`             | `Apache-2.0`             | allowlist |
+
+<!-- licenses:end -->
