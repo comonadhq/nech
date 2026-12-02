@@ -23,6 +23,7 @@ $$;
 grant nech_tenant to nech_runtime with inherit false, set true;
 grant nech_worker to nech_runtime with inherit false, set true;
 grant nech_audit_reader to nech_runtime with inherit false, set true;
+grant nech_runtime, nech_tenant, nech_worker, nech_audit_reader to postgres with inherit false, set true;
 
 revoke all on schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
 revoke all on schema util from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader;

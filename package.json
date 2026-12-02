@@ -47,6 +47,9 @@
     "supabase:status": "bun run --cwd packages/supabase status",
     "supabase:stop": "bun run --cwd packages/supabase stop",
     "test": "bun test ./tests ./packages/auth/tests",
+    "test:db": "bun test ./packages/db/tests",
+    "test:pgtap": "bun run --cwd packages/supabase test:pgtap",
+    "test:rls": "bun tooling/gates.ts \"pgtap=bun run test:pgtap\" \"db=bun run test:db\" \"schema-drift-live=bun tooling/schema-drift.ts --live\"",
     "typecheck": "bunx --no-install tsc --noEmit"
   },
   "devDependencies": {
