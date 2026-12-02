@@ -467,6 +467,11 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
           license: "GPL-3.0-only",
         },
         { key: "corrupt-pkg", spec: "corrupt-pkg@1.0.0", license: "MIT" },
+        {
+          key: "short-registry",
+          spec: "short-registry@1.0.0",
+          license: "MIT",
+        },
       ],
     });
     writeFileSync(
@@ -480,13 +485,9 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
           lockfileVersion: 2,
           workspaces: { "": { name: "fixture-repo" } },
           packages: {
-            "vendored-gpl": [
-              "vendored-gpl@file:./vendor/vendored-gpl",
-              "",
-              {},
-              "",
-            ],
+            "vendored-gpl": ["vendored-gpl@file:./vendor/vendored-gpl", {}],
             "corrupt-pkg": ["corrupt-pkg@1.0.0", "", {}, "sha512-test"],
+            "short-registry": ["short-registry@1.0.0"],
             "malformed-entry": { not: "an-array" },
             "bad-spec": [123],
           },
@@ -528,6 +529,13 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
           version: "",
           declared: "(malformed)",
           reason: 'malformed bun.lock entry for "malformed-entry"',
+        },
+        {
+          key: "short-registry",
+          name: "short-registry",
+          version: "",
+          declared: "(malformed)",
+          reason: 'malformed bun.lock entry for "short-registry"',
         },
         {
           key: "vendored-gpl",

@@ -781,6 +781,76 @@ function extractNoticeBlock(noticeContent: string): string | undefined {
     .trim();
 }
 
+type ParsedLockfileEntry =
+  | { readonly kind: "workspace" }
+  | {
+      readonly kind: "package";
+      readonly spec: string;
+      readonly name: string;
+      readonly version: string;
+      readonly integrity: string;
+    };
+
+function parseLockfileEntry(
+  key: string,
+  rawEntry: unknown,
+): Result<ParsedLockfileEntry, string> {
+  if (!Array.isArray(rawEntry) || rawEntry.length === 0) {
+    return { ok: false, error: `malformed bun.lock entry for "${key}"` };
+  }
+  const spec = rawEntry[0];
+  if (typeof spec !== "string" || spec.trim() === "") {
+    return { ok: false, error: `malformed bun.lock spec for "${key}"` };
+  }
+  const { name, version } = splitSpec(spec);
+  if (name === "" || version === "") {
+    return { ok: false, error: `malformed bun.lock spec for "${key}"` };
+  }
+  if (version.startsWith("workspace:")) {
+    if (
+      rawEntry.length === 1 ||
+      (rawEntry.length === 2 && isRecord(rawEntry[1]))
+    ) {
+      return { ok: true, value: { kind: "workspace" } };
+    }
+    return { ok: false, error: `malformed bun.lock entry for "${key}"` };
+  }
+  if (version.startsWith("file:")) {
+    if (rawEntry.length === 2 && isRecord(rawEntry[1])) {
+      return {
+        ok: true,
+        value: { kind: "package", spec, name, version, integrity: "" },
+      };
+    }
+    return { ok: false, error: `malformed bun.lock entry for "${key}"` };
+  }
+  if (version.includes(":")) {
+    if (
+      (rawEntry.length === 2 || rawEntry.length === 3) &&
+      isRecord(rawEntry[1])
+    ) {
+      return {
+        ok: true,
+        value: { kind: "package", spec, name, version, integrity: "" },
+      };
+    }
+    return { ok: false, error: `malformed bun.lock entry for "${key}"` };
+  }
+  if (
+    rawEntry.length === 4 &&
+    typeof rawEntry[1] === "string" &&
+    isRecord(rawEntry[2]) &&
+    typeof rawEntry[3] === "string" &&
+    rawEntry[3].startsWith("sha512-")
+  ) {
+    return {
+      ok: true,
+      value: { kind: "package", spec, name, version, integrity: rawEntry[3] },
+    };
+  }
+  return { ok: false, error: `malformed bun.lock entry for "${key}"` };
+}
+
 export async function checkLicenses(
   options: CheckLicensesOptions,
 ): Promise<LicenseReport> {
@@ -854,31 +924,20 @@ export async function checkLicenses(
   const failures: LicenseFailure[] = [];
 
   for (const [key, rawEntry] of Object.entries(parsedLock.packages)) {
-    if (!Array.isArray(rawEntry) || rawEntry.length === 0) {
+    const parsedEntry = parseLockfileEntry(key, rawEntry);
+    if (!parsedEntry.ok) {
       failures.push({
         key,
         name: key,
         version: "",
         declared: "(malformed)",
-        reason: `malformed bun.lock entry for "${key}"`,
+        reason: parsedEntry.error,
       });
       continue;
     }
-    const spec = rawEntry[0];
-    if (typeof spec !== "string" || spec.trim() === "") {
-      failures.push({
-        key,
-        name: key,
-        version: "",
-        declared: "(malformed)",
-        reason: `malformed bun.lock spec for "${key}"`,
-      });
-      continue;
-    }
-    if (spec.includes("@workspace:")) continue;
+    if (parsedEntry.value.kind === "workspace") continue;
 
-    const { name, version } = splitSpec(spec);
-    const integrity = typeof rawEntry[3] === "string" ? rawEntry[3] : "";
+    const { spec, name, version, integrity } = parsedEntry.value;
     const patched = patchedKeys.has(spec) || patchedKeys.has(name);
     let declared = resolveDeclaredLicenseFromDisk(
       nodeModulesRoot,
