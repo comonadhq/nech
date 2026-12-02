@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   foreignKey,
@@ -8,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -42,6 +44,9 @@ export const participants = pgTable(
   },
   (table) => [
     unique("participants_workspace_id_id_key").on(table.workspaceId, table.id),
+    uniqueIndex("participants_workspace_human_user_key")
+      .on(table.workspaceId, table.userId)
+      .where(sql`kind = 'human'`),
     foreignKey({
       name: "participants_workspace_id_fkey",
       columns: [table.workspaceId],

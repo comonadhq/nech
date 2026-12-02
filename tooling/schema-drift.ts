@@ -49,6 +49,7 @@ export interface TableSpec {
   readonly name: string;
   readonly columns: ReadonlyMap<string, ColumnSpec>;
   readonly foreignKeys: ReadonlySet<string>;
+  readonly uniqueIndexes: ReadonlySet<string>;
 }
 
 export interface SchemaDriftSummary {
@@ -277,9 +278,46 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
           /\bnot\s+null\b/i.test(rest) || /\bprimary\s+key\b/i.test(rest),
       });
     }
-    tables.push({ schema, name, columns, foreignKeys });
+    tables.push({
+      schema,
+      name,
+      columns,
+      foreignKeys,
+      uniqueIndexes: new Set<string>(),
+    });
   }
-  return tables;
+
+  const indexPattern =
+    /\bcreate\s+unique\s+index\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/gi;
+  const byKey = new Map(
+    tables.map((table) => [`${table.schema}.${table.name}`, table]),
+  );
+  for (const match of stripped.matchAll(indexPattern)) {
+    const indexName = match[1]?.toLowerCase();
+    const schema = match[2]?.toLowerCase();
+    const tableName = match[3]?.toLowerCase();
+    const cols = (match[4] ?? "")
+      .split(",")
+      .map((col) => col.trim().toLowerCase())
+      .join(",");
+    if (
+      indexName === undefined ||
+      schema === undefined ||
+      tableName === undefined
+    ) {
+      continue;
+    }
+    const target = byKey.get(`${schema}.${tableName}`);
+    if (target !== undefined) {
+      const mutable = new Set(target.uniqueIndexes);
+      mutable.add(`${indexName}(${cols})`);
+      byKey.set(`${schema}.${tableName}`, {
+        ...target,
+        uniqueIndexes: mutable,
+      });
+    }
+  }
+  return [...byKey.values()];
 }
 
 function extractDrizzleTables(
@@ -310,11 +348,27 @@ function extractDrizzleTables(
         ),
       );
     }
+    const uniqueIndexes = new Set<string>();
+    for (const idx of config.indexes) {
+      if (!idx.config.unique) continue;
+      const idxName = idx.config.name?.toLowerCase();
+      if (idxName === undefined) continue;
+      const cols = idx.config.columns
+        .map((col) =>
+          "name" in col && typeof col.name === "string"
+            ? col.name.toLowerCase()
+            : "",
+        )
+        .filter((name) => name !== "")
+        .join(",");
+      uniqueIndexes.add(`${idxName}(${cols})`);
+    }
     result.set(config.name, {
       schema: config.schema ?? "public",
       name: config.name,
       columns,
       foreignKeys,
+      uniqueIndexes,
     });
   }
   return result;
@@ -528,6 +582,20 @@ function compareTables(
         );
       }
     }
+    for (const sqlIdx of sqlTable.uniqueIndexes) {
+      if (!drizzleTable.uniqueIndexes.has(sqlIdx)) {
+        errors.push(
+          `SQL unique index on ${name} ${sqlIdx} missing from Drizzle schema`,
+        );
+      }
+    }
+    for (const drizzleIdx of drizzleTable.uniqueIndexes) {
+      if (!sqlTable.uniqueIndexes.has(drizzleIdx)) {
+        errors.push(
+          `Drizzle unique index on ${name} ${drizzleIdx} missing from SQL`,
+        );
+      }
+    }
   }
 
   for (const sqlTable of publicSqlTables) {
@@ -544,6 +612,8 @@ function compareTables(
 async function checkLiveDatabase(
   connectionString: string,
   sqlTables: readonly TableSpec[],
+  expectedGrants: ReadonlySet<string>,
+  expectedPolicies: ReadonlySet<string>,
 ): Promise<readonly string[]> {
   const errors: string[] = [];
   const client = postgres(connectionString, { max: 1, prepare: false });
@@ -721,6 +791,59 @@ async function checkLiveDatabase(
       }
     }
 
+    const liveIndexRows = await client<
+      {
+        schemaname: string;
+        tablename: string;
+        indexname: string;
+        cols: string[];
+      }[]
+    >`select
+        ns.nspname as schemaname,
+        t.relname as tablename,
+        i.relname as indexname,
+        array(
+          select a.attname
+          from unnest(ix.indkey) with ordinality as k(attnum, ord)
+          join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum
+          order by k.ord
+        ) as cols
+      from pg_index ix
+      join pg_class i on i.oid = ix.indexrelid
+      join pg_class t on t.oid = ix.indrelid
+      join pg_namespace ns on ns.oid = t.relnamespace
+      left join pg_constraint con on con.conindid = i.oid
+      where ns.nspname in ('public', 'private')
+        and ix.indisunique = true
+        and con.oid is null`;
+
+    const liveIndexesByTable = new Map<string, Set<string>>();
+    for (const row of liveIndexRows) {
+      const key = `${row.schemaname}.${row.tablename}`;
+      let idxSet = liveIndexesByTable.get(key);
+      if (idxSet === undefined) {
+        idxSet = new Set<string>();
+        liveIndexesByTable.set(key, idxSet);
+      }
+      idxSet.add(
+        `${row.indexname.toLowerCase()}(${row.cols.map((col) => col.toLowerCase()).join(",")})`,
+      );
+    }
+    for (const table of sqlTables) {
+      const key = `${table.schema}.${table.name}`;
+      const liveIdxs = liveIndexesByTable.get(key) ?? new Set<string>();
+      for (const sqlIdx of table.uniqueIndexes) {
+        if (!liveIdxs.has(sqlIdx)) {
+          errors.push(`live unique index on ${key} ${sqlIdx} missing`);
+        }
+      }
+      for (const liveIdx of liveIdxs) {
+        if (!table.uniqueIndexes.has(liveIdx)) {
+          errors.push(`extra live unique index on ${key} ${liveIdx}`);
+        }
+      }
+    }
+
     const liveGrants = await client<
       {
         table_schema: string;
@@ -741,6 +864,29 @@ async function checkLiveDatabase(
           and privilege_type in ('SELECT', 'INSERT', 'UPDATE')
       ) g
       where grantee in ('nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer')`;
+
+    const liveGrantSet = new Set(
+      liveGrants.map(
+        (grant) =>
+          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
+      ),
+    );
+    for (const expectedGrant of expectedGrants) {
+      if (!liveGrantSet.has(expectedGrant)) {
+        const [qualified, role, action] = expectedGrant.split("|");
+        errors.push(
+          `live database missing grant on ${qualified} for role ${role} action ${action}`,
+        );
+      }
+    }
+    for (const liveGrant of liveGrantSet) {
+      if (!expectedGrants.has(liveGrant)) {
+        const [qualified, role, action] = liveGrant.split("|");
+        errors.push(
+          `unexpected live grant on ${qualified} for role ${role} action ${action}`,
+        );
+      }
+    }
 
     const livePolicies = await client<
       {
@@ -768,6 +914,14 @@ async function checkLiveDatabase(
       }
     }
 
+    for (const expectedPolicy of expectedPolicies) {
+      if (!livePolicySet.has(expectedPolicy)) {
+        const [qualified, role, action] = expectedPolicy.split("|");
+        errors.push(
+          `live database missing RLS policy on ${qualified} for role ${role} action ${action}`,
+        );
+      }
+    }
     for (const grant of liveGrants) {
       const key = `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`;
       if (!livePolicySet.has(key)) {
@@ -886,12 +1040,18 @@ export async function checkSchemaDrift(
   errors.push(...checkSqlSecurityInvariants(schemaSqlResult.value, sqlTables));
   errors.push(...compareTables(sqlTables, drizzleMap));
 
+  const strippedSchema = stripSqlComments(schemaSqlResult.value);
+  const expectedGrants = extractGrantedTableActions(strippedSchema);
+  const expectedPolicies = extractPolicyActions(strippedSchema);
+
   let liveChecked = false;
   if (options.liveConnectionString !== undefined) {
     liveChecked = true;
     const liveErrors = await checkLiveDatabase(
       options.liveConnectionString,
       sqlTables,
+      expectedGrants,
+      expectedPolicies,
     );
     errors.push(...liveErrors);
   }

@@ -158,6 +158,28 @@ describe("SQL and Drizzle schema:drift gate", () => {
       );
     }
 
+    const indexDrift = cloneSqlDirs();
+    const indexRegex =
+      /create unique index if not exists participants_workspace_human_user_key[\s\S]*?;\n/;
+    writeFileSync(
+      indexDrift.schemaPath,
+      indexDrift.originalSchema.replace(indexRegex, ""),
+    );
+    writeFileSync(
+      indexDrift.migrationPath,
+      indexDrift.originalMigration.replace(indexRegex, ""),
+    );
+    const indexVerdict = await checkSchemaDrift({
+      schemasDir: indexDrift.schemasDir,
+      migrationsDir: indexDrift.migrationsDir,
+    });
+    expect(indexVerdict).toEqual({
+      ok: false,
+      error: [
+        "Drizzle unique index on participants participants_workspace_human_user_key(workspace_id,user_id) missing from SQL",
+      ],
+    });
+
     const forbiddenTable = cloneSqlDirs();
     const channelMembersSql =
       "\ncreate table if not exists public.channel_members (id uuid primary key);\nalter table public.channel_members enable row level security;\nalter table public.channel_members force row level security;\ncreate policy cm_sel on public.channel_members for select to nech_tenant using (true);\n";
