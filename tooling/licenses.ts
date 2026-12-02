@@ -693,32 +693,70 @@ function formatMarkdownTable(
   return [renderRow(headers), separator, ...rows.map(renderRow)];
 }
 
+function compareAscii(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+function noticeReferenceFor(pkg: EvaluatedPackage): string {
+  if (pkg.selected.includes("BlueOak-1.0.0")) {
+    return "https://blueoakcouncil.org/license/1.0.0";
+  }
+  if (pkg.selected.includes("CC-BY-4.0")) {
+    return "https://creativecommons.org/licenses/by/4.0/";
+  }
+  if (pkg.selected.includes("Apache-2.0")) {
+    return "Apache-2.0 notice in package LICENSE";
+  }
+  if (pkg.selected.includes("MPL-2.0")) {
+    return "Unmodified MPL-2.0 source";
+  }
+  if (pkg.selected.includes("OFL-1.1")) {
+    return "SIL Open Font License 1.1";
+  }
+  if (pkg.declared !== pkg.selected) {
+    return `Selected ${pkg.selected} from dual license`;
+  }
+  return "See package LICENSE";
+}
+
 export function renderNoticeSection(
   packages: readonly EvaluatedPackage[],
 ): string {
   const sorted = [...packages].sort((a, b) =>
     a.name === b.name
-      ? a.version.localeCompare(b.version)
-      : a.name.localeCompare(b.name),
+      ? a.version === b.version
+        ? compareAscii(a.key, b.key)
+        : compareAscii(a.version, b.version)
+      : compareAscii(a.name, b.name),
   );
+  const digestPayload = sorted
+    .map((pkg) => `${pkg.key}|${pkg.name}@${pkg.version}|${pkg.selected}`)
+    .join("\n");
+  const digest = createHash("sha256").update(digestPayload).digest("hex");
+
   const byLicense = new Map<string, number>();
   for (const pkg of sorted) {
     byLicense.set(pkg.selected, (byLicense.get(pkg.selected) ?? 0) + 1);
   }
 
   const summaryRows = [...byLicense.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
+    .sort((a, b) => compareAscii(a[0], b[0]))
     .map(([license, count]) => [`\`${license}\``, String(count)]);
 
   const nonTrivial = sorted.filter(
     (pkg) =>
       pkg.source === "exception" ||
+      pkg.declared !== pkg.selected ||
       pkg.selected.includes("Apache") ||
       pkg.selected.includes("MPL") ||
       pkg.selected.includes("OFL"),
   );
 
   const lines: string[] = [
+    `Inventory digest: \`sha256:${digest}\` (${sorted.length} resolved packages)`,
+    "",
     "### License counts",
     "",
     ...formatMarkdownTable(["License", "Packages"], summaryRows),
@@ -730,13 +768,14 @@ export function renderNoticeSection(
       `\`${pkg.declared}\``,
       `\`${pkg.selected}\``,
       pkg.source,
+      noticeReferenceFor(pkg),
     ]);
     lines.push(
       "",
       "### Attribution and exception inventory",
       "",
       ...formatMarkdownTable(
-        ["Package", "Declared", "Selected", "Source"],
+        ["Package", "Declared", "Selected", "Source", "Notice"],
         detailRows,
       ),
     );

@@ -1,12 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -311,14 +305,14 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
     expect(resolvedReport.ok).toBe(true);
   });
 
-  test("[control:license-notice-freshness] passes when every resolved package complies and NOTICE.md matches rendered inventory", async () => {
+  test("[control:license-notice-freshness] records OR choices and fails NOTICE.md freshness when one MIT package replaces another", async () => {
     const dir = createLockfileFixture({
       packages: [
         { key: "alpha", spec: "alpha@1.2.3", license: "MIT" },
         {
           key: "beta",
           spec: "beta@2.0.0",
-          license: "GPL-3.0-only OR Apache-2.0",
+          license: "GPL-3.0-only OR MIT",
         },
         { key: "geist", spec: "geist@1.7.0", license: "OFL-1.1" },
         {
@@ -342,7 +336,12 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
     expect(initial.ok).toBe(true);
     if (!initial.ok) return;
 
-    const rendered = `# NOTICE\n\n<!-- licenses:start -->\n${renderNoticeSection(initial.value.packages)}\n<!-- licenses:end -->\n`;
+    const section = renderNoticeSection(initial.value.packages);
+    expect(section).toContain("beta@2.0.0");
+    expect(section).toContain("GPL-3.0-only OR MIT");
+    expect(section).toContain("Inventory digest: `sha256:");
+
+    const rendered = `# NOTICE\n\n<!-- licenses:start -->\n${section}\n<!-- licenses:end -->\n`;
     writeFileSync(join(dir, "NOTICE.md"), rendered);
 
     const verified = await checkLicenses({
@@ -351,11 +350,45 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
       checkNotice: true,
     });
     expect(verified.ok).toBe(true);
-    expect(readFileSync(join(dir, "NOTICE.md"), "utf8")).toContain(
-      "Apache-2.0",
-    );
-    expect(readFileSync(join(dir, "NOTICE.md"), "utf8")).toContain(
-      "caniuse-lite@1.0.3000",
-    );
+
+    const swappedDir = createLockfileFixture({
+      packages: [
+        { key: "gamma", spec: "gamma@1.2.3", license: "MIT" },
+        {
+          key: "beta",
+          spec: "beta@2.0.0",
+          license: "GPL-3.0-only OR MIT",
+        },
+        { key: "geist", spec: "geist@1.7.0", license: "OFL-1.1" },
+        {
+          key: "unmodified-mpl",
+          spec: "unmodified-mpl@1.0.0",
+          license: "MPL-2.0",
+        },
+        {
+          key: "caniuse-lite",
+          spec: "caniuse-lite@1.0.3000",
+          license: "CC-BY-4.0",
+        },
+      ],
+      noticeOverride: rendered,
+    });
+    const swappedCheck = await checkLicenses({
+      repoRoot: swappedDir,
+      policy: DEFAULT_POLICY,
+      checkNotice: true,
+    });
+    expect(swappedCheck.ok).toBe(false);
+    if (swappedCheck.ok) return;
+    expect(swappedCheck.error.failures).toEqual([
+      {
+        key: "NOTICE.md",
+        name: "NOTICE.md",
+        version: "",
+        declared: "",
+        reason:
+          "NOTICE.md license inventory is stale; run bun run licenses:write",
+      },
+    ]);
   });
 });
