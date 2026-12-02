@@ -185,6 +185,10 @@ create table if not exists public.participants (
   constraint participants_human_user_check check ((kind = 'human' and user_id is not null) or (kind <> 'human' and user_id is null))
 );
 
+create unique index if not exists participants_workspace_human_user_key
+  on public.participants (workspace_id, user_id)
+  where kind = 'human';
+
 create table if not exists public.connections (
   id uuid not null default gen_random_uuid(),
   workspace_id uuid not null,
@@ -296,6 +300,7 @@ create table if not exists public.messages (
   posted_at timestamptz not null default now(),
   constraint messages_pkey primary key (id),
   constraint messages_workspace_id_id_key unique (workspace_id, id),
+  constraint messages_workspace_conversation_id_key unique (workspace_id, conversation_id, id),
   constraint messages_workspace_conversation_sequence_key unique (workspace_id, conversation_id, sequence),
   constraint messages_workspace_sender_idempotency_key unique (workspace_id, conversation_id, sender_participant_id, idempotency_key),
   constraint messages_workspace_conversation_fkey foreign key (workspace_id, conversation_id) references public.conversations (workspace_id, id) on delete cascade,
@@ -314,7 +319,7 @@ create table if not exists public.inbox_items (
   constraint inbox_items_pkey primary key (id),
   constraint inbox_items_workspace_message_recipient_key unique (workspace_id, message_id, recipient_participant_id),
   constraint inbox_items_workspace_conversation_fkey foreign key (workspace_id, conversation_id) references public.conversations (workspace_id, id) on delete cascade,
-  constraint inbox_items_workspace_message_fkey foreign key (workspace_id, message_id) references public.messages (workspace_id, id) on delete cascade,
+  constraint inbox_items_workspace_message_fkey foreign key (workspace_id, conversation_id, message_id) references public.messages (workspace_id, conversation_id, id) on delete cascade,
   constraint inbox_items_workspace_recipient_fkey foreign key (workspace_id, recipient_participant_id) references public.participants (workspace_id, id) on delete cascade
 );
 
@@ -330,8 +335,9 @@ create table if not exists public.outbox_events (
   updated_at timestamptz not null default now(),
   constraint outbox_events_pkey primary key (id),
   constraint outbox_events_workspace_id_id_key unique (workspace_id, id),
+  constraint outbox_events_workspace_id_message_id_key unique (workspace_id, id, message_id),
   constraint outbox_events_workspace_conversation_fkey foreign key (workspace_id, conversation_id) references public.conversations (workspace_id, id) on delete cascade,
-  constraint outbox_events_workspace_message_fkey foreign key (workspace_id, message_id) references public.messages (workspace_id, id) on delete cascade,
+  constraint outbox_events_workspace_message_fkey foreign key (workspace_id, conversation_id, message_id) references public.messages (workspace_id, conversation_id, id) on delete cascade,
   constraint outbox_events_status_check check (status in ('pending', 'processing', 'delivered', 'dead_letter')),
   constraint outbox_events_attempts_check check (attempts >= 0)
 );
@@ -347,7 +353,7 @@ create table if not exists public.deliveries (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint deliveries_pkey primary key (id),
-  constraint deliveries_workspace_outbox_fkey foreign key (workspace_id, outbox_id) references public.outbox_events (workspace_id, id) on delete cascade,
+  constraint deliveries_workspace_outbox_fkey foreign key (workspace_id, outbox_id, message_id) references public.outbox_events (workspace_id, id, message_id) on delete cascade,
   constraint deliveries_workspace_message_fkey foreign key (workspace_id, message_id) references public.messages (workspace_id, id) on delete cascade,
   constraint deliveries_workspace_recipient_fkey foreign key (workspace_id, recipient_participant_id) references public.participants (workspace_id, id) on delete cascade,
   constraint deliveries_status_check check (status in ('queued', 'sent', 'failed')),
@@ -733,6 +739,7 @@ $$;
 
 create or replace function private.worker_can_read_message(
   p_workspace_id uuid,
+  p_conversation_id uuid,
   p_message_id uuid
 )
 returns boolean
@@ -741,13 +748,19 @@ stable
 security definer
 set search_path = ''
 as $$
-  select private.current_principal_kind() = 'worker'
-    and p_workspace_id = private.current_workspace_id()
+  select p_workspace_id is not null
+    and p_conversation_id is not null
+    and p_message_id is not null
+    and private.current_principal_kind() = 'worker'
+    and private.current_workspace_id() is not null
+    and private.current_outbox_id() is not null
+    and p_workspace_id is not distinct from private.current_workspace_id()
     and exists (
       select 1
         from public.outbox_events oe
        where oe.workspace_id = p_workspace_id
          and oe.id = private.current_outbox_id()
+         and oe.conversation_id = p_conversation_id
          and oe.message_id = p_message_id
     )
 $$;
@@ -805,7 +818,7 @@ alter function private.lock_active_credential(uuid, uuid) owner to nech_auth_hel
 alter function private.lock_active_participant(uuid, uuid) owner to nech_auth_helper;
 alter function private.lock_active_membership(uuid, uuid, uuid) owner to nech_auth_helper;
 alter function private.worker_owns_outbox(uuid, uuid) owner to nech_auth_helper;
-alter function private.worker_can_read_message(uuid, uuid) owner to nech_auth_helper;
+alter function private.worker_can_read_message(uuid, uuid, uuid) owner to nech_auth_helper;
 alter function private.prevent_audit_mutation() owner to nech_audit_writer;
 alter function private.record_message_audit() owner to nech_audit_writer;
 
@@ -821,7 +834,7 @@ revoke all on function private.lock_active_credential(uuid, uuid) from public, a
 revoke all on function private.lock_active_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lock_active_membership(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.worker_owns_outbox(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
-revoke all on function private.worker_can_read_message(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
+revoke all on function private.worker_can_read_message(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
 revoke all on function private.prevent_audit_mutation() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 revoke all on function private.record_message_audit() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 
@@ -835,7 +848,7 @@ grant execute on function private.lock_active_credential(uuid, uuid) to nech_ten
 grant execute on function private.lock_active_participant(uuid, uuid) to nech_tenant;
 grant execute on function private.lock_active_membership(uuid, uuid, uuid) to nech_tenant;
 grant execute on function private.worker_owns_outbox(uuid, uuid) to nech_worker;
-grant execute on function private.worker_can_read_message(uuid, uuid) to nech_worker;
+grant execute on function private.worker_can_read_message(uuid, uuid, uuid) to nech_worker;
 
 drop trigger if exists workspaces_set_updated_at on public.workspaces;
 create trigger workspaces_set_updated_at before update on public.workspaces for each row execute function util.set_updated_at();
@@ -957,7 +970,7 @@ create policy messages_insert_member on public.messages
 drop policy if exists messages_select_worker on public.messages;
 create policy messages_select_worker on public.messages
   for select to nech_worker
-  using (private.worker_can_read_message(workspace_id, id));
+  using (private.worker_can_read_message(workspace_id, conversation_id, id));
 
 drop policy if exists inbox_items_select_recipient on public.inbox_items;
 create policy inbox_items_select_recipient on public.inbox_items

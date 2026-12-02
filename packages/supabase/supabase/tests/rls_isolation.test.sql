@@ -1,6 +1,6 @@
 begin;
 
-select plan(45);
+select plan(48);
 
 select is(
   (
@@ -185,6 +185,30 @@ select throws_ok(
   '23503',
   null,
   'workspace-qualified FK rejects cross-workspace message sender'
+);
+
+select throws_ok(
+  $$insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002')$$,
+  '23503',
+  null,
+  'composite message FK rejects inbox_items pairing another conversation message'
+);
+
+select throws_ok(
+  $$insert into public.outbox_events (workspace_id, conversation_id, message_id, event_type)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002', 'message.appended')$$,
+  '23503',
+  null,
+  'composite message FK rejects outbox_events pairing another conversation message'
+);
+
+select throws_ok(
+  $$insert into public.deliveries (workspace_id, outbox_id, message_id, recipient_participant_id)
+    values ('10000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002')$$,
+  '23503',
+  null,
+  'composite outbox FK rejects deliveries pairing mismatched outbox and message'
 );
 
 select throws_ok(
