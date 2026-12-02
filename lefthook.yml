@@ -8,7 +8,7 @@ pre-commit:
         - "LICENSE"
         - "docs/plans/**"
         - "**/*.generated.ts"
-      run: bun fmt --no-script --ignore-path .gitignore --ignore-path .formatignore {staged_files}
+      run: bun fmt --no-script --ignore-path .gitignore --ignore-path .formatignore -- {staged_files}
       stage_fixed: true
     - name: oxlint
       glob: "*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"

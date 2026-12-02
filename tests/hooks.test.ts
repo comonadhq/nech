@@ -73,7 +73,7 @@ function createFixtureRepo(): string {
   );
   writeFileSync(
     join(dir, "src", "old file.ts"),
-    'export const renamed = "ok";\n',
+    'export const a = "keep-1";\nexport const b = "keep-2";\nexport const c = "keep-3";\nexport const renamed = "ok";\n',
   );
   writeFileSync(
     join(dir, "src", "remove me.ts"),
@@ -101,6 +101,16 @@ describe("lefthook pre-commit index safety", () => {
     expect(
       run(dir, ["git", "mv", "src/old file.ts", "src/new file.ts"]).exitCode,
     ).toBe(0);
+    writeFileSync(
+      join(dir, "src", "new file.ts"),
+      'export const a = "keep-1";\nexport const b = "keep-2";\nexport const c = "keep-3";\nexport const renamed =   \'edited\'\n',
+    );
+    expect(run(dir, ["git", "add", "src/new file.ts"]).exitCode).toBe(0);
+    writeFileSync(
+      join(dir, "-lead space.ts"),
+      "export const lead =   'dash'\n",
+    );
+    expect(run(dir, ["git", "add", "--", "-lead space.ts"]).exitCode).toBe(0);
     expect(run(dir, ["git", "rm", "src/remove me.ts"]).exitCode).toBe(0);
 
     const hookRun = run(dir, [LEFTHOOK_BIN, "run", "pre-commit"]);
@@ -119,13 +129,21 @@ describe("lefthook pre-commit index safety", () => {
       'export const first = "one-staged";\nexport const second = "two-unstaged";\n',
     );
 
+    const stagedRenamed = run(dir, ["git", "show", ":src/new file.ts"]).stdout;
+    expect(stagedRenamed).toBe(
+      'export const a = "keep-1";\nexport const b = "keep-2";\nexport const c = "keep-3";\nexport const renamed = "edited";\n',
+    );
+
+    const stagedLead = run(dir, ["git", "show", ":-lead space.ts"]).stdout;
+    expect(stagedLead).toBe('export const lead = "dash";\n');
+
     const stagedStatus = run(dir, [
       "git",
       "diff",
       "--cached",
       "--name-status",
     ]).stdout;
-    expect(stagedStatus).toContain("R100\tsrc/old file.ts\tsrc/new file.ts");
+    expect(stagedStatus).toContain("src/old file.ts\tsrc/new file.ts");
     expect(stagedStatus).toContain("D\tsrc/remove me.ts");
   });
 
