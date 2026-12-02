@@ -539,4 +539,53 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
       ]);
     }
   });
+
+  test("resolves valid MIT file: dependencies whose path contains @", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nech-at-file-"));
+    tempDirs.push(dir);
+
+    mkdirSync(join(dir, "node_modules", "at-file-dep"), { recursive: true });
+    writeFileSync(
+      join(dir, "node_modules", "at-file-dep", "package.json"),
+      JSON.stringify({ name: "at-file-dep", version: "1.0.0", license: "MIT" }),
+    );
+    mkdirSync(join(dir, "node_modules", "@scope", "at-dep"), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(dir, "node_modules", "@scope", "at-dep", "package.json"),
+      JSON.stringify({
+        name: "@scope/at-dep",
+        version: "1.0.0",
+        license: "MIT",
+      }),
+    );
+    writeFileSync(
+      join(dir, "bun.lock"),
+      JSON.stringify(
+        {
+          lockfileVersion: 2,
+          workspaces: { "": { name: "fixture-repo" } },
+          packages: {
+            "at-file-dep": ["at-file-dep@file:vendor/@local/dep", {}],
+            "@scope/at-dep": ["@scope/at-dep@file:vendor/@other/dep", {}],
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const report = await checkLicenses({
+      repoRoot: dir,
+      policy: DEFAULT_POLICY,
+      checkNotice: false,
+    });
+    expect(report.ok).toBe(true);
+    if (!report.ok) return;
+    expect(report.value.packages.map((pkg) => pkg.name).sort()).toEqual([
+      "@scope/at-dep",
+      "at-file-dep",
+    ]);
+  });
 });

@@ -460,8 +460,8 @@ function splitSpec(spec: string): {
   readonly name: string;
   readonly version: string;
 } {
-  const at = spec.lastIndexOf("@");
-  if (at <= 0) {
+  const at = spec.indexOf("@", 1);
+  if (at === -1) {
     return { name: spec, version: "" };
   }
   return { name: spec.slice(0, at), version: spec.slice(at + 1) };
