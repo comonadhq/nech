@@ -55,7 +55,7 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D14 | tech | Declarative Supabase SQL, hand-written migrations, `FORCE ROW LEVEL SECURITY`, and pgTAP own the schema, checked by Drizzle `schema:drift` | Generated Drizzle migrations | one-way | user R2 | ADR 0002 D2 |
 | D15 | tech | Application operations own one `UnitOfWork` over process-scoped Effect Layers, and `ContractBridge` generates Effect-free `packages/contracts` from `effect/Schema` | Request-owned ingress transaction or duplicate Zod | one-way | user R3 | ADR 0003 D4 |
 | D16 | rule | Release 1 targets weekly milestones with no fixed launch date, uses verified UK or EEA residency (`lhr` and `lhr1`), and enforces tenant RLS from `M1` | Strict EU-only Frankfurt pinning | one-way | user R3 | ADR 0004 D2 |
-| D17 | tech | Local Nech services reserve port bases `3700` for apps and `55320` for Supabase after empirical check found `almetia-b19-s1` live on `55021` and `55022` | Keeping `55020` and colliding with `almetia-b19-s1` | two-way | evidence | plan |
+| D17 | tech | Local Nech services reserve port bases `3700` for apps and `55320` for Supabase after empirical check found `almetia-b19-s1` live on `55021` and `55022` | Keeping `55020` and colliding with `almetia-b19-s1` | two-way | evidence | packages/supabase/supabase/config.toml |
 
 ## Milestones
 
