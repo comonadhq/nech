@@ -1,80 +1,125 @@
 ---- MODULE B01Gates ----
 EXTENDS Naturals
 
-CONSTANTS MaxLegs
+CONSTANTS NumLegs, LicenseLeg
 
-VARIABLES phase, hasDisallowed, remainingLegs, failedLegs
+VARIABLES phase, hasDisallowed, killed, nextLeg, failedLegs, skippedLegs
 
-vars == <<phase, hasDisallowed, remainingLegs, failedLegs>>
+vars == <<phase, hasDisallowed, killed, nextLeg, failedLegs, skippedLegs>>
 
-Phases == {"init", "gates", "pass", "fail"}
+Phases == {"running", "pass", "fail"}
 
 TypeOK ==
   /\ phase \in Phases
   /\ hasDisallowed \in BOOLEAN
-  /\ remainingLegs \in 0..MaxLegs
-  /\ failedLegs \in 0..MaxLegs
+  /\ killed \in BOOLEAN
+  /\ nextLeg \in 1..(NumLegs + 1)
+  /\ failedLegs \in 0..NumLegs
+  /\ skippedLegs \in 0..NumLegs
 
 NoDisallowedPass ==
   (phase = "pass") => ~hasDisallowed
 
-AllLegsRunBeforeExit ==
-  (phase \in {"pass", "fail"} /\ ~hasDisallowed) => (remainingLegs = 0)
+AllLegsRunUnlessKilled ==
+  (phase \in {"pass", "fail"}) =>
+    (nextLeg = NumLegs + 1 /\ (~killed => skippedLegs = 0))
 
 Init ==
-  /\ phase = "init"
+  /\ phase = "running"
   /\ hasDisallowed \in BOOLEAN
-  /\ remainingLegs = MaxLegs
+  /\ killed = FALSE
+  /\ nextLeg = 1
   /\ failedLegs = 0
+  /\ skippedLegs = 0
 
-CheckLicensesAllow ==
-  /\ phase = "init"
-  /\ ~hasDisallowed
-  /\ phase' = "gates"
-  /\ UNCHANGED <<hasDisallowed, remainingLegs, failedLegs>>
+RunOtherPass ==
+  /\ phase = "running"
+  /\ ~killed
+  /\ nextLeg <= NumLegs
+  /\ nextLeg /= LicenseLeg
+  /\ nextLeg' = nextLeg + 1
+  /\ UNCHANGED <<phase, hasDisallowed, killed, failedLegs, skippedLegs>>
 
-CheckLicensesReject ==
-  /\ phase = "init"
-  /\ hasDisallowed
-  /\ phase' = "fail"
-  /\ UNCHANGED <<hasDisallowed, remainingLegs, failedLegs>>
-
-RunPassingLeg ==
-  /\ phase = "gates"
-  /\ remainingLegs > 0
-  /\ remainingLegs' = remainingLegs - 1
-  /\ UNCHANGED <<phase, hasDisallowed, failedLegs>>
-
-RunFailingLeg ==
-  /\ phase = "gates"
-  /\ remainingLegs > 0
-  /\ remainingLegs' = remainingLegs - 1
+RunOtherExitFail ==
+  /\ phase = "running"
+  /\ ~killed
+  /\ nextLeg <= NumLegs
+  /\ nextLeg /= LicenseLeg
+  /\ nextLeg' = nextLeg + 1
   /\ failedLegs' = failedLegs + 1
-  /\ UNCHANGED <<phase, hasDisallowed>>
+  /\ UNCHANGED <<phase, hasDisallowed, killed, skippedLegs>>
+
+RunOtherSignal ==
+  /\ phase = "running"
+  /\ ~killed
+  /\ nextLeg <= NumLegs
+  /\ nextLeg /= LicenseLeg
+  /\ killed' = TRUE
+  /\ nextLeg' = nextLeg + 1
+  /\ failedLegs' = failedLegs + 1
+  /\ UNCHANGED <<phase, hasDisallowed, skippedLegs>>
+
+RunLicensePass ==
+  /\ phase = "running"
+  /\ ~killed
+  /\ nextLeg = LicenseLeg
+  /\ ~hasDisallowed
+  /\ nextLeg' = nextLeg + 1
+  /\ UNCHANGED <<phase, hasDisallowed, killed, failedLegs, skippedLegs>>
+
+RunLicenseFail ==
+  /\ phase = "running"
+  /\ ~killed
+  /\ nextLeg = LicenseLeg
+  /\ hasDisallowed
+  /\ nextLeg' = nextLeg + 1
+  /\ failedLegs' = failedLegs + 1
+  /\ UNCHANGED <<phase, hasDisallowed, killed, skippedLegs>>
+
+RunLicenseSignal ==
+  /\ phase = "running"
+  /\ ~killed
+  /\ nextLeg = LicenseLeg
+  /\ killed' = TRUE
+  /\ nextLeg' = nextLeg + 1
+  /\ failedLegs' = failedLegs + 1
+  /\ UNCHANGED <<phase, hasDisallowed, skippedLegs>>
+
+SkipLegAfterSignal ==
+  /\ phase = "running"
+  /\ killed
+  /\ nextLeg <= NumLegs
+  /\ nextLeg' = nextLeg + 1
+  /\ skippedLegs' = skippedLegs + 1
+  /\ UNCHANGED <<phase, hasDisallowed, killed, failedLegs>>
 
 FinishPass ==
-  /\ phase = "gates"
-  /\ remainingLegs = 0
+  /\ phase = "running"
+  /\ nextLeg = NumLegs + 1
   /\ failedLegs = 0
+  /\ ~killed
   /\ phase' = "pass"
-  /\ UNCHANGED <<hasDisallowed, remainingLegs, failedLegs>>
+  /\ UNCHANGED <<hasDisallowed, killed, nextLeg, failedLegs, skippedLegs>>
 
 FinishFail ==
-  /\ phase = "gates"
-  /\ remainingLegs = 0
+  /\ phase = "running"
+  /\ nextLeg = NumLegs + 1
   /\ failedLegs > 0
   /\ phase' = "fail"
-  /\ UNCHANGED <<hasDisallowed, remainingLegs, failedLegs>>
+  /\ UNCHANGED <<hasDisallowed, killed, nextLeg, failedLegs, skippedLegs>>
 
 StutterDone ==
   /\ phase \in {"pass", "fail"}
   /\ UNCHANGED vars
 
 Next ==
-  \/ CheckLicensesAllow
-  \/ CheckLicensesReject
-  \/ RunPassingLeg
-  \/ RunFailingLeg
+  \/ RunOtherPass
+  \/ RunOtherExitFail
+  \/ RunOtherSignal
+  \/ RunLicensePass
+  \/ RunLicenseFail
+  \/ RunLicenseSignal
+  \/ SkipLegAfterSignal
   \/ FinishPass
   \/ FinishFail
   \/ StutterDone
@@ -82,10 +127,13 @@ Next ==
 Spec ==
   /\ Init
   /\ [][Next]_vars
-  /\ WF_vars(CheckLicensesAllow)
-  /\ WF_vars(CheckLicensesReject)
-  /\ WF_vars(RunPassingLeg)
-  /\ WF_vars(RunFailingLeg)
+  /\ WF_vars(RunOtherPass)
+  /\ WF_vars(RunOtherExitFail)
+  /\ WF_vars(RunOtherSignal)
+  /\ WF_vars(RunLicensePass)
+  /\ WF_vars(RunLicenseFail)
+  /\ WF_vars(RunLicenseSignal)
+  /\ WF_vars(SkipLegAfterSignal)
   /\ WF_vars(FinishPass)
   /\ WF_vars(FinishFail)
 

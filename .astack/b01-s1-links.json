@@ -9,11 +9,7 @@
   "links": [
     {
       "criterion": "GATES-ALL-01",
-      "controls": [
-        "gates-run-all-legs",
-        "gates-skip-after-signal",
-        "gates-parse-validation"
-      ]
+      "controls": ["gates-run-all-legs"]
     },
     {
       "criterion": "LICENSE-COVERAGE-01",

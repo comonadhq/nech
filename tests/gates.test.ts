@@ -57,7 +57,7 @@ describe("composite gate runner", () => {
     ]);
   });
 
-  test("[control:gates-skip-after-signal] skips remaining legs when an earlier leg dies by signal", async () => {
+  test("skips remaining legs when an earlier leg dies by signal", async () => {
     const parsed = parseLegs(["first=kill", "second=echo never"]);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -87,7 +87,7 @@ describe("composite gate runner", () => {
     ]);
   });
 
-  test("[control:gates-parse-validation] rejects duplicate, empty, or flag-shaped leg arguments", () => {
+  test("rejects duplicate, empty, or flag-shaped leg arguments", () => {
     expect(parseLegs([])).toEqual({ ok: false, error: "no leg given" });
     expect(parseLegs(["missing-equals"])).toEqual({
       ok: false,

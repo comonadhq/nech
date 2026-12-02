@@ -35,8 +35,8 @@
         "modelRef": "NoDisallowedPass"
       },
       {
-        "name": "Every gate leg runs before exit when license checks pass",
-        "modelRef": "AllLegsRunBeforeExit"
+        "name": "Every gate leg runs and reports before exit unless an earlier leg dies by signal",
+        "modelRef": "AllLegsRunUnlessKilled"
       }
     ],
     "adrs": [
@@ -60,7 +60,7 @@
     "hides": "SPDX expression parsing, all-platform tarball integrity lookup, and per-leg subprocess orchestration",
     "callersKnow": [
       "bun run licenses:check exits 1 on any disallowed or unresolved dependency or stale NOTICE.md",
-      "bun run check runs every configured leg before exiting 1 on failure"
+      "bun run check runs all five configured legs before exiting 1 on normal failure, and skips remaining legs only after signal termination"
     ],
     "deletionTest": "Removing tooling/licenses.ts or tooling/gates.ts would copy SPDX parsing and non-short-circuiting shell orchestration into package scripts and CI workflows",
     "alternatives": [
@@ -75,11 +75,11 @@
           "path": "tooling/licenses.ts",
           "symbol": "checkLicenses"
         },
-        "modelAction": "CheckLicensesAllow"
+        "modelAction": "RunLicensePass"
       },
       {
         "concrete": { "path": "tooling/gates.ts", "symbol": "runGates" },
-        "modelAction": "RunFailingLeg"
+        "modelAction": "RunOtherExitFail"
       }
     ],
     "omitted": [
@@ -91,20 +91,20 @@
     "config": "formal/B01Gates.cfg",
     "dependencies": [],
     "bounds": [
-      "MaxLegs = 2 across both allowed and disallowed lockfile states"
+      "NumLegs = 5 with LicenseLeg = 3 matching bun run check (format, lint, licenses, typecheck, test) across allowed and disallowed lockfiles"
     ],
     "fairness": [
-      "Weak fairness on CheckLicensesAllow, CheckLicensesReject, RunPassingLeg, RunFailingLeg, FinishPass, and FinishFail"
+      "Weak fairness on RunOtherPass, RunOtherExitFail, RunOtherSignal, RunLicensePass, RunLicenseFail, RunLicenseSignal, SkipLegAfterSignal, FinishPass, and FinishFail"
     ],
-    "invariants": ["TypeOK", "NoDisallowedPass", "AllLegsRunBeforeExit"],
+    "invariants": ["TypeOK", "NoDisallowedPass", "AllLegsRunUnlessKilled"],
     "properties": ["Terminates"]
   },
   "negative": {
     "file": "formal/B01Gates.tla",
-    "action": "CheckLicensesAllow",
+    "action": "RunLicensePass",
     "original": "/\\ ~hasDisallowed",
     "replacement": "/\\ TRUE",
-    "defect": "License gate omits the disallowed-package guard and lets a disallowed lockfile reach passing gates",
+    "defect": "License leg omits the disallowed-package guard and lets a disallowed lockfile reach passing exit 0",
     "expect": {
       "kind": "invariant",
       "name": "NoDisallowedPass"
@@ -112,6 +112,6 @@
   },
   "limits": [
     "License resolution for non-host os/cpu: none optional packages relies on npm registry tarballs verified against bun.lock sha512 integrity hashes.",
-    "The finite model checks control flow and guards, not TypeScript SPDX parsing or subprocess execution."
+    "The finite model checks leg ordering, normal-failure continuation, signal-skip termination, and license guards, not TypeScript SPDX parsing or subprocess execution."
   ]
 }
