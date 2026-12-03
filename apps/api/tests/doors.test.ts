@@ -347,4 +347,28 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       await errClient.close();
     }
   });
+
+  test("createJoseJwtVerifier rejects valid ES256 JWTs that omit the exp claim", async () => {
+    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "no-exp-kid";
+    const verifier = createJoseJwtVerifier({
+      mode: "jwks",
+      jwks: { keys: [jwk] },
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+    });
+    const noExpToken = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "no-exp-kid" })
+      .setSubject(userAId)
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .sign(privateKey);
+
+    const verified = await verifier.verify(noExpToken, new Date());
+    expect(verified).toEqual({
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "invalid jwt token" },
+    });
+  });
 });

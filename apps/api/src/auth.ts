@@ -109,8 +109,18 @@ export function createJoseJwtVerifier(
           issuer: config.issuer,
           audience: config.audience,
           algorithms,
+          requiredClaims: ["exp", "sub"],
           currentDate: now,
         });
+        if (
+          typeof verified.payload.exp !== "number" ||
+          !Number.isFinite(verified.payload.exp)
+        ) {
+          return {
+            ok: false,
+            error: { _tag: "Unauthenticated", reason: "jwt missing exp" },
+          };
+        }
         const sub = verified.payload.sub;
         if (typeof sub !== "string") {
           return {
