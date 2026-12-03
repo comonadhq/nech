@@ -24,16 +24,17 @@ Ownership, license policy, and third-party dependency inventory for Nech (`comon
 
 <!-- licenses:start -->
 
-Inventory digest: `sha256:9d8fd51ba4ae95f898ddfeb4a634e51a05f8b009613bd7f320751443ca5fd731` (101 resolved packages)
+Inventory digest: `sha256:c4c95b04cf183869b088cae5b189cf2e6247244018cf68504c1fac91e5c1d054` (197 resolved packages)
 
 ### License counts
 
 | License        | Packages |
 | -------------- | -------- |
 | `Apache-2.0`   | 22       |
-| `BSD-2-Clause` | 1        |
-| `ISC`          | 7        |
-| `MIT`          | 70       |
+| `BSD-2-Clause` | 2        |
+| `BSD-3-Clause` | 2        |
+| `ISC`          | 14       |
+| `MIT`          | 156      |
 | `Unlicense`    | 1        |
 
 ### Attribution and exception inventory

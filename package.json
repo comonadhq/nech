@@ -36,7 +36,9 @@
   "scripts": {
     "build": "turbo run build",
     "check": "bun tooling/gates.ts \"format=bun run format:check\" \"lint=bun run lint\" \"licenses=bun run licenses:check\" \"schema-drift=bun run schema:drift\" \"typecheck=bun run typecheck\" \"test=bun run test\"",
+    "check:imports": "bun tooling/check-imports.ts",
     "check:static": "bun tooling/gates.ts \"format=bun run format:check\" \"lint=bun run lint\" \"licenses=bun run licenses:check\" \"schema-drift=bun run schema:drift\" \"typecheck=bun run typecheck\"",
+    "contracts:generate": "bun tooling/generate-contracts.ts",
     "dev": "turbo run dev",
     "format": "bun fmt --no-script --ignore-path .gitignore --ignore-path .formatignore .",
     "format:check": "bun fmt --no-script --check --ignore-path .gitignore --ignore-path .formatignore .",
@@ -44,6 +46,7 @@
     "licenses:check": "bun tooling/licenses.ts --check",
     "licenses:write": "bun tooling/licenses.ts --write",
     "lint": "bun tooling/gates.ts \"oxlint=bunx --no-install oxlint --deny-warnings .\" \"manypkg=bunx --no-install manypkg check\"",
+    "parity:doors": "bun tooling/parity-doors.ts",
     "schema:drift": "bun tooling/schema-drift.ts",
     "supabase:reset": "bun run --cwd packages/supabase reset",
     "supabase:start": "bun run --cwd packages/supabase start",

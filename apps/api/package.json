@@ -1,0 +1,31 @@
+{
+  "name": "@nech/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./router": "./src/router.ts",
+    "./main": "./src/main.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@nech/application": "workspace:*",
+    "@nech/auth": "workspace:*",
+    "@nech/contracts": "workspace:*",
+    "@nech/db": "workspace:*",
+    "@nech/domain": "workspace:*",
+    "@nech/runtime": "workspace:*",
+    "@trpc/server": "catalog:",
+    "effect": "catalog:",
+    "hono": "catalog:",
+    "jose": "catalog:"
+  },
+  "devDependencies": {
+    "postgres": "catalog:"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  }
+}
