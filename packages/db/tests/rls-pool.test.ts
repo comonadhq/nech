@@ -41,6 +41,7 @@ import {
   REST_URL,
   RUNTIME_URL,
   SUPABASE_WORKDIR,
+  WORKER_RUNTIME_URL,
   createTestHumanJwtVerifier,
   readLocalSupabaseJwtSecret,
   signHumanTestJwt,
@@ -85,6 +86,10 @@ async function waitForLockWaiter(
 describe("pooled RLS isolation, unbound entry, revoke races, append order, audit integrity, and migration resume", () => {
   const admin = postgres(ADMIN_URL, { max: 4, prepare: false });
   const rawRuntime = postgres(RUNTIME_URL, { max: 1, prepare: false });
+  const rawWorkerRuntime = postgres(WORKER_RUNTIME_URL, {
+    max: 1,
+    prepare: false,
+  });
   const wsAId = randomUUID();
   const wsBId = randomUUID();
   const userAId = randomUUID();
@@ -103,10 +108,15 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
   const agentToken = `nech_pool_agent_${randomUUID()}`;
   const guestToken = `nech_pool_guest_${randomUUID()}`;
   let singleConnDb: RlsDb;
+  let workerSingleConnDb: RlsDb;
   let concurrentDb: RlsDb;
 
   beforeAll(async () => {
     singleConnDb = createRlsDb({ connectionString: RUNTIME_URL, max: 1 });
+    workerSingleConnDb = createRlsDb({
+      connectionString: WORKER_RUNTIME_URL,
+      max: 1,
+    });
     concurrentDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
 
     await admin`insert into public.workspaces (id, slug, name) values
@@ -138,8 +148,10 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
   afterAll(async () => {
     await singleConnDb.close();
+    await workerSingleConnDb.close();
     await concurrentDb.close();
     await rawRuntime.end({ timeout: 5 });
+    await rawWorkerRuntime.end({ timeout: 5 });
     await admin.end({ timeout: 5 });
   });
 
@@ -179,8 +191,9 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       return;
     }
 
+    const workerStore = createPgCredentialLookupStore(workerSingleConnDb);
     const worker = await authorizeWorkerOutbox(
-      store,
+      workerStore,
       wsA.value,
       seededForWorker.value.outboxId,
     );
@@ -210,14 +223,15 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     expect(probeGuest.value.backendPid).toBe(sharedPid);
     expect(probeGuest.value.visibleWorkspaceIds).toEqual([wsAId]);
 
-    const probeWorker = await bindWorkspace(worker.value, singleConnDb);
+    const probeWorker = await bindWorkspace(worker.value, workerSingleConnDb);
     expect(probeWorker.ok).toBe(true);
     if (!probeWorker.ok) return;
-    expect(probeWorker.value.backendPid).toBe(sharedPid);
     expect(probeWorker.value.role).toBe("nech_worker");
-    expect(probeWorker.value.visibleWorkspaceIds).toEqual([]);
 
-    const workerLoaded = await loadOutboxForWorker(singleConnDb, worker.value);
+    const workerLoaded = await loadOutboxForWorker(
+      workerSingleConnDb,
+      worker.value,
+    );
     expect(workerLoaded.ok).toBe(true);
     if (workerLoaded.ok) {
       expect(workerLoaded.value.messageId).toBe(seededForWorker.value.id);
@@ -317,7 +331,11 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       `update public.workspaces set name = 'Tampered' where id = '${wsAId}'::uuid`,
       `delete from public.workspaces where id = '${wsAId}'::uuid`,
       `insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values ('${wsAId}'::uuid, '${convAId}'::uuid, '${partAHumanId}'::uuid, 999, 'unbound-msg', 'h', '[]'::jsonb)`,
+      `set role nech_worker`,
       `set role nech_audit_reader`,
+      `set role nech_auth_helper`,
+      `set role nech_audit_writer`,
+      `select * from private.lookup_outbox_for_worker('${wsAId}'::uuid, '${randomUUID()}'::uuid)`,
     ];
     for (const statement of unboundStatements) {
       let code: string | undefined;
@@ -327,6 +345,51 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         code = pgErrorCode(error);
       }
       expect(code).toBe("42501");
+    }
+
+    const unboundWorkerStatements = [
+      "select * from public.workspaces limit 1",
+      "select * from public.messages limit 1",
+      "select * from public.outbox_events limit 1",
+      "select * from public.deliveries limit 1",
+      "select * from public.audit_events limit 1",
+      "select * from private.credentials limit 1",
+      `set role nech_tenant`,
+      `set role nech_audit_reader`,
+      `set role nech_auth_helper`,
+      `set role nech_audit_writer`,
+      `select * from private.lookup_credential('any_hash')`,
+      `select * from private.lookup_human_participant('${userAId}'::uuid, '${wsAId}'::uuid)`,
+    ];
+    for (const statement of unboundWorkerStatements) {
+      let code: string | undefined;
+      try {
+        await rawWorkerRuntime.unsafe(statement);
+      } catch (error) {
+        code = pgErrorCode(error);
+      }
+      expect(code).toBe("42501");
+    }
+
+    const wsA = parseWorkspaceId(wsAId);
+    expect(wsA.ok).toBe(true);
+    if (wsA.ok) {
+      const apiStore = createPgCredentialLookupStore(singleConnDb);
+      const aliceAuth = await authenticateHumanJwt(
+        jwtVerifier,
+        apiStore,
+        signHumanTestJwt(userAId),
+        wsA.value,
+      );
+      expect(aliceAuth.ok).toBe(true);
+      if (aliceAuth.ok) {
+        const tenantOnWorkerPool = await withRlsTransaction<string, never>(
+          workerSingleConnDb,
+          aliceAuth.value,
+          async () => ({ ok: true, value: "unreachable" }),
+        );
+        expect(tenantOnWorkerPool.ok).toBe(false);
+      }
     }
 
     const supabaseJwtSecret = readLocalSupabaseJwtSecret();
@@ -560,8 +623,9 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     expect(parsedOutbox.ok).toBe(true);
     if (!parsedOutbox.ok) return;
 
+    const workerStore = createPgCredentialLookupStore(workerSingleConnDb);
     const workerOutbox = await authorizeWorkerOutbox(
-      store,
+      workerStore,
       wsA.value,
       parsedOutbox.value,
     );
@@ -577,11 +641,12 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     if (auditRow === undefined) return;
 
     const expectAuditDenied = async (
+      dbHandle: RlsDb,
       principal: Principal,
       statement: ReturnType<typeof sql>,
     ): Promise<void> => {
       const outcome = await withRlsTransaction<never, string>(
-        concurrentDb,
+        dbHandle,
         principal,
         async (tx) => {
           try {
@@ -604,9 +669,12 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       sql`delete from public.audit_events where id = ${auditRow.id}::uuid`,
     ];
 
-    for (const principal of [alice.value, workerOutbox.value]) {
+    for (const [dbHandle, principal] of [
+      [concurrentDb, alice.value],
+      [workerSingleConnDb, workerOutbox.value],
+    ] as const) {
       for (const statement of statements) {
-        await expectAuditDenied(principal, statement);
+        await expectAuditDenied(dbHandle, principal, statement);
       }
     }
 

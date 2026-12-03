@@ -23,6 +23,7 @@ export const DEFAULT_MIGRATIONS_DIR = join(
 
 const RESTRICTED_ROLES = [
   "nech_runtime",
+  "nech_worker_runtime",
   "nech_tenant",
   "nech_worker",
   "nech_audit_reader",
@@ -721,6 +722,12 @@ function checkSqlSecurityInvariants(
     }
   }
 
+  if (/\b(?:create|alter)\s+role\b[^;]*\bpassword\s+'/i.test(stripped)) {
+    errors.push(
+      "committed role password forbidden in declarative SQL or migrations",
+    );
+  }
+
   return errors;
 }
 
@@ -1236,15 +1243,26 @@ async function checkLiveDatabase(
     }
 
     const forbiddenMemberships = await client<
-      { role_name: string; is_member: boolean }[]
+      { login_role: string; target_role: string; is_member: boolean }[]
     >`select
-        r as role_name,
-        pg_has_role('nech_runtime', r, 'member') as is_member
-      from unnest(array['nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer']) as r`;
+        login_role,
+        target_role,
+        pg_has_role(login_role, target_role, 'member') as is_member
+      from (
+        values
+          ('nech_runtime', 'nech_worker'),
+          ('nech_runtime', 'nech_audit_reader'),
+          ('nech_runtime', 'nech_auth_helper'),
+          ('nech_runtime', 'nech_audit_writer'),
+          ('nech_worker_runtime', 'nech_tenant'),
+          ('nech_worker_runtime', 'nech_audit_reader'),
+          ('nech_worker_runtime', 'nech_auth_helper'),
+          ('nech_worker_runtime', 'nech_audit_writer')
+      ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {
         errors.push(
-          `nech_runtime must not be a member of ${membership.role_name}`,
+          `${membership.login_role} must not be a member of ${membership.target_role}`,
         );
       }
     }

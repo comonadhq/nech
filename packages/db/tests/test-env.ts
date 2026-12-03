@@ -13,6 +13,10 @@ export const RUNTIME_URL =
   process.env.NECH_TEST_RUNTIME_DB_URL ??
   "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
 
+export const WORKER_RUNTIME_URL =
+  process.env.NECH_TEST_WORKER_DB_URL ??
+  "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres";
+
 export const REST_URL =
   process.env.NECH_TEST_REST_URL ?? "http://127.0.0.1:55321/rest/v1";
 

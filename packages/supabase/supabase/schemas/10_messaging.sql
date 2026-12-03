@@ -845,23 +845,23 @@ alter function private.record_message_audit() owner to nech_audit_writer;
 
 revoke create on schema private from nech_auth_helper, nech_audit_writer;
 
-revoke all on function private.is_active_principal() from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.has_scope(text) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.is_active_member_of(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.is_conversation_member(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lookup_credential(text) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lookup_human_participant(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lookup_outbox_for_worker(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lookup_idempotent_message(uuid, uuid, text) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lock_active_credential(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lock_active_connection(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lock_active_contact(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lock_active_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.lock_active_membership(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
-revoke all on function private.worker_owns_outbox(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
-revoke all on function private.worker_can_read_message(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
-revoke all on function private.prevent_audit_mutation() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
-revoke all on function private.record_message_audit() from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+revoke all on function private.is_active_principal() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.has_scope(text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.is_active_member_of(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.is_conversation_member(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_credential(text) from public, anon, authenticated, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_human_participant(uuid, uuid) from public, anon, authenticated, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_outbox_for_worker(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_idempotent_message(uuid, uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_credential(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_connection(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_contact(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lock_active_membership(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.worker_owns_outbox(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
+revoke all on function private.worker_can_read_message(uuid, uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_audit_reader, nech_audit_writer;
+revoke all on function private.prevent_audit_mutation() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
+revoke all on function private.record_message_audit() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper;
 
 grant execute on function private.is_active_principal() to nech_tenant, nech_auth_helper;
 grant execute on function private.has_scope(text) to nech_tenant, nech_auth_helper;
@@ -869,7 +869,7 @@ grant execute on function private.is_active_member_of(uuid, uuid, uuid) to nech_
 grant execute on function private.is_conversation_member(uuid, uuid) to nech_tenant, nech_auth_helper;
 grant execute on function private.lookup_credential(text) to nech_runtime;
 grant execute on function private.lookup_human_participant(uuid, uuid) to nech_runtime;
-grant execute on function private.lookup_outbox_for_worker(uuid, uuid) to nech_runtime;
+grant execute on function private.lookup_outbox_for_worker(uuid, uuid) to nech_worker_runtime;
 grant execute on function private.lookup_idempotent_message(uuid, uuid, text) to nech_tenant;
 grant execute on function private.lock_active_credential(uuid, uuid) to nech_tenant;
 grant execute on function private.lock_active_connection(uuid, uuid) to nech_tenant;
@@ -1132,8 +1132,8 @@ create policy messages_select_auth_helper on public.messages
   for select to nech_auth_helper
   using (true);
 
-revoke all on all tables in schema public from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
-revoke all on all tables in schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
+revoke all on all tables in schema public from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
+revoke all on all tables in schema private from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 
 grant select on table public.workspaces to nech_tenant;
 grant select on table public.participants to nech_tenant;

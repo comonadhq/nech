@@ -24,7 +24,8 @@ enabled = true
 schema_paths = ["./schemas/*.sql"]
 
 [db.seed]
-enabled = false
+enabled = true
+sql_paths = ["./seed.sql"]
 
 [realtime]
 enabled = false

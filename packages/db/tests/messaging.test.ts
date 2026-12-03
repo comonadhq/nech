@@ -23,6 +23,7 @@ import {
 import {
   ADMIN_URL,
   RUNTIME_URL,
+  WORKER_RUNTIME_URL,
   createTestHumanJwtVerifier,
   signHumanTestJwt,
 } from "./test-env";
@@ -42,9 +43,11 @@ describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
   const convBId = randomUUID();
   const agentToken = `nech_live_test_agent_${randomUUID()}`;
   let runtimeDb: RlsDb;
+  let workerDb: RlsDb;
 
   beforeAll(async () => {
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 4 });
+    workerDb = createRlsDb({ connectionString: WORKER_RUNTIME_URL, max: 2 });
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`step3-a-${wsAId.slice(0, 8)}`}, 'Workspace A'),
@@ -68,6 +71,7 @@ describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
 
   afterAll(async () => {
     await runtimeDb.close();
+    await workerDb.close();
     await admin.end({ timeout: 5 });
   });
 
@@ -136,14 +140,15 @@ describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
     });
 
     if (appended.value.outboxId !== undefined) {
+      const workerStore = createPgCredentialLookupStore(workerDb);
       const worker = await authorizeWorkerOutbox(
-        store,
+        workerStore,
         wsA.value,
         appended.value.outboxId,
       );
       expect(worker.ok).toBe(true);
       if (worker.ok) {
-        const loaded = await loadOutboxForWorker(runtimeDb, worker.value);
+        const loaded = await loadOutboxForWorker(workerDb, worker.value);
         expect(loaded).toEqual({
           ok: true,
           value: {

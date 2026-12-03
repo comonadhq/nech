@@ -203,5 +203,36 @@ describe("SQL and Drizzle schema:drift gate", () => {
         ),
       ).toBe(true);
     }
+
+    const committedPassword = cloneSqlDirs();
+    const roleSchemaPath = join(
+      committedPassword.schemasDir,
+      "01_roles_and_helpers.sql",
+    );
+    const originalRoleSchema = readFileSync(roleSchemaPath, "utf8");
+    writeFileSync(
+      roleSchemaPath,
+      originalRoleSchema.replace(
+        "create role nech_runtime login nosuperuser",
+        "create role nech_runtime login password 'committed_secret' nosuperuser",
+      ),
+    );
+    writeFileSync(
+      committedPassword.migrationPath,
+      committedPassword.originalMigration.replace(
+        "create role nech_runtime login nosuperuser",
+        "create role nech_runtime login password 'committed_secret' nosuperuser",
+      ),
+    );
+    const passwordVerdict = await checkSchemaDrift({
+      schemasDir: committedPassword.schemasDir,
+      migrationsDir: committedPassword.migrationsDir,
+    });
+    expect(passwordVerdict).toEqual({
+      ok: false,
+      error: [
+        "committed role password forbidden in declarative SQL or migrations",
+      ],
+    });
   });
 });

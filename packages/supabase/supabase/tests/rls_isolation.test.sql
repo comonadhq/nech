@@ -1,6 +1,6 @@
 begin;
 
-select plan(53);
+select plan(61);
 
 select is(
   (
@@ -225,8 +225,13 @@ select throws_ok(
   'append-only trigger blocks DELETE on audit_events even for privileged role'
 );
 
-grant usage on schema extensions to nech_runtime, nech_tenant, nech_worker, nech_audit_reader;
+grant usage on schema extensions to nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader;
 
+select is(
+  pg_has_role('nech_runtime', 'nech_worker', 'member'),
+  false,
+  'nech_runtime is not a member of nech_worker'
+);
 select is(
   pg_has_role('nech_runtime', 'nech_audit_reader', 'member'),
   false,
@@ -242,6 +247,26 @@ select is(
   false,
   'nech_runtime is not a member of nech_audit_writer'
 );
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_tenant'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_audit_reader', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_audit_reader'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_auth_helper', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_auth_helper'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_audit_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_audit_writer'
+);
 
 set local role nech_runtime;
 select throws_ok(
@@ -249,6 +274,27 @@ select throws_ok(
   '42501',
   null,
   'unbound nech_runtime fails SELECT on workspaces'
+);
+select throws_ok(
+  $$select * from private.lookup_outbox_for_worker('10000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute lookup_outbox_for_worker'
+);
+reset role;
+
+set local role nech_worker_runtime;
+select throws_ok(
+  $$select * from public.outbox_events$$,
+  '42501',
+  null,
+  'unbound nech_worker_runtime fails SELECT on outbox_events'
+);
+select throws_ok(
+  $$select * from private.lookup_credential('pgtap_agent_hash')$$,
+  '42501',
+  null,
+  'nech_worker_runtime cannot execute lookup_credential'
 );
 reset role;
 
