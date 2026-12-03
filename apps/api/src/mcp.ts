@@ -67,13 +67,12 @@ export async function handleStatelessMcpRequest(
       const errorPayload = {
         error: {
           code: "INVALID_INPUT",
-          message: `unknown tool "${request.params.name}"`,
+          message: "unknown tool",
         },
       };
       return {
         isError: true,
         content: [{ type: "text", text: JSON.stringify(errorPayload) }],
-        structuredContent: errorPayload,
       };
     }
 
@@ -90,7 +89,6 @@ export async function handleStatelessMcpRequest(
       return {
         isError: true,
         content: [{ type: "text", text: JSON.stringify(errorPayload) }],
-        structuredContent: errorPayload,
       };
     }
   });

@@ -218,21 +218,30 @@ async function callMcpDoorRaw(
   }
 
   if (isRecord(parsed) && isRecord(parsed.result)) {
-    const structured = parsed.result.structuredContent;
-    if (
-      parsed.result.isError === true &&
-      isRecord(structured) &&
-      isRecord(structured.error) &&
-      isApiErrorCode(structured.error.code) &&
-      typeof structured.error.message === "string"
-    ) {
-      return {
-        ok: false,
-        code: structured.error.code,
-        message: structured.error.message,
-        rawText,
-      };
+    if (parsed.result.isError === true) {
+      const firstContent = Array.isArray(parsed.result.content)
+        ? parsed.result.content[0]
+        : undefined;
+      const errorEnvelope =
+        isRecord(firstContent) && typeof firstContent.text === "string"
+          ? parseJsonSafely(firstContent.text)
+          : undefined;
+      if (
+        isRecord(errorEnvelope) &&
+        isRecord(errorEnvelope.error) &&
+        isApiErrorCode(errorEnvelope.error.code) &&
+        typeof errorEnvelope.error.message === "string" &&
+        parsed.result.structuredContent === undefined
+      ) {
+        return {
+          ok: false,
+          code: errorEnvelope.error.code,
+          message: errorEnvelope.error.message,
+          rawText,
+        };
+      }
     }
+    const structured = parsed.result.structuredContent;
     if (parsed.result.isError !== true && isSendMessageResponse(structured)) {
       return { ok: true, body: structured, rawText };
     }

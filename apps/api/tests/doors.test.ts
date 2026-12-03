@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { hashBearerToken } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
@@ -226,13 +228,123 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(mcpOutageJson).toMatchObject({
       result: {
         isError: true,
-        structuredContent: {
-          error: {
-            code: "STORAGE_UNAVAILABLE",
-            message: "storage temporarily unavailable",
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "storage temporarily unavailable",
+              },
+            }),
           },
-        },
+        ],
       },
     });
+  });
+
+  test("MCP SDK Client preserves structured success and tool error payloads without -32602 schema violations or tool-name echo", async () => {
+    const authHeaders = {
+      authorization: `Bearer ${agentToken}`,
+      "x-nech-workspace-id": wsAId,
+    };
+    const okClient = new Client({ name: "nech-test-client", version: "0.1.0" });
+    const okTransport = new StreamableHTTPClientTransport(
+      new URL("http://localhost/mcp"),
+      {
+        requestInit: { headers: authHeaders },
+        fetch: async (input, init) =>
+          app.fetch(new Request(String(input), init)),
+      },
+    );
+    await okClient.connect(okTransport);
+    try {
+      const listed = await okClient.listTools();
+      expect(listed.tools.some((tool) => tool.name === "messages_send")).toBe(
+        true,
+      );
+
+      const sent = await okClient.callTool({
+        name: "messages_send",
+        arguments: {
+          conversationId: convAId,
+          idempotencyKey: `mcp-sdk-client-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Via real MCP SDK Client" }],
+        },
+      });
+      expect(sent.isError).not.toBe(true);
+      expect(sent.structuredContent).toMatchObject({
+        conversationId: convAId,
+        replayed: false,
+      });
+
+      const sentinelToolName = "raw-unprefixed-tool-sentinel-112233";
+      const unknownTool = await okClient.callTool({
+        name: sentinelToolName,
+        arguments: {},
+      });
+      expect(unknownTool.isError).toBe(true);
+      expect(unknownTool.structuredContent).toBeUndefined();
+      expect(JSON.stringify(unknownTool)).not.toContain(sentinelToolName);
+    } finally {
+      await okClient.close();
+    }
+
+    const outageRuntime: NechProcessRuntime = {
+      ...processRuntime,
+      runPostMessage: async () => ({
+        ok: false,
+        error: new StorageUnavailable({ reason: "simulated outage" }),
+      }),
+    };
+    const outageApp = createApiApp({
+      runtime: outageRuntime,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-outage-secret-key-32bytes",
+        issuer: TEST_ISSUER,
+        audience: TEST_AUDIENCE,
+      }),
+    });
+    const errClient = new Client({
+      name: "nech-test-err-client",
+      version: "0.1.0",
+    });
+    const errTransport = new StreamableHTTPClientTransport(
+      new URL("http://localhost/mcp"),
+      {
+        requestInit: { headers: authHeaders },
+        fetch: async (input, init) =>
+          outageApp.fetch(new Request(String(input), init)),
+      },
+    );
+    await errClient.connect(errTransport);
+    try {
+      await errClient.listTools();
+      const failed = await errClient.callTool({
+        name: "messages_send",
+        arguments: {
+          conversationId: convAId,
+          idempotencyKey: `mcp-sdk-err-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Outage through MCP SDK Client" }],
+        },
+      });
+      expect(failed.isError).toBe(true);
+      expect(failed.structuredContent).toBeUndefined();
+      expect(failed.content).toEqual([
+        {
+          type: "text",
+          text: JSON.stringify({
+            error: {
+              code: "STORAGE_UNAVAILABLE",
+              message: "storage temporarily unavailable",
+            },
+          }),
+        },
+      ]);
+    } finally {
+      await errClient.close();
+    }
   });
 });
