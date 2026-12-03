@@ -39,6 +39,43 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_audit_writer",
 ]);
 
+const AUDITED_ROLES = [
+  "public",
+  "anon",
+  "authenticated",
+  "nech_runtime",
+  "nech_worker_runtime",
+  "nech_tenant",
+  "nech_worker",
+  "nech_audit_reader",
+  "nech_auth_helper",
+  "nech_audit_writer",
+] as const;
+
+const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
+
+export interface GrantSpecs {
+  readonly tableGrants: ReadonlySet<string>;
+  readonly columnGrants: ReadonlySet<string>;
+  readonly policyRequiredActions: ReadonlySet<string>;
+}
+
+export interface FunctionSpec {
+  readonly signature: string;
+  readonly schema: string;
+  readonly name: string;
+  readonly securityDefiner: boolean;
+  readonly owner: string;
+  readonly hasEmptySearchPath: boolean;
+  readonly body: string;
+  readonly executeRoles: ReadonlySet<string>;
+}
+
+export interface TriggerSpec {
+  readonly key: string;
+  readonly definition: string;
+}
+
 export interface ColumnSpec {
   readonly name: string;
   readonly sqlType: string;
@@ -386,8 +423,19 @@ function extractDrizzleTables(
   return result;
 }
 
-function extractGrantedTableActions(strippedSql: string): ReadonlySet<string> {
-  const granted = new Set<string>();
+function extractGrantSpecs(
+  strippedSql: string,
+  sqlTables: readonly TableSpec[],
+): GrantSpecs {
+  const tableColumns = new Map<string, readonly string[]>(
+    sqlTables.map((table) => [
+      `${table.schema}.${table.name}`,
+      [...table.columns.keys()],
+    ]),
+  );
+  const tableGrants = new Set<string>();
+  const columnGrants = new Set<string>();
+  const policyRequiredActions = new Set<string>();
   const grantPattern =
     /\bgrant\s+([^;]+?)\s+on\s+table\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+to\s+([^;]+);/gi;
 
@@ -405,36 +453,248 @@ function extractGrantedTableActions(strippedSql: string): ReadonlySet<string> {
       continue;
     }
 
-    const actions = new Set<string>();
-    for (const rawPriv of splitTopLevelCommas(privList)) {
-      const action = rawPriv
-        .replace(/\([^)]*\)/g, "")
-        .trim()
-        .toLowerCase();
-      if (action === "all" || action === "all privileges") {
-        actions.add("select");
-        actions.add("insert");
-        actions.add("update");
-        actions.add("delete");
-      } else if (
-        action === "select" ||
-        action === "insert" ||
-        action === "update" ||
-        action === "delete"
-      ) {
-        actions.add(action);
-      }
-    }
+    const qualified = `${schema}.${table}`;
+    const allCols = tableColumns.get(qualified) ?? [];
+    const roles = roleList
+      .split(",")
+      .map((raw) => raw.trim().toLowerCase())
+      .filter((role) => AUDITED_ROLE_SET.has(role));
 
-    for (const rawRole of roleList.split(",")) {
-      const role = rawRole.trim().toLowerCase();
-      if (!POLICY_CHECKED_ROLES.has(role)) continue;
-      for (const action of actions) {
-        granted.add(`${schema}.${table}|${role}|${action}`);
+    for (const rawPriv of splitTopLevelCommas(privList)) {
+      const colMatch = /^(select|insert|update)\s*\(([^)]+)\)$/i.exec(
+        rawPriv.trim(),
+      );
+      if (colMatch !== null) {
+        const action = colMatch[1]?.toLowerCase();
+        const cols = (colMatch[2] ?? "")
+          .split(",")
+          .map((col) => col.trim().toLowerCase())
+          .filter((col) => col !== "");
+        if (action === undefined) continue;
+        for (const role of roles) {
+          for (const col of cols) {
+            columnGrants.add(`${qualified}|${role}|${action}|${col}`);
+          }
+          if (POLICY_CHECKED_ROLES.has(role)) {
+            policyRequiredActions.add(`${qualified}|${role}|${action}`);
+          }
+        }
+        continue;
+      }
+
+      const action = rawPriv.trim().toLowerCase();
+      const expandedActions =
+        action === "all" || action === "all privileges"
+          ? ["select", "insert", "update", "delete"]
+          : action === "select" ||
+              action === "insert" ||
+              action === "update" ||
+              action === "delete"
+            ? [action]
+            : [];
+
+      for (const role of roles) {
+        for (const act of expandedActions) {
+          tableGrants.add(`${qualified}|${role}|${act}`);
+          if (act !== "delete") {
+            for (const col of allCols) {
+              columnGrants.add(`${qualified}|${role}|${act}|${col}`);
+            }
+          }
+          if (POLICY_CHECKED_ROLES.has(role)) {
+            policyRequiredActions.add(`${qualified}|${role}|${act}`);
+          }
+        }
       }
     }
   }
-  return granted;
+  return { tableGrants, columnGrants, policyRequiredActions };
+}
+
+function normalizePgArgType(rawParam: string): string {
+  const withoutDefault = rawParam
+    .replace(/\s+(?:default|=)\s+[\s\S]*$/i, "")
+    .replace(/^(?:in|out|inout|variadic)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  const knownTypePattern =
+    /^(?:uuid|text|integer|int4|bigint|int8|boolean|bool|jsonb|timestamptz|timestamp\s+with\s+time\s+zone|timestamp\s+without\s+time\s+zone|double\s+precision|character\s+varying)(?:\[\])?$/;
+  const typePart = knownTypePattern.test(withoutDefault)
+    ? withoutDefault
+    : withoutDefault.replace(/^[a-z_][a-z0-9_]*\s+/, "");
+  if (typePart === "timestamptz") return "timestamp with time zone";
+  if (typePart === "int4") return "integer";
+  if (typePart === "int8") return "bigint";
+  if (typePart === "bool") return "boolean";
+  return typePart;
+}
+
+function normalizeFunctionArgs(rawArgs: string): string {
+  const trimmed = rawArgs.trim();
+  if (trimmed === "") return "";
+  return splitTopLevelCommas(trimmed).map(normalizePgArgType).join(", ");
+}
+
+function normalizeSqlBody(rawBody: string): string {
+  return stripSqlComments(rawBody).replace(/\s+/g, " ").trim();
+}
+
+export function extractFunctionSpecs(
+  strippedSql: string,
+): ReadonlyMap<string, FunctionSpec> {
+  interface MutableFunctionSpec {
+    readonly signature: string;
+    readonly schema: string;
+    readonly name: string;
+    readonly securityDefiner: boolean;
+    owner: string;
+    readonly hasEmptySearchPath: boolean;
+    readonly body: string;
+    readonly executeRoles: Set<string>;
+  }
+
+  const specs = new Map<string, MutableFunctionSpec>();
+  const createFnPattern =
+    /^create\s+(?:or\s+replace\s+)?function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)([\s\S]+?)\bas\s+(\$[a-z0-9_]*\$)([\s\S]+)$/i;
+  const alterOwnerPattern =
+    /^alter\s+function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)\s+owner\s+to\s+([a-z_][a-z0-9_]*)$/i;
+  const revokeFnPattern =
+    /^revoke\s+all(?:\s+privileges)?\s+on\s+function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)\s+from\s+(.+)$/i;
+  const grantFnPattern =
+    /^grant\s+execute\s+on\s+function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)\s+to\s+(.+)$/i;
+
+  for (const stmt of splitTopLevelStatements(strippedSql)) {
+    const createMatch = createFnPattern.exec(stmt);
+    if (createMatch !== null) {
+      const schema = createMatch[1]?.toLowerCase();
+      const name = createMatch[2]?.toLowerCase();
+      const rawArgs = createMatch[3] ?? "";
+      const header = createMatch[4] ?? "";
+      const tag = createMatch[5];
+      const rest = createMatch[6] ?? "";
+      if (
+        schema === undefined ||
+        name === undefined ||
+        tag === undefined ||
+        (schema !== "public" && schema !== "private" && schema !== "util")
+      ) {
+        continue;
+      }
+      const closeIdx = rest.indexOf(tag);
+      if (closeIdx === -1) continue;
+      const body = normalizeSqlBody(rest.slice(0, closeIdx));
+      const signature = `${schema}.${name}(${normalizeFunctionArgs(rawArgs)})`;
+      specs.set(signature, {
+        signature,
+        schema,
+        name,
+        securityDefiner: /\bsecurity\s+definer\b/i.test(header),
+        owner: "postgres",
+        hasEmptySearchPath: /\bset\s+search_path\s*=\s*''/i.test(header),
+        body,
+        executeRoles: new Set<string>(),
+      });
+      continue;
+    }
+
+    const alterMatch = alterOwnerPattern.exec(stmt);
+    if (alterMatch !== null) {
+      const schema = alterMatch[1]?.toLowerCase();
+      const name = alterMatch[2]?.toLowerCase();
+      const rawArgs = alterMatch[3] ?? "";
+      const owner = alterMatch[4]?.toLowerCase();
+      if (schema !== undefined && name !== undefined && owner !== undefined) {
+        const sig = `${schema}.${name}(${normalizeFunctionArgs(rawArgs)})`;
+        const target = specs.get(sig);
+        if (target !== undefined) target.owner = owner;
+      }
+      continue;
+    }
+
+    const revokeMatch = revokeFnPattern.exec(stmt);
+    if (revokeMatch !== null) {
+      const schema = revokeMatch[1]?.toLowerCase();
+      const name = revokeMatch[2]?.toLowerCase();
+      const rawArgs = revokeMatch[3] ?? "";
+      const roleList = revokeMatch[4] ?? "";
+      if (schema !== undefined && name !== undefined) {
+        const sig = `${schema}.${name}(${normalizeFunctionArgs(rawArgs)})`;
+        const target = specs.get(sig);
+        if (target !== undefined) {
+          for (const rawRole of roleList.split(",")) {
+            target.executeRoles.delete(rawRole.trim().toLowerCase());
+          }
+        }
+      }
+      continue;
+    }
+
+    const grantMatch = grantFnPattern.exec(stmt);
+    if (grantMatch !== null) {
+      const schema = grantMatch[1]?.toLowerCase();
+      const name = grantMatch[2]?.toLowerCase();
+      const rawArgs = grantMatch[3] ?? "";
+      const roleList = grantMatch[4] ?? "";
+      if (schema !== undefined && name !== undefined) {
+        const sig = `${schema}.${name}(${normalizeFunctionArgs(rawArgs)})`;
+        const target = specs.get(sig);
+        if (target !== undefined) {
+          for (const rawRole of roleList.split(",")) {
+            const role = rawRole.trim().toLowerCase();
+            if (AUDITED_ROLE_SET.has(role)) target.executeRoles.add(role);
+          }
+        }
+      }
+    }
+  }
+
+  for (const spec of specs.values()) {
+    if (AUDITED_ROLE_SET.has(spec.owner)) {
+      spec.executeRoles.add(spec.owner);
+    }
+  }
+  return specs;
+}
+
+function normalizeTriggerDef(rawDef: string): string {
+  const collapsed = rawDef.replace(/\s+/g, " ").trim().toLowerCase();
+  return collapsed.replace(
+    /^(create trigger [a-z_][a-z0-9_]* (?:before|after|instead of) )(.+?)( on [a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\b)/,
+    (_full, prefix: string, events: string, suffix: string) => {
+      const sortedEvents = events
+        .split(/\s+or\s+/)
+        .map((part) => part.trim())
+        .sort(compareAscii)
+        .join(" or ");
+      return `${prefix}${sortedEvents}${suffix}`;
+    },
+  );
+}
+
+export function extractTriggerSpecs(
+  strippedSql: string,
+): ReadonlyMap<string, TriggerSpec> {
+  const specs = new Map<string, TriggerSpec>();
+  const triggerPattern =
+    /^create\s+trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
+
+  for (const stmt of splitTopLevelStatements(strippedSql)) {
+    const match = triggerPattern.exec(stmt);
+    if (match === null) continue;
+    const name = match[1]?.toLowerCase();
+    const schema = match[2]?.toLowerCase();
+    const table = match[3]?.toLowerCase();
+    if (name === undefined || schema === undefined || table === undefined) {
+      continue;
+    }
+    const key = `${schema}.${table}.${name}`;
+    specs.set(key, {
+      key,
+      definition: normalizeTriggerDef(stmt),
+    });
+  }
+  return specs;
 }
 
 function stripGroupingParens(expr: string): string {
@@ -692,10 +952,10 @@ function checkSqlSecurityInvariants(
     }
   }
 
-  const grantedActions = extractGrantedTableActions(stripped);
+  const grantSpecs = extractGrantSpecs(stripped, tables);
   const policySpecs = extractPolicySpecs(stripped);
   const coveredActions = extractPolicyActions(policySpecs);
-  for (const grantKey of grantedActions) {
+  for (const grantKey of grantSpecs.policyRequiredActions) {
     if (!coveredActions.has(grantKey)) {
       const [qualified, role, action] = grantKey.split("|");
       errors.push(
@@ -824,8 +1084,10 @@ function compareTables(
 async function checkLiveDatabase(
   connectionString: string,
   sqlTables: readonly TableSpec[],
-  expectedGrants: ReadonlySet<string>,
+  expectedGrants: GrantSpecs,
   expectedPolicySpecs: ReadonlyMap<string, PolicySpec>,
+  expectedFunctionSpecs: ReadonlyMap<string, FunctionSpec>,
+  expectedTriggerSpecs: ReadonlyMap<string, TriggerSpec>,
 ): Promise<readonly string[]> {
   const errors: string[] = [];
   const client = postgres(connectionString, { max: 1, prepare: false });
@@ -1056,46 +1318,93 @@ async function checkLiveDatabase(
       }
     }
 
-    const liveGrants = await client<
+    const auditedRoleList = [...AUDITED_ROLES];
+
+    const liveTableGrants = await client<
       {
         table_schema: string;
         table_name: string;
         grantee: string;
         privilege_type: string;
       }[]
-    >`select distinct table_schema, table_name, grantee, privilege_type
-      from (
-        select table_schema, table_name, grantee, privilege_type
-        from information_schema.role_table_grants
-        where table_schema in ('public', 'private')
-          and privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
-        union
-        select table_schema, table_name, grantee, privilege_type
-        from information_schema.role_column_grants
-        where table_schema in ('public', 'private')
-          and privilege_type in ('SELECT', 'INSERT', 'UPDATE')
-      ) g
-      where grantee in ('nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer')`;
+    >`select distinct table_schema, table_name, lower(grantee) as grantee, privilege_type
+      from information_schema.role_table_grants
+      where table_schema in ('public', 'private')
+        and privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
+        and lower(grantee) = any(${auditedRoleList}::text[])`;
 
-    const liveGrantSet = new Set(
-      liveGrants.map(
+    const liveTableGrantSet = new Set(
+      liveTableGrants.map(
         (grant) =>
           `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
       ),
     );
-    for (const expectedGrant of expectedGrants) {
-      if (!liveGrantSet.has(expectedGrant)) {
+    for (const expectedGrant of expectedGrants.tableGrants) {
+      if (!liveTableGrantSet.has(expectedGrant)) {
         const [qualified, role, action] = expectedGrant.split("|");
         errors.push(
-          `live database missing grant on ${qualified} for role ${role} action ${action}`,
+          `live database missing table grant on ${qualified} for role ${role} action ${action}`,
         );
       }
     }
-    for (const liveGrant of liveGrantSet) {
-      if (!expectedGrants.has(liveGrant)) {
+    for (const liveGrant of liveTableGrantSet) {
+      if (!expectedGrants.tableGrants.has(liveGrant)) {
         const [qualified, role, action] = liveGrant.split("|");
         errors.push(
-          `unexpected live grant on ${qualified} for role ${role} action ${action}`,
+          `unexpected live table grant on ${qualified} for role ${role} action ${action}`,
+        );
+      }
+    }
+
+    const liveColumnGrants = await client<
+      {
+        table_schema: string;
+        table_name: string;
+        column_name: string;
+        grantee: string;
+        privilege_type: string;
+      }[]
+    >`select distinct table_schema, table_name, column_name, lower(grantee) as grantee, privilege_type
+      from information_schema.role_column_grants
+      where table_schema in ('public', 'private')
+        and privilege_type in ('SELECT', 'INSERT', 'UPDATE')
+        and lower(grantee) = any(${auditedRoleList}::text[])`;
+
+    const liveColumnGrantSet = new Set(
+      liveColumnGrants.map(
+        (grant) =>
+          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}|${grant.column_name.toLowerCase()}`,
+      ),
+    );
+    for (const expectedColGrant of expectedGrants.columnGrants) {
+      if (!liveColumnGrantSet.has(expectedColGrant)) {
+        const [qualified, role, action, col] = expectedColGrant.split("|");
+        errors.push(
+          `live database missing column grant on ${qualified}(${col}) for role ${role} action ${action}`,
+        );
+      }
+    }
+    for (const liveColGrant of liveColumnGrantSet) {
+      if (!expectedGrants.columnGrants.has(liveColGrant)) {
+        const [qualified, role, action, col] = liveColGrant.split("|");
+        errors.push(
+          `unexpected live column grant on ${qualified}(${col}) for role ${role} action ${action}`,
+        );
+      }
+    }
+
+    const livePolicyRequiredActions = new Set<string>();
+    for (const grant of liveTableGrants) {
+      if (POLICY_CHECKED_ROLES.has(grant.grantee)) {
+        livePolicyRequiredActions.add(
+          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
+        );
+      }
+    }
+    for (const grant of liveColumnGrants) {
+      if (POLICY_CHECKED_ROLES.has(grant.grantee)) {
+        livePolicyRequiredActions.add(
+          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
         );
       }
     }
@@ -1177,43 +1486,161 @@ async function checkLiveDatabase(
       }
     }
 
-    for (const grant of liveGrants) {
-      const key = `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`;
-      if (!livePolicyActions.has(key)) {
+    for (const actionKey of livePolicyRequiredActions) {
+      if (!livePolicyActions.has(actionKey)) {
+        const [qualified, role, action] = actionKey.split("|");
         errors.push(
-          `live database missing RLS policy on ${grant.table_schema}.${grant.table_name} for role ${grant.grantee} action ${grant.privilege_type.toLowerCase()}`,
+          `live database missing RLS policy on ${qualified} for role ${role} action ${action}`,
         );
       }
     }
 
-    const definerRows = await client<
+    const liveFnRows = await client<
       {
-        proname: string;
+        signature: string;
         owner: string;
+        security_definer: boolean;
         proconfig: string[] | null;
+        body: string;
       }[]
     >`select
-        p.proname,
+        n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as signature,
         pg_get_userbyid(p.proowner) as owner,
-        p.proconfig
+        p.prosecdef as security_definer,
+        p.proconfig,
+        p.prosrc as body
       from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'private'
-        and p.prosecdef = true`;
+      where n.nspname in ('public', 'private', 'util')`;
 
-    for (const fn of definerRows) {
-      if (fn.owner !== "nech_auth_helper" && fn.owner !== "nech_audit_writer") {
+    const liveFnExecRows = await client<
+      { signature: string; role_name: string }[]
+    >`select
+        n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as signature,
+        r as role_name
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      cross join unnest(${auditedRoleList}::text[]) as r
+      where n.nspname in ('public', 'private', 'util')
+        and has_function_privilege(r, p.oid, 'EXECUTE') = true`;
+
+    const liveFnExecBySig = new Map<string, Set<string>>();
+    for (const row of liveFnExecRows) {
+      const sig = row.signature.toLowerCase();
+      let set = liveFnExecBySig.get(sig);
+      if (set === undefined) {
+        set = new Set<string>();
+        liveFnExecBySig.set(sig, set);
+      }
+      set.add(row.role_name.toLowerCase());
+    }
+
+    const liveFnMap = new Map(
+      liveFnRows.map((fn) => [fn.signature.toLowerCase(), fn]),
+    );
+    for (const liveSig of liveFnMap.keys()) {
+      if (!expectedFunctionSpecs.has(liveSig)) {
+        errors.push(`unexpected live function ${liveSig}`);
+      }
+    }
+    for (const [sig, expected] of expectedFunctionSpecs) {
+      const live = liveFnMap.get(sig);
+      if (live === undefined) {
+        errors.push(`live database missing function ${sig}`);
+        continue;
+      }
+      if (live.security_definer !== expected.securityDefiner) {
         errors.push(
-          `live SECURITY DEFINER function private.${fn.proname} has forbidden owner ${fn.owner}`,
+          `live function ${sig} security_definer drift: live=${String(live.security_definer)}, SQL=${String(expected.securityDefiner)}`,
+        );
+      }
+      if (live.owner.toLowerCase() !== expected.owner) {
+        errors.push(
+          `live function ${sig} owner drift: live=${live.owner}, SQL=${expected.owner}`,
+        );
+      }
+      if (
+        live.security_definer &&
+        live.owner !== "nech_auth_helper" &&
+        live.owner !== "nech_audit_writer"
+      ) {
+        errors.push(
+          `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
         );
       }
       const hasEmptySearchPath =
-        fn.proconfig?.some(
+        live.proconfig?.some(
           (entry) => entry === "search_path=" || entry === 'search_path=""',
         ) ?? false;
-      if (!hasEmptySearchPath) {
+      if (expected.hasEmptySearchPath && !hasEmptySearchPath) {
+        errors.push(`live function ${sig} lacks search_path=''`);
+      }
+      if (normalizeSqlBody(live.body) !== expected.body) {
+        errors.push(`live function ${sig} body drifted from declarative SQL`);
+      }
+      const liveExec = liveFnExecBySig.get(sig) ?? new Set<string>();
+      for (const expectedRole of expected.executeRoles) {
+        if (!liveExec.has(expectedRole)) {
+          errors.push(
+            `live function ${sig} missing EXECUTE grant for role ${expectedRole}`,
+          );
+        }
+      }
+      for (const liveRole of liveExec) {
+        if (!expected.executeRoles.has(liveRole)) {
+          errors.push(
+            `unexpected EXECUTE grant on live function ${sig} for role ${liveRole}`,
+          );
+        }
+      }
+    }
+
+    const liveTriggerRows = await client<
+      {
+        table_schema: string;
+        table_name: string;
+        trigger_name: string;
+        enabled_state: string;
+        trigger_def: string;
+      }[]
+    >`select
+        ns.nspname as table_schema,
+        c.relname as table_name,
+        t.tgname as trigger_name,
+        t.tgenabled as enabled_state,
+        pg_get_triggerdef(t.oid) as trigger_def
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace ns on ns.oid = c.relnamespace
+      where not t.tgisinternal
+        and ns.nspname in ('public', 'private')`;
+
+    const liveTriggerMap = new Map(
+      liveTriggerRows.map((trig) => [
+        `${trig.table_schema.toLowerCase()}.${trig.table_name.toLowerCase()}.${trig.trigger_name.toLowerCase()}`,
+        trig,
+      ]),
+    );
+    for (const liveKey of liveTriggerMap.keys()) {
+      if (!expectedTriggerSpecs.has(liveKey)) {
+        errors.push(`unexpected live trigger ${liveKey}`);
+      }
+    }
+    for (const [trigKey, expected] of expectedTriggerSpecs) {
+      const live = liveTriggerMap.get(trigKey);
+      if (live === undefined) {
+        errors.push(`live database missing trigger ${trigKey}`);
+        continue;
+      }
+      if (live.enabled_state !== "O") {
         errors.push(
-          `live SECURITY DEFINER function private.${fn.proname} lacks search_path=''`,
+          `live trigger ${trigKey} is not enabled in origin mode (tgenabled=${live.enabled_state})`,
+        );
+      }
+      const normalizedLiveDef = normalizeTriggerDef(live.trigger_def);
+      if (normalizedLiveDef !== expected.definition) {
+        errors.push(
+          `live trigger ${trigKey} definition drift: live="${normalizedLiveDef}", SQL="${expected.definition}"`,
         );
       }
     }
@@ -1307,8 +1734,10 @@ export async function checkSchemaDrift(
   errors.push(...compareTables(sqlTables, drizzleMap));
 
   const strippedSchema = stripSqlComments(schemaSqlResult.value);
-  const expectedGrants = extractGrantedTableActions(strippedSchema);
+  const expectedGrants = extractGrantSpecs(strippedSchema, sqlTables);
   const expectedPolicySpecs = extractPolicySpecs(strippedSchema);
+  const expectedFunctionSpecs = extractFunctionSpecs(strippedSchema);
+  const expectedTriggerSpecs = extractTriggerSpecs(strippedSchema);
 
   let liveChecked = false;
   if (options.liveConnectionString !== undefined) {
@@ -1318,6 +1747,8 @@ export async function checkSchemaDrift(
       sqlTables,
       expectedGrants,
       expectedPolicySpecs,
+      expectedFunctionSpecs,
+      expectedTriggerSpecs,
     );
     errors.push(...liveErrors);
   }

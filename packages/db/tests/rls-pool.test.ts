@@ -1275,6 +1275,70 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           "unexpected live RLS policy public.messages.backdoor_messages_select",
         );
       }
+
+      await tempAdmin.unsafe(
+        "drop policy backdoor_messages_select on public.messages",
+      );
+      await tempAdmin.unsafe(
+        "grant select on table public.messages to nech_auth_helper",
+      );
+      const widenedGrant = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(widenedGrant.ok).toBe(false);
+      if (!widenedGrant.ok) {
+        expect(widenedGrant.error).toContain(
+          "unexpected live table grant on public.messages for role nech_auth_helper action select",
+        );
+        expect(widenedGrant.error).toContain(
+          "unexpected live column grant on public.messages(blocks) for role nech_auth_helper action select",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "revoke select on table public.messages from nech_auth_helper; grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, posted_at) on table public.messages to nech_auth_helper",
+      );
+      await tempAdmin.unsafe(
+        "grant execute on function private.lookup_credential(text) to nech_tenant",
+      );
+      const execGrantDrift = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(execGrantDrift.ok).toBe(false);
+      if (!execGrantDrift.ok) {
+        expect(execGrantDrift.error).toContain(
+          "unexpected EXECUTE grant on live function private.lookup_credential(text) for role nech_tenant",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "revoke execute on function private.lookup_credential(text) from nech_tenant",
+      );
+      await tempAdmin.unsafe(
+        "create or replace function private.is_active_principal() returns boolean language sql volatile security definer set search_path = '' as $$ select true $$",
+      );
+      const definerBodyDrift = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(definerBodyDrift.ok).toBe(false);
+      if (!definerBodyDrift.ok) {
+        expect(definerBodyDrift.error).toContain(
+          "live function private.is_active_principal() body drifted from declarative SQL",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "alter table public.audit_events disable trigger audit_events_prevent_mutation",
+      );
+      const disabledTriggerDrift = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(disabledTriggerDrift.ok).toBe(false);
+      if (!disabledTriggerDrift.ok) {
+        expect(disabledTriggerDrift.error).toContain(
+          "live trigger public.audit_events.audit_events_prevent_mutation is not enabled in origin mode (tgenabled=D)",
+        );
+      }
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });
       await tempAdmin.end({ timeout: 5 });
