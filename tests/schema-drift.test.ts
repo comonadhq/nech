@@ -12,6 +12,9 @@ import {
   checkSchemaDrift,
   DEFAULT_MIGRATIONS_DIR,
   DEFAULT_SCHEMAS_DIR,
+  extractFunctionSpecs,
+  extractTriggerSpecs,
+  normalizePolicyExpr,
 } from "../tooling/schema-drift";
 
 const tempDirs: string[] = [];
@@ -234,5 +237,27 @@ describe("SQL and Drizzle schema:drift gate", () => {
         "committed role password forbidden in declarative SQL or migrations",
       ],
     });
+  });
+
+  test("preserves quoted SQL string literals when normalizing function bodies, triggers, and policy predicates", () => {
+    const fnSpaced = extractFunctionSpecs(
+      "create function private.f() returns text language sql as $$ select 'a  b' $$;",
+    ).get("private.f()");
+    const fnSingle = extractFunctionSpecs(
+      "create function private.f() returns text language sql as $$ select 'a b' $$;",
+    ).get("private.f()");
+    expect(fnSpaced?.body).not.toBe(fnSingle?.body);
+
+    const trigMixed = extractTriggerSpecs(
+      "create trigger t before insert on public.messages for each row execute function private.f('MixedCase  Arg');",
+    ).get("public.messages.t");
+    const trigLower = extractTriggerSpecs(
+      "create trigger t before insert on public.messages for each row execute function private.f('mixedcase arg');",
+    ).get("public.messages.t");
+    expect(trigMixed?.definition).not.toBe(trigLower?.definition);
+
+    expect(normalizePolicyExpr("status = 'Active  User'::text")).not.toBe(
+      normalizePolicyExpr("status = 'active user'::text"),
+    );
   });
 });

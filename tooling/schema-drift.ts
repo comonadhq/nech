@@ -539,8 +539,92 @@ function normalizeFunctionArgs(rawArgs: string): string {
   return splitTopLevelCommas(trimmed).map(normalizePgArgType).join(", ");
 }
 
+function normalizeSqlOutsideStrings(
+  text: string,
+  options: { readonly lowercase: boolean; readonly policyMode?: boolean },
+): string {
+  let out = "";
+  let index = 0;
+  const len = text.length;
+  let pendingSpace = false;
+
+  const flushOutside = (chunk: string): void => {
+    let normalized = options.lowercase ? chunk.toLowerCase() : chunk;
+    if (options.policyMode) {
+      normalized = normalized
+        .replace(/!=/g, "<>")
+        .replace(/\s*,\s*/g, ", ")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")");
+    }
+    for (let cursor = 0; cursor < normalized.length; cursor += 1) {
+      const ch = normalized[cursor];
+      if (ch === undefined) continue;
+      if (/\s/.test(ch)) {
+        if (out.length > 0 && !(options.policyMode && out.endsWith("("))) {
+          pendingSpace = true;
+        }
+      } else {
+        if (
+          pendingSpace &&
+          !(options.policyMode && (ch === ")" || ch === ","))
+        ) {
+          out += " ";
+        }
+        pendingSpace = false;
+        out += ch;
+        if (options.policyMode && ch === ",") {
+          pendingSpace = true;
+        }
+      }
+    }
+  };
+
+  let outsideStart = 0;
+  while (index < len) {
+    const ch = text[index];
+    if (ch === "'" || ch === '"') {
+      flushOutside(text.slice(outsideStart, index));
+      if (pendingSpace) {
+        out += " ";
+        pendingSpace = false;
+      }
+      const quote = ch;
+      const startQuote = index;
+      index += 1;
+      while (index < len) {
+        if (text[index] === quote) {
+          if (text[index + 1] === quote) {
+            index += 2;
+          } else {
+            index += 1;
+            break;
+          }
+        } else {
+          index += 1;
+        }
+      }
+      out += text.slice(startQuote, index);
+      if (
+        options.policyMode &&
+        quote === "'" &&
+        text.slice(index, index + 6).toLowerCase() === "::text"
+      ) {
+        index += 6;
+      }
+      outsideStart = index;
+      continue;
+    }
+    index += 1;
+  }
+  flushOutside(text.slice(outsideStart));
+  return out;
+}
+
 function normalizeSqlBody(rawBody: string): string {
-  return stripSqlComments(rawBody).replace(/\s+/g, " ").trim();
+  return normalizeSqlOutsideStrings(stripSqlComments(rawBody), {
+    lowercase: false,
+  });
 }
 
 export function extractFunctionSpecs(
@@ -661,7 +745,7 @@ export function extractFunctionSpecs(
 }
 
 function normalizeTriggerDef(rawDef: string): string {
-  const collapsed = rawDef.replace(/\s+/g, " ").trim().toLowerCase();
+  const collapsed = normalizeSqlOutsideStrings(rawDef, { lowercase: true });
   return collapsed.replace(
     /^(create trigger [a-z_][a-z0-9_]* (?:before|after|instead of) )(.+?)( on [a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\b)/,
     (_full, prefix: string, events: string, suffix: string) => {
@@ -740,17 +824,10 @@ function stripGroupingParens(expr: string): string {
 
 export function normalizePolicyExpr(raw: string | null): string | null {
   if (raw === null) return null;
-  const lowered = raw
-    .trim()
-    .toLowerCase()
-    .replace(/'([^']*)'::text/g, "'$1'")
-    .replace(/!=/g, "<>");
-  return stripGroupingParens(lowered)
-    .replace(/\s+/g, " ")
-    .replace(/\s*,\s*/g, ", ")
-    .replace(/\(\s+/g, "(")
-    .replace(/\s+\)/g, ")")
-    .trim();
+  return normalizeSqlOutsideStrings(stripGroupingParens(raw.trim()), {
+    lowercase: true,
+    policyMode: true,
+  });
 }
 
 function readBalancedParenExpr(
