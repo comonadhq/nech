@@ -311,5 +311,17 @@ describe("SQL and Drizzle schema:drift gate", () => {
     expect(normalizePolicyExpr("status = 'Active  User'::text")).not.toBe(
       normalizePolicyExpr("status = 'active user'::text"),
     );
+
+    const fnDollarSpaced = extractFunctionSpecs(
+      "create function private.f() returns text language sql as $fn$ select $q$a  b$q$ $fn$;",
+    ).get("private.f()");
+    const fnDollarSingle = extractFunctionSpecs(
+      "create function private.f() returns text language sql as $fn$ select $q$a b$q$ $fn$;",
+    ).get("private.f()");
+    expect(fnDollarSpaced?.body).not.toBe(fnDollarSingle?.body);
+
+    expect(normalizePolicyExpr("\"role (name)\" = 'x'")).not.toBe(
+      normalizePolicyExpr("\"role name\" = 'x'"),
+    );
   });
 });

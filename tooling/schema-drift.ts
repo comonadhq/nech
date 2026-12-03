@@ -605,6 +605,39 @@ function normalizeFunctionArgs(rawArgs: string): string {
   return splitTopLevelCommas(trimmed).map(normalizePgArgType).join(", ");
 }
 
+function readSqlQuotedTokenEnd(
+  text: string,
+  start: number,
+): number | undefined {
+  const ch = text[start];
+  if (ch === "'" || ch === '"') {
+    let cursor = start + 1;
+    while (cursor < text.length) {
+      if (text[cursor] === ch) {
+        if (text[cursor + 1] === ch) {
+          cursor += 2;
+        } else {
+          return cursor + 1;
+        }
+      } else {
+        cursor += 1;
+      }
+    }
+    return text.length;
+  }
+  if (ch === "$") {
+    const tagMatch = /^\$[a-z0-9_]*\$/i.exec(text.slice(start));
+    if (tagMatch !== null) {
+      const tag = tagMatch[0];
+      const endPos = text.indexOf(tag, start + tag.length);
+      if (endPos !== -1) {
+        return endPos + tag.length;
+      }
+    }
+  }
+  return undefined;
+}
+
 function normalizeSqlOutsideStrings(
   text: string,
   options: { readonly lowercase: boolean; readonly policyMode?: boolean },
@@ -648,32 +681,19 @@ function normalizeSqlOutsideStrings(
 
   let outsideStart = 0;
   while (index < len) {
-    const ch = text[index];
-    if (ch === "'" || ch === '"') {
+    const tokenEnd = readSqlQuotedTokenEnd(text, index);
+    if (tokenEnd !== undefined) {
       flushOutside(text.slice(outsideStart, index));
       if (pendingSpace) {
         out += " ";
         pendingSpace = false;
       }
-      const quote = ch;
-      const startQuote = index;
-      index += 1;
-      while (index < len) {
-        if (text[index] === quote) {
-          if (text[index + 1] === quote) {
-            index += 2;
-          } else {
-            index += 1;
-            break;
-          }
-        } else {
-          index += 1;
-        }
-      }
-      out += text.slice(startQuote, index);
+      const ch = text[index];
+      out += text.slice(index, tokenEnd);
+      index = tokenEnd;
       if (
         options.policyMode &&
-        quote === "'" &&
+        (ch === "'" || ch === "$") &&
         text.slice(index, index + 6).toLowerCase() === "::text"
       ) {
         index += 6;
@@ -853,37 +873,32 @@ export function extractTriggerSpecs(
 function stripGroupingParens(expr: string): string {
   const keepStack: boolean[] = [];
   let out = "";
-  let inSingleQuote = false;
 
-  for (let index = 0; index < expr.length; index += 1) {
+  let index = 0;
+  while (index < expr.length) {
+    const tokenEnd = readSqlQuotedTokenEnd(expr, index);
+    if (tokenEnd !== undefined) {
+      out += expr.slice(index, tokenEnd);
+      index = tokenEnd;
+      continue;
+    }
     const ch = expr[index];
-    if (ch === "'") {
-      out += ch;
-      if (inSingleQuote && expr[index + 1] === "'") {
-        out += "'";
-        index += 1;
-      } else {
-        inSingleQuote = !inSingleQuote;
-      }
-      continue;
-    }
-    if (inSingleQuote) {
-      out += ch;
-      continue;
-    }
     if (ch === "(") {
       const prev = out.length > 0 ? out[out.length - 1] : "";
-      const isCallParen = prev !== undefined && /[a-z0-9_]/i.test(prev);
+      const isCallParen = prev !== undefined && /[a-z0-9_"]/i.test(prev);
       keepStack.push(isCallParen);
       if (isCallParen) out += "(";
+      index += 1;
       continue;
     }
     if (ch === ")") {
       const keep = keepStack.pop() ?? false;
       if (keep) out += ")";
+      index += 1;
       continue;
     }
     out += ch;
+    index += 1;
   }
   return out;
 }
@@ -902,18 +917,14 @@ function readBalancedParenExpr(
 ): { readonly expr: string; readonly endIndex: number } | undefined {
   if (text[openIndex] !== "(") return undefined;
   let depth = 0;
-  let inSingleQuote = false;
-  for (let cursor = openIndex; cursor < text.length; cursor += 1) {
-    const ch = text[cursor];
-    if (ch === "'") {
-      if (inSingleQuote && text[cursor + 1] === "'") {
-        cursor += 1;
-      } else {
-        inSingleQuote = !inSingleQuote;
-      }
+  let cursor = openIndex;
+  while (cursor < text.length) {
+    const tokenEnd = readSqlQuotedTokenEnd(text, cursor);
+    if (tokenEnd !== undefined) {
+      cursor = tokenEnd;
       continue;
     }
-    if (inSingleQuote) continue;
+    const ch = text[cursor];
     if (ch === "(") depth += 1;
     else if (ch === ")") {
       depth -= 1;
@@ -924,6 +935,7 @@ function readBalancedParenExpr(
         };
       }
     }
+    cursor += 1;
   }
   return undefined;
 }
