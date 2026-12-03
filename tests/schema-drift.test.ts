@@ -13,8 +13,11 @@ import {
   DEFAULT_MIGRATIONS_DIR,
   DEFAULT_SCHEMAS_DIR,
   extractFunctionSpecs,
+  extractPolicySpecs,
   extractTriggerSpecs,
   normalizePolicyExpr,
+  parseSqlTables,
+  stripSqlComments,
 } from "../tooling/schema-drift";
 
 const tempDirs: string[] = [];
@@ -291,7 +294,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     }
   });
 
-  test("preserves quoted SQL string literals when normalizing function bodies, triggers, and policy predicates", () => {
+  test("preserves quoted SQL string literals when normalizing function bodies, triggers, and policy predicates", async () => {
     const fnSpaced = extractFunctionSpecs(
       "create function private.f() returns text language sql as $$ select 'a  b' $$;",
     ).get("private.f()");
@@ -323,5 +326,53 @@ describe("SQL and Drizzle schema:drift gate", () => {
     expect(normalizePolicyExpr("\"role (name)\" = 'x'")).not.toBe(
       normalizePolicyExpr("\"role name\" = 'x'"),
     );
+
+    const fnNonAsciiSpaced = extractFunctionSpecs(
+      "create function private.f() returns text language sql as $fn$ select $é$a  b$é$ $fn$;",
+    ).get("private.f()");
+    const fnNonAsciiSingle = extractFunctionSpecs(
+      "create function private.f() returns text language sql as $fn$ select $é$a b$é$ $fn$;",
+    ).get("private.f()");
+    expect(fnNonAsciiSpaced?.body).not.toBe(fnNonAsciiSingle?.body);
+
+    const strippedPolicy = stripSqlComments(
+      "create policy p on public.workspaces for select to nech_tenant using (\"col--x\" = 'ok');",
+    );
+    expect(
+      extractPolicySpecs(strippedPolicy).get("public.workspaces.p")?.usingExpr,
+    ).toBe("\"col--x\" = 'ok'");
+
+    const parsedDefaults = parseSqlTables(
+      "create table public.t (id uuid primary key, a text default 'unique', b text default 'primary key', c text default 'not null');",
+    )[0];
+    expect(parsedDefaults?.primaryKey).toBe("id");
+    expect(parsedDefaults?.uniqueConstraints.size).toBe(0);
+    expect(parsedDefaults?.columns.get("c")?.notNull).toBe(false);
+
+    const dollarMismatch = cloneSqlDirs();
+    writeFileSync(
+      dollarMismatch.schemaPath,
+      dollarMismatch.originalSchema.replace(
+        "'audit_events is append-only'",
+        "$q$audit_events  is append-only$q$",
+      ),
+    );
+    writeFileSync(
+      dollarMismatch.migrationPath,
+      dollarMismatch.originalMigration.replace(
+        "'audit_events is append-only'",
+        "$q$audit_events is append-only$q$",
+      ),
+    );
+    const dollarMismatchVerdict = await checkSchemaDrift({
+      schemasDir: dollarMismatch.schemasDir,
+      migrationsDir: dollarMismatch.migrationsDir,
+    });
+    expect(dollarMismatchVerdict.ok).toBe(false);
+    if (!dollarMismatchVerdict.ok) {
+      expect(dollarMismatchVerdict.error[0]).toContain(
+        "drifted from declarative",
+      );
+    }
   });
 });

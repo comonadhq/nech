@@ -144,6 +144,75 @@ function formatForeignKey(
   return `(${cols})->${refSchema.toLowerCase()}.${refTable.toLowerCase()}(${refs})`;
 }
 
+const DOLLAR_TAG_PATTERN =
+  /^\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$/;
+
+function readSqlQuotedTokenEnd(
+  text: string,
+  start: number,
+): number | undefined {
+  const ch = text[start];
+  if ((ch === "e" || ch === "E") && text[start + 1] === "'") {
+    let cursor = start + 2;
+    while (cursor < text.length) {
+      if (text[cursor] === "\\") {
+        cursor += 2;
+      } else if (text[cursor] === "'") {
+        if (text[cursor + 1] === "'") {
+          cursor += 2;
+        } else {
+          return cursor + 1;
+        }
+      } else {
+        cursor += 1;
+      }
+    }
+    return text.length;
+  }
+  if (ch === "'" || ch === '"') {
+    let cursor = start + 1;
+    while (cursor < text.length) {
+      if (text[cursor] === ch) {
+        if (text[cursor + 1] === ch) {
+          cursor += 2;
+        } else {
+          return cursor + 1;
+        }
+      } else {
+        cursor += 1;
+      }
+    }
+    return text.length;
+  }
+  if (ch === "$") {
+    const tagMatch = DOLLAR_TAG_PATTERN.exec(text.slice(start));
+    if (tagMatch !== null) {
+      const tag = tagMatch[0];
+      const endPos = text.indexOf(tag, start + tag.length);
+      if (endPos !== -1) {
+        return endPos + tag.length;
+      }
+    }
+  }
+  return undefined;
+}
+
+function stripSqlQuotedLiterals(text: string): string {
+  let out = "";
+  let index = 0;
+  while (index < text.length) {
+    const tokenEnd = readSqlQuotedTokenEnd(text, index);
+    if (tokenEnd !== undefined) {
+      out += text[index] === '"' ? text.slice(index, tokenEnd) : "''";
+      index = tokenEnd;
+      continue;
+    }
+    out += text[index];
+    index += 1;
+  }
+  return out;
+}
+
 export function stripSqlComments(sqlText: string): string {
   let out = "";
   let index = 0;
@@ -179,36 +248,11 @@ export function stripSqlComments(sqlText: string): string {
       continue;
     }
 
-    if (ch === "'") {
-      out += ch;
-      index += 1;
-      while (index < len) {
-        const current = sqlText[index];
-        out += current;
-        index += 1;
-        if (current === "'") {
-          if (sqlText[index] === "'") {
-            out += "'";
-            index += 1;
-          } else {
-            break;
-          }
-        }
-      }
+    const tokenEnd = readSqlQuotedTokenEnd(sqlText, index);
+    if (tokenEnd !== undefined) {
+      out += sqlText.slice(index, tokenEnd);
+      index = tokenEnd;
       continue;
-    }
-
-    if (ch === "$") {
-      const tagMatch = /^\$[a-z0-9_]*\$/i.exec(sqlText.slice(index));
-      if (tagMatch !== null) {
-        const tag = tagMatch[0];
-        const endPos = sqlText.indexOf(tag, index + tag.length);
-        if (endPos !== -1) {
-          out += sqlText.slice(index, endPos + tag.length);
-          index = endPos + tag.length;
-          continue;
-        }
-      }
     }
 
     out += ch;
@@ -238,7 +282,13 @@ function splitTopLevelCommas(body: string): readonly string[] {
   const parts: string[] = [];
   let depth = 0;
   let start = 0;
-  for (let index = 0; index < body.length; index += 1) {
+  let index = 0;
+  while (index < body.length) {
+    const tokenEnd = readSqlQuotedTokenEnd(body, index);
+    if (tokenEnd !== undefined) {
+      index = tokenEnd;
+      continue;
+    }
     const ch = body[index];
     if (ch === "(") depth += 1;
     else if (ch === ")") depth -= 1;
@@ -246,6 +296,7 @@ function splitTopLevelCommas(body: string): readonly string[] {
       parts.push(body.slice(start, index).trim());
       start = index + 1;
     }
+    index += 1;
   }
   const tail = body.slice(start).trim();
   if (tail !== "") parts.push(tail);
@@ -269,7 +320,13 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
     if (openParen === -1) continue;
     let depth = 0;
     let closeParen = -1;
-    for (let cursor = openParen; cursor < stripped.length; cursor += 1) {
+    let cursor = openParen;
+    while (cursor < stripped.length) {
+      const tokenEnd = readSqlQuotedTokenEnd(stripped, cursor);
+      if (tokenEnd !== undefined) {
+        cursor = tokenEnd;
+        continue;
+      }
       const ch = stripped[cursor];
       if (ch === "(") depth += 1;
       else if (ch === ")") {
@@ -279,6 +336,7 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
           break;
         }
       }
+      cursor += 1;
     }
     if (closeParen === -1) continue;
 
@@ -347,7 +405,7 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
       if (colMatch === null) continue;
       const colName = colMatch[1]?.toLowerCase();
       const rawType = colMatch[2];
-      const rest = colMatch[3] ?? "";
+      const rest = stripSqlQuotedLiterals(colMatch[3] ?? "");
       if (colName === undefined || rawType === undefined) continue;
       if (/\bprimary\s+key\b/i.test(rest)) {
         primaryKey = colName;
@@ -605,39 +663,6 @@ function normalizeFunctionArgs(rawArgs: string): string {
   return splitTopLevelCommas(trimmed).map(normalizePgArgType).join(", ");
 }
 
-function readSqlQuotedTokenEnd(
-  text: string,
-  start: number,
-): number | undefined {
-  const ch = text[start];
-  if (ch === "'" || ch === '"') {
-    let cursor = start + 1;
-    while (cursor < text.length) {
-      if (text[cursor] === ch) {
-        if (text[cursor + 1] === ch) {
-          cursor += 2;
-        } else {
-          return cursor + 1;
-        }
-      } else {
-        cursor += 1;
-      }
-    }
-    return text.length;
-  }
-  if (ch === "$") {
-    const tagMatch = /^\$[a-z0-9_]*\$/i.exec(text.slice(start));
-    if (tagMatch !== null) {
-      const tag = tagMatch[0];
-      const endPos = text.indexOf(tag, start + tag.length);
-      if (endPos !== -1) {
-        return endPos + tag.length;
-      }
-    }
-  }
-  return undefined;
-}
-
 function normalizeSqlOutsideStrings(
   text: string,
   options: { readonly lowercase: boolean; readonly policyMode?: boolean },
@@ -729,7 +754,7 @@ export function extractFunctionSpecs(
 
   const specs = new Map<string, MutableFunctionSpec>();
   const createFnPattern =
-    /^create\s+(?:or\s+replace\s+)?function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)([\s\S]+?)\bas\s+(\$[a-z0-9_]*\$)([\s\S]+)$/i;
+    /^create\s+(?:or\s+replace\s+)?function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)([\s\S]+?)\bas\s+(\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$)([\s\S]+)$/i;
   const alterOwnerPattern =
     /^alter\s+function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)\s+owner\s+to\s+([a-z_][a-z0-9_]*)$/i;
   const revokeFnPattern =
@@ -943,35 +968,20 @@ function readBalancedParenExpr(
 function splitTopLevelStatements(strippedSql: string): readonly string[] {
   const statements: string[] = [];
   let start = 0;
-  let inSingleQuote = false;
+  let index = 0;
 
-  for (let index = 0; index < strippedSql.length; index += 1) {
-    const ch = strippedSql[index];
-    if (ch === "'") {
-      if (inSingleQuote && strippedSql[index + 1] === "'") {
-        index += 1;
-      } else {
-        inSingleQuote = !inSingleQuote;
-      }
+  while (index < strippedSql.length) {
+    const tokenEnd = readSqlQuotedTokenEnd(strippedSql, index);
+    if (tokenEnd !== undefined) {
+      index = tokenEnd;
       continue;
     }
-    if (inSingleQuote) continue;
-    if (ch === "$") {
-      const tagMatch = /^\$[a-z0-9_]*\$/i.exec(strippedSql.slice(index));
-      if (tagMatch !== null) {
-        const tag = tagMatch[0];
-        const endPos = strippedSql.indexOf(tag, index + tag.length);
-        if (endPos !== -1) {
-          index = endPos + tag.length - 1;
-          continue;
-        }
-      }
-    }
-    if (ch === ";") {
+    if (strippedSql[index] === ";") {
       const stmt = strippedSql.slice(start, index).trim();
       if (stmt !== "") statements.push(stmt);
       start = index + 1;
     }
+    index += 1;
   }
   const tail = strippedSql.slice(start).trim();
   if (tail !== "") statements.push(tail);
@@ -1126,7 +1136,10 @@ function checkSqlSecurityInvariants(
     .split(/\bcreate\s+(?:or\s+replace\s+)?function\s+/i)
     .slice(1);
   for (const block of fnBlocks) {
-    const headerMatch = /\bas\s+\$[a-z0-9_]*\$/i.exec(block);
+    const headerMatch =
+      /\bas\s+\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$/i.exec(
+        block,
+      );
     const header =
       headerMatch === null ? block : block.slice(0, headerMatch.index);
     const fnName = header.split("(")[0]?.trim() ?? "(unknown)";
@@ -1978,7 +1991,7 @@ export async function checkSchemaDrift(
 
   const errors: string[] = [];
   const normalizeBody = (text: string): string =>
-    text.replace(/\s+/g, " ").trim();
+    normalizeSqlOutsideStrings(stripSqlComments(text), { lowercase: false });
   if (
     normalizeBody(schemaSqlResult.value) !==
     normalizeBody(migrationSqlResult.value)
