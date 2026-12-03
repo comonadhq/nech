@@ -331,13 +331,45 @@ export async function runDoorParitySuite(
   const openApiText = await openApiRes.text();
   rawTexts.push(openApiText);
   const openApiDoc = parseJsonSafely(openApiText);
+  const sendPostOp =
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.paths) &&
+    isRecord(openApiDoc.paths["/v1/messages"]) &&
+    isRecord(openApiDoc.paths["/v1/messages"].post)
+      ? openApiDoc.paths["/v1/messages"].post
+      : undefined;
+  const openApiHasBearerAuth =
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.components) &&
+    isRecord(openApiDoc.components.securitySchemes) &&
+    isRecord(openApiDoc.components.securitySchemes.bearerAuth) &&
+    openApiDoc.components.securitySchemes.bearerAuth.type === "http" &&
+    openApiDoc.components.securitySchemes.bearerAuth.scheme === "bearer" &&
+    sendPostOp !== undefined &&
+    Array.isArray(sendPostOp.security) &&
+    sendPostOp.security.some(
+      (entry) => isRecord(entry) && Array.isArray(entry.bearerAuth),
+    );
+  const openApiHasWorkspaceHeader =
+    sendPostOp !== undefined &&
+    Array.isArray(sendPostOp.parameters) &&
+    sendPostOp.parameters.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "header" &&
+        param.name === "x-nech-workspace-id" &&
+        param.required === true &&
+        isRecord(param.schema) &&
+        param.schema.type === "string" &&
+        param.schema.format === "uuid",
+    );
   const openApiHasSendPath =
     openApiRes.ok &&
     isRecord(openApiDoc) &&
     openApiDoc.openapi === "3.1.0" &&
-    isRecord(openApiDoc.paths) &&
-    isRecord(openApiDoc.paths["/v1/messages"]) &&
-    isRecord(openApiDoc.paths["/v1/messages"].post);
+    sendPostOp !== undefined &&
+    openApiHasBearerAuth &&
+    openApiHasWorkspaceHeader;
 
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {

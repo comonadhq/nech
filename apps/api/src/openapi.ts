@@ -7,6 +7,15 @@ export interface OpenApiDocument {
     readonly title: string;
     readonly version: string;
   };
+  readonly components: {
+    readonly securitySchemes: {
+      readonly bearerAuth: {
+        readonly type: "http";
+        readonly scheme: "bearer";
+        readonly bearerFormat: "JWT or participant token";
+      };
+    };
+  };
   readonly paths: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
@@ -21,6 +30,19 @@ export function buildOpenApiDocument(
     pathItem[methodKey] = {
       operationId: door.procedurePath,
       description: door.meta.mcp.description,
+      security: [{ bearerAuth: [] }],
+      parameters: [
+        {
+          name: "x-nech-workspace-id",
+          in: "header",
+          required: true,
+          description: "Target Workspace UUID for tenant authorization",
+          schema: {
+            type: "string",
+            format: "uuid",
+          },
+        },
+      ],
       "x-nech-scope": door.meta.scope,
       "x-nech-mcp-tool": door.meta.mcp.name,
       requestBody: {
@@ -45,6 +67,7 @@ export function buildOpenApiDocument(
         "403": { description: "Forbidden" },
         "404": { description: "Conversation unavailable" },
         "409": { description: "Idempotency conflict" },
+        "503": { description: "Storage unavailable" },
       },
     };
     paths[door.meta.rest.path] = pathItem;
@@ -56,6 +79,15 @@ export function buildOpenApiDocument(
     info: {
       title: "Nech API",
       version: "0.1.0",
+    },
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT or participant token",
+        },
+      },
     },
     paths,
   };
