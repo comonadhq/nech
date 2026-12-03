@@ -1,14 +1,17 @@
 import {
+  MessagingService,
   sendMessage,
   type ParticipantInvocation,
   type UnitOfWork,
 } from "@nech/application";
+import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
   InvalidInput,
   OutputEncodingFailure,
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
+  StorageUnavailable,
   toSendMessageWireRecord,
   type PostedMessage,
   type PostMessageFailure,
@@ -16,8 +19,13 @@ import {
   type SendMessageInput,
   type SendMessageResponse,
 } from "@nech/domain";
-import { Effect, Schema } from "effect";
-import { redactSecrets } from "./redaction";
+import { Cause, Effect, Exit, Schema } from "effect";
+import {
+  isRecord,
+  redactSecrets,
+  UNEXPECTED_EXCESS_PROPERTY_MESSAGE,
+} from "./redaction";
+import type { NechProcessRuntime, RunInvocationOptions } from "./runtime";
 
 export type JsonSchemaObject = Readonly<Record<string, unknown>>;
 
@@ -59,10 +67,6 @@ export interface ContractBridge<Input, Output> {
   ) => Effect.Effect<Output, OutputEncodingFailure>;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function extractPathSegment(
   segment: PropertyKey | { readonly key: PropertyKey },
 ): string {
@@ -73,7 +77,7 @@ function extractPathSegment(
 }
 
 function sanitizeIssue(issue: StandardSchemaIssue): StandardSchemaIssue {
-  if (issue.message === "Expected no excess property") {
+  if (issue.message === UNEXPECTED_EXCESS_PROPERTY_MESSAGE) {
     return { message: "Unexpected excess property" };
   }
   const safePath =
@@ -86,16 +90,12 @@ function sanitizeIssue(issue: StandardSchemaIssue): StandardSchemaIssue {
     : { path: safePath, message: safeMessage };
 }
 
-function formatSanitizedIssues(
-  issues: readonly StandardSchemaIssue[],
-): readonly string[] {
-  return issues.map((raw) => {
-    const clean = sanitizeIssue(raw);
-    if (clean.path === undefined || clean.path.length === 0) {
-      return clean.message;
-    }
-    return `${clean.path.map(extractPathSegment).join(".")}: ${clean.message}`;
-  });
+export function formatSanitizedIssue(issue: StandardSchemaIssue): string {
+  const clean = sanitizeIssue(issue);
+  if (clean.path === undefined || clean.path.length === 0) {
+    return clean.message;
+  }
+  return `${clean.path.map(extractPathSegment).join(".")}: ${clean.message}`;
 }
 
 function wrapSanitizedStandardSchema<T>(
@@ -151,10 +151,9 @@ export function createContractBridge<Input, Output>(
   const inputStandardSchema = wrapSanitizedStandardSchema<Input>(rawInputStd);
   const outputStandardSchema =
     wrapSanitizedStandardSchema<Output>(rawOutputStd);
-  const inputJsonCodec = Schema.toCodecJson(inputSchema);
   const outputJsonCodec = Schema.toCodecJson(outputSchema);
-  const decodeJsonInput = Schema.decodeUnknownEffect(inputJsonCodec);
   const encodeJsonOutput = Schema.encodeUnknownEffect(outputJsonCodec);
+  const decodeJsonOutput = Schema.decodeUnknownEffect(outputJsonCodec);
   const inputJsonSchema = toPublishedJsonSchema(inputSchema, titles.input);
   const outputJsonSchema = toPublishedJsonSchema(outputSchema, titles.output);
 
@@ -170,7 +169,7 @@ export function createContractBridge<Input, Output>(
       ).pipe(
         Effect.flatMap((checked) => {
           if (checked.issues !== undefined) {
-            const issues = formatSanitizedIssues(checked.issues);
+            const issues = checked.issues.map(formatSanitizedIssue);
             return Effect.fail(
               new InvalidInput({
                 reason: issues[0] ?? "invalid request payload",
@@ -178,44 +177,19 @@ export function createContractBridge<Input, Output>(
               }),
             );
           }
-          return decodeJsonInput(checked.value, {
-            onExcessProperty: "error",
-          }).pipe(
-            Effect.mapError(
-              () =>
-                new InvalidInput({
-                  reason: "invalid JSON contract payload",
-                  issues: ["invalid JSON contract payload"],
-                }),
-            ),
-          );
+          return Effect.succeed(checked.value);
         }),
       ),
     encodeOutput: (value: Output) =>
       encodeJsonOutput(value, { onExcessProperty: "error" }).pipe(
         Effect.flatMap((encoded) =>
-          Effect.promise(async () =>
-            outputStandardSchema["~standard"].validate(encoded),
-          ).pipe(
-            Effect.flatMap((checked) =>
-              checked.issues === undefined
-                ? Effect.succeed(checked.value)
-                : Effect.fail(
-                    new OutputEncodingFailure({
-                      reason:
-                        formatSanitizedIssues(checked.issues)[0] ??
-                        "invalid encoded response",
-                    }),
-                  ),
-            ),
-          ),
+          decodeJsonOutput(encoded, { onExcessProperty: "error" }),
         ),
-        Effect.mapError((error) =>
-          error instanceof OutputEncodingFailure
-            ? error
-            : new OutputEncodingFailure({
-                reason: "failed to encode contract output",
-              }),
+        Effect.mapError(
+          () =>
+            new OutputEncodingFailure({
+              reason: "failed to encode contract output",
+            }),
         ),
       ),
   };
@@ -282,6 +256,37 @@ export function postMessage(
   );
 }
 
+export async function runPostMessage(
+  runtime: NechProcessRuntime,
+  principal: ParticipantPrincipal,
+  rawInput: unknown,
+  options?: RunInvocationOptions,
+): Promise<Result<SendMessageResponse, PostMessageFailure>> {
+  const program = decodeSend(rawInput).pipe(
+    Effect.flatMap((command) =>
+      Effect.gen(function* () {
+        const messaging = yield* MessagingService;
+        return yield* messaging.send(command);
+      }),
+    ),
+    Effect.flatMap(encodePosted),
+  );
+  const exit = await runtime.runWithPrincipal(principal, program, options);
+  if (Exit.isSuccess(exit)) {
+    return { ok: true, value: exit.value };
+  }
+  const failure = Cause.findFail(exit.cause);
+  if (failure._tag === "Success") {
+    return { ok: false, error: failure.success.error };
+  }
+  return {
+    ok: false,
+    error: new StorageUnavailable({
+      reason: "message execution interrupted or failed",
+    }),
+  };
+}
+
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(stableJson).join(",")}]`;
@@ -291,6 +296,57 @@ function stableJson(value: unknown): string {
     return `{${keys.map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+function renderJsonSchemaType(schema: unknown, indent: string): string {
+  if (!isRecord(schema)) return "unknown";
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    return schema.enum.map((item) => JSON.stringify(item)).join(" | ");
+  }
+  switch (schema.type) {
+    case "string":
+      return "string";
+    case "integer":
+    case "number":
+      return "number";
+    case "boolean":
+      return "boolean";
+    case "null":
+      return "null";
+    case "array":
+      return `readonly (${renderJsonSchemaType(schema.items, indent)})[]`;
+    case "object": {
+      if (!isRecord(schema.properties)) {
+        return "Readonly<Record<string, unknown>>";
+      }
+      const requiredSet = new Set(
+        Array.isArray(schema.required)
+          ? schema.required.filter((k): k is string => typeof k === "string")
+          : [],
+      );
+      const nextIndent = `${indent}  `;
+      const lines: string[] = ["{"];
+      for (const propName of Object.keys(schema.properties).sort()) {
+        const optional = requiredSet.has(propName) ? "" : "?";
+        const propType = renderJsonSchemaType(
+          schema.properties[propName],
+          nextIndent,
+        );
+        lines.push(
+          `${nextIndent}readonly ${propName}${optional}: ${propType};`,
+        );
+      }
+      lines.push(`${indent}}`);
+      return lines.join("\n");
+    }
+    default:
+      return "unknown";
+  }
+}
+
+function renderNamedInterface(name: string, schema: JsonSchemaObject): string {
+  const body = renderJsonSchemaType(schema, "");
+  return `export interface ${name} ${body}`;
 }
 
 export function renderContractsGeneratedSource(): string {
@@ -305,35 +361,52 @@ export function renderContractsGeneratedSource(): string {
     2,
   );
 
+  const blocksProp = isRecord(sendMessageContract.inputJsonSchema.properties)
+    ? sendMessageContract.inputJsonSchema.properties.blocks
+    : undefined;
+  const blockItemSchema =
+    isRecord(blocksProp) && isRecord(blocksProp.items)
+      ? blocksProp.items
+      : { type: "object", properties: {} };
+
+  const textBlockInterface = renderNamedInterface(
+    "TextBlockDto",
+    blockItemSchema,
+  );
+  const sendInputInterface = renderNamedInterface(
+    "SendMessageInputDto",
+    sendMessageContract.inputJsonSchema,
+  );
+  const sendResponseInterface = renderNamedInterface(
+    "SendMessageResponseDto",
+    sendMessageContract.outputJsonSchema,
+  );
+
   return [
-    "export interface TextBlockDto {",
-    '  readonly type: "text";',
-    "  readonly text: string;",
-    "}",
+    textBlockInterface,
     "",
-    "export interface SendMessageInputDto {",
-    "  readonly conversationId: string;",
-    "  readonly idempotencyKey: string;",
-    "  readonly blocks: readonly TextBlockDto[];",
-    "}",
+    sendInputInterface,
     "",
-    "export interface SendMessageResponseDto {",
-    "  readonly id: string;",
-    "  readonly conversationId: string;",
-    "  readonly sequence: string;",
-    "  readonly postedAt: string;",
-    "  readonly inboxCount: number;",
-    "  readonly replayed: boolean;",
-    "}",
+    sendResponseInterface,
     "",
-    "export type ApiErrorCode =",
-    '  | "INVALID_INPUT"',
-    '  | "UNAUTHENTICATED"',
-    '  | "FORBIDDEN"',
-    '  | "CONVERSATION_UNAVAILABLE"',
-    '  | "IDEMPOTENCY_CONFLICT"',
-    '  | "STORAGE_UNAVAILABLE"',
-    '  | "INTERNAL_ERROR";',
+    "export const API_ERROR_CODES = [",
+    '  "INVALID_INPUT",',
+    '  "UNAUTHENTICATED",',
+    '  "FORBIDDEN",',
+    '  "CONVERSATION_UNAVAILABLE",',
+    '  "IDEMPOTENCY_CONFLICT",',
+    '  "STORAGE_UNAVAILABLE",',
+    '  "INTERNAL_ERROR",',
+    "] as const;",
+    "",
+    "export type ApiErrorCode = (typeof API_ERROR_CODES)[number];",
+    "",
+    "export function isApiErrorCode(value: unknown): value is ApiErrorCode {",
+    "  return (",
+    '    typeof value === "string" &&',
+    "    API_ERROR_CODES.some((code) => code === value)",
+    "  );",
+    "}",
     "",
     "export interface ApiErrorDto {",
     "  readonly code: ApiErrorCode;",

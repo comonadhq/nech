@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { renderContractsGeneratedSource } from "@nech/runtime";
 
@@ -14,13 +14,12 @@ export const CONTRACTS_GENERATED_PATH = resolve(
 export function isGeneratedContractsFresh(
   targetPath: string = CONTRACTS_GENERATED_PATH,
 ): boolean {
-  try {
-    const actual = readFileSync(targetPath, "utf8");
-    const expected = renderContractsGeneratedSource();
-    return actual === expected;
-  } catch {
+  if (!existsSync(targetPath)) {
     return false;
   }
+  const actual = readFileSync(targetPath, "utf8");
+  const expected = renderContractsGeneratedSource();
+  return actual === expected;
 }
 
 export function writeGeneratedContracts(

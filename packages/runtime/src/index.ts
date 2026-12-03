@@ -2,8 +2,10 @@ export {
   createContractBridge,
   decodeSend,
   encodePosted,
+  formatSanitizedIssue,
   postMessage,
   renderContractsGeneratedSource,
+  runPostMessage,
   sendMessageContract,
   type ContractBridge,
   type JsonSchemaObject,
@@ -11,7 +13,13 @@ export {
   type StandardSchemaResult,
   type StandardSchemaV1,
 } from "./contracts";
-export { REDACTED, redactSecrets, redactUnknown } from "./redaction";
+export {
+  isRecord,
+  REDACTED,
+  redactSecrets,
+  redactUnknown,
+  UNEXPECTED_EXCESS_PROPERTY_MESSAGE,
+} from "./redaction";
 export { makeUnitOfWorkLayer, makeUnitOfWorkService } from "./rls";
 export {
   createProcessLayer,

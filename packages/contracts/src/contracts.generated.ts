@@ -1,31 +1,44 @@
 export interface TextBlockDto {
-  readonly type: "text";
   readonly text: string;
+  readonly type: "text";
 }
 
 export interface SendMessageInputDto {
+  readonly blocks: readonly ({
+    readonly text: string;
+    readonly type: "text";
+  })[];
   readonly conversationId: string;
   readonly idempotencyKey: string;
-  readonly blocks: readonly TextBlockDto[];
 }
 
 export interface SendMessageResponseDto {
-  readonly id: string;
   readonly conversationId: string;
-  readonly sequence: string;
-  readonly postedAt: string;
+  readonly id: string;
   readonly inboxCount: number;
+  readonly postedAt: string;
   readonly replayed: boolean;
+  readonly sequence: string;
 }
 
-export type ApiErrorCode =
-  | "INVALID_INPUT"
-  | "UNAUTHENTICATED"
-  | "FORBIDDEN"
-  | "CONVERSATION_UNAVAILABLE"
-  | "IDEMPOTENCY_CONFLICT"
-  | "STORAGE_UNAVAILABLE"
-  | "INTERNAL_ERROR";
+export const API_ERROR_CODES = [
+  "INVALID_INPUT",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "CONVERSATION_UNAVAILABLE",
+  "IDEMPOTENCY_CONFLICT",
+  "STORAGE_UNAVAILABLE",
+  "INTERNAL_ERROR",
+] as const;
+
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
+export function isApiErrorCode(value: unknown): value is ApiErrorCode {
+  return (
+    typeof value === "string" &&
+    API_ERROR_CODES.some((code) => code === value)
+  );
+}
 
 export interface ApiErrorDto {
   readonly code: ApiErrorCode;

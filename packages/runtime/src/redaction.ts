@@ -1,4 +1,11 @@
 export const REDACTED = "[REDACTED]";
+export const UNEXPECTED_EXCESS_PROPERTY_MESSAGE = "Expected no excess property";
+
+export function isRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
@@ -6,6 +13,7 @@ const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
   /\b(?:nech|whsec|sk|rk|xai|chatgpt|grok|sentinel)_[A-Za-z0-9._-]{6,}\b/gi,
   /\bv1,[A-Za-z0-9+/=]{16,}\b/g,
   /:\/\/([^:@/\s]+):([^@/\s]+)@/g,
+  /\b(secret|token|password|passwd|api[_-]?key|authorization)\s*[:=]\s*["']?([^\s"',;}{]+)["']?/gi,
 ];
 
 const SENSITIVE_KEY_PATTERN =
@@ -31,15 +39,27 @@ export function redactSecrets(
     }
   }
   for (const pattern of SECRET_VALUE_PATTERNS) {
-    output = output.replace(pattern, (match, user?: string) => {
-      if (match.startsWith("://") && typeof user === "string") {
-        return `://${user}:${REDACTED}@`;
-      }
-      if (/^bearer\s+/i.test(match)) {
-        return `Bearer ${REDACTED}`;
-      }
-      return REDACTED;
-    });
+    output = output.replace(
+      pattern,
+      (match, firstGroup?: string, secondGroup?: string) => {
+        if (match.startsWith("://") && typeof firstGroup === "string") {
+          return `://${firstGroup}:${REDACTED}@`;
+        }
+        if (/^bearer\s+/i.test(match)) {
+          return `Bearer ${REDACTED}`;
+        }
+        if (
+          typeof firstGroup === "string" &&
+          typeof secondGroup === "string" &&
+          /^(?:secret|token|password|passwd|api[_-]?key|authorization)$/i.test(
+            firstGroup,
+          )
+        ) {
+          return `${firstGroup}=${REDACTED}`;
+        }
+        return REDACTED;
+      },
+    );
   }
   return output;
 }
@@ -54,7 +74,7 @@ export function redactUnknown(
   if (Array.isArray(value)) {
     return value.map((item) => redactUnknown(item, extraSentinels));
   }
-  if (typeof value === "object" && value !== null) {
+  if (isRecord(value)) {
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
       if (SENSITIVE_KEY_PATTERN.test(key)) {

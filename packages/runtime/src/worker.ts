@@ -30,7 +30,7 @@ import {
   type DeliveryJobResult,
 } from "@nech/domain";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
-import { redactSecrets } from "./redaction";
+import { redactSecrets, UNEXPECTED_EXCESS_PROPERTY_MESSAGE } from "./redaction";
 
 const deliveryJobStandardSchema = Schema.toStandardSchemaV1(DeliveryJobSchema, {
   parseOptions: { onExcessProperty: "error" },
@@ -76,7 +76,7 @@ export function decodeDeliveryJob(
     Effect.flatMap((validated) => {
       if (validated.issues !== undefined) {
         const sanitized = validated.issues.map((issue) =>
-          issue.message === "Expected no excess property"
+          issue.message === UNEXPECTED_EXCESS_PROPERTY_MESSAGE
             ? "DeliveryJob accepts only workspaceId and outboxId"
             : redactSecrets(issue.message),
         );
