@@ -6,6 +6,7 @@ import {
   createRlsDb,
   type RlsDb,
 } from "@nech/db";
+import { StorageUnavailable } from "@nech/domain";
 import {
   createProcessRuntime,
   createRlsProcessLayer,
@@ -16,6 +17,8 @@ import postgres from "postgres";
 import {
   createApiApp,
   createJoseJwtVerifier,
+  DEFAULT_API_PORT,
+  parseApiPort,
   runDoorParitySuite,
   type DoorParityFixture,
 } from "../src";
@@ -92,6 +95,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
 
     const jwtVerifier = createJoseJwtVerifier({
+      mode: "jwks",
       jwks: { keys: [jwk] },
       issuer: TEST_ISSUER,
       audience: TEST_AUDIENCE,
@@ -123,7 +127,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
         agentToken,
         readOnlyToken,
         humanJwt,
-        "whsec_sentinel_door_999111",
+        "raw-unprefixed-door-sentinel-445566",
         "nech_sentinel_bearer_888222",
       ],
     };
@@ -134,6 +138,101 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasSendPath).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
-    expect(report.cases.length).toBeGreaterThanOrEqual(7);
+    expect(report.cases.length).toBeGreaterThanOrEqual(9);
+
+    expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
+    expect(DEFAULT_API_PORT).toBe(3701);
+    expect(() => parseApiPort("0")).toThrow();
+    expect(() => parseApiPort("70000")).toThrow();
+    expect(() => parseApiPort("abc")).toThrow();
+
+    const failingRuntime: NechProcessRuntime = {
+      ...processRuntime,
+      runPostMessage: async () => ({
+        ok: false,
+        error: new StorageUnavailable({ reason: "simulated outage" }),
+      }),
+    };
+    const outageApp = createApiApp({
+      runtime: failingRuntime,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-outage-secret-key-32bytes",
+        issuer: TEST_ISSUER,
+        audience: TEST_AUDIENCE,
+      }),
+    });
+    const payload = {
+      conversationId: convAId,
+      idempotencyKey: `outage-${randomUUID()}`,
+      blocks: [{ type: "text", text: "Storage outage parity" }],
+    };
+    const authHeaders = {
+      "content-type": "application/json",
+      authorization: `Bearer ${agentToken}`,
+      "x-nech-workspace-id": wsAId,
+    };
+    const restOutage = await outageApp.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+      }),
+    );
+    const trpcOutage = await outageApp.fetch(
+      new Request("http://localhost/trpc/messages.send", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+      }),
+    );
+    const mcpOutage = await outageApp.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          ...authHeaders,
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "messages_send", arguments: payload },
+        }),
+      }),
+    );
+    expect(restOutage.status).toBe(503);
+    expect(trpcOutage.status).toBe(503);
+    expect(await restOutage.json()).toEqual({
+      error: {
+        code: "STORAGE_UNAVAILABLE",
+        message: "storage temporarily unavailable",
+      },
+    });
+    const trpcOutageJson: unknown = await trpcOutage.json();
+    expect(trpcOutageJson).toMatchObject({
+      error: {
+        data: {
+          httpStatus: 503,
+          apiError: {
+            code: "STORAGE_UNAVAILABLE",
+            message: "storage temporarily unavailable",
+          },
+        },
+      },
+    });
+    const mcpOutageJson: unknown = await mcpOutage.json();
+    expect(mcpOutageJson).toMatchObject({
+      result: {
+        isError: true,
+        structuredContent: {
+          error: {
+            code: "STORAGE_UNAVAILABLE",
+            message: "storage temporarily unavailable",
+          },
+        },
+      },
+    });
   });
 });

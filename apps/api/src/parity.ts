@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type {
-  ApiErrorCode,
-  DoorName,
-  SendMessageResponseDto,
+import {
+  isApiErrorCode,
+  type ApiErrorCode,
+  type DoorName,
+  type SendMessageResponseDto,
 } from "@nech/contracts";
+import { isRecord } from "@nech/runtime";
 import type { Hono } from "hono";
 
 export interface DoorParityFixture {
@@ -45,22 +47,6 @@ export interface DoorParityReport {
   readonly leakedSentinels: readonly string[];
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isApiErrorCode(value: unknown): value is ApiErrorCode {
-  return (
-    value === "INVALID_INPUT" ||
-    value === "UNAUTHENTICATED" ||
-    value === "FORBIDDEN" ||
-    value === "CONVERSATION_UNAVAILABLE" ||
-    value === "IDEMPOTENCY_CONFLICT" ||
-    value === "STORAGE_UNAVAILABLE" ||
-    value === "INTERNAL_ERROR"
-  );
-}
-
 function isSendMessageResponse(
   value: unknown,
 ): value is SendMessageResponseDto {
@@ -99,16 +85,16 @@ function buildAuthHeaders(
   return headers;
 }
 
-async function callRestDoor(
+async function callRestDoorRaw(
   app: Hono,
   headers: Readonly<Record<string, string>>,
-  payload: unknown,
+  rawBody: string,
 ): Promise<DoorNormalizedOutcome> {
   const res = await app.fetch(
     new Request("http://localhost/v1/messages", {
       method: "POST",
       headers,
-      body: JSON.stringify(payload),
+      body: rawBody,
     }),
   );
   const rawText = await res.text();
@@ -137,16 +123,24 @@ async function callRestDoor(
   };
 }
 
-async function callTrpcDoor(
+async function callRestDoor(
   app: Hono,
   headers: Readonly<Record<string, string>>,
   payload: unknown,
+): Promise<DoorNormalizedOutcome> {
+  return callRestDoorRaw(app, headers, JSON.stringify(payload));
+}
+
+async function callTrpcDoorRaw(
+  app: Hono,
+  headers: Readonly<Record<string, string>>,
+  rawBody: string,
 ): Promise<DoorNormalizedOutcome> {
   const res = await app.fetch(
     new Request("http://localhost/trpc/messages.send", {
       method: "POST",
       headers,
-      body: JSON.stringify(payload),
+      body: rawBody,
     }),
   );
   const rawText = await res.text();
@@ -182,10 +176,18 @@ async function callTrpcDoor(
   };
 }
 
-async function callMcpDoor(
+async function callTrpcDoor(
   app: Hono,
   headers: Readonly<Record<string, string>>,
   payload: unknown,
+): Promise<DoorNormalizedOutcome> {
+  return callTrpcDoorRaw(app, headers, JSON.stringify(payload));
+}
+
+async function callMcpDoorRaw(
+  app: Hono,
+  headers: Readonly<Record<string, string>>,
+  rawBody: string,
 ): Promise<DoorNormalizedOutcome> {
   const res = await app.fetch(
     new Request("http://localhost/mcp", {
@@ -194,15 +196,7 @@ async function callMcpDoor(
         ...headers,
         accept: "application/json, text/event-stream",
       },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: {
-          name: "messages_send",
-          arguments: payload,
-        },
-      }),
+      body: rawBody,
     }),
   );
   const rawText = await res.text();
@@ -252,6 +246,26 @@ async function callMcpDoor(
   };
 }
 
+async function callMcpDoor(
+  app: Hono,
+  headers: Readonly<Record<string, string>>,
+  payload: unknown,
+): Promise<DoorNormalizedOutcome> {
+  return callMcpDoorRaw(
+    app,
+    headers,
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "messages_send",
+        arguments: payload,
+      },
+    }),
+  );
+}
+
 function collectSentinelLeaks(
   texts: readonly string[],
   sentinels: readonly string[],
@@ -275,17 +289,24 @@ function checkErrorParity(
   outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome>>,
 ): DoorCaseResult {
   const doors: readonly DoorName[] = ["trpc", "rest", "mcp"];
-  const allMatch = doors.every((door) => {
+  const codesMatch = doors.every((door) => {
     const out = outcomes[door];
     return !out.ok && out.code === expectedCode;
   });
+  const firstMsg = !outcomes.trpc.ok ? outcomes.trpc.message : "";
+  const messagesMatch =
+    codesMatch &&
+    doors.every((door) => {
+      const out = outcomes[door];
+      return !out.ok && out.message === firstMsg;
+    });
   const detail = doors
     .map((door) => {
       const out = outcomes[door];
-      return `${door}=${out.ok ? "OK" : out.code}`;
+      return `${door}=${out.ok ? "OK" : `${out.code}(${out.message})`}`;
     })
     .join(", ");
-  return { name, matched: allMatch, outcomes, detail };
+  return { name, matched: codesMatch && messagesMatch, outcomes, detail };
 }
 
 export async function runDoorParitySuite(
@@ -427,8 +448,8 @@ export async function runDoorParitySuite(
   );
 
   const invalidPayload = {
-    conversationId: fixture.sentinels[3] ?? "whsec_sentinel_invalid_uuid",
-    idempotencyKey: "",
+    conversationId: fixture.sentinels[3] ?? "raw-unprefixed-invalid-sentinel",
+    idempotencyKey: "   ",
     blocks: [],
   };
   const invalidOutcomes = {
@@ -453,7 +474,7 @@ export async function runDoorParitySuite(
     conversationId: fixture.conversationId,
     idempotencyKey: `excess-${randomUUID()}`,
     blocks: [{ type: "text", text: "Excess property test" }],
-    [fixture.sentinels[3] ?? "whsec_sentinel_excess_key"]:
+    [fixture.sentinels[3] ?? "raw-unprefixed-excess-key"]:
       fixture.sentinels[4] ?? "nech_sentinel_excess_val",
   };
   const excessOutcomes = {
@@ -498,6 +519,24 @@ export async function runDoorParitySuite(
       "unauthorized-bearer-without-sentinel-leak",
       "UNAUTHENTICATED",
       unauthOutcomes,
+    ),
+  );
+
+  const unauthMalformedOutcomes = {
+    trpc: await callTrpcDoorRaw(app, unauthHeaders, "{malformed-json"),
+    rest: await callRestDoorRaw(app, unauthHeaders, "{malformed-json"),
+    mcp: await callMcpDoorRaw(app, unauthHeaders, "{malformed-json"),
+  };
+  rawTexts.push(
+    unauthMalformedOutcomes.trpc.rawText,
+    unauthMalformedOutcomes.rest.rawText,
+    unauthMalformedOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "unauthenticated-malformed-json-returns-401",
+      "UNAUTHENTICATED",
+      unauthMalformedOutcomes,
     ),
   );
 

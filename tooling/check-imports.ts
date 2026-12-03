@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { isRecord } from "@nech/runtime";
 import { isGeneratedContractsFresh } from "./generate-contracts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
@@ -22,10 +23,6 @@ const EFFECT_REFERENCE_PATTERNS: readonly RegExp[] = [
   /reference\s+types=["']effect(?:\/[^"']*)?["']/,
   /~effect\//,
 ];
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function listCodeFiles(dir: string): readonly string[] {
   const results: string[] = [];
@@ -155,6 +152,12 @@ const CLIENT_PACKAGES: readonly string[] = [
   "@nech/ui",
 ];
 
+const NO_DIRECT_EFFECT_PACKAGES: readonly string[] = [
+  "@nech/api",
+  "@nech/worker",
+  "@nech/protocols",
+];
+
 export async function checkImportBoundary(
   repoRoot: string = REPO_ROOT,
 ): Promise<ImportBoundaryReport> {
@@ -165,6 +168,23 @@ export async function checkImportBoundary(
     const manifest = manifests.get(clientPkg);
     if (manifest === undefined) continue;
     violations.push(...checkManifestDependencyClosure(clientPkg, manifests));
+    violations.push(
+      ...scanDirectoryForEffectReferences(join(manifest.dir, "src"), repoRoot),
+    );
+  }
+
+  for (const edgePkg of NO_DIRECT_EFFECT_PACKAGES) {
+    const manifest = manifests.get(edgePkg);
+    if (manifest === undefined) continue;
+    if (
+      manifest.deps.some(
+        (dep) => dep === "effect" || dep.startsWith("@effect/"),
+      )
+    ) {
+      violations.push(
+        `${edgePkg} must not declare direct effect dependencies; keep effect inside domain, application, and runtime`,
+      );
+    }
     violations.push(
       ...scanDirectoryForEffectReferences(join(manifest.dir, "src"), repoRoot),
     );

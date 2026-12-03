@@ -25,7 +25,27 @@ import {
   type ApiContext,
   type AppRouter,
 } from "./router";
-import { handleProviderWebhook, type WebhookBindingRegistry } from "./webhooks";
+import {
+  EMPTY_WEBHOOK_REGISTRY,
+  handleProviderWebhook,
+  type WebhookBindingRegistry,
+} from "./webhooks";
+
+export const DEFAULT_API_PORT = 3701;
+
+export function parseApiPort(rawPort: string | undefined): number {
+  if (rawPort === undefined || rawPort.trim() === "") {
+    return DEFAULT_API_PORT;
+  }
+  if (!/^\d+$/.test(rawPort.trim())) {
+    throw new Error(`invalid PORT value "${rawPort}"`);
+  }
+  const parsed = Number.parseInt(rawPort.trim(), 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 65535) {
+    throw new Error(`PORT must be between 1 and 65535, received ${rawPort}`);
+  }
+  return parsed;
+}
 
 export interface ApiAppDeps {
   readonly runtime: NechProcessRuntime;
@@ -49,14 +69,16 @@ async function resolveApiContext(
   if (auth.ok) {
     return {
       runtime: deps.runtime,
-      principal: auth.value,
+      auth: { authenticated: true, principal: auth.value },
       signal: request.signal,
     };
   }
   return {
     runtime: deps.runtime,
-    principal: undefined,
-    authErrorSpec: mapAuthFailureToApiError(auth.error),
+    auth: {
+      authenticated: false,
+      error: mapAuthFailureToApiError(auth.error),
+    },
     signal: request.signal,
   };
 }
@@ -71,41 +93,62 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
 
-  app.all("/trpc/*", (c) =>
-    fetchRequestHandler({
+  app.all("/trpc/*", async (c) => {
+    const ctx = await resolveApiContext(c.req.raw, deps);
+    if (!ctx.auth.authenticated) {
+      const dto = toApiErrorDto(ctx.auth.error);
+      return c.json(
+        {
+          error: {
+            message: dto.message,
+            code: -32001,
+            data: {
+              code: ctx.auth.error.trpcCode,
+              httpStatus: ctx.auth.error.httpStatus,
+              apiError: dto,
+            },
+          },
+        },
+        ctx.auth.error.httpStatus,
+      );
+    }
+    return fetchRequestHandler({
       endpoint: "/trpc",
       req: c.req.raw,
       router,
-      createContext: () => resolveApiContext(c.req.raw, deps),
-    }),
-  );
+      createContext: () => ctx,
+    });
+  });
 
   for (const door of doors) {
-    app.post(door.meta.rest.path, async (c) => {
+    const registerRoute =
+      door.meta.rest.method === "GET" ? app.get.bind(app) : app.post.bind(app);
+    registerRoute(door.meta.rest.path, async (c) => {
       const ctx = await resolveApiContext(c.req.raw, deps);
-      if (ctx.principal === undefined) {
-        const spec = ctx.authErrorSpec ?? {
-          code: "UNAUTHENTICATED" as const,
-          message: "authentication required",
-          httpStatus: 401 as const,
-          trpcCode: "UNAUTHORIZED" as const,
-        };
-        return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      if (!ctx.auth.authenticated) {
+        return c.json(
+          { error: toApiErrorDto(ctx.auth.error) },
+          ctx.auth.error.httpStatus,
+        );
       }
 
       let rawBody: unknown;
-      try {
-        rawBody = await c.req.json();
-      } catch {
-        return c.json(
-          {
-            error: {
-              code: "INVALID_INPUT",
-              message: "malformed JSON request body",
+      if (door.meta.rest.method === "GET") {
+        rawBody = c.req.query();
+      } else {
+        try {
+          rawBody = await c.req.json();
+        } catch {
+          return c.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message: "malformed JSON request body",
+              },
             },
-          },
-          400,
-        );
+            400,
+          );
+        }
       }
 
       try {
@@ -123,30 +166,31 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     return handleStatelessMcpRequest(c.req.raw, ctx, doors);
   });
 
-  if (deps.webhookRegistry !== undefined) {
-    const webhookDeps = {
-      runtime: deps.runtime,
-      registry: deps.webhookRegistry,
-      replayStore: deps.webhookReplayStore ?? createInMemoryReplayStore(),
-      ...(deps.now !== undefined ? { now: deps.now } : {}),
-    };
-    app.post("/webhooks/chatgpt/:connectionId", (c) =>
-      handleProviderWebhook(
-        c,
-        "chatgpt",
-        c.req.param("connectionId"),
-        webhookDeps,
-      ),
-    );
-    app.post("/webhooks/grok/:connectionId", (c) =>
-      handleProviderWebhook(
-        c,
-        "grok",
-        c.req.param("connectionId"),
-        webhookDeps,
-      ),
-    );
-  }
+  const webhookDeps = {
+    runtime: deps.runtime,
+    registry: deps.webhookRegistry ?? EMPTY_WEBHOOK_REGISTRY,
+    replayStore: deps.webhookReplayStore ?? createInMemoryReplayStore(),
+    ...(deps.now !== undefined ? { now: deps.now } : {}),
+  };
+  app.post("/webhooks/chatgpt/:connectionId", (c) =>
+    handleProviderWebhook(
+      c,
+      "chatgpt",
+      c.req.param("connectionId"),
+      webhookDeps,
+    ),
+  );
+  app.post("/webhooks/grok/:connectionId", (c) =>
+    handleProviderWebhook(c, "grok", c.req.param("connectionId"), webhookDeps),
+  );
+  app.post("/webhooks/:connectionId", (c) =>
+    handleProviderWebhook(
+      c,
+      undefined,
+      c.req.param("connectionId"),
+      webhookDeps,
+    ),
+  );
 
   return app;
 }
@@ -164,10 +208,16 @@ if (import.meta.main) {
 
   const jwtVerifier =
     jwksUrl !== undefined && jwksUrl.trim() !== ""
-      ? createJoseJwtVerifier({ jwksUrl, issuer, audience })
+      ? createJoseJwtVerifier({ mode: "jwks-url", jwksUrl, issuer, audience })
       : hs256Secret !== undefined && hs256Secret.trim() !== ""
-        ? createJoseJwtVerifier({ hs256Secret, issuer, audience })
+        ? createJoseJwtVerifier({
+            mode: "hs256",
+            hs256Secret,
+            issuer,
+            audience,
+          })
         : createJoseJwtVerifier({
+            mode: "jwks-url",
             jwksUrl: `${issuer}/.well-known/jwks.json`,
             issuer,
             audience,
@@ -177,7 +227,7 @@ if (import.meta.main) {
   const runtime = createProcessRuntime(createRlsProcessLayer(rlsDb));
   const lookupStore = createPgCredentialLookupStore(rlsDb);
   const app = createApiApp({ runtime, lookupStore, jwtVerifier });
-  const port = Number.parseInt(process.env.PORT ?? "4000", 10);
+  const port = parseApiPort(process.env.PORT);
 
   const server = Bun.serve({
     port,

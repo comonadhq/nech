@@ -80,6 +80,7 @@ async function main(): Promise<number> {
       runtime,
       lookupStore: createPgCredentialLookupStore(runtimeDb),
       jwtVerifier: createJoseJwtVerifier({
+        mode: "jwks",
         jwks: { keys: [jwk] },
         issuer: ISSUER,
         audience: AUDIENCE,

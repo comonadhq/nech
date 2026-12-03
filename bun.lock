@@ -19,7 +19,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@modelcontextprotocol/sdk": "catalog:",
-        "@nech/application": "workspace:*",
         "@nech/auth": "workspace:*",
         "@nech/contracts": "workspace:*",
         "@nech/db": "workspace:*",
@@ -27,7 +26,6 @@
         "@nech/protocols": "workspace:*",
         "@nech/runtime": "workspace:*",
         "@trpc/server": "catalog:",
-        "effect": "catalog:",
         "hono": "catalog:",
         "jose": "catalog:",
       },
@@ -87,9 +85,9 @@
       "name": "@nech/protocols",
       "version": "0.0.0",
       "dependencies": {
-        "@nech/domain": "workspace:*",
+        "@nech/auth": "workspace:*",
+        "@nech/contracts": "workspace:*",
         "@nech/runtime": "workspace:*",
-        "effect": "catalog:",
       },
     },
     "packages/runtime": {

@@ -1,5 +1,4 @@
 import {
-  MessagingService,
   sendMessage,
   type ParticipantInvocation,
   type UnitOfWork,
@@ -11,7 +10,6 @@ import {
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
-  StorageUnavailable,
   toSendMessageWireRecord,
   type PostedMessage,
   type PostMessageFailure,
@@ -19,7 +17,7 @@ import {
   type SendMessageInput,
   type SendMessageResponse,
 } from "@nech/domain";
-import { Cause, Effect, Exit, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import {
   isRecord,
   redactSecrets,
@@ -262,29 +260,7 @@ export async function runPostMessage(
   rawInput: unknown,
   options?: RunInvocationOptions,
 ): Promise<Result<SendMessageResponse, PostMessageFailure>> {
-  const program = decodeSend(rawInput).pipe(
-    Effect.flatMap((command) =>
-      Effect.gen(function* () {
-        const messaging = yield* MessagingService;
-        return yield* messaging.send(command);
-      }),
-    ),
-    Effect.flatMap(encodePosted),
-  );
-  const exit = await runtime.runWithPrincipal(principal, program, options);
-  if (Exit.isSuccess(exit)) {
-    return { ok: true, value: exit.value };
-  }
-  const failure = Cause.findFail(exit.cause);
-  if (failure._tag === "Success") {
-    return { ok: false, error: failure.success.error };
-  }
-  return {
-    ok: false,
-    error: new StorageUnavailable({
-      reason: "message execution interrupted or failed",
-    }),
-  };
+  return runtime.runPostMessage(principal, rawInput, options);
 }
 
 function stableJson(value: unknown): string {

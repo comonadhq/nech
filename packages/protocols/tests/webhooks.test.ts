@@ -1,24 +1,39 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "bun:test";
+import { parseConnectionId, parseWorkspaceId } from "@nech/auth";
 import {
   createInMemoryReplayStore,
+  MAX_WEBHOOK_EVENT_ID_LENGTH,
   signStandardWebhook,
   verifyChatGptWebhook,
   verifyGrokWebhook,
   type BoundWebhookTarget,
 } from "../src";
 
+function makeTarget(
+  provider: "chatgpt" | "grok",
+  signingSecret: string,
+): BoundWebhookTarget {
+  const conn = parseConnectionId(randomUUID());
+  const ws = parseWorkspaceId(randomUUID());
+  if (!conn.ok || !ws.ok) {
+    throw new Error("failed to parse webhook test IDs");
+  }
+  return {
+    provider,
+    connectionId: conn.value,
+    workspaceId: ws.value,
+    signingSecret,
+  };
+}
+
 describe("packages/protocols signed webhook auth and replay guards", () => {
   const secretSentinel = "whsec_c2VudGluZWxfcHJvdG9jb2xzX3NlY3JldF85OTk=";
+  const unprefixedSentinel = "raw-unprefixed-webhook-secret-998877665544";
   const wrongSecret = "whsec_d3Jvbmdfc2VjcmV0X2Zvcl90ZXN0aW5nXzExMTExMQ==";
 
-  test("[control:webhook-auth-chatgpt] [control:secret-redaction-protocols] ChatGPT MCP Events verifies valid signatures and rejects invalid, stale, mismatched, or spliced callbacks without leaking secrets", async () => {
-    const target: BoundWebhookTarget = {
-      provider: "chatgpt",
-      connectionId: randomUUID(),
-      workspaceId: randomUUID(),
-      signingSecret: secretSentinel,
-    };
+  test("[control:webhook-auth-chatgpt] [control:secret-redaction-protocols] ChatGPT MCP Events verifies valid signatures and rejects invalid, stale, mismatched, oversized, or empty-secret callbacks without leaking secrets", () => {
+    const target = makeTarget("chatgpt", secretSentinel);
     const conversationId = randomUUID();
     const nowSec = 1_760_000_000;
     const eventId = `evt_cgpt_${randomUUID()}`;
@@ -43,7 +58,7 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
       "webhook-signature": validSig,
     });
 
-    const ok = await verifyChatGptWebhook({
+    const ok = verifyChatGptWebhook({
       headers: validHeaders,
       rawBody,
       target,
@@ -56,6 +71,59 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
       expect(ok.value.sendInput.idempotencyKey).toBe(`chatgpt:${eventId}`);
     }
 
+    const emptySecretTarget = makeTarget("chatgpt", "");
+    const emptyPrefixTarget = makeTarget("chatgpt", "whsec_");
+    expect(() => signStandardWebhook("", eventId, nowSec, rawBody)).toThrow();
+    expect(() =>
+      signStandardWebhook("whsec_", eventId, nowSec, rawBody),
+    ).toThrow();
+    expect(
+      verifyChatGptWebhook({
+        headers: validHeaders,
+        rawBody,
+        target: emptySecretTarget,
+        nowMs: nowSec * 1000,
+      }).ok,
+    ).toBe(false);
+    expect(
+      verifyChatGptWebhook({
+        headers: validHeaders,
+        rawBody,
+        target: emptyPrefixTarget,
+        nowMs: nowSec * 1000,
+      }).ok,
+    ).toBe(false);
+
+    const oversizedEventId = "x".repeat(MAX_WEBHOOK_EVENT_ID_LENGTH + 10);
+    const oversizedBody = JSON.stringify({
+      eventId: oversizedEventId,
+      eventType: "mcp.message.created",
+      connectionId: target.connectionId,
+      workspaceId: target.workspaceId,
+      conversationId,
+      text: "Oversized eventId",
+    });
+    const oversizedHeaders = new Headers({
+      "webhook-id": oversizedEventId,
+      "webhook-timestamp": String(nowSec),
+      "webhook-signature": signStandardWebhook(
+        target.signingSecret,
+        oversizedEventId,
+        nowSec,
+        oversizedBody,
+      ),
+    });
+    const oversized = verifyChatGptWebhook({
+      headers: oversizedHeaders,
+      rawBody: oversizedBody,
+      target,
+      nowMs: nowSec * 1000,
+    });
+    expect(oversized.ok).toBe(false);
+    if (!oversized.ok) {
+      expect(oversized.error._tag).toBe("MalformedPayload");
+    }
+
     const badSigHeaders = new Headers({
       "webhook-id": eventId,
       "webhook-timestamp": String(nowSec),
@@ -66,16 +134,16 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
         rawBody,
       ),
     });
-    const badSig = await verifyChatGptWebhook({
+    const badSig = verifyChatGptWebhook({
       headers: badSigHeaders,
       rawBody,
-      target,
+      target: { ...target, signingSecret: unprefixedSentinel },
       nowMs: nowSec * 1000,
     });
     expect(badSig.ok).toBe(false);
     if (!badSig.ok) {
       expect(badSig.error._tag).toBe("InvalidSignature");
-      expect(badSig.error.reason).not.toContain(secretSentinel);
+      expect(badSig.error.reason).not.toContain(unprefixedSentinel);
     }
 
     const staleTimestamp = nowSec - 601;
@@ -89,7 +157,7 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
         rawBody,
       ),
     });
-    const stale = await verifyChatGptWebhook({
+    const stale = verifyChatGptWebhook({
       headers: staleHeaders,
       rawBody,
       target,
@@ -118,7 +186,7 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
         mismatchBody,
       ),
     });
-    const mismatch = await verifyChatGptWebhook({
+    const mismatch = verifyChatGptWebhook({
       headers: mismatchHeaders,
       rawBody: mismatchBody,
       target,
@@ -130,13 +198,8 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
     }
   });
 
-  test("[control:webhook-auth-grok] [control:webhook-replay-store] Grok Bot Standard Webhooks enforces HMAC signatures, rotation headers, and replay TTLs", async () => {
-    const target: BoundWebhookTarget = {
-      provider: "grok",
-      connectionId: randomUUID(),
-      workspaceId: randomUUID(),
-      signingSecret: secretSentinel,
-    };
+  test("[control:webhook-auth-grok] [control:webhook-replay-store] Grok Bot Standard Webhooks enforces HMAC signatures, rotation headers, replay TTLs, and release on retry", async () => {
+    const target = makeTarget("grok", secretSentinel);
     const conversationId = randomUUID();
     const nowSec = 1_760_000_000;
     const eventId = `evt_grok_${randomUUID()}`;
@@ -156,7 +219,7 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
       "webhook-signature": rotatedHeader,
     });
 
-    const verified = await verifyGrokWebhook({
+    const verified = verifyGrokWebhook({
       headers,
       rawBody,
       target,
@@ -175,8 +238,12 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
     expect(
       await replayStore.claim(scope, eventId, 600, nowSec * 1000 + 1000),
     ).toBe("duplicate");
+    await replayStore.release(scope, eventId);
     expect(
-      await replayStore.claim(scope, eventId, 600, (nowSec + 601) * 1000),
+      await replayStore.claim(scope, eventId, 600, nowSec * 1000 + 2000),
+    ).toBe("claimed");
+    expect(
+      await replayStore.claim(scope, eventId, 600, (nowSec + 603) * 1000),
     ).toBe("claimed");
   });
 });

@@ -36,6 +36,7 @@
   "scripts": {
     "build": "turbo run build",
     "check": "bun tooling/gates.ts \"format=bun run format:check\" \"lint=bun run lint\" \"licenses=bun run licenses:check\" \"schema-drift=bun run schema:drift\" \"imports=bun run check:imports\" \"typecheck=bun run typecheck\" \"test=bun run test\"",
+    "check:all": "bun tooling/gates.ts \"check=bun run check\" \"rls=bun run test:rls\"",
     "check:imports": "bun tooling/check-imports.ts",
     "check:static": "bun tooling/gates.ts \"format=bun run format:check\" \"lint=bun run lint\" \"licenses=bun run licenses:check\" \"schema-drift=bun run schema:drift\" \"imports=bun run check:imports\" \"typecheck=bun run typecheck\"",
     "contracts:generate": "bun tooling/generate-contracts.ts",

@@ -7,6 +7,7 @@ export interface WebhookReplayStore {
     ttlSeconds: number,
     nowMs?: number,
   ): Promise<ReplayClaimResult>;
+  release(scopeKey: string, eventId: string): Promise<void>;
 }
 
 export function createInMemoryReplayStore(): WebhookReplayStore {
@@ -35,6 +36,10 @@ export function createInMemoryReplayStore(): WebhookReplayStore {
       }
       entries.set(compositeKey, nowMs + Math.max(1, ttlSeconds) * 1000);
       return "claimed";
+    },
+
+    async release(scopeKey: string, eventId: string): Promise<void> {
+      entries.delete(`${scopeKey}\0${eventId}`);
     },
   };
 }

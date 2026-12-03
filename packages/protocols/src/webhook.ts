@@ -1,13 +1,21 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { SendMessageInput } from "@nech/domain";
-import { redactSecrets } from "@nech/runtime";
+import {
+  parseConnectionId,
+  parseConversationId,
+  parseWorkspaceId,
+  type ConnectionId,
+  type Result,
+  type WorkspaceId,
+} from "@nech/auth";
+import type { SendMessageInputDto } from "@nech/contracts";
+import { isRecord, redactSecrets } from "@nech/runtime";
 
 export type WebhookProvider = "chatgpt" | "grok";
 
 export interface BoundWebhookTarget {
   readonly provider: WebhookProvider;
-  readonly connectionId: string;
-  readonly workspaceId: string;
+  readonly connectionId: ConnectionId;
+  readonly workspaceId: WorkspaceId;
   readonly signingSecret: string;
 }
 
@@ -20,17 +28,13 @@ export type WebhookVerificationError =
   | { readonly _tag: "ConnectionMismatch"; readonly reason: string }
   | { readonly _tag: "DuplicateEvent"; readonly reason: string };
 
-export type WebhookResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: WebhookVerificationError };
-
 export interface VerifiedProviderWebhook {
   readonly provider: WebhookProvider;
   readonly eventId: string;
   readonly timestampSec: number;
-  readonly connectionId: string;
-  readonly workspaceId: string;
-  readonly sendInput: SendMessageInput;
+  readonly connectionId: ConnectionId;
+  readonly workspaceId: WorkspaceId;
+  readonly sendInput: SendMessageInputDto;
 }
 
 export interface VerifyWebhookParams {
@@ -43,22 +47,41 @@ export interface VerifyWebhookParams {
 
 export const DEFAULT_WEBHOOK_TOLERANCE_SECONDS = 300;
 export const DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS = 600;
+export const MAX_WEBHOOK_EVENT_ID_LENGTH = 240;
+export const MIN_WEBHOOK_SECRET_BYTES = 16;
 
-function decodeSigningKey(secret: string): Buffer {
+const EXPECTED_EVENT_KEYS: ReadonlySet<string> = new Set([
+  "eventId",
+  "eventType",
+  "connectionId",
+  "workspaceId",
+  "conversationId",
+  "text",
+]);
+
+function decodeSigningKey(secret: string): Result<Buffer, string> {
   const trimmed = secret.trim();
-  if (trimmed.startsWith("whsec_")) {
-    return Buffer.from(trimmed.slice("whsec_".length), "base64");
+  if (trimmed === "") {
+    return { ok: false, error: "webhook signing secret is empty" };
   }
-  return Buffer.from(trimmed, "utf8");
+  const key = trimmed.startsWith("whsec_")
+    ? Buffer.from(trimmed.slice("whsec_".length), "base64")
+    : Buffer.from(trimmed, "utf8");
+  if (key.length < MIN_WEBHOOK_SECRET_BYTES) {
+    return {
+      ok: false,
+      error: `webhook signing key must be at least ${MIN_WEBHOOK_SECRET_BYTES} bytes`,
+    };
+  }
+  return { ok: true, value: key };
 }
 
 function computeV1Digest(
-  secret: string,
+  key: Buffer,
   webhookId: string,
   timestampSec: number,
   rawBody: string,
 ): Buffer {
-  const key = decodeSigningKey(secret);
   return createHmac("sha256", key)
     .update(`${webhookId}.${timestampSec}.${rawBody}`, "utf8")
     .digest();
@@ -70,7 +93,16 @@ export function signStandardWebhook(
   timestampSec: number,
   rawBody: string,
 ): string {
-  const digest = computeV1Digest(secret, webhookId, timestampSec, rawBody);
+  const decoded = decodeSigningKey(secret);
+  if (!decoded.ok) {
+    throw new Error(decoded.error);
+  }
+  const digest = computeV1Digest(
+    decoded.value,
+    webhookId,
+    timestampSec,
+    rawBody,
+  );
   return `v1,${digest.toString("base64")}`;
 }
 
@@ -85,7 +117,18 @@ export function verifyStandardWebhookHeaders(
   signingSecret: string,
   nowMs: number = Date.now(),
   toleranceSeconds: number = DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
-): WebhookResult<VerifiedWebhookHeaders> {
+): Result<VerifiedWebhookHeaders, WebhookVerificationError> {
+  const decodedKey = decodeSigningKey(signingSecret);
+  if (!decodedKey.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidSignature",
+        reason: "webhook signing key is not configured",
+      },
+    };
+  }
+
   const webhookId = headers.get("webhook-id")?.trim() ?? "";
   const rawTimestamp = headers.get("webhook-timestamp")?.trim() ?? "";
   const rawSignature = headers.get("webhook-signature")?.trim() ?? "";
@@ -96,6 +139,16 @@ export function verifyStandardWebhookHeaders(
       error: {
         _tag: "MissingHeaders",
         reason: "missing required standard webhook headers",
+      },
+    };
+  }
+
+  if (webhookId.length > MAX_WEBHOOK_EVENT_ID_LENGTH) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: `webhook-id exceeds ${MAX_WEBHOOK_EVENT_ID_LENGTH} characters`,
       },
     };
   }
@@ -133,7 +186,7 @@ export function verifyStandardWebhookHeaders(
   }
 
   const expectedDigest = computeV1Digest(
-    signingSecret,
+    decodedKey.value,
     webhookId,
     timestampSec,
     rawBody,
@@ -175,6 +228,177 @@ export function verifyStandardWebhookHeaders(
     value: {
       webhookId,
       timestampSec,
+    },
+  };
+}
+
+export function verifyBoundProviderWebhook(
+  params: VerifyWebhookParams,
+  expectedProvider: WebhookProvider,
+  expectedEventType: "mcp.message.created" | "grok.message.received",
+): Result<VerifiedProviderWebhook, WebhookVerificationError> {
+  if (params.target.provider !== expectedProvider) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ConnectionMismatch",
+        reason: "webhook target provider mismatch",
+      },
+    };
+  }
+
+  const headerCheck = verifyStandardWebhookHeaders(
+    params.headers,
+    params.rawBody,
+    params.target.signingSecret,
+    params.nowMs,
+    params.toleranceSeconds,
+  );
+  if (!headerCheck.ok) return headerCheck;
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(params.rawBody);
+  } catch {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: "malformed webhook JSON body",
+      },
+    };
+  }
+
+  if (!isRecord(parsedBody)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: "webhook payload must be a JSON object",
+      },
+    };
+  }
+
+  for (const key of Object.keys(parsedBody)) {
+    if (!EXPECTED_EVENT_KEYS.has(key)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "MalformedPayload",
+          reason: "unexpected property in webhook payload",
+        },
+      };
+    }
+  }
+
+  const rawEventId = parsedBody.eventId;
+  const rawEventType = parsedBody.eventType;
+  const rawConnectionId = parsedBody.connectionId;
+  const rawWorkspaceId = parsedBody.workspaceId;
+  const rawConversationId = parsedBody.conversationId;
+  const rawText = parsedBody.text;
+
+  if (
+    typeof rawEventId !== "string" ||
+    rawEventId.trim().length === 0 ||
+    rawEventId.length > MAX_WEBHOOK_EVENT_ID_LENGTH
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: `eventId must be 1 to ${MAX_WEBHOOK_EVENT_ID_LENGTH} non-empty characters`,
+      },
+    };
+  }
+
+  if (rawEventType !== expectedEventType) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: `expected eventType ${expectedEventType}`,
+      },
+    };
+  }
+
+  if (
+    typeof rawConnectionId !== "string" ||
+    typeof rawWorkspaceId !== "string" ||
+    typeof rawConversationId !== "string"
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: "missing webhook UUID identifiers",
+      },
+    };
+  }
+
+  const parsedConnection = parseConnectionId(rawConnectionId);
+  const parsedWorkspace = parseWorkspaceId(rawWorkspaceId);
+  const parsedConversation = parseConversationId(rawConversationId);
+  if (!parsedConnection.ok || !parsedWorkspace.ok || !parsedConversation.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: "invalid webhook UUID identifiers",
+      },
+    };
+  }
+
+  if (
+    typeof rawText !== "string" ||
+    rawText.length === 0 ||
+    rawText.length > 16000
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MalformedPayload",
+        reason: "text must be between 1 and 16000 characters",
+      },
+    };
+  }
+
+  if (rawEventId !== headerCheck.value.webhookId) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ConnectionMismatch",
+        reason: "webhook eventId does not match webhook-id header",
+      },
+    };
+  }
+
+  if (
+    parsedConnection.value !== params.target.connectionId ||
+    parsedWorkspace.value !== params.target.workspaceId
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ConnectionMismatch",
+        reason: "webhook connection or workspace binding mismatch",
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    value: {
+      provider: expectedProvider,
+      eventId: rawEventId,
+      timestampSec: headerCheck.value.timestampSec,
+      connectionId: params.target.connectionId,
+      workspaceId: params.target.workspaceId,
+      sendInput: {
+        conversationId: parsedConversation.value,
+        idempotencyKey: `${expectedProvider}:${rawEventId}`,
+        blocks: [{ type: "text", text: rawText }],
+      },
     },
   };
 }

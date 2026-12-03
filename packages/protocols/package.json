@@ -11,9 +11,9 @@
     "./webhook": "./src/webhook.ts"
   },
   "dependencies": {
-    "@nech/domain": "workspace:*",
-    "@nech/runtime": "workspace:*",
-    "effect": "catalog:"
+    "@nech/auth": "workspace:*",
+    "@nech/contracts": "workspace:*",
+    "@nech/runtime": "workspace:*"
   },
   "scripts": {
     "test": "bun test tests",

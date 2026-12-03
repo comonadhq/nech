@@ -5,10 +5,20 @@ import {
   UnitOfWork,
   type ParticipantInvocationService,
 } from "@nech/application";
-import { isVerifiedPrincipal, type ParticipantPrincipal } from "@nech/auth";
+import {
+  isVerifiedPrincipal,
+  type ParticipantPrincipal,
+  type Result,
+} from "@nech/auth";
 import type { RlsDb } from "@nech/db";
-import { Unauthenticated } from "@nech/domain";
-import { Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
+import {
+  StorageUnavailable,
+  Unauthenticated,
+  type PostMessageFailure,
+  type SendMessageResponse,
+} from "@nech/domain";
+import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
+import { decodeSend, encodePosted } from "./contracts";
 import { makeUnitOfWorkLayer } from "./rls";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
@@ -66,6 +76,11 @@ export interface NechProcessRuntime {
     principal: ParticipantPrincipal,
     effect: Effect.Effect<A, E, ProcessRuntimeServices | ParticipantInvocation>,
   ) => Fiber.Fiber<A, E | Unauthenticated>;
+  readonly runPostMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -74,43 +89,41 @@ export function createProcessRuntime(
 ): NechProcessRuntime {
   const managed = ManagedRuntime.make(layer);
 
+  const runWithPrincipal = async <A, E>(
+    principal: ParticipantPrincipal,
+    effect: Effect.Effect<A, E, ProcessRuntimeServices | ParticipantInvocation>,
+    options?: RunInvocationOptions,
+  ): Promise<Exit.Exit<A, E | Unauthenticated>> => {
+    const signal = options?.signal;
+    if (signal?.aborted) {
+      return Exit.interrupt();
+    }
+    const scoped = effect.pipe(
+      Effect.provideService(
+        ParticipantInvocation,
+        makeParticipantInvocation(principal),
+      ),
+    );
+    if (signal === undefined) {
+      return managed.runPromiseExit(scoped);
+    }
+    const fiber = managed.runFork(scoped);
+    const onAbort = () => {
+      void managed.runPromise(Fiber.interrupt(fiber));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      if (signal.aborted) {
+        await managed.runPromise(Fiber.interrupt(fiber));
+      }
+      return await managed.runPromise(Fiber.await(fiber));
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  };
+
   return {
-    runWithPrincipal: async <A, E>(
-      principal: ParticipantPrincipal,
-      effect: Effect.Effect<
-        A,
-        E,
-        ProcessRuntimeServices | ParticipantInvocation
-      >,
-      options?: RunInvocationOptions,
-    ): Promise<Exit.Exit<A, E | Unauthenticated>> => {
-      const signal = options?.signal;
-      if (signal?.aborted) {
-        return Exit.interrupt();
-      }
-      const scoped = effect.pipe(
-        Effect.provideService(
-          ParticipantInvocation,
-          makeParticipantInvocation(principal),
-        ),
-      );
-      if (signal === undefined) {
-        return managed.runPromiseExit(scoped);
-      }
-      const fiber = managed.runFork(scoped);
-      const onAbort = () => {
-        void managed.runPromise(Fiber.interrupt(fiber));
-      };
-      signal.addEventListener("abort", onAbort, { once: true });
-      try {
-        if (signal.aborted) {
-          await managed.runPromise(Fiber.interrupt(fiber));
-        }
-        return await managed.runPromise(Fiber.await(fiber));
-      } finally {
-        signal.removeEventListener("abort", onAbort);
-      }
-    },
+    runWithPrincipal,
 
     forkWithPrincipal: <A, E>(
       principal: ParticipantPrincipal,
@@ -128,6 +141,36 @@ export function createProcessRuntime(
           ),
         ),
       ),
+
+    runPostMessage: async (
+      principal: ParticipantPrincipal,
+      rawInput: unknown,
+      options?: RunInvocationOptions,
+    ): Promise<Result<SendMessageResponse, PostMessageFailure>> => {
+      const program = decodeSend(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.send(command);
+          }),
+        ),
+        Effect.flatMap(encodePosted),
+      );
+      const exit = await runWithPrincipal(principal, program, options);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "message execution interrupted or failed",
+        }),
+      };
+    },
 
     dispose: () => managed.dispose(),
   };

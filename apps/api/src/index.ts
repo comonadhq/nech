@@ -14,7 +14,12 @@ export {
   type ApiErrorSpec,
   type TrpcErrorCode,
 } from "./errors";
-export { createApiApp, type ApiAppDeps } from "./main";
+export {
+  createApiApp,
+  DEFAULT_API_PORT,
+  parseApiPort,
+  type ApiAppDeps,
+} from "./main";
 export { handleStatelessMcpRequest } from "./mcp";
 export { buildOpenApiDocument, type OpenApiDocument } from "./openapi";
 export {
@@ -27,6 +32,7 @@ export {
 export {
   createAppRouter,
   listProjectedDoors,
+  type ApiAuthState,
   type ApiContext,
   type AppRouter,
   type ProcedureMcpMeta,
@@ -35,6 +41,7 @@ export {
   type ProjectedDoor,
 } from "./router";
 export {
+  EMPTY_WEBHOOK_REGISTRY,
   handleProviderWebhook,
   type WebhookBinding,
   type WebhookBindingRegistry,

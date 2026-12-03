@@ -9,6 +9,7 @@ import {
 import {
   authenticateBearerToken,
   hashBearerToken,
+  parseConnectionId,
   parseWorkspaceId,
 } from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
@@ -31,6 +32,14 @@ const RUNTIME_URL =
   process.env.NECH_TEST_RUNTIME_DB_URL ??
   "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
 
+export interface PollingFallbackContract {
+  readonly endpoint: string;
+  readonly authMode: "participant-token";
+  readonly pollIntervalMs: number;
+  readonly idempotencyPrefix: string;
+  readonly reason: string;
+}
+
 export interface ProviderProbeResult {
   readonly provider: WebhookProvider;
   readonly transport: "mcp-events-webhook" | "standard-webhook";
@@ -41,6 +50,7 @@ export interface ProviderProbeResult {
   readonly committedRows: number;
   readonly liveMode: "verified-live" | "polling-fallback";
   readonly liveDetail: string;
+  readonly pollingFallback: PollingFallbackContract;
 }
 
 export interface ProviderProbeReport {
@@ -79,7 +89,7 @@ export async function runProviderProbes(options?: {
   const chatGptToken = `nech_probe_cgpt_${randomUUID()}`;
   const grokToken = `nech_probe_grok_${randomUUID()}`;
   const chatGptSecret = "whsec_cHJvYmVfY2hhdGdwdF9zZW50aW5lbF9zZWNyZXRfMTIz";
-  const grokSecret = "whsec_cHJvYmVfZ3Jva19zZW50aW5lbF9zZWNyZXRfNDU2Nzg=";
+  const grokSecret = "raw-unprefixed-grok-probe-secret-77889900";
   const sentinels = [chatGptToken, grokToken, chatGptSecret, grokSecret];
 
   try {
@@ -103,7 +113,11 @@ export async function runProviderProbes(options?: {
       (${wsId}::uuid, ${convId}::uuid, ${partGrokId}::uuid, 'member')`;
 
     const ws = parseWorkspaceId(wsId);
-    if (!ws.ok) throw new Error(ws.error);
+    const parsedCgptConn = parseConnectionId(connChatGptId);
+    const parsedGrokConn = parseConnectionId(connGrokId);
+    if (!ws.ok || !parsedCgptConn.ok || !parsedGrokConn.ok) {
+      throw new Error("failed to parse probe identifiers");
+    }
     const lookupStore = createPgCredentialLookupStore(runtimeDb);
     const [cgptAuth, grokAuth] = await Promise.all([
       authenticateBearerToken(lookupStore, chatGptToken, ws.value),
@@ -115,21 +129,21 @@ export async function runProviderProbes(options?: {
 
     const bindings = new Map<string, WebhookBinding>([
       [
-        `chatgpt:${connChatGptId}`,
+        `chatgpt:${parsedCgptConn.value}`,
         {
           provider: "chatgpt",
-          connectionId: connChatGptId,
-          workspaceId: wsId,
+          connectionId: parsedCgptConn.value,
+          workspaceId: ws.value,
           signingSecret: chatGptSecret,
           principal: cgptAuth.value,
         },
       ],
       [
-        `grok:${connGrokId}`,
+        `grok:${parsedGrokConn.value}`,
         {
           provider: "grok",
-          connectionId: connGrokId,
-          workspaceId: wsId,
+          connectionId: parsedGrokConn.value,
+          workspaceId: ws.value,
           signingSecret: grokSecret,
           principal: grokAuth.value,
         },
@@ -146,6 +160,7 @@ export async function runProviderProbes(options?: {
       runtime,
       lookupStore,
       jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
         hs256Secret: "unused-probe-jwt-secret-key-32bytes",
         issuer: "http://127.0.0.1:55321/auth/v1",
         audience: "authenticated",
@@ -165,7 +180,11 @@ export async function runProviderProbes(options?: {
       readonly connectionId: string;
       readonly secret: string;
       readonly eventType: "mcp.message.created" | "grok.message.received";
-      readonly liveEnvVar: string;
+      readonly liveSecretEnv: string;
+      readonly liveConnectionEnv: string;
+      readonly liveWorkspaceEnv: string;
+      readonly liveConversationEnv: string;
+      readonly pollingFallback: PollingFallbackContract;
     }[] = [
       {
         provider: "chatgpt",
@@ -173,7 +192,18 @@ export async function runProviderProbes(options?: {
         connectionId: connChatGptId,
         secret: chatGptSecret,
         eventType: "mcp.message.created",
-        liveEnvVar: "NECH_CHATGPT_WEBHOOK_SECRET",
+        liveSecretEnv: "NECH_CHATGPT_WEBHOOK_SECRET",
+        liveConnectionEnv: "NECH_CHATGPT_CONNECTION_ID",
+        liveWorkspaceEnv: "NECH_CHATGPT_WORKSPACE_ID",
+        liveConversationEnv: "NECH_CHATGPT_CONVERSATION_ID",
+        pollingFallback: {
+          endpoint: "/mcp",
+          authMode: "participant-token",
+          pollIntervalMs: 5000,
+          idempotencyPrefix: "chatgpt:",
+          reason:
+            "ChatGPT MCP Events uses stateless POST /mcp tool calls when live webhook tunnel delivery is unavailable",
+        },
       },
       {
         provider: "grok",
@@ -181,7 +211,18 @@ export async function runProviderProbes(options?: {
         connectionId: connGrokId,
         secret: grokSecret,
         eventType: "grok.message.received",
-        liveEnvVar: "NECH_GROK_WEBHOOK_SECRET",
+        liveSecretEnv: "NECH_GROK_WEBHOOK_SECRET",
+        liveConnectionEnv: "NECH_GROK_CONNECTION_ID",
+        liveWorkspaceEnv: "NECH_GROK_WORKSPACE_ID",
+        liveConversationEnv: "NECH_GROK_CONVERSATION_ID",
+        pollingFallback: {
+          endpoint: "/v1/messages",
+          authMode: "participant-token",
+          pollIntervalMs: 5000,
+          idempotencyPrefix: "grok:",
+          reason:
+            "Grok Bot falls back to scoped REST /v1 polling with participant bearer credentials when live webhook delivery is unavailable",
+        },
       },
     ];
 
@@ -261,44 +302,61 @@ export async function runProviderProbes(options?: {
 
       let liveMode: "verified-live" | "polling-fallback" = "polling-fallback";
       let liveDetail =
-        "local fixture round trip verified; live external tunnel skipped pending owner tunnel credentials (polling fallback documented per D5 and D8)";
+        "local fixture round trip verified; live external tunnel skipped per owner D8 decision (polling fallback documented per D5)";
 
-      if (options?.live === true && liveUrl !== undefined && liveUrl !== "") {
-        const envSecret = process.env[spec.liveEnvVar];
-        if (envSecret !== undefined && envSecret.trim() !== "") {
-          const liveEndpoint = `${liveUrl.replace(/\/$/, "")}/webhooks/${spec.provider}/${spec.connectionId}`;
-          const liveEventId = `live_${spec.provider}_${randomUUID()}`;
-          const liveBody = JSON.stringify({
-            eventId: liveEventId,
-            eventType: spec.eventType,
-            connectionId: spec.connectionId,
-            workspaceId: wsId,
-            conversationId: convId,
-            text: `Live tunnel probe for ${spec.provider}`,
-          });
-          const liveRes = await fetch(liveEndpoint, {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "webhook-id": liveEventId,
-              "webhook-timestamp": String(nowSec),
-              "webhook-signature": signStandardWebhook(
-                envSecret,
-                liveEventId,
-                nowSec,
-                liveBody,
-              ),
-            },
-            body: liveBody,
-          });
-          const liveText = await liveRes.text();
-          rawTexts.push(redactSecrets(liveText, [envSecret]));
-          if (liveRes.ok) {
-            liveMode = "verified-live";
-            liveDetail = `live tunnel callback succeeded (${liveRes.status})`;
-          } else {
-            liveDetail = `live tunnel callback returned ${liveRes.status}; falling back to polling`;
-          }
+      if (options?.live === true) {
+        const envSecret = process.env[spec.liveSecretEnv]?.trim();
+        const envConn = process.env[spec.liveConnectionEnv]?.trim();
+        const envWs = process.env[spec.liveWorkspaceEnv]?.trim();
+        const envConv = process.env[spec.liveConversationEnv]?.trim();
+        if (
+          liveUrl === undefined ||
+          liveUrl.trim() === "" ||
+          envSecret === undefined ||
+          envSecret === "" ||
+          envConn === undefined ||
+          envConn === "" ||
+          envWs === undefined ||
+          envWs === "" ||
+          envConv === undefined ||
+          envConv === ""
+        ) {
+          throw new Error(
+            `--live requires NECH_PROBE_TUNNEL_URL, ${spec.liveSecretEnv}, ${spec.liveConnectionEnv}, ${spec.liveWorkspaceEnv}, and ${spec.liveConversationEnv}`,
+          );
+        }
+        const liveEndpoint = `${liveUrl.replace(/\/$/, "")}/webhooks/${spec.provider}/${envConn}`;
+        const liveEventId = `live_${spec.provider}_${randomUUID()}`;
+        const liveBody = JSON.stringify({
+          eventId: liveEventId,
+          eventType: spec.eventType,
+          connectionId: envConn,
+          workspaceId: envWs,
+          conversationId: envConv,
+          text: `Live tunnel probe for ${spec.provider}`,
+        });
+        const liveRes = await fetch(liveEndpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "webhook-id": liveEventId,
+            "webhook-timestamp": String(nowSec),
+            "webhook-signature": signStandardWebhook(
+              envSecret,
+              liveEventId,
+              nowSec,
+              liveBody,
+            ),
+          },
+          body: liveBody,
+        });
+        const liveText = await liveRes.text();
+        rawTexts.push(redactSecrets(liveText, [envSecret]));
+        if (liveRes.ok) {
+          liveMode = "verified-live";
+          liveDetail = `live tunnel callback succeeded (${liveRes.status})`;
+        } else {
+          liveDetail = `live tunnel callback returned ${liveRes.status}; falling back to polling`;
         }
       }
 
@@ -312,6 +370,7 @@ export async function runProviderProbes(options?: {
         committedRows,
         liveMode,
         liveDetail: redactSecrets(liveDetail, sentinels),
+        pollingFallback: spec.pollingFallback,
       });
     }
 

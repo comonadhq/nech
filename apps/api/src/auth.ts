@@ -10,6 +10,7 @@ import {
   type Result,
   type VerifiedHumanJwtClaims,
 } from "@nech/auth";
+import { isRecord } from "@nech/runtime";
 import {
   createLocalJWKSet,
   createRemoteJWKSet,
@@ -19,35 +20,77 @@ import {
 
 export type JoseJwtVerifierConfig =
   | {
+      readonly mode: "jwks";
       readonly jwks: JSONWebKeySet;
       readonly issuer: string;
       readonly audience: string;
       readonly algorithms?: readonly string[];
     }
   | {
+      readonly mode: "jwks-url";
       readonly jwksUrl: string;
       readonly issuer: string;
       readonly audience: string;
       readonly algorithms?: readonly string[];
     }
   | {
+      readonly mode: "hs256";
       readonly hs256Secret: string;
       readonly issuer: string;
       readonly audience: string;
     };
 
+const JOSE_UNAUTHENTICATED_CODES: ReadonlySet<string> = new Set([
+  "ERR_JWT_EXPIRED",
+  "ERR_JWT_CLAIM_VALIDATION_FAILED",
+  "ERR_JWT_INVALID",
+  "ERR_JWS_INVALID",
+  "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
+  "ERR_JWKS_NO_MATCHING_KEY",
+  "ERR_JWKS_MULTIPLE_MATCHING_KEYS",
+]);
+
+function readErrorCode(error: unknown): string | undefined {
+  if (isRecord(error) && typeof error.code === "string") {
+    return error.code;
+  }
+  return undefined;
+}
+
+function buildKeySource(config: JoseJwtVerifierConfig): {
+  readonly keySource:
+    | ReturnType<typeof createLocalJWKSet>
+    | ReturnType<typeof createRemoteJWKSet>
+    | Uint8Array;
+  readonly algorithms: string[];
+} {
+  switch (config.mode) {
+    case "jwks":
+      return {
+        keySource: createLocalJWKSet(config.jwks),
+        algorithms: [...(config.algorithms ?? ["ES256"])],
+      };
+    case "jwks-url":
+      return {
+        keySource: createRemoteJWKSet(new URL(config.jwksUrl)),
+        algorithms: [...(config.algorithms ?? ["ES256"])],
+      };
+    case "hs256":
+      return {
+        keySource: new TextEncoder().encode(config.hs256Secret),
+        algorithms: ["HS256"],
+      };
+    default: {
+      const unhandled: never = config;
+      return unhandled;
+    }
+  }
+}
+
 export function createJoseJwtVerifier(
   config: JoseJwtVerifierConfig,
 ): HumanJwtVerifier {
-  const keySource =
-    "jwks" in config
-      ? createLocalJWKSet(config.jwks)
-      : "jwksUrl" in config
-        ? createRemoteJWKSet(new URL(config.jwksUrl))
-        : new TextEncoder().encode(config.hs256Secret);
-
-  const algorithms =
-    "hs256Secret" in config ? ["HS256"] : [...(config.algorithms ?? ["ES256"])];
+  const { keySource, algorithms } = buildKeySource(config);
 
   return {
     async verify(
@@ -83,10 +126,20 @@ export function createJoseJwtVerifier(
           };
         }
         return { ok: true, value: { userId: parsedUser.value } };
-      } catch {
+      } catch (error) {
+        const code = readErrorCode(error);
+        if (code !== undefined && JOSE_UNAUTHENTICATED_CODES.has(code)) {
+          return {
+            ok: false,
+            error: { _tag: "Unauthenticated", reason: "invalid jwt token" },
+          };
+        }
         return {
           ok: false,
-          error: { _tag: "Unauthenticated", reason: "invalid jwt token" },
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "jwt verification key service unavailable",
+          },
         };
       }
     },

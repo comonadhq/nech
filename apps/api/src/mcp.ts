@@ -4,12 +4,9 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { isRecord } from "@nech/runtime";
 import { extractApiErrorSpec, toApiErrorDto } from "./errors";
 import type { ApiContext, ProjectedDoor } from "./router";
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function normalizeMcpRequest(rawRequest: Request): Request {
   const accept = rawRequest.headers.get("accept") ?? "";
@@ -29,17 +26,14 @@ export async function handleStatelessMcpRequest(
   ctx: ApiContext,
   doors: readonly ProjectedDoor[],
 ): Promise<Response> {
-  if (ctx.principal === undefined) {
-    const spec = ctx.authErrorSpec ?? {
-      code: "UNAUTHENTICATED" as const,
-      message: "authentication required",
-      httpStatus: 401 as const,
-      trpcCode: "UNAUTHORIZED" as const,
-    };
-    return new Response(JSON.stringify({ error: toApiErrorDto(spec) }), {
-      status: spec.httpStatus,
-      headers: { "content-type": "application/json" },
-    });
+  if (!ctx.auth.authenticated) {
+    return new Response(
+      JSON.stringify({ error: toApiErrorDto(ctx.auth.error) }),
+      {
+        status: ctx.auth.error.httpStatus,
+        headers: { "content-type": "application/json" },
+      },
+    );
   }
 
   const doorsByToolName = new Map<string, ProjectedDoor>();

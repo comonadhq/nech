@@ -3,14 +3,18 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   authenticateBearerToken,
   hashBearerToken,
+  parseConnectionId,
   parseWorkspaceId,
+  type ConnectionId,
   type ParticipantPrincipal,
+  type WorkspaceId,
 } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
   createRlsDb,
   type RlsDb,
 } from "@nech/db";
+import { StorageUnavailable } from "@nech/domain";
 import {
   createInMemoryReplayStore,
   signStandardWebhook,
@@ -57,6 +61,8 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
 
   let runtimeDb: RlsDb;
   let processRuntime: NechProcessRuntime;
+  let lookupStore: ReturnType<typeof createPgCredentialLookupStore>;
+  let webhookRegistry: WebhookBindingRegistry;
   let app: ReturnType<typeof createApiApp>;
 
   beforeAll(async () => {
@@ -85,8 +91,12 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       (${wsAId}::uuid, ${convAId}::uuid, ${partGrokId}::uuid, 'member')`;
 
     const wsA = parseWorkspaceId(wsAId);
-    if (!wsA.ok) throw new Error(wsA.error);
-    const lookupStore = createPgCredentialLookupStore(runtimeDb);
+    const connCgpt = parseConnectionId(connChatGptId);
+    const connGrok = parseConnectionId(connGrokId);
+    if (!wsA.ok || !connCgpt.ok || !connGrok.ok) {
+      throw new Error("failed to parse webhook test IDs");
+    }
+    lookupStore = createPgCredentialLookupStore(runtimeDb);
     const [authCgpt, authGrok] = await Promise.all([
       authenticateBearerToken(lookupStore, chatGptToken, wsA.value),
       authenticateBearerToken(lookupStore, grokToken, wsA.value),
@@ -96,26 +106,39 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     }
 
     const bindings = new Map<string, WebhookBinding>();
+    const byConnection = new Map<string, WebhookBinding>();
     const putBinding = (
       provider: WebhookProvider,
-      connectionId: string,
+      connectionId: ConnectionId,
+      workspaceId: WorkspaceId,
       signingSecret: string,
       principal: ParticipantPrincipal,
     ) => {
-      bindings.set(`${provider}:${connectionId}`, {
+      const binding: WebhookBinding = {
         provider,
         connectionId,
-        workspaceId: wsAId,
+        workspaceId,
         signingSecret,
         principal,
-      });
+      };
+      bindings.set(`${provider}:${connectionId}`, binding);
+      byConnection.set(connectionId, binding);
     };
-    putBinding("chatgpt", connChatGptId, chatGptSecret, authCgpt.value);
-    putBinding("grok", connGrokId, grokSecret, authGrok.value);
+    putBinding(
+      "chatgpt",
+      connCgpt.value,
+      wsA.value,
+      chatGptSecret,
+      authCgpt.value,
+    );
+    putBinding("grok", connGrok.value, wsA.value, grokSecret, authGrok.value);
 
-    const webhookRegistry: WebhookBindingRegistry = {
+    webhookRegistry = {
       async resolve(provider, connectionId) {
         return bindings.get(`${provider}:${connectionId}`);
+      },
+      async resolveByConnectionId(connectionId) {
+        return byConnection.get(connectionId);
       },
     };
 
@@ -123,6 +146,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       runtime: processRuntime,
       lookupStore,
       jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
         hs256Secret: "unused-local-webhook-test-secret-32b",
         issuer: "http://127.0.0.1:55321/auth/v1",
         audience: "authenticated",
@@ -138,7 +162,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:webhook-routes-auth] [control:webhook-routes-replay] [control:secret-redaction-webhooks] ChatGPT and Grok routes commit valid bound callbacks once and reject invalid, stale, mismatched, and duplicate deliveries with 0 leaked sentinels", async () => {
+  test("[control:webhook-routes-auth] [control:webhook-routes-replay] [control:secret-redaction-webhooks] ChatGPT and Grok routes commit valid bound callbacks once, support retries after transient failure, and reject invalid, stale, mismatched, and duplicate deliveries with 0 leaked sentinels", async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const cases: readonly {
       readonly provider: WebhookProvider;
@@ -208,25 +232,25 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       expect(staleRes.status).toBe(401);
       expect(await staleRes.text()).not.toContain(item.secret);
 
+      const wrongWsEventId = `evt_wrongws_${randomUUID()}`;
       const wrongWsBody = JSON.stringify({
-        eventId: `evt_wrongws_${randomUUID()}`,
+        eventId: wrongWsEventId,
         eventType: item.eventType,
         connectionId: item.connectionId,
         workspaceId: wsBId,
         conversationId: convBId,
         text: "Cross-workspace webhook attempt",
       });
-      const wrongWsId = JSON.parse(wrongWsBody).eventId;
       const wrongWsRes = await app.fetch(
         new Request(url, {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "webhook-id": wrongWsId,
+            "webhook-id": wrongWsEventId,
             "webhook-timestamp": String(nowSec),
             "webhook-signature": signStandardWebhook(
               item.secret,
-              wrongWsId,
+              wrongWsEventId,
               nowSec,
               wrongWsBody,
             ),
@@ -273,6 +297,126 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
           and idempotency_key = ${`${item.provider}:${eventId}`}`;
       expect(countRow?.count).toBe("1");
     }
+
+    const genericEventId = `evt_generic_${randomUUID()}`;
+    const genericBody = JSON.stringify({
+      eventId: genericEventId,
+      eventType: "grok.message.received",
+      connectionId: connGrokId,
+      workspaceId: wsAId,
+      conversationId: convAId,
+      text: "Generic /webhooks/:connectionId callback",
+    });
+    const genericRes = await app.fetch(
+      new Request(`http://localhost/webhooks/${connGrokId}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "webhook-id": genericEventId,
+          "webhook-timestamp": String(nowSec),
+          "webhook-signature": signStandardWebhook(
+            grokSecret,
+            genericEventId,
+            nowSec,
+            genericBody,
+          ),
+        },
+        body: genericBody,
+      }),
+    );
+    expect(genericRes.status).toBe(201);
+
+    let failOnce = true;
+    const flakyRuntime: NechProcessRuntime = {
+      ...processRuntime,
+      runPostMessage: async (principal, rawInput, options) => {
+        if (failOnce) {
+          failOnce = false;
+          return {
+            ok: false,
+            error: new StorageUnavailable({ reason: "transient outage" }),
+          };
+        }
+        return processRuntime.runPostMessage(principal, rawInput, options);
+      },
+    };
+    const flakyApp = createApiApp({
+      runtime: flakyRuntime,
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-local-webhook-test-secret-32b",
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      webhookRegistry,
+      webhookReplayStore: createInMemoryReplayStore(),
+    });
+    const retryEventId = `evt_retry_${randomUUID()}`;
+    const retryBody = JSON.stringify({
+      eventId: retryEventId,
+      eventType: "mcp.message.created",
+      connectionId: connChatGptId,
+      workspaceId: wsAId,
+      conversationId: convAId,
+      text: "Retry after transient 503",
+    });
+    const retryHeaders = {
+      "content-type": "application/json",
+      "webhook-id": retryEventId,
+      "webhook-timestamp": String(nowSec),
+      "webhook-signature": signStandardWebhook(
+        chatGptSecret,
+        retryEventId,
+        nowSec,
+        retryBody,
+      ),
+    };
+    const firstAttempt = await flakyApp.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: retryHeaders,
+        body: retryBody,
+      }),
+    );
+    expect(firstAttempt.status).toBe(503);
+
+    const secondAttempt = await flakyApp.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: retryHeaders,
+        body: retryBody,
+      }),
+    );
+    expect(secondAttempt.status).toBe(201);
+
+    const restartedApp = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-local-webhook-test-secret-32b",
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      webhookRegistry,
+      webhookReplayStore: createInMemoryReplayStore(),
+    });
+    const postRestartRes = await restartedApp.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: retryHeaders,
+        body: retryBody,
+      }),
+    );
+    expect(postRestartRes.status).toBe(201);
+    expect(await postRestartRes.json()).toMatchObject({ replayed: true });
+    const [retryCountRow] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where workspace_id = ${wsAId}::uuid
+        and idempotency_key = ${`chatgpt:${retryEventId}`}`;
+    expect(retryCountRow?.count).toBe("1");
   });
 
   test("[control:probe-roundtrip] probe:providers verifies ChatGPT MCP Events and Grok Bot contracts with 0 leaked sentinels", async () => {

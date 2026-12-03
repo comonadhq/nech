@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "executedAt": "2026-12-03T06:08:50.620Z",
+  "executedAt": "2026-12-03T06:27:43.281Z",
   "leakedSentinels": [],
   "providers": [
     {
@@ -12,7 +12,14 @@
       "duplicateReplayRejected": true,
       "committedRows": 1,
       "liveMode": "polling-fallback",
-      "liveDetail": "local fixture round trip verified; live external tunnel skipped pending owner tunnel credentials (polling fallback documented per D5 and D8)"
+      "liveDetail": "local fixture round trip verified; live external tunnel skipped per owner D8 decision (polling fallback documented per D5)",
+      "pollingFallback": {
+        "endpoint": "/mcp",
+        "authMode": "participant-token",
+        "pollIntervalMs": 5000,
+        "idempotencyPrefix": "chatgpt:",
+        "reason": "ChatGPT MCP Events uses stateless POST /mcp tool calls when live webhook tunnel delivery is unavailable"
+      }
     },
     {
       "provider": "grok",
@@ -23,7 +30,14 @@
       "duplicateReplayRejected": true,
       "committedRows": 1,
       "liveMode": "polling-fallback",
-      "liveDetail": "local fixture round trip verified; live external tunnel skipped pending owner tunnel credentials (polling fallback documented per D5 and D8)"
+      "liveDetail": "local fixture round trip verified; live external tunnel skipped per owner D8 decision (polling fallback documented per D5)",
+      "pollingFallback": {
+        "endpoint": "/v1/messages",
+        "authMode": "participant-token",
+        "pollIntervalMs": 5000,
+        "idempotencyPrefix": "grok:",
+        "reason": "Grok Bot falls back to scoped REST /v1 polling with participant bearer credentials when live webhook delivery is unavailable"
+      }
     }
   ]
 }

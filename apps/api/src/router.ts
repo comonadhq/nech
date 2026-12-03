@@ -1,21 +1,25 @@
-import type { ParticipantPrincipal, ParticipantScope } from "@nech/auth";
 import {
-  postMessage,
+  PARTICIPANT_SCOPES,
+  type ParticipantPrincipal,
+  type ParticipantScope,
+} from "@nech/auth";
+import {
+  isRecord,
   sendMessageContract,
   type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
 import { initTRPC } from "@trpc/server";
-import { Cause, Exit } from "effect";
 import {
   extractApiErrorSpec,
   mapDomainFailureToApiError,
   toApiErrorDto,
   toTrpcError,
+  type ApiErrorSpec,
 } from "./errors";
 
 export interface ProcedureRestMeta {
-  readonly method: "POST";
+  readonly method: "GET" | "POST";
   readonly path: string;
   readonly status: 200 | 201;
 }
@@ -35,10 +39,19 @@ export interface ProcedureMeta {
   };
 }
 
+export type ApiAuthState =
+  | {
+      readonly authenticated: true;
+      readonly principal: ParticipantPrincipal;
+    }
+  | {
+      readonly authenticated: false;
+      readonly error: ApiErrorSpec;
+    };
+
 export interface ApiContext {
   readonly runtime: NechProcessRuntime;
-  readonly principal: ParticipantPrincipal | undefined;
-  readonly authErrorSpec?: ReturnType<typeof extractApiErrorSpec> | undefined;
+  readonly auth: ApiAuthState;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -65,17 +78,10 @@ function assertAuthorized(
   ctx: ApiContext,
   meta: ProcedureMeta | undefined,
 ): ParticipantPrincipal {
-  if (ctx.principal === undefined) {
-    throw toTrpcError(
-      ctx.authErrorSpec ?? {
-        code: "UNAUTHENTICATED",
-        message: "authentication required",
-        httpStatus: 401,
-        trpcCode: "UNAUTHORIZED",
-      },
-    );
+  if (!ctx.auth.authenticated) {
+    throw toTrpcError(ctx.auth.error);
   }
-  if (meta !== undefined && !ctx.principal.scopes.includes(meta.scope)) {
+  if (meta !== undefined && !ctx.auth.principal.scopes.includes(meta.scope)) {
     throw toTrpcError({
       code: "FORBIDDEN",
       message: `missing ${meta.scope} scope`,
@@ -83,7 +89,7 @@ function assertAuthorized(
       trpcCode: "FORBIDDEN",
     });
   }
-  return ctx.principal;
+  return ctx.auth.principal;
 }
 
 const authorizedProcedure = t.procedure.use(({ ctx, meta, next }) => {
@@ -119,26 +125,15 @@ export function createAppRouter() {
         .input(sendMessageContract.inputStandardSchema)
         .output(sendMessageContract.outputStandardSchema)
         .mutation(async ({ ctx, input }) => {
-          const exit = await ctx.runtime.runWithPrincipal(
+          const result = await ctx.runtime.runPostMessage(
             ctx.principal,
-            postMessage(input),
+            input,
             { signal: ctx.signal },
           );
-          if (Exit.isSuccess(exit)) {
-            return exit.value;
+          if (result.ok) {
+            return result.value;
           }
-          const failure = Cause.findFail(exit.cause);
-          if (failure._tag === "Success") {
-            throw toTrpcError(
-              mapDomainFailureToApiError(failure.success.error),
-            );
-          }
-          throw toTrpcError({
-            code: "INTERNAL_ERROR",
-            message: "internal server error",
-            httpStatus: 500,
-            trpcCode: "INTERNAL_SERVER_ERROR",
-          });
+          throw toTrpcError(mapDomainFailureToApiError(result.error));
         }),
     }),
   });
@@ -147,26 +142,29 @@ export function createAppRouter() {
 export type AppRouter = ReturnType<typeof createAppRouter>;
 
 export interface ProjectedDoor {
-  readonly procedurePath: "messages.send";
+  readonly procedurePath: string;
   readonly meta: ProcedureMeta;
   readonly invoke: (ctx: ApiContext, rawInput: unknown) => Promise<unknown>;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+function isParticipantScope(value: unknown): value is ParticipantScope {
+  return (
+    typeof value === "string" &&
+    PARTICIPANT_SCOPES.some((scope) => scope === value)
+  );
 }
 
 function isProcedureMeta(value: unknown): value is ProcedureMeta {
   if (!isRecord(value)) return false;
   return (
     isRecord(value.rest) &&
-    value.rest.method === "POST" &&
+    (value.rest.method === "GET" || value.rest.method === "POST") &&
     typeof value.rest.path === "string" &&
     (value.rest.status === 200 || value.rest.status === 201) &&
     isRecord(value.mcp) &&
     typeof value.mcp.name === "string" &&
     typeof value.mcp.description === "string" &&
-    (value.scope === "messages:send" || value.scope === "messages:read") &&
+    isParticipantScope(value.scope) &&
     isRecord(value.contract) &&
     isRecord(value.contract.inputJsonSchema) &&
     isRecord(value.contract.outputJsonSchema)
@@ -186,6 +184,25 @@ function readProcedureMeta(rawProc: unknown): ProcedureMeta | undefined {
   return isProcedureMeta(def.meta) ? def.meta : undefined;
 }
 
+function resolveCallerProcedure(
+  caller: unknown,
+  procedurePath: string,
+): ((input: unknown) => Promise<unknown>) | undefined {
+  let current: unknown = caller;
+  for (const segment of procedurePath.split(".")) {
+    if (
+      (typeof current !== "object" && typeof current !== "function") ||
+      current === null
+    ) {
+      return undefined;
+    }
+    current = Reflect.get(current, segment);
+  }
+  if (typeof current !== "function") return undefined;
+  return (input: unknown) =>
+    Promise.resolve(Reflect.apply(current, undefined, [input]));
+}
+
 export function listProjectedDoors(
   router: AppRouter,
 ): readonly ProjectedDoor[] {
@@ -194,30 +211,23 @@ export function listProjectedDoors(
   for (const [procedurePath, rawProc] of Object.entries(procedures)) {
     const meta = readProcedureMeta(rawProc);
     if (meta === undefined) continue;
-    if (procedurePath === "messages.send") {
-      doors.push({
-        procedurePath,
-        meta,
-        invoke: async (ctx: ApiContext, rawInput: unknown) => {
-          assertAuthorized(ctx, meta);
-          const caller = router.createCaller(ctx);
-          const validated =
-            await sendMessageContract.inputStandardSchema["~standard"].validate(
-              rawInput,
-            );
-          if (validated.issues !== undefined) {
-            throw toTrpcError({
-              code: "INVALID_INPUT",
-              message:
-                validated.issues[0]?.message ?? "invalid request payload",
-              httpStatus: 400,
-              trpcCode: "BAD_REQUEST",
-            });
-          }
-          return caller.messages.send(validated.value);
-        },
-      });
-    }
+    doors.push({
+      procedurePath,
+      meta,
+      invoke: async (ctx: ApiContext, rawInput: unknown) => {
+        const caller = router.createCaller(ctx);
+        const target = resolveCallerProcedure(caller, procedurePath);
+        if (target === undefined) {
+          throw toTrpcError({
+            code: "INTERNAL_ERROR",
+            message: `projected procedure ${procedurePath} not callable`,
+            httpStatus: 500,
+            trpcCode: "INTERNAL_SERVER_ERROR",
+          });
+        }
+        return target(rawInput);
+      },
+    });
   }
   return doors;
 }

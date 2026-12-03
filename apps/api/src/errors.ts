@@ -1,7 +1,7 @@
 import type { AuthFailure } from "@nech/auth";
 import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
 import type { PostMessageFailure } from "@nech/domain";
-import { redactSecrets } from "@nech/runtime";
+import { isRecord, redactSecrets } from "@nech/runtime";
 import { TRPCError } from "@trpc/server";
 
 export type TrpcErrorCode = TRPCError["code"];
@@ -121,6 +121,21 @@ export function toTrpcError(spec: ApiErrorSpec): TRPCError {
   });
 }
 
+function extractFirstValidationMessage(rawMessage: string): string {
+  try {
+    const parsed: unknown = JSON.parse(rawMessage);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const first = parsed[0];
+      if (isRecord(first) && typeof first.message === "string") {
+        return redactSecrets(first.message);
+      }
+    }
+  } catch {
+    return "invalid request payload";
+  }
+  return "invalid request payload";
+}
+
 export function extractApiErrorSpec(error: unknown): ApiErrorSpec {
   if (error instanceof ApiDomainError) {
     return error.spec;
@@ -133,7 +148,7 @@ export function extractApiErrorSpec(error: unknown): ApiErrorSpec {
       case "BAD_REQUEST":
         return {
           code: "INVALID_INPUT",
-          message: redactSecrets("invalid request payload"),
+          message: extractFirstValidationMessage(error.message),
           httpStatus: 400,
           trpcCode: "BAD_REQUEST",
         };

@@ -1,18 +1,20 @@
-import type { ParticipantPrincipal } from "@nech/auth";
+import type {
+  ConnectionId,
+  ParticipantPrincipal,
+  Result,
+  WorkspaceId,
+} from "@nech/auth";
 import {
   DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS,
   verifyChatGptWebhook,
   verifyGrokWebhook,
+  type VerifiedProviderWebhook,
+  type VerifyWebhookParams,
   type WebhookProvider,
   type WebhookReplayStore,
   type WebhookVerificationError,
 } from "@nech/protocols";
-import {
-  postMessage,
-  redactSecrets,
-  type NechProcessRuntime,
-} from "@nech/runtime";
-import { Cause, Exit } from "effect";
+import { redactSecrets, type NechProcessRuntime } from "@nech/runtime";
 import type { Context } from "hono";
 import {
   mapDomainFailureToApiError,
@@ -22,8 +24,8 @@ import {
 
 export interface WebhookBinding {
   readonly provider: WebhookProvider;
-  readonly connectionId: string;
-  readonly workspaceId: string;
+  readonly connectionId: ConnectionId;
+  readonly workspaceId: WorkspaceId;
   readonly signingSecret: string;
   readonly principal: ParticipantPrincipal;
 }
@@ -31,6 +33,9 @@ export interface WebhookBinding {
 export interface WebhookBindingRegistry {
   resolve(
     provider: WebhookProvider,
+    connectionId: string,
+  ): Promise<WebhookBinding | undefined>;
+  resolveByConnectionId?(
     connectionId: string,
   ): Promise<WebhookBinding | undefined>;
 }
@@ -41,6 +46,31 @@ export interface WebhookRouteDeps {
   readonly replayStore: WebhookReplayStore;
   readonly now?: () => Date;
   readonly replayTtlSeconds?: number;
+}
+
+export const EMPTY_WEBHOOK_REGISTRY: WebhookBindingRegistry = {
+  async resolve() {
+    return undefined;
+  },
+  async resolveByConnectionId() {
+    return undefined;
+  },
+};
+
+function verifyForProvider(
+  provider: WebhookProvider,
+  params: VerifyWebhookParams,
+): Result<VerifiedProviderWebhook, WebhookVerificationError> {
+  switch (provider) {
+    case "chatgpt":
+      return verifyChatGptWebhook(params);
+    case "grok":
+      return verifyGrokWebhook(params);
+    default: {
+      const unhandled: never = provider;
+      return unhandled;
+    }
+  }
 }
 
 function mapWebhookErrorToApiError(
@@ -87,14 +117,33 @@ function mapWebhookErrorToApiError(
   }
 }
 
+async function resolveBinding(
+  registry: WebhookBindingRegistry,
+  provider: WebhookProvider | undefined,
+  connectionId: string,
+): Promise<WebhookBinding | undefined> {
+  if (provider !== undefined) {
+    const found = await registry.resolve(provider, connectionId);
+    return found !== undefined && found.provider === provider
+      ? found
+      : undefined;
+  }
+  if (registry.resolveByConnectionId !== undefined) {
+    return registry.resolveByConnectionId(connectionId);
+  }
+  const chatGpt = await registry.resolve("chatgpt", connectionId);
+  if (chatGpt !== undefined) return chatGpt;
+  return registry.resolve("grok", connectionId);
+}
+
 export async function handleProviderWebhook(
   c: Context,
-  provider: WebhookProvider,
+  provider: WebhookProvider | undefined,
   connectionId: string,
   deps: WebhookRouteDeps,
 ): Promise<Response> {
-  const binding = await deps.registry.resolve(provider, connectionId);
-  if (binding === undefined || binding.provider !== provider) {
+  const binding = await resolveBinding(deps.registry, provider, connectionId);
+  if (binding === undefined) {
     return c.json(
       {
         error: {
@@ -108,7 +157,7 @@ export async function handleProviderWebhook(
 
   const rawBody = await c.req.text();
   const nowMs = (deps.now ?? (() => new Date()))().getTime();
-  const verifyParams = {
+  const verifyParams: VerifyWebhookParams = {
     headers: c.req.raw.headers,
     rawBody,
     target: {
@@ -120,11 +169,7 @@ export async function handleProviderWebhook(
     nowMs,
   };
 
-  const verified =
-    provider === "chatgpt"
-      ? await verifyChatGptWebhook(verifyParams)
-      : await verifyGrokWebhook(verifyParams);
-
+  const verified = verifyForProvider(binding.provider, verifyParams);
   if (!verified.ok) {
     const spec = mapWebhookErrorToApiError(
       verified.error,
@@ -133,7 +178,7 @@ export async function handleProviderWebhook(
     return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
   }
 
-  const scopeKey = `${provider}:${binding.workspaceId}:${binding.connectionId}`;
+  const scopeKey = `${binding.provider}:${binding.workspaceId}:${binding.connectionId}`;
   const claim = await deps.replayStore.claim(
     scopeKey,
     verified.value.eventId,
@@ -152,37 +197,28 @@ export async function handleProviderWebhook(
     );
   }
 
-  const exit = await deps.runtime.runWithPrincipal(
+  const result = await deps.runtime.runPostMessage(
     binding.principal,
-    postMessage(verified.value.sendInput),
+    verified.value.sendInput,
     { signal: c.req.raw.signal },
   );
 
-  if (Exit.isSuccess(exit)) {
-    return c.json(exit.value, 201);
+  if (result.ok) {
+    return c.json(result.value, 201);
   }
 
-  const failure = Cause.findFail(exit.cause);
-  if (failure._tag === "Success") {
-    const spec = mapDomainFailureToApiError(failure.success.error);
-    return c.json(
-      {
-        error: {
-          code: spec.code,
-          message: redactSecrets(spec.message, [binding.signingSecret]),
-        },
-      },
-      spec.httpStatus,
-    );
+  if (result.error._tag === "StorageUnavailable") {
+    await deps.replayStore.release(scopeKey, verified.value.eventId);
   }
 
+  const spec = mapDomainFailureToApiError(result.error);
   return c.json(
     {
       error: {
-        code: "INTERNAL_ERROR",
-        message: "webhook processing failed",
+        code: spec.code,
+        message: redactSecrets(spec.message, [binding.signingSecret]),
       },
     },
-    500,
+    spec.httpStatus,
   );
 }
