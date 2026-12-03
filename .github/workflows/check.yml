@@ -51,6 +51,28 @@ jobs:
       - name: Run tests
         run: bun run test
 
+  rls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        timeout-minutes: 3
+        with:
+          version: "3.2.0"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.5"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Start local Supabase
+        run: bun run supabase:start
+      - name: Run RLS and live drift gates
+        run: bun run test:rls
+      - name: Stop local Supabase
+        if: always()
+        run: bun run supabase:stop
+
   secret-scan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -63,15 +85,15 @@ jobs:
           extra_args: --only-verified
 
   check:
-    needs: [static, test, secret-scan]
+    needs: [static, test, rls, secret-scan]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Verify all required checks passed
         run: |
-          if [ "${{ needs.static.result }}" != "success" ] || [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.secret-scan.result }}" != "success" ]; then
-            echo "static=${{ needs.static.result }} test=${{ needs.test.result }} secret-scan=${{ needs.secret-scan.result }}"
+          if [ "${{ needs.static.result }}" != "success" ] || [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.rls.result }}" != "success" ] || [ "${{ needs.secret-scan.result }}" != "success" ]; then
+            echo "static=${{ needs.static.result }} test=${{ needs.test.result }} rls=${{ needs.rls.result }} secret-scan=${{ needs.secret-scan.result }}"
             exit 1
           fi
           echo "All check gates passed."

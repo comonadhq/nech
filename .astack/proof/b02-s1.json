@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "change": "b02-s1",
+  "base": "3c08b9ea8374df58cda132cb2aab2267a50998a9",
+  "scope": [
+    { "path": ".astack/**", "obligation": "RLS-01" },
+    { "path": ".github/workflows/check.yml", "obligation": "RLS-01" },
+    { "path": "AGENTS.md", "obligation": "SCHEMA-SECURITY-01" },
+    { "path": "NOTICE.md", "obligation": "RLS-01" },
+    { "path": "bun.lock", "obligation": "RLS-01" },
+    { "path": "docs/**", "obligation": "SCHEMA-SECURITY-01" },
+    { "path": "formal/B02Rls.*", "obligation": "RLS-02" },
+    { "path": "package.json", "obligation": "RLS-01" },
+    { "path": "packages/auth/**", "obligation": "DB-ENTRY-01" },
+    { "path": "packages/db/**", "obligation": "RLS-01" },
+    { "path": "packages/supabase/**", "obligation": "SCHEMA-SECURITY-01" },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "SCHEMA-SECURITY-01"
+    },
+    { "path": "tooling/**", "obligation": "SCHEMA-SECURITY-01" },
+    { "path": "tsconfig.json", "obligation": "RLS-01" }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/nech-release-one/B02.md",
+    "aggregate": {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "symbol": "Workspace"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Delivery",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Each tenant reference and RLS transaction agree on workspace_id with zero cross-Workspace leaks",
+        "modelRef": "NoCrossWorkspaceLeak"
+      },
+      {
+        "name": "Fresh pooled transactions cannot inherit prior role or claim authority after commit or rollback",
+        "modelRef": "NoStaleAuthorityAfterTx"
+      },
+      {
+        "name": "Revoked credentials cannot commit an in-flight append because FOR SHARE locks linearize writes against revocation",
+        "modelRef": "NoCommitAfterRevoke"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0005-credential-lookup-and-revoke-write-locking.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b02-s1-links.json",
+      "criteria": [
+        "RLS-01",
+        "DB-ENTRY-01",
+        "RLS-02",
+        "APPEND-ORDER-01",
+        "AUDIT-INTEGRITY-01",
+        "MIGRATION-RESUME-01",
+        "SCHEMA-SECURITY-01"
+      ]
+    }
+  },
+  "abstraction": {
+    "hides": "PostgreSQL SET LOCAL ROLE transitions, transaction-local set_config claims, narrow SECURITY DEFINER credential lookups, FOR SHARE row lock helpers, and SQL-to-Drizzle schema drift parsing",
+    "callersKnow": [
+      "withRlsTransaction requires a runtime-verified Principal, sets transaction-local role and claims with prepare: false, and resets authority on commit or rollback",
+      "appendMessage locks active credential, participant, membership, and conversation rows before writing Message, Inbox, Outbox, and Audit Event atomically",
+      "bun run test:rls and bun run schema:drift fail on missing FORCE RLS, missing policies, unbound access, audit tampering, or schema drift"
+    ],
+    "deletionTest": "Removing packages/auth or packages/db/src/rls.ts would duplicate raw set_config calls, role switches, and revocation lock queries across every route and worker",
+    "alternatives": [
+      {
+        "name": "Ambient service-role Drizzle connections with application WHERE workspace_id filters",
+        "rejectedBecause": "A single missed predicate leaks cross-Workspace rows and violates ADR 0002 D3"
+      },
+      {
+        "name": "Verify credentials outside the write transaction without FOR SHARE row locks",
+        "rejectedBecause": "A concurrent credential or membership revocation can commit before appendMessage commits, violating ADR 0005 D1"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/rls.ts",
+          "symbol": "withRlsTransaction"
+        },
+        "modelAction": "BeginBindWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/rls.ts",
+          "symbol": "bindWorkspace"
+        },
+        "modelAction": "ReadTenant"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessage"
+        },
+        "modelAction": "AcquireWriteLock"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "CommitWrite"
+      }
+    ],
+    "omitted": [
+      "Multi-node Supavisor proxy framing, Hono HTTP middleware, Effect Layer wiring, and Trigger.dev job dispatch scheduled for B03"
+    ]
+  },
+  "model": {
+    "module": "formal/B02Rls.tla",
+    "config": "formal/B02Rls.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Workspaces = {\"wsA\", \"wsB\"} and MaxWrites = 2 on a single reused pooled connection cycling across tenant, worker, read, write, rollback, credential revocation, and membership or contact revocation steps"
+    ],
+    "fairness": [
+      "Weak fairness on CommitWrite, CommitReadOnly, and RollbackTx ensures every opened transaction releases its local role, claims, and FOR SHARE lock"
+    ],
+    "invariants": [
+      "TypeOK",
+      "NoStaleAuthorityAfterTx",
+      "NoCrossWorkspaceLeak",
+      "NoCommitAfterRevoke"
+    ],
+    "properties": ["TransactionsAlwaysRelease"]
+  },
+  "negative": {
+    "file": "formal/B02Rls.tla",
+    "action": "RevokeCredential",
+    "original": "/\\ writeLock /= ws",
+    "replacement": "/\\ TRUE",
+    "defect": "Omitting the FOR SHARE row lock lets credential revocation complete during an active write transaction and allows a revoked caller to commit",
+    "expect": {
+      "kind": "invariant",
+      "name": "NoCommitAfterRevoke"
+    }
+  },
+  "limits": [
+    "Local verification pools connections through postgres.js with prepare: false against PostgreSQL 17.12 because local Supavisor rejects custom non-superuser roles; hosted Supavisor port 6543 verification happens in M6.",
+    "The finite TLA+ model checks transaction-local authority reset, cross-Workspace read isolation, and write-versus-revocation linearization, not SQL parser internals or PostgreSQL MVCC buffer management."
+  ]
+}

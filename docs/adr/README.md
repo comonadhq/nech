@@ -6,3 +6,4 @@
 | [0002](./0002-workspace-isolation-and-sql-first-schema.md)     | Workspaces isolate data through SQL-first migrations, RLS, and one membership table | Accepted |
 | [0003](./0003-effect-v4-domain-core-and-all-doors-hono-api.md) | Effect 4 runs domain logic behind an all-doors Hono API and Node 22 workers         | Accepted |
 | [0004](./0004-ui-sdk-primitives-and-vercel-fly-split.md)       | Web UI runs on UI SDK and Next.js on Vercel while API runs on Fly.io                | Accepted |
+| [0005](./0005-credential-lookup-and-revoke-write-locking.md)   | Restricted credential lookup and row locks linearize revocation with writes         | Accepted |

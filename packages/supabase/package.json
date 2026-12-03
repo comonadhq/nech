@@ -1,0 +1,12 @@
+{
+  "name": "@nech/supabase",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "reset": "supabase db reset",
+    "start": "supabase start",
+    "status": "supabase status",
+    "stop": "supabase stop",
+    "test:pgtap": "supabase test db"
+  }
+}

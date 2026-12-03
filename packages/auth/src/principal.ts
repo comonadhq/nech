@@ -1,0 +1,667 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import type { Result } from "./result";
+
+declare const idBrand: unique symbol;
+const verifiedAuthority: unique symbol = Symbol("nech.verifiedAuthority");
+const verifiedPrincipals = new WeakSet<object>();
+
+function sealPrincipal<T extends object>(value: T): T {
+  const frozen = Object.freeze(value);
+  verifiedPrincipals.add(frozen);
+  return frozen;
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+type Brand<Tag extends string> = { readonly [idBrand]: Tag };
+type Id<Tag extends string> = string & Brand<Tag>;
+
+export type WorkspaceId = Id<"Workspace">;
+export type ParticipantId = Id<"Participant">;
+export type ConversationId = Id<"Conversation">;
+export type UserId = Id<"User">;
+export type ConnectionId = Id<"Connection">;
+export type CredentialId = Id<"Credential">;
+export type ContactId = Id<"Contact">;
+export type MessageId = Id<"Message">;
+export type OutboxId = Id<"Outbox">;
+export type IdempotencyKey = Id<"IdempotencyKey">;
+
+export const PARTICIPANT_SCOPES = ["messages:send", "messages:read"] as const;
+export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuidFor<Tag extends string>(value: string): value is Id<Tag> {
+  return UUID_PATTERN.test(value);
+}
+
+function parseUuid<Tag extends string>(
+  raw: string,
+  label: Tag,
+): Result<Id<Tag>, string> {
+  const normalized = raw.trim().toLowerCase();
+  if (!isUuidFor<Tag>(normalized)) {
+    return { ok: false, error: `invalid ${label} UUID "${raw}"` };
+  }
+  return { ok: true, value: normalized };
+}
+
+export function parseWorkspaceId(raw: string): Result<WorkspaceId, string> {
+  return parseUuid(raw, "Workspace");
+}
+
+export function parseParticipantId(raw: string): Result<ParticipantId, string> {
+  return parseUuid(raw, "Participant");
+}
+
+export function parseConversationId(
+  raw: string,
+): Result<ConversationId, string> {
+  return parseUuid(raw, "Conversation");
+}
+
+export function parseUserId(raw: string): Result<UserId, string> {
+  return parseUuid(raw, "User");
+}
+
+export function parseConnectionId(raw: string): Result<ConnectionId, string> {
+  return parseUuid(raw, "Connection");
+}
+
+export function parseCredentialId(raw: string): Result<CredentialId, string> {
+  return parseUuid(raw, "Credential");
+}
+
+export function parseContactId(raw: string): Result<ContactId, string> {
+  return parseUuid(raw, "Contact");
+}
+
+export function parseMessageId(raw: string): Result<MessageId, string> {
+  return parseUuid(raw, "Message");
+}
+
+export function parseOutboxId(raw: string): Result<OutboxId, string> {
+  return parseUuid(raw, "Outbox");
+}
+
+function isIdempotencyKey(value: string): value is IdempotencyKey {
+  return value.length >= 1 && value.length <= 256;
+}
+
+export function parseIdempotencyKey(
+  raw: string,
+): Result<IdempotencyKey, string> {
+  const trimmed = raw.trim();
+  if (!isIdempotencyKey(trimmed)) {
+    return {
+      ok: false,
+      error: "idempotencyKey must be between 1 and 256 characters",
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+function isParticipantScope(value: string): value is ParticipantScope {
+  for (const candidate of PARTICIPANT_SCOPES) {
+    if (candidate === value) return true;
+  }
+  return false;
+}
+
+export function parseScopes(
+  rawScopes: readonly string[],
+): Result<readonly ParticipantScope[], string> {
+  const valid: ParticipantScope[] = [];
+  for (const raw of rawScopes) {
+    if (!isParticipantScope(raw)) {
+      return { ok: false, error: `unknown scope "${raw}"` };
+    }
+    if (!valid.includes(raw)) {
+      valid.push(raw);
+    }
+  }
+  return { ok: true, value: Object.freeze(valid) };
+}
+
+interface VerifiedWorkspace {
+  readonly [verifiedAuthority]: true;
+  readonly workspaceId: WorkspaceId;
+}
+
+interface ParticipantAuthority extends VerifiedWorkspace {
+  readonly participantId: ParticipantId;
+  readonly scopes: readonly ParticipantScope[];
+}
+
+export interface HumanPrincipal extends ParticipantAuthority {
+  readonly kind: "human";
+  readonly userId: UserId;
+}
+
+export interface MachinePrincipal extends ParticipantAuthority {
+  readonly kind: "machine";
+  readonly connectionId: ConnectionId;
+  readonly credentialId: CredentialId;
+}
+
+export interface ExternalContactPrincipal extends ParticipantAuthority {
+  readonly kind: "external-contact";
+  readonly contactId: ContactId;
+  readonly credentialId: CredentialId;
+}
+
+export interface WorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "deliver-message";
+  readonly outboxId: OutboxId;
+}
+
+export type ParticipantPrincipal =
+  HumanPrincipal | MachinePrincipal | ExternalContactPrincipal;
+
+export type Principal = ParticipantPrincipal | WorkerPrincipal;
+
+export type AuthFailure =
+  | { readonly _tag: "Unauthenticated"; readonly reason: string }
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "AuthUnavailable"; readonly reason: string };
+
+export interface CredentialLookupRow {
+  readonly credentialId: string;
+  readonly workspaceId: string;
+  readonly participantId: string;
+  readonly connectionId: string | null;
+  readonly contactId: string | null;
+  readonly principalKind: "machine" | "external-contact";
+  readonly scopes: readonly string[];
+  readonly revokedAt: Date | null;
+  readonly expiresAt: Date | null;
+}
+
+export interface HumanLookupRow {
+  readonly workspaceId: string;
+  readonly participantId: string;
+  readonly userId: string;
+  readonly role: "owner" | "admin" | "member";
+  readonly revokedAt: Date | null;
+}
+
+export interface WorkerOutboxLookupRow {
+  readonly workspaceId: string;
+  readonly outboxId: string;
+}
+
+export interface CredentialLookupStore {
+  lookupCredentialByHash(
+    tokenHash: string,
+  ): Promise<Result<CredentialLookupRow | undefined, AuthFailure>>;
+  lookupHumanParticipant(
+    userId: UserId,
+    workspaceId: WorkspaceId,
+  ): Promise<Result<HumanLookupRow | undefined, AuthFailure>>;
+  lookupOutboxForWorker(
+    workspaceId: WorkspaceId,
+    outboxId: OutboxId,
+  ): Promise<Result<WorkerOutboxLookupRow | undefined, AuthFailure>>;
+}
+
+export interface VerifiedHumanJwtClaims {
+  readonly userId: UserId;
+}
+
+export interface HumanJwtVerifier {
+  verify(
+    rawJwt: string,
+    now: Date,
+  ): Promise<Result<VerifiedHumanJwtClaims, AuthFailure>>;
+}
+
+export interface Hs256JwtVerifierConfig {
+  readonly secret: string;
+  readonly issuer: string;
+  readonly audience: string;
+}
+
+const BASE64URL_PART = /^[A-Za-z0-9_-]+$/;
+
+function decodeJsonBase64Url(part: string): Result<unknown, AuthFailure> {
+  if (!BASE64URL_PART.test(part)) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "malformed jwt encoding" },
+    };
+  }
+  try {
+    const decoded = Buffer.from(part, "base64url").toString("utf8");
+    return { ok: true, value: JSON.parse(decoded) };
+  } catch {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "invalid jwt json" },
+    };
+  }
+}
+
+export function createHs256JwtVerifier(
+  config: Hs256JwtVerifierConfig,
+): HumanJwtVerifier {
+  return {
+    async verify(
+      rawJwt: string,
+      now: Date,
+    ): Promise<Result<VerifiedHumanJwtClaims, AuthFailure>> {
+      const trimmed = rawJwt.trim();
+      const parts = trimmed.split(".");
+      if (parts.length !== 3) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "malformed jwt token" },
+        };
+      }
+      const [rawHeader, rawPayload, rawSignature] = parts;
+      if (
+        rawHeader === undefined ||
+        rawPayload === undefined ||
+        rawSignature === undefined ||
+        !BASE64URL_PART.test(rawSignature)
+      ) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "malformed jwt segments" },
+        };
+      }
+
+      const headerResult = decodeJsonBase64Url(rawHeader);
+      if (!headerResult.ok) return headerResult;
+      if (!isRecord(headerResult.value) || headerResult.value.alg !== "HS256") {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "unsupported jwt alg" },
+        };
+      }
+
+      const expectedSignature = createHmac("sha256", config.secret)
+        .update(`${rawHeader}.${rawPayload}`, "utf8")
+        .digest();
+      const actualSignature = Buffer.from(rawSignature, "base64url");
+      if (
+        actualSignature.length !== expectedSignature.length ||
+        !timingSafeEqual(actualSignature, expectedSignature)
+      ) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "invalid jwt signature" },
+        };
+      }
+
+      const payloadResult = decodeJsonBase64Url(rawPayload);
+      if (!payloadResult.ok) return payloadResult;
+      const payload = payloadResult.value;
+      if (!isRecord(payload)) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "invalid jwt payload" },
+        };
+      }
+
+      if (payload.iss !== config.issuer) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt issuer mismatch" },
+        };
+      }
+      const audienceMatches =
+        payload.aud === config.audience ||
+        (Array.isArray(payload.aud) && payload.aud.includes(config.audience));
+      if (!audienceMatches) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt audience mismatch" },
+        };
+      }
+      if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt missing exp" },
+        };
+      }
+      if (payload.exp * 1000 <= now.getTime()) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt expired" },
+        };
+      }
+      if (payload.nbf !== undefined) {
+        if (
+          typeof payload.nbf !== "number" ||
+          !Number.isFinite(payload.nbf) ||
+          payload.nbf * 1000 > now.getTime()
+        ) {
+          return {
+            ok: false,
+            error: { _tag: "Unauthenticated", reason: "jwt not yet valid" },
+          };
+        }
+      }
+      if (typeof payload.sub !== "string") {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt missing sub" },
+        };
+      }
+      const parsedUser = parseUserId(payload.sub);
+      if (!parsedUser.ok) {
+        return {
+          ok: false,
+          error: { _tag: "Unauthenticated", reason: "jwt invalid sub" },
+        };
+      }
+      return { ok: true, value: { userId: parsedUser.value } };
+    },
+  };
+}
+
+export function isVerifiedPrincipal(value: Principal): boolean {
+  return (
+    verifiedPrincipals.has(value) &&
+    value[verifiedAuthority] === true &&
+    Object.isFrozen(value)
+  );
+}
+
+export function hashBearerToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken, "utf8").digest("hex");
+}
+
+export async function authenticateHumanJwt(
+  verifier: HumanJwtVerifier,
+  store: CredentialLookupStore,
+  rawJwt: string,
+  workspaceId: WorkspaceId,
+  now: () => Date = () => new Date(),
+): Promise<Result<HumanPrincipal, AuthFailure>> {
+  const verified = await verifier.verify(rawJwt, now());
+  if (!verified.ok) return verified;
+  const userId = verified.value.userId;
+
+  const lookup = await store.lookupHumanParticipant(userId, workspaceId);
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined || row.revokedAt !== null) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "human participant is not active" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedParticipant = parseParticipantId(row.participantId);
+  const parsedUser = parseUserId(row.userId);
+  if (!parsedWorkspace.ok || !parsedParticipant.ok || !parsedUser.ok) {
+    return {
+      ok: false,
+      error: { _tag: "AuthUnavailable", reason: "invalid human lookup row" },
+    };
+  }
+  if (parsedWorkspace.value !== workspaceId || parsedUser.value !== userId) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "workspace or user mismatch" },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "human" as const,
+      workspaceId: parsedWorkspace.value,
+      participantId: parsedParticipant.value,
+      userId: parsedUser.value,
+      scopes: Object.freeze([...PARTICIPANT_SCOPES]),
+    }),
+  };
+}
+
+export async function authenticateBearerToken(
+  store: CredentialLookupStore,
+  rawToken: string,
+  expectedWorkspaceId: WorkspaceId,
+  now: () => Date = () => new Date(),
+): Promise<Result<MachinePrincipal | ExternalContactPrincipal, AuthFailure>> {
+  const trimmed = rawToken.trim();
+  if (trimmed === "") {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "empty bearer token" },
+    };
+  }
+  const lookup = await store.lookupCredentialByHash(hashBearerToken(trimmed));
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "credential not found" },
+    };
+  }
+  if (row.revokedAt !== null) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "credential revoked" },
+    };
+  }
+  if (row.expiresAt !== null && row.expiresAt.getTime() <= now().getTime()) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "credential expired" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedParticipant = parseParticipantId(row.participantId);
+  const parsedCredential = parseCredentialId(row.credentialId);
+  const parsedScopes = parseScopes(row.scopes);
+  if (
+    !parsedWorkspace.ok ||
+    !parsedParticipant.ok ||
+    !parsedCredential.ok ||
+    !parsedScopes.ok
+  ) {
+    return {
+      ok: false,
+      error: { _tag: "AuthUnavailable", reason: "corrupt credential metadata" },
+    };
+  }
+  if (parsedWorkspace.value !== expectedWorkspaceId) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "credential workspace mismatch" },
+    };
+  }
+
+  switch (row.principalKind) {
+    case "machine": {
+      if (row.connectionId === null) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "machine credential missing connection",
+          },
+        };
+      }
+      const parsedConnection = parseConnectionId(row.connectionId);
+      if (!parsedConnection.ok) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: parsedConnection.error },
+        };
+      }
+      return {
+        ok: true,
+        value: sealPrincipal({
+          [verifiedAuthority]: true as const,
+          kind: "machine" as const,
+          workspaceId: parsedWorkspace.value,
+          participantId: parsedParticipant.value,
+          connectionId: parsedConnection.value,
+          credentialId: parsedCredential.value,
+          scopes: parsedScopes.value,
+        }),
+      };
+    }
+    case "external-contact": {
+      if (row.contactId === null) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "external contact credential missing contact",
+          },
+        };
+      }
+      const parsedContact = parseContactId(row.contactId);
+      if (!parsedContact.ok) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: parsedContact.error },
+        };
+      }
+      return {
+        ok: true,
+        value: sealPrincipal({
+          [verifiedAuthority]: true as const,
+          kind: "external-contact" as const,
+          workspaceId: parsedWorkspace.value,
+          participantId: parsedParticipant.value,
+          contactId: parsedContact.value,
+          credentialId: parsedCredential.value,
+          scopes: parsedScopes.value,
+        }),
+      };
+    }
+    default: {
+      const unhandled: never = row.principalKind;
+      return unhandled;
+    }
+  }
+}
+
+export async function authorizeWorkerOutbox(
+  store: CredentialLookupStore,
+  workspaceId: WorkspaceId,
+  outboxId: OutboxId,
+): Promise<Result<WorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupOutboxForWorker(workspaceId, outboxId);
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "outbox row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedOutbox = parseOutboxId(row.outboxId);
+  if (!parsedWorkspace.ok || !parsedOutbox.ok) {
+    return {
+      ok: false,
+      error: { _tag: "AuthUnavailable", reason: "invalid outbox lookup row" },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedOutbox.value !== outboxId
+  ) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "outbox workspace mismatch" },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "deliver-message" as const,
+      outboxId: parsedOutbox.value,
+    }),
+  };
+}
+
+export interface RlsBinding {
+  readonly role: "nech_tenant" | "nech_worker";
+  readonly workspaceId: WorkspaceId;
+  readonly principalKind: Principal["kind"];
+  readonly participantId: string;
+  readonly userId: string;
+  readonly credentialId: string;
+  readonly connectionId: string;
+  readonly contactId: string;
+  readonly outboxId: string;
+  readonly authMode: string;
+}
+
+export function toRlsBinding(principal: Principal): RlsBinding {
+  switch (principal.kind) {
+    case "human":
+      return {
+        role: "nech_tenant",
+        workspaceId: principal.workspaceId,
+        principalKind: "human",
+        participantId: principal.participantId,
+        userId: principal.userId,
+        credentialId: "",
+        connectionId: "",
+        contactId: "",
+        outboxId: "",
+        authMode: "supabase-jwt",
+      };
+    case "machine":
+      return {
+        role: "nech_tenant",
+        workspaceId: principal.workspaceId,
+        principalKind: "machine",
+        participantId: principal.participantId,
+        userId: "",
+        credentialId: principal.credentialId,
+        connectionId: principal.connectionId,
+        contactId: "",
+        outboxId: "",
+        authMode: "participant-token",
+      };
+    case "external-contact":
+      return {
+        role: "nech_tenant",
+        workspaceId: principal.workspaceId,
+        principalKind: "external-contact",
+        participantId: principal.participantId,
+        userId: "",
+        credentialId: principal.credentialId,
+        connectionId: "",
+        contactId: principal.contactId,
+        outboxId: "",
+        authMode: "external-contact-token",
+      };
+    case "worker":
+      return {
+        role: "nech_worker",
+        workspaceId: principal.workspaceId,
+        principalKind: "worker",
+        participantId: "",
+        userId: "",
+        credentialId: "",
+        connectionId: "",
+        contactId: "",
+        outboxId: principal.outboxId,
+        authMode: "worker-task",
+      };
+    default: {
+      const unhandled: never = principal;
+      return unhandled;
+    }
+  }
+}

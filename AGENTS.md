@@ -9,7 +9,7 @@ Read [CONTEXT.md](./CONTEXT.md), [docs/adr/README.md](./docs/adr/README.md), and
 - `effect` (`4.x` LTS) stays inside `packages/domain`, `packages/application`, and `packages/runtime`; client apps never import `effect` (`ADR 0003`).
 - Operations own one `UnitOfWork` over process-scoped Effect Layers, one Hono-on-Bun API projects `.meta({ rest, mcp, scope })` tRPC procedures with `parity:doors`, `ContractBridge` emits Effect-free `packages/contracts`, and Trigger.dev v4 runs on `runtime: "node-22"` with IDs-only payloads (`ADR 0003`).
 - Web apps use `@ui-sdk/core` and `@ui-sdk/react` gated by `ui-sdk-test`, Next.js 16, Tailwind v4, and AI SDK 7 with Vercel AI Gateway, hold no direct database client, and deploy to Vercel `lhr1` while `apps/api` deploys to Fly.io `lhr` under a UK or EEA residency policy (`ADR 0004`).
-- Local Nech stacks reserve port bases `3700` (apps) and `55020` (Supabase).
+- Local Nech stacks reserve port bases `3700` (apps) and `55320` (Supabase).
 
 ## Agent skills
 

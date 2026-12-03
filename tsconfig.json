@@ -1,5 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
   "files": [],
-  "include": ["tooling/**/*.ts", "tests/**/*.ts"]
+  "include": [
+    "tooling/**/*.ts",
+    "tests/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/tests/**/*.ts"
+  ]
 }

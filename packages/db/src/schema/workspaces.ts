@@ -1,0 +1,420 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  foreignKey,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const workspaces = pgTable("workspaces", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const participants = pgTable(
+  "participants",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    kind: text("kind").notNull(),
+    role: text("role").notNull(),
+    userId: uuid("user_id"),
+    displayName: text("display_name").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("participants_workspace_id_id_key").on(table.workspaceId, table.id),
+    uniqueIndex("participants_workspace_human_user_key")
+      .on(table.workspaceId, table.userId)
+      .where(sql`kind = 'human'`),
+    foreignKey({
+      name: "participants_workspace_id_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const connections = pgTable(
+  "connections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    transport: text("transport").notNull(),
+    provider: text("provider").notNull(),
+    status: text("status").default("active").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("connections_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "connections_workspace_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    externalIdentifier: text("external_identifier").notNull(),
+    scopes: text("scopes").array().default([]).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("contacts_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("contacts_workspace_participant_key").on(
+      table.workspaceId,
+      table.participantId,
+    ),
+    foreignKey({
+      name: "contacts_workspace_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    kind: text("kind").notNull(),
+    lastSequence: bigint("last_sequence", { mode: "bigint" })
+      .default(0n)
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("conversations_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "conversations_workspace_id_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const channels = pgTable(
+  "channels",
+  {
+    conversationId: uuid("conversation_id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    purpose: text("purpose").default("").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("channels_workspace_slug_key").on(table.workspaceId, table.slug),
+    foreignKey({
+      name: "channels_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const conversationMembers = pgTable(
+  "conversation_members",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    role: text("role").default("member").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.workspaceId, table.conversationId, table.participantId],
+    }),
+    foreignKey({
+      name: "conversation_members_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "conversation_members_workspace_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    senderParticipantId: uuid("sender_participant_id").notNull(),
+    sequence: bigint("sequence", { mode: "bigint" }).notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    blocks: jsonb("blocks").notNull(),
+    postedAt: timestamp("posted_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("messages_workspace_conversation_id_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.id,
+    ),
+    unique("messages_workspace_conversation_sequence_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.sequence,
+    ),
+    unique("messages_workspace_sender_idempotency_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.senderParticipantId,
+      table.idempotencyKey,
+    ),
+    foreignKey({
+      name: "messages_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "messages_workspace_sender_fkey",
+      columns: [table.workspaceId, table.senderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const inboxItems = pgTable(
+  "inbox_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    recipientParticipantId: uuid("recipient_participant_id").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("inbox_items_workspace_message_recipient_key").on(
+      table.workspaceId,
+      table.messageId,
+      table.recipientParticipantId,
+    ),
+    foreignKey({
+      name: "inbox_items_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "inbox_items_workspace_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "inbox_items_workspace_recipient_fkey",
+      columns: [table.workspaceId, table.recipientParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const outboxEvents = pgTable(
+  "outbox_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    eventType: text("event_type").notNull(),
+    status: text("status").default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("outbox_events_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("outbox_events_workspace_id_message_id_key").on(
+      table.workspaceId,
+      table.id,
+      table.messageId,
+    ),
+    foreignKey({
+      name: "outbox_events_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "outbox_events_workspace_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    outboxId: uuid("outbox_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    recipientParticipantId: uuid("recipient_participant_id").notNull(),
+    status: text("status").default("queued").notNull(),
+    attempt: integer("attempt").default(1).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "deliveries_workspace_outbox_fkey",
+      columns: [table.workspaceId, table.outboxId, table.messageId],
+      foreignColumns: [
+        outboxEvents.workspaceId,
+        outboxEvents.id,
+        outboxEvents.messageId,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "deliveries_workspace_message_fkey",
+      columns: [table.workspaceId, table.messageId],
+      foreignColumns: [messages.workspaceId, messages.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "deliveries_workspace_recipient_fkey",
+      columns: [table.workspaceId, table.recipientParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    actorParticipantId: uuid("actor_participant_id").notNull(),
+    eventType: text("event_type").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    metadata: jsonb("metadata").default({}).notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "audit_events_workspace_id_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "audit_events_workspace_actor_fkey",
+      columns: [table.workspaceId, table.actorParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const publicSchema = {
+  workspaces,
+  participants,
+  connections,
+  contacts,
+  conversations,
+  channels,
+  conversationMembers,
+  messages,
+  inboxItems,
+  outboxEvents,
+  deliveries,
+  auditEvents,
+} as const;
+
+export type Workspace = typeof workspaces.$inferSelect;
+export type Participant = typeof participants.$inferSelect;
+export type Connection = typeof connections.$inferSelect;
+export type Contact = typeof contacts.$inferSelect;
+export type Conversation = typeof conversations.$inferSelect;
+export type Channel = typeof channels.$inferSelect;
+export type ConversationMember = typeof conversationMembers.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;
+export type InboxItem = typeof inboxItems.$inferSelect;
+export type OutboxEvent = typeof outboxEvents.$inferSelect;
+export type DeliveryRow = typeof deliveries.$inferSelect;
+export type AuditEvent = typeof auditEvents.$inferSelect;
