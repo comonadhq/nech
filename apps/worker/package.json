@@ -1,0 +1,25 @@
+{
+  "name": "@nech/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./delivery": "./src/delivery.ts"
+  },
+  "dependencies": {
+    "@nech/auth": "workspace:*",
+    "@nech/db": "workspace:*",
+    "@nech/domain": "workspace:*",
+    "@nech/runtime": "workspace:*",
+    "@trigger.dev/sdk": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "postgres": "catalog:"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  }
+}
