@@ -15,7 +15,12 @@ import {
 import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
-import { publicSchema, workspaces } from "./schema/workspaces";
+import {
+  messages,
+  outboxEvents,
+  publicSchema,
+  workspaces,
+} from "./schema/workspaces";
 
 export type { Principal };
 
@@ -51,6 +56,23 @@ export interface TenantProbe {
   readonly activePrincipal: boolean;
 }
 
+export interface IdleConnectionProbe {
+  readonly backendPid: number;
+  readonly currentUser: string;
+  readonly claims: Readonly<{
+    readonly workspaceId: string | null;
+    readonly principalKind: string | null;
+    readonly participantId: string | null;
+    readonly userId: string | null;
+    readonly credentialId: string | null;
+    readonly connectionId: string | null;
+    readonly contactId: string | null;
+    readonly outboxId: string | null;
+    readonly authMode: string | null;
+  }>;
+  readonly unboundWorkspaceReadErrorCode: string | null;
+}
+
 export type IsolationResult =
   | {
       readonly isolated: true;
@@ -72,6 +94,25 @@ export function isRecord(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function readPgErrorCode(error: unknown): string | undefined {
+  if (!isRecord(error)) return undefined;
+  if (typeof error.code === "string") return error.code;
+  if (isRecord(error.cause) && typeof error.cause.code === "string") {
+    return error.cause.code;
+  }
+  return undefined;
+}
+
+function parseBackendPid(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string") return Number.parseInt(value, 10);
+  return Number.NaN;
+}
+
+function readNullableString(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 export function parseOptionalDate(value: unknown): Result<Date | null, string> {
@@ -200,6 +241,98 @@ export async function withRlsTransaction<T, E>(
   }
 }
 
+export async function inspectIdleConnection(
+  rlsDb: RlsDb,
+): Promise<Result<IdleConnectionProbe, StorageFailure>> {
+  const internal = rlsHandles.get(rlsDb);
+  if (internal === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "unrecognized database handle rejected at boundary",
+      },
+    };
+  }
+  try {
+    const rows = await internal.client`
+      select
+        pg_backend_pid() as pid,
+        current_user::text as current_user,
+        nullif(current_setting('nech.workspace_id', true), '') as workspace_id,
+        nullif(current_setting('nech.principal_kind', true), '') as principal_kind,
+        nullif(current_setting('nech.participant_id', true), '') as participant_id,
+        nullif(current_setting('nech.user_id', true), '') as user_id,
+        nullif(current_setting('nech.credential_id', true), '') as credential_id,
+        nullif(current_setting('nech.connection_id', true), '') as connection_id,
+        nullif(current_setting('nech.contact_id', true), '') as contact_id,
+        nullif(current_setting('nech.outbox_id', true), '') as outbox_id,
+        nullif(current_setting('nech.auth_mode', true), '') as auth_mode`;
+    const first = rows[0];
+    if (!isRecord(first)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "idle connection inspection returned no row",
+        },
+      };
+    }
+    const backendPid = parseBackendPid(first.pid);
+    if (!Number.isSafeInteger(backendPid) || backendPid <= 0) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "unable to read PostgreSQL backend pid",
+        },
+      };
+    }
+    if (typeof first.current_user !== "string") {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "unable to read PostgreSQL current_user",
+        },
+      };
+    }
+    let unboundWorkspaceReadErrorCode: string | null = null;
+    try {
+      await internal.client`select id from public.workspaces limit 1`;
+    } catch (error) {
+      unboundWorkspaceReadErrorCode = readPgErrorCode(error) ?? "unknown";
+    }
+    return {
+      ok: true,
+      value: {
+        backendPid,
+        currentUser: first.current_user,
+        claims: {
+          workspaceId: readNullableString(first.workspace_id),
+          principalKind: readNullableString(first.principal_kind),
+          participantId: readNullableString(first.participant_id),
+          userId: readNullableString(first.user_id),
+          credentialId: readNullableString(first.credential_id),
+          connectionId: readNullableString(first.connection_id),
+          contactId: readNullableString(first.contact_id),
+          outboxId: readNullableString(first.outbox_id),
+          authMode: readNullableString(first.auth_mode),
+        },
+        unboundWorkspaceReadErrorCode,
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: errorMessage(error),
+      },
+    };
+  }
+}
+
 export async function bindWorkspace(
   principal: Principal,
   rlsDb?: RlsDb,
@@ -221,12 +354,9 @@ export async function bindWorkspace(
     async (tx) => {
       const pidRows = await tx.execute(sql`select pg_backend_pid() as pid`);
       const firstPid = pidRows[0];
-      const backendPid =
-        isRecord(firstPid) && typeof firstPid.pid === "number"
-          ? firstPid.pid
-          : isRecord(firstPid) && typeof firstPid.pid === "string"
-            ? Number.parseInt(firstPid.pid, 10)
-            : Number.NaN;
+      const backendPid = isRecord(firstPid)
+        ? parseBackendPid(firstPid.pid)
+        : Number.NaN;
       if (!Number.isSafeInteger(backendPid) || backendPid <= 0) {
         return {
           ok: false,
@@ -238,14 +368,50 @@ export async function bindWorkspace(
       }
 
       if (binding.role === "nech_worker") {
+        const outboxRows = await tx
+          .select({
+            id: outboxEvents.id,
+            workspaceId: outboxEvents.workspaceId,
+          })
+          .from(outboxEvents);
+        const messageRows = await tx
+          .select({ workspaceId: messages.workspaceId })
+          .from(messages);
+        const workspacePrivRows = await tx.execute(
+          sql`select has_table_privilege(current_user, 'public.workspaces', 'SELECT') as can_read_workspaces`,
+        );
+        const firstPriv = workspacePrivRows[0];
+        if (isRecord(firstPriv) && firstPriv.can_read_workspaces === true) {
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason:
+                "nech_worker unexpectedly holds SELECT privilege on public.workspaces",
+            },
+          };
+        }
+        const visibleWorkspaceIds = [
+          ...new Set([
+            ...outboxRows.map((row) => row.workspaceId),
+            ...messageRows.map((row) => row.workspaceId),
+          ]),
+        ];
+        const activePrincipal =
+          principal.kind === "worker" &&
+          outboxRows.some(
+            (row) =>
+              row.id === principal.outboxId &&
+              row.workspaceId === principal.workspaceId,
+          );
         return {
           ok: true,
           value: {
             workspaceId: principal.workspaceId,
             role: "nech_worker",
             backendPid,
-            visibleWorkspaceIds: [],
-            activePrincipal: true,
+            visibleWorkspaceIds,
+            activePrincipal,
           },
         };
       }

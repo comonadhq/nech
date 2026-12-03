@@ -29,6 +29,7 @@ import {
   bindWorkspace,
   createPgCredentialLookupStore,
   createRlsDb,
+  inspectIdleConnection,
   inspectIsolation,
   loadOutboxForWorker,
   withRlsTransaction,
@@ -158,10 +159,56 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
   test("[control:pooled-rls-isolation] reuses one pooled backend PID across human, machine, external-contact, and worker roles with zero leaks", async () => {
     const wsA = parseWorkspaceId(wsAId);
     const wsB = parseWorkspaceId(wsBId);
-    const convWorker = parseConversationId(convPoolWorkerId);
-    const workerSeedKey = parseIdempotencyKey("pool-worker-seed");
-    expect(wsA.ok && wsB.ok && convWorker.ok && workerSeedKey.ok).toBe(true);
-    if (!wsA.ok || !wsB.ok || !convWorker.ok || !workerSeedKey.ok) return;
+    const convWorkerA = parseConversationId(convPoolWorkerId);
+    const convWorkerB = parseConversationId(convBId);
+    const workerSeedKeyA = parseIdempotencyKey("pool-worker-seed-a");
+    const workerSeedKeyB = parseIdempotencyKey("pool-worker-seed-b");
+    expect(
+      wsA.ok &&
+        wsB.ok &&
+        convWorkerA.ok &&
+        convWorkerB.ok &&
+        workerSeedKeyA.ok &&
+        workerSeedKeyB.ok,
+    ).toBe(true);
+    if (
+      !wsA.ok ||
+      !wsB.ok ||
+      !convWorkerA.ok ||
+      !convWorkerB.ok ||
+      !workerSeedKeyA.ok ||
+      !workerSeedKeyB.ok
+    ) {
+      return;
+    }
+
+    const emptyClaims = {
+      workspaceId: null,
+      principalKind: null,
+      participantId: null,
+      userId: null,
+      credentialId: null,
+      connectionId: null,
+      contactId: null,
+      outboxId: null,
+      authMode: null,
+    };
+    const expectCleanIdle = async (
+      dbHandle: RlsDb,
+      expectedPid: number,
+      expectedUser: string,
+    ): Promise<void> => {
+      const idle = await inspectIdleConnection(dbHandle);
+      expect(idle).toEqual({
+        ok: true,
+        value: {
+          backendPid: expectedPid,
+          currentUser: expectedUser,
+          claims: emptyClaims,
+          unboundWorkspaceReadErrorCode: "42501",
+        },
+      });
+    };
 
     const store = createPgCredentialLookupStore(singleConnDb);
     const alice = await authenticateHumanJwt(
@@ -181,24 +228,39 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     expect(alice.ok && bob.ok && agent.ok && guest.ok).toBe(true);
     if (!alice.ok || !bob.ok || !agent.ok || !guest.ok) return;
 
-    const seededForWorker = await appendMessage(singleConnDb, guest.value, {
-      conversationId: convWorker.value,
-      idempotencyKey: workerSeedKey.value,
-      blocks: [{ type: "text", text: "Seed for pooled worker check" }],
+    const seededForWorkerA = await appendMessage(singleConnDb, guest.value, {
+      conversationId: convWorkerA.value,
+      idempotencyKey: workerSeedKeyA.value,
+      blocks: [{ type: "text", text: "Seed A for pooled worker check" }],
     });
-    expect(seededForWorker.ok).toBe(true);
-    if (!seededForWorker.ok || seededForWorker.value.outboxId === undefined) {
+    const seededForWorkerB = await appendMessage(singleConnDb, bob.value, {
+      conversationId: convWorkerB.value,
+      idempotencyKey: workerSeedKeyB.value,
+      blocks: [{ type: "text", text: "Seed B for pooled worker check" }],
+    });
+    expect(seededForWorkerA.ok && seededForWorkerB.ok).toBe(true);
+    if (
+      !seededForWorkerA.ok ||
+      seededForWorkerA.value.outboxId === undefined ||
+      !seededForWorkerB.ok ||
+      seededForWorkerB.value.outboxId === undefined
+    ) {
       return;
     }
 
     const workerStore = createPgCredentialLookupStore(workerSingleConnDb);
-    const worker = await authorizeWorkerOutbox(
+    const workerA = await authorizeWorkerOutbox(
       workerStore,
       wsA.value,
-      seededForWorker.value.outboxId,
+      seededForWorkerA.value.outboxId,
     );
-    expect(worker.ok).toBe(true);
-    if (!worker.ok) return;
+    const workerB = await authorizeWorkerOutbox(
+      workerStore,
+      wsB.value,
+      seededForWorkerB.value.outboxId,
+    );
+    expect(workerA.ok && workerB.ok).toBe(true);
+    if (!workerA.ok || !workerB.ok) return;
 
     const probeA1 = await bindWorkspace(alice.value, singleConnDb);
     expect(probeA1.ok).toBe(true);
@@ -210,31 +272,68 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       backendPid: sharedPid,
     });
     expect(probeA1.value.visibleWorkspaceIds).toEqual([wsAId]);
+    await expectCleanIdle(singleConnDb, sharedPid, "nech_runtime");
 
     const probeMachine = await bindWorkspace(agent.value, singleConnDb);
     expect(probeMachine.ok).toBe(true);
     if (!probeMachine.ok) return;
     expect(probeMachine.value.backendPid).toBe(sharedPid);
     expect(probeMachine.value.visibleWorkspaceIds).toEqual([wsAId]);
+    await expectCleanIdle(singleConnDb, sharedPid, "nech_runtime");
 
     const probeGuest = await bindWorkspace(guest.value, singleConnDb);
     expect(probeGuest.ok).toBe(true);
     if (!probeGuest.ok) return;
     expect(probeGuest.value.backendPid).toBe(sharedPid);
     expect(probeGuest.value.visibleWorkspaceIds).toEqual([wsAId]);
+    await expectCleanIdle(singleConnDb, sharedPid, "nech_runtime");
 
-    const probeWorker = await bindWorkspace(worker.value, workerSingleConnDb);
-    expect(probeWorker.ok).toBe(true);
-    if (!probeWorker.ok) return;
-    expect(probeWorker.value.role).toBe("nech_worker");
+    const probeWorkerA = await bindWorkspace(workerA.value, workerSingleConnDb);
+    expect(probeWorkerA.ok).toBe(true);
+    if (!probeWorkerA.ok) return;
+    const workerPid = probeWorkerA.value.backendPid;
+    expect(probeWorkerA.value.role).toBe("nech_worker");
+    expect(probeWorkerA.value.activePrincipal).toBe(true);
+    expect(probeWorkerA.value.visibleWorkspaceIds).toEqual([wsAId]);
+    expect(inspectIsolation(probeWorkerA.value)).toEqual({
+      isolated: true,
+      workspaceId: wsA.value,
+      backendPid: workerPid,
+    });
+    await expectCleanIdle(workerSingleConnDb, workerPid, "nech_worker_runtime");
+
+    const probeWorkerB = await bindWorkspace(workerB.value, workerSingleConnDb);
+    expect(probeWorkerB.ok).toBe(true);
+    if (!probeWorkerB.ok) return;
+    expect(probeWorkerB.value.backendPid).toBe(workerPid);
+    expect(probeWorkerB.value.role).toBe("nech_worker");
+    expect(probeWorkerB.value.activePrincipal).toBe(true);
+    expect(probeWorkerB.value.visibleWorkspaceIds).toEqual([wsBId]);
+    expect(inspectIsolation(probeWorkerB.value)).toEqual({
+      isolated: true,
+      workspaceId: wsB.value,
+      backendPid: workerPid,
+    });
+    await expectCleanIdle(workerSingleConnDb, workerPid, "nech_worker_runtime");
+
+    const workerRolledBack = await withRlsTransaction<never, string>(
+      workerSingleConnDb,
+      workerA.value,
+      async () => ({ ok: false, error: "forced-worker-rollback" }),
+    );
+    expect(workerRolledBack).toEqual({
+      ok: false,
+      error: "forced-worker-rollback",
+    });
+    await expectCleanIdle(workerSingleConnDb, workerPid, "nech_worker_runtime");
 
     const workerLoaded = await loadOutboxForWorker(
       workerSingleConnDb,
-      worker.value,
+      workerA.value,
     );
     expect(workerLoaded.ok).toBe(true);
     if (workerLoaded.ok) {
-      expect(workerLoaded.value.messageId).toBe(seededForWorker.value.id);
+      expect(workerLoaded.value.messageId).toBe(seededForWorkerA.value.id);
     }
 
     const probeB1 = await bindWorkspace(bob.value, singleConnDb);
@@ -254,14 +353,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       async () => ({ ok: false, error: "forced-rollback" }),
     );
     expect(rolledBack).toEqual({ ok: false, error: "forced-rollback" });
-
-    let unboundCode: string | undefined;
-    try {
-      await rawRuntime`select id from public.workspaces`;
-    } catch (error) {
-      unboundCode = pgErrorCode(error);
-    }
-    expect(unboundCode).toBe("42501");
+    await expectCleanIdle(singleConnDb, sharedPid, "nech_runtime");
 
     const forgedHandle = await withRlsTransaction<string, never>(
       { close: async () => {} },
