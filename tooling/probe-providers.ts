@@ -11,10 +11,12 @@ import {
   hashBearerToken,
   parseConnectionId,
   parseWorkspaceId,
+  type ConnectionId,
 } from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
 import {
   createInMemoryReplayStore,
+  deriveWebhookIdempotencyKey,
   signStandardWebhook,
   type WebhookProvider,
 } from "@nech/protocols";
@@ -177,7 +179,7 @@ export async function runProviderProbes(options?: {
     const specs: readonly {
       readonly provider: WebhookProvider;
       readonly transport: "mcp-events-webhook" | "standard-webhook";
-      readonly connectionId: string;
+      readonly connectionId: ConnectionId;
       readonly secret: string;
       readonly eventType: "mcp.message.created" | "grok.message.received";
       readonly liveSecretEnv: string;
@@ -189,7 +191,7 @@ export async function runProviderProbes(options?: {
       {
         provider: "chatgpt",
         transport: "mcp-events-webhook",
-        connectionId: connChatGptId,
+        connectionId: parsedCgptConn.value,
         secret: chatGptSecret,
         eventType: "mcp.message.created",
         liveSecretEnv: "NECH_CHATGPT_WEBHOOK_SECRET",
@@ -208,7 +210,7 @@ export async function runProviderProbes(options?: {
       {
         provider: "grok",
         transport: "standard-webhook",
-        connectionId: connGrokId,
+        connectionId: parsedGrokConn.value,
         secret: grokSecret,
         eventType: "grok.message.received",
         liveSecretEnv: "NECH_GROK_WEBHOOK_SECRET",
@@ -297,7 +299,7 @@ export async function runProviderProbes(options?: {
         select count(*)::text as count
         from public.messages
         where workspace_id = ${wsId}::uuid
-          and idempotency_key = ${`${spec.provider}:${eventId}`}`;
+          and idempotency_key = ${deriveWebhookIdempotencyKey(spec.provider, spec.connectionId, eventId)}`;
       const committedRows = Number(row?.count ?? "0");
 
       let liveMode: "verified-live" | "polling-fallback" = "polling-fallback";

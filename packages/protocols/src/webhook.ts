@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
   parseConnectionId,
   parseConversationId,
@@ -102,6 +102,15 @@ function decodeSigningKey(secret: string): Result<Buffer, string> {
 
 export function isValidWebhookSigningSecret(secret: string): boolean {
   return decodeSigningKey(secret).ok;
+}
+
+export function deriveWebhookIdempotencyKey(
+  provider: WebhookProvider,
+  connectionId: ConnectionId,
+  eventId: string,
+): string {
+  const digest = createHash("sha256").update(eventId, "utf8").digest("hex");
+  return `webhook:${provider}:${connectionId}:${digest}`;
 }
 
 function computeV1Digest(
@@ -424,7 +433,11 @@ export function verifyBoundProviderWebhook(
       workspaceId: params.target.workspaceId,
       sendInput: {
         conversationId: parsedConversation.value,
-        idempotencyKey: `${expectedProvider}:${rawEventId}`,
+        idempotencyKey: deriveWebhookIdempotencyKey(
+          expectedProvider,
+          params.target.connectionId,
+          rawEventId,
+        ),
         blocks: [{ type: "text", text: rawText }],
       },
     },

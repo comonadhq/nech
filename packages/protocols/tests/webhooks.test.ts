@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { parseConnectionId, parseWorkspaceId } from "@nech/auth";
 import {
   createInMemoryReplayStore,
+  deriveWebhookIdempotencyKey,
   MAX_WEBHOOK_EVENT_ID_LENGTH,
   signStandardWebhook,
   verifyChatGptWebhook,
@@ -68,7 +69,23 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
     if (ok.ok) {
       expect(ok.value.eventId).toBe(eventId);
       expect(ok.value.sendInput.conversationId).toBe(conversationId);
-      expect(ok.value.sendInput.idempotencyKey).toBe(`chatgpt:${eventId}`);
+      expect(ok.value.sendInput.idempotencyKey).toBe(
+        deriveWebhookIdempotencyKey("chatgpt", target.connectionId, eventId),
+      );
+      const otherTarget = makeTarget("chatgpt", secretSentinel);
+      expect(
+        deriveWebhookIdempotencyKey(
+          "chatgpt",
+          otherTarget.connectionId,
+          eventId,
+        ),
+      ).not.toBe(ok.value.sendInput.idempotencyKey);
+      const maxLenKey = deriveWebhookIdempotencyKey(
+        "chatgpt",
+        target.connectionId,
+        "e".repeat(MAX_WEBHOOK_EVENT_ID_LENGTH),
+      );
+      expect(maxLenKey.length).toBeLessThanOrEqual(256);
     }
 
     const emptySecretTarget = makeTarget("chatgpt", "");
@@ -235,7 +252,9 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
     });
     expect(verified.ok).toBe(true);
     if (verified.ok) {
-      expect(verified.value.sendInput.idempotencyKey).toBe(`grok:${eventId}`);
+      expect(verified.value.sendInput.idempotencyKey).toBe(
+        deriveWebhookIdempotencyKey("grok", target.connectionId, eventId),
+      );
     }
 
     const replayStore = createInMemoryReplayStore();

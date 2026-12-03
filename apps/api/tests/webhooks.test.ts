@@ -17,6 +17,7 @@ import {
 import { StorageUnavailable } from "@nech/domain";
 import {
   createInMemoryReplayStore,
+  deriveWebhookIdempotencyKey,
   signStandardWebhook,
   type WebhookProvider,
 } from "@nech/protocols";
@@ -51,15 +52,19 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
   const partGrokId = randomUUID();
   const partHumanAId = randomUUID();
   const connChatGptId = randomUUID();
+  const connChatGpt2Id = randomUUID();
   const connGrokId = randomUUID();
   const credChatGptId = randomUUID();
+  const credChatGpt2Id = randomUUID();
   const credGrokId = randomUUID();
   const convAId = randomUUID();
   const convA2Id = randomUUID();
   const convBId = randomUUID();
   const chatGptToken = `nech_wh_cgpt_${randomUUID()}`;
+  const chatGpt2Token = `nech_wh_cgpt2_${randomUUID()}`;
   const grokToken = `nech_wh_grok_${randomUUID()}`;
   const chatGptSecret = "whsec_Y2hhdGdwdF9zZW50aW5lbF93ZWJob29rX3NlY3JldA==";
+  const chatGpt2Secret = "whsec_Y2hhdGdwdDJfc2VudGluZWxfd2ViaG9va19zZWNyZXQ=";
   const grokSecret = "whsec_Z3Jva19zZW50aW5lbF93ZWJob29rX3NlY3JldF8xMjM=";
 
   let runtimeDb: RlsDb;
@@ -67,6 +72,9 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
   let lookupStore: ReturnType<typeof createPgCredentialLookupStore>;
   let webhookRegistry: WebhookBindingRegistry;
   let app: ReturnType<typeof createApiApp>;
+  let chatGptConnId: ConnectionId;
+  let chatGpt2ConnId: ConnectionId;
+  let grokConnId: ConnectionId;
 
   beforeAll(async () => {
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
@@ -81,9 +89,11 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       (${partGrokId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Grok Bot')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connChatGptId}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, 'mcp', 'chatgpt'),
+      (${connChatGpt2Id}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, 'mcp', 'chatgpt'),
       (${connGrokId}::uuid, ${wsAId}::uuid, ${partGrokId}::uuid, 'webhook', 'grok')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
       (${credChatGptId}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, ${connChatGptId}::uuid, 'machine', ${hashBearerToken(chatGptToken)}, array['messages:send', 'messages:read']),
+      (${credChatGpt2Id}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, ${connChatGpt2Id}::uuid, 'machine', ${hashBearerToken(chatGpt2Token)}, array['messages:send', 'messages:read']),
       (${credGrokId}::uuid, ${wsAId}::uuid, ${partGrokId}::uuid, ${connGrokId}::uuid, 'machine', ${hashBearerToken(grokToken)}, array['messages:send', 'messages:read'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
@@ -99,16 +109,21 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
 
     const wsA = parseWorkspaceId(wsAId);
     const connCgpt = parseConnectionId(connChatGptId);
+    const connCgpt2 = parseConnectionId(connChatGpt2Id);
     const connGrok = parseConnectionId(connGrokId);
-    if (!wsA.ok || !connCgpt.ok || !connGrok.ok) {
+    if (!wsA.ok || !connCgpt.ok || !connCgpt2.ok || !connGrok.ok) {
       throw new Error("failed to parse webhook test IDs");
     }
+    chatGptConnId = connCgpt.value;
+    chatGpt2ConnId = connCgpt2.value;
+    grokConnId = connGrok.value;
     lookupStore = createPgCredentialLookupStore(runtimeDb);
-    const [authCgpt, authGrok] = await Promise.all([
+    const [authCgpt, authCgpt2, authGrok] = await Promise.all([
       authenticateBearerToken(lookupStore, chatGptToken, wsA.value),
+      authenticateBearerToken(lookupStore, chatGpt2Token, wsA.value),
       authenticateBearerToken(lookupStore, grokToken, wsA.value),
     ]);
-    if (!authCgpt.ok || !authGrok.ok) {
+    if (!authCgpt.ok || !authCgpt2.ok || !authGrok.ok) {
       throw new Error("failed to authenticate webhook principals");
     }
 
@@ -137,6 +152,13 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       wsA.value,
       chatGptSecret,
       authCgpt.value,
+    );
+    putBinding(
+      "chatgpt",
+      connCgpt2.value,
+      wsA.value,
+      chatGpt2Secret,
+      authCgpt2.value,
     );
     putBinding("grok", connGrok.value, wsA.value, grokSecret, authGrok.value);
 
@@ -173,19 +195,19 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const cases: readonly {
       readonly provider: WebhookProvider;
-      readonly connectionId: string;
+      readonly connectionId: ConnectionId;
       readonly secret: string;
       readonly eventType: "mcp.message.created" | "grok.message.received";
     }[] = [
       {
         provider: "chatgpt",
-        connectionId: connChatGptId,
+        connectionId: chatGptConnId,
         secret: chatGptSecret,
         eventType: "mcp.message.created",
       },
       {
         provider: "grok",
-        connectionId: connGrokId,
+        connectionId: grokConnId,
         secret: grokSecret,
         eventType: "grok.message.received",
       },
@@ -301,7 +323,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
         select count(*)::text as count
         from public.messages
         where workspace_id = ${wsAId}::uuid
-          and idempotency_key = ${`${item.provider}:${eventId}`}`;
+          and idempotency_key = ${deriveWebhookIdempotencyKey(item.provider, item.connectionId, eventId)}`;
       expect(countRow?.count).toBe("1");
     }
 
@@ -427,7 +449,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       select count(*)::text as count
       from public.messages
       where workspace_id = ${wsAId}::uuid
-        and idempotency_key = ${`chatgpt:${retryEventId}`}`;
+        and idempotency_key = ${deriveWebhookIdempotencyKey("chatgpt", chatGptConnId, retryEventId)}`;
     expect(retryCountRow?.count).toBe("1");
 
     const restartedCrossConvApp = createApiApp({
@@ -478,7 +500,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       select count(*)::text as count
       from public.messages
       where workspace_id = ${wsAId}::uuid
-        and idempotency_key = ${`chatgpt:${retryEventId}`}`;
+        and idempotency_key = ${deriveWebhookIdempotencyKey("chatgpt", chatGptConnId, retryEventId)}`;
     expect(crossConvCountRow?.count).toBe("1");
 
     const raceEventId = `evt_race_${randomUUID()}`;
@@ -565,8 +587,93 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       select count(*)::text as count
       from public.messages
       where workspace_id = ${wsAId}::uuid
-        and idempotency_key = ${`chatgpt:${raceEventId}`}`;
+        and idempotency_key = ${deriveWebhookIdempotencyKey("chatgpt", chatGptConnId, raceEventId)}`;
     expect(raceCountRow?.count).toBe("1");
+
+    const sharedEventId = `evt_shared_${randomUUID()}`;
+    const conn1Body = JSON.stringify({
+      eventId: sharedEventId,
+      eventType: "mcp.message.created",
+      connectionId: connChatGptId,
+      workspaceId: wsAId,
+      conversationId: convAId,
+      text: "Same eventId from first connection of shared participant",
+    });
+    const conn2Body = JSON.stringify({
+      eventId: sharedEventId,
+      eventType: "mcp.message.created",
+      connectionId: connChatGpt2Id,
+      workspaceId: wsAId,
+      conversationId: convAId,
+      text: "Same eventId from second connection of shared participant",
+    });
+    const conn1Res = await app.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "webhook-id": sharedEventId,
+          "webhook-timestamp": String(nowSec),
+          "webhook-signature": signStandardWebhook(
+            chatGptSecret,
+            sharedEventId,
+            nowSec,
+            conn1Body,
+          ),
+        },
+        body: conn1Body,
+      }),
+    );
+    expect(conn1Res.status).toBe(201);
+
+    const conn2Res = await app.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGpt2Id}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "webhook-id": sharedEventId,
+          "webhook-timestamp": String(nowSec),
+          "webhook-signature": signStandardWebhook(
+            chatGpt2Secret,
+            sharedEventId,
+            nowSec,
+            conn2Body,
+          ),
+        },
+        body: conn2Body,
+      }),
+    );
+    expect(conn2Res.status).toBe(201);
+
+    const conn2DupRes = await app.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGpt2Id}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "webhook-id": sharedEventId,
+          "webhook-timestamp": String(nowSec),
+          "webhook-signature": signStandardWebhook(
+            chatGpt2Secret,
+            sharedEventId,
+            nowSec,
+            conn2Body,
+          ),
+        },
+        body: conn2Body,
+      }),
+    );
+    expect(conn2DupRes.status).toBe(409);
+
+    const [sharedCountRow] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where workspace_id = ${wsAId}::uuid
+        and conversation_id = ${convAId}::uuid
+        and idempotency_key in (
+          ${deriveWebhookIdempotencyKey("chatgpt", chatGptConnId, sharedEventId)},
+          ${deriveWebhookIdempotencyKey("chatgpt", chatGpt2ConnId, sharedEventId)}
+        )`;
+    expect(sharedCountRow?.count).toBe("2");
   });
 
   test("createApiServerFromEnv wires NECH_WEBHOOK_BINDINGS_JSON into the standalone API entry point and rejects mismatched or invalid bindings", async () => {
