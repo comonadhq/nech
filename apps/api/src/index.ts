@@ -16,9 +16,12 @@ export {
 } from "./errors";
 export {
   createApiApp,
+  createApiServerFromEnv,
   DEFAULT_API_PORT,
   parseApiPort,
   type ApiAppDeps,
+  type ApiServerEnv,
+  type ApiServerHandle,
 } from "./main";
 export { handleStatelessMcpRequest } from "./mcp";
 export { buildOpenApiDocument, type OpenApiDocument } from "./openapi";
@@ -41,6 +44,7 @@ export {
   type ProjectedDoor,
 } from "./router";
 export {
+  createEnvWebhookBindingRegistry,
   EMPTY_WEBHOOK_REGISTRY,
   handleProviderWebhook,
   type WebhookBinding,

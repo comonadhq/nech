@@ -1,11 +1,16 @@
-import type {
-  ConnectionId,
-  ParticipantPrincipal,
-  Result,
-  WorkspaceId,
+import {
+  authenticateBearerToken,
+  parseConnectionId,
+  parseWorkspaceId,
+  type ConnectionId,
+  type CredentialLookupStore,
+  type ParticipantPrincipal,
+  type Result,
+  type WorkspaceId,
 } from "@nech/auth";
 import {
   DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS,
+  MIN_WEBHOOK_SECRET_BYTES,
   verifyChatGptWebhook,
   verifyGrokWebhook,
   type VerifiedProviderWebhook,
@@ -14,7 +19,11 @@ import {
   type WebhookReplayStore,
   type WebhookVerificationError,
 } from "@nech/protocols";
-import { redactSecrets, type NechProcessRuntime } from "@nech/runtime";
+import {
+  isRecord,
+  redactSecrets,
+  type NechProcessRuntime,
+} from "@nech/runtime";
 import type { Context } from "hono";
 import {
   mapDomainFailureToApiError,
@@ -56,6 +65,138 @@ export const EMPTY_WEBHOOK_REGISTRY: WebhookBindingRegistry = {
     return undefined;
   },
 };
+
+interface ConfiguredWebhookEntry {
+  readonly provider: WebhookProvider;
+  readonly connectionId: ConnectionId;
+  readonly workspaceId: WorkspaceId;
+  readonly signingSecret: string;
+  readonly bearerToken: string;
+}
+
+function isValidSigningSecret(secret: string): boolean {
+  const trimmed = secret.trim();
+  if (trimmed === "") return false;
+  const bytes = trimmed.startsWith("whsec_")
+    ? Buffer.from(trimmed.slice("whsec_".length), "base64")
+    : Buffer.from(trimmed, "utf8");
+  return bytes.length >= MIN_WEBHOOK_SECRET_BYTES;
+}
+
+export function createEnvWebhookBindingRegistry(
+  rawJson: string | undefined,
+  lookupStore: CredentialLookupStore,
+  now?: () => Date,
+): WebhookBindingRegistry {
+  if (rawJson === undefined || rawJson.trim() === "") {
+    return EMPTY_WEBHOOK_REGISTRY;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error("NECH_WEBHOOK_BINDINGS_JSON must be valid JSON");
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error("NECH_WEBHOOK_BINDINGS_JSON must be a JSON array");
+  }
+
+  const byConnection = new Map<string, ConfiguredWebhookEntry>();
+  for (const [index, entry] of parsed.entries()) {
+    if (!isRecord(entry)) {
+      throw new Error(`webhook binding at index ${index} must be an object`);
+    }
+    const provider = entry.provider;
+    if (provider !== "chatgpt" && provider !== "grok") {
+      throw new Error(
+        `webhook binding at index ${index} has unsupported provider`,
+      );
+    }
+    if (
+      typeof entry.connectionId !== "string" ||
+      typeof entry.workspaceId !== "string" ||
+      typeof entry.signingSecret !== "string" ||
+      typeof entry.bearerToken !== "string"
+    ) {
+      throw new Error(
+        `webhook binding at index ${index} is missing required string fields`,
+      );
+    }
+    const parsedConn = parseConnectionId(entry.connectionId);
+    const parsedWs = parseWorkspaceId(entry.workspaceId);
+    if (!parsedConn.ok || !parsedWs.ok) {
+      throw new Error(
+        `webhook binding at index ${index} has invalid UUID identifiers`,
+      );
+    }
+    if (!isValidSigningSecret(entry.signingSecret)) {
+      throw new Error(
+        `webhook binding at index ${index} signingSecret is shorter than ${MIN_WEBHOOK_SECRET_BYTES} bytes`,
+      );
+    }
+    if (entry.bearerToken.trim() === "") {
+      throw new Error(
+        `webhook binding at index ${index} bearerToken must not be empty`,
+      );
+    }
+    if (byConnection.has(parsedConn.value)) {
+      throw new Error(
+        `duplicate webhook binding for connection ${parsedConn.value}`,
+      );
+    }
+    byConnection.set(parsedConn.value, {
+      provider,
+      connectionId: parsedConn.value,
+      workspaceId: parsedWs.value,
+      signingSecret: entry.signingSecret,
+      bearerToken: entry.bearerToken,
+    });
+  }
+
+  async function authenticateEntry(
+    entry: ConfiguredWebhookEntry | undefined,
+  ): Promise<WebhookBinding | undefined> {
+    if (entry === undefined) return undefined;
+    const auth = await authenticateBearerToken(
+      lookupStore,
+      entry.bearerToken,
+      entry.workspaceId,
+      now,
+    );
+    if (
+      !auth.ok ||
+      auth.value.kind !== "machine" ||
+      auth.value.connectionId !== entry.connectionId
+    ) {
+      return undefined;
+    }
+    return {
+      provider: entry.provider,
+      connectionId: entry.connectionId,
+      workspaceId: entry.workspaceId,
+      signingSecret: entry.signingSecret,
+      principal: auth.value,
+    };
+  }
+
+  return {
+    async resolve(provider, connectionId) {
+      const parsedConn = parseConnectionId(connectionId);
+      if (!parsedConn.ok) return undefined;
+      const entry = byConnection.get(parsedConn.value);
+      if (entry === undefined || entry.provider !== provider) {
+        return undefined;
+      }
+      return authenticateEntry(entry);
+    },
+
+    async resolveByConnectionId(connectionId) {
+      const parsedConn = parseConnectionId(connectionId);
+      if (!parsedConn.ok) return undefined;
+      return authenticateEntry(byConnection.get(parsedConn.value));
+    },
+  };
+}
 
 function verifyForProvider(
   provider: WebhookProvider,
@@ -204,6 +345,17 @@ export async function handleProviderWebhook(
   );
 
   if (result.ok) {
+    if (result.value.replayed) {
+      return c.json(
+        {
+          error: {
+            code: "IDEMPOTENCY_CONFLICT",
+            message: "duplicate webhook event rejected",
+          },
+        },
+        409,
+      );
+    }
     return c.json(result.value, 201);
   }
 

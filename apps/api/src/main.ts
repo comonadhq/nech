@@ -26,6 +26,7 @@ import {
   type AppRouter,
 } from "./router";
 import {
+  createEnvWebhookBindingRegistry,
   EMPTY_WEBHOOK_REGISTRY,
   handleProviderWebhook,
   type WebhookBindingRegistry,
@@ -195,16 +196,23 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   return app;
 }
 
-if (import.meta.main) {
-  const databaseUrl = process.env.DATABASE_URL;
+export type ApiServerEnv = Readonly<Record<string, string | undefined>>;
+
+export interface ApiServerHandle {
+  readonly app: Hono;
+  readonly port: number;
+  readonly close: () => Promise<void>;
+}
+
+export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
+  const databaseUrl = env.DATABASE_URL;
   if (databaseUrl === undefined || databaseUrl.trim() === "") {
     throw new Error("DATABASE_URL is required for apps/api (nech_runtime)");
   }
-  const issuer =
-    process.env.SUPABASE_JWT_ISSUER ?? "http://127.0.0.1:55321/auth/v1";
-  const audience = process.env.SUPABASE_JWT_AUDIENCE ?? "authenticated";
-  const jwksUrl = process.env.SUPABASE_JWKS_URL;
-  const hs256Secret = process.env.SUPABASE_JWT_SECRET;
+  const issuer = env.SUPABASE_JWT_ISSUER ?? "http://127.0.0.1:55321/auth/v1";
+  const audience = env.SUPABASE_JWT_AUDIENCE ?? "authenticated";
+  const jwksUrl = env.SUPABASE_JWKS_URL;
+  const hs256Secret = env.SUPABASE_JWT_SECRET;
 
   const jwtVerifier =
     jwksUrl !== undefined && jwksUrl.trim() !== ""
@@ -226,9 +234,30 @@ if (import.meta.main) {
   const rlsDb = createRlsDb({ connectionString: databaseUrl });
   const runtime = createProcessRuntime(createRlsProcessLayer(rlsDb));
   const lookupStore = createPgCredentialLookupStore(rlsDb);
-  const app = createApiApp({ runtime, lookupStore, jwtVerifier });
-  const port = parseApiPort(process.env.PORT);
+  const webhookRegistry = createEnvWebhookBindingRegistry(
+    env.NECH_WEBHOOK_BINDINGS_JSON,
+    lookupStore,
+  );
+  const app = createApiApp({
+    runtime,
+    lookupStore,
+    jwtVerifier,
+    webhookRegistry,
+  });
+  const port = parseApiPort(env.PORT);
 
+  return {
+    app,
+    port,
+    close: async () => {
+      await runtime.dispose();
+      await rlsDb.close();
+    },
+  };
+}
+
+if (import.meta.main) {
+  const { app, port } = createApiServerFromEnv(process.env);
   const server = Bun.serve({
     port,
     fetch: app.fetch,

@@ -29,6 +29,8 @@ import postgres from "postgres";
 import { runProviderProbes } from "../../../tooling/probe-providers";
 import {
   createApiApp,
+  createApiServerFromEnv,
+  createEnvWebhookBindingRegistry,
   createJoseJwtVerifier,
   type WebhookBinding,
   type WebhookBindingRegistry,
@@ -409,14 +411,98 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
         body: retryBody,
       }),
     );
-    expect(postRestartRes.status).toBe(201);
-    expect(await postRestartRes.json()).toMatchObject({ replayed: true });
+    expect(postRestartRes.status).toBe(409);
+    expect(await postRestartRes.json()).toEqual({
+      error: {
+        code: "IDEMPOTENCY_CONFLICT",
+        message: "duplicate webhook event rejected",
+      },
+    });
     const [retryCountRow] = await admin<{ count: string }[]>`
       select count(*)::text as count
       from public.messages
       where workspace_id = ${wsAId}::uuid
         and idempotency_key = ${`chatgpt:${retryEventId}`}`;
     expect(retryCountRow?.count).toBe("1");
+  });
+
+  test("createApiServerFromEnv wires NECH_WEBHOOK_BINDINGS_JSON into the standalone API entry point and rejects mismatched or invalid bindings", async () => {
+    expect(() =>
+      createEnvWebhookBindingRegistry("not-json", lookupStore),
+    ).toThrow();
+    expect(() =>
+      createEnvWebhookBindingRegistry(
+        JSON.stringify([
+          {
+            provider: "chatgpt",
+            connectionId: connChatGptId,
+            workspaceId: wsAId,
+            signingSecret: "short",
+            bearerToken: chatGptToken,
+          },
+        ]),
+        lookupStore,
+      ),
+    ).toThrow();
+
+    const envBindings = JSON.stringify([
+      {
+        provider: "chatgpt",
+        connectionId: connChatGptId,
+        workspaceId: wsAId,
+        signingSecret: chatGptSecret,
+        bearerToken: chatGptToken,
+      },
+      {
+        provider: "grok",
+        connectionId: connGrokId,
+        workspaceId: wsAId,
+        signingSecret: grokSecret,
+        bearerToken: grokToken,
+      },
+    ]);
+
+    const standalone = createApiServerFromEnv({
+      DATABASE_URL: RUNTIME_URL,
+      SUPABASE_JWT_SECRET: "unused-standalone-env-jwt-secret-32b",
+      NECH_WEBHOOK_BINDINGS_JSON: envBindings,
+    });
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const eventId = `evt_env_entry_${randomUUID()}`;
+      const body = JSON.stringify({
+        eventId,
+        eventType: "mcp.message.created",
+        connectionId: connChatGptId,
+        workspaceId: wsAId,
+        conversationId: convAId,
+        text: "Delivered through standalone createApiServerFromEnv",
+      });
+      const res = await standalone.app.fetch(
+        new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "webhook-id": eventId,
+            "webhook-timestamp": String(nowSec),
+            "webhook-signature": signStandardWebhook(
+              chatGptSecret,
+              eventId,
+              nowSec,
+              body,
+            ),
+          },
+          body,
+        }),
+      );
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({
+        conversationId: convAId,
+        replayed: false,
+      });
+    } finally {
+      await standalone.close();
+    }
   });
 
   test("[control:probe-roundtrip] probe:providers verifies ChatGPT MCP Events and Grok Bot contracts with 0 leaked sentinels", async () => {
