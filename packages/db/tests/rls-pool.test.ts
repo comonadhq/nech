@@ -1049,6 +1049,37 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         ok: true,
         value: { sqlTables: 13, drizzleTables: 12, liveChecked: true },
       });
+
+      await tempAdmin.unsafe(
+        "alter policy messages_select_member on public.messages using (true)",
+      );
+      const weakenedPredicate = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(weakenedPredicate.ok).toBe(false);
+      if (!weakenedPredicate.ok) {
+        expect(
+          weakenedPredicate.error.some((msg) =>
+            msg.includes("public.messages.messages_select_member USING"),
+          ),
+        ).toBe(true);
+      }
+
+      await tempAdmin.unsafe(
+        "alter policy messages_select_member on public.messages using (private.is_conversation_member(workspace_id, conversation_id) and private.has_scope('messages:read'))",
+      );
+      await tempAdmin.unsafe(
+        "create policy backdoor_messages_select on public.messages for select to nech_tenant using (true)",
+      );
+      const backdoorPolicy = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(backdoorPolicy.ok).toBe(false);
+      if (!backdoorPolicy.ok) {
+        expect(backdoorPolicy.error).toContain(
+          "unexpected live RLS policy public.messages.backdoor_messages_select",
+        );
+      }
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });
       await tempAdmin.end({ timeout: 5 });

@@ -52,6 +52,17 @@ export interface TableSpec {
   readonly uniqueIndexes: ReadonlySet<string>;
 }
 
+export interface PolicySpec {
+  readonly schema: string;
+  readonly table: string;
+  readonly name: string;
+  readonly permissive: "PERMISSIVE" | "RESTRICTIVE";
+  readonly cmd: "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
+  readonly roles: readonly string[];
+  readonly usingExpr: string | null;
+  readonly withCheckExpr: string | null;
+}
+
 export interface SchemaDriftSummary {
   readonly sqlTables: number;
   readonly drizzleTables: number;
@@ -425,25 +436,218 @@ function extractGrantedTableActions(strippedSql: string): ReadonlySet<string> {
   return granted;
 }
 
-function extractPolicyActions(strippedSql: string): ReadonlySet<string> {
-  const covered = new Set<string>();
-  const policyPattern =
-    /\bcreate\s+policy\s+[a-z_][a-z0-9_]*\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+(?:as\s+(?:permissive|restrictive)\s+)?(?:for\s+(all|select|insert|update|delete)\s+)?to\s+([a-z0-9_,\s]+?)(?:\s+using\b|\s+with\s+check\b|;)/gi;
+function stripGroupingParens(expr: string): string {
+  const keepStack: boolean[] = [];
+  let out = "";
+  let inSingleQuote = false;
 
-  for (const match of strippedSql.matchAll(policyPattern)) {
-    const schema = match[1]?.toLowerCase();
-    const table = match[2]?.toLowerCase();
-    const command = (match[3] ?? "all").toLowerCase();
-    const roleList = match[4];
-    if (schema === undefined || table === undefined || roleList === undefined) {
+  for (let index = 0; index < expr.length; index += 1) {
+    const ch = expr[index];
+    if (ch === "'") {
+      out += ch;
+      if (inSingleQuote && expr[index + 1] === "'") {
+        out += "'";
+        index += 1;
+      } else {
+        inSingleQuote = !inSingleQuote;
+      }
       continue;
     }
+    if (inSingleQuote) {
+      out += ch;
+      continue;
+    }
+    if (ch === "(") {
+      const prev = out.length > 0 ? out[out.length - 1] : "";
+      const isCallParen = prev !== undefined && /[a-z0-9_]/i.test(prev);
+      keepStack.push(isCallParen);
+      if (isCallParen) out += "(";
+      continue;
+    }
+    if (ch === ")") {
+      const keep = keepStack.pop() ?? false;
+      if (keep) out += ")";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+export function normalizePolicyExpr(raw: string | null): string | null {
+  if (raw === null) return null;
+  const lowered = raw
+    .trim()
+    .toLowerCase()
+    .replace(/'([^']*)'::text/g, "'$1'")
+    .replace(/!=/g, "<>");
+  return stripGroupingParens(lowered)
+    .replace(/\s+/g, " ")
+    .replace(/\s*,\s*/g, ", ")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .trim();
+}
+
+function readBalancedParenExpr(
+  text: string,
+  openIndex: number,
+): { readonly expr: string; readonly endIndex: number } | undefined {
+  if (text[openIndex] !== "(") return undefined;
+  let depth = 0;
+  let inSingleQuote = false;
+  for (let cursor = openIndex; cursor < text.length; cursor += 1) {
+    const ch = text[cursor];
+    if (ch === "'") {
+      if (inSingleQuote && text[cursor + 1] === "'") {
+        cursor += 1;
+      } else {
+        inSingleQuote = !inSingleQuote;
+      }
+      continue;
+    }
+    if (inSingleQuote) continue;
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return {
+          expr: text.slice(openIndex + 1, cursor).trim(),
+          endIndex: cursor + 1,
+        };
+      }
+    }
+  }
+  return undefined;
+}
+
+function splitTopLevelStatements(strippedSql: string): readonly string[] {
+  const statements: string[] = [];
+  let start = 0;
+  let inSingleQuote = false;
+
+  for (let index = 0; index < strippedSql.length; index += 1) {
+    const ch = strippedSql[index];
+    if (ch === "'") {
+      if (inSingleQuote && strippedSql[index + 1] === "'") {
+        index += 1;
+      } else {
+        inSingleQuote = !inSingleQuote;
+      }
+      continue;
+    }
+    if (inSingleQuote) continue;
+    if (ch === "$") {
+      const tagMatch = /^\$[a-z0-9_]*\$/i.exec(strippedSql.slice(index));
+      if (tagMatch !== null) {
+        const tag = tagMatch[0];
+        const endPos = strippedSql.indexOf(tag, index + tag.length);
+        if (endPos !== -1) {
+          index = endPos + tag.length - 1;
+          continue;
+        }
+      }
+    }
+    if (ch === ";") {
+      const stmt = strippedSql.slice(start, index).trim();
+      if (stmt !== "") statements.push(stmt);
+      start = index + 1;
+    }
+  }
+  const tail = strippedSql.slice(start).trim();
+  if (tail !== "") statements.push(tail);
+  return statements;
+}
+
+export function extractPolicySpecs(
+  strippedSql: string,
+): ReadonlyMap<string, PolicySpec> {
+  const specs = new Map<string, PolicySpec>();
+  const headerPattern =
+    /^create\s+policy\s+([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+(?:as\s+(permissive|restrictive)\s+)?(?:for\s+(all|select|insert|update|delete)\s+)?to\s+([a-z0-9_,\s]+?)(?=\s+using\s*\(|\s+with\s+check\s*\(|$)/i;
+
+  for (const stmt of splitTopLevelStatements(strippedSql)) {
+    const match = headerPattern.exec(stmt);
+    if (match === null) continue;
+    const name = match[1]?.toLowerCase();
+    const schema = match[2]?.toLowerCase();
+    const table = match[3]?.toLowerCase();
+    const permissiveRaw = (match[4] ?? "permissive").toUpperCase();
+    const cmdRaw = (match[5] ?? "all").toUpperCase();
+    const roleList = match[6];
+    if (
+      name === undefined ||
+      schema === undefined ||
+      table === undefined ||
+      roleList === undefined
+    ) {
+      continue;
+    }
+
+    const permissive: PolicySpec["permissive"] =
+      permissiveRaw === "RESTRICTIVE" ? "RESTRICTIVE" : "PERMISSIVE";
+    const cmd: PolicySpec["cmd"] =
+      cmdRaw === "SELECT" ||
+      cmdRaw === "INSERT" ||
+      cmdRaw === "UPDATE" ||
+      cmdRaw === "DELETE"
+        ? cmdRaw
+        : "ALL";
+    const roles = roleList
+      .split(",")
+      .map((role) => role.trim().toLowerCase())
+      .filter((role) => role !== "")
+      .sort(compareAscii);
+
+    let rest = stmt.slice(match[0].length).trim();
+    let usingExpr: string | null = null;
+    let withCheckExpr: string | null = null;
+
+    const usingMatch = /^using\s*\(/i.exec(rest);
+    if (usingMatch !== null) {
+      const openIdx = rest.indexOf("(", usingMatch.index);
+      const parsed = readBalancedParenExpr(rest, openIdx);
+      if (parsed !== undefined) {
+        usingExpr = normalizePolicyExpr(parsed.expr);
+        rest = rest.slice(parsed.endIndex).trim();
+      }
+    }
+
+    const checkMatch = /^with\s+check\s*\(/i.exec(rest);
+    if (checkMatch !== null) {
+      const openIdx = rest.indexOf("(", checkMatch.index);
+      const parsed = readBalancedParenExpr(rest, openIdx);
+      if (parsed !== undefined) {
+        withCheckExpr = normalizePolicyExpr(parsed.expr);
+      }
+    }
+
+    specs.set(`${schema}.${table}.${name}`, {
+      schema,
+      table,
+      name,
+      permissive,
+      cmd,
+      roles,
+      usingExpr,
+      withCheckExpr,
+    });
+  }
+  return specs;
+}
+
+function extractPolicyActions(
+  policySpecs: ReadonlyMap<string, PolicySpec>,
+): ReadonlySet<string> {
+  const covered = new Set<string>();
+  for (const spec of policySpecs.values()) {
     const commands =
-      command === "all" ? ["select", "insert", "update", "delete"] : [command];
-    for (const rawRole of roleList.split(",")) {
-      const role = rawRole.trim().toLowerCase();
+      spec.cmd === "ALL"
+        ? ["select", "insert", "update", "delete"]
+        : [spec.cmd.toLowerCase()];
+    for (const role of spec.roles) {
       for (const cmd of commands) {
-        covered.add(`${schema}.${table}|${role}|${cmd}`);
+        covered.add(`${spec.schema}.${spec.table}|${role}|${cmd}`);
       }
     }
   }
@@ -488,7 +692,8 @@ function checkSqlSecurityInvariants(
   }
 
   const grantedActions = extractGrantedTableActions(stripped);
-  const coveredActions = extractPolicyActions(stripped);
+  const policySpecs = extractPolicySpecs(stripped);
+  const coveredActions = extractPolicyActions(policySpecs);
   for (const grantKey of grantedActions) {
     if (!coveredActions.has(grantKey)) {
       const [qualified, role, action] = grantKey.split("|");
@@ -613,7 +818,7 @@ async function checkLiveDatabase(
   connectionString: string,
   sqlTables: readonly TableSpec[],
   expectedGrants: ReadonlySet<string>,
-  expectedPolicies: ReadonlySet<string>,
+  expectedPolicySpecs: ReadonlyMap<string, PolicySpec>,
 ): Promise<readonly string[]> {
   const errors: string[] = [];
   const client = postgres(connectionString, { max: 1, prepare: false });
@@ -892,39 +1097,82 @@ async function checkLiveDatabase(
       {
         schemaname: string;
         tablename: string;
+        policyname: string;
+        permissive: string;
         cmd: string;
         roles: string[];
+        qual: string | null;
+        with_check: string | null;
       }[]
-    >`select schemaname, tablename, cmd, roles
+    >`select schemaname, tablename, policyname, permissive, cmd, roles, qual, with_check
       from pg_policies
       where schemaname in ('public', 'private')`;
 
-    const livePolicySet = new Set<string>();
+    const livePolicyMap = new Map<string, (typeof livePolicies)[number]>();
+    const livePolicyActions = new Set<string>();
     for (const policy of livePolicies) {
+      const policyKey = `${policy.schemaname.toLowerCase()}.${policy.tablename.toLowerCase()}.${policy.policyname.toLowerCase()}`;
+      livePolicyMap.set(policyKey, policy);
       const cmds =
         policy.cmd.toUpperCase() === "ALL"
           ? ["select", "insert", "update", "delete"]
           : [policy.cmd.toLowerCase()];
       for (const role of policy.roles) {
         for (const cmd of cmds) {
-          livePolicySet.add(
+          livePolicyActions.add(
             `${policy.schemaname}.${policy.tablename}|${role}|${cmd}`,
           );
         }
       }
     }
 
-    for (const expectedPolicy of expectedPolicies) {
-      if (!livePolicySet.has(expectedPolicy)) {
-        const [qualified, role, action] = expectedPolicy.split("|");
+    for (const liveKey of livePolicyMap.keys()) {
+      if (!expectedPolicySpecs.has(liveKey)) {
+        errors.push(`unexpected live RLS policy ${liveKey}`);
+      }
+    }
+
+    for (const [policyKey, expected] of expectedPolicySpecs) {
+      const live = livePolicyMap.get(policyKey);
+      if (live === undefined) {
+        errors.push(`live database missing RLS policy ${policyKey}`);
+        continue;
+      }
+      if (live.permissive.toUpperCase() !== expected.permissive) {
         errors.push(
-          `live database missing RLS policy on ${qualified} for role ${role} action ${action}`,
+          `live RLS policy ${policyKey} permissiveness drift: live=${live.permissive}, SQL=${expected.permissive}`,
+        );
+      }
+      if (live.cmd.toUpperCase() !== expected.cmd) {
+        errors.push(
+          `live RLS policy ${policyKey} command drift: live=${live.cmd}, SQL=${expected.cmd}`,
+        );
+      }
+      const liveRoles = [...live.roles]
+        .map((role) => role.toLowerCase())
+        .sort(compareAscii);
+      if (liveRoles.join(",") !== expected.roles.join(",")) {
+        errors.push(
+          `live RLS policy ${policyKey} roles drift: live=[${liveRoles.join(",")}], SQL=[${expected.roles.join(",")}]`,
+        );
+      }
+      const liveUsing = normalizePolicyExpr(live.qual);
+      if (liveUsing !== expected.usingExpr) {
+        errors.push(
+          `live RLS policy ${policyKey} USING predicate drift: live="${liveUsing ?? "null"}", SQL="${expected.usingExpr ?? "null"}"`,
+        );
+      }
+      const liveCheck = normalizePolicyExpr(live.with_check);
+      if (liveCheck !== expected.withCheckExpr) {
+        errors.push(
+          `live RLS policy ${policyKey} WITH CHECK predicate drift: live="${liveCheck ?? "null"}", SQL="${expected.withCheckExpr ?? "null"}"`,
         );
       }
     }
+
     for (const grant of liveGrants) {
       const key = `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`;
-      if (!livePolicySet.has(key)) {
+      if (!livePolicyActions.has(key)) {
         errors.push(
           `live database missing RLS policy on ${grant.table_schema}.${grant.table_name} for role ${grant.grantee} action ${grant.privilege_type.toLowerCase()}`,
         );
@@ -1042,7 +1290,7 @@ export async function checkSchemaDrift(
 
   const strippedSchema = stripSqlComments(schemaSqlResult.value);
   const expectedGrants = extractGrantedTableActions(strippedSchema);
-  const expectedPolicies = extractPolicyActions(strippedSchema);
+  const expectedPolicySpecs = extractPolicySpecs(strippedSchema);
 
   let liveChecked = false;
   if (options.liveConnectionString !== undefined) {
@@ -1051,7 +1299,7 @@ export async function checkSchemaDrift(
       options.liveConnectionString,
       sqlTables,
       expectedGrants,
-      expectedPolicies,
+      expectedPolicySpecs,
     );
     errors.push(...liveErrors);
   }
