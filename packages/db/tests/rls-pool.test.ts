@@ -1371,6 +1371,19 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           "live trigger public.audit_events.audit_events_prevent_mutation is not enabled in origin mode (tgenabled=D)",
         );
       }
+
+      await tempAdmin.unsafe(
+        "alter table public.messages drop constraint messages_workspace_sender_idempotency_key",
+      );
+      const droppedUniqueConstraint = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(droppedUniqueConstraint.ok).toBe(false);
+      if (!droppedUniqueConstraint.ok) {
+        expect(droppedUniqueConstraint.error).toContain(
+          "live unique constraint on public.messages (workspace_id,conversation_id,sender_participant_id,idempotency_key) missing",
+        );
+      }
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });
       await tempAdmin.end({ timeout: 5 });

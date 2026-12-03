@@ -183,6 +183,34 @@ describe("SQL and Drizzle schema:drift gate", () => {
       ],
     });
 
+    const uniqueConstraintDrift = cloneSqlDirs();
+    const idempotencyConstraintLine =
+      "  constraint messages_workspace_sender_idempotency_key unique (workspace_id, conversation_id, sender_participant_id, idempotency_key),\n";
+    writeFileSync(
+      uniqueConstraintDrift.schemaPath,
+      uniqueConstraintDrift.originalSchema.replace(
+        idempotencyConstraintLine,
+        "",
+      ),
+    );
+    writeFileSync(
+      uniqueConstraintDrift.migrationPath,
+      uniqueConstraintDrift.originalMigration.replace(
+        idempotencyConstraintLine,
+        "",
+      ),
+    );
+    const uniqueConstraintVerdict = await checkSchemaDrift({
+      schemasDir: uniqueConstraintDrift.schemasDir,
+      migrationsDir: uniqueConstraintDrift.migrationsDir,
+    });
+    expect(uniqueConstraintVerdict).toEqual({
+      ok: false,
+      error: [
+        "Drizzle unique constraint on messages (workspace_id,conversation_id,sender_participant_id,idempotency_key) missing from SQL",
+      ],
+    });
+
     const forbiddenTable = cloneSqlDirs();
     const channelMembersSql =
       "\ncreate table if not exists public.channel_members (id uuid primary key);\nalter table public.channel_members enable row level security;\nalter table public.channel_members force row level security;\ncreate policy cm_sel on public.channel_members for select to nech_tenant using (true);\n";

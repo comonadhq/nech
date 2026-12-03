@@ -86,6 +86,8 @@ export interface TableSpec {
   readonly schema: string;
   readonly name: string;
   readonly columns: ReadonlyMap<string, ColumnSpec>;
+  readonly primaryKey: string | null;
+  readonly uniqueConstraints: ReadonlySet<string>;
   readonly foreignKeys: ReadonlySet<string>;
   readonly uniqueIndexes: ReadonlySet<string>;
 }
@@ -282,6 +284,8 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
 
     const body = stripped.slice(openParen + 1, closeParen);
     const columns = new Map<string, ColumnSpec>();
+    let primaryKey: string | null = null;
+    const uniqueConstraints = new Set<string>();
     const foreignKeys = new Set<string>();
     for (const rawItem of splitTopLevelCommas(body)) {
       const normalized = rawItem.replace(/\s+/g, " ").trim();
@@ -304,6 +308,31 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
         continue;
       }
 
+      const pkMatch =
+        /^(?:constraint\s+[a-z_][a-z0-9_]*\s+)?primary\s+key\s*\(([^)]+)\)/i.exec(
+          normalized,
+        );
+      if (pkMatch !== null) {
+        primaryKey = (pkMatch[1] ?? "")
+          .split(",")
+          .map((col) => col.trim().toLowerCase())
+          .join(",");
+        continue;
+      }
+
+      const uniqueMatch =
+        /^(?:constraint\s+[a-z_][a-z0-9_]*\s+)?unique\s*\(([^)]+)\)/i.exec(
+          normalized,
+        );
+      if (uniqueMatch !== null) {
+        const cols = (uniqueMatch[1] ?? "")
+          .split(",")
+          .map((col) => col.trim().toLowerCase())
+          .join(",");
+        uniqueConstraints.add(`(${cols})`);
+        continue;
+      }
+
       if (
         /^(constraint|primary\s+key|unique|foreign\s+key|check)\b/i.test(
           normalized,
@@ -320,6 +349,12 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
       const rawType = colMatch[2];
       const rest = colMatch[3] ?? "";
       if (colName === undefined || rawType === undefined) continue;
+      if (/\bprimary\s+key\b/i.test(rest)) {
+        primaryKey = colName;
+      }
+      if (/\bunique\b/i.test(rest)) {
+        uniqueConstraints.add(`(${colName})`);
+      }
       columns.set(colName, {
         name: colName,
         sqlType: normalizeSqlType(rawType),
@@ -331,6 +366,8 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
       schema,
       name,
       columns,
+      primaryKey,
+      uniqueConstraints,
       foreignKeys,
       uniqueIndexes: new Set<string>(),
     });
@@ -412,10 +449,39 @@ function extractDrizzleTables(
         .join(",");
       uniqueIndexes.add(`${idxName}(${cols})`);
     }
+    let primaryKey: string | null = null;
+    if (config.primaryKeys.length > 0) {
+      const firstPk = config.primaryKeys[0];
+      if (firstPk !== undefined) {
+        primaryKey = firstPk.columns
+          .map((col) => col.name.toLowerCase())
+          .join(",");
+      }
+    } else {
+      const colPks = config.columns
+        .filter((col) => col.primary)
+        .map((col) => col.name.toLowerCase());
+      if (colPks.length > 0) primaryKey = colPks.join(",");
+    }
+
+    const uniqueConstraints = new Set<string>();
+    for (const uniq of config.uniqueConstraints) {
+      uniqueConstraints.add(
+        `(${uniq.columns.map((col) => col.name.toLowerCase()).join(",")})`,
+      );
+    }
+    for (const column of config.columns) {
+      if (column.isUnique) {
+        uniqueConstraints.add(`(${column.name.toLowerCase()})`);
+      }
+    }
+
     result.set(config.name, {
       schema: config.schema ?? "public",
       name: config.name,
       columns,
+      primaryKey,
+      uniqueConstraints,
       foreignKeys,
       uniqueIndexes,
     });
@@ -1136,6 +1202,25 @@ function compareTables(
         );
       }
     }
+    if (sqlTable.primaryKey !== drizzleTable.primaryKey) {
+      errors.push(
+        `primary key drift on ${name}: SQL=(${sqlTable.primaryKey ?? "none"}), Drizzle=(${drizzleTable.primaryKey ?? "none"})`,
+      );
+    }
+    for (const sqlUniq of sqlTable.uniqueConstraints) {
+      if (!drizzleTable.uniqueConstraints.has(sqlUniq)) {
+        errors.push(
+          `SQL unique constraint on ${name} ${sqlUniq} missing from Drizzle schema`,
+        );
+      }
+    }
+    for (const drizzleUniq of drizzleTable.uniqueConstraints) {
+      if (!sqlTable.uniqueConstraints.has(drizzleUniq)) {
+        errors.push(
+          `Drizzle unique constraint on ${name} ${drizzleUniq} missing from SQL`,
+        );
+      }
+    }
     for (const sqlIdx of sqlTable.uniqueIndexes) {
       if (!drizzleTable.uniqueIndexes.has(sqlIdx)) {
         errors.push(
@@ -1343,6 +1428,66 @@ async function checkLiveDatabase(
       for (const liveFk of liveFks) {
         if (!table.foreignKeys.has(liveFk)) {
           errors.push(`extra live foreign key on ${key} ${liveFk}`);
+        }
+      }
+    }
+
+    const liveKeyRows = await client<
+      {
+        schema_name: string;
+        table_name: string;
+        contype: string;
+        cols: string[];
+      }[]
+    >`select
+        n.nspname as schema_name,
+        c.relname as table_name,
+        con.contype::text as contype,
+        array(
+          select a.attname
+          from unnest(con.conkey) with ordinality as k(attnum, ord)
+          join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.attnum
+          order by k.ord
+        ) as cols
+      from pg_constraint con
+      join pg_class c on c.oid = con.conrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('public', 'private')
+        and con.contype in ('p', 'u')`;
+
+    const livePkByTable = new Map<string, string>();
+    const liveUniquesByTable = new Map<string, Set<string>>();
+    for (const row of liveKeyRows) {
+      const key = `${row.schema_name}.${row.table_name}`;
+      const colList = row.cols.map((col) => col.toLowerCase()).join(",");
+      if (row.contype === "p") {
+        livePkByTable.set(key, colList);
+      } else {
+        let uniqSet = liveUniquesByTable.get(key);
+        if (uniqSet === undefined) {
+          uniqSet = new Set<string>();
+          liveUniquesByTable.set(key, uniqSet);
+        }
+        uniqSet.add(`(${colList})`);
+      }
+    }
+    for (const table of sqlTables) {
+      const key = `${table.schema}.${table.name}`;
+      const livePk = livePkByTable.get(key) ?? null;
+      if (livePk !== table.primaryKey) {
+        errors.push(
+          `live primary key drift on ${key}: live=(${livePk ?? "none"}), SQL=(${table.primaryKey ?? "none"})`,
+        );
+      }
+      const liveUniques = liveUniquesByTable.get(key) ?? new Set<string>();
+      for (const sqlUniq of table.uniqueConstraints) {
+        if (!liveUniques.has(sqlUniq)) {
+          errors.push(`live unique constraint on ${key} ${sqlUniq} missing`);
+        }
+      }
+      for (const liveUniq of liveUniques) {
+        if (!table.uniqueConstraints.has(liveUniq)) {
+          errors.push(`extra live unique constraint on ${key} ${liveUniq}`);
         }
       }
     }
