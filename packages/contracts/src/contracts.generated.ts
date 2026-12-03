@@ -72,6 +72,7 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
     "idempotencyKey": {
       "maxLength": 256,
       "minLength": 1,
+      "pattern": "^\\s*\\S[\\s\\S]*$",
       "type": "string"
     }
   },

@@ -46,22 +46,26 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function createMessageTransactionScope(rlsTx: RlsTx): MessageTransactionScope {
+function createMessageTransactionScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): MessageTransactionScope {
   return {
     appendMessage: (
-      principal: ParticipantPrincipal,
       command: SendMessage,
     ): Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable> =>
-      Effect.tryPromise({
-        try: () =>
-          appendMessageInTx(rlsTx, principal, {
-            conversationId: command.conversationId,
-            idempotencyKey: command.idempotencyKey,
-            blocks: command.blocks,
-          }),
-        catch: (error) =>
-          new StorageUnavailable({ reason: errorMessage(error) }),
-      }).pipe(
+      Effect.uninterruptible(
+        Effect.tryPromise({
+          try: () =>
+            appendMessageInTx(rlsTx, principal, {
+              conversationId: command.conversationId,
+              idempotencyKey: command.idempotencyKey,
+              blocks: command.blocks,
+            }),
+          catch: (error) =>
+            new StorageUnavailable({ reason: errorMessage(error) }),
+        }),
+      ).pipe(
         Effect.flatMap((result) =>
           result.ok
             ? Effect.succeed(result.value)
@@ -92,7 +96,7 @@ export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
               if (interrupted) {
                 return { ok: false, error: Exit.interrupt() };
               }
-              const scope = createMessageTransactionScope(rlsTx);
+              const scope = createMessageTransactionScope(rlsTx, principal);
               const childFiber = runForkWith(run(scope));
               activeFiber = childFiber;
               if (interrupted) {
@@ -100,6 +104,9 @@ export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
               }
               const exit = await Effect.runPromise(Fiber.await(childFiber));
               activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
               if (Exit.isSuccess(exit)) {
                 return { ok: true, value: exit.value };
               }

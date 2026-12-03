@@ -328,6 +328,44 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       await singleConnDb.close();
     }
 
+    const inFlightDb = createRlsDb({ connectionString: RUNTIME_URL, max: 1 });
+    const inFlightRuntime = createProcessRuntime(
+      createProcessLayer(makeUnitOfWorkLayer(inFlightDb)),
+    );
+    try {
+      const inFlightKey = parseIdempotencyKey("rollback-inflight-key");
+      expect(inFlightKey.ok).toBe(true);
+      if (inFlightKey.ok) {
+        const fiber = inFlightRuntime.forkWithPrincipal(
+          agentA,
+          sendMessage({
+            _tag: "SendMessage",
+            conversationId: convA.value,
+            idempotencyKey: inFlightKey.value,
+            blocks: [{ type: "text", text: "Interrupt while SQL in flight" }],
+          }),
+        );
+        await Effect.runPromise(Fiber.interrupt(fiber));
+        const inFlightExit = await Effect.runPromise(Fiber.await(fiber));
+        expect(Exit.isFailure(inFlightExit)).toBe(true);
+        expect(await countWorkspaceMessageRows(wsAId, convAId)).toEqual(
+          beforeCounts,
+        );
+        const idleAfterInFlight = await inspectIdleConnection(inFlightDb);
+        expect(idleAfterInFlight.ok).toBe(true);
+        if (idleAfterInFlight.ok) {
+          expect(idleAfterInFlight.value.currentUser).toBe("nech_runtime");
+          expect(idleAfterInFlight.value.claims.workspaceId).toBeNull();
+          expect(idleAfterInFlight.value.unboundWorkspaceReadErrorCode).toBe(
+            "42501",
+          );
+        }
+      }
+    } finally {
+      await inFlightRuntime.dispose();
+      await inFlightDb.close();
+    }
+
     const replayCmd: SendMessage = {
       _tag: "SendMessage",
       conversationId: convA.value,

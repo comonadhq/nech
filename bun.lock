@@ -39,14 +39,13 @@
       "name": "@nech/worker",
       "version": "0.0.0",
       "dependencies": {
-        "@nech/auth": "workspace:*",
-        "@nech/db": "workspace:*",
         "@nech/domain": "workspace:*",
         "@nech/runtime": "workspace:*",
         "@trigger.dev/sdk": "catalog:",
-        "effect": "catalog:",
       },
       "devDependencies": {
+        "@nech/auth": "workspace:*",
+        "@nech/db": "workspace:*",
         "postgres": "catalog:",
       },
     },

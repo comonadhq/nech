@@ -34,6 +34,9 @@ export const SendMessageInputSchema = Schema.Struct({
   idempotencyKey: Schema.String.check(
     Schema.isMinLength(1),
     Schema.isMaxLength(256),
+    Schema.isPattern(/^\s*\S[\s\S]*$/, {
+      toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
+    }),
   ),
   blocks: Schema.Array(TextBlockSchema).check(
     Schema.isMinLength(1),

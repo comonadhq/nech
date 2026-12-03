@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./rls": "./src/rls.ts",
     "./runtime": "./src/runtime.ts",
-    "./contracts": "./src/contracts.ts"
+    "./contracts": "./src/contracts.ts",
+    "./worker": "./src/worker.ts"
   },
   "dependencies": {
     "@nech/application": "workspace:*",

@@ -236,7 +236,7 @@
       },
       {
         "concrete": {
-          "path": "apps/worker/src/delivery.ts",
+          "path": "packages/application/src/delivery.ts",
           "symbol": "executeDeliveryJob"
         },
         "modelAction": "WorkerCheckScope"

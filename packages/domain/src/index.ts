@@ -1,4 +1,13 @@
 export {
+  DeliveryJobSchema,
+  OutboxUnavailable,
+  parseDeliveryJobCommand,
+  type DeliveryJobCommand,
+  type DeliveryJobFailure,
+  type DeliveryJobInput,
+  type DeliveryJobResult,
+} from "./delivery";
+export {
   applyMessagePosted,
   ConversationUnavailable,
   Forbidden,

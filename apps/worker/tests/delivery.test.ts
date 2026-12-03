@@ -16,13 +16,11 @@ import {
   createRlsDb,
   type RlsDb,
 } from "@nech/db";
-import { Cause, Exit } from "effect";
 import postgres from "postgres";
 import triggerConfig from "../trigger.config";
 import {
   createWorkerRuntime,
   deliverMessageTask,
-  executeDeliveryJob,
   type WorkerProcessRuntime,
 } from "../src";
 
@@ -111,80 +109,62 @@ describe("apps/worker Trigger.dev Node 22 worker and WorkerPrincipal isolation",
   });
 
   test("[control:worker-authority-scope] valid IDs-only DeliveryJob loads 1 scoped row while forged Workspace ID, excess secret fields, and API DB login fail closed", async () => {
-    const validExit = await workerRuntime.runDeliveryJob({
+    const valid = await workerRuntime.runDeliveryJob({
       workspaceId: wsAId,
       outboxId: outboxAId,
     });
-    expect(Exit.isSuccess(validExit)).toBe(true);
-    if (Exit.isSuccess(validExit)) {
-      expect(validExit.value).toEqual({
+    expect(valid).toEqual({
+      ok: true,
+      value: {
         workspaceId: wsAId,
         outboxId: outboxAId,
         messageId: messageAId,
         conversationId: convAId,
         sequence: "1",
         status: "pending",
-      });
-    }
+      },
+    });
 
-    const forgedWsExit = await workerRuntime.runDeliveryJob({
+    const forgedWs = await workerRuntime.runDeliveryJob({
       workspaceId: wsBId,
       outboxId: outboxAId,
     });
-    expect(Exit.isFailure(forgedWsExit)).toBe(true);
-    if (Exit.isFailure(forgedWsExit)) {
-      const failure = Cause.findFail(forgedWsExit.cause);
-      expect(failure._tag).toBe("Success");
-      if (failure._tag === "Success") {
-        expect(failure.success.error._tag).toBe("Forbidden");
-      }
+    expect(forgedWs.ok).toBe(false);
+    if (!forgedWs.ok) {
+      expect(forgedWs.error._tag).toBe("Forbidden");
     }
 
-    const missingOutboxExit = await workerRuntime.runDeliveryJob({
+    const missingOutbox = await workerRuntime.runDeliveryJob({
       workspaceId: wsAId,
       outboxId: randomUUID(),
     });
-    expect(Exit.isFailure(missingOutboxExit)).toBe(true);
-    if (Exit.isFailure(missingOutboxExit)) {
-      const failure = Cause.findFail(missingOutboxExit.cause);
-      expect(failure._tag).toBe("Success");
-      if (failure._tag === "Success") {
-        expect(failure.success.error._tag).toBe("Forbidden");
-      }
+    expect(missingOutbox.ok).toBe(false);
+    if (!missingOutbox.ok) {
+      expect(missingOutbox.error._tag).toBe("Forbidden");
     }
 
     const secretSentinel = "whsec_sentinel_worker_payload_555";
-    const excessPayloadExit = await workerRuntime.runDeliveryJob({
+    const excessPayload = await workerRuntime.runDeliveryJob({
       workspaceId: wsAId,
       outboxId: outboxAId,
       secretToken: secretSentinel,
       body: "never pass raw message bodies in DeliveryJob",
     });
-    expect(Exit.isFailure(excessPayloadExit)).toBe(true);
-    if (Exit.isFailure(excessPayloadExit)) {
-      const failure = Cause.findFail(excessPayloadExit.cause);
-      expect(failure._tag).toBe("Success");
-      if (failure._tag === "Success") {
-        expect(failure.success.error._tag).toBe("InvalidInput");
-        expect(failure.success.error.reason).not.toContain(secretSentinel);
-      }
+    expect(excessPayload.ok).toBe(false);
+    if (!excessPayload.ok) {
+      expect(excessPayload.error._tag).toBe("InvalidInput");
+      expect(excessPayload.error.reason).not.toContain(secretSentinel);
     }
 
     const wrongLoginRuntime = createWorkerRuntime(apiDb);
     try {
-      const wrongLoginExit = await wrongLoginRuntime.run(
-        executeDeliveryJob({
-          workspaceId: wsAId,
-          outboxId: outboxAId,
-        }),
-      );
-      expect(Exit.isFailure(wrongLoginExit)).toBe(true);
-      if (Exit.isFailure(wrongLoginExit)) {
-        const failure = Cause.findFail(wrongLoginExit.cause);
-        expect(failure._tag).toBe("Success");
-        if (failure._tag === "Success") {
-          expect(failure.success.error._tag).toBe("StorageUnavailable");
-        }
+      const wrongLogin = await wrongLoginRuntime.runDeliveryJob({
+        workspaceId: wsAId,
+        outboxId: outboxAId,
+      });
+      expect(wrongLogin.ok).toBe(false);
+      if (!wrongLogin.ok) {
+        expect(wrongLogin.error._tag).toBe("StorageUnavailable");
       }
     } finally {
       await wrongLoginRuntime.dispose();
@@ -213,7 +193,7 @@ describe("apps/worker Trigger.dev Node 22 worker and WorkerPrincipal isolation",
           "try {",
           "  const valid = await rt.runDeliveryJob({ workspaceId: process.env.TEST_WS_A, outboxId: process.env.TEST_OUTBOX_A });",
           "  const forged = await rt.runDeliveryJob({ workspaceId: process.env.TEST_WS_B, outboxId: process.env.TEST_OUTBOX_A });",
-          '  console.log(JSON.stringify({ nodeVersion: process.versions.node, validOk: valid._tag === "Success", forgedOk: forged._tag === "Success", messageId: valid._tag === "Success" ? valid.value.messageId : null }));',
+          "  console.log(JSON.stringify({ nodeVersion: process.versions.node, validOk: valid.ok, forgedOk: forged.ok, messageId: valid.ok ? valid.value.messageId : null }));",
           "} finally {",
           "  await rt.dispose();",
           "  await db.close();",

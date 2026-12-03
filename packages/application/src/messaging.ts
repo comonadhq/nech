@@ -23,7 +23,6 @@ export class ParticipantInvocation extends Context.Service<
 
 export interface MessageTransactionScope {
   readonly appendMessage: (
-    principal: ParticipantPrincipal,
     command: SendMessage,
   ) => Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable>;
 }
@@ -52,7 +51,7 @@ export function sendMessage(
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
     return yield* unitOfWork.transaction(principal, (tx) =>
-      tx.appendMessage(principal, command),
+      tx.appendMessage(command),
     );
   });
 }

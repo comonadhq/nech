@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./delivery": "./src/delivery.ts",
     "./messaging": "./src/messaging.ts"
   },
   "dependencies": {

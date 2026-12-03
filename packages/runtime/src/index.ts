@@ -25,3 +25,13 @@ export {
   type ProcessRuntimeServices,
   type RunInvocationOptions,
 } from "./runtime";
+export {
+  createWorkerDb,
+  createWorkerLayer,
+  createWorkerRuntime,
+  decodeDeliveryJob,
+  makeWorkerUnitOfWorkLayer,
+  makeWorkerUnitOfWorkService,
+  type WorkerProcessRuntime,
+  type WorkerProcessServices,
+} from "./worker";
