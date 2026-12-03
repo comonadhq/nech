@@ -369,11 +369,14 @@ describe("SQL and Drizzle schema:drift gate", () => {
     ).toBe("\"col--x\" = 'ok'");
 
     const parsedDefaults = parseSqlTables(
-      "create table public.t (id uuid primary key, a text default 'unique', b text default 'primary key', c text default 'not null');",
+      "create table public.t (id uuid primary key, a text default 'unique', b text default 'primary key', c text default 'not null'); create unique index t_a_idx on public.t using btree (a) with (fillfactor = 90) where a = 'ok';",
     )[0];
     expect(parsedDefaults?.primaryKey).toBe("id");
     expect(parsedDefaults?.uniqueConstraints.size).toBe(0);
     expect(parsedDefaults?.columns.get("c")?.notNull).toBe(false);
+    expect(parsedDefaults?.uniqueIndexes).toEqual(
+      new Set(["t_a_idx(a) where a = 'ok'"]),
+    );
 
     const dollarMismatch = cloneSqlDirs();
     writeFileSync(

@@ -444,7 +444,7 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
   }
 
   const indexPattern =
-    /^create\s+unique\s+index\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]+)\)(?:\s+where\s+([\s\S]+))?$/i;
+    /^create\s+unique\s+index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\s+on\s+(?:only\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*(?:using\s+[a-z_][a-z0-9_]*\s*)?\(([^)]+)\)(?:\s+include\s*\([^)]+\))?(?:\s+nulls\s+(?:not\s+)?distinct)?(?:\s+with\s*\([^)]+\))?(?:\s+tablespace\s+[a-z_][a-z0-9_]*)?(?:\s+where\s+([\s\S]+))?$/i;
   const byKey = new Map(
     tables.map((table) => [`${table.schema}.${table.name}`, table]),
   );
@@ -1357,7 +1357,7 @@ async function checkLiveDatabase(
       join pg_class c on c.oid = a.attrelid
       join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private')
-        and c.relkind = 'r'
+        and c.relkind in ('r', 'p')
         and a.attnum > 0
         and not a.attisdropped`;
 
@@ -1604,7 +1604,7 @@ async function checkLiveDatabase(
       join pg_namespace n on n.oid = c.relnamespace
       cross join lateral aclexplode(c.relacl) as acl
       where n.nspname in ('public', 'private')
-        and c.relkind = 'r'
+        and c.relkind in ('r', 'p', 'v', 'm', 'f')
         and c.relacl is not null
         and acl.privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
         and lower(case when acl.grantee = 0 then 'public' else pg_get_userbyid(acl.grantee) end) = any(${auditedRoleList}::text[])`;
@@ -1651,7 +1651,7 @@ async function checkLiveDatabase(
       join pg_namespace n on n.oid = c.relnamespace
       cross join lateral aclexplode(a.attacl) as acl
       where n.nspname in ('public', 'private')
-        and c.relkind = 'r'
+        and c.relkind in ('r', 'p', 'v', 'm', 'f')
         and a.attnum > 0
         and not a.attisdropped
         and a.attacl is not null
