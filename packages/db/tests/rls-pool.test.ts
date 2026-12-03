@@ -837,6 +837,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
     const ws = parseWorkspaceId(raceWsId);
     const conv = parseConversationId(raceConvId);
+    const keySeed = parseIdempotencyKey("race-seed-before-revoke");
     const key1 = parseIdempotencyKey("race-cred-loses");
     const key2 = parseIdempotencyKey("race-member-loses");
     const key3 = parseIdempotencyKey("race-write-first");
@@ -847,6 +848,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     expect(
       ws.ok &&
         conv.ok &&
+        keySeed.ok &&
         key1.ok &&
         key2.ok &&
         key3.ok &&
@@ -858,6 +860,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     if (
       !ws.ok ||
       !conv.ok ||
+      !keySeed.ok ||
       !key1.ok ||
       !key2.ok ||
       !key3.ok ||
@@ -908,6 +911,39 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       return;
     }
 
+    const readVisibleMessageIds = async (
+      principal: Principal,
+    ): Promise<readonly string[]> => {
+      const outcome = await withRlsTransaction<readonly string[], never>(
+        concurrentDb,
+        principal,
+        async (tx) => {
+          const rows = await tx.select({ id: messages.id }).from(messages);
+          return { ok: true, value: rows.map((row) => row.id) };
+        },
+      );
+      expect(outcome.ok).toBe(true);
+      return outcome.ok ? outcome.value : [];
+    };
+
+    const seededRaceMessage = await appendMessage(concurrentDb, agent2.value, {
+      conversationId: conv.value,
+      idempotencyKey: keySeed.value,
+      blocks: [{ type: "text", text: "Seeded message before revoke races" }],
+    });
+    expect(seededRaceMessage.ok).toBe(true);
+    if (!seededRaceMessage.ok) return;
+
+    expect(await readVisibleMessageIds(agent1.value)).toEqual([
+      seededRaceMessage.value.id,
+    ]);
+    expect(await readVisibleMessageIds(human.value)).toEqual([
+      seededRaceMessage.value.id,
+    ]);
+    expect(await readVisibleMessageIds(connAgent.value)).toEqual([
+      seededRaceMessage.value.id,
+    ]);
+
     let releaseCredRevoke: (() => void) | undefined;
     let credRevokeLocked: (() => void) | undefined;
     const credRevokeReady = new Promise<void>((resolveReady) => {
@@ -935,15 +971,10 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       error: { _tag: "Forbidden", reason: "credential revoked or expired" },
     });
 
-    const revokedRead = await withRlsTransaction<number, never>(
-      concurrentDb,
-      agent1.value,
-      async (tx) => {
-        const rows = await tx.select({ id: messages.id }).from(messages);
-        return { ok: true, value: rows.length };
-      },
-    );
-    expect(revokedRead).toEqual({ ok: true, value: 0 });
+    expect(await readVisibleMessageIds(agent1.value)).toEqual([]);
+    expect(await readVisibleMessageIds(agent2.value)).toEqual([
+      seededRaceMessage.value.id,
+    ]);
 
     let releaseMemberRevoke: (() => void) | undefined;
     let memberRevokeLocked: (() => void) | undefined;
@@ -977,6 +1008,10 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         reason: "participant is not an active conversation member",
       },
     });
+    expect(await readVisibleMessageIds(human.value)).toEqual([]);
+    expect(await readVisibleMessageIds(agent2.value)).toEqual([
+      seededRaceMessage.value.id,
+    ]);
 
     let credRevokeFinishedDuringWrite = false;
     let credRevokeTask: Promise<void> | undefined;
@@ -1098,7 +1133,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
     expect(midTxExpiry).toEqual({
       ok: true,
-      value: { before: 2, after: 0 },
+      value: { before: 3, after: 0 },
     });
   });
 
