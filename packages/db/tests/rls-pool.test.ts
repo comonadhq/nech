@@ -239,10 +239,13 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       blocks: [{ type: "text", text: "Seed B for pooled worker check" }],
     });
     expect(seededForWorkerA.ok && seededForWorkerB.ok).toBe(true);
+    if (!seededForWorkerA.ok || !seededForWorkerB.ok) {
+      return;
+    }
+    expect(seededForWorkerA.value.outboxId).toBeDefined();
+    expect(seededForWorkerB.value.outboxId).toBeDefined();
     if (
-      !seededForWorkerA.ok ||
       seededForWorkerA.value.outboxId === undefined ||
-      !seededForWorkerB.ok ||
       seededForWorkerB.value.outboxId === undefined
     ) {
       return;
