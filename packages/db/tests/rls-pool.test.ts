@@ -1290,13 +1290,42 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         expect(widenedGrant.error).toContain(
           "unexpected live table grant on public.messages for role nech_auth_helper action select",
         );
-        expect(widenedGrant.error).toContain(
-          "unexpected live column grant on public.messages(blocks) for role nech_auth_helper action select",
-        );
       }
 
       await tempAdmin.unsafe(
         "revoke select on table public.messages from nech_auth_helper; grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, posted_at) on table public.messages to nech_auth_helper",
+      );
+      await tempAdmin.unsafe(
+        "grant select (id) on table public.workspaces to nech_tenant",
+      );
+      const redundantColumnAcl = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(redundantColumnAcl.ok).toBe(false);
+      if (!redundantColumnAcl.ok) {
+        expect(redundantColumnAcl.error).toContain(
+          "unexpected live column grant on public.workspaces(id) for role nech_tenant action select",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "revoke select (id) on table public.workspaces from nech_tenant; grant select on table public.workspaces to nech_tenant",
+      );
+      await tempAdmin.unsafe(
+        "grant truncate on table public.messages to nech_tenant",
+      );
+      const truncateGrantDrift = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(truncateGrantDrift.ok).toBe(false);
+      if (!truncateGrantDrift.ok) {
+        expect(truncateGrantDrift.error).toContain(
+          "unexpected live table grant on public.messages for role nech_tenant action truncate",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "revoke truncate on table public.messages from nech_tenant",
       );
       await tempAdmin.unsafe(
         "grant execute on function private.lookup_credential(text) to nech_tenant",

@@ -423,16 +423,7 @@ function extractDrizzleTables(
   return result;
 }
 
-function extractGrantSpecs(
-  strippedSql: string,
-  sqlTables: readonly TableSpec[],
-): GrantSpecs {
-  const tableColumns = new Map<string, readonly string[]>(
-    sqlTables.map((table) => [
-      `${table.schema}.${table.name}`,
-      [...table.columns.keys()],
-    ]),
-  );
+function extractGrantSpecs(strippedSql: string): GrantSpecs {
   const tableGrants = new Set<string>();
   const columnGrants = new Set<string>();
   const policyRequiredActions = new Set<string>();
@@ -454,16 +445,16 @@ function extractGrantSpecs(
     }
 
     const qualified = `${schema}.${table}`;
-    const allCols = tableColumns.get(qualified) ?? [];
     const roles = roleList
       .split(",")
       .map((raw) => raw.trim().toLowerCase())
       .filter((role) => AUDITED_ROLE_SET.has(role));
 
     for (const rawPriv of splitTopLevelCommas(privList)) {
-      const colMatch = /^(select|insert|update)\s*\(([^)]+)\)$/i.exec(
-        rawPriv.trim(),
-      );
+      const colMatch =
+        /^(select|insert|update|references)\s*\(([^)]+)\)$/i.exec(
+          rawPriv.trim(),
+        );
       if (colMatch !== null) {
         const action = colMatch[1]?.toLowerCase();
         const cols = (colMatch[2] ?? "")
@@ -475,7 +466,7 @@ function extractGrantSpecs(
           for (const col of cols) {
             columnGrants.add(`${qualified}|${role}|${action}|${col}`);
           }
-          if (POLICY_CHECKED_ROLES.has(role)) {
+          if (POLICY_CHECKED_ROLES.has(role) && action !== "references") {
             policyRequiredActions.add(`${qualified}|${role}|${action}`);
           }
         }
@@ -485,23 +476,35 @@ function extractGrantSpecs(
       const action = rawPriv.trim().toLowerCase();
       const expandedActions =
         action === "all" || action === "all privileges"
-          ? ["select", "insert", "update", "delete"]
+          ? [
+              "select",
+              "insert",
+              "update",
+              "delete",
+              "truncate",
+              "references",
+              "trigger",
+            ]
           : action === "select" ||
               action === "insert" ||
               action === "update" ||
-              action === "delete"
+              action === "delete" ||
+              action === "truncate" ||
+              action === "references" ||
+              action === "trigger"
             ? [action]
             : [];
 
       for (const role of roles) {
         for (const act of expandedActions) {
           tableGrants.add(`${qualified}|${role}|${act}`);
-          if (act !== "delete") {
-            for (const col of allCols) {
-              columnGrants.add(`${qualified}|${role}|${act}|${col}`);
-            }
-          }
-          if (POLICY_CHECKED_ROLES.has(role)) {
+          if (
+            POLICY_CHECKED_ROLES.has(role) &&
+            (act === "select" ||
+              act === "insert" ||
+              act === "update" ||
+              act === "delete")
+          ) {
             policyRequiredActions.add(`${qualified}|${role}|${act}`);
           }
         }
@@ -952,7 +955,7 @@ function checkSqlSecurityInvariants(
     }
   }
 
-  const grantSpecs = extractGrantSpecs(stripped, tables);
+  const grantSpecs = extractGrantSpecs(stripped);
   const policySpecs = extractPolicySpecs(stripped);
   const coveredActions = extractPolicyActions(policySpecs);
   for (const grantKey of grantSpecs.policyRequiredActions) {
@@ -1330,7 +1333,7 @@ async function checkLiveDatabase(
     >`select distinct table_schema, table_name, lower(grantee) as grantee, privilege_type
       from information_schema.role_table_grants
       where table_schema in ('public', 'private')
-        and privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
+        and privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
         and lower(grantee) = any(${auditedRoleList}::text[])`;
 
     const liveTableGrantSet = new Set(
@@ -1364,11 +1367,22 @@ async function checkLiveDatabase(
         grantee: string;
         privilege_type: string;
       }[]
-    >`select distinct table_schema, table_name, column_name, lower(grantee) as grantee, privilege_type
-      from information_schema.role_column_grants
-      where table_schema in ('public', 'private')
-        and privilege_type in ('SELECT', 'INSERT', 'UPDATE')
-        and lower(grantee) = any(${auditedRoleList}::text[])`;
+    >`select distinct
+        n.nspname as table_schema,
+        c.relname as table_name,
+        a.attname as column_name,
+        lower(case when acl.grantee = 0 then 'public' else pg_get_userbyid(acl.grantee) end) as grantee,
+        acl.privilege_type
+      from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join lateral aclexplode(a.attacl) as acl
+      where n.nspname in ('public', 'private')
+        and c.relkind = 'r'
+        and a.attnum > 0
+        and not a.attisdropped
+        and a.attacl is not null
+        and lower(case when acl.grantee = 0 then 'public' else pg_get_userbyid(acl.grantee) end) = any(${auditedRoleList}::text[])`;
 
     const liveColumnGrantSet = new Set(
       liveColumnGrants.map(
@@ -1395,16 +1409,27 @@ async function checkLiveDatabase(
 
     const livePolicyRequiredActions = new Set<string>();
     for (const grant of liveTableGrants) {
-      if (POLICY_CHECKED_ROLES.has(grant.grantee)) {
+      const action = grant.privilege_type.toLowerCase();
+      if (
+        POLICY_CHECKED_ROLES.has(grant.grantee) &&
+        (action === "select" ||
+          action === "insert" ||
+          action === "update" ||
+          action === "delete")
+      ) {
         livePolicyRequiredActions.add(
-          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
+          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${action}`,
         );
       }
     }
     for (const grant of liveColumnGrants) {
-      if (POLICY_CHECKED_ROLES.has(grant.grantee)) {
+      const action = grant.privilege_type.toLowerCase();
+      if (
+        POLICY_CHECKED_ROLES.has(grant.grantee) &&
+        (action === "select" || action === "insert" || action === "update")
+      ) {
         livePolicyRequiredActions.add(
-          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
+          `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${action}`,
         );
       }
     }
@@ -1734,7 +1759,7 @@ export async function checkSchemaDrift(
   errors.push(...compareTables(sqlTables, drizzleMap));
 
   const strippedSchema = stripSqlComments(schemaSqlResult.value);
-  const expectedGrants = extractGrantSpecs(strippedSchema, sqlTables);
+  const expectedGrants = extractGrantSpecs(strippedSchema);
   const expectedPolicySpecs = extractPolicySpecs(strippedSchema);
   const expectedFunctionSpecs = extractFunctionSpecs(strippedSchema);
   const expectedTriggerSpecs = extractTriggerSpecs(strippedSchema);
