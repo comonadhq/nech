@@ -237,6 +237,30 @@ describe("SQL and Drizzle schema:drift gate", () => {
         "committed role password forbidden in declarative SQL or migrations",
       ],
     });
+
+    const userPassword = cloneSqlDirs();
+    const userRoleSchemaPath = join(
+      userPassword.schemasDir,
+      "01_roles_and_helpers.sql",
+    );
+    writeFileSync(
+      userRoleSchemaPath,
+      `${readFileSync(userRoleSchemaPath, "utf8")}\nalter user nech_runtime with password 'leaked_user_pw';\n`,
+    );
+    writeFileSync(
+      userPassword.migrationPath,
+      `${userPassword.originalMigration}\nalter user nech_runtime with password 'leaked_user_pw';\n`,
+    );
+    const userPasswordVerdict = await checkSchemaDrift({
+      schemasDir: userPassword.schemasDir,
+      migrationsDir: userPassword.migrationsDir,
+    });
+    expect(userPasswordVerdict.ok).toBe(false);
+    if (!userPasswordVerdict.ok) {
+      expect(userPasswordVerdict.error).toContain(
+        "committed role password forbidden in declarative SQL or migrations",
+      );
+    }
   });
 
   test("preserves quoted SQL string literals when normalizing function bodies, triggers, and policy predicates", () => {

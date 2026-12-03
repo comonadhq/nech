@@ -1062,7 +1062,9 @@ function checkSqlSecurityInvariants(
     }
   }
 
-  if (/\b(?:create|alter)\s+role\b[^;]*\bpassword\s+'/i.test(stripped)) {
+  if (
+    /\b(?:create|alter)\s+(?:role|user)\b[^;]*\bpassword\s+'/i.test(stripped)
+  ) {
     errors.push(
       "committed role password forbidden in declarative SQL or migrations",
     );
