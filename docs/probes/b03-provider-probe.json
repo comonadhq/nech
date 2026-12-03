@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "executedAt": "2026-12-03T06:08:50.620Z",
+  "leakedSentinels": [],
+  "providers": [
+    {
+      "provider": "chatgpt",
+      "transport": "mcp-events-webhook",
+      "fixtureRoundTripOk": true,
+      "invalidSignatureRejected": true,
+      "staleTimestampRejected": true,
+      "duplicateReplayRejected": true,
+      "committedRows": 1,
+      "liveMode": "polling-fallback",
+      "liveDetail": "local fixture round trip verified; live external tunnel skipped pending owner tunnel credentials (polling fallback documented per D5 and D8)"
+    },
+    {
+      "provider": "grok",
+      "transport": "standard-webhook",
+      "fixtureRoundTripOk": true,
+      "invalidSignatureRejected": true,
+      "staleTimestampRejected": true,
+      "duplicateReplayRejected": true,
+      "committedRows": 1,
+      "liveMode": "polling-fallback",
+      "liveDetail": "local fixture round trip verified; live external tunnel skipped pending owner tunnel credentials (polling fallback documented per D5 and D8)"
+    }
+  ]
+}
