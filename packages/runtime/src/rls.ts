@@ -61,6 +61,9 @@ function createMessageTransactionScope(
               conversationId: command.conversationId,
               idempotencyKey: command.idempotencyKey,
               blocks: command.blocks,
+              ...(command.webhookEvent !== undefined
+                ? { webhookEvent: command.webhookEvent }
+                : {}),
             }),
           catch: (error) =>
             new StorageUnavailable({ reason: errorMessage(error) }),

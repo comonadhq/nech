@@ -1238,6 +1238,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         order by version`;
       expect(recordedAfterResume.map((row) => row.version)).toEqual([
         "20261202000100",
+        "20261203000100",
       ]);
 
       const converged = await checkSchemaDrift({
@@ -1245,7 +1246,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 13, drizzleTables: 12, liveChecked: true },
+        value: { sqlTables: 14, drizzleTables: 12, liveChecked: true },
       });
 
       await tempAdmin.unsafe(

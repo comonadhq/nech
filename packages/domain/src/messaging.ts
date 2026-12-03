@@ -1,6 +1,7 @@
 import {
   parseConversationId,
   parseIdempotencyKey,
+  type ConnectionId,
   type ConversationId,
   type IdempotencyKey,
   type MessageId,
@@ -110,11 +111,20 @@ export interface Conversation {
   readonly lastSequence: bigint;
 }
 
+export type WebhookProviderKind = "chatgpt" | "grok";
+
+export interface WebhookEventClaim {
+  readonly provider: WebhookProviderKind;
+  readonly connectionId: ConnectionId;
+  readonly eventId: string;
+}
+
 export interface SendMessage {
   readonly _tag: "SendMessage";
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
   readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly webhookEvent?: WebhookEventClaim | undefined;
 }
 
 export interface PostedMessage {

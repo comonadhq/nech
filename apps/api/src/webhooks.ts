@@ -341,7 +341,14 @@ export async function handleProviderWebhook(
   const result = await deps.runtime.runPostMessage(
     binding.principal,
     verified.value.sendInput,
-    { signal: c.req.raw.signal },
+    {
+      signal: c.req.raw.signal,
+      webhookEvent: {
+        provider: binding.provider,
+        connectionId: binding.connectionId,
+        eventId: verified.value.eventId,
+      },
+    },
   );
 
   if (result.ok) {
@@ -359,7 +366,7 @@ export async function handleProviderWebhook(
     return c.json(result.value, 201);
   }
 
-  if (result.error._tag === "StorageUnavailable") {
+  if (result.error._tag !== "IdempotencyConflict") {
     await deps.replayStore.release(scopeKey, verified.value.eventId);
   }
 

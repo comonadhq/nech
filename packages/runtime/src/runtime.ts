@@ -15,7 +15,9 @@ import {
   StorageUnavailable,
   Unauthenticated,
   type PostMessageFailure,
+  type SendMessage,
   type SendMessageResponse,
+  type WebhookEventClaim,
 } from "@nech/domain";
 import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import { decodeSend, encodePosted } from "./contracts";
@@ -66,6 +68,10 @@ export interface RunInvocationOptions {
   readonly signal?: AbortSignal | undefined;
 }
 
+export interface RunPostMessageOptions extends RunInvocationOptions {
+  readonly webhookEvent?: WebhookEventClaim | undefined;
+}
+
 export interface NechProcessRuntime {
   readonly runWithPrincipal: <A, E>(
     principal: ParticipantPrincipal,
@@ -79,7 +85,7 @@ export interface NechProcessRuntime {
   readonly runPostMessage: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
-    options?: RunInvocationOptions,
+    options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
   readonly dispose: () => Promise<void>;
 }
@@ -145,15 +151,18 @@ export function createProcessRuntime(
     runPostMessage: async (
       principal: ParticipantPrincipal,
       rawInput: unknown,
-      options?: RunInvocationOptions,
+      options?: RunPostMessageOptions,
     ): Promise<Result<SendMessageResponse, PostMessageFailure>> => {
+      const webhookEvent = options?.webhookEvent;
       const program = decodeSend(rawInput).pipe(
-        Effect.flatMap((command) =>
-          Effect.gen(function* () {
+        Effect.flatMap((command) => {
+          const sendCommand: SendMessage =
+            webhookEvent === undefined ? command : { ...command, webhookEvent };
+          return Effect.gen(function* () {
             const messaging = yield* MessagingService;
-            return yield* messaging.send(command);
-          }),
-        ),
+            return yield* messaging.send(sendCommand);
+          });
+        }),
         Effect.flatMap(encodePosted),
       );
       const exit = await runWithPrincipal(principal, program, options);

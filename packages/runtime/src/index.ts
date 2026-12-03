@@ -32,6 +32,7 @@ export {
   type ParticipantInvocationService,
   type ProcessRuntimeServices,
   type RunInvocationOptions,
+  type RunPostMessageOptions,
 } from "./runtime";
 export {
   createWorkerDb,

@@ -1,6 +1,6 @@
 begin;
 
-select plan(61);
+select plan(68);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  13,
-  '[control:pgtap-workspace-isolation] all 13 M1 tables enable and force RLS'
+  14,
+  '[control:pgtap-workspace-isolation] all 14 M1 tables enable and force RLS'
 );
 
 select is(
@@ -379,6 +379,30 @@ select throws_ok(
   null,
   'nech_tenant cannot read private.credentials'
 );
+select throws_ok(
+  $$select * from private.webhook_replays$$,
+  '42501',
+  null,
+  'nech_tenant cannot read private.webhook_replays'
+);
+select throws_ok(
+  $$insert into private.webhook_replays (workspace_id, connection_id, provider, event_id, conversation_id)
+    values ('10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'chatgpt', 'pgtap_direct', '70000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'nech_tenant cannot insert directly into private.webhook_replays'
+);
+select is(
+  private.claim_webhook_event(
+    '10000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    'chatgpt',
+    'pgtap_human_evt',
+    '70000000-0000-4000-8000-000000000001'
+  ),
+  'forbidden',
+  'human principal cannot claim webhook events'
+);
 reset role;
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -395,6 +419,39 @@ select is(
   private.is_active_member_of('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001'),
   false,
   'machine Agent A cannot probe membership of private channel it does not belong to'
+);
+select is(
+  private.claim_webhook_event(
+    '10000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    'chatgpt',
+    'pgtap_evt_1',
+    '70000000-0000-4000-8000-000000000001'
+  ),
+  'claimed',
+  'machine connection claims a new webhook event once'
+);
+select is(
+  private.claim_webhook_event(
+    '10000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    'chatgpt',
+    'pgtap_evt_1',
+    '70000000-0000-4000-8000-000000000001'
+  ),
+  'duplicate',
+  'machine connection rejects duplicate webhook event'
+);
+select is(
+  private.claim_webhook_event(
+    '10000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000099',
+    'chatgpt',
+    'pgtap_evt_2',
+    '70000000-0000-4000-8000-000000000001'
+  ),
+  'forbidden',
+  'machine connection cannot forge another connection id in claim_webhook_event'
 );
 reset role;
 
@@ -470,6 +527,12 @@ select throws_ok(
   '42501',
   null,
   'nech_worker cannot read audit_events'
+);
+select throws_ok(
+  $$select private.claim_webhook_event('10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'chatgpt', 'pgtap_worker_evt', '70000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'nech_worker cannot execute claim_webhook_event'
 );
 reset role;
 

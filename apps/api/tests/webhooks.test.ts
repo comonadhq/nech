@@ -55,6 +55,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
   const credChatGptId = randomUUID();
   const credGrokId = randomUUID();
   const convAId = randomUUID();
+  const convA2Id = randomUUID();
   const convBId = randomUUID();
   const chatGptToken = `nech_wh_cgpt_${randomUUID()}`;
   const grokToken = `nech_wh_grok_${randomUUID()}`;
@@ -86,11 +87,15 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       (${credGrokId}::uuid, ${wsAId}::uuid, ${partGrokId}::uuid, ${connGrokId}::uuid, 'machine', ${hashBearerToken(grokToken)}, array['messages:send', 'messages:read'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convA2Id}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsAId}::uuid, ${convAId}::uuid, ${partHumanAId}::uuid, 'owner'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partChatGptId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partGrokId}::uuid, 'member')`;
+      (${wsAId}::uuid, ${convAId}::uuid, ${partGrokId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convA2Id}::uuid, ${partHumanAId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convA2Id}::uuid, ${partChatGptId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convA2Id}::uuid, ${partGrokId}::uuid, 'member')`;
 
     const wsA = parseWorkspaceId(wsAId);
     const connCgpt = parseConnectionId(connChatGptId);
@@ -424,6 +429,144 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       where workspace_id = ${wsAId}::uuid
         and idempotency_key = ${`chatgpt:${retryEventId}`}`;
     expect(retryCountRow?.count).toBe("1");
+
+    const restartedCrossConvApp = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-local-webhook-test-secret-32b",
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      webhookRegistry,
+      webhookReplayStore: createInMemoryReplayStore(),
+    });
+    const crossConvBody = JSON.stringify({
+      eventId: retryEventId,
+      eventType: "mcp.message.created",
+      connectionId: connChatGptId,
+      workspaceId: wsAId,
+      conversationId: convA2Id,
+      text: "Replayed event targeting another conversation after restart",
+    });
+    const crossConvRes = await restartedCrossConvApp.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "webhook-id": retryEventId,
+          "webhook-timestamp": String(nowSec),
+          "webhook-signature": signStandardWebhook(
+            chatGptSecret,
+            retryEventId,
+            nowSec,
+            crossConvBody,
+          ),
+        },
+        body: crossConvBody,
+      }),
+    );
+    expect(crossConvRes.status).toBe(409);
+    expect(await crossConvRes.json()).toEqual({
+      error: {
+        code: "IDEMPOTENCY_CONFLICT",
+        message: "duplicate webhook event rejected",
+      },
+    });
+    const [crossConvCountRow] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where workspace_id = ${wsAId}::uuid
+        and idempotency_key = ${`chatgpt:${retryEventId}`}`;
+    expect(crossConvCountRow?.count).toBe("1");
+
+    const raceEventId = `evt_race_${randomUUID()}`;
+    const raceBodyA = JSON.stringify({
+      eventId: raceEventId,
+      eventType: "mcp.message.created",
+      connectionId: connChatGptId,
+      workspaceId: wsAId,
+      conversationId: convAId,
+      text: "Concurrent webhook target A",
+    });
+    const raceBodyB = JSON.stringify({
+      eventId: raceEventId,
+      eventType: "mcp.message.created",
+      connectionId: connChatGptId,
+      workspaceId: wsAId,
+      conversationId: convA2Id,
+      text: "Concurrent webhook target B",
+    });
+    const raceApp1 = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-local-webhook-test-secret-32b",
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      webhookRegistry,
+      webhookReplayStore: createInMemoryReplayStore(),
+    });
+    const raceApp2 = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-local-webhook-test-secret-32b",
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      webhookRegistry,
+      webhookReplayStore: createInMemoryReplayStore(),
+    });
+    const [raceRes1, raceRes2] = await Promise.all([
+      raceApp1.fetch(
+        new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "webhook-id": raceEventId,
+            "webhook-timestamp": String(nowSec),
+            "webhook-signature": signStandardWebhook(
+              chatGptSecret,
+              raceEventId,
+              nowSec,
+              raceBodyA,
+            ),
+          },
+          body: raceBodyA,
+        }),
+      ),
+      raceApp2.fetch(
+        new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "webhook-id": raceEventId,
+            "webhook-timestamp": String(nowSec),
+            "webhook-signature": signStandardWebhook(
+              chatGptSecret,
+              raceEventId,
+              nowSec,
+              raceBodyB,
+            ),
+          },
+          body: raceBodyB,
+        }),
+      ),
+    ]);
+    expect([raceRes1.status, raceRes2.status].sort((a, b) => a - b)).toEqual([
+      201, 409,
+    ]);
+    const [raceCountRow] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where workspace_id = ${wsAId}::uuid
+        and idempotency_key = ${`chatgpt:${raceEventId}`}`;
+    expect(raceCountRow?.count).toBe("1");
   });
 
   test("createApiServerFromEnv wires NECH_WEBHOOK_BINDINGS_JSON into the standalone API entry point and rejects mismatched or invalid bindings", async () => {

@@ -13,10 +13,13 @@
     { "path": "package.json", "obligation": "DOOR-01" },
     { "path": "packages/application/**", "obligation": "MSG-01" },
     { "path": "packages/contracts/**", "obligation": "IMPORT-01" },
+    { "path": "packages/db/**", "obligation": "WEBHOOK-REPLAY-01" },
     { "path": "packages/domain/**", "obligation": "MSG-01" },
     { "path": "packages/protocols/**", "obligation": "WEBHOOK-AUTH-01" },
     { "path": "packages/runtime/**", "obligation": "INVOCATION-ISOLATION-01" },
+    { "path": "packages/supabase/**", "obligation": "WEBHOOK-REPLAY-01" },
     { "path": "tests/import-boundary.test.ts", "obligation": "IMPORT-01" },
+    { "path": "tests/schema-drift.test.ts", "obligation": "WEBHOOK-REPLAY-01" },
     { "path": "tooling/**", "obligation": "DOOR-01" },
     { "path": "tsconfig.json", "obligation": "DOOR-01" }
   ],

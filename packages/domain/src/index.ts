@@ -35,4 +35,6 @@ export {
   type SendMessageInput,
   type SendMessageResponse,
   type TextBlock,
+  type WebhookEventClaim,
+  type WebhookProviderKind,
 } from "./messaging";

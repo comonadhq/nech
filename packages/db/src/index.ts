@@ -27,4 +27,5 @@ export {
   type PendingDeliveryRecord,
   type PostedMessage,
   type TextBlock,
+  type WebhookEventToClaim,
 } from "./messaging";
