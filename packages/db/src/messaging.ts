@@ -14,6 +14,7 @@ import {
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   isRecord,
+  parseOptionalDate,
   withRlsTransaction,
   type RlsDb,
   type RlsTx,
@@ -185,28 +186,38 @@ export async function appendMessageInTx(
 
   const payloadHash = hashMessagePayload(input.blocks);
 
-  const existingRows = await tx
-    .select({
-      id: messages.id,
-      conversationId: messages.conversationId,
-      sequence: messages.sequence,
-      payloadHash: messages.payloadHash,
-      postedAt: messages.postedAt,
-    })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.workspaceId, principal.workspaceId),
-        eq(messages.conversationId, input.conversationId),
-        eq(messages.senderParticipantId, principal.participantId),
-        eq(messages.idempotencyKey, input.idempotencyKey),
-      ),
-    )
-    .limit(1);
+  const existingRows = await tx.execute(
+    sql`select
+        id,
+        conversation_id,
+        sequence::text as sequence,
+        payload_hash,
+        posted_at
+      from private.lookup_idempotent_message(
+        ${principal.workspaceId}::uuid,
+        ${input.conversationId}::uuid,
+        ${input.idempotencyKey}
+      )`,
+  );
 
   const existing = existingRows[0];
   if (existing !== undefined) {
-    if (existing.payloadHash !== payloadHash) {
+    if (
+      !isRecord(existing) ||
+      typeof existing.id !== "string" ||
+      typeof existing.conversation_id !== "string" ||
+      typeof existing.sequence !== "string" ||
+      typeof existing.payload_hash !== "string"
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt idempotent lookup row",
+        },
+      };
+    }
+    if (existing.payload_hash !== payloadHash) {
       return {
         ok: false,
         error: {
@@ -216,8 +227,14 @@ export async function appendMessageInTx(
       };
     }
     const parsedId = parseMessageId(existing.id);
-    const parsedConv = parseConversationId(existing.conversationId);
-    if (!parsedId.ok || !parsedConv.ok) {
+    const parsedConv = parseConversationId(existing.conversation_id);
+    const parsedPostedAt = parseOptionalDate(existing.posted_at);
+    if (
+      !parsedId.ok ||
+      !parsedConv.ok ||
+      !parsedPostedAt.ok ||
+      parsedPostedAt.value === null
+    ) {
       return {
         ok: false,
         error: {
@@ -231,8 +248,8 @@ export async function appendMessageInTx(
       value: {
         id: parsedId.value,
         conversationId: parsedConv.value,
-        sequence: existing.sequence,
-        postedAt: existing.postedAt,
+        sequence: BigInt(existing.sequence),
+        postedAt: parsedPostedAt.value,
         outboxId: undefined,
         inboxCount: 0,
         replayed: true,
@@ -261,33 +278,19 @@ export async function appendMessageInTx(
     };
   }
 
-  const [insertedMessage] = await tx
-    .insert(messages)
-    .values({
-      workspaceId: principal.workspaceId,
-      conversationId: input.conversationId,
-      senderParticipantId: principal.participantId,
-      sequence: updatedConversation.lastSequence,
-      idempotencyKey: input.idempotencyKey,
-      payloadHash,
-      blocks: [...input.blocks],
-    })
-    .returning({
-      id: messages.id,
-      conversationId: messages.conversationId,
-      sequence: messages.sequence,
-      postedAt: messages.postedAt,
-    });
-
-  if (insertedMessage === undefined) {
-    return {
-      ok: false,
-      error: {
-        _tag: "StorageUnavailable",
-        reason: "message insert returned no row",
-      },
-    };
-  }
+  const rawMessageId = randomUUID();
+  const postedAt = new Date();
+  await tx.insert(messages).values({
+    id: rawMessageId,
+    workspaceId: principal.workspaceId,
+    conversationId: input.conversationId,
+    senderParticipantId: principal.participantId,
+    sequence: updatedConversation.lastSequence,
+    idempotencyKey: input.idempotencyKey,
+    payloadHash,
+    blocks: [...input.blocks],
+    postedAt,
+  });
 
   const memberRows = await tx
     .select({ participantId: conversationMembers.participantId })
@@ -316,7 +319,7 @@ export async function appendMessageInTx(
       recipients.map((recipient) => ({
         workspaceId: principal.workspaceId,
         conversationId: input.conversationId,
-        messageId: insertedMessage.id,
+        messageId: rawMessageId,
         recipientParticipantId: recipient.participantId,
       })),
     );
@@ -327,15 +330,14 @@ export async function appendMessageInTx(
     id: rawOutboxId,
     workspaceId: principal.workspaceId,
     conversationId: input.conversationId,
-    messageId: insertedMessage.id,
+    messageId: rawMessageId,
     eventType: "message.appended",
     status: "pending",
   });
 
-  const parsedId = parseMessageId(insertedMessage.id);
-  const parsedConv = parseConversationId(insertedMessage.conversationId);
+  const parsedId = parseMessageId(rawMessageId);
   const parsedOutbox = parseOutboxId(rawOutboxId);
-  if (!parsedId.ok || !parsedConv.ok || !parsedOutbox.ok) {
+  if (!parsedId.ok || !parsedOutbox.ok) {
     return {
       ok: false,
       error: {
@@ -349,9 +351,9 @@ export async function appendMessageInTx(
     ok: true,
     value: {
       id: parsedId.value,
-      conversationId: parsedConv.value,
-      sequence: insertedMessage.sequence,
-      postedAt: insertedMessage.postedAt,
+      conversationId: input.conversationId,
+      sequence: updatedConversation.lastSequence,
+      postedAt,
       outboxId: parsedOutbox.value,
       inboxCount: recipients.length,
       replayed: false,

@@ -15,6 +15,7 @@ import {
   createPgCredentialLookupStore,
   createRlsDb,
   loadOutboxForWorker,
+  messages,
   parseOptionalDate,
   withRlsTransaction,
   type RlsDb,
@@ -207,5 +208,81 @@ describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
     expect(parseOptionalDate("not-a-timestamp").ok).toBe(false);
     expect(parseOptionalDate(undefined).ok).toBe(false);
     expect(parseOptionalDate(12345).ok).toBe(false);
+  });
+
+  test("allows send-only credentials to append and replay without granting message reads", async () => {
+    const sendOnlyPartId = randomUUID();
+    const sendOnlyContactId = randomUUID();
+    const sendOnlyCredId = randomUUID();
+    const sendOnlyToken = `nech_send_only_${randomUUID()}`;
+
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name) values
+      (${sendOnlyPartId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', 'Send Only Guest')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${sendOnlyContactId}::uuid, ${wsAId}::uuid, ${sendOnlyPartId}::uuid, 'sendonly@external.test', array['messages:send'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes) values
+      (${sendOnlyCredId}::uuid, ${wsAId}::uuid, ${sendOnlyPartId}::uuid, ${sendOnlyContactId}::uuid, 'external-contact', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${sendOnlyPartId}::uuid, 'guest')`;
+
+    const wsA = parseWorkspaceId(wsAId);
+    const convA = parseConversationId(convAId);
+    const key = parseIdempotencyKey("send-only-append-key");
+    expect(wsA.ok && convA.ok && key.ok).toBe(true);
+    if (!wsA.ok || !convA.ok || !key.ok) return;
+
+    const store = createPgCredentialLookupStore(runtimeDb);
+    const sendOnlyAuth = await authenticateBearerToken(
+      store,
+      sendOnlyToken,
+      wsA.value,
+    );
+    expect(sendOnlyAuth.ok).toBe(true);
+    if (!sendOnlyAuth.ok) return;
+
+    const appended = await appendMessage(runtimeDb, sendOnlyAuth.value, {
+      conversationId: convA.value,
+      idempotencyKey: key.value,
+      blocks: [{ type: "text", text: "Send-only external message" }],
+    });
+    expect(appended.ok).toBe(true);
+    if (!appended.ok) return;
+    expect(appended.value.replayed).toBe(false);
+    expect(appended.value.outboxId).toBeDefined();
+
+    const replay = await appendMessage(runtimeDb, sendOnlyAuth.value, {
+      conversationId: convA.value,
+      idempotencyKey: key.value,
+      blocks: [{ type: "text", text: "Send-only external message" }],
+    });
+    expect(replay.ok).toBe(true);
+    if (replay.ok) {
+      expect(replay.value.replayed).toBe(true);
+      expect(replay.value.id).toBe(appended.value.id);
+      expect(replay.value.sequence).toBe(appended.value.sequence);
+    }
+
+    const conflict = await appendMessage(runtimeDb, sendOnlyAuth.value, {
+      conversationId: convA.value,
+      idempotencyKey: key.value,
+      blocks: [{ type: "text", text: "Changed send-only payload" }],
+    });
+    expect(conflict).toEqual({
+      ok: false,
+      error: {
+        _tag: "IdempotencyConflict",
+        reason: "idempotency key reused with different payload",
+      },
+    });
+
+    const visibleMessages = await withRlsTransaction<number, never>(
+      runtimeDb,
+      sendOnlyAuth.value,
+      async (tx) => {
+        const rows = await tx.select({ id: messages.id }).from(messages);
+        return { ok: true, value: rows.length };
+      },
+    );
+    expect(visibleMessages).toEqual({ ok: true, value: 0 });
   });
 });

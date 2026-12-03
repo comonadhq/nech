@@ -699,6 +699,43 @@ as $$
     and oe.id = p_outbox_id
 $$;
 
+create or replace function private.lookup_idempotent_message(
+  p_workspace_id uuid,
+  p_conversation_id uuid,
+  p_idempotency_key text
+)
+returns table (
+  id uuid,
+  conversation_id uuid,
+  sequence bigint,
+  payload_hash text,
+  posted_at timestamptz
+)
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select
+    m.id,
+    m.conversation_id,
+    m.sequence,
+    m.payload_hash,
+    m.posted_at
+  from public.messages m
+  where p_workspace_id is not null
+    and p_conversation_id is not null
+    and p_idempotency_key is not null
+    and p_workspace_id is not distinct from private.current_workspace_id()
+    and private.is_conversation_member(p_workspace_id, p_conversation_id)
+    and private.has_scope('messages:send')
+    and m.workspace_id = p_workspace_id
+    and m.conversation_id = p_conversation_id
+    and m.sender_participant_id = private.current_participant_id()
+    and m.idempotency_key = p_idempotency_key
+  limit 1
+$$;
+
 create or replace function private.lock_active_credential(
   p_workspace_id uuid,
   p_credential_id uuid
@@ -964,6 +1001,7 @@ alter function private.is_conversation_member(uuid, uuid) owner to nech_auth_hel
 alter function private.lookup_credential(text) owner to nech_auth_helper;
 alter function private.lookup_human_participant(uuid, uuid) owner to nech_auth_helper;
 alter function private.lookup_outbox_for_worker(uuid, uuid) owner to nech_auth_helper;
+alter function private.lookup_idempotent_message(uuid, uuid, text) owner to nech_auth_helper;
 alter function private.lock_active_credential(uuid, uuid) owner to nech_auth_helper;
 alter function private.lock_active_connection(uuid, uuid) owner to nech_auth_helper;
 alter function private.lock_active_contact(uuid, uuid) owner to nech_auth_helper;
@@ -983,6 +1021,7 @@ revoke all on function private.is_conversation_member(uuid, uuid) from public, a
 revoke all on function private.lookup_credential(text) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lookup_human_participant(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lookup_outbox_for_worker(uuid, uuid) from public, anon, authenticated, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer;
+revoke all on function private.lookup_idempotent_message(uuid, uuid, text) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lock_active_credential(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lock_active_connection(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
 revoke all on function private.lock_active_contact(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker, nech_audit_reader, nech_audit_writer;
@@ -1000,6 +1039,7 @@ grant execute on function private.is_conversation_member(uuid, uuid) to nech_ten
 grant execute on function private.lookup_credential(text) to nech_runtime;
 grant execute on function private.lookup_human_participant(uuid, uuid) to nech_runtime;
 grant execute on function private.lookup_outbox_for_worker(uuid, uuid) to nech_runtime;
+grant execute on function private.lookup_idempotent_message(uuid, uuid, text) to nech_tenant;
 grant execute on function private.lock_active_credential(uuid, uuid) to nech_tenant;
 grant execute on function private.lock_active_connection(uuid, uuid) to nech_tenant;
 grant execute on function private.lock_active_contact(uuid, uuid) to nech_tenant;
@@ -1256,6 +1296,11 @@ create policy outbox_events_select_auth_helper on public.outbox_events
   for select to nech_auth_helper
   using (true);
 
+drop policy if exists messages_select_auth_helper on public.messages;
+create policy messages_select_auth_helper on public.messages
+  for select to nech_auth_helper
+  using (true);
+
 revoke all on all tables in schema public from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 revoke all on all tables in schema private from public, anon, authenticated, nech_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer;
 
@@ -1283,4 +1328,5 @@ grant select, update (revoked_at) on table public.participants to nech_auth_help
 grant select, update (revoked_at) on table public.connections to nech_auth_helper;
 grant select, update (revoked_at) on table public.contacts to nech_auth_helper;
 grant select, update (revoked_at) on table public.conversation_members to nech_auth_helper;
+grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, posted_at) on table public.messages to nech_auth_helper;
 grant select on table public.outbox_events to nech_auth_helper;
