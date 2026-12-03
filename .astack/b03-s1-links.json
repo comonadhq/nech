@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B03.md"],
+  "tests": [
+    "packages/runtime/tests/runtime.test.ts",
+    "apps/api/tests/doors.test.ts",
+    "tests/import-boundary.test.ts",
+    "apps/worker/tests/delivery.test.ts",
+    "packages/protocols/tests/webhooks.test.ts",
+    "apps/api/tests/webhooks.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "MSG-01",
+      "controls": ["message-append-atomic"]
+    },
+    {
+      "criterion": "INVOCATION-ISOLATION-01",
+      "controls": ["invocation-isolation"]
+    },
+    {
+      "criterion": "DOOR-01",
+      "controls": ["parity-doors"]
+    },
+    {
+      "criterion": "IMPORT-01",
+      "controls": ["import-boundary", "import-boundary-negative"]
+    },
+    {
+      "criterion": "JOB-01",
+      "controls": ["worker-authority-scope", "worker-node-runtime"]
+    },
+    {
+      "criterion": "WEBHOOK-AUTH-01",
+      "controls": [
+        "webhook-auth-chatgpt",
+        "webhook-auth-grok",
+        "webhook-routes-auth"
+      ]
+    },
+    {
+      "criterion": "WEBHOOK-REPLAY-01",
+      "controls": ["webhook-replay-store", "webhook-routes-replay"]
+    },
+    {
+      "criterion": "REDACTION-01",
+      "controls": [
+        "secret-redaction-doors",
+        "secret-redaction-protocols",
+        "secret-redaction-webhooks"
+      ]
+    },
+    {
+      "criterion": "PROBE-ROUNDTRIP-01",
+      "controls": ["probe-roundtrip"]
+    }
+  ]
+}

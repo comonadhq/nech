@@ -191,7 +191,7 @@ describe("apps/worker Trigger.dev Node 22 worker and WorkerPrincipal isolation",
     }
   });
 
-  test("[control:worker-authority-scope] worker delivery executes cleanly under Node runtime with zero Bun dependencies", async () => {
+  test("[control:worker-node-runtime] worker delivery executes cleanly under Node runtime with zero Bun dependencies", async () => {
     const workDir = mkdtempSync(join(tmpdir(), "nech-worker-node-"));
     try {
       const deliveryPath = resolve(import.meta.dir, "..", "src", "delivery.ts");

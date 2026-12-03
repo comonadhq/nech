@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "change": "b03-s1",
+  "base": "d35986dd394807047dc37fbd44eec94d1c0bfc0d",
+  "scope": [
+    { "path": ".astack/**", "obligation": "MSG-01" },
+    { "path": "NOTICE.md", "obligation": "IMPORT-01" },
+    { "path": "apps/api/**", "obligation": "DOOR-01" },
+    { "path": "apps/worker/**", "obligation": "JOB-01" },
+    { "path": "bun.lock", "obligation": "IMPORT-01" },
+    { "path": "docs/**", "obligation": "PROBE-ROUNDTRIP-01" },
+    { "path": "formal/B03Communication.*", "obligation": "MSG-01" },
+    { "path": "package.json", "obligation": "DOOR-01" },
+    { "path": "packages/application/**", "obligation": "MSG-01" },
+    { "path": "packages/contracts/**", "obligation": "IMPORT-01" },
+    { "path": "packages/domain/**", "obligation": "MSG-01" },
+    { "path": "packages/protocols/**", "obligation": "WEBHOOK-AUTH-01" },
+    { "path": "packages/runtime/**", "obligation": "INVOCATION-ISOLATION-01" },
+    { "path": "tests/import-boundary.test.ts", "obligation": "IMPORT-01" },
+    { "path": "tooling/**", "obligation": "DOOR-01" },
+    { "path": "tsconfig.json", "obligation": "DOOR-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/messaging.ts",
+      "symbol": "Conversation"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Message",
+      "Delivery",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Failed or interrupted send transactions leave zero partial rows and authorized equivalent replays converge once",
+        "modelRef": "AtomicCommitZeroPartialRows"
+      },
+      {
+        "name": "Overlapping calls on the shared process runtime never leak ParticipantInvocation principals across fibers",
+        "modelRef": "NoPrincipalLeak"
+      },
+      {
+        "name": "Node 22 worker authority is restricted to the admitted Workspace and Outbox row",
+        "modelRef": "WorkerScopedToAdmittedWorkspace"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D4"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b03-s1-links.json",
+      "criteria": [
+        "MSG-01",
+        "INVOCATION-ISOLATION-01",
+        "DOOR-01",
+        "IMPORT-01",
+        "JOB-01",
+        "WEBHOOK-AUTH-01",
+        "WEBHOOK-REPLAY-01",
+        "REDACTION-01",
+        "PROBE-ROUNDTRIP-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "PostMessageFailure",
+      "observation": "Effect 4 Exit observed through NechProcessRuntime.runWithPrincipal and wire responses across tRPC, REST /v1, /mcp, and signed webhooks",
+      "rejection": "Expected domain, validation, auth, and storage failures stay in the typed Effect error channel and map exhaustively to redacted ApiError responses; unexpected defects stay in Cause.die and map to 500 INTERNAL_ERROR"
+    },
+    "objects": [
+      {
+        "name": "SendMessageInput",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "SendMessageInput"
+        }
+      },
+      {
+        "name": "SendMessage",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "SendMessage"
+        }
+      },
+      {
+        "name": "PostedMessage",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "PostedMessage"
+        }
+      },
+      {
+        "name": "SendMessageResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "SendMessageResponse"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "decodeSend",
+        "from": "SendMessageInput",
+        "to": "SendMessage",
+        "link": {
+          "path": "packages/runtime/src/contracts.ts",
+          "symbol": "decodeSend"
+        },
+        "effects": []
+      },
+      {
+        "name": "sendMessage",
+        "from": "SendMessage",
+        "to": "PostedMessage",
+        "link": {
+          "path": "packages/application/src/messaging.ts",
+          "symbol": "sendMessage"
+        },
+        "effects": ["env", "network"]
+      },
+      {
+        "name": "encodePosted",
+        "from": "PostedMessage",
+        "to": "SendMessageResponse",
+        "link": {
+          "path": "packages/runtime/src/contracts.ts",
+          "symbol": "encodePosted"
+        },
+        "effects": []
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["decodeSend", "sendMessage", "encodePosted"],
+        "op": ">=>"
+      }
+    ],
+    "equality": "observational equality on persisted PostgreSQL rows and canonical SendMessageResponse / ApiError JSON payloads across doors",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:parity-doors"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:parity-doors"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:message-append-atomic"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:parity-doors"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:parity-doors"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:message-append-atomic"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/post-message.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "Effect 4 ManagedRuntime lifecycle, fiber-interruption-safe RLS transaction rollback, ContractBridge StandardSchema and draft 2020-12 JSON Schema generation, single-registry tRPC to REST, OpenAPI, and stateless MCP projection, Node 22 worker composition, and Standard Webhooks signature plus replay checks",
+    "callersKnow": [
+      "MessagingService.send and postMessage execute one UnitOfWork transaction per call using fiber-local ParticipantInvocation",
+      "tRPC, REST /v1, OpenAPI 3.1, and stateless /mcp project from one tRPC router registry and share canonical redacted ApiError responses",
+      "packages/contracts contains zero direct or transitive effect imports in source, declarations, and bundled client output",
+      "apps/worker connects exclusively with nech_worker_runtime on Trigger.dev runtime node-22 with IDs-only DeliveryJob payloads"
+    ],
+    "deletionTest": "Removing ContractBridge, UnitOfWorkLive, or the single tRPC projection would duplicate validation schemas, RLS rollback handling, auth checks, and error mapping across every API door and webhook route",
+    "alternatives": [
+      {
+        "name": "Duplicate Zod schemas and separate hand-wired REST and MCP handlers",
+        "rejectedBecause": "Separate registries drift in validation rules, scope checks, and wire errors and violate ADR 0003 D2 and D4"
+      },
+      {
+        "name": "Share the API runtime and nech_runtime login with Trigger.dev workers",
+        "rejectedBecause": "Workers need separate Node 22 composition and least-privilege nech_worker_runtime authority per ADR 0003 D3 and B03 D7"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/runtime/src/runtime.ts",
+          "symbol": "createProcessRuntime"
+        },
+        "modelAction": "BeginInvocation"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/messaging.ts",
+          "symbol": "sendMessage"
+        },
+        "modelAction": "CommitAppend"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/rls.ts",
+          "symbol": "makeUnitOfWorkService"
+        },
+        "modelAction": "RollbackAppend"
+      },
+      {
+        "concrete": {
+          "path": "apps/worker/src/delivery.ts",
+          "symbol": "executeDeliveryJob"
+        },
+        "modelAction": "WorkerCheckScope"
+      }
+    ],
+    "omitted": [
+      "External live provider tunnel callbacks require owner tunnel credentials and provider accounts per B03 D8 and fall back to documented polling until configured"
+    ]
+  },
+  "model": {
+    "module": "formal/B03Communication.tla",
+    "config": "formal/B03Communication.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Calls = {\"c1\", \"c2\"}, Principals = {\"pA\", \"pB\"}, Keys = {\"k1\"}, and Payloads = {\"v1\", \"v2\"} modeling overlapping invocations on one shared runtime, atomic commits or rollbacks, idempotent replays, and worker scope checks"
+    ],
+    "fairness": [
+      "Weak fairness on CommitAppend and RollbackAppend guarantees every active transaction settles"
+    ],
+    "invariants": [
+      "TypeOK",
+      "NoPrincipalLeak",
+      "AtomicCommitZeroPartialRows",
+      "WorkerScopedToAdmittedWorkspace"
+    ],
+    "properties": ["StagedTransactionsAlwaysSettle"]
+  },
+  "negative": {
+    "file": "formal/B03Communication.tla",
+    "action": "RollbackAppend",
+    "original": "/\\ UNCHANGED <<committedPayload, msgCount, inboxCount, outboxCount, auditCount, principalLeaked, workerForgedRead>>",
+    "replacement": "/\\ outboxCount' = IF outboxCount < Cardinality(Keys) THEN outboxCount + 1 ELSE outboxCount\n  /\\ UNCHANGED <<committedPayload, msgCount, inboxCount, auditCount, principalLeaked, workerForgedRead>>",
+    "defect": "Leaving an outbox row persisted after a failed or interrupted send transaction violates atomic zero-partial-row persistence",
+    "expect": {
+      "kind": "invariant",
+      "name": "AtomicCommitZeroPartialRows"
+    }
+  },
+  "limits": [
+    "Local verification runs against local Supabase PostgreSQL 17.12 and local signed webhook fixtures for ChatGPT MCP Events and Grok Bot; live external tunnel round trips wait on the owner D8 decision.",
+    "The finite TLA+ model bounds concurrent invocations, principals, and keys to check atomicity, principal isolation, and worker scope rather than full HTTP parser or PostgreSQL MVCC internals.",
+    "astack 0.4.0 domain.plan tsc witness does not yet recognize Effect 4.2.0 ~effect/Effect Variance; typed composition is witnessed via packages/runtime/tests/post-message.test-d.ts under bun run typecheck."
+  ]
+}

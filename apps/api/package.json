@@ -15,6 +15,7 @@
     "@nech/contracts": "workspace:*",
     "@nech/db": "workspace:*",
     "@nech/domain": "workspace:*",
+    "@nech/protocols": "workspace:*",
     "@nech/runtime": "workspace:*",
     "@trpc/server": "catalog:",
     "effect": "catalog:",

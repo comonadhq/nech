@@ -1,6 +1,10 @@
 import { type CredentialLookupStore, type HumanJwtVerifier } from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
 import {
+  createInMemoryReplayStore,
+  type WebhookReplayStore,
+} from "@nech/protocols";
+import {
   createProcessRuntime,
   createRlsProcessLayer,
   type NechProcessRuntime,
@@ -21,6 +25,7 @@ import {
   type ApiContext,
   type AppRouter,
 } from "./router";
+import { handleProviderWebhook, type WebhookBindingRegistry } from "./webhooks";
 
 export interface ApiAppDeps {
   readonly runtime: NechProcessRuntime;
@@ -28,6 +33,8 @@ export interface ApiAppDeps {
   readonly jwtVerifier: HumanJwtVerifier;
   readonly router?: AppRouter;
   readonly now?: () => Date;
+  readonly webhookRegistry?: WebhookBindingRegistry;
+  readonly webhookReplayStore?: WebhookReplayStore;
 }
 
 async function resolveApiContext(
@@ -115,6 +122,31 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const ctx = await resolveApiContext(c.req.raw, deps);
     return handleStatelessMcpRequest(c.req.raw, ctx, doors);
   });
+
+  if (deps.webhookRegistry !== undefined) {
+    const webhookDeps = {
+      runtime: deps.runtime,
+      registry: deps.webhookRegistry,
+      replayStore: deps.webhookReplayStore ?? createInMemoryReplayStore(),
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    };
+    app.post("/webhooks/chatgpt/:connectionId", (c) =>
+      handleProviderWebhook(
+        c,
+        "chatgpt",
+        c.req.param("connectionId"),
+        webhookDeps,
+      ),
+    );
+    app.post("/webhooks/grok/:connectionId", (c) =>
+      handleProviderWebhook(
+        c,
+        "grok",
+        c.req.param("connectionId"),
+        webhookDeps,
+      ),
+    );
+  }
 
   return app;
 }

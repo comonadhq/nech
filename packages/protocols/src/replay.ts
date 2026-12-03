@@ -1,0 +1,40 @@
+export type ReplayClaimResult = "claimed" | "duplicate";
+
+export interface WebhookReplayStore {
+  claim(
+    scopeKey: string,
+    eventId: string,
+    ttlSeconds: number,
+    nowMs?: number,
+  ): Promise<ReplayClaimResult>;
+}
+
+export function createInMemoryReplayStore(): WebhookReplayStore {
+  const entries = new Map<string, number>();
+
+  function pruneExpired(nowMs: number): void {
+    for (const [key, expiresAt] of entries.entries()) {
+      if (expiresAt <= nowMs) {
+        entries.delete(key);
+      }
+    }
+  }
+
+  return {
+    async claim(
+      scopeKey: string,
+      eventId: string,
+      ttlSeconds: number,
+      nowMs: number = Date.now(),
+    ): Promise<ReplayClaimResult> {
+      pruneExpired(nowMs);
+      const compositeKey = `${scopeKey}\0${eventId}`;
+      const existing = entries.get(compositeKey);
+      if (existing !== undefined && existing > nowMs) {
+        return "duplicate";
+      }
+      entries.set(compositeKey, nowMs + Math.max(1, ttlSeconds) * 1000);
+      return "claimed";
+    },
+  };
+}

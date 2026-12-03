@@ -1,0 +1,22 @@
+{
+  "name": "@nech/protocols",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./chatgpt": "./src/chatgpt.ts",
+    "./grok": "./src/grok.ts",
+    "./replay": "./src/replay.ts",
+    "./webhook": "./src/webhook.ts"
+  },
+  "dependencies": {
+    "@nech/domain": "workspace:*",
+    "@nech/runtime": "workspace:*",
+    "effect": "catalog:"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  }
+}

@@ -14,6 +14,6 @@
   },
   "scripts": {
     "test": "bun test tests",
-    "typecheck": "bunx --no-install tsc --noEmit"
+    "typecheck": "bunx --no-install tsc --noEmit -p ../../tsconfig.json"
   }
 }

@@ -34,3 +34,9 @@ export {
   type ProcedureRestMeta,
   type ProjectedDoor,
 } from "./router";
+export {
+  handleProviderWebhook,
+  type WebhookBinding,
+  type WebhookBindingRegistry,
+  type WebhookRouteDeps,
+} from "./webhooks";

@@ -24,6 +24,7 @@
         "@nech/contracts": "workspace:*",
         "@nech/db": "workspace:*",
         "@nech/domain": "workspace:*",
+        "@nech/protocols": "workspace:*",
         "@nech/runtime": "workspace:*",
         "@trpc/server": "catalog:",
         "effect": "catalog:",
@@ -80,6 +81,15 @@
       "version": "0.0.0",
       "dependencies": {
         "@nech/auth": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "packages/protocols": {
+      "name": "@nech/protocols",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nech/domain": "workspace:*",
+        "@nech/runtime": "workspace:*",
         "effect": "catalog:",
       },
     },
@@ -158,6 +168,8 @@
     "@nech/db": ["@nech/db@workspace:packages/db"],
 
     "@nech/domain": ["@nech/domain@workspace:packages/domain"],
+
+    "@nech/protocols": ["@nech/protocols@workspace:packages/protocols"],
 
     "@nech/runtime": ["@nech/runtime@workspace:packages/runtime"],
 

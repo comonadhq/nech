@@ -1,0 +1,294 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  authenticateBearerToken,
+  hashBearerToken,
+  parseWorkspaceId,
+  type ParticipantPrincipal,
+} from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  type RlsDb,
+} from "@nech/db";
+import {
+  createInMemoryReplayStore,
+  signStandardWebhook,
+  type WebhookProvider,
+} from "@nech/protocols";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  type NechProcessRuntime,
+} from "@nech/runtime";
+import postgres from "postgres";
+import { runProviderProbes } from "../../../tooling/probe-providers";
+import {
+  createApiApp,
+  createJoseJwtVerifier,
+  type WebhookBinding,
+  type WebhookBindingRegistry,
+} from "../src";
+
+const ADMIN_URL =
+  process.env.NECH_TEST_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const RUNTIME_URL =
+  process.env.NECH_TEST_RUNTIME_DB_URL ??
+  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+
+describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
+  const admin = postgres(ADMIN_URL, { max: 2, prepare: false });
+  const wsAId = randomUUID();
+  const wsBId = randomUUID();
+  const partChatGptId = randomUUID();
+  const partGrokId = randomUUID();
+  const partHumanAId = randomUUID();
+  const connChatGptId = randomUUID();
+  const connGrokId = randomUUID();
+  const credChatGptId = randomUUID();
+  const credGrokId = randomUUID();
+  const convAId = randomUUID();
+  const convBId = randomUUID();
+  const chatGptToken = `nech_wh_cgpt_${randomUUID()}`;
+  const grokToken = `nech_wh_grok_${randomUUID()}`;
+  const chatGptSecret = "whsec_Y2hhdGdwdF9zZW50aW5lbF93ZWJob29rX3NlY3JldA==";
+  const grokSecret = "whsec_Z3Jva19zZW50aW5lbF93ZWJob29rX3NlY3JldF8xMjM=";
+
+  let runtimeDb: RlsDb;
+  let processRuntime: NechProcessRuntime;
+  let app: ReturnType<typeof createApiApp>;
+
+  beforeAll(async () => {
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
+    processRuntime = createProcessRuntime(createRlsProcessLayer(runtimeDb));
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsAId}::uuid, ${`wh-a-${wsAId.slice(0, 8)}`}, 'Webhook Workspace A'),
+      (${wsBId}::uuid, ${`wh-b-${wsBId.slice(0, 8)}`}, 'Webhook Workspace B')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${partHumanAId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Alice'),
+      (${partChatGptId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ChatGPT Bot'),
+      (${partGrokId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Grok Bot')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${connChatGptId}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, 'mcp', 'chatgpt'),
+      (${connGrokId}::uuid, ${wsAId}::uuid, ${partGrokId}::uuid, 'webhook', 'grok')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${credChatGptId}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, ${connChatGptId}::uuid, 'machine', ${hashBearerToken(chatGptToken)}, array['messages:send', 'messages:read']),
+      (${credGrokId}::uuid, ${wsAId}::uuid, ${partGrokId}::uuid, ${connGrokId}::uuid, 'machine', ${hashBearerToken(grokToken)}, array['messages:send', 'messages:read'])`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partHumanAId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partChatGptId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partGrokId}::uuid, 'member')`;
+
+    const wsA = parseWorkspaceId(wsAId);
+    if (!wsA.ok) throw new Error(wsA.error);
+    const lookupStore = createPgCredentialLookupStore(runtimeDb);
+    const [authCgpt, authGrok] = await Promise.all([
+      authenticateBearerToken(lookupStore, chatGptToken, wsA.value),
+      authenticateBearerToken(lookupStore, grokToken, wsA.value),
+    ]);
+    if (!authCgpt.ok || !authGrok.ok) {
+      throw new Error("failed to authenticate webhook principals");
+    }
+
+    const bindings = new Map<string, WebhookBinding>();
+    const putBinding = (
+      provider: WebhookProvider,
+      connectionId: string,
+      signingSecret: string,
+      principal: ParticipantPrincipal,
+    ) => {
+      bindings.set(`${provider}:${connectionId}`, {
+        provider,
+        connectionId,
+        workspaceId: wsAId,
+        signingSecret,
+        principal,
+      });
+    };
+    putBinding("chatgpt", connChatGptId, chatGptSecret, authCgpt.value);
+    putBinding("grok", connGrokId, grokSecret, authGrok.value);
+
+    const webhookRegistry: WebhookBindingRegistry = {
+      async resolve(provider, connectionId) {
+        return bindings.get(`${provider}:${connectionId}`);
+      },
+    };
+
+    app = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        hs256Secret: "unused-local-webhook-test-secret-32b",
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      webhookRegistry,
+      webhookReplayStore: createInMemoryReplayStore(),
+    });
+  });
+
+  afterAll(async () => {
+    await processRuntime.dispose();
+    await runtimeDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  test("[control:webhook-routes-auth] [control:webhook-routes-replay] [control:secret-redaction-webhooks] ChatGPT and Grok routes commit valid bound callbacks once and reject invalid, stale, mismatched, and duplicate deliveries with 0 leaked sentinels", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const cases: readonly {
+      readonly provider: WebhookProvider;
+      readonly connectionId: string;
+      readonly secret: string;
+      readonly eventType: "mcp.message.created" | "grok.message.received";
+    }[] = [
+      {
+        provider: "chatgpt",
+        connectionId: connChatGptId,
+        secret: chatGptSecret,
+        eventType: "mcp.message.created",
+      },
+      {
+        provider: "grok",
+        connectionId: connGrokId,
+        secret: grokSecret,
+        eventType: "grok.message.received",
+      },
+    ];
+
+    for (const item of cases) {
+      const url = `http://localhost/webhooks/${item.provider}/${item.connectionId}`;
+      const eventId = `evt_${item.provider}_${randomUUID()}`;
+      const body = JSON.stringify({
+        eventId,
+        eventType: item.eventType,
+        connectionId: item.connectionId,
+        workspaceId: wsAId,
+        conversationId: convAId,
+        text: `Signed callback for ${item.provider}`,
+      });
+
+      const badSigRes = await app.fetch(
+        new Request(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "webhook-id": eventId,
+            "webhook-timestamp": String(nowSec),
+            "webhook-signature": "v1,aW52YWxpZHNpZ25hdHVyZQ==",
+          },
+          body,
+        }),
+      );
+      expect(badSigRes.status).toBe(401);
+      expect(await badSigRes.text()).not.toContain(item.secret);
+
+      const staleTs = nowSec - 900;
+      const staleRes = await app.fetch(
+        new Request(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "webhook-id": eventId,
+            "webhook-timestamp": String(staleTs),
+            "webhook-signature": signStandardWebhook(
+              item.secret,
+              eventId,
+              staleTs,
+              body,
+            ),
+          },
+          body,
+        }),
+      );
+      expect(staleRes.status).toBe(401);
+      expect(await staleRes.text()).not.toContain(item.secret);
+
+      const wrongWsBody = JSON.stringify({
+        eventId: `evt_wrongws_${randomUUID()}`,
+        eventType: item.eventType,
+        connectionId: item.connectionId,
+        workspaceId: wsBId,
+        conversationId: convBId,
+        text: "Cross-workspace webhook attempt",
+      });
+      const wrongWsId = JSON.parse(wrongWsBody).eventId;
+      const wrongWsRes = await app.fetch(
+        new Request(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "webhook-id": wrongWsId,
+            "webhook-timestamp": String(nowSec),
+            "webhook-signature": signStandardWebhook(
+              item.secret,
+              wrongWsId,
+              nowSec,
+              wrongWsBody,
+            ),
+          },
+          body: wrongWsBody,
+        }),
+      );
+      expect(wrongWsRes.status).toBe(403);
+      expect(await wrongWsRes.text()).not.toContain(item.secret);
+
+      const validHeaders = {
+        "content-type": "application/json",
+        "webhook-id": eventId,
+        "webhook-timestamp": String(nowSec),
+        "webhook-signature": signStandardWebhook(
+          item.secret,
+          eventId,
+          nowSec,
+          body,
+        ),
+      };
+      const firstRes = await app.fetch(
+        new Request(url, { method: "POST", headers: validHeaders, body }),
+      );
+      expect(firstRes.status).toBe(201);
+      const firstText = await firstRes.text();
+      expect(firstText).not.toContain(item.secret);
+      const firstJson: unknown = JSON.parse(firstText);
+      expect(firstJson).toMatchObject({
+        conversationId: convAId,
+        replayed: false,
+      });
+
+      const dupRes = await app.fetch(
+        new Request(url, { method: "POST", headers: validHeaders, body }),
+      );
+      expect(dupRes.status).toBe(409);
+      expect(await dupRes.text()).not.toContain(item.secret);
+
+      const [countRow] = await admin<{ count: string }[]>`
+        select count(*)::text as count
+        from public.messages
+        where workspace_id = ${wsAId}::uuid
+          and idempotency_key = ${`${item.provider}:${eventId}`}`;
+      expect(countRow?.count).toBe("1");
+    }
+  });
+
+  test("[control:probe-roundtrip] probe:providers verifies ChatGPT MCP Events and Grok Bot contracts with 0 leaked sentinels", async () => {
+    const report = await runProviderProbes();
+    expect(report.ok).toBe(true);
+    expect(report.leakedSentinels).toEqual([]);
+    expect(report.providers.map((item) => item.provider)).toEqual([
+      "chatgpt",
+      "grok",
+    ]);
+    for (const item of report.providers) {
+      expect(item.fixtureRoundTripOk).toBe(true);
+      expect(item.invalidSignatureRejected).toBe(true);
+      expect(item.staleTimestampRejected).toBe(true);
+      expect(item.duplicateReplayRejected).toBe(true);
+      expect(item.committedRows).toBe(1);
+    }
+  });
+});

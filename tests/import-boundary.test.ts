@@ -20,7 +20,7 @@ describe("tooling/check-imports Effect boundary enforcement", () => {
     expect(report.generatedContractsFresh).toBe(true);
   });
 
-  test("[control:import-boundary] rejects direct effect imports, transitive effect imports, and declaration leaks", () => {
+  test("[control:import-boundary-negative] rejects direct effect imports, transitive effect imports, and declaration leaks", () => {
     const dir = mkdtempSync(join(tmpdir(), "nech-import-boundary-"));
     try {
       const directFile = join(dir, "direct.ts");
