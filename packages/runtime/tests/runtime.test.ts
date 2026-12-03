@@ -1,0 +1,520 @@
+import { createHmac, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  MessagingService,
+  sendMessage,
+  UnitOfWork,
+  type UnitOfWorkService,
+} from "@nech/application";
+import {
+  authenticateBearerToken,
+  authenticateHumanJwt,
+  createHs256JwtVerifier,
+  hashBearerToken,
+  parseConversationId,
+  parseIdempotencyKey,
+  parseWorkspaceId,
+  type ParticipantPrincipal,
+} from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  inspectIdleConnection,
+  type RlsDb,
+} from "@nech/db";
+import {
+  StorageUnavailable,
+  type PostedMessage,
+  type SendMessage,
+} from "@nech/domain";
+import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect";
+import postgres from "postgres";
+import {
+  createProcessLayer,
+  createProcessRuntime,
+  currentPrincipal,
+  makeUnitOfWorkLayer,
+  type NechProcessRuntime,
+} from "../src";
+
+const ADMIN_URL =
+  process.env.NECH_TEST_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const RUNTIME_URL =
+  process.env.NECH_TEST_RUNTIME_DB_URL ??
+  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+
+const TEST_JWT_SECRET = "nech-runtime-test-jwt-secret-32b";
+const TEST_JWT_ISSUER = "http://127.0.0.1:55321/auth/v1";
+const TEST_JWT_AUDIENCE = "authenticated";
+
+function signHumanJwt(userId: string): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(
+    JSON.stringify({ alg: "HS256", typ: "JWT" }),
+    "utf8",
+  ).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: userId,
+      iss: TEST_JWT_ISSUER,
+      aud: TEST_JWT_AUDIENCE,
+      role: "authenticated",
+      iat: nowSec,
+      exp: nowSec + 3600,
+    }),
+    "utf8",
+  ).toString("base64url");
+  const sig = createHmac("sha256", TEST_JWT_SECRET)
+    .update(`${header}.${payload}`, "utf8")
+    .digest("base64url");
+  return `${header}.${payload}.${sig}`;
+}
+
+describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => {
+  const admin = postgres(ADMIN_URL, { max: 2, prepare: false });
+  const wsAId = randomUUID();
+  const wsBId = randomUUID();
+  const userAId = randomUUID();
+  const userBId = randomUUID();
+  const partAHumanId = randomUUID();
+  const partAAgentId = randomUUID();
+  const partAContactId = randomUUID();
+  const partBHumanId = randomUUID();
+  const partBAgentId = randomUUID();
+  const connAAgentId = randomUUID();
+  const connBAgentId = randomUUID();
+  const contactAId = randomUUID();
+  const credAAgentId = randomUUID();
+  const credAContactId = randomUUID();
+  const credBAgentId = randomUUID();
+  const convAId = randomUUID();
+  const convBId = randomUUID();
+  const agentAToken = `nech_rt_agent_a_${randomUUID()}`;
+  const contactAToken = `nech_rt_contact_a_${randomUUID()}`;
+  const agentBToken = `nech_rt_agent_b_${randomUUID()}`;
+
+  let runtimeDb: RlsDb;
+  let processRuntime: NechProcessRuntime;
+  let humanA: ParticipantPrincipal;
+  let agentA: ParticipantPrincipal;
+  let contactA: ParticipantPrincipal;
+  let humanB: ParticipantPrincipal;
+  let agentB: ParticipantPrincipal;
+
+  beforeAll(async () => {
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
+    processRuntime = createProcessRuntime(
+      createProcessLayer(makeUnitOfWorkLayer(runtimeDb)),
+    );
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsAId}::uuid, ${`b03-rt-a-${wsAId.slice(0, 8)}`}, 'Runtime Workspace A'),
+      (${wsBId}::uuid, ${`b03-rt-b-${wsBId.slice(0, 8)}`}, 'Runtime Workspace B')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
+      (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partAContactId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
+      (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${userBId}::uuid, 'Bob'),
+      (${partBAgentId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Agent B')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
+      (${connBAgentId}::uuid, ${wsBId}::uuid, ${partBAgentId}::uuid, 'webhook', 'grok')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${contactAId}::uuid, ${wsAId}::uuid, ${partAContactId}::uuid, 'guest-a@external.test', array['messages:send', 'messages:read'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentAToken)}, array['messages:send', 'messages:read']),
+      (${credAContactId}::uuid, ${wsAId}::uuid, ${partAContactId}::uuid, null, ${contactAId}::uuid, 'external-contact', ${hashBearerToken(contactAToken)}, array['messages:send', 'messages:read']),
+      (${credBAgentId}::uuid, ${wsBId}::uuid, ${partBAgentId}::uuid, ${connBAgentId}::uuid, null, 'machine', ${hashBearerToken(agentBToken)}, array['messages:send', 'messages:read'])`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAContactId}::uuid, 'guest'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBAgentId}::uuid, 'member')`;
+
+    const wsA = parseWorkspaceId(wsAId);
+    const wsB = parseWorkspaceId(wsBId);
+    if (!wsA.ok || !wsB.ok) throw new Error("failed to parse workspace IDs");
+
+    const store = createPgCredentialLookupStore(runtimeDb);
+    const verifier = createHs256JwtVerifier({
+      secret: TEST_JWT_SECRET,
+      issuer: TEST_JWT_ISSUER,
+      audience: TEST_JWT_AUDIENCE,
+    });
+
+    const [hA, aA, cA, hB, aB] = await Promise.all([
+      authenticateHumanJwt(verifier, store, signHumanJwt(userAId), wsA.value),
+      authenticateBearerToken(store, agentAToken, wsA.value),
+      authenticateBearerToken(store, contactAToken, wsA.value),
+      authenticateHumanJwt(verifier, store, signHumanJwt(userBId), wsB.value),
+      authenticateBearerToken(store, agentBToken, wsB.value),
+    ]);
+    if (!hA.ok || !aA.ok || !cA.ok || !hB.ok || !aB.ok) {
+      throw new Error("failed to authenticate runtime test principals");
+    }
+    humanA = hA.value;
+    agentA = aA.value;
+    contactA = cA.value;
+    humanB = hB.value;
+    agentB = aB.value;
+  });
+
+  afterAll(async () => {
+    await processRuntime.dispose();
+    await runtimeDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  async function countWorkspaceMessageRows(
+    workspaceId: string,
+    conversationId: string,
+  ): Promise<{
+    readonly messages: number;
+    readonly inbox: number;
+    readonly outbox: number;
+    readonly audit: number;
+    readonly lastSequence: bigint;
+  }> {
+    const [m] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.messages
+      where workspace_id = ${workspaceId}::uuid and conversation_id = ${conversationId}::uuid`;
+    const [i] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.inbox_items
+      where workspace_id = ${workspaceId}::uuid and conversation_id = ${conversationId}::uuid`;
+    const [o] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.outbox_events
+      where workspace_id = ${workspaceId}::uuid and conversation_id = ${conversationId}::uuid`;
+    const [a] = await admin<{ count: string }[]>`
+      select count(*)::text as count from public.audit_events
+      where workspace_id = ${workspaceId}::uuid
+        and event_type = 'message.appended'
+        and metadata->>'conversation_id' = ${conversationId}`;
+    const [c] = await admin<{ last_sequence: string }[]>`
+      select last_sequence::text as last_sequence from public.conversations
+      where workspace_id = ${workspaceId}::uuid and id = ${conversationId}::uuid`;
+
+    return {
+      messages: Number(m?.count ?? "0"),
+      inbox: Number(i?.count ?? "0"),
+      outbox: Number(o?.count ?? "0"),
+      audit: Number(a?.count ?? "0"),
+      lastSequence: BigInt(c?.last_sequence ?? "0"),
+    };
+  }
+
+  test("[control:message-append-atomic] forced failure and fiber interruption leave 0 partial rows and concurrent replays converge once", async () => {
+    const convA = parseConversationId(convAId);
+    const failKey = parseIdempotencyKey("rollback-fail-key");
+    const interruptKey = parseIdempotencyKey("rollback-interrupt-key");
+    const replayKey = parseIdempotencyKey("concurrent-replay-key");
+    expect(convA.ok && failKey.ok && interruptKey.ok && replayKey.ok).toBe(
+      true,
+    );
+    if (!convA.ok || !failKey.ok || !interruptKey.ok || !replayKey.ok) return;
+
+    const beforeCounts = await countWorkspaceMessageRows(wsAId, convAId);
+
+    const failingUowLayer = Layer.effect(
+      UnitOfWork,
+      Effect.gen(function* () {
+        const base = yield* UnitOfWork;
+        const wrapped: UnitOfWorkService = {
+          transaction: (principal, run) =>
+            base.transaction(principal, (scope) =>
+              run(scope).pipe(
+                Effect.flatMap(() =>
+                  Effect.fail(
+                    new StorageUnavailable({
+                      reason: "forced failure after append",
+                    }),
+                  ),
+                ),
+              ),
+            ),
+        };
+        return wrapped;
+      }),
+    ).pipe(Layer.provide(makeUnitOfWorkLayer(runtimeDb)));
+
+    const failingRuntime = createProcessRuntime(
+      createProcessLayer(failingUowLayer),
+    );
+    try {
+      const failCmd: SendMessage = {
+        _tag: "SendMessage",
+        conversationId: convA.value,
+        idempotencyKey: failKey.value,
+        blocks: [{ type: "text", text: "Must roll back on failure" }],
+      };
+      const failExit = await failingRuntime.runWithPrincipal(
+        agentA,
+        sendMessage(failCmd),
+      );
+      expect(Exit.isFailure(failExit)).toBe(true);
+      if (Exit.isFailure(failExit)) {
+        const err = Cause.findFail(failExit.cause);
+        expect(err._tag).toBe("Success");
+        if (err._tag === "Success") {
+          expect(err.success.error._tag).toBe("StorageUnavailable");
+        }
+      }
+      expect(await countWorkspaceMessageRows(wsAId, convAId)).toEqual(
+        beforeCounts,
+      );
+    } finally {
+      await failingRuntime.dispose();
+    }
+
+    const singleConnDb = createRlsDb({ connectionString: RUNTIME_URL, max: 1 });
+    const insertedDeferred = await Effect.runPromise(Deferred.make<void>());
+    const interruptingUowLayer = Layer.effect(
+      UnitOfWork,
+      Effect.gen(function* () {
+        const base = yield* UnitOfWork;
+        const wrapped: UnitOfWorkService = {
+          transaction: (principal, run) =>
+            base.transaction(principal, (scope) =>
+              run(scope).pipe(
+                Effect.tap(() => Deferred.succeed(insertedDeferred, undefined)),
+                Effect.flatMap(() => Effect.never),
+              ),
+            ),
+        };
+        return wrapped;
+      }),
+    ).pipe(Layer.provide(makeUnitOfWorkLayer(singleConnDb)));
+
+    const interruptingRuntime = createProcessRuntime(
+      createProcessLayer(interruptingUowLayer),
+    );
+    try {
+      const interruptCmd: SendMessage = {
+        _tag: "SendMessage",
+        conversationId: convA.value,
+        idempotencyKey: interruptKey.value,
+        blocks: [{ type: "text", text: "Must roll back on interruption" }],
+      };
+      const fiber = interruptingRuntime.forkWithPrincipal(
+        agentA,
+        sendMessage(interruptCmd),
+      );
+      await Effect.runPromise(Deferred.await(insertedDeferred));
+      await Effect.runPromise(Fiber.interrupt(fiber));
+      const interruptedExit = await Effect.runPromise(Fiber.await(fiber));
+      expect(Exit.isFailure(interruptedExit)).toBe(true);
+      if (Exit.isFailure(interruptedExit)) {
+        expect(Cause.hasInterrupts(interruptedExit.cause)).toBe(true);
+      }
+
+      expect(await countWorkspaceMessageRows(wsAId, convAId)).toEqual(
+        beforeCounts,
+      );
+
+      const idle = await inspectIdleConnection(singleConnDb);
+      expect(idle.ok).toBe(true);
+      if (idle.ok) {
+        expect(idle.value.currentUser).toBe("nech_runtime");
+        expect(idle.value.claims.workspaceId).toBeNull();
+        expect(idle.value.claims.participantId).toBeNull();
+        expect(idle.value.unboundWorkspaceReadErrorCode).toBe("42501");
+      }
+    } finally {
+      await interruptingRuntime.dispose();
+      await singleConnDb.close();
+    }
+
+    const replayCmd: SendMessage = {
+      _tag: "SendMessage",
+      conversationId: convA.value,
+      idempotencyKey: replayKey.value,
+      blocks: [{ type: "text", text: "Concurrent replay payload" }],
+    };
+
+    const exits = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        processRuntime.runWithPrincipal(
+          agentA,
+          Effect.gen(function* () {
+            const svc = yield* MessagingService;
+            return yield* svc.send(replayCmd);
+          }),
+        ),
+      ),
+    );
+
+    const successes: PostedMessage[] = [];
+    for (const exit of exits) {
+      expect(Exit.isSuccess(exit)).toBe(true);
+      if (Exit.isSuccess(exit)) {
+        successes.push(exit.value);
+      }
+    }
+    expect(successes).toHaveLength(6);
+    const uniqueIds = new Set(successes.map((item) => item.id));
+    const uniqueSequences = new Set(successes.map((item) => item.sequence));
+    expect(uniqueIds.size).toBe(1);
+    expect(uniqueSequences.size).toBe(1);
+    expect(successes.filter((item) => !item.replayed)).toHaveLength(1);
+    expect(successes.filter((item) => item.replayed)).toHaveLength(5);
+
+    const afterReplay = await countWorkspaceMessageRows(wsAId, convAId);
+    expect(afterReplay.messages).toBe(beforeCounts.messages + 1);
+    expect(afterReplay.inbox).toBe(beforeCounts.inbox + 2);
+    expect(afterReplay.outbox).toBe(beforeCounts.outbox + 1);
+    expect(afterReplay.audit).toBe(beforeCounts.audit + 1);
+    expect(afterReplay.lastSequence).toBe(beforeCounts.lastSequence + 1n);
+
+    const conflictExit = await processRuntime.runWithPrincipal(
+      agentA,
+      sendMessage({
+        ...replayCmd,
+        blocks: [{ type: "text", text: "Conflicting replay payload" }],
+      }),
+    );
+    expect(Exit.isFailure(conflictExit)).toBe(true);
+    if (Exit.isFailure(conflictExit)) {
+      const err = Cause.findFail(conflictExit.cause);
+      expect(err._tag).toBe("Success");
+      if (err._tag === "Success") {
+        expect(err.success.error._tag).toBe("IdempotencyConflict");
+      }
+    }
+  });
+
+  test("[control:invocation-isolation] overlapping calls with cancellation across principals and workspaces leak 0 principals", async () => {
+    const convA = parseConversationId(convAId);
+    const convB = parseConversationId(convBId);
+    expect(convA.ok && convB.ok).toBe(true);
+    if (!convA.ok || !convB.ok) return;
+
+    const releaseBarrier = await Effect.runPromise(Deferred.make<void>());
+    const startedFlags = Array.from({ length: 15 }, () =>
+      Effect.runSync(Deferred.make<void>()),
+    );
+
+    const callers: readonly {
+      readonly principal: ParticipantPrincipal;
+      readonly conversationId: typeof convA.value;
+      readonly cancel: boolean;
+    }[] = [
+      { principal: humanA, conversationId: convA.value, cancel: false },
+      { principal: agentA, conversationId: convA.value, cancel: true },
+      { principal: contactA, conversationId: convA.value, cancel: false },
+      { principal: humanB, conversationId: convB.value, cancel: true },
+      { principal: agentB, conversationId: convB.value, cancel: false },
+      { principal: humanA, conversationId: convA.value, cancel: false },
+      { principal: humanB, conversationId: convB.value, cancel: false },
+      { principal: agentA, conversationId: convA.value, cancel: false },
+      { principal: agentB, conversationId: convB.value, cancel: true },
+      { principal: contactA, conversationId: convA.value, cancel: false },
+      { principal: humanA, conversationId: convA.value, cancel: true },
+      { principal: agentA, conversationId: convA.value, cancel: false },
+      { principal: humanB, conversationId: convB.value, cancel: false },
+      { principal: contactA, conversationId: convA.value, cancel: true },
+      { principal: agentB, conversationId: convB.value, cancel: false },
+    ];
+
+    const controllers = callers.map(() => new AbortController());
+
+    const promises = callers.map((caller, index) => {
+      const started = startedFlags[index];
+      if (started === undefined) {
+        throw new Error("missing barrier deferred");
+      }
+      const key = parseIdempotencyKey(`iso-call-${index}-${randomUUID()}`);
+      if (!key.ok) throw new Error(key.error);
+
+      const effect = Effect.gen(function* () {
+        const before = yield* currentPrincipal;
+        yield* Deferred.succeed(started, undefined);
+        yield* Deferred.await(releaseBarrier);
+        const after = yield* currentPrincipal;
+        const posted = yield* sendMessage({
+          _tag: "SendMessage",
+          conversationId: caller.conversationId,
+          idempotencyKey: key.value,
+          blocks: [{ type: "text", text: `Isolation call ${index}` }],
+        });
+        const finalPrincipal = yield* currentPrincipal;
+        return { before, after, finalPrincipal, posted };
+      });
+
+      const controller = controllers[index];
+      return processRuntime.runWithPrincipal(caller.principal, effect, {
+        signal: controller?.signal,
+      });
+    });
+
+    await Effect.runPromise(
+      Effect.forEach(startedFlags, (flag) => Deferred.await(flag), {
+        concurrency: "unbounded",
+      }),
+    );
+
+    for (const [index, caller] of callers.entries()) {
+      if (caller.cancel) {
+        controllers[index]?.abort();
+      }
+    }
+
+    await Effect.runPromise(Deferred.succeed(releaseBarrier, undefined));
+    const outcomes = await Promise.all(promises);
+
+    let completedCount = 0;
+    let canceledCount = 0;
+
+    for (const [index, exit] of outcomes.entries()) {
+      const caller = callers[index];
+      if (caller === undefined) continue;
+      if (caller.cancel) {
+        canceledCount += 1;
+        expect(Exit.isFailure(exit)).toBe(true);
+        if (Exit.isFailure(exit)) {
+          expect(Cause.hasInterrupts(exit.cause)).toBe(true);
+        }
+        continue;
+      }
+
+      completedCount += 1;
+      expect(Exit.isSuccess(exit)).toBe(true);
+      if (!Exit.isSuccess(exit)) continue;
+
+      expect(exit.value.before).toBe(caller.principal);
+      expect(exit.value.after).toBe(caller.principal);
+      expect(exit.value.finalPrincipal).toBe(caller.principal);
+
+      const [row] = await admin<
+        { workspace_id: string; sender_participant_id: string }[]
+      >`
+        select workspace_id::text, sender_participant_id::text
+        from public.messages
+        where id = ${exit.value.posted.id}::uuid`;
+      expect(row).toEqual({
+        workspace_id: caller.principal.workspaceId,
+        sender_participant_id: caller.principal.participantId,
+      });
+    }
+
+    expect(completedCount).toBe(10);
+    expect(canceledCount).toBe(5);
+
+    const forgedSpread = { ...humanA, workspaceId: humanB.workspaceId };
+    const forgedExit = await processRuntime.runWithPrincipal(
+      forgedSpread,
+      currentPrincipal,
+    );
+    expect(Exit.isFailure(forgedExit)).toBe(true);
+    if (Exit.isFailure(forgedExit)) {
+      const err = Cause.findFail(forgedExit.cause);
+      expect(err._tag).toBe("Success");
+      if (err._tag === "Success") {
+        expect(err.success.error._tag).toBe("Unauthenticated");
+      }
+    }
+  });
+});

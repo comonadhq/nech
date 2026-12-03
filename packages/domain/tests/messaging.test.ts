@@ -1,0 +1,131 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, test } from "bun:test";
+import {
+  parseConversationId,
+  parseMessageId,
+  parseOutboxId,
+  parseParticipantId,
+  parseWorkspaceId,
+} from "@nech/auth";
+import { Effect, Exit, Schema } from "effect";
+import {
+  applyMessagePosted,
+  parseSendMessageCommand,
+  SendMessageInputSchema,
+  SendMessageResponseSchema,
+  toMessagePosted,
+  toSendMessageWireRecord,
+  type Conversation,
+  type PostedMessage,
+} from "../src";
+
+describe("packages/domain messaging contracts and aggregate", () => {
+  test("parses valid send input into a branded SendMessage command and rejects malformed inputs", async () => {
+    const conversationId = randomUUID();
+    const decoded = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "  req-123  ",
+          blocks: [{ type: "text", text: "Hello Nech" }],
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+
+    expect(decoded._tag).toBe("SendMessage");
+    expect(`${decoded.conversationId}`).toBe(conversationId.toLowerCase());
+    expect(`${decoded.idempotencyKey}`).toBe("req-123");
+    expect(decoded.blocks).toEqual([{ type: "text", text: "Hello Nech" }]);
+
+    const badUuid = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId: "not-a-uuid",
+          idempotencyKey: "req-1",
+          blocks: [{ type: "text", text: "Hello" }],
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(badUuid)).toBe(true);
+
+    const excessProp = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-2",
+          blocks: [{ type: "text", text: "Hello" }],
+          workspaceId: randomUUID(),
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(excessProp)).toBe(true);
+
+    const blankKey = await Effect.runPromiseExit(
+      parseSendMessageCommand({
+        conversationId,
+        idempotencyKey: "   ",
+        blocks: [{ type: "text", text: "Hello" }],
+      }),
+    );
+    expect(Exit.isFailure(blankKey)).toBe(true);
+  });
+
+  test("advances Conversation aggregate monotonically and encodes valid JSON wire responses", async () => {
+    const ws = parseWorkspaceId(randomUUID());
+    const conv = parseConversationId(randomUUID());
+    const sender = parseParticipantId(randomUUID());
+    const msgId = parseMessageId(randomUUID());
+    const outboxId = parseOutboxId(randomUUID());
+    expect(ws.ok && conv.ok && sender.ok && msgId.ok && outboxId.ok).toBe(true);
+    if (!ws.ok || !conv.ok || !sender.ok || !msgId.ok || !outboxId.ok) return;
+
+    const initial: Conversation = {
+      id: conv.value,
+      workspaceId: ws.value,
+      lastSequence: 0n,
+    };
+
+    const posted: PostedMessage = {
+      id: msgId.value,
+      conversationId: conv.value,
+      sequence: 1n,
+      postedAt: new Date("2026-12-03T06:00:00.000Z"),
+      outboxId: outboxId.value,
+      inboxCount: 2,
+      replayed: false,
+    };
+
+    const event = toMessagePosted(ws.value, sender.value, posted);
+    expect(event._tag).toBe("MessagePosted");
+    expect(event.sequence).toBe(1n);
+
+    const next = applyMessagePosted(initial, event);
+    expect(next.lastSequence).toBe(1n);
+
+    const replayedEvent = toMessagePosted(ws.value, sender.value, {
+      ...posted,
+      outboxId: undefined,
+      inboxCount: 0,
+      replayed: true,
+    });
+    expect(applyMessagePosted(next, replayedEvent).lastSequence).toBe(1n);
+
+    const wire = toSendMessageWireRecord(posted);
+    const verified = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageResponseSchema)(wire, {
+        onExcessProperty: "error",
+      }),
+    );
+    expect(verified).toEqual({
+      id: msgId.value,
+      conversationId: conv.value,
+      sequence: "1",
+      postedAt: "2026-12-03T06:00:00.000Z",
+      inboxCount: 2,
+      replayed: false,
+    });
+  });
+});

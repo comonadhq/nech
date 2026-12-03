@@ -1,0 +1,26 @@
+{
+  "name": "@nech/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rls": "./src/rls.ts",
+    "./runtime": "./src/runtime.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "dependencies": {
+    "@nech/application": "workspace:*",
+    "@nech/auth": "workspace:*",
+    "@nech/db": "workspace:*",
+    "@nech/domain": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "postgres": "catalog:"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  }
+}
