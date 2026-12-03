@@ -1,0 +1,374 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { hashBearerToken } from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  type RlsDb,
+} from "@nech/db";
+import { StorageUnavailable } from "@nech/domain";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  type NechProcessRuntime,
+} from "@nech/runtime";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import postgres from "postgres";
+import {
+  createApiApp,
+  createJoseJwtVerifier,
+  DEFAULT_API_PORT,
+  parseApiPort,
+  runDoorParitySuite,
+  type DoorParityFixture,
+} from "../src";
+
+const ADMIN_URL =
+  process.env.NECH_TEST_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const RUNTIME_URL =
+  process.env.NECH_TEST_RUNTIME_DB_URL ??
+  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
+const TEST_AUDIENCE = "authenticated";
+
+describe("apps/api all-doors Hono projection and secret redaction", () => {
+  const admin = postgres(ADMIN_URL, { max: 2, prepare: false });
+  const wsAId = randomUUID();
+  const wsBId = randomUUID();
+  const userAId = randomUUID();
+  const partAHumanId = randomUUID();
+  const partAAgentId = randomUUID();
+  const partAReadOnlyId = randomUUID();
+  const partBHumanId = randomUUID();
+  const connAAgentId = randomUUID();
+  const connAReadOnlyId = randomUUID();
+  const credAAgentId = randomUUID();
+  const credAReadOnlyId = randomUUID();
+  const convAId = randomUUID();
+  const convBId = randomUUID();
+  const agentToken = `nech_door_agent_${randomUUID()}`;
+  const readOnlyToken = `nech_door_ro_${randomUUID()}`;
+
+  let runtimeDb: RlsDb;
+  let processRuntime: NechProcessRuntime;
+  let humanJwt: string;
+  let app: ReturnType<typeof createApiApp>;
+
+  beforeAll(async () => {
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
+    processRuntime = createProcessRuntime(createRlsProcessLayer(runtimeDb));
+
+    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "nech-test-es256";
+
+    humanJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "nech-test-es256" })
+      .setSubject(userAId)
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsAId}::uuid, ${`b03-door-a-${wsAId.slice(0, 8)}`}, 'Door Workspace A'),
+      (${wsBId}::uuid, ${`b03-door-b-${wsBId.slice(0, 8)}`}, 'Door Workspace B')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
+      (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
+      (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
+      (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read']),
+      (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read'])`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
+
+    const jwtVerifier = createJoseJwtVerifier({
+      mode: "jwks",
+      jwks: { keys: [jwk] },
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+    });
+    const lookupStore = createPgCredentialLookupStore(runtimeDb);
+    app = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier,
+    });
+  });
+
+  afterAll(async () => {
+    await processRuntime.dispose();
+    await runtimeDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  test("[control:parity-doors] [control:secret-redaction-doors] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
+    const fixture: DoorParityFixture = {
+      workspaceId: wsAId,
+      otherWorkspaceId: wsBId,
+      conversationId: convAId,
+      otherConversationId: convBId,
+      humanJwt,
+      agentToken,
+      readOnlyToken,
+      sentinels: [
+        agentToken,
+        readOnlyToken,
+        humanJwt,
+        "raw-unprefixed-door-sentinel-445566",
+        "nech_sentinel_bearer_888222",
+      ],
+    };
+
+    const report = await runDoorParitySuite(app, fixture);
+    expect(report.ok).toBe(true);
+    expect(report.leakedSentinels).toEqual([]);
+    expect(report.openApiHasSendPath).toBe(true);
+    expect(report.mcpListsSendTool).toBe(true);
+    expect(report.cases.every((item) => item.matched)).toBe(true);
+    expect(report.cases.length).toBeGreaterThanOrEqual(9);
+
+    expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
+    expect(DEFAULT_API_PORT).toBe(3701);
+    expect(() => parseApiPort("0")).toThrow();
+    expect(() => parseApiPort("70000")).toThrow();
+    expect(() => parseApiPort("abc")).toThrow();
+
+    const failingRuntime: NechProcessRuntime = {
+      ...processRuntime,
+      runPostMessage: async () => ({
+        ok: false,
+        error: new StorageUnavailable({ reason: "simulated outage" }),
+      }),
+    };
+    const outageApp = createApiApp({
+      runtime: failingRuntime,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-outage-secret-key-32bytes",
+        issuer: TEST_ISSUER,
+        audience: TEST_AUDIENCE,
+      }),
+    });
+    const payload = {
+      conversationId: convAId,
+      idempotencyKey: `outage-${randomUUID()}`,
+      blocks: [{ type: "text", text: "Storage outage parity" }],
+    };
+    const authHeaders = {
+      "content-type": "application/json",
+      authorization: `Bearer ${agentToken}`,
+      "x-nech-workspace-id": wsAId,
+    };
+    const restOutage = await outageApp.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+      }),
+    );
+    const trpcOutage = await outageApp.fetch(
+      new Request("http://localhost/trpc/messages.send", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify(payload),
+      }),
+    );
+    const mcpOutage = await outageApp.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          ...authHeaders,
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "messages_send", arguments: payload },
+        }),
+      }),
+    );
+    expect(restOutage.status).toBe(503);
+    expect(trpcOutage.status).toBe(503);
+    expect(await restOutage.json()).toEqual({
+      error: {
+        code: "STORAGE_UNAVAILABLE",
+        message: "storage temporarily unavailable",
+      },
+    });
+    const trpcOutageJson: unknown = await trpcOutage.json();
+    expect(trpcOutageJson).toMatchObject({
+      error: {
+        data: {
+          httpStatus: 503,
+          apiError: {
+            code: "STORAGE_UNAVAILABLE",
+            message: "storage temporarily unavailable",
+          },
+        },
+      },
+    });
+    const mcpOutageJson: unknown = await mcpOutage.json();
+    expect(mcpOutageJson).toMatchObject({
+      result: {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "storage temporarily unavailable",
+              },
+            }),
+          },
+        ],
+      },
+    });
+  });
+
+  test("MCP SDK Client preserves structured success and tool error payloads without -32602 schema violations or tool-name echo", async () => {
+    const authHeaders = {
+      authorization: `Bearer ${agentToken}`,
+      "x-nech-workspace-id": wsAId,
+    };
+    const okClient = new Client({ name: "nech-test-client", version: "0.1.0" });
+    const okTransport = new StreamableHTTPClientTransport(
+      new URL("http://localhost/mcp"),
+      {
+        requestInit: { headers: authHeaders },
+        fetch: async (input, init) =>
+          app.fetch(new Request(String(input), init)),
+      },
+    );
+    await okClient.connect(okTransport);
+    try {
+      const listed = await okClient.listTools();
+      expect(listed.tools.some((tool) => tool.name === "messages_send")).toBe(
+        true,
+      );
+
+      const sent = await okClient.callTool({
+        name: "messages_send",
+        arguments: {
+          conversationId: convAId,
+          idempotencyKey: `mcp-sdk-client-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Via real MCP SDK Client" }],
+        },
+      });
+      expect(sent.isError).not.toBe(true);
+      expect(sent.structuredContent).toMatchObject({
+        conversationId: convAId,
+        replayed: false,
+      });
+
+      const sentinelToolName = "raw-unprefixed-tool-sentinel-112233";
+      const unknownTool = await okClient.callTool({
+        name: sentinelToolName,
+        arguments: {},
+      });
+      expect(unknownTool.isError).toBe(true);
+      expect(unknownTool.structuredContent).toBeUndefined();
+      expect(JSON.stringify(unknownTool)).not.toContain(sentinelToolName);
+    } finally {
+      await okClient.close();
+    }
+
+    const outageRuntime: NechProcessRuntime = {
+      ...processRuntime,
+      runPostMessage: async () => ({
+        ok: false,
+        error: new StorageUnavailable({ reason: "simulated outage" }),
+      }),
+    };
+    const outageApp = createApiApp({
+      runtime: outageRuntime,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-outage-secret-key-32bytes",
+        issuer: TEST_ISSUER,
+        audience: TEST_AUDIENCE,
+      }),
+    });
+    const errClient = new Client({
+      name: "nech-test-err-client",
+      version: "0.1.0",
+    });
+    const errTransport = new StreamableHTTPClientTransport(
+      new URL("http://localhost/mcp"),
+      {
+        requestInit: { headers: authHeaders },
+        fetch: async (input, init) =>
+          outageApp.fetch(new Request(String(input), init)),
+      },
+    );
+    await errClient.connect(errTransport);
+    try {
+      await errClient.listTools();
+      const failed = await errClient.callTool({
+        name: "messages_send",
+        arguments: {
+          conversationId: convAId,
+          idempotencyKey: `mcp-sdk-err-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Outage through MCP SDK Client" }],
+        },
+      });
+      expect(failed.isError).toBe(true);
+      expect(failed.structuredContent).toBeUndefined();
+      expect(failed.content).toEqual([
+        {
+          type: "text",
+          text: JSON.stringify({
+            error: {
+              code: "STORAGE_UNAVAILABLE",
+              message: "storage temporarily unavailable",
+            },
+          }),
+        },
+      ]);
+    } finally {
+      await errClient.close();
+    }
+  });
+
+  test("createJoseJwtVerifier rejects valid ES256 JWTs that omit the exp claim", async () => {
+    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "no-exp-kid";
+    const verifier = createJoseJwtVerifier({
+      mode: "jwks",
+      jwks: { keys: [jwk] },
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+    });
+    const noExpToken = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "no-exp-kid" })
+      .setSubject(userAId)
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .sign(privateKey);
+
+    const verified = await verifier.verify(noExpToken, new Date());
+    expect(verified).toEqual({
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "invalid jwt token" },
+    });
+  });
+});

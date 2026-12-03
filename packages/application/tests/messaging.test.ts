@@ -1,0 +1,204 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, test } from "bun:test";
+import {
+  authenticateBearerToken,
+  hashBearerToken,
+  parseConversationId,
+  parseIdempotencyKey,
+  parseMessageId,
+  parseOutboxId,
+  parseWorkspaceId,
+  type CredentialLookupStore,
+  type ParticipantPrincipal,
+} from "@nech/auth";
+import {
+  Forbidden,
+  Unauthenticated,
+  type PostedMessage,
+  type SendMessage,
+} from "@nech/domain";
+import { Cause, Effect, Exit, Layer } from "effect";
+import {
+  MessagingService,
+  MessagingServiceLive,
+  ParticipantInvocation,
+  sendMessage,
+  UnitOfWork,
+  type MessageTransactionScope,
+} from "../src";
+
+async function makeVerifiedMachinePrincipal(): Promise<ParticipantPrincipal> {
+  const workspaceId = randomUUID();
+  const participantId = randomUUID();
+  const connectionId = randomUUID();
+  const credentialId = randomUUID();
+  const rawToken = `nech_app_test_${randomUUID()}`;
+  const expectedHash = hashBearerToken(rawToken);
+
+  const store: CredentialLookupStore = {
+    async lookupCredentialByHash(tokenHash) {
+      if (tokenHash !== expectedHash) return { ok: true, value: undefined };
+      return {
+        ok: true,
+        value: {
+          credentialId,
+          workspaceId,
+          participantId,
+          connectionId,
+          contactId: null,
+          principalKind: "machine",
+          scopes: ["messages:send", "messages:read"],
+          revokedAt: null,
+          expiresAt: null,
+        },
+      };
+    },
+    async lookupHumanParticipant() {
+      return { ok: true, value: undefined };
+    },
+    async lookupOutboxForWorker() {
+      return { ok: true, value: undefined };
+    },
+  };
+
+  const ws = parseWorkspaceId(workspaceId);
+  if (!ws.ok) throw new Error(ws.error);
+  const auth = await authenticateBearerToken(store, rawToken, ws.value);
+  if (!auth.ok) throw new Error(auth.error.reason);
+  return auth.value;
+}
+
+describe("packages/application MessagingService and UnitOfWork seam", () => {
+  test("sendMessage executes inside one UnitOfWork transaction using the invocation principal", async () => {
+    const principal = await makeVerifiedMachinePrincipal();
+    const conv = parseConversationId(randomUUID());
+    const key = parseIdempotencyKey("app-seam-1");
+    const msgId = parseMessageId(randomUUID());
+    const outboxId = parseOutboxId(randomUUID());
+    expect(conv.ok && key.ok && msgId.ok && outboxId.ok).toBe(true);
+    if (!conv.ok || !key.ok || !msgId.ok || !outboxId.ok) return;
+
+    const command: SendMessage = {
+      _tag: "SendMessage",
+      conversationId: conv.value,
+      idempotencyKey: key.value,
+      blocks: [{ type: "text", text: "Through application seam" }],
+    };
+
+    const recordedPrincipals: ParticipantPrincipal[] = [];
+    let txCalls = 0;
+
+    const posted: PostedMessage = {
+      id: msgId.value,
+      conversationId: conv.value,
+      sequence: 1n,
+      postedAt: new Date("2026-12-03T06:00:00.000Z"),
+      outboxId: outboxId.value,
+      inboxCount: 1,
+      replayed: false,
+    };
+
+    const stubUow = Layer.succeed(UnitOfWork, {
+      transaction: (txPrincipal, run) => {
+        txCalls += 1;
+        recordedPrincipals.push(txPrincipal);
+        const scope: MessageTransactionScope = {
+          appendMessage: () => Effect.succeed(posted),
+        };
+        return run(scope);
+      },
+    });
+
+    const result = await Effect.runPromise(
+      sendMessage(command).pipe(
+        Effect.provide(stubUow),
+        Effect.provideService(ParticipantInvocation, {
+          currentPrincipal: Effect.succeed(principal),
+        }),
+      ),
+    );
+
+    expect(result).toEqual(posted);
+    expect(txCalls).toBe(1);
+    expect(recordedPrincipals).toEqual([principal]);
+
+    const viaService = await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* MessagingService;
+        return yield* svc.send(command);
+      }).pipe(
+        Effect.provide(Layer.provide(MessagingServiceLive, stubUow)),
+        Effect.provideService(ParticipantInvocation, {
+          currentPrincipal: Effect.succeed(principal),
+        }),
+      ),
+    );
+
+    expect(viaService).toEqual(posted);
+    expect(txCalls).toBe(2);
+  });
+
+  test("propagates Unauthenticated without opening a UnitOfWork transaction and propagates Forbidden from repository", async () => {
+    const conv = parseConversationId(randomUUID());
+    const key = parseIdempotencyKey("app-seam-err");
+    expect(conv.ok && key.ok).toBe(true);
+    if (!conv.ok || !key.ok) return;
+
+    const command: SendMessage = {
+      _tag: "SendMessage",
+      conversationId: conv.value,
+      idempotencyKey: key.value,
+      blocks: [{ type: "text", text: "Must fail" }],
+    };
+
+    let txCalls = 0;
+    const forbiddenUow = Layer.succeed(UnitOfWork, {
+      transaction: (_txPrincipal, run) => {
+        txCalls += 1;
+        return run({
+          appendMessage: () =>
+            Effect.fail(new Forbidden({ reason: "not a member" })),
+        });
+      },
+    });
+
+    const unauthExit = await Effect.runPromiseExit(
+      sendMessage(command).pipe(
+        Effect.provide(forbiddenUow),
+        Effect.provideService(ParticipantInvocation, {
+          currentPrincipal: Effect.fail(
+            new Unauthenticated({ reason: "missing bearer token" }),
+          ),
+        }),
+      ),
+    );
+    expect(Exit.isFailure(unauthExit)).toBe(true);
+    expect(txCalls).toBe(0);
+    if (Exit.isFailure(unauthExit)) {
+      const failure = Cause.findFail(unauthExit.cause);
+      expect(failure._tag).toBe("Success");
+      if (failure._tag === "Success") {
+        expect(failure.success.error._tag).toBe("Unauthenticated");
+      }
+    }
+
+    const principal = await makeVerifiedMachinePrincipal();
+    const forbiddenExit = await Effect.runPromiseExit(
+      sendMessage(command).pipe(
+        Effect.provide(forbiddenUow),
+        Effect.provideService(ParticipantInvocation, {
+          currentPrincipal: Effect.succeed(principal),
+        }),
+      ),
+    );
+    expect(Exit.isFailure(forbiddenExit)).toBe(true);
+    expect(txCalls).toBe(1);
+    if (Exit.isFailure(forbiddenExit)) {
+      const failure = Cause.findFail(forbiddenExit.cause);
+      expect(failure._tag).toBe("Success");
+      if (failure._tag === "Success") {
+        expect(failure.success.error._tag).toBe("Forbidden");
+      }
+    }
+  });
+});

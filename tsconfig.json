@@ -5,6 +5,9 @@
     "tooling/**/*.ts",
     "tests/**/*.ts",
     "packages/*/src/**/*.ts",
-    "packages/*/tests/**/*.ts"
+    "packages/*/tests/**/*.ts",
+    "apps/*/trigger.config.ts",
+    "apps/*/src/**/*.ts",
+    "apps/*/tests/**/*.ts"
   ]
 }

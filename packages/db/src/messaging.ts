@@ -3,6 +3,7 @@ import {
   parseConversationId,
   parseMessageId,
   parseOutboxId,
+  type ConnectionId,
   type ConversationId,
   type IdempotencyKey,
   type MessageId,
@@ -34,10 +35,17 @@ export interface TextBlock {
   readonly text: string;
 }
 
+export interface WebhookEventToClaim {
+  readonly provider: "chatgpt" | "grok";
+  readonly connectionId: ConnectionId;
+  readonly eventId: string;
+}
+
 export interface MessageToAppend {
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
   readonly blocks: readonly TextBlock[];
+  readonly webhookEvent?: WebhookEventToClaim | undefined;
 }
 
 export interface PostedMessage {
@@ -184,6 +192,51 @@ export async function appendMessageInTx(
     };
   }
 
+  if (input.webhookEvent !== undefined) {
+    if (
+      principal.kind !== "machine" ||
+      principal.connectionId !== input.webhookEvent.connectionId
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason:
+            "webhook event requires matching machine connection principal",
+        },
+      };
+    }
+    const claimRows = await tx.execute(
+      sql`select private.claim_webhook_event(
+        ${principal.workspaceId}::uuid,
+        ${input.webhookEvent.connectionId}::uuid,
+        ${input.webhookEvent.provider},
+        ${input.webhookEvent.eventId},
+        ${input.conversationId}::uuid
+      ) as outcome`,
+    );
+    const firstClaim = claimRows[0];
+    const outcome = isRecord(firstClaim) ? firstClaim.outcome : undefined;
+    if (outcome === "duplicate") {
+      return {
+        ok: false,
+        error: {
+          _tag: "IdempotencyConflict",
+          reason: "duplicate webhook event rejected",
+        },
+      };
+    }
+    if (outcome !== "claimed") {
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "webhook event authorization failed",
+        },
+      };
+    }
+  }
+
   const payloadHash = hashMessagePayload(input.blocks);
 
   const existingRows = await tx.execute(
@@ -202,6 +255,15 @@ export async function appendMessageInTx(
 
   const existing = existingRows[0];
   if (existing !== undefined) {
+    if (input.webhookEvent !== undefined) {
+      return {
+        ok: false,
+        error: {
+          _tag: "IdempotencyConflict",
+          reason: "duplicate webhook event rejected",
+        },
+      };
+    }
     if (
       !isRecord(existing) ||
       typeof existing.id !== "string" ||

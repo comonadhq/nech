@@ -1,0 +1,205 @@
+import type { AuthFailure } from "@nech/auth";
+import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
+import type { PostMessageFailure } from "@nech/domain";
+import { isRecord, redactSecrets } from "@nech/runtime";
+import { TRPCError } from "@trpc/server";
+
+export type TrpcErrorCode = TRPCError["code"];
+
+export interface ApiErrorSpec {
+  readonly code: ApiErrorCode;
+  readonly message: string;
+  readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 500 | 503;
+  readonly trpcCode: TrpcErrorCode;
+}
+
+export class ApiDomainError extends Error {
+  readonly spec: ApiErrorSpec;
+
+  constructor(spec: ApiErrorSpec) {
+    super(spec.message);
+    this.name = "ApiDomainError";
+    this.spec = spec;
+  }
+}
+
+export function mapAuthFailureToApiError(error: AuthFailure): ApiErrorSpec {
+  switch (error._tag) {
+    case "Unauthenticated":
+      return {
+        code: "UNAUTHENTICATED",
+        message: redactSecrets(error.reason),
+        httpStatus: 401,
+        trpcCode: "UNAUTHORIZED",
+      };
+    case "Forbidden":
+      return {
+        code: "FORBIDDEN",
+        message: redactSecrets(error.reason),
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
+      };
+    case "AuthUnavailable":
+      return {
+        code: "STORAGE_UNAVAILABLE",
+        message: "authentication service unavailable",
+        httpStatus: 503,
+        trpcCode: "INTERNAL_SERVER_ERROR",
+      };
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+export function mapDomainFailureToApiError(
+  error: PostMessageFailure,
+): ApiErrorSpec {
+  switch (error._tag) {
+    case "InvalidInput":
+      return {
+        code: "INVALID_INPUT",
+        message: redactSecrets(error.reason),
+        httpStatus: 400,
+        trpcCode: "BAD_REQUEST",
+      };
+    case "Unauthenticated":
+      return {
+        code: "UNAUTHENTICATED",
+        message: redactSecrets(error.reason),
+        httpStatus: 401,
+        trpcCode: "UNAUTHORIZED",
+      };
+    case "Forbidden":
+      return {
+        code: "FORBIDDEN",
+        message: redactSecrets(error.reason),
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
+      };
+    case "ConversationUnavailable":
+      return {
+        code: "CONVERSATION_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "IdempotencyConflict":
+      return {
+        code: "IDEMPOTENCY_CONFLICT",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "OutputEncodingFailure":
+      return {
+        code: "INTERNAL_ERROR",
+        message: "failed to encode response",
+        httpStatus: 500,
+        trpcCode: "INTERNAL_SERVER_ERROR",
+      };
+    case "StorageUnavailable":
+      return {
+        code: "STORAGE_UNAVAILABLE",
+        message: "storage temporarily unavailable",
+        httpStatus: 503,
+        trpcCode: "INTERNAL_SERVER_ERROR",
+      };
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+export function toTrpcError(spec: ApiErrorSpec): TRPCError {
+  return new TRPCError({
+    code: spec.trpcCode,
+    message: redactSecrets(spec.message),
+    cause: new ApiDomainError(spec),
+  });
+}
+
+function extractFirstValidationMessage(rawMessage: string): string {
+  try {
+    const parsed: unknown = JSON.parse(rawMessage);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const first = parsed[0];
+      if (isRecord(first) && typeof first.message === "string") {
+        return redactSecrets(first.message);
+      }
+    }
+  } catch {
+    return "invalid request payload";
+  }
+  return "invalid request payload";
+}
+
+export function extractApiErrorSpec(error: unknown): ApiErrorSpec {
+  if (error instanceof ApiDomainError) {
+    return error.spec;
+  }
+  if (error instanceof TRPCError) {
+    if (error.cause instanceof ApiDomainError) {
+      return error.cause.spec;
+    }
+    switch (error.code) {
+      case "BAD_REQUEST":
+        return {
+          code: "INVALID_INPUT",
+          message: extractFirstValidationMessage(error.message),
+          httpStatus: 400,
+          trpcCode: "BAD_REQUEST",
+        };
+      case "UNAUTHORIZED":
+        return {
+          code: "UNAUTHENTICATED",
+          message: redactSecrets(error.message),
+          httpStatus: 401,
+          trpcCode: "UNAUTHORIZED",
+        };
+      case "FORBIDDEN":
+        return {
+          code: "FORBIDDEN",
+          message: redactSecrets(error.message),
+          httpStatus: 403,
+          trpcCode: "FORBIDDEN",
+        };
+      case "NOT_FOUND":
+        return {
+          code: "CONVERSATION_UNAVAILABLE",
+          message: redactSecrets(error.message),
+          httpStatus: 404,
+          trpcCode: "NOT_FOUND",
+        };
+      case "CONFLICT":
+        return {
+          code: "IDEMPOTENCY_CONFLICT",
+          message: redactSecrets(error.message),
+          httpStatus: 409,
+          trpcCode: "CONFLICT",
+        };
+      default:
+        return {
+          code: "INTERNAL_ERROR",
+          message: "internal server error",
+          httpStatus: 500,
+          trpcCode: "INTERNAL_SERVER_ERROR",
+        };
+    }
+  }
+  return {
+    code: "INTERNAL_ERROR",
+    message: "internal server error",
+    httpStatus: 500,
+    trpcCode: "INTERNAL_SERVER_ERROR",
+  };
+}
+
+export function toApiErrorDto(spec: ApiErrorSpec): ApiErrorDto {
+  return {
+    code: spec.code,
+    message: redactSecrets(spec.message),
+  };
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@nech/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./delivery": "./src/delivery.ts",
+    "./messaging": "./src/messaging.ts"
+  },
+  "dependencies": {
+    "@nech/auth": "workspace:*",
+    "effect": "catalog:"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc --noEmit -p ../../tsconfig.json"
+  }
+}
