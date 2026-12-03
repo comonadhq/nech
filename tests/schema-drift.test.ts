@@ -182,9 +182,35 @@ describe("SQL and Drizzle schema:drift gate", () => {
     expect(indexVerdict).toEqual({
       ok: false,
       error: [
-        "Drizzle unique index on participants participants_workspace_human_user_key(workspace_id,user_id) missing from SQL",
+        "Drizzle unique index on participants participants_workspace_human_user_key(workspace_id,user_id) where kind = 'human' missing from SQL",
       ],
     });
+
+    const partialPredicateDrift = cloneSqlDirs();
+    writeFileSync(
+      partialPredicateDrift.schemaPath,
+      partialPredicateDrift.originalSchema.replace(
+        "where kind = 'human';",
+        "where false;",
+      ),
+    );
+    writeFileSync(
+      partialPredicateDrift.migrationPath,
+      partialPredicateDrift.originalMigration.replace(
+        "where kind = 'human';",
+        "where false;",
+      ),
+    );
+    const partialPredicateVerdict = await checkSchemaDrift({
+      schemasDir: partialPredicateDrift.schemasDir,
+      migrationsDir: partialPredicateDrift.migrationsDir,
+    });
+    expect(partialPredicateVerdict.ok).toBe(false);
+    if (!partialPredicateVerdict.ok) {
+      expect(partialPredicateVerdict.error).toContain(
+        "Drizzle unique index on participants participants_workspace_human_user_key(workspace_id,user_id) where kind = 'human' missing from SQL",
+      );
+    }
 
     const uniqueConstraintDrift = cloneSqlDirs();
     const idempotencyConstraintLine =

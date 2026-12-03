@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
+import { getTableConfig, PgDialect, type PgTable } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import { publicSchema } from "../packages/db/src/schema/workspaces";
 import type { Result } from "./result";
@@ -303,6 +303,18 @@ function splitTopLevelCommas(body: string): readonly string[] {
   return parts;
 }
 
+function formatUniqueIndex(
+  indexName: string,
+  columns: readonly string[],
+  predicate: string | null,
+): string {
+  const cols = columns.map((col) => col.trim().toLowerCase()).join(",");
+  const normPred = normalizePolicyExpr(predicate);
+  return normPred === null || normPred === ""
+    ? `${indexName.toLowerCase()}(${cols})`
+    : `${indexName.toLowerCase()}(${cols}) where ${normPred}`;
+}
+
 export function parseSqlTables(sqlText: string): readonly TableSpec[] {
   const stripped = stripSqlComments(sqlText);
   const tables: TableSpec[] = [];
@@ -432,18 +444,18 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
   }
 
   const indexPattern =
-    /\bcreate\s+unique\s+index\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/gi;
+    /^create\s+unique\s+index\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]+)\)(?:\s+where\s+([\s\S]+))?$/i;
   const byKey = new Map(
     tables.map((table) => [`${table.schema}.${table.name}`, table]),
   );
-  for (const match of stripped.matchAll(indexPattern)) {
+  for (const stmt of splitTopLevelStatements(stripped)) {
+    const match = indexPattern.exec(stmt);
+    if (match === null) continue;
     const indexName = match[1]?.toLowerCase();
     const schema = match[2]?.toLowerCase();
     const tableName = match[3]?.toLowerCase();
-    const cols = (match[4] ?? "")
-      .split(",")
-      .map((col) => col.trim().toLowerCase())
-      .join(",");
+    const cols = (match[4] ?? "").split(",");
+    const predicate = match[5] ?? null;
     if (
       indexName === undefined ||
       schema === undefined ||
@@ -454,7 +466,7 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
     const target = byKey.get(`${schema}.${tableName}`);
     if (target !== undefined) {
       const mutable = new Set(target.uniqueIndexes);
-      mutable.add(`${indexName}(${cols})`);
+      mutable.add(formatUniqueIndex(indexName, cols, predicate));
       byKey.set(`${schema}.${tableName}`, {
         ...target,
         uniqueIndexes: mutable,
@@ -467,6 +479,7 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
 function extractDrizzleTables(
   tablesObj: Readonly<Record<string, PgTable>>,
 ): ReadonlyMap<string, TableSpec> {
+  const dialect = new PgDialect();
   const result = new Map<string, TableSpec>();
   for (const table of Object.values(tablesObj)) {
     const config = getTableConfig(table);
@@ -503,9 +516,12 @@ function extractDrizzleTables(
             ? col.name.toLowerCase()
             : "",
         )
-        .filter((name) => name !== "")
-        .join(",");
-      uniqueIndexes.add(`${idxName}(${cols})`);
+        .filter((name) => name !== "");
+      const whereSql =
+        idx.config.where !== undefined
+          ? dialect.sqlToQuery(idx.config.where).sql
+          : null;
+      uniqueIndexes.add(formatUniqueIndex(idxName, cols, whereSql));
     }
     let primaryKey: string | null = null;
     if (config.primaryKeys.length > 0) {
@@ -1523,6 +1539,7 @@ async function checkLiveDatabase(
         tablename: string;
         indexname: string;
         cols: string[];
+        predicate: string | null;
       }[]
     >`select
         ns.nspname as schemaname,
@@ -1533,7 +1550,8 @@ async function checkLiveDatabase(
           from unnest(ix.indkey) with ordinality as k(attnum, ord)
           join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum
           order by k.ord
-        ) as cols
+        ) as cols,
+        pg_get_expr(ix.indpred, ix.indrelid) as predicate
       from pg_index ix
       join pg_class i on i.oid = ix.indexrelid
       join pg_class t on t.oid = ix.indrelid
@@ -1551,9 +1569,7 @@ async function checkLiveDatabase(
         idxSet = new Set<string>();
         liveIndexesByTable.set(key, idxSet);
       }
-      idxSet.add(
-        `${row.indexname.toLowerCase()}(${row.cols.map((col) => col.toLowerCase()).join(",")})`,
-      );
+      idxSet.add(formatUniqueIndex(row.indexname, row.cols, row.predicate));
     }
     for (const table of sqlTables) {
       const key = `${table.schema}.${table.name}`;

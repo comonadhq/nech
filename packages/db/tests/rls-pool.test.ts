@@ -1400,6 +1400,19 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           "live unique constraint on public.messages (workspace_id,conversation_id,sender_participant_id,idempotency_key) missing",
         );
       }
+
+      await tempAdmin.unsafe(
+        "drop index public.participants_workspace_human_user_key; create unique index participants_workspace_human_user_key on public.participants (workspace_id, user_id) where false;",
+      );
+      const weakenedPartialIndex = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(weakenedPartialIndex.ok).toBe(false);
+      if (!weakenedPartialIndex.ok) {
+        expect(weakenedPartialIndex.error).toContain(
+          "live unique index on public.participants participants_workspace_human_user_key(workspace_id,user_id) where kind = 'human' missing",
+        );
+      }
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });
       await tempAdmin.end({ timeout: 5 });
