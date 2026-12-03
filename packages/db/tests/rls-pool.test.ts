@@ -1331,6 +1331,22 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "revoke truncate on table public.messages from nech_tenant",
       );
       await tempAdmin.unsafe(
+        "grant truncate on table public.messages to public",
+      );
+      const publicTruncateDrift = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(publicTruncateDrift.ok).toBe(false);
+      if (!publicTruncateDrift.ok) {
+        expect(publicTruncateDrift.error).toContain(
+          "unexpected live table grant on public.messages for role public action truncate",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "revoke truncate on table public.messages from public",
+      );
+      await tempAdmin.unsafe(
         "grant execute on function private.lookup_credential(text) to nech_tenant",
       );
       const execGrantDrift = await checkSchemaDrift({

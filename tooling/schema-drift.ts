@@ -1579,11 +1579,19 @@ async function checkLiveDatabase(
         grantee: string;
         privilege_type: string;
       }[]
-    >`select distinct table_schema, table_name, lower(grantee) as grantee, privilege_type
-      from information_schema.role_table_grants
-      where table_schema in ('public', 'private')
-        and privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
-        and lower(grantee) = any(${auditedRoleList}::text[])`;
+    >`select distinct
+        n.nspname as table_schema,
+        c.relname as table_name,
+        lower(case when acl.grantee = 0 then 'public' else pg_get_userbyid(acl.grantee) end) as grantee,
+        acl.privilege_type
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join lateral aclexplode(c.relacl) as acl
+      where n.nspname in ('public', 'private')
+        and c.relkind = 'r'
+        and c.relacl is not null
+        and acl.privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+        and lower(case when acl.grantee = 0 then 'public' else pg_get_userbyid(acl.grantee) end) = any(${auditedRoleList}::text[])`;
 
     const liveTableGrantSet = new Set(
       liveTableGrants.map(
