@@ -59,14 +59,38 @@ const EXPECTED_EVENT_KEYS: ReadonlySet<string> = new Set([
   "text",
 ]);
 
+const STRICT_BASE64_PATTERN =
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function decodeBase64Strict(encoded: string): Buffer | undefined {
+  if (encoded.length === 0 || !STRICT_BASE64_PATTERN.test(encoded)) {
+    return undefined;
+  }
+  const decoded = Buffer.from(encoded, "base64");
+  if (decoded.toString("base64") !== encoded) {
+    return undefined;
+  }
+  return decoded;
+}
+
 function decodeSigningKey(secret: string): Result<Buffer, string> {
   const trimmed = secret.trim();
   if (trimmed === "") {
     return { ok: false, error: "webhook signing secret is empty" };
   }
-  const key = trimmed.startsWith("whsec_")
-    ? Buffer.from(trimmed.slice("whsec_".length), "base64")
-    : Buffer.from(trimmed, "utf8");
+  let key: Buffer;
+  if (trimmed.startsWith("whsec_")) {
+    const decoded = decodeBase64Strict(trimmed.slice("whsec_".length));
+    if (decoded === undefined) {
+      return {
+        ok: false,
+        error: "webhook signing secret has invalid base64 payload",
+      };
+    }
+    key = decoded;
+  } else {
+    key = Buffer.from(trimmed, "utf8");
+  }
   if (key.length < MIN_WEBHOOK_SECRET_BYTES) {
     return {
       ok: false,
@@ -74,6 +98,10 @@ function decodeSigningKey(secret: string): Result<Buffer, string> {
     };
   }
   return { ok: true, value: key };
+}
+
+export function isValidWebhookSigningSecret(secret: string): boolean {
+  return decodeSigningKey(secret).ok;
 }
 
 function computeV1Digest(
@@ -200,9 +228,9 @@ export function verifyStandardWebhookHeaders(
   let matched = false;
   for (const candidate of candidates) {
     const encoded = candidate.slice("v1,".length);
-    if (!/^[A-Za-z0-9+/=]+$/.test(encoded)) continue;
-    const providedDigest = Buffer.from(encoded, "base64");
+    const providedDigest = decodeBase64Strict(encoded);
     if (
+      providedDigest !== undefined &&
       providedDigest.length === expectedDigest.length &&
       timingSafeEqual(providedDigest, expectedDigest)
     ) {

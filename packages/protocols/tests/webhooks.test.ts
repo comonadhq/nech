@@ -77,6 +77,14 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
     expect(() =>
       signStandardWebhook("whsec_", eventId, nowSec, rawBody),
     ).toThrow();
+    expect(() =>
+      signStandardWebhook(
+        "whsec_not!valid!base64!characters!!!AAAA",
+        eventId,
+        nowSec,
+        rawBody,
+      ),
+    ).toThrow();
     expect(
       verifyChatGptWebhook({
         headers: validHeaders,

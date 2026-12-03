@@ -587,6 +587,35 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
         lookupStore,
       ),
     ).toThrow();
+    expect(() =>
+      createEnvWebhookBindingRegistry(
+        JSON.stringify([
+          {
+            provider: "chatgpt",
+            connectionId: connChatGptId,
+            workspaceId: wsAId,
+            signingSecret: "whsec_not!valid!base64!characters!!!AAAA",
+            bearerToken: chatGptToken,
+          },
+        ]),
+        lookupStore,
+      ),
+    ).toThrow();
+    expect(() =>
+      createEnvWebhookBindingRegistry(
+        JSON.stringify([
+          {
+            provider: "chatgpt",
+            connectionId: connChatGptId,
+            workspaceId: wsAId,
+            signingSecret: chatGptSecret,
+            bearerToken: chatGptToken,
+            extraField: "unexpected",
+          },
+        ]),
+        lookupStore,
+      ),
+    ).toThrow();
 
     const envBindings = JSON.stringify([
       {

@@ -8,6 +8,7 @@ export {
 export {
   DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS,
   DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
+  isValidWebhookSigningSecret,
   MAX_WEBHOOK_EVENT_ID_LENGTH,
   MIN_WEBHOOK_SECRET_BYTES,
   signStandardWebhook,

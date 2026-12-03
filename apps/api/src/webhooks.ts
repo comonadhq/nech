@@ -10,6 +10,7 @@ import {
 } from "@nech/auth";
 import {
   DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS,
+  isValidWebhookSigningSecret,
   MIN_WEBHOOK_SECRET_BYTES,
   verifyChatGptWebhook,
   verifyGrokWebhook,
@@ -74,14 +75,13 @@ interface ConfiguredWebhookEntry {
   readonly bearerToken: string;
 }
 
-function isValidSigningSecret(secret: string): boolean {
-  const trimmed = secret.trim();
-  if (trimmed === "") return false;
-  const bytes = trimmed.startsWith("whsec_")
-    ? Buffer.from(trimmed.slice("whsec_".length), "base64")
-    : Buffer.from(trimmed, "utf8");
-  return bytes.length >= MIN_WEBHOOK_SECRET_BYTES;
-}
+const CONFIGURED_WEBHOOK_ENTRY_KEYS: ReadonlySet<string> = new Set([
+  "provider",
+  "connectionId",
+  "workspaceId",
+  "signingSecret",
+  "bearerToken",
+]);
 
 export function createEnvWebhookBindingRegistry(
   rawJson: string | undefined,
@@ -106,6 +106,13 @@ export function createEnvWebhookBindingRegistry(
     if (!isRecord(entry)) {
       throw new Error(`webhook binding at index ${index} must be an object`);
     }
+    for (const key of Object.keys(entry)) {
+      if (!CONFIGURED_WEBHOOK_ENTRY_KEYS.has(key)) {
+        throw new Error(
+          `webhook binding at index ${index} has unexpected field ${key}`,
+        );
+      }
+    }
     const provider = entry.provider;
     if (provider !== "chatgpt" && provider !== "grok") {
       throw new Error(
@@ -129,9 +136,9 @@ export function createEnvWebhookBindingRegistry(
         `webhook binding at index ${index} has invalid UUID identifiers`,
       );
     }
-    if (!isValidSigningSecret(entry.signingSecret)) {
+    if (!isValidWebhookSigningSecret(entry.signingSecret)) {
       throw new Error(
-        `webhook binding at index ${index} signingSecret is shorter than ${MIN_WEBHOOK_SECRET_BYTES} bytes`,
+        `webhook binding at index ${index} signingSecret must be valid and at least ${MIN_WEBHOOK_SECRET_BYTES} bytes`,
       );
     }
     if (entry.bearerToken.trim() === "") {
