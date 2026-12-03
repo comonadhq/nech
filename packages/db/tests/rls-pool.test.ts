@@ -30,6 +30,7 @@ import {
   createPgCredentialLookupStore,
   createRlsDb,
   inspectIsolation,
+  loadOutboxForWorker,
   withRlsTransaction,
   type RlsDb,
 } from "../src";
@@ -90,12 +91,17 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
   const userBId = randomUUID();
   const partAHumanId = randomUUID();
   const partAAgentId = randomUUID();
+  const partAGuestId = randomUUID();
   const partBHumanId = randomUUID();
   const connAAgentId = randomUUID();
+  const contactAGuestId = randomUUID();
   const credAAgentId = randomUUID();
+  const credAGuestId = randomUUID();
   const convAId = randomUUID();
+  const convPoolWorkerId = randomUUID();
   const convBId = randomUUID();
   const agentToken = `nech_pool_agent_${randomUUID()}`;
+  const guestToken = `nech_pool_guest_${randomUUID()}`;
   let singleConnDb: RlsDb;
   let concurrentDb: RlsDb;
 
@@ -109,17 +115,24 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
       (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
       (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partAGuestId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${userBId}::uuid, 'Bob')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt')`;
-    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read'])`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'pool-guest@external.test', array['messages:send', 'messages:read'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read']),
+      (${credAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, null, ${contactAGuestId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:send', 'messages:read'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convPoolWorkerId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convPoolWorkerId}::uuid, ${partAHumanId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convPoolWorkerId}::uuid, ${partAGuestId}::uuid, 'guest'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
   });
 
@@ -130,11 +143,13 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:pooled-rls-isolation] reuses one pooled backend PID across commits and rollbacks with zero claim or workspace leaks", async () => {
+  test("[control:pooled-rls-isolation] reuses one pooled backend PID across human, machine, external-contact, and worker roles with zero leaks", async () => {
     const wsA = parseWorkspaceId(wsAId);
     const wsB = parseWorkspaceId(wsBId);
-    expect(wsA.ok && wsB.ok).toBe(true);
-    if (!wsA.ok || !wsB.ok) return;
+    const convWorker = parseConversationId(convPoolWorkerId);
+    const workerSeedKey = parseIdempotencyKey("pool-worker-seed");
+    expect(wsA.ok && wsB.ok && convWorker.ok && workerSeedKey.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok || !convWorker.ok || !workerSeedKey.ok) return;
 
     const store = createPgCredentialLookupStore(singleConnDb);
     const alice = await authenticateHumanJwt(
@@ -149,27 +164,73 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       signHumanTestJwt(userBId),
       wsB.value,
     );
-    expect(alice.ok && bob.ok).toBe(true);
-    if (!alice.ok || !bob.ok) return;
+    const agent = await authenticateBearerToken(store, agentToken, wsA.value);
+    const guest = await authenticateBearerToken(store, guestToken, wsA.value);
+    expect(alice.ok && bob.ok && agent.ok && guest.ok).toBe(true);
+    if (!alice.ok || !bob.ok || !agent.ok || !guest.ok) return;
+
+    const seededForWorker = await appendMessage(singleConnDb, guest.value, {
+      conversationId: convWorker.value,
+      idempotencyKey: workerSeedKey.value,
+      blocks: [{ type: "text", text: "Seed for pooled worker check" }],
+    });
+    expect(seededForWorker.ok).toBe(true);
+    if (!seededForWorker.ok || seededForWorker.value.outboxId === undefined) {
+      return;
+    }
+
+    const worker = await authorizeWorkerOutbox(
+      store,
+      wsA.value,
+      seededForWorker.value.outboxId,
+    );
+    expect(worker.ok).toBe(true);
+    if (!worker.ok) return;
 
     const probeA1 = await bindWorkspace(alice.value, singleConnDb);
     expect(probeA1.ok).toBe(true);
     if (!probeA1.ok) return;
+    const sharedPid = probeA1.value.backendPid;
     expect(inspectIsolation(probeA1.value)).toEqual({
       isolated: true,
       workspaceId: wsA.value,
-      backendPid: probeA1.value.backendPid,
+      backendPid: sharedPid,
     });
     expect(probeA1.value.visibleWorkspaceIds).toEqual([wsAId]);
+
+    const probeMachine = await bindWorkspace(agent.value, singleConnDb);
+    expect(probeMachine.ok).toBe(true);
+    if (!probeMachine.ok) return;
+    expect(probeMachine.value.backendPid).toBe(sharedPid);
+    expect(probeMachine.value.visibleWorkspaceIds).toEqual([wsAId]);
+
+    const probeGuest = await bindWorkspace(guest.value, singleConnDb);
+    expect(probeGuest.ok).toBe(true);
+    if (!probeGuest.ok) return;
+    expect(probeGuest.value.backendPid).toBe(sharedPid);
+    expect(probeGuest.value.visibleWorkspaceIds).toEqual([wsAId]);
+
+    const probeWorker = await bindWorkspace(worker.value, singleConnDb);
+    expect(probeWorker.ok).toBe(true);
+    if (!probeWorker.ok) return;
+    expect(probeWorker.value.backendPid).toBe(sharedPid);
+    expect(probeWorker.value.role).toBe("nech_worker");
+    expect(probeWorker.value.visibleWorkspaceIds).toEqual([]);
+
+    const workerLoaded = await loadOutboxForWorker(singleConnDb, worker.value);
+    expect(workerLoaded.ok).toBe(true);
+    if (workerLoaded.ok) {
+      expect(workerLoaded.value.messageId).toBe(seededForWorker.value.id);
+    }
 
     const probeB1 = await bindWorkspace(bob.value, singleConnDb);
     expect(probeB1.ok).toBe(true);
     if (!probeB1.ok) return;
-    expect(probeB1.value.backendPid).toBe(probeA1.value.backendPid);
+    expect(probeB1.value.backendPid).toBe(sharedPid);
     expect(inspectIsolation(probeB1.value)).toEqual({
       isolated: true,
       workspaceId: wsB.value,
-      backendPid: probeA1.value.backendPid,
+      backendPid: sharedPid,
     });
     expect(probeB1.value.visibleWorkspaceIds).toEqual([wsBId]);
 
