@@ -1,6 +1,6 @@
 begin;
 
-select plan(100);
+select plan(102);
 
 select is(
   (
@@ -643,6 +643,11 @@ select is(
   1,
   'external contact retains explicit #general guest channel membership'
 );
+select is(
+  private.is_conversation_open('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002'),
+  false,
+  'external contact cannot probe non-member private channel via is_conversation_open'
+);
 reset role;
 
 update public.contacts set scopes = array['messages:read'] where id = '50000000-0000-4000-8000-000000000001';
@@ -778,6 +783,21 @@ select throws_ok(
   '42501',
   null,
   'archived channel rejects new message inserts under RLS'
+);
+reset role;
+
+insert into public.conversations (id, workspace_id, kind, last_sequence, dm_pair_key) values
+  ('70000000-0000-4000-8000-000000000005', '10000000-0000-4000-8000-000000000001', 'dm', 0, '20000000-0000-4000-8000-000000000001:20000000-0000-4000-8000-000000000005');
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000005', '20000000-0000-4000-8000-000000000001', 'member'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000005', '20000000-0000-4000-8000-000000000005', 'member');
+set local role nech_tenant;
+select throws_ok(
+  $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000005', '20000000-0000-4000-8000-000000000001', 1, 'dm-revoked-peer', 'h', '[{"type":"text","text":"nope"}]'::jsonb)$$,
+  '42501',
+  null,
+  '1-to-1 DM rejects message insert under RLS when peer participant is revoked'
 );
 reset role;
 

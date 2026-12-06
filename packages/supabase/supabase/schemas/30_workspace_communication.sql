@@ -812,12 +812,28 @@ as $$
   select p_workspace_id is not null
     and p_conversation_id is not null
     and p_workspace_id is not distinct from private.current_workspace_id()
+    and private.is_active_principal()
+    and private.is_conversation_member(p_workspace_id, p_conversation_id)
     and exists (
       select 1
         from public.conversations c
        where c.workspace_id = p_workspace_id
          and c.id = p_conversation_id
          and c.archived_at is null
+         and (
+           c.kind <> 'dm'
+           or (
+             select count(*)
+               from public.conversation_members cm
+               join public.participants p
+                 on p.workspace_id = cm.workspace_id
+                and p.id = cm.participant_id
+              where cm.workspace_id = c.workspace_id
+                and cm.conversation_id = c.id
+                and cm.revoked_at is null
+                and p.revoked_at is null
+           ) = 2
+         )
     )
 $$;
 

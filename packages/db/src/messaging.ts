@@ -176,7 +176,7 @@ export async function appendMessageInTx(
   }
 
   const lockedConversation = await tx.execute(
-    sql`select id, archived_at
+    sql`select id, kind, archived_at, dm_pair_key
       from public.conversations
       where workspace_id = ${principal.workspaceId}::uuid
         and id = ${input.conversationId}::uuid
@@ -200,6 +200,55 @@ export async function appendMessageInTx(
         reason: "conversation is archived",
       },
     };
+  }
+  if (lockedRow.kind === "dm") {
+    if (typeof lockedRow.dm_pair_key !== "string") {
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "direct message pair is unavailable",
+        },
+      };
+    }
+    const pairParts = lockedRow.dm_pair_key.split(":");
+    const peerId =
+      pairParts[0] === principal.participantId ? pairParts[1] : pairParts[0];
+    if (peerId === undefined || peerId === principal.participantId) {
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "direct message peer is unavailable",
+        },
+      };
+    }
+    const peerLock = await tx.execute(
+      sql`select private.lock_target_participant(${principal.workspaceId}::uuid, ${peerId}::uuid) as active`,
+    );
+    const firstPeer = peerLock[0];
+    if (!isRecord(firstPeer) || firstPeer.active !== true) {
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "direct message participant is revoked",
+        },
+      };
+    }
+    const openCheck = await tx.execute(
+      sql`select private.is_conversation_open(${principal.workspaceId}::uuid, ${input.conversationId}::uuid) as open`,
+    );
+    const firstOpen = openCheck[0];
+    if (!isRecord(firstOpen) || firstOpen.open !== true) {
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "direct message participant is revoked",
+        },
+      };
+    }
   }
 
   if (input.webhookEvent !== undefined) {

@@ -14,6 +14,7 @@ import {
 import postgres from "postgres";
 import {
   addConversationMemberInTx,
+  appendMessage,
   appendMessageInTx,
   archiveChannelInTx,
   createChannelInTx,
@@ -492,6 +493,16 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
     expect(reopenRevoked.ok).toBe(false);
     if (!reopenRevoked.ok) {
       expect(reopenRevoked.error._tag).toBe("ConversationUnavailable");
+    }
+
+    const sendAfterPeerRevoke = await appendMessage(runtimeDb, alice, {
+      conversationId: dmAVal.conversationId,
+      idempotencyKey: requireOk(parseIdempotencyKey("dm-send-peer-revoked")),
+      blocks: [{ type: "text", text: "Must fail after peer revocation" }],
+    });
+    expect(sendAfterPeerRevoke.ok).toBe(false);
+    if (!sendAfterPeerRevoke.ok) {
+      expect(sendAfterPeerRevoke.error._tag).toBe("ConversationUnavailable");
     }
   });
 
