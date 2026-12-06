@@ -2,9 +2,20 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
-import { isRetryableAuthError, mergeCookies, type CookieToSet } from "./shared";
+import { getCanonicalWebOrigin } from "./origin";
+import {
+  hardenSessionCookieOptions,
+  isRetryableAuthError,
+  mergeCookies,
+  type CookieToSet,
+} from "./shared";
 
-export { isRetryableAuthError, mergeCookies, type CookieToSet };
+export {
+  hardenSessionCookieOptions,
+  isRetryableAuthError,
+  mergeCookies,
+  type CookieToSet,
+};
 
 export type AuthSessionResult =
   | {
@@ -20,7 +31,10 @@ export type AuthSessionResult =
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
+  const canonicalOrigin = getCanonicalWebOrigin();
+  const baseCookieOptions = hardenSessionCookieOptions({}, canonicalOrigin);
   return createServerClient(getSupabaseUrl(), getSupabaseAnonKey(), {
+    cookieOptions: baseCookieOptions,
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -28,7 +42,11 @@ export async function createSupabaseServerClient() {
       setAll(cookiesToSet: readonly CookieToSet[]) {
         try {
           for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options);
+            cookieStore.set(
+              name,
+              value,
+              hardenSessionCookieOptions(options, canonicalOrigin),
+            );
           }
         } catch {
           return;
@@ -42,13 +60,24 @@ export function createSupabaseRouteClient(
   request: NextRequest,
   onSetCookies: (cookiesToSet: readonly CookieToSet[]) => void,
 ) {
+  const canonicalOrigin = getCanonicalWebOrigin();
+  const baseCookieOptions = hardenSessionCookieOptions({}, canonicalOrigin);
   return createServerClient(getSupabaseUrl(), getSupabaseAnonKey(), {
+    cookieOptions: baseCookieOptions,
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet: readonly CookieToSet[]) {
-        onSetCookies(cookiesToSet);
+        onSetCookies(
+          cookiesToSet.map((cookie) => ({
+            ...cookie,
+            options: hardenSessionCookieOptions(
+              cookie.options,
+              canonicalOrigin,
+            ),
+          })),
+        );
       },
     },
   });
@@ -58,8 +87,13 @@ export function applyCookiesToResponse(
   response: NextResponse,
   cookiesToSet: readonly CookieToSet[],
 ): void {
+  const canonicalOrigin = getCanonicalWebOrigin();
   for (const { name, value, options } of cookiesToSet) {
-    response.cookies.set(name, value, options);
+    response.cookies.set(
+      name,
+      value,
+      hardenSessionCookieOptions(options, canonicalOrigin),
+    );
   }
 }
 

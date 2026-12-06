@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   assertSameOriginMutation,
+  getCanonicalWebOrigin,
   NO_STORE_HEADERS,
 } from "../../../../lib/origin";
 import {
+  hardenSessionCookieOptions,
   isRetryableAuthError,
   mergeCookies,
   type CookieToSet,
@@ -53,16 +55,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 200, headers: NO_STORE_HEADERS },
       );
 
+  const canonicalOrigin = getCanonicalWebOrigin();
   applyCookiesToResponse(response, pendingCookies);
   for (const cookie of request.cookies.getAll()) {
     if (cookie.name.startsWith("sb-") && !clearedNames.has(cookie.name)) {
-      response.cookies.set(cookie.name, "", {
-        path: "/",
-        maxAge: 0,
-        httpOnly: true,
-        sameSite: "lax",
-        secure: request.nextUrl.protocol === "https:",
-      });
+      response.cookies.set(
+        cookie.name,
+        "",
+        hardenSessionCookieOptions({ path: "/", maxAge: 0 }, canonicalOrigin),
+      );
     }
   }
   return response;

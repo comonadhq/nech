@@ -352,6 +352,9 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     const htmlSnapshot = await page.content();
     expect(htmlSnapshot).not.toContain("eyJhbGciOiJ");
     expect(htmlSnapshot).not.toContain(fixture.secretSentinelB);
+    const documentCookie = await page.evaluate(() => document.cookie);
+    expect(documentCookie).not.toContain("sb-");
+    expect(documentCookie).not.toContain("eyJhbGciOiJ");
 
     await page.getByRole("button", { name: /engineering/i }).click();
     await expect(page).toHaveURL(
@@ -711,6 +714,12 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       .sort((a, b) => a.name.localeCompare(b.name));
     const firstAuthCookie = authCookies[0];
     expect(firstAuthCookie).toBeDefined();
+    for (const cookie of authCookies) {
+      expect(cookie.httpOnly).toBe(true);
+      expect(cookie.sameSite).toBe("Lax");
+    }
+    const browserDocCookie = await page.evaluate(() => document.cookie);
+    expect(browserDocCookie).not.toContain("auth-token");
     if (firstAuthCookie !== undefined) {
       const combinedCookieVal = authCookies.map((c) => c.value).join("");
       const rawSessionJson = combinedCookieVal.startsWith("base64-")
@@ -741,9 +750,14 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
           "no-store",
         );
         const setCookies = refreshedRes.headers.getSetCookie();
-        expect(setCookies.some((item) => item.includes(baseCookieName))).toBe(
-          true,
+        const refreshedAuthCookies = setCookies.filter((item) =>
+          item.includes(baseCookieName),
         );
+        expect(refreshedAuthCookies.length).toBeGreaterThan(0);
+        for (const header of refreshedAuthCookies) {
+          expect(header.toLowerCase()).toContain("httponly");
+          expect(header.toLowerCase()).toContain("samesite=lax");
+        }
         const refreshedHtml = await refreshedRes.text();
         expect(refreshedHtml).toContain("Welcome to Acme Alpha");
         expect(refreshedHtml).not.toContain("eyJhbGciOiJ");

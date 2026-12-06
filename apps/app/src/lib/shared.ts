@@ -49,6 +49,21 @@ export function isRetryableAuthError(error: unknown): boolean {
   return status >= 500 || status === 0;
 }
 
+export function hardenSessionCookieOptions(
+  options: CookieOptions,
+  canonicalOrigin: string,
+): CookieOptions {
+  return {
+    ...options,
+    path: options.path ?? "/",
+    httpOnly: true,
+    sameSite: options.sameSite ?? "lax",
+    secure: canonicalOrigin.startsWith("https:")
+      ? true
+      : options.secure === true,
+  };
+}
+
 export function mergeCookies(
   target: CookieToSet[],
   incoming: readonly CookieToSet[],

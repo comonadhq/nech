@@ -11,6 +11,7 @@ import {
   sanitizeReturnUrl,
 } from "../src/lib/return-url";
 import {
+  hardenSessionCookieOptions,
   isRetryableAuthError,
   mergeCookies,
   type CookieToSet,
@@ -202,6 +203,29 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       },
       { name: "sb-refresh", value: "r1", options: { path: "/" } },
     ]);
+
+    expect(
+      hardenSessionCookieOptions(
+        { httpOnly: false, secure: false },
+        "https://app.nech.ai",
+      ),
+    ).toEqual({
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+    });
+    expect(
+      hardenSessionCookieOptions(
+        { httpOnly: false, sameSite: "strict" },
+        "http://localhost:3700",
+      ),
+    ).toEqual({
+      path: "/",
+      httpOnly: true,
+      sameSite: "strict",
+      secure: false,
+    });
 
     expect(
       isRetryableAuthError({ name: "AuthRetryableFetchError", status: 0 }),
