@@ -1,6 +1,6 @@
 begin;
 
-select plan(107);
+select plan(111);
 
 select is(
   (
@@ -784,6 +784,22 @@ select throws_ok(
   null,
   'archived channel rejects new message inserts under RLS'
 );
+select throws_ok(
+  $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
+    values ('a0000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000004', 1, 'Late instruction', '20000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'archived channel rejects new channel instruction inserts under RLS'
+);
+insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, expires_at)
+  values ('10000000-0000-4000-8000-000000000001', 'revoke_lock_hash', 'member', '20000000-0000-4000-8000-000000000001', now() + interval '1 day');
+update public.workspace_invites set revoked_at = now() where token_hash = 'revoke_lock_hash';
+update public.workspace_invites set revoked_at = null where token_hash = 'revoke_lock_hash';
+select is(
+  (select revoked_at is not null from public.workspace_invites where token_hash = 'revoke_lock_hash'),
+  true,
+  'revoked workspace invite cannot be un-revoked by nech_tenant'
+);
 reset role;
 
 insert into public.conversations (id, workspace_id, kind, last_sequence, dm_pair_key) values
@@ -868,6 +884,20 @@ select throws_ok(
   '42501',
   null,
   'even superuser delete is blocked by append-only channel_instruction_versions trigger'
+);
+select throws_ok(
+  $$insert into public.conversations (id, workspace_id, kind, last_sequence, dm_pair_key)
+    values ('70000000-0000-4000-8000-000000000008', '10000000-0000-4000-8000-000000000001', 'dm', 0, '20000000-0000-4000-8000-000000000001:20000000-0000-4000-8000-000000000001')$$,
+  '23514',
+  null,
+  'dm_pair_key constraint rejects self-pair key'
+);
+select throws_ok(
+  $$insert into public.conversations (id, workspace_id, kind, last_sequence, dm_pair_key)
+    values ('70000000-0000-4000-8000-000000000009', '10000000-0000-4000-8000-000000000001', 'dm', 0, '20000000-0000-4000-8000-000000000006:20000000-0000-4000-8000-000000000001')$$,
+  '23514',
+  null,
+  'dm_pair_key constraint rejects unsorted pair key'
 );
 
 select * from finish();

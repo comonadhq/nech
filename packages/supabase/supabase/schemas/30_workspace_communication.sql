@@ -65,7 +65,15 @@ $$;
 
 alter table public.conversations
   add constraint conversations_dm_pair_key_check
-  check ((kind = 'dm' and dm_pair_key is not null) or (kind <> 'dm' and dm_pair_key is null));
+  check (
+    (
+      kind = 'dm'
+      and dm_pair_key is not null
+      and dm_pair_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      and split_part(dm_pair_key, ':', 1) < split_part(dm_pair_key, ':', 2)
+    )
+    or (kind <> 'dm' and dm_pair_key is null)
+  );
 
 create unique index if not exists conversations_workspace_dm_pair_key
   on public.conversations (workspace_id, dm_pair_key)
@@ -1643,8 +1651,8 @@ create policy workspace_invites_insert_admin on public.workspace_invites
 drop policy if exists workspace_invites_update_revoke_admin on public.workspace_invites;
 create policy workspace_invites_update_revoke_admin on public.workspace_invites
   for update to nech_tenant
-  using (workspace_id = private.current_workspace_id() and private.is_workspace_admin() and redeemed_at is null)
-  with check (workspace_id = private.current_workspace_id() and private.is_workspace_admin() and redeemed_at is null);
+  using (workspace_id = private.current_workspace_id() and private.is_workspace_admin() and redeemed_at is null and revoked_at is null)
+  with check (workspace_id = private.current_workspace_id() and private.is_workspace_admin() and redeemed_at is null and revoked_at is not null);
 
 drop policy if exists channel_instruction_versions_select_member on public.channel_instruction_versions;
 create policy channel_instruction_versions_select_member on public.channel_instruction_versions
@@ -1656,6 +1664,7 @@ create policy channel_instruction_versions_insert_admin on public.channel_instru
   for insert to nech_tenant
   with check (
     private.is_conversation_member(workspace_id, conversation_id)
+    and private.is_conversation_open(workspace_id, conversation_id)
     and author_participant_id = private.current_participant_id()
     and private.is_workspace_admin()
   );
