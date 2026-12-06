@@ -10,7 +10,13 @@ import {
   sanitizeReturnUrl,
 } from "../src/lib/return-url";
 import {
+  isRetryableAuthError,
+  mergeCookies,
+  type CookieToSet,
+} from "../src/lib/shared";
+import {
   composeShellMessage,
+  parseWorkspaceShellView,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
 
@@ -110,6 +116,7 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       "null",
       "http://evil.example",
       "http://localhost:3701",
+      "http://localhost:3700/extra",
       "http://127.0.0.1:3700",
       "not-a-url",
     ]) {
@@ -158,5 +165,54 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     };
     expect(composeShellMessage(readOnlyView, "Blocked", "k2").ok).toBe(false);
     expect(composeShellMessage(SAMPLE_VIEW, "   ", "k3").ok).toBe(false);
+    expect(parseWorkspaceShellView(SAMPLE_VIEW)).toEqual(SAMPLE_VIEW);
+    expect(
+      parseWorkspaceShellView({
+        ...SAMPLE_VIEW,
+        activeChannel: undefined,
+      }),
+    ).toBeUndefined();
+    expect(
+      parseWorkspaceShellView({
+        ...SAMPLE_VIEW,
+        viewer: { ...SAMPLE_VIEW.viewer, canSend: "yes" },
+      }),
+    ).toBeUndefined();
+  });
+
+  test("mergeCookies merges by name without clobbering earlier cookies and isRetryableAuthError classifies outages", () => {
+    const merged: CookieToSet[] = [];
+    mergeCookies(merged, [
+      { name: "sb-access", value: "v1", options: { path: "/" } },
+      { name: "sb-refresh", value: "r1", options: { path: "/" } },
+    ]);
+    mergeCookies(merged, [
+      {
+        name: "sb-access",
+        value: "v2",
+        options: { path: "/", httpOnly: true },
+      },
+    ]);
+    expect(merged).toEqual([
+      {
+        name: "sb-access",
+        value: "v2",
+        options: { path: "/", httpOnly: true },
+      },
+      { name: "sb-refresh", value: "r1", options: { path: "/" } },
+    ]);
+
+    expect(
+      isRetryableAuthError({ name: "AuthRetryableFetchError", status: 0 }),
+    ).toBe(true);
+    expect(isRetryableAuthError({ name: "AuthApiError", status: 503 })).toBe(
+      true,
+    );
+    expect(
+      isRetryableAuthError({ name: "AuthSessionMissingError", status: 0 }),
+    ).toBe(false);
+    expect(isRetryableAuthError({ name: "AuthApiError", status: 400 })).toBe(
+      false,
+    );
   });
 });

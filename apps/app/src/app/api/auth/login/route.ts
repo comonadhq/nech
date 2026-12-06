@@ -9,14 +9,15 @@ import {
   sanitizeReturnUrl,
 } from "../../../../lib/return-url";
 import {
+  isRecord,
+  isRetryableAuthError,
+  mergeCookies,
+  type CookieToSet,
+} from "../../../../lib/shared";
+import {
   applyCookiesToResponse,
   createSupabaseRouteClient,
-  type CookieToSet,
 } from "../../../../lib/supabase-server";
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const originCheck = assertSameOriginMutation(request);
@@ -71,8 +72,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const sanitizedNext = sanitizeReturnUrl(rawNext);
   const pendingCookies: CookieToSet[] = [];
   const supabase = createSupabaseRouteClient(request, (cookiesToSet) => {
-    pendingCookies.length = 0;
-    pendingCookies.push(...cookiesToSet);
+    mergeCookies(pendingCookies, cookiesToSet);
   });
 
   try {
@@ -80,6 +80,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       email,
       password,
     });
+    if (error !== null && isRetryableAuthError(error)) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "STORAGE_UNAVAILABLE",
+            message: "Authentication service is temporarily unavailable.",
+          },
+        },
+        { status: 503, headers: NO_STORE_HEADERS },
+      );
+    }
     if (error !== null || data.session === null) {
       return NextResponse.json(
         {
@@ -98,7 +109,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (discovered.ok && discovered.data.workspaces.length > 0) {
         const firstWorkspace = discovered.data.workspaces[0];
         if (firstWorkspace !== undefined) {
-          redirectTo = `/w/${firstWorkspace.workspaceSlug}`;
+          redirectTo = sanitizeReturnUrl(`/w/${firstWorkspace.workspaceSlug}`);
         }
       }
     }

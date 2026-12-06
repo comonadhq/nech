@@ -19,24 +19,7 @@ export function assertSameOriginMutation(
   canonicalOrigin: string = getCanonicalWebOrigin(),
 ): OriginCheckResult {
   const originHeader = request.headers.get("origin");
-  if (originHeader === null || originHeader.trim() === "") {
-    return {
-      ok: false,
-      status: 403,
-      message: "cross-origin write rejected",
-    };
-  }
-  let parsedOrigin: string;
-  try {
-    parsedOrigin = new URL(originHeader).origin;
-  } catch {
-    return {
-      ok: false,
-      status: 403,
-      message: "cross-origin write rejected",
-    };
-  }
-  if (parsedOrigin !== canonicalOrigin) {
+  if (originHeader === null || originHeader.trim() !== canonicalOrigin) {
     return {
       ok: false,
       status: 403,

@@ -1,7 +1,10 @@
-import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
+import { isRetryableAuthError, mergeCookies, type CookieToSet } from "./shared";
+
+export { isRetryableAuthError, mergeCookies, type CookieToSet };
 
 export type AuthSessionResult =
   | {
@@ -14,12 +17,6 @@ export type AuthSessionResult =
       readonly authenticated: false;
       readonly reason: "unauthenticated" | "auth_unavailable";
     };
-
-export interface CookieToSet {
-  readonly name: string;
-  readonly value: string;
-  readonly options: CookieOptions;
-}
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
@@ -71,15 +68,7 @@ export async function getAccessToken(): Promise<AuthSessionResult> {
     const supabase = await createSupabaseServerClient();
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError !== null) {
-      const status =
-        typeof userError.status === "number" ? userError.status : 0;
-      if (status >= 500 || status === 0) {
-        if (
-          userError.name === "AuthSessionMissingError" ||
-          userError.message.toLowerCase().includes("session missing")
-        ) {
-          return { authenticated: false, reason: "unauthenticated" };
-        }
+      if (isRetryableAuthError(userError)) {
         return { authenticated: false, reason: "auth_unavailable" };
       }
       return { authenticated: false, reason: "unauthenticated" };

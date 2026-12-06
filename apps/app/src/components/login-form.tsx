@@ -20,25 +20,12 @@ import {
 } from "@nech/ui";
 import { LockKeyhole, MessageSquare } from "lucide-react";
 import * as React from "react";
+import { sanitizeReturnUrl } from "../lib/return-url";
+import { isRecord, readApiError } from "../lib/shared";
 
 interface LoginFormProps {
   readonly nextPath: string;
   readonly initialNotice: string | null;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readApiErrorMessage(payload: unknown, fallback: string): string {
-  if (
-    isRecord(payload) &&
-    isRecord(payload.error) &&
-    typeof payload.error.message === "string"
-  ) {
-    return payload.error.message;
-  }
-  return fallback;
 }
 
 export function LoginForm({
@@ -80,7 +67,7 @@ export function LoginForm({
       }
       if (!response.ok) {
         setErrorMessage(
-          readApiErrorMessage(
+          readApiError(
             payload,
             mode === "signin"
               ? "Unable to sign in. Check your credentials."
@@ -89,10 +76,11 @@ export function LoginForm({
         );
         return;
       }
-      const redirectTo =
+      const redirectTo = sanitizeReturnUrl(
         isRecord(payload) && typeof payload.redirectTo === "string"
           ? payload.redirectTo
-          : "/onboarding";
+          : undefined,
+      );
       window.location.assign(redirectTo);
     } catch {
       setErrorMessage("Network error while contacting authentication service.");

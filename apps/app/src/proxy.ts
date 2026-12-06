@@ -4,6 +4,8 @@ import { sanitizeReturnUrl } from "./lib/return-url";
 import {
   applyCookiesToResponse,
   createSupabaseRouteClient,
+  isRetryableAuthError,
+  mergeCookies,
   type CookieToSet,
 } from "./lib/supabase-server";
 
@@ -47,8 +49,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const pendingCookies: CookieToSet[] = [];
 
   const supabase = createSupabaseRouteClient(request, (cookiesToSet) => {
-    pendingCookies.length = 0;
-    pendingCookies.push(...cookiesToSet);
+    for (const cookie of cookiesToSet) {
+      request.cookies.set(cookie.name, cookie.value);
+    }
+    mergeCookies(pendingCookies, cookiesToSet);
   });
 
   let authenticatedUserId: string | null = null;
@@ -57,11 +61,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   try {
     const { data, error } = await supabase.auth.getUser();
     if (error !== null) {
-      const status = typeof error.status === "number" ? error.status : 0;
-      const isMissingSession =
-        error.name === "AuthSessionMissingError" ||
-        error.message.toLowerCase().includes("session missing");
-      if (!isMissingSession && (status >= 500 || status === 0)) {
+      if (isRetryableAuthError(error)) {
         authUnavailable = true;
       }
     } else if (data.user !== null) {
@@ -96,7 +96,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
-    const response = NextResponse.next();
+    const response = NextResponse.next({ request });
     for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
       response.headers.set(key, value);
     }
@@ -113,7 +113,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
-    const response = NextResponse.next();
+    const response = NextResponse.next({ request });
     for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
       response.headers.set(key, value);
     }
@@ -122,6 +122,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (pathname === "/") {
+    if (authUnavailable) {
+      return buildLoginRedirect(pathname, search, "auth_unavailable");
+    }
     const destination =
       authenticatedUserId !== null
         ? new URL("/onboarding", getCanonicalWebOrigin())
@@ -134,7 +137,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const response = NextResponse.next();
+  const response = NextResponse.next({ request });
   for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
     response.headers.set(key, value);
   }

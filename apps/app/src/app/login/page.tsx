@@ -1,5 +1,6 @@
 import { LoginForm } from "../../components/login-form";
 import { sanitizeReturnUrl } from "../../lib/return-url";
+import { readFirst } from "../../lib/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -8,14 +9,6 @@ interface LoginPageProps {
     readonly next?: string | readonly string[] | undefined;
     readonly error?: string | readonly string[] | undefined;
   }>;
-}
-
-function readFirst(
-  value: string | readonly string[] | undefined,
-): string | undefined {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value[0];
-  return undefined;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {

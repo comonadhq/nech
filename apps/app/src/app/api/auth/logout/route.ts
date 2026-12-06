@@ -4,9 +4,13 @@ import {
   NO_STORE_HEADERS,
 } from "../../../../lib/origin";
 import {
+  isRetryableAuthError,
+  mergeCookies,
+  type CookieToSet,
+} from "../../../../lib/shared";
+import {
   applyCookiesToResponse,
   createSupabaseRouteClient,
-  type CookieToSet,
 } from "../../../../lib/supabase-server";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -20,26 +24,44 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const pendingCookies: CookieToSet[] = [];
   const supabase = createSupabaseRouteClient(request, (cookiesToSet) => {
-    pendingCookies.length = 0;
-    pendingCookies.push(...cookiesToSet);
+    mergeCookies(pendingCookies, cookiesToSet);
   });
 
+  let revocationFailed = false;
   try {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error !== null && isRetryableAuthError(error)) {
+      revocationFailed = true;
+    }
   } catch {
-    void 0;
+    revocationFailed = true;
   }
 
-  const response = NextResponse.json(
-    { ok: true },
-    { status: 200, headers: NO_STORE_HEADERS },
-  );
+  const clearedNames = new Set(pendingCookies.map((cookie) => cookie.name));
+  const response = revocationFailed
+    ? NextResponse.json(
+        {
+          error: {
+            code: "STORAGE_UNAVAILABLE",
+            message: "Authentication service is temporarily unavailable.",
+          },
+        },
+        { status: 503, headers: NO_STORE_HEADERS },
+      )
+    : NextResponse.json(
+        { ok: true },
+        { status: 200, headers: NO_STORE_HEADERS },
+      );
+
   applyCookiesToResponse(response, pendingCookies);
   for (const cookie of request.cookies.getAll()) {
-    if (cookie.name.startsWith("sb-")) {
+    if (cookie.name.startsWith("sb-") && !clearedNames.has(cookie.name)) {
       response.cookies.set(cookie.name, "", {
         path: "/",
         maxAge: 0,
+        httpOnly: true,
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
       });
     }
   }

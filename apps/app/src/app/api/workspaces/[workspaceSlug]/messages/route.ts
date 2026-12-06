@@ -5,13 +5,10 @@ import {
   assertSameOriginMutation,
   NO_STORE_HEADERS,
 } from "../../../../../lib/origin";
+import { isRecord } from "../../../../../lib/shared";
 
 interface RouteParams {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseSendBody(raw: unknown): SendMessageInputDto | undefined {

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { WorkspaceShellClient } from "../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../components/workspace-unavailable";
 import { sanitizeReturnUrl } from "../../../lib/return-url";
+import { readFirst } from "../../../lib/shared";
 import { loadWorkspaceShell } from "../../../lib/workspace-shell";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +12,6 @@ interface WorkspacePageProps {
   readonly searchParams: Promise<{
     readonly channel?: string | readonly string[] | undefined;
   }>;
-}
-
-function readFirst(
-  value: string | readonly string[] | undefined,
-): string | undefined {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value[0];
-  return undefined;
 }
 
 export default async function WorkspacePage({
