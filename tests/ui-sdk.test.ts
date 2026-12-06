@@ -23,7 +23,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
 
   test("[control:ui-sdk-negative] rejects bare controls, createElement/jsx bypasses, asChild, interactive ARIA roles, parse errors, CSS cascade inversions, and token drift", () => {
     const bareButton = scanUiSdkSourceFile(
-      "apps/web/src/bad-button.tsx",
+      "apps/app/src/bad-button.tsx",
       "export function Bad() { return <button type='button'>Click</button>; }",
       { allowDirectUiSdkImports: false },
     );
@@ -32,14 +32,14 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     );
 
     const bareInput = scanUiSdkSourceFile(
-      "apps/web/src/bad-input.tsx",
+      "apps/app/src/bad-input.tsx",
       "export function Bad() { return <input type='text' />; }",
       { allowDirectUiSdkImports: false },
     );
     expect(bareInput.violations.some((v) => v.includes("<input>"))).toBe(true);
 
     const dynamicInput = scanUiSdkSourceFile(
-      "apps/web/src/bad-dyn-input.tsx",
+      "apps/app/src/bad-dyn-input.tsx",
       "export function Bad(t: string) { return <input type={t} />; }",
       { allowDirectUiSdkImports: false },
     );
@@ -48,14 +48,14 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     );
 
     const hiddenInput = scanUiSdkSourceFile(
-      "apps/web/src/ok-hidden.tsx",
+      "apps/app/src/ok-hidden.tsx",
       'export function Ok() { return <input type="hidden" name="csrf" value="1" />; }',
       { allowDirectUiSdkImports: false },
     );
     expect(hiddenInput.violations).toEqual([]);
 
     const createElementBypass = scanUiSdkSourceFile(
-      "apps/web/src/bypass.ts",
+      "apps/app/src/bypass.ts",
       'import { createElement as h } from "react"; export const x = h("button", { role: "dialog", asChild: true }, "No");',
       { allowDirectUiSdkImports: false },
     );
@@ -72,7 +72,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     ).toBe(true);
 
     const jsxBypass = scanUiSdkSourceFile(
-      "apps/web/src/jsx-bypass.ts",
+      "apps/app/src/jsx-bypass.ts",
       'import { jsx } from "react/jsx-runtime"; export const y = jsx("select", {});',
       { allowDirectUiSdkImports: false },
     );
@@ -83,7 +83,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     ).toBe(true);
 
     const asChildAndRole = scanUiSdkSourceFile(
-      "apps/web/src/aria.tsx",
+      "apps/app/src/aria.tsx",
       'export function Bad() { return <div role="tablist"><span asChild /></div>; }',
       { allowDirectUiSdkImports: false },
     );
@@ -95,7 +95,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     );
 
     const directOutsideUi = scanUiSdkSourceFile(
-      "apps/web/src/direct.tsx",
+      "apps/app/src/direct.tsx",
       'import { Button } from "@ui-sdk/react/button"; export const X = Button;',
       { allowDirectUiSdkImports: false },
     );
@@ -104,7 +104,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     ).toBe(true);
 
     const parseError = scanUiSdkSourceFile(
-      "apps/web/src/broken.tsx",
+      "apps/app/src/broken.tsx",
       "export function Broken( { return <div />;",
       { allowDirectUiSdkImports: false },
     );
@@ -115,7 +115,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
     ).toBe(true);
 
     const badCssOrder = scanUiCssFile(
-      "apps/web/src/app/globals.css",
+      "apps/app/src/app/globals.css",
       '/* @layer ui-sdk; */\n@import "tailwindcss";\n@layer ui-sdk;\n@import "@ui-sdk/core/web.css";',
     );
     expect(badCssOrder.some((v) => v.includes("@ui-sdk/core/web.css"))).toBe(
@@ -163,7 +163,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       writeFileSync(
         join(dir, "apps", "web", "package.json"),
         JSON.stringify({
-          name: "@nech/web",
+          name: "@nech/app",
           dependencies: {
             "@ui-sdk/react": "catalog:",
           },

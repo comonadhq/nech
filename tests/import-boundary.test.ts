@@ -99,7 +99,7 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       mkdirSync(join(transitiveRoot, "packages", "helper"), {
         recursive: true,
       });
-      mkdirSync(join(transitiveRoot, "apps", "web"), { recursive: true });
+      mkdirSync(join(transitiveRoot, "apps", "app"), { recursive: true });
       writeFileSync(
         join(transitiveRoot, "packages", "contracts", "package.json"),
         JSON.stringify({
@@ -117,9 +117,9 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
         "utf8",
       );
       writeFileSync(
-        join(transitiveRoot, "apps", "web", "package.json"),
+        join(transitiveRoot, "apps", "app", "package.json"),
         JSON.stringify({
-          name: "@nech/web",
+          name: "@nech/app",
           dependencies: { "@nech/db": "workspace:*" },
         }),
         "utf8",
@@ -130,9 +130,9 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
         "dependency closure @nech/contracts -> @nech/helper -> effect reaches effect",
       ]);
       expect(
-        checkWorkspaceDependencyClosure(transitiveRoot, "@nech/web"),
+        checkWorkspaceDependencyClosure(transitiveRoot, "@nech/app"),
       ).toEqual([
-        "dependency closure @nech/web -> @nech/db reaches forbidden DB/server package @nech/db",
+        "dependency closure @nech/app -> @nech/db reaches forbidden DB/server package @nech/db",
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

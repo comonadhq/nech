@@ -16,6 +16,8 @@ Nech exposes the same domain capabilities to the Next.js web app, REST `/v1` wit
 
 `packages/domain`, `packages/application`, and `packages/runtime` pin Effect `4.x` LTS (`4.2.0`), model domain errors as tagged unions, and validate domain contracts with `effect/Schema`. Client apps (`apps/web`, `apps/marketing`, `packages/ui`) never import `effect`.
 
+> Note 2026-12-06: Client app directories use `apps/app` (`@nech/app`) for the web portal and `apps/web` (`@nech/web`) for the marketing website. D1 still applies to both.
+
 ### D2. One Hono API projects all capability doors and hosts dedicated protocol routes
 
 `apps/api` runs on Hono and Bun `1.4.x`, verifies Supabase ES256 JWKS with `jose` or scoped machine credentials, and projects tRPC procedures carrying `.meta({ rest, mcp, scope })` to REST `/v1`, OpenAPI, and stateless `/mcp`, verified by `parity:doors`. Dedicated Hono routes handle MCP Events webhooks, provider webhooks (`/webhooks/{connectionId}`), and `/a2a`, calling the same Effect application services.

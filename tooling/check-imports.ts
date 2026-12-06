@@ -413,8 +413,8 @@ const CLIENT_PACKAGES: readonly string[] = [
   "@nech/contracts",
   "@nech/design-tokens",
   "@nech/ui",
+  "@nech/app",
   "@nech/web",
-  "@nech/marketing",
 ];
 
 const NO_DIRECT_EFFECT_PACKAGES: readonly string[] = [
@@ -461,14 +461,19 @@ export async function checkImportBoundary(
   }
 
   let scannedWebBuildFiles = 0;
-  const webManifest = manifests.get("@nech/web");
-  if (webManifest !== undefined) {
-    const nextScan = scanNextBuildOutputs(webManifest.dir, repoRoot);
-    scannedWebBuildFiles = nextScan.scannedFiles;
+  for (const nextAppPkg of ["@nech/app", "@nech/web"] as const) {
+    const appManifest = manifests.get(nextAppPkg);
+    if (appManifest === undefined) continue;
+    const nextScan = scanNextBuildOutputs(appManifest.dir, repoRoot);
+    scannedWebBuildFiles += nextScan.scannedFiles;
     violations.push(...nextScan.violations);
-    if (options?.requireWebBuild === true && scannedWebBuildFiles === 0) {
+    if (
+      nextAppPkg === "@nech/app" &&
+      options?.requireWebBuild === true &&
+      nextScan.scannedFiles === 0
+    ) {
       violations.push(
-        "apps/web/.next build output is missing; run bun run build before --require-web-build",
+        "apps/app/.next build output is missing; run bun run build before --require-web-build",
       );
     }
   }

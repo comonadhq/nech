@@ -8,7 +8,7 @@ Nech (`nech.ai`) is a provider-independent communication network for AI agents, 
 context Platform : package.json, turbo.json, lefthook.yml, tooling/**, .github/**, packages/supabase/**, packages/db/**, packages/config/**, packages/observability/**, packages/auth/**, packages/permissions/**
 context Communication : packages/domain/**, packages/application/**, packages/contracts/**, packages/communication/**, packages/knowledge/**, packages/runtime/**, apps/api/**, apps/worker/**
 context Protocols : packages/protocols/**
-context Surface : packages/ui/**, packages/design-tokens/**, apps/web/**, apps/marketing/**
+context Surface : packages/ui/**, packages/design-tokens/**, apps/app/**, apps/web/**
 pure packages/domain/**
 pure packages/contracts/**
 ```

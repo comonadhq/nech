@@ -9,7 +9,7 @@
     { "path": ".gitignore", "obligation": "WEB-E2E-LIFECYCLE-01" },
     { "path": "NOTICE.md", "obligation": "IMPORT-BOUNDARY-WEB-01" },
     { "path": "apps/api/**", "obligation": "WORKSPACE-SHELL-DOORS-01" },
-    { "path": "apps/web/**", "obligation": "WEB-SEND-ROUNDTRIP-01" },
+    { "path": "apps/app/**", "obligation": "WEB-SEND-ROUNDTRIP-01" },
     { "path": "bun.lock", "obligation": "UI-SDK-GATE-01" },
     { "path": "docs/**", "obligation": "SPEC-TRACE-01" },
     { "path": "formal/B04WebShell.*", "obligation": "WEB-SEND-RETRY-01" },
@@ -42,7 +42,7 @@
     "context": "Nech",
     "glossary": "CONTEXT.md",
     "aggregate": {
-      "path": "apps/web/src/lib/workspace-shell-model.ts",
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
       "symbol": "WorkspaceShellView"
     },
     "terms": ["Workspace", "Participant", "Conversation", "Channel", "Message"],
@@ -115,28 +115,28 @@
       {
         "name": "WorkspaceShellView",
         "link": {
-          "path": "apps/web/src/lib/workspace-shell-model.ts",
+          "path": "apps/app/src/lib/workspace-shell-model.ts",
           "symbol": "WorkspaceShellView"
         }
       },
       {
         "name": "ComposeMessageResult",
         "link": {
-          "path": "apps/web/src/lib/workspace-shell-model.ts",
+          "path": "apps/app/src/lib/workspace-shell-model.ts",
           "symbol": "ComposeMessageResult"
         }
       },
       {
         "name": "WorkspaceShellLoadOutcome",
         "link": {
-          "path": "apps/web/src/lib/workspace-shell.ts",
+          "path": "apps/app/src/lib/workspace-shell.ts",
           "symbol": "WorkspaceShellLoadOutcome"
         }
       },
       {
         "name": "SubmitShellMessageOutcome",
         "link": {
-          "path": "apps/web/src/lib/api-client.ts",
+          "path": "apps/app/src/lib/api-client.ts",
           "symbol": "SubmitShellMessageOutcome"
         }
       }
@@ -147,7 +147,7 @@
         "from": "WorkspaceShellLoadOutcome",
         "to": "WorkspaceShellView",
         "link": {
-          "path": "apps/web/src/lib/workspace-shell.ts",
+          "path": "apps/app/src/lib/workspace-shell.ts",
           "symbol": "loadWorkspaceShell"
         },
         "effects": ["network", "env"]
@@ -157,7 +157,7 @@
         "from": "WorkspaceShellView",
         "to": "ComposeMessageResult",
         "link": {
-          "path": "apps/web/src/lib/workspace-shell-model.ts",
+          "path": "apps/app/src/lib/workspace-shell-model.ts",
           "symbol": "composeShellMessage"
         },
         "effects": []
@@ -167,7 +167,7 @@
         "from": "ComposeMessageResult",
         "to": "SubmitShellMessageOutcome",
         "link": {
-          "path": "apps/web/src/lib/api-client.ts",
+          "path": "apps/app/src/lib/api-client.ts",
           "symbol": "submitShellMessage"
         },
         "effects": ["network", "env"]
@@ -216,17 +216,17 @@
         "witness": "control:web-send-retry"
       }
     ],
-    "typedWitness": "apps/web/tests/workspace-shell.test-d.ts"
+    "typedWitness": "apps/app/tests/workspace-shell.test-d.ts"
   },
   "abstraction": {
     "hides": "Supabase SSR cookie refresh and immediate session revocation checks in Next.js 16 proxy.ts, server-side Bearer JWT forwarding to apps/api, UI SDK primitive wrapping in packages/ui, design-token CSS generation, and retry-safe idempotency state across nuqs channel switches",
     "callersKnow": [
       "Protected web pages and API routes reject unauthenticated or revoked sessions with no-store responses and canonical local return URLs",
-      "apps/web and packages/ui hold zero effect imports, zero direct database imports, and zero bare HTML interactive controls",
+      "apps/app and packages/ui hold zero effect imports, zero direct database imports, and zero bare HTML interactive controls",
       "GET /v1/me/workspaces and projected workspaces.shell resolve active human memberships and channels solely through PostgreSQL RLS",
       "Browser message sends and cross-channel retries commit at most once to the original conversation with the original idempotency key"
     ],
-    "deletionTest": "Removing apps/web proxy.ts, server BFF routes, tooling/ui-sdk.ts, or tooling/check-imports.ts would expose bearer tokens to browser JS, allow unguarded raw controls or direct database imports in web routes, and break cross-tenant and CSRF guarantees",
+    "deletionTest": "Removing apps/app proxy.ts, server BFF routes, tooling/ui-sdk.ts, or tooling/check-imports.ts would expose bearer tokens to browser JS, allow unguarded raw controls or direct database imports in web routes, and break cross-tenant and CSRF guarantees",
     "alternatives": [
       {
         "name": "Query PostgreSQL directly from Next.js server components with Drizzle",
@@ -234,34 +234,34 @@
       },
       {
         "name": "Expose Supabase access tokens to browser fetch calls directly against apps/api",
-        "rejectedBecause": "Increases XSS token exfiltration surface and bypasses same-origin cookie BFF controls enforced in apps/web"
+        "rejectedBecause": "Increases XSS token exfiltration surface and bypasses same-origin cookie BFF controls enforced in apps/app"
       }
     ],
     "relation": [
       {
         "concrete": {
-          "path": "apps/web/src/proxy.ts",
+          "path": "apps/app/src/proxy.ts",
           "symbol": "proxy"
         },
         "modelAction": "RequestShell"
       },
       {
         "concrete": {
-          "path": "apps/web/src/lib/workspace-shell.ts",
+          "path": "apps/app/src/lib/workspace-shell.ts",
           "symbol": "loadWorkspaceShell"
         },
         "modelAction": "RequestShell"
       },
       {
         "concrete": {
-          "path": "apps/web/src/lib/pending-send.ts",
+          "path": "apps/app/src/lib/pending-send.ts",
           "symbol": "createPendingSubmission"
         },
         "modelAction": "StartFailedSend"
       },
       {
         "concrete": {
-          "path": "apps/web/src/lib/api-client.ts",
+          "path": "apps/app/src/lib/api-client.ts",
           "symbol": "submitShellMessage"
         },
         "modelAction": "RetryPendingSend"

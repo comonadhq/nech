@@ -9,8 +9,8 @@
     "tests/ui-sdk.test.ts",
     "tests/import-boundary.test.ts",
     "tests/gates.test.ts",
-    "apps/web/tests/web-lib.test.ts",
-    "apps/web/e2e/web-shell.spec.ts"
+    "apps/app/tests/web-lib.test.ts",
+    "apps/app/e2e/web-shell.spec.ts"
   ],
   "links": [
     {

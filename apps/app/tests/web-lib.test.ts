@@ -57,7 +57,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
   memberships: [],
 };
 
-describe("apps/web security, return URL, origin, and retry-safe composer invariants", () => {
+describe("apps/app security, return URL, origin, and retry-safe composer invariants", () => {
   test("[control:web-return-url] sanitizeReturnUrl allows canonical workspace paths and blocks external, protocol-relative, backslash, and non-allowlisted paths", () => {
     expect(sanitizeReturnUrl("/onboarding")).toBe("/onboarding");
     expect(sanitizeReturnUrl("/w/acme-hq")).toBe("/w/acme-hq");

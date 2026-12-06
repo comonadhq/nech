@@ -33,7 +33,7 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 - a. Platform, monorepo, quality gates, and CI. Files. package.json, turbo.json, lefthook.yml, tooling/, .github/.
 - b. Database, Supabase schema, RLS, and Drizzle. Files. packages/supabase/, packages/db/.
 - c. Domain, Effect services, API, and protocol adapters. Files. packages/domain/, packages/application/, packages/runtime/, packages/protocols/, apps/api/, apps/worker/.
-- d. Web portal and shared UI primitives. Files. apps/web/, apps/marketing/, packages/ui/, packages/design-tokens/.
+- d. Web portal, marketing site, and shared UI primitives. Files. apps/app/, apps/web/, packages/ui/, packages/design-tokens/.
 
 ## Decisions
 

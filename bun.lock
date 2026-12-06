@@ -38,8 +38,8 @@
         "postgres": "catalog:",
       },
     },
-    "apps/web": {
-      "name": "@nech/web",
+    "apps/app": {
+      "name": "@nech/app",
       "version": "0.0.1",
       "dependencies": {
         "@nech/contracts": "workspace:*",
@@ -251,6 +251,8 @@
 
     "@nech/api": ["@nech/api@workspace:apps/api"],
 
+    "@nech/app": ["@nech/app@workspace:apps/app"],
+
     "@nech/application": ["@nech/application@workspace:packages/application"],
 
     "@nech/auth": ["@nech/auth@workspace:packages/auth"],
@@ -270,8 +272,6 @@
     "@nech/supabase": ["@nech/supabase@workspace:packages/supabase"],
 
     "@nech/ui": ["@nech/ui@workspace:packages/ui"],
-
-    "@nech/web": ["@nech/web@workspace:apps/web"],
 
     "@nech/worker": ["@nech/worker@workspace:apps/worker"],
 

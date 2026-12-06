@@ -130,7 +130,7 @@ async function main(): Promise<number> {
   );
 
   const buildProc = Bun.spawnSync(
-    ["bun", "run", "--cwd", "apps/web", "build"],
+    ["bun", "run", "--cwd", "apps/app", "build"],
     {
       cwd: REPO_ROOT,
       stdout: "inherit",
@@ -210,7 +210,7 @@ async function main(): Promise<number> {
         String(WEB_PORT),
       ],
       {
-        cwd: join(REPO_ROOT, "apps", "web"),
+        cwd: join(REPO_ROOT, "apps", "app"),
         stdout: "pipe",
         stderr: "pipe",
         env: {
@@ -226,7 +226,7 @@ async function main(): Promise<number> {
       `${WEB_ORIGIN}/login`,
       [200],
       20_000,
-      "apps/web (next start)",
+      "apps/app (next start)",
       webProc,
     );
 
@@ -238,7 +238,7 @@ async function main(): Promise<number> {
         "playwright",
         "test",
         "--config",
-        "apps/web/playwright.config.ts",
+        "apps/app/playwright.config.ts",
         ...extraArgs,
       ],
       {
