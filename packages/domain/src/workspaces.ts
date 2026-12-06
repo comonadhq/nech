@@ -68,7 +68,7 @@ export const ChannelSlugSchema = Schema.String.check(
 
 export const NonBlankNameSchema = Schema.String.check(
   Schema.isMinLength(1),
-  Schema.isMaxLength(160),
+  Schema.isMaxLength(120),
   Schema.isPattern(/^\s*\S[\s\S]*$/, {
     toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
   }),
@@ -637,15 +637,15 @@ export function parseCreateWorkspaceCommand(
     return failInvalid("workspace slug is reserved");
   }
   const trimmedName = input.name.trim();
-  if (trimmedName.length === 0 || trimmedName.length > 160) {
-    return failInvalid("workspace name must be 1 to 160 characters");
+  if (trimmedName.length === 0 || trimmedName.length > 120) {
+    return failInvalid("workspace name must be 1 to 120 characters");
   }
   const resolvedDisplayName =
     input.displayName === undefined
       ? DEFAULT_OWNER_DISPLAY_NAME
       : input.displayName.trim();
-  if (resolvedDisplayName.length === 0 || resolvedDisplayName.length > 160) {
-    return failInvalid("display name must be 1 to 160 characters");
+  if (resolvedDisplayName.length === 0 || resolvedDisplayName.length > 120) {
+    return failInvalid("display name must be 1 to 120 characters");
   }
   let parsedKey: IdempotencyKey | undefined;
   if (input.idempotencyKey !== undefined) {
@@ -688,8 +688,8 @@ export function parseRedeemWorkspaceInviteCommand(
     input.displayName === undefined
       ? DEFAULT_MEMBER_DISPLAY_NAME
       : input.displayName.trim();
-  if (resolvedDisplayName.length === 0 || resolvedDisplayName.length > 160) {
-    return failInvalid("display name must be 1 to 160 characters");
+  if (resolvedDisplayName.length === 0 || resolvedDisplayName.length > 120) {
+    return failInvalid("display name must be 1 to 120 characters");
   }
   return Effect.succeed({
     _tag: "RedeemWorkspaceInviteCommand",
@@ -741,8 +741,8 @@ export function parseCreateChannelCommand(
     );
   }
   const trimmedName = input.name.trim();
-  if (trimmedName.length === 0 || trimmedName.length > 160) {
-    return failInvalid("channel name must be 1 to 160 characters");
+  if (trimmedName.length === 0 || trimmedName.length > 120) {
+    return failInvalid("channel name must be 1 to 120 characters");
   }
   const purpose = (input.purpose ?? "").trim();
   if (purpose.length > 1000) {
@@ -805,8 +805,8 @@ export function parseUpdateChannelCommand(
   let trimmedName: string | undefined;
   if (input.name !== undefined) {
     trimmedName = input.name.trim();
-    if (trimmedName.length === 0 || trimmedName.length > 160) {
-      return failInvalid("channel name must be 1 to 160 characters");
+    if (trimmedName.length === 0 || trimmedName.length > 120) {
+      return failInvalid("channel name must be 1 to 120 characters");
     }
   }
   let trimmedPurpose: string | undefined;

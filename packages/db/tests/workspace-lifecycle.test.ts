@@ -160,15 +160,17 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       expect(mismatch.error._tag).toBe("IdempotencyConflict");
     }
 
-    const reserved = await createWorkspaceWithGeneral(runtimeDb, {
-      userId: winnerUser,
-      slug: "onboarding",
-      name: "Reserved",
-      displayName: "Owner",
-    });
-    expect(reserved.ok).toBe(false);
-    if (!reserved.ok) {
-      expect(reserved.error._tag).toBe("InvalidInput");
+    for (const reservedSlug of ["onboarding", "auth", "openapi", "webhooks"]) {
+      const reserved = await createWorkspaceWithGeneral(runtimeDb, {
+        userId: winnerUser,
+        slug: reservedSlug,
+        name: "Reserved",
+        displayName: "Owner",
+      });
+      expect(reserved.ok).toBe(false);
+      if (!reserved.ok) {
+        expect(reserved.error._tag).toBe("InvalidInput");
+      }
     }
 
     const limitUser = requireOk(parseUserId(randomUUID()));

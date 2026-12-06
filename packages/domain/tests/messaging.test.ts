@@ -10,6 +10,8 @@ import {
 import { Effect, Exit, Schema } from "effect";
 import {
   applyMessagePosted,
+  CreateWorkspaceInputSchema,
+  parseCreateWorkspaceCommand,
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
@@ -127,5 +129,24 @@ describe("packages/domain messaging contracts and aggregate", () => {
       inboxCount: 2,
       replayed: false,
     });
+  });
+
+  test("enforces 120-character workspace and display name ceilings matching SQL", async () => {
+    const tooLong = "a".repeat(121);
+    const schemaExit = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "acme-120",
+        name: tooLong,
+      }),
+    );
+    expect(Exit.isFailure(schemaExit)).toBe(true);
+
+    const cmdExit = await Effect.runPromiseExit(
+      parseCreateWorkspaceCommand({
+        slug: "acme-120",
+        name: tooLong,
+      }),
+    );
+    expect(Exit.isFailure(cmdExit)).toBe(true);
   });
 });

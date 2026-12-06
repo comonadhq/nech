@@ -724,7 +724,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "type": "string"
             },
             "name": {
-              "maxLength": 160,
+              "maxLength": 120,
               "minLength": 1,
               "pattern": "^\\s*\\S[\\s\\S]*$",
               "type": "string"
@@ -805,7 +805,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "type": "string"
                 },
                 "name": {
-                  "maxLength": 160,
+                  "maxLength": 120,
                   "minLength": 1,
                   "pattern": "^\\s*\\S[\\s\\S]*$",
                   "type": "string"
@@ -854,7 +854,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                       "additionalProperties": false,
                       "properties": {
                         "authorDisplayName": {
-                          "maxLength": 160,
+                          "maxLength": 120,
                           "minLength": 1,
                           "pattern": "^\\s*\\S[\\s\\S]*$",
                           "type": "string"
@@ -911,7 +911,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "additionalProperties": false,
                     "properties": {
                       "authorDisplayName": {
-                        "maxLength": 160,
+                        "maxLength": 120,
                         "minLength": 1,
                         "pattern": "^\\s*\\S[\\s\\S]*$",
                         "type": "string"
@@ -987,7 +987,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "type": "string"
                   },
                   "displayName": {
-                    "maxLength": 160,
+                    "maxLength": 120,
                     "minLength": 1,
                     "pattern": "^\\s*\\S[\\s\\S]*$",
                     "type": "string"
@@ -1063,7 +1063,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "additionalProperties": false,
                     "properties": {
                       "displayName": {
-                        "maxLength": 160,
+                        "maxLength": 120,
                         "minLength": 1,
                         "pattern": "^\\s*\\S[\\s\\S]*$",
                         "type": "string"
@@ -1120,7 +1120,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "type": "string"
                   },
                   "displayName": {
-                    "maxLength": 160,
+                    "maxLength": 120,
                     "minLength": 1,
                     "pattern": "^\\s*\\S[\\s\\S]*$",
                     "type": "string"
@@ -1210,7 +1210,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "name": {
-            "maxLength": 160,
+            "maxLength": 120,
             "minLength": 1,
             "pattern": "^\\s*\\S[\\s\\S]*$",
             "type": "string"
@@ -1272,7 +1272,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "additionalProperties": false,
               "properties": {
                 "displayName": {
-                  "maxLength": 160,
+                  "maxLength": 120,
                   "minLength": 1,
                   "pattern": "^\\s*\\S[\\s\\S]*$",
                   "type": "string"
@@ -1328,7 +1328,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "type": "boolean"
           },
           "name": {
-            "maxLength": 160,
+            "maxLength": 120,
             "minLength": 1,
             "pattern": "^\\s*\\S[\\s\\S]*$",
             "type": "string"
@@ -1399,7 +1399,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "senderDisplayName": {
-            "maxLength": 160,
+            "maxLength": 120,
             "minLength": 1,
             "pattern": "^\\s*\\S[\\s\\S]*$",
             "type": "string"
@@ -1432,7 +1432,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
         "additionalProperties": false,
         "properties": {
           "displayName": {
-            "maxLength": 160,
+            "maxLength": 120,
             "minLength": 1,
             "pattern": "^\\s*\\S[\\s\\S]*$",
             "type": "string"
@@ -1487,7 +1487,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
           "type": "boolean"
         },
         "displayName": {
-          "maxLength": 160,
+          "maxLength": 120,
           "minLength": 1,
           "pattern": "^\\s*\\S[\\s\\S]*$",
           "type": "string"
@@ -1537,7 +1537,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
           "type": "string"
         },
         "name": {
-          "maxLength": 160,
+          "maxLength": 120,
           "minLength": 1,
           "pattern": "^\\s*\\S[\\s\\S]*$",
           "type": "string"
@@ -1597,7 +1597,7 @@ export const HUMAN_WORKSPACES_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "workspaceName": {
-            "maxLength": 160,
+            "maxLength": 120,
             "minLength": 1,
             "pattern": "^\\s*\\S[\\s\\S]*$",
             "type": "string"
@@ -1631,7 +1631,7 @@ export const CREATE_WORKSPACE_INPUT_JSON_SCHEMA = {
   "additionalProperties": false,
   "properties": {
     "displayName": {
-      "maxLength": 160,
+      "maxLength": 120,
       "minLength": 1,
       "pattern": "^\\s*\\S[\\s\\S]*$",
       "type": "string"
@@ -1643,7 +1643,7 @@ export const CREATE_WORKSPACE_INPUT_JSON_SCHEMA = {
       "type": "string"
     },
     "name": {
-      "maxLength": 160,
+      "maxLength": 120,
       "minLength": 1,
       "pattern": "^\\s*\\S[\\s\\S]*$",
       "type": "string"
@@ -1685,7 +1685,7 @@ export const CREATE_WORKSPACE_RESPONSE_JSON_SCHEMA = {
       "type": "string"
     },
     "workspaceName": {
-      "maxLength": 160,
+      "maxLength": 120,
       "minLength": 1,
       "pattern": "^\\s*\\S[\\s\\S]*$",
       "type": "string"
@@ -1722,7 +1722,7 @@ export const GET_CHANNEL_INSTRUCTIONS_RESPONSE_JSON_SCHEMA = {
           "additionalProperties": false,
           "properties": {
             "authorDisplayName": {
-              "maxLength": 160,
+              "maxLength": 120,
               "minLength": 1,
               "pattern": "^\\s*\\S[\\s\\S]*$",
               "type": "string"
@@ -1779,7 +1779,7 @@ export const GET_CHANNEL_INSTRUCTIONS_RESPONSE_JSON_SCHEMA = {
         "additionalProperties": false,
         "properties": {
           "authorDisplayName": {
-            "maxLength": 160,
+            "maxLength": 120,
             "minLength": 1,
             "pattern": "^\\s*\\S[\\s\\S]*$",
             "type": "string"

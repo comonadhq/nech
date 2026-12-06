@@ -1215,7 +1215,7 @@ begin
   v_key := nullif(pg_catalog.btrim(coalesce(p_idempotency_key, '')), '');
 
   if v_slug !~ '^[a-z0-9][a-z0-9-]{1,62}$'
-     or v_slug in ('new', 'onboarding', 'login', 'logout', 'signup', 'invite', 'invites', 'api', 'admin', 'settings', 'health', 'mcp', 'trpc', 'v1', 'w')
+     or v_slug in ('new', 'onboarding', 'login', 'logout', 'signup', 'invite', 'invites', 'api', 'admin', 'auth', 'settings', 'health', 'mcp', 'openapi', 'trpc', 'v1', 'w', 'webhooks')
      or pg_catalog.char_length(v_name) < 1
      or pg_catalog.char_length(v_name) > 120
      or pg_catalog.char_length(v_display_name) < 1

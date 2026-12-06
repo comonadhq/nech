@@ -595,7 +595,7 @@ export function CreateChannelDialog({
             <Input
               id="new-channel-name"
               required
-              maxLength={160}
+              maxLength={120}
               placeholder="Release Operations"
               value={name}
               onChange={(e) => {
@@ -998,7 +998,7 @@ export function ChannelSettingsDialog({
             <Input
               id="edit-channel-name"
               required
-              maxLength={160}
+              maxLength={120}
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={saving || channel.archivedAt !== null}

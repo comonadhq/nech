@@ -272,7 +272,7 @@ export function InviteAcceptView({
                   <Input
                     id="invite-display-name"
                     name="displayName"
-                    maxLength={160}
+                    maxLength={120}
                     placeholder="Workspace Member"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}

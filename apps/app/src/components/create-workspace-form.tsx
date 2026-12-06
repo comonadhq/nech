@@ -147,7 +147,7 @@ export function CreateWorkspaceForm({
           id={`${idPrefix}-name`}
           name="name"
           required
-          maxLength={160}
+          maxLength={120}
           placeholder="Acme Robotics"
           value={name}
           onChange={(e) => {
@@ -188,7 +188,7 @@ export function CreateWorkspaceForm({
         <Input
           id={`${idPrefix}-display-name`}
           name="displayName"
-          maxLength={160}
+          maxLength={120}
           placeholder="Workspace Owner"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
