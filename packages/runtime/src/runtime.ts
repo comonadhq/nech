@@ -3,32 +3,78 @@ import {
   MessagingServiceLive,
   ParticipantInvocation,
   UnitOfWork,
+  WorkspaceBootstrap,
+  WorkspaceService,
+  WorkspaceServiceLive,
   type ParticipantInvocationService,
 } from "@nech/application";
 import {
   isVerifiedPrincipal,
   type ParticipantPrincipal,
   type Result,
+  type UserId,
 } from "@nech/auth";
 import type { RlsDb } from "@nech/db";
 import {
   StorageUnavailable,
   Unauthenticated,
+  type ConversationLifecycleDomainFailure,
+  type ConversationMembershipResponse,
+  type CreateWorkspaceResponse,
+  type GetChannelInstructionsResponse,
+  type InviteManageDomainFailure,
+  type InvitePreviewDomainFailure,
+  type InviteRedeemDomainFailure,
+  type IssueWorkspaceInviteResponse,
+  type LeaveConversationResponse,
+  type ListWorkspaceInvitesResponse,
   type LoadWorkspaceShellFailure,
   type PostMessageFailure,
+  type PreviewWorkspaceInviteResponse,
+  type PublishChannelInstructionsResponse,
+  type RedeemWorkspaceInviteResponse,
+  type RevokeWorkspaceInviteResponse,
   type SendMessage,
   type SendMessageResponse,
   type WebhookEventClaim,
+  type WorkspaceCreateDomainFailure,
   type WorkspaceShellResponse,
 } from "@nech/domain";
 import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import {
+  decodeAddConversationMemberInput,
+  decodeArchiveChannelInput,
+  decodeCreateChannelInput,
+  decodeCreateDirectMessageInput,
+  decodeCreateWorkspaceInput,
+  decodeGetChannelInstructionsInput,
+  decodeIssueWorkspaceInviteInput,
+  decodeJoinChannelInput,
+  decodeLeaveConversationInput,
+  decodePreviewWorkspaceInviteInput,
+  decodePublishChannelInstructionsInput,
+  decodeRedeemWorkspaceInviteInput,
+  decodeRemoveConversationMemberInput,
+  decodeRevokeWorkspaceInviteInput,
   decodeSend,
+  decodeUpdateChannelInput,
+  decodeUpdateChannelMemberRoleInput,
   decodeWorkspaceShellInput,
+  encodeChannelInstructions,
+  encodeConversationMembership,
+  encodeCreatedWorkspace,
+  encodeIssuedWorkspaceInvite,
+  encodeLeftConversation,
   encodePosted,
+  encodePreviewWorkspaceInvite,
+  encodePublishedChannelInstruction,
+  encodeRedeemWorkspaceInvite,
+  encodeRevokedWorkspaceInvite,
+  encodeWorkspaceInvitesList,
   encodeWorkspaceShell,
+  listWorkspaceInvitesContract,
 } from "./contracts";
-import { makeUnitOfWorkLayer } from "./rls";
+import { makeUnitOfWorkLayer, makeWorkspaceBootstrapLayer } from "./rls";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
 
@@ -57,18 +103,52 @@ export const currentPrincipal: Effect.Effect<
   return yield* invocation.currentPrincipal;
 });
 
-export type ProcessRuntimeServices = UnitOfWork | MessagingService;
+export type ProcessRuntimeServices =
+  UnitOfWork | WorkspaceBootstrap | MessagingService | WorkspaceService;
+
+const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
+  Layer.succeed(WorkspaceBootstrap, {
+    createWorkspace: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "workspace bootstrap service unavailable",
+        }),
+      ),
+    previewWorkspaceInvite: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "workspace bootstrap service unavailable",
+        }),
+      ),
+    redeemWorkspaceInvite: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "workspace bootstrap service unavailable",
+        }),
+      ),
+  });
 
 export function createProcessLayer(
   unitOfWorkLayer: Layer.Layer<UnitOfWork>,
+  bootstrapLayer: Layer.Layer<WorkspaceBootstrap> = unavailableBootstrapLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
-  return Layer.provideMerge(MessagingServiceLive, unitOfWorkLayer);
+  const tenantServices = Layer.merge(
+    MessagingServiceLive,
+    WorkspaceServiceLive,
+  );
+  return Layer.merge(
+    Layer.provideMerge(tenantServices, unitOfWorkLayer),
+    bootstrapLayer,
+  );
 }
 
 export function createRlsProcessLayer(
   rlsDb: RlsDb,
 ): Layer.Layer<ProcessRuntimeServices> {
-  return createProcessLayer(makeUnitOfWorkLayer(rlsDb));
+  return createProcessLayer(
+    makeUnitOfWorkLayer(rlsDb),
+    makeWorkspaceBootstrapLayer(rlsDb),
+  );
 }
 
 export interface RunInvocationOptions {
@@ -77,6 +157,10 @@ export interface RunInvocationOptions {
 
 export interface RunPostMessageOptions extends RunInvocationOptions {
   readonly webhookEvent?: WebhookEventClaim | undefined;
+}
+
+export interface RunCreateWorkspaceOptions extends RunInvocationOptions {
+  readonly maxOwned?: number | undefined;
 }
 
 export interface NechProcessRuntime {
@@ -99,7 +183,139 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<WorkspaceShellResponse, LoadWorkspaceShellFailure>>;
+  readonly runCreateWorkspace: (
+    userId: UserId,
+    rawInput: unknown,
+    options?: RunCreateWorkspaceOptions,
+  ) => Promise<Result<CreateWorkspaceResponse, WorkspaceCreateDomainFailure>>;
+  readonly runPreviewWorkspaceInvite: (
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<PreviewWorkspaceInviteResponse, InvitePreviewDomainFailure>
+  >;
+  readonly runRedeemWorkspaceInvite: (
+    userId: UserId,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<RedeemWorkspaceInviteResponse, InviteRedeemDomainFailure>
+  >;
+  readonly runIssueWorkspaceInvite: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<IssueWorkspaceInviteResponse, InviteManageDomainFailure>>;
+  readonly runListWorkspaceInvites: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListWorkspaceInvitesResponse, InviteManageDomainFailure>>;
+  readonly runRevokeWorkspaceInvite: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<RevokeWorkspaceInviteResponse, InviteManageDomainFailure>
+  >;
+  readonly runCreateChannel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runUpdateChannel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runArchiveChannel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runJoinChannel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runLeaveConversation: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<LeaveConversationResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runAddConversationMember: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runRemoveConversationMember: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runUpdateChannelMemberRole: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runGetChannelInstructions: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<GetChannelInstructionsResponse, ConversationLifecycleDomainFailure>
+  >;
+  readonly runPublishChannelInstructions: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<
+      PublishChannelInstructionsResponse,
+      ConversationLifecycleDomainFailure
+    >
+  >;
+  readonly runCreateDirectMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
+  >;
   readonly dispose: () => Promise<void>;
+}
+
+function exitToResult<A, E>(
+  exit: Exit.Exit<A, E>,
+  fallbackMessage: string,
+): Result<A, E | StorageUnavailable> {
+  if (Exit.isSuccess(exit)) {
+    return { ok: true, value: exit.value };
+  }
+  const failure = Cause.findFail(exit.cause);
+  if (failure._tag === "Success") {
+    return { ok: false, error: failure.success.error };
+  }
+  return {
+    ok: false,
+    error: new StorageUnavailable({ reason: fallbackMessage }),
+  };
 }
 
 export function createProcessRuntime(
@@ -107,25 +323,18 @@ export function createProcessRuntime(
 ): NechProcessRuntime {
   const managed = ManagedRuntime.make(layer);
 
-  const runWithPrincipal = async <A, E>(
-    principal: ParticipantPrincipal,
-    effect: Effect.Effect<A, E, ProcessRuntimeServices | ParticipantInvocation>,
+  const runEffect = async <A, E>(
+    effect: Effect.Effect<A, E, ProcessRuntimeServices>,
     options?: RunInvocationOptions,
-  ): Promise<Exit.Exit<A, E | Unauthenticated>> => {
+  ): Promise<Exit.Exit<A, E>> => {
     const signal = options?.signal;
     if (signal?.aborted) {
       return Exit.interrupt();
     }
-    const scoped = effect.pipe(
-      Effect.provideService(
-        ParticipantInvocation,
-        makeParticipantInvocation(principal),
-      ),
-    );
     if (signal === undefined) {
-      return managed.runPromiseExit(scoped);
+      return managed.runPromiseExit(effect);
     }
-    const fiber = managed.runFork(scoped);
+    const fiber = managed.runFork(effect);
     const onAbort = () => {
       void managed.runPromise(Fiber.interrupt(fiber));
     };
@@ -138,6 +347,34 @@ export function createProcessRuntime(
     } finally {
       signal.removeEventListener("abort", onAbort);
     }
+  };
+
+  const runWithPrincipal = async <A, E>(
+    principal: ParticipantPrincipal,
+    effect: Effect.Effect<A, E, ProcessRuntimeServices | ParticipantInvocation>,
+    options?: RunInvocationOptions,
+  ): Promise<Exit.Exit<A, E | Unauthenticated>> => {
+    const scoped = effect.pipe(
+      Effect.provideService(
+        ParticipantInvocation,
+        makeParticipantInvocation(principal),
+      ),
+    );
+    return runEffect(scoped, options);
+  };
+
+  const runTenant = async <A, E>(
+    principal: ParticipantPrincipal,
+    program: Effect.Effect<
+      A,
+      E,
+      ProcessRuntimeServices | ParticipantInvocation
+    >,
+    fallbackMessage: string,
+    options?: RunInvocationOptions,
+  ): Promise<Result<A, E | Unauthenticated | StorageUnavailable>> => {
+    const exit = await runWithPrincipal(principal, program, options);
+    return exitToResult(exit, fallbackMessage);
   };
 
   return {
@@ -160,11 +397,7 @@ export function createProcessRuntime(
         ),
       ),
 
-    runPostMessage: async (
-      principal: ParticipantPrincipal,
-      rawInput: unknown,
-      options?: RunPostMessageOptions,
-    ): Promise<Result<SendMessageResponse, PostMessageFailure>> => {
+    runPostMessage: (principal, rawInput, options) => {
       const webhookEvent = options?.webhookEvent;
       const program = decodeSend(rawInput).pipe(
         Effect.flatMap((command) => {
@@ -177,27 +410,15 @@ export function createProcessRuntime(
         }),
         Effect.flatMap(encodePosted),
       );
-      const exit = await runWithPrincipal(principal, program, options);
-      if (Exit.isSuccess(exit)) {
-        return { ok: true, value: exit.value };
-      }
-      const failure = Cause.findFail(exit.cause);
-      if (failure._tag === "Success") {
-        return { ok: false, error: failure.success.error };
-      }
-      return {
-        ok: false,
-        error: new StorageUnavailable({
-          reason: "message execution interrupted or failed",
-        }),
-      };
+      return runTenant(
+        principal,
+        program,
+        "message execution interrupted or failed",
+        options,
+      );
     },
 
-    runLoadWorkspaceShell: async (
-      principal: ParticipantPrincipal,
-      rawInput: unknown,
-      options?: RunInvocationOptions,
-    ): Promise<Result<WorkspaceShellResponse, LoadWorkspaceShellFailure>> => {
+    runLoadWorkspaceShell: (principal, rawInput, options) => {
       const program = decodeWorkspaceShellInput(rawInput).pipe(
         Effect.flatMap((query) =>
           Effect.gen(function* () {
@@ -207,20 +428,310 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodeWorkspaceShell),
       );
-      const exit = await runWithPrincipal(principal, program, options);
-      if (Exit.isSuccess(exit)) {
-        return { ok: true, value: exit.value };
-      }
-      const failure = Cause.findFail(exit.cause);
-      if (failure._tag === "Success") {
-        return { ok: false, error: failure.success.error };
-      }
-      return {
-        ok: false,
-        error: new StorageUnavailable({
-          reason: "workspace shell execution interrupted or failed",
-        }),
-      };
+      return runTenant(
+        principal,
+        program,
+        "workspace shell execution interrupted or failed",
+        options,
+      );
+    },
+
+    runCreateWorkspace: async (userId, rawInput, options) => {
+      const program = decodeCreateWorkspaceInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const bootstrap = yield* WorkspaceBootstrap;
+            return yield* bootstrap.createWorkspace(
+              userId,
+              command,
+              options?.maxOwned,
+            );
+          }),
+        ),
+        Effect.flatMap(encodeCreatedWorkspace),
+      );
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "workspace creation interrupted or failed");
+    },
+
+    runPreviewWorkspaceInvite: async (rawInput, options) => {
+      const program = decodePreviewWorkspaceInviteInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const bootstrap = yield* WorkspaceBootstrap;
+            return yield* bootstrap.previewWorkspaceInvite(command);
+          }),
+        ),
+        Effect.flatMap(encodePreviewWorkspaceInvite),
+      );
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "invite preview interrupted or failed");
+    },
+
+    runRedeemWorkspaceInvite: async (userId, rawInput, options) => {
+      const program = decodeRedeemWorkspaceInviteInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const bootstrap = yield* WorkspaceBootstrap;
+            return yield* bootstrap.redeemWorkspaceInvite(userId, command);
+          }),
+        ),
+        Effect.flatMap(encodeRedeemWorkspaceInvite),
+      );
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "invite redemption interrupted or failed");
+    },
+
+    runIssueWorkspaceInvite: (principal, rawInput, options) => {
+      const program = decodeIssueWorkspaceInviteInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.issueInvite(command);
+          }),
+        ),
+        Effect.flatMap(encodeIssuedWorkspaceInvite),
+      );
+      return runTenant(
+        principal,
+        program,
+        "invite issuance interrupted or failed",
+        options,
+      );
+    },
+
+    runListWorkspaceInvites: (principal, rawInput, options) => {
+      const program = listWorkspaceInvitesContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(() =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.listInvites();
+          }),
+        ),
+        Effect.flatMap(encodeWorkspaceInvitesList),
+      );
+      return runTenant(
+        principal,
+        program,
+        "invite listing interrupted or failed",
+        options,
+      );
+    },
+
+    runRevokeWorkspaceInvite: (principal, rawInput, options) => {
+      const program = decodeRevokeWorkspaceInviteInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.revokeInvite(command);
+          }),
+        ),
+        Effect.flatMap(encodeRevokedWorkspaceInvite),
+      );
+      return runTenant(
+        principal,
+        program,
+        "invite revocation interrupted or failed",
+        options,
+      );
+    },
+
+    runCreateChannel: (principal, rawInput, options) => {
+      const program = decodeCreateChannelInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.createChannel(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "channel creation interrupted or failed",
+        options,
+      );
+    },
+
+    runUpdateChannel: (principal, rawInput, options) => {
+      const program = decodeUpdateChannelInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.updateChannel(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "channel update interrupted or failed",
+        options,
+      );
+    },
+
+    runArchiveChannel: (principal, rawInput, options) => {
+      const program = decodeArchiveChannelInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.archiveChannel(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "channel archive interrupted or failed",
+        options,
+      );
+    },
+
+    runJoinChannel: (principal, rawInput, options) => {
+      const program = decodeJoinChannelInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.joinChannel(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "channel join interrupted or failed",
+        options,
+      );
+    },
+
+    runLeaveConversation: (principal, rawInput, options) => {
+      const program = decodeLeaveConversationInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.leaveConversation(command);
+          }),
+        ),
+        Effect.flatMap(encodeLeftConversation),
+      );
+      return runTenant(
+        principal,
+        program,
+        "conversation leave interrupted or failed",
+        options,
+      );
+    },
+
+    runAddConversationMember: (principal, rawInput, options) => {
+      const program = decodeAddConversationMemberInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.addConversationMember(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "member addition interrupted or failed",
+        options,
+      );
+    },
+
+    runRemoveConversationMember: (principal, rawInput, options) => {
+      const program = decodeRemoveConversationMemberInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.removeConversationMember(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "member removal interrupted or failed",
+        options,
+      );
+    },
+
+    runUpdateChannelMemberRole: (principal, rawInput, options) => {
+      const program = decodeUpdateChannelMemberRoleInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.updateChannelMemberRole(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "member role update interrupted or failed",
+        options,
+      );
+    },
+
+    runGetChannelInstructions: (principal, rawInput, options) => {
+      const program = decodeGetChannelInstructionsInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.getChannelInstructions(command);
+          }),
+        ),
+        Effect.flatMap(encodeChannelInstructions),
+      );
+      return runTenant(
+        principal,
+        program,
+        "channel instructions lookup interrupted or failed",
+        options,
+      );
+    },
+
+    runPublishChannelInstructions: (principal, rawInput, options) => {
+      const program = decodePublishChannelInstructionsInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.publishChannelInstructions(command);
+          }),
+        ),
+        Effect.flatMap(encodePublishedChannelInstruction),
+      );
+      return runTenant(
+        principal,
+        program,
+        "channel instructions publish interrupted or failed",
+        options,
+      );
+    },
+
+    runCreateDirectMessage: (principal, rawInput, options) => {
+      const program = decodeCreateDirectMessageInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.createDirectMessage(command);
+          }),
+        ),
+        Effect.flatMap(encodeConversationMembership),
+      );
+      return runTenant(
+        principal,
+        program,
+        "direct message creation interrupted or failed",
+        options,
+      );
     },
 
     dispose: () => managed.dispose(),

@@ -34,6 +34,9 @@ const SAMPLE_VIEW: WorkspaceShellView = {
     kind: "human",
     role: "owner",
     canSend: true,
+    canManageWorkspace: true,
+    canCreateChannel: true,
+    canCreateDm: true,
   },
   channels: [
     {
@@ -43,6 +46,9 @@ const SAMPLE_VIEW: WorkspaceShellView = {
       purpose: "Main channel",
       kind: "public_channel",
       lastSequence: "1",
+      instructionVersion: 0,
+      archivedAt: null,
+      viewerRole: "owner",
     },
     {
       conversationId: "44444444-4444-4444-8444-444444444444",
@@ -51,8 +57,14 @@ const SAMPLE_VIEW: WorkspaceShellView = {
       purpose: "Engineering updates",
       kind: "public_channel",
       lastSequence: "0",
+      instructionVersion: 0,
+      archivedAt: null,
+      viewerRole: "owner",
     },
   ],
+  discoverableChannels: [],
+  directMessages: [],
+  participants: [],
   activeChannel: {
     conversationId: "33333333-3333-4333-8333-333333333333",
     slug: "general",
@@ -60,7 +72,11 @@ const SAMPLE_VIEW: WorkspaceShellView = {
     purpose: "Main channel",
     kind: "public_channel",
     lastSequence: "1",
+    instructionVersion: 0,
+    archivedAt: null,
+    viewerRole: "owner",
   },
+  activeConversation: null,
   messages: [],
   memberships: [],
 };

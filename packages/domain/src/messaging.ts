@@ -93,6 +93,18 @@ export class IdempotencyConflict extends Data.TaggedError(
   readonly reason: string;
 }> {}
 
+export class Conflict extends Data.TaggedError("Conflict")<{
+  readonly reason: string;
+}> {}
+
+export class InviteUnavailable extends Data.TaggedError("InviteUnavailable")<{
+  readonly reason: string;
+}> {}
+
+export class RateLimited extends Data.TaggedError("RateLimited")<{
+  readonly reason: string;
+}> {}
+
 export class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{
   readonly reason: string;
 }> {}

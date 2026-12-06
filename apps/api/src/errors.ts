@@ -3,6 +3,7 @@ import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
 import type {
   LoadWorkspaceShellFailure,
   PostMessageFailure,
+  WorkspaceOperationFailure,
 } from "@nech/domain";
 import { isRecord, redactSecrets } from "@nech/runtime";
 import { TRPCError } from "@trpc/server";
@@ -12,7 +13,7 @@ export type TrpcErrorCode = TRPCError["code"];
 export interface ApiErrorSpec {
   readonly code: ApiErrorCode;
   readonly message: string;
-  readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 500 | 503;
+  readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503;
   readonly trpcCode: TrpcErrorCode;
 }
 
@@ -57,7 +58,8 @@ export function mapAuthFailureToApiError(error: AuthFailure): ApiErrorSpec {
 }
 
 export function mapDomainFailureToApiError(
-  error: PostMessageFailure | LoadWorkspaceShellFailure,
+  error:
+    PostMessageFailure | LoadWorkspaceShellFailure | WorkspaceOperationFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -88,12 +90,33 @@ export function mapDomainFailureToApiError(
         httpStatus: 404,
         trpcCode: "NOT_FOUND",
       };
+    case "InviteUnavailable":
+      return {
+        code: "INVITE_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "Conflict":
+      return {
+        code: "CONFLICT",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
     case "IdempotencyConflict":
       return {
         code: "IDEMPOTENCY_CONFLICT",
         message: redactSecrets(error.reason),
         httpStatus: 409,
         trpcCode: "CONFLICT",
+      };
+    case "RateLimited":
+      return {
+        code: "RATE_LIMITED",
+        message: redactSecrets(error.reason),
+        httpStatus: 429,
+        trpcCode: "TOO_MANY_REQUESTS",
       };
     case "OutputEncodingFailure":
       return {
@@ -178,10 +201,17 @@ export function extractApiErrorSpec(error: unknown): ApiErrorSpec {
         };
       case "CONFLICT":
         return {
-          code: "IDEMPOTENCY_CONFLICT",
+          code: "CONFLICT",
           message: redactSecrets(error.message),
           httpStatus: 409,
           trpcCode: "CONFLICT",
+        };
+      case "TOO_MANY_REQUESTS":
+        return {
+          code: "RATE_LIMITED",
+          message: redactSecrets(error.message),
+          httpStatus: 429,
+          trpcCode: "TOO_MANY_REQUESTS",
         };
       default:
         return {

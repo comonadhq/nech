@@ -1,8 +1,9 @@
-import type {
-  ConversationId,
-  MessageId,
-  ParticipantId,
-  WorkspaceId,
+import {
+  parseConversationId,
+  type ConversationId,
+  type MessageId,
+  type ParticipantId,
+  type WorkspaceId,
 } from "@nech/auth";
 import { Effect, Schema } from "effect";
 import {
@@ -18,21 +19,24 @@ import {
   type TextBlock,
   type Unauthenticated,
 } from "./messaging";
+import {
+  ChannelKindSchema,
+  ChannelPurposeSchema,
+  ChannelSlugSchema,
+  ConversationMemberRoleSchema,
+  GetChannelInstructionsResponseSchema,
+  NonBlankNameSchema,
+  toChannelInstructionsWireRecord,
+  WorkspaceSlugSchema,
+  type ChannelInstructionsSnapshot,
+  type ChannelKind,
+  type ConversationMemberRole,
+} from "./workspaces";
+
+export { ChannelSlugSchema, WorkspaceSlugSchema };
 
 export const DEFAULT_SHELL_MESSAGE_LIMIT = 50;
 export const MAX_SHELL_MESSAGE_LIMIT = 100;
-
-export const WorkspaceSlugSchema = Schema.String.check(
-  Schema.isPattern(/^[a-z0-9][a-z0-9-]{1,62}$/, {
-    toJsonSchema: () => ({ pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }),
-  }),
-);
-
-export const ChannelSlugSchema = Schema.String.check(
-  Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,62}$/, {
-    toJsonSchema: () => ({ pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }),
-  }),
-);
 
 export const NonNegativeSequenceStringSchema = Schema.String.check(
   Schema.isPattern(/^(0|[1-9][0-9]*)$/, {
@@ -40,13 +44,26 @@ export const NonNegativeSequenceStringSchema = Schema.String.check(
   }),
 );
 
+export const ShellParticipantKindSchema = Schema.Literals([
+  "human",
+  "agent",
+  "service",
+  "external_contact",
+]);
+
+export const ShellParticipantRoleSchema = Schema.Literals([
+  "owner",
+  "admin",
+  "member",
+  "contact",
+]);
+
+export const ShellDirectMessageKindSchema = Schema.Literals(["dm", "group_dm"]);
+
 export const HumanWorkspaceMembershipSchema = Schema.Struct({
   workspaceId: UuidStringSchema,
   workspaceSlug: WorkspaceSlugSchema,
-  workspaceName: Schema.String.check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(160),
-  ),
+  workspaceName: NonBlankNameSchema,
   participantId: UuidStringSchema,
   role: Schema.Literals(["owner", "admin", "member"]),
 });
@@ -57,6 +74,7 @@ export const HumanWorkspacesResponseSchema = Schema.Struct({
 
 export const WorkspaceShellInputSchema = Schema.Struct({
   channelSlug: Schema.optionalKey(ChannelSlugSchema),
+  conversationId: Schema.optionalKey(UuidStringSchema),
   messageLimit: Schema.optionalKey(
     Schema.Int.check(
       Schema.isGreaterThanOrEqualTo(1),
@@ -68,20 +86,75 @@ export const WorkspaceShellInputSchema = Schema.Struct({
 export const WorkspaceShellChannelSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   slug: ChannelSlugSchema,
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
-  purpose: Schema.String.check(Schema.isMaxLength(1000)),
-  kind: Schema.Literals(["public_channel", "private_channel"]),
+  name: NonBlankNameSchema,
+  purpose: ChannelPurposeSchema,
+  kind: ChannelKindSchema,
   lastSequence: NonNegativeSequenceStringSchema,
+  instructionVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  archivedAt: Schema.NullOr(IsoUtcTimestampSchema),
+  viewerRole: ConversationMemberRoleSchema,
 });
+
+export const WorkspaceShellDiscoverableChannelSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  slug: ChannelSlugSchema,
+  name: NonBlankNameSchema,
+  purpose: ChannelPurposeSchema,
+  isMember: Schema.Boolean,
+  canJoin: Schema.Boolean,
+});
+
+export const WorkspaceShellParticipantSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  displayName: NonBlankNameSchema,
+  kind: ShellParticipantKindSchema,
+  role: ShellParticipantRoleSchema,
+});
+
+export const WorkspaceShellConversationMemberSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  displayName: NonBlankNameSchema,
+  kind: ShellParticipantKindSchema,
+  workspaceRole: ShellParticipantRoleSchema,
+  conversationRole: ConversationMemberRoleSchema,
+});
+
+export const WorkspaceShellDirectMessageParticipantSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  displayName: NonBlankNameSchema,
+  kind: ShellParticipantKindSchema,
+});
+
+export const WorkspaceShellDirectMessageSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  kind: ShellDirectMessageKindSchema,
+  lastSequence: NonNegativeSequenceStringSchema,
+  participants: Schema.Array(WorkspaceShellDirectMessageParticipantSchema),
+});
+
+export const WorkspaceShellActiveChannelSchema = Schema.Struct({
+  kind: Schema.Literal("channel"),
+  channel: WorkspaceShellChannelSchema,
+  instructions: GetChannelInstructionsResponseSchema,
+  members: Schema.Array(WorkspaceShellConversationMemberSchema),
+});
+
+export const WorkspaceShellActiveDirectMessageSchema = Schema.Struct({
+  kind: Schema.Literal("direct_message"),
+  directMessage: WorkspaceShellDirectMessageSchema,
+  members: Schema.Array(WorkspaceShellConversationMemberSchema),
+});
+
+export const WorkspaceShellActiveConversationSchema = Schema.Union([
+  WorkspaceShellActiveChannelSchema,
+  WorkspaceShellActiveDirectMessageSchema,
+]);
 
 export const WorkspaceShellMessageSchema = Schema.Struct({
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
   senderParticipantId: UuidStringSchema,
-  senderDisplayName: Schema.String.check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(160),
-  ),
+  senderDisplayName: NonBlankNameSchema,
   sequence: SequenceStringSchema,
   postedAt: IsoUtcTimestampSchema,
   blocks: Schema.Array(TextBlockSchema).check(
@@ -92,26 +165,30 @@ export const WorkspaceShellMessageSchema = Schema.Struct({
 
 export const WorkspaceShellViewerSchema = Schema.Struct({
   participantId: UuidStringSchema,
-  displayName: Schema.String.check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(160),
-  ),
-  kind: Schema.Literals(["human", "agent", "service", "external_contact"]),
-  role: Schema.Literals(["owner", "admin", "member", "contact"]),
+  displayName: NonBlankNameSchema,
+  kind: ShellParticipantKindSchema,
+  role: ShellParticipantRoleSchema,
   canSend: Schema.Boolean,
+  canManageWorkspace: Schema.Boolean,
+  canCreateChannel: Schema.Boolean,
+  canCreateDm: Schema.Boolean,
 });
 
 export const WorkspaceShellWorkspaceSchema = Schema.Struct({
   id: UuidStringSchema,
   slug: WorkspaceSlugSchema,
-  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
+  name: NonBlankNameSchema,
 });
 
 export const WorkspaceShellResponseSchema = Schema.Struct({
   workspace: WorkspaceShellWorkspaceSchema,
   viewer: WorkspaceShellViewerSchema,
   channels: Schema.Array(WorkspaceShellChannelSchema),
+  discoverableChannels: Schema.Array(WorkspaceShellDiscoverableChannelSchema),
+  directMessages: Schema.Array(WorkspaceShellDirectMessageSchema),
+  participants: Schema.Array(WorkspaceShellParticipantSchema),
   activeChannel: Schema.NullOr(WorkspaceShellChannelSchema),
+  activeConversation: Schema.NullOr(WorkspaceShellActiveConversationSchema),
   messages: Schema.Array(WorkspaceShellMessageSchema),
 });
 
@@ -126,6 +203,21 @@ export type WorkspaceShellInput = Schema.Schema.Type<
 >;
 export type WorkspaceShellChannel = Schema.Schema.Type<
   typeof WorkspaceShellChannelSchema
+>;
+export type WorkspaceShellDiscoverableChannel = Schema.Schema.Type<
+  typeof WorkspaceShellDiscoverableChannelSchema
+>;
+export type WorkspaceShellParticipant = Schema.Schema.Type<
+  typeof WorkspaceShellParticipantSchema
+>;
+export type WorkspaceShellConversationMember = Schema.Schema.Type<
+  typeof WorkspaceShellConversationMemberSchema
+>;
+export type WorkspaceShellDirectMessage = Schema.Schema.Type<
+  typeof WorkspaceShellDirectMessageSchema
+>;
+export type WorkspaceShellActiveConversation = Schema.Schema.Type<
+  typeof WorkspaceShellActiveConversationSchema
 >;
 export type WorkspaceShellMessage = Schema.Schema.Type<
   typeof WorkspaceShellMessageSchema
@@ -149,6 +241,7 @@ export type LoadWorkspaceShellFailure =
 export interface LoadWorkspaceShellQuery {
   readonly _tag: "LoadWorkspaceShellQuery";
   readonly channelSlug?: string | undefined;
+  readonly conversationId?: ConversationId | undefined;
   readonly messageLimit: number;
 }
 
@@ -157,9 +250,60 @@ export interface WorkspaceShellChannelSnapshot {
   readonly slug: string;
   readonly name: string;
   readonly purpose: string;
-  readonly kind: "public_channel" | "private_channel";
+  readonly kind: ChannelKind;
   readonly lastSequence: bigint;
+  readonly instructionVersion: number;
+  readonly archivedAt: Date | null;
+  readonly viewerRole: ConversationMemberRole;
 }
+
+export interface WorkspaceShellDiscoverableChannelSnapshot {
+  readonly conversationId: ConversationId;
+  readonly slug: string;
+  readonly name: string;
+  readonly purpose: string;
+  readonly isMember: boolean;
+  readonly canJoin: boolean;
+}
+
+export interface WorkspaceShellParticipantSnapshot {
+  readonly participantId: ParticipantId;
+  readonly displayName: string;
+  readonly kind: "human" | "agent" | "service" | "external_contact";
+  readonly role: "owner" | "admin" | "member" | "contact";
+}
+
+export interface WorkspaceShellConversationMemberSnapshot {
+  readonly participantId: ParticipantId;
+  readonly displayName: string;
+  readonly kind: "human" | "agent" | "service" | "external_contact";
+  readonly workspaceRole: "owner" | "admin" | "member" | "contact";
+  readonly conversationRole: ConversationMemberRole;
+}
+
+export interface WorkspaceShellDirectMessageSnapshot {
+  readonly conversationId: ConversationId;
+  readonly kind: "dm" | "group_dm";
+  readonly lastSequence: bigint;
+  readonly participants: readonly {
+    readonly participantId: ParticipantId;
+    readonly displayName: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+  }[];
+}
+
+export type WorkspaceShellActiveConversationSnapshot =
+  | {
+      readonly kind: "channel";
+      readonly channel: WorkspaceShellChannelSnapshot;
+      readonly instructions: ChannelInstructionsSnapshot;
+      readonly members: readonly WorkspaceShellConversationMemberSnapshot[];
+    }
+  | {
+      readonly kind: "direct_message";
+      readonly directMessage: WorkspaceShellDirectMessageSnapshot;
+      readonly members: readonly WorkspaceShellConversationMemberSnapshot[];
+    };
 
 export interface WorkspaceShellMessageSnapshot {
   readonly id: MessageId;
@@ -183,15 +327,43 @@ export interface WorkspaceShellSnapshot {
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly role: "owner" | "admin" | "member" | "contact";
     readonly canSend: boolean;
+    readonly canManageWorkspace: boolean;
+    readonly canCreateChannel: boolean;
+    readonly canCreateDm: boolean;
   };
   readonly channels: readonly WorkspaceShellChannelSnapshot[];
+  readonly discoverableChannels: readonly WorkspaceShellDiscoverableChannelSnapshot[];
+  readonly directMessages: readonly WorkspaceShellDirectMessageSnapshot[];
+  readonly participants: readonly WorkspaceShellParticipantSnapshot[];
   readonly activeChannel: WorkspaceShellChannelSnapshot | null;
+  readonly activeConversation: WorkspaceShellActiveConversationSnapshot | null;
   readonly messages: readonly WorkspaceShellMessageSnapshot[];
 }
 
 export function parseWorkspaceShellQuery(
   input: WorkspaceShellInput,
 ): Effect.Effect<LoadWorkspaceShellQuery, InvalidInput> {
+  if (input.channelSlug !== undefined && input.conversationId !== undefined) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: "specify either channelSlug or conversationId, not both",
+        issues: ["specify either channelSlug or conversationId, not both"],
+      }),
+    );
+  }
+  let parsedConvId: ConversationId | undefined;
+  if (input.conversationId !== undefined) {
+    const checked = parseConversationId(input.conversationId);
+    if (!checked.ok) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "invalid conversation identifier",
+          issues: ["invalid conversation identifier"],
+        }),
+      );
+    }
+    parsedConvId = checked.value;
+  }
   const limit = input.messageLimit ?? DEFAULT_SHELL_MESSAGE_LIMIT;
   if (
     !Number.isSafeInteger(limit) ||
@@ -212,6 +384,7 @@ export function parseWorkspaceShellQuery(
     ...(input.channelSlug !== undefined
       ? { channelSlug: input.channelSlug }
       : {}),
+    ...(parsedConvId !== undefined ? { conversationId: parsedConvId } : {}),
     messageLimit: limit,
   });
 }
@@ -226,7 +399,62 @@ function toShellChannelWire(
     purpose: channel.purpose,
     kind: channel.kind,
     lastSequence: channel.lastSequence.toString(),
+    instructionVersion: channel.instructionVersion,
+    archivedAt:
+      channel.archivedAt === null ? null : channel.archivedAt.toISOString(),
+    viewerRole: channel.viewerRole,
   };
+}
+
+function toShellDirectMessageWire(
+  dm: WorkspaceShellDirectMessageSnapshot,
+): WorkspaceShellDirectMessage {
+  return {
+    conversationId: dm.conversationId,
+    kind: dm.kind,
+    lastSequence: dm.lastSequence.toString(),
+    participants: dm.participants.map((member) => ({
+      participantId: member.participantId,
+      displayName: member.displayName,
+      kind: member.kind,
+    })),
+  };
+}
+
+function toShellConversationMemberWire(
+  member: WorkspaceShellConversationMemberSnapshot,
+): WorkspaceShellConversationMember {
+  return {
+    participantId: member.participantId,
+    displayName: member.displayName,
+    kind: member.kind,
+    workspaceRole: member.workspaceRole,
+    conversationRole: member.conversationRole,
+  };
+}
+
+function toActiveConversationWire(
+  active: WorkspaceShellActiveConversationSnapshot,
+): WorkspaceShellActiveConversation {
+  switch (active.kind) {
+    case "channel":
+      return {
+        kind: "channel",
+        channel: toShellChannelWire(active.channel),
+        instructions: toChannelInstructionsWireRecord(active.instructions),
+        members: active.members.map(toShellConversationMemberWire),
+      };
+    case "direct_message":
+      return {
+        kind: "direct_message",
+        directMessage: toShellDirectMessageWire(active.directMessage),
+        members: active.members.map(toShellConversationMemberWire),
+      };
+    default: {
+      const unhandled: never = active;
+      return unhandled;
+    }
+  }
 }
 
 export function toWorkspaceShellWireRecord(
@@ -244,12 +472,34 @@ export function toWorkspaceShellWireRecord(
       kind: snapshot.viewer.kind,
       role: snapshot.viewer.role,
       canSend: snapshot.viewer.canSend,
+      canManageWorkspace: snapshot.viewer.canManageWorkspace,
+      canCreateChannel: snapshot.viewer.canCreateChannel,
+      canCreateDm: snapshot.viewer.canCreateDm,
     },
     channels: snapshot.channels.map(toShellChannelWire),
+    discoverableChannels: snapshot.discoverableChannels.map((channel) => ({
+      conversationId: channel.conversationId,
+      slug: channel.slug,
+      name: channel.name,
+      purpose: channel.purpose,
+      isMember: channel.isMember,
+      canJoin: channel.canJoin,
+    })),
+    directMessages: snapshot.directMessages.map(toShellDirectMessageWire),
+    participants: snapshot.participants.map((participant) => ({
+      participantId: participant.participantId,
+      displayName: participant.displayName,
+      kind: participant.kind,
+      role: participant.role,
+    })),
     activeChannel:
       snapshot.activeChannel === null
         ? null
         : toShellChannelWire(snapshot.activeChannel),
+    activeConversation:
+      snapshot.activeConversation === null
+        ? null
+        : toActiveConversationWire(snapshot.activeConversation),
     messages: snapshot.messages.map((message) => ({
       id: message.id,
       conversationId: message.conversationId,

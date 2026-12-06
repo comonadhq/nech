@@ -50,8 +50,10 @@ export interface DoorParityReport {
   readonly ok: boolean;
   readonly openApiHasSendPath: boolean;
   readonly openApiHasShellGetPath: boolean;
+  readonly openApiHasB05Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
+  readonly mcpScopeFiltered: boolean;
   readonly cases: readonly DoorCaseResult[];
   readonly leakedSentinels: readonly string[];
 }
@@ -491,6 +493,231 @@ async function callMcpShellDoor(
   };
 }
 
+async function callGenericRestDoor(
+  app: Hono,
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  path: string,
+  headers: Readonly<Record<string, string>>,
+  payload: Readonly<Record<string, unknown>>,
+): Promise<DoorNormalizedOutcome<unknown>> {
+  const isQuery = method === "GET" || method === "DELETE";
+  const url = new URL(`http://localhost${path}`);
+  const reqHeaders: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (!isQuery || key.toLowerCase() !== "content-type") {
+      reqHeaders[key] = value;
+    }
+  }
+  if (isQuery) {
+    for (const [key, value] of Object.entries(payload)) {
+      if (value !== undefined) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+  }
+  const res = await app.fetch(
+    new Request(url.toString(), {
+      method,
+      headers: reqHeaders,
+      ...(isQuery ? {} : { body: JSON.stringify(payload) }),
+    }),
+  );
+  const rawText = await res.text();
+  const parsed = parseJsonSafely(rawText);
+  if (res.ok && parsed !== undefined) {
+    return { ok: true, body: parsed, rawText };
+  }
+  if (
+    isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isApiErrorCode(parsed.error.code) &&
+    typeof parsed.error.message === "string"
+  ) {
+    return {
+      ok: false,
+      code: parsed.error.code,
+      message: parsed.error.message,
+      rawText,
+    };
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: `unexpected REST response (${res.status})`,
+    rawText,
+  };
+}
+
+async function callGenericTrpcDoor(
+  app: Hono,
+  kind: "query" | "mutation",
+  procedurePath: string,
+  headers: Readonly<Record<string, string>>,
+  payload: unknown,
+): Promise<DoorNormalizedOutcome<unknown>> {
+  const url = new URL(`http://localhost/trpc/${procedurePath}`);
+  if (kind === "query") {
+    url.searchParams.set("input", JSON.stringify(payload));
+  }
+  const res = await app.fetch(
+    new Request(url.toString(), {
+      method: kind === "query" ? "GET" : "POST",
+      headers,
+      ...(kind === "mutation" ? { body: JSON.stringify(payload) } : {}),
+    }),
+  );
+  const rawText = await res.text();
+  const parsed = parseJsonSafely(rawText);
+  if (
+    res.ok &&
+    isRecord(parsed) &&
+    isRecord(parsed.result) &&
+    "data" in parsed.result
+  ) {
+    return { ok: true, body: parsed.result.data, rawText };
+  }
+  if (
+    isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isRecord(parsed.error.data) &&
+    isRecord(parsed.error.data.apiError) &&
+    isApiErrorCode(parsed.error.data.apiError.code) &&
+    typeof parsed.error.data.apiError.message === "string"
+  ) {
+    return {
+      ok: false,
+      code: parsed.error.data.apiError.code,
+      message: parsed.error.data.apiError.message,
+      rawText,
+    };
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: `unexpected tRPC response (${res.status})`,
+    rawText,
+  };
+}
+
+async function callGenericMcpDoor(
+  app: Hono,
+  toolName: string,
+  headers: Readonly<Record<string, string>>,
+  payload: unknown,
+): Promise<DoorNormalizedOutcome<unknown>> {
+  const res = await app.fetch(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        ...headers,
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: toolName,
+          arguments: payload,
+        },
+      }),
+    }),
+  );
+  const rawText = await res.text();
+  const parsed = parseJsonSafely(rawText);
+  if (
+    !res.ok &&
+    isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isApiErrorCode(parsed.error.code) &&
+    typeof parsed.error.message === "string"
+  ) {
+    return {
+      ok: false,
+      code: parsed.error.code,
+      message: parsed.error.message,
+      rawText,
+    };
+  }
+  if (isRecord(parsed) && isRecord(parsed.result)) {
+    if (parsed.result.isError === true) {
+      const firstContent = Array.isArray(parsed.result.content)
+        ? parsed.result.content[0]
+        : undefined;
+      const errorEnvelope =
+        isRecord(firstContent) && typeof firstContent.text === "string"
+          ? parseJsonSafely(firstContent.text)
+          : undefined;
+      if (
+        isRecord(errorEnvelope) &&
+        isRecord(errorEnvelope.error) &&
+        isApiErrorCode(errorEnvelope.error.code) &&
+        typeof errorEnvelope.error.message === "string" &&
+        parsed.result.structuredContent === undefined
+      ) {
+        return {
+          ok: false,
+          code: errorEnvelope.error.code,
+          message: errorEnvelope.error.message,
+          rawText,
+        };
+      }
+    }
+    if (
+      parsed.result.isError !== true &&
+      parsed.result.structuredContent !== undefined
+    ) {
+      return { ok: true, body: parsed.result.structuredContent, rawText };
+    }
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: `unexpected MCP response (${res.status})`,
+    rawText,
+  };
+}
+
+async function listMcpToolNames(
+  app: Hono,
+  headers: Readonly<Record<string, string>>,
+  rawTexts: string[],
+): Promise<readonly string[]> {
+  const res = await app.fetch(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        ...headers,
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {},
+      }),
+    }),
+  );
+  const text = await res.text();
+  rawTexts.push(text);
+  const parsed = parseJsonSafely(text);
+  if (
+    !res.ok ||
+    !isRecord(parsed) ||
+    !isRecord(parsed.result) ||
+    !Array.isArray(parsed.result.tools)
+  ) {
+    return [];
+  }
+  const names: string[] = [];
+  for (const item of parsed.result.tools) {
+    if (isRecord(item) && typeof item.name === "string") {
+      names.push(item.name);
+    }
+  }
+  return names;
+}
+
 function checkErrorParity(
   name: string,
   expectedCode: ApiErrorCode,
@@ -610,6 +837,27 @@ export async function runDoorParitySuite(
     isRecord(openApiDoc.paths) &&
     isRecord(openApiDoc.paths["/v1/me/workspaces"]) &&
     isRecord(openApiDoc.paths["/v1/me/workspaces"].get);
+
+  const openApiHasB05Paths =
+    openApiRes.ok &&
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.paths) &&
+    isRecord(openApiDoc.paths["/v1/me/workspaces"]) &&
+    isRecord(openApiDoc.paths["/v1/me/workspaces"].post) &&
+    isRecord(openApiDoc.paths["/v1/invites/preview"]) &&
+    isRecord(openApiDoc.paths["/v1/invites/preview"].post) &&
+    isRecord(openApiDoc.paths["/v1/invites/redeem"]) &&
+    isRecord(openApiDoc.paths["/v1/invites/redeem"].post) &&
+    isRecord(openApiDoc.paths["/v1/channels"]) &&
+    isRecord(openApiDoc.paths["/v1/channels"].post) &&
+    isRecord(openApiDoc.paths["/v1/channels"].patch) &&
+    isRecord(openApiDoc.paths["/v1/channels"].delete) &&
+    !("requestBody" in openApiDoc.paths["/v1/channels"].delete) &&
+    isRecord(openApiDoc.paths["/v1/channel-instructions"]) &&
+    isRecord(openApiDoc.paths["/v1/channel-instructions"].get) &&
+    isRecord(openApiDoc.paths["/v1/channel-instructions"].post) &&
+    isRecord(openApiDoc.paths["/v1/direct-messages"]) &&
+    isRecord(openApiDoc.paths["/v1/direct-messages"].post);
 
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
@@ -1023,12 +1271,273 @@ export async function runDoorParitySuite(
     ),
   );
 
+  const readOnlyToolNames = await listMcpToolNames(
+    app,
+    readOnlyHeaders,
+    rawTexts,
+  );
+  const humanToolNames = await listMcpToolNames(app, humanHeaders, rawTexts);
+  const sendOnlyToolNames =
+    fixture.sendOnlyToken !== undefined
+      ? await listMcpToolNames(
+          app,
+          buildAuthHeaders(fixture.sendOnlyToken, fixture.workspaceId),
+          rawTexts,
+        )
+      : ["messages_send"];
+  const mcpScopeFiltered =
+    readOnlyToolNames.includes("workspaces_shell") &&
+    readOnlyToolNames.includes("get_channel_instructions") &&
+    !readOnlyToolNames.includes("messages_send") &&
+    !readOnlyToolNames.includes("channels_create") &&
+    !readOnlyToolNames.includes("conversations_create_dm") &&
+    sendOnlyToolNames.includes("messages_send") &&
+    !sendOnlyToolNames.includes("workspaces_shell") &&
+    !sendOnlyToolNames.includes("get_channel_instructions") &&
+    humanToolNames.includes("get_channel_instructions") &&
+    humanToolNames.includes("channels_create") &&
+    humanToolNames.includes("channels_update") &&
+    humanToolNames.includes("channels_archive") &&
+    humanToolNames.includes("conversations_create_dm");
+
+  const instructionsReadInitial = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "channels.instructions",
+      readOnlyHeaders,
+      { conversationId: fixture.conversationId },
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/channel-instructions",
+      readOnlyHeaders,
+      { conversationId: fixture.conversationId },
+    ),
+    mcp: await callGenericMcpDoor(
+      app,
+      "get_channel_instructions",
+      readOnlyHeaders,
+      { conversationId: fixture.conversationId },
+    ),
+  };
+  rawTexts.push(
+    instructionsReadInitial.trpc.rawText,
+    instructionsReadInitial.rest.rawText,
+    instructionsReadInitial.mcp.rawText,
+  );
+  const instructionsReadInitialMatched =
+    instructionsReadInitial.trpc.ok &&
+    instructionsReadInitial.rest.ok &&
+    instructionsReadInitial.mcp.ok &&
+    JSON.stringify(instructionsReadInitial.trpc.body) ===
+      JSON.stringify(instructionsReadInitial.rest.body) &&
+    JSON.stringify(instructionsReadInitial.trpc.body) ===
+      JSON.stringify(instructionsReadInitial.mcp.body);
+  cases.push({
+    name: "channel-instructions-read-parity",
+    matched: instructionsReadInitialMatched,
+    outcomes: instructionsReadInitial,
+    detail: instructionsReadInitialMatched
+      ? "all 3 doors returned identical channel instructions payload"
+      : "mismatch across doors on channels.instructions",
+  });
+
+  if (fixture.sendOnlyToken !== undefined) {
+    const sendOnlyHeaders = buildAuthHeaders(
+      fixture.sendOnlyToken,
+      fixture.workspaceId,
+    );
+    const sendOnlyInstr = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "channels.instructions",
+        sendOnlyHeaders,
+        { conversationId: fixture.conversationId },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/channel-instructions",
+        sendOnlyHeaders,
+        { conversationId: fixture.conversationId },
+      ),
+      mcp: await callGenericMcpDoor(
+        app,
+        "get_channel_instructions",
+        sendOnlyHeaders,
+        { conversationId: fixture.conversationId },
+      ),
+    };
+    rawTexts.push(
+      sendOnlyInstr.trpc.rawText,
+      sendOnlyInstr.rest.rawText,
+      sendOnlyInstr.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "channel-instructions-missing-read-scope",
+        "FORBIDDEN",
+        sendOnlyInstr,
+      ),
+    );
+  }
+
+  const foreignInstr = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "channels.instructions",
+      readOnlyHeaders,
+      { conversationId: fixture.otherConversationId },
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/channel-instructions",
+      readOnlyHeaders,
+      { conversationId: fixture.otherConversationId },
+    ),
+    mcp: await callGenericMcpDoor(
+      app,
+      "get_channel_instructions",
+      readOnlyHeaders,
+      { conversationId: fixture.otherConversationId },
+    ),
+  };
+  rawTexts.push(
+    foreignInstr.trpc.rawText,
+    foreignInstr.rest.rawText,
+    foreignInstr.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "channel-instructions-foreign-denied",
+      "CONVERSATION_UNAVAILABLE",
+      foreignInstr,
+    ),
+  );
+
+  const paritySlug = `parity-ch-${randomUUID().slice(0, 8)}`;
+  const createdCh = await callGenericRestDoor(
+    app,
+    "POST",
+    "/v1/channels",
+    humanHeaders,
+    {
+      slug: paritySlug,
+      name: "Parity Temp Channel",
+      purpose: "Initial",
+      kind: "public_channel",
+    },
+  );
+  rawTexts.push(createdCh.rawText);
+  const createdConvId =
+    createdCh.ok &&
+    isRecord(createdCh.body) &&
+    typeof createdCh.body.conversationId === "string"
+      ? createdCh.body.conversationId
+      : undefined;
+
+  if (createdConvId !== undefined) {
+    const patchOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "channels.update",
+        humanHeaders,
+        { conversationId: createdConvId, purpose: "Updated via tRPC" },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "PATCH",
+        "/v1/channels",
+        humanHeaders,
+        { conversationId: createdConvId, purpose: "Updated via REST" },
+      ),
+      mcp: await callGenericMcpDoor(app, "channels_update", humanHeaders, {
+        conversationId: createdConvId,
+        purpose: "Updated via MCP",
+      }),
+    };
+    rawTexts.push(
+      patchOutcomes.trpc.rawText,
+      patchOutcomes.rest.rawText,
+      patchOutcomes.mcp.rawText,
+    );
+    const patchMatched =
+      patchOutcomes.trpc.ok &&
+      patchOutcomes.rest.ok &&
+      patchOutcomes.mcp.ok &&
+      isRecord(patchOutcomes.trpc.body) &&
+      patchOutcomes.trpc.body.purpose === "Updated via tRPC" &&
+      isRecord(patchOutcomes.rest.body) &&
+      patchOutcomes.rest.body.purpose === "Updated via REST" &&
+      isRecord(patchOutcomes.mcp.body) &&
+      patchOutcomes.mcp.body.purpose === "Updated via MCP";
+    cases.push({
+      name: "channels-update-patch-parity",
+      matched: patchMatched,
+      outcomes: patchOutcomes,
+      detail: patchMatched
+        ? "tRPC, REST PATCH, and MCP updated channel purpose consistently"
+        : "mismatch across doors on channels.update PATCH",
+    });
+
+    const archiveOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "channels.archive",
+        humanHeaders,
+        { conversationId: createdConvId },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "DELETE",
+        "/v1/channels",
+        humanHeaders,
+        { conversationId: createdConvId },
+      ),
+      mcp: await callGenericMcpDoor(app, "channels_archive", humanHeaders, {
+        conversationId: createdConvId,
+      }),
+    };
+    rawTexts.push(
+      archiveOutcomes.trpc.rawText,
+      archiveOutcomes.rest.rawText,
+      archiveOutcomes.mcp.rawText,
+    );
+    const archiveMatched =
+      archiveOutcomes.trpc.ok &&
+      archiveOutcomes.rest.ok &&
+      archiveOutcomes.mcp.ok &&
+      isRecord(archiveOutcomes.trpc.body) &&
+      typeof archiveOutcomes.trpc.body.archivedAt === "string" &&
+      isRecord(archiveOutcomes.rest.body) &&
+      typeof archiveOutcomes.rest.body.archivedAt === "string" &&
+      isRecord(archiveOutcomes.mcp.body) &&
+      typeof archiveOutcomes.mcp.body.archivedAt === "string";
+    cases.push({
+      name: "channels-archive-delete-parity",
+      matched: archiveMatched,
+      outcomes: archiveOutcomes,
+      detail: archiveMatched
+        ? "tRPC, bodyless REST DELETE, and MCP archived channel idempotently"
+        : "mismatch across doors on channels.archive DELETE",
+    });
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
     openApiHasShellGetPath &&
+    openApiHasB05Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
+    mcpScopeFiltered &&
     leakedSentinels.length === 0 &&
     cases.every((item) => item.matched);
 
@@ -1036,8 +1545,10 @@ export async function runDoorParitySuite(
     ok,
     openApiHasSendPath,
     openApiHasShellGetPath,
+    openApiHasB05Paths,
     mcpListsSendTool,
     mcpListsShellTool,
+    mcpScopeFiltered,
     cases,
     leakedSentinels,
   };

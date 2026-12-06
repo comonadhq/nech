@@ -4,8 +4,22 @@ import {
   type ParticipantScope,
 } from "@nech/auth";
 import {
+  addConversationMemberContract,
+  archiveChannelContract,
+  createChannelContract,
+  createDirectMessageContract,
+  getChannelInstructionsContract,
   isRecord,
+  issueWorkspaceInviteContract,
+  joinChannelContract,
+  leaveConversationContract,
+  listWorkspaceInvitesContract,
+  publishChannelInstructionsContract,
+  removeConversationMemberContract,
+  revokeWorkspaceInviteContract,
   sendMessageContract,
+  updateChannelContract,
+  updateChannelMemberRoleContract,
   workspaceShellContract,
   type JsonSchemaObject,
   type NechProcessRuntime,
@@ -19,8 +33,21 @@ import {
   type ApiErrorSpec,
 } from "./errors";
 
+export const REST_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
+export type RestMethod = (typeof REST_METHODS)[number];
+
+export function usesQueryInput(method: RestMethod): boolean {
+  return method === "GET" || method === "DELETE";
+}
+
+function isRestMethod(value: unknown): value is RestMethod {
+  return (
+    typeof value === "string" && REST_METHODS.some((method) => method === value)
+  );
+}
+
 export interface ProcedureRestMeta {
-  readonly method: "GET" | "POST";
+  readonly method: RestMethod;
   readonly path: string;
   readonly status: 200 | 201;
 }
@@ -103,16 +130,26 @@ const authorizedProcedure = t.procedure.use(({ ctx, meta, next }) => {
   });
 });
 
+function unwrapResult<T>(
+  result:
+    | { readonly ok: true; readonly value: T }
+    | {
+        readonly ok: false;
+        readonly error: Parameters<typeof mapDomainFailureToApiError>[0];
+      },
+): T {
+  if (result.ok) {
+    return result.value;
+  }
+  throw toTrpcError(mapDomainFailureToApiError(result.error));
+}
+
 export function createAppRouter() {
   return t.router({
     messages: t.router({
       send: authorizedProcedure
         .meta({
-          rest: {
-            method: "POST",
-            path: "/v1/messages",
-            status: 201,
-          },
+          rest: { method: "POST", path: "/v1/messages", status: 201 },
           mcp: {
             name: "messages_send",
             description: "Append a message atomically to a Nech Conversation",
@@ -125,30 +162,23 @@ export function createAppRouter() {
         })
         .input(sendMessageContract.inputStandardSchema)
         .output(sendMessageContract.outputStandardSchema)
-        .mutation(async ({ ctx, input }) => {
-          const result = await ctx.runtime.runPostMessage(
-            ctx.principal,
-            input,
-            { signal: ctx.signal },
-          );
-          if (result.ok) {
-            return result.value;
-          }
-          throw toTrpcError(mapDomainFailureToApiError(result.error));
-        }),
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runPostMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
     }),
+
     workspaces: t.router({
       shell: authorizedProcedure
         .meta({
-          rest: {
-            method: "GET",
-            path: "/v1/workspace-shell",
-            status: 200,
-          },
+          rest: { method: "GET", path: "/v1/workspace-shell", status: 200 },
           mcp: {
             name: "workspaces_shell",
             description:
-              "Load the active Nech Workspace shell, accessible channels, and recent channel messages",
+              "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages",
           },
           scope: "messages:read",
           contract: {
@@ -158,17 +188,424 @@ export function createAppRouter() {
         })
         .input(workspaceShellContract.inputStandardSchema)
         .output(workspaceShellContract.outputStandardSchema)
-        .query(async ({ ctx, input }) => {
-          const result = await ctx.runtime.runLoadWorkspaceShell(
-            ctx.principal,
-            input,
-            { signal: ctx.signal },
-          );
-          if (result.ok) {
-            return result.value;
-          }
-          throw toTrpcError(mapDomainFailureToApiError(result.error));
-        }),
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runLoadWorkspaceShell(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      createInvite: authorizedProcedure
+        .meta({
+          rest: {
+            method: "POST",
+            path: "/v1/workspace-invites",
+            status: 201,
+          },
+          mcp: {
+            name: "workspaces_create_invite",
+            description:
+              "Issue a single-use Workspace Invite link for a member or admin",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: issueWorkspaceInviteContract.inputJsonSchema,
+            outputJsonSchema: issueWorkspaceInviteContract.outputJsonSchema,
+          },
+        })
+        .input(issueWorkspaceInviteContract.inputStandardSchema)
+        .output(issueWorkspaceInviteContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runIssueWorkspaceInvite(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listInvites: authorizedProcedure
+        .meta({
+          rest: {
+            method: "GET",
+            path: "/v1/workspace-invites",
+            status: 200,
+          },
+          mcp: {
+            name: "workspaces_list_invites",
+            description:
+              "List Workspace Invite metadata and status without exposing raw tokens",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: listWorkspaceInvitesContract.inputJsonSchema,
+            outputJsonSchema: listWorkspaceInvitesContract.outputJsonSchema,
+          },
+        })
+        .input(listWorkspaceInvitesContract.inputStandardSchema)
+        .output(listWorkspaceInvitesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListWorkspaceInvites(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      revokeInvite: authorizedProcedure
+        .meta({
+          rest: {
+            method: "DELETE",
+            path: "/v1/workspace-invites",
+            status: 200,
+          },
+          mcp: {
+            name: "workspaces_revoke_invite",
+            description: "Revoke an unused Workspace Invite by invite ID",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: revokeWorkspaceInviteContract.inputJsonSchema,
+            outputJsonSchema: revokeWorkspaceInviteContract.outputJsonSchema,
+          },
+        })
+        .input(revokeWorkspaceInviteContract.inputStandardSchema)
+        .output(revokeWorkspaceInviteContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeWorkspaceInvite(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    channels: t.router({
+      create: authorizedProcedure
+        .meta({
+          rest: { method: "POST", path: "/v1/channels", status: 201 },
+          mcp: {
+            name: "channels_create",
+            description: "Create a public or private Channel in the Workspace",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: createChannelContract.inputJsonSchema,
+            outputJsonSchema: createChannelContract.outputJsonSchema,
+          },
+        })
+        .input(createChannelContract.inputStandardSchema)
+        .output(createChannelContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateChannel(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      update: authorizedProcedure
+        .meta({
+          rest: { method: "PATCH", path: "/v1/channels", status: 200 },
+          mcp: {
+            name: "channels_update",
+            description: "Update a Channel slug, name, or purpose",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: updateChannelContract.inputJsonSchema,
+            outputJsonSchema: updateChannelContract.outputJsonSchema,
+          },
+        })
+        .input(updateChannelContract.inputStandardSchema)
+        .output(updateChannelContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUpdateChannel(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      archive: authorizedProcedure
+        .meta({
+          rest: { method: "DELETE", path: "/v1/channels", status: 200 },
+          mcp: {
+            name: "channels_archive",
+            description:
+              "Archive a non-general Channel while preserving its message and instruction history",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: archiveChannelContract.inputJsonSchema,
+            outputJsonSchema: archiveChannelContract.outputJsonSchema,
+          },
+        })
+        .input(archiveChannelContract.inputStandardSchema)
+        .output(archiveChannelContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runArchiveChannel(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      join: authorizedProcedure
+        .meta({
+          rest: { method: "POST", path: "/v1/channels/join", status: 200 },
+          mcp: {
+            name: "channels_join",
+            description: "Join a discoverable public Channel",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: joinChannelContract.inputJsonSchema,
+            outputJsonSchema: joinChannelContract.outputJsonSchema,
+          },
+        })
+        .input(joinChannelContract.inputStandardSchema)
+        .output(joinChannelContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runJoinChannel(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      leave: authorizedProcedure
+        .meta({
+          rest: { method: "POST", path: "/v1/channels/leave", status: 200 },
+          mcp: {
+            name: "channels_leave",
+            description: "Leave a Channel membership",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: leaveConversationContract.inputJsonSchema,
+            outputJsonSchema: leaveConversationContract.outputJsonSchema,
+          },
+        })
+        .input(leaveConversationContract.inputStandardSchema)
+        .output(leaveConversationContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runLeaveConversation(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      addMember: authorizedProcedure
+        .meta({
+          rest: { method: "POST", path: "/v1/channel-members", status: 200 },
+          mcp: {
+            name: "channels_add_member",
+            description: "Add an active Workspace Participant to a Channel",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: addConversationMemberContract.inputJsonSchema,
+            outputJsonSchema: addConversationMemberContract.outputJsonSchema,
+          },
+        })
+        .input(addConversationMemberContract.inputStandardSchema)
+        .output(addConversationMemberContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAddConversationMember(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      removeMember: authorizedProcedure
+        .meta({
+          rest: { method: "DELETE", path: "/v1/channel-members", status: 200 },
+          mcp: {
+            name: "channels_remove_member",
+            description: "Remove a Participant from a Channel",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: removeConversationMemberContract.inputJsonSchema,
+            outputJsonSchema: removeConversationMemberContract.outputJsonSchema,
+          },
+        })
+        .input(removeConversationMemberContract.inputStandardSchema)
+        .output(removeConversationMemberContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRemoveConversationMember(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+
+      updateMemberRole: authorizedProcedure
+        .meta({
+          rest: { method: "PATCH", path: "/v1/channel-members", status: 200 },
+          mcp: {
+            name: "channels_update_member_role",
+            description: "Promote or demote an active Channel member role",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: updateChannelMemberRoleContract.inputJsonSchema,
+            outputJsonSchema: updateChannelMemberRoleContract.outputJsonSchema,
+          },
+        })
+        .input(updateChannelMemberRoleContract.inputStandardSchema)
+        .output(updateChannelMemberRoleContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUpdateChannelMemberRole(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      instructions: authorizedProcedure
+        .meta({
+          rest: {
+            method: "GET",
+            path: "/v1/channel-instructions",
+            status: 200,
+          },
+          mcp: {
+            name: "get_channel_instructions",
+            description:
+              "Read the latest version and immutable history of Channel Instructions for a Channel",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: getChannelInstructionsContract.inputJsonSchema,
+            outputJsonSchema: getChannelInstructionsContract.outputJsonSchema,
+          },
+        })
+        .input(getChannelInstructionsContract.inputStandardSchema)
+        .output(getChannelInstructionsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetChannelInstructions(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      publishInstructions: authorizedProcedure
+        .meta({
+          rest: {
+            method: "POST",
+            path: "/v1/channel-instructions",
+            status: 201,
+          },
+          mcp: {
+            name: "publish_channel_instructions",
+            description:
+              "Append a new immutable Channel Instruction version as a Workspace owner or admin",
+          },
+          scope: "channels:write",
+          contract: {
+            inputJsonSchema: publishChannelInstructionsContract.inputJsonSchema,
+            outputJsonSchema:
+              publishChannelInstructionsContract.outputJsonSchema,
+          },
+        })
+        .input(publishChannelInstructionsContract.inputStandardSchema)
+        .output(publishChannelInstructionsContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runPublishChannelInstructions(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+    }),
+
+    conversations: t.router({
+      createDm: authorizedProcedure
+        .meta({
+          rest: { method: "POST", path: "/v1/direct-messages", status: 200 },
+          mcp: {
+            name: "conversations_create_dm",
+            description:
+              "Open or reuse a deduplicated 1-to-1 DM or create a group DM between active internal Workspace participants",
+          },
+          scope: "conversations:write",
+          contract: {
+            inputJsonSchema: createDirectMessageContract.inputJsonSchema,
+            outputJsonSchema: createDirectMessageContract.outputJsonSchema,
+          },
+        })
+        .input(createDirectMessageContract.inputStandardSchema)
+        .output(createDirectMessageContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateDirectMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      addMember: authorizedProcedure
+        .meta({
+          rest: {
+            method: "POST",
+            path: "/v1/direct-message-members",
+            status: 200,
+          },
+          mcp: {
+            name: "conversations_add_member",
+            description: "Add an active internal Participant to a group DM",
+          },
+          scope: "conversations:write",
+          contract: {
+            inputJsonSchema: addConversationMemberContract.inputJsonSchema,
+            outputJsonSchema: addConversationMemberContract.outputJsonSchema,
+          },
+        })
+        .input(addConversationMemberContract.inputStandardSchema)
+        .output(addConversationMemberContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAddConversationMember(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      leave: authorizedProcedure
+        .meta({
+          rest: {
+            method: "POST",
+            path: "/v1/direct-messages/leave",
+            status: 200,
+          },
+          mcp: {
+            name: "conversations_leave",
+            description: "Leave a group DM conversation",
+          },
+          scope: "conversations:write",
+          contract: {
+            inputJsonSchema: leaveConversationContract.inputJsonSchema,
+            outputJsonSchema: leaveConversationContract.outputJsonSchema,
+          },
+        })
+        .input(leaveConversationContract.inputStandardSchema)
+        .output(leaveConversationContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runLeaveConversation(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
     }),
   });
 }
@@ -192,7 +629,7 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
   if (!isRecord(value)) return false;
   return (
     isRecord(value.rest) &&
-    (value.rest.method === "GET" || value.rest.method === "POST") &&
+    isRestMethod(value.rest.method) &&
     typeof value.rest.path === "string" &&
     (value.rest.status === 200 || value.rest.status === 201) &&
     isRecord(value.mcp) &&
@@ -241,10 +678,21 @@ export function listProjectedDoors(
   router: AppRouter,
 ): readonly ProjectedDoor[] {
   const doors: ProjectedDoor[] = [];
+  const seenRestRoutes = new Set<string>();
+  const seenMcpNames = new Set<string>();
   const procedures: Readonly<Record<string, unknown>> = router._def.procedures;
   for (const [procedurePath, rawProc] of Object.entries(procedures)) {
     const meta = readProcedureMeta(rawProc);
     if (meta === undefined) continue;
+    const restKey = `${meta.rest.method} ${meta.rest.path}`;
+    if (seenRestRoutes.has(restKey)) {
+      throw new Error(`duplicate projected REST route: ${restKey}`);
+    }
+    seenRestRoutes.add(restKey);
+    if (seenMcpNames.has(meta.mcp.name)) {
+      throw new Error(`duplicate projected MCP tool: ${meta.mcp.name}`);
+    }
+    seenMcpNames.add(meta.mcp.name);
     doors.push({
       procedurePath,
       meta,

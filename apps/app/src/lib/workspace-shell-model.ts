@@ -1,10 +1,16 @@
 import type {
+  ChannelInstructionVersionDto,
+  GetChannelInstructionsResponseDto,
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
   SendMessageInputDto,
   SendMessageResponseDto,
+  WorkspaceShellActiveConversationDto,
   WorkspaceShellChannelDto,
+  WorkspaceShellDirectMessageDto,
+  WorkspaceShellDiscoverableChannelDto,
   WorkspaceShellMessageDto,
+  WorkspaceShellParticipantDto,
   WorkspaceShellResponseDto,
 } from "@nech/contracts";
 import { isRecord } from "./shared";
@@ -13,9 +19,41 @@ export interface WorkspaceShellView {
   readonly workspace: WorkspaceShellResponseDto["workspace"];
   readonly viewer: WorkspaceShellResponseDto["viewer"];
   readonly channels: WorkspaceShellResponseDto["channels"];
+  readonly discoverableChannels: WorkspaceShellResponseDto["discoverableChannels"];
+  readonly directMessages: WorkspaceShellResponseDto["directMessages"];
+  readonly participants: WorkspaceShellResponseDto["participants"];
   readonly activeChannel: WorkspaceShellResponseDto["activeChannel"];
+  readonly activeConversation: WorkspaceShellResponseDto["activeConversation"];
   readonly messages: WorkspaceShellResponseDto["messages"];
   readonly memberships: readonly HumanWorkspaceMembershipDto[];
+}
+
+function isParticipantKind(
+  value: unknown,
+): value is "human" | "agent" | "service" | "external_contact" {
+  return (
+    value === "human" ||
+    value === "agent" ||
+    value === "service" ||
+    value === "external_contact"
+  );
+}
+
+function isWorkspaceRole(
+  value: unknown,
+): value is "owner" | "admin" | "member" | "contact" {
+  return (
+    value === "owner" ||
+    value === "admin" ||
+    value === "member" ||
+    value === "contact"
+  );
+}
+
+function isConversationMemberRole(
+  value: unknown,
+): value is "owner" | "member" | "guest" {
+  return value === "owner" || value === "member" || value === "guest";
 }
 
 export function isHumanWorkspaceMembership(
@@ -53,8 +91,155 @@ function isShellChannel(value: unknown): value is WorkspaceShellChannelDto {
     typeof value.name === "string" &&
     typeof value.purpose === "string" &&
     (value.kind === "public_channel" || value.kind === "private_channel") &&
-    typeof value.lastSequence === "string"
+    typeof value.lastSequence === "string" &&
+    typeof value.instructionVersion === "number" &&
+    (value.archivedAt === null || typeof value.archivedAt === "string") &&
+    isConversationMemberRole(value.viewerRole)
   );
+}
+
+function isDiscoverableChannel(
+  value: unknown,
+): value is WorkspaceShellDiscoverableChannelDto {
+  return (
+    isRecord(value) &&
+    typeof value.conversationId === "string" &&
+    typeof value.slug === "string" &&
+    typeof value.name === "string" &&
+    typeof value.purpose === "string" &&
+    typeof value.isMember === "boolean" &&
+    typeof value.canJoin === "boolean"
+  );
+}
+
+function isShellParticipant(
+  value: unknown,
+): value is WorkspaceShellParticipantDto {
+  return (
+    isRecord(value) &&
+    typeof value.participantId === "string" &&
+    typeof value.displayName === "string" &&
+    isParticipantKind(value.kind) &&
+    isWorkspaceRole(value.role)
+  );
+}
+
+function isShellDirectMessage(
+  value: unknown,
+): value is WorkspaceShellDirectMessageDto {
+  return (
+    isRecord(value) &&
+    typeof value.conversationId === "string" &&
+    (value.kind === "dm" || value.kind === "group_dm") &&
+    typeof value.lastSequence === "string" &&
+    Array.isArray(value.participants) &&
+    value.participants.every(
+      (member) =>
+        isRecord(member) &&
+        typeof member.participantId === "string" &&
+        typeof member.displayName === "string" &&
+        isParticipantKind(member.kind),
+    )
+  );
+}
+
+function isInstructionVersion(
+  value: unknown,
+): value is ChannelInstructionVersionDto {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.conversationId === "string" &&
+    typeof value.version === "number" &&
+    typeof value.body === "string" &&
+    typeof value.authorParticipantId === "string" &&
+    typeof value.authorDisplayName === "string" &&
+    typeof value.createdAt === "string"
+  );
+}
+
+function isInstructionsResponse(
+  value: unknown,
+): value is GetChannelInstructionsResponseDto {
+  return (
+    isRecord(value) &&
+    typeof value.conversationId === "string" &&
+    (value.latest === null || isInstructionVersion(value.latest)) &&
+    Array.isArray(value.versions) &&
+    value.versions.every(isInstructionVersion)
+  );
+}
+
+function isConversationMember(value: unknown): value is {
+  readonly participantId: string;
+  readonly displayName: string;
+  readonly kind: "human" | "agent" | "service" | "external_contact";
+  readonly workspaceRole: "owner" | "admin" | "member" | "contact";
+  readonly conversationRole: "owner" | "member" | "guest";
+} {
+  return (
+    isRecord(value) &&
+    typeof value.participantId === "string" &&
+    typeof value.displayName === "string" &&
+    isParticipantKind(value.kind) &&
+    isWorkspaceRole(value.workspaceRole) &&
+    isConversationMemberRole(value.conversationRole)
+  );
+}
+
+function parseActiveConversation(raw: unknown):
+  | { readonly ok: true; readonly value: WorkspaceShellActiveConversationDto }
+  | {
+      readonly ok: false;
+    } {
+  if (raw === null) {
+    return { ok: true, value: null };
+  }
+  if (!isRecord(raw) || !Array.isArray(raw.members)) {
+    return { ok: false };
+  }
+  const members: {
+    readonly participantId: string;
+    readonly displayName: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly workspaceRole: "owner" | "admin" | "member" | "contact";
+    readonly conversationRole: "owner" | "member" | "guest";
+  }[] = [];
+  for (const item of raw.members) {
+    if (!isConversationMember(item)) return { ok: false };
+    members.push(item);
+  }
+  if (raw.kind === "channel") {
+    if (
+      !isShellChannel(raw.channel) ||
+      !isInstructionsResponse(raw.instructions)
+    ) {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      value: {
+        kind: "channel",
+        channel: raw.channel,
+        instructions: raw.instructions,
+        members,
+      },
+    };
+  }
+  if (raw.kind === "direct_message") {
+    if (!isShellDirectMessage(raw.directMessage)) {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      value: {
+        kind: "direct_message",
+        directMessage: raw.directMessage,
+        members,
+      },
+    };
+  }
+  return { ok: false };
 }
 
 function isShellMessage(value: unknown): value is WorkspaceShellMessageDto {
@@ -90,16 +275,16 @@ export function parseWorkspaceShellResponse(
     !isRecord(raw.viewer) ||
     typeof raw.viewer.participantId !== "string" ||
     typeof raw.viewer.displayName !== "string" ||
-    (raw.viewer.kind !== "human" &&
-      raw.viewer.kind !== "agent" &&
-      raw.viewer.kind !== "service" &&
-      raw.viewer.kind !== "external_contact") ||
-    (raw.viewer.role !== "owner" &&
-      raw.viewer.role !== "admin" &&
-      raw.viewer.role !== "member" &&
-      raw.viewer.role !== "contact") ||
+    !isParticipantKind(raw.viewer.kind) ||
+    !isWorkspaceRole(raw.viewer.role) ||
     typeof raw.viewer.canSend !== "boolean" ||
+    typeof raw.viewer.canManageWorkspace !== "boolean" ||
+    typeof raw.viewer.canCreateChannel !== "boolean" ||
+    typeof raw.viewer.canCreateDm !== "boolean" ||
     !Array.isArray(raw.channels) ||
+    !Array.isArray(raw.discoverableChannels) ||
+    !Array.isArray(raw.directMessages) ||
+    !Array.isArray(raw.participants) ||
     !Array.isArray(raw.messages)
   ) {
     return undefined;
@@ -109,6 +294,21 @@ export function parseWorkspaceShellResponse(
     if (!isShellChannel(ch)) return undefined;
     channels.push(ch);
   }
+  const discoverableChannels: WorkspaceShellDiscoverableChannelDto[] = [];
+  for (const item of raw.discoverableChannels) {
+    if (!isDiscoverableChannel(item)) return undefined;
+    discoverableChannels.push(item);
+  }
+  const directMessages: WorkspaceShellDirectMessageDto[] = [];
+  for (const dm of raw.directMessages) {
+    if (!isShellDirectMessage(dm)) return undefined;
+    directMessages.push(dm);
+  }
+  const participants: WorkspaceShellParticipantDto[] = [];
+  for (const member of raw.participants) {
+    if (!isShellParticipant(member)) return undefined;
+    participants.push(member);
+  }
   const activeChannel =
     raw.activeChannel === null
       ? null
@@ -116,6 +316,9 @@ export function parseWorkspaceShellResponse(
         ? raw.activeChannel
         : undefined;
   if (activeChannel === undefined) return undefined;
+
+  const parsedActiveConv = parseActiveConversation(raw.activeConversation);
+  if (!parsedActiveConv.ok) return undefined;
 
   const messages: WorkspaceShellMessageDto[] = [];
   for (const msg of raw.messages) {
@@ -134,9 +337,16 @@ export function parseWorkspaceShellResponse(
       kind: raw.viewer.kind,
       role: raw.viewer.role,
       canSend: raw.viewer.canSend,
+      canManageWorkspace: raw.viewer.canManageWorkspace,
+      canCreateChannel: raw.viewer.canCreateChannel,
+      canCreateDm: raw.viewer.canCreateDm,
     },
     channels,
+    discoverableChannels,
+    directMessages,
+    participants,
     activeChannel,
+    activeConversation: parsedActiveConv.value,
     messages,
   };
 }
@@ -187,6 +397,17 @@ export function parseSendMessageResponse(
   };
 }
 
+export function activeConversationIdOf(
+  view: WorkspaceShellView,
+): string | null {
+  if (view.activeConversation !== null) {
+    return view.activeConversation.kind === "channel"
+      ? view.activeConversation.channel.conversationId
+      : view.activeConversation.directMessage.conversationId;
+  }
+  return view.activeChannel?.conversationId ?? null;
+}
+
 export type ComposeMessageResult =
   | { readonly ok: true; readonly input: SendMessageInputDto }
   | { readonly ok: false; readonly reason: string };
@@ -199,13 +420,14 @@ export function composeShellMessage(
   if (!view.viewer.canSend) {
     return {
       ok: false,
-      reason: "Your account has read-only access in this workspace.",
+      reason: "Your account has read-only access in this conversation.",
     };
   }
-  if (view.activeChannel === null) {
+  const targetConversationId = activeConversationIdOf(view);
+  if (targetConversationId === null) {
     return {
       ok: false,
-      reason: "Select a channel before sending a message.",
+      reason: "Select a conversation before sending a message.",
     };
   }
   const text = rawText.trim();
@@ -225,7 +447,7 @@ export function composeShellMessage(
   return {
     ok: true,
     input: {
-      conversationId: view.activeChannel.conversationId,
+      conversationId: targetConversationId,
       idempotencyKey: key,
       blocks: [{ type: "text", text }],
     },

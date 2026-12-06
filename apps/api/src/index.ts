@@ -1,6 +1,8 @@
 export {
   authenticateHttpRequest,
+  authenticateHumanBootstrapRequest,
   createJoseJwtVerifier,
+  discoverHumanWorkspacesRequest,
   type JoseJwtVerifierConfig,
   type RequestAuthDeps,
 } from "./auth";
@@ -22,6 +24,7 @@ export {
   type ApiAppDeps,
   type ApiServerEnv,
   type ApiServerHandle,
+  type WorkspaceCreateRateLimitConfig,
 } from "./main";
 export { handleStatelessMcpRequest } from "./mcp";
 export { buildOpenApiDocument, type OpenApiDocument } from "./openapi";
@@ -35,6 +38,8 @@ export {
 export {
   createAppRouter,
   listProjectedDoors,
+  REST_METHODS,
+  usesQueryInput,
   type ApiAuthState,
   type ApiContext,
   type AppRouter,
@@ -42,6 +47,7 @@ export {
   type ProcedureMeta,
   type ProcedureRestMeta,
   type ProjectedDoor,
+  type RestMethod,
 } from "./router";
 export {
   createEnvWebhookBindingRegistry,

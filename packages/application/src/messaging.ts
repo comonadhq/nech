@@ -1,16 +1,47 @@
 import type { ParticipantPrincipal } from "@nech/auth";
 import type {
+  AddConversationMemberCommand,
   AppendFailure,
+  ChannelInstructionsSnapshot,
+  ChannelInstructionVersionSnapshot,
+  Conflict,
+  ConversationMembershipSnapshot,
+  ConversationTargetCommand,
+  ConversationUnavailable,
+  CreateChannelCommand,
+  CreateDirectMessageCommand,
+  Forbidden,
+  InvalidInput,
+  InviteUnavailable,
+  IssuedWorkspaceInviteSnapshot,
+  IssueWorkspaceInviteCommand,
+  LeftConversationSnapshot,
   LoadWorkspaceShellQuery,
   PostedMessage,
+  PublishChannelInstructionsCommand,
+  RemoveConversationMemberCommand,
+  RevokeWorkspaceInviteCommand,
   SendFailure,
   SendMessage,
   StorageUnavailable,
   Unauthenticated,
+  UpdateChannelCommand,
+  UpdateChannelMemberRoleCommand,
+  WorkspaceInviteSnapshot,
   WorkspaceShellLoadFailure,
   WorkspaceShellSnapshot,
 } from "@nech/domain";
 import { Context, Effect, Layer } from "effect";
+
+export type InviteScopeFailure =
+  Forbidden | InviteUnavailable | StorageUnavailable;
+
+export type ConversationScopeFailure =
+  | Forbidden
+  | ConversationUnavailable
+  | Conflict
+  | InvalidInput
+  | StorageUnavailable;
 
 export interface ParticipantInvocationService {
   readonly currentPrincipal: Effect.Effect<
@@ -31,6 +62,52 @@ export interface MessageTransactionScope {
   readonly loadWorkspaceShell: (
     query: LoadWorkspaceShellQuery,
   ) => Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure>;
+  readonly issueWorkspaceInvite: (
+    command: IssueWorkspaceInviteCommand,
+  ) => Effect.Effect<IssuedWorkspaceInviteSnapshot, InviteScopeFailure>;
+  readonly listWorkspaceInvites: () => Effect.Effect<
+    readonly WorkspaceInviteSnapshot[],
+    InviteScopeFailure
+  >;
+  readonly revokeWorkspaceInvite: (
+    command: RevokeWorkspaceInviteCommand,
+  ) => Effect.Effect<WorkspaceInviteSnapshot, InviteScopeFailure>;
+  readonly createChannel: (
+    command: CreateChannelCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly updateChannel: (
+    command: UpdateChannelCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly archiveChannel: (
+    command: ConversationTargetCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly joinChannel: (
+    command: ConversationTargetCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly leaveConversation: (
+    command: ConversationTargetCommand,
+  ) => Effect.Effect<LeftConversationSnapshot, ConversationScopeFailure>;
+  readonly addConversationMember: (
+    command: AddConversationMemberCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly removeConversationMember: (
+    command: RemoveConversationMemberCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly updateChannelMemberRole: (
+    command: UpdateChannelMemberRoleCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly getChannelInstructions: (
+    command: ConversationTargetCommand,
+  ) => Effect.Effect<ChannelInstructionsSnapshot, ConversationScopeFailure>;
+  readonly publishChannelInstructions: (
+    command: PublishChannelInstructionsCommand,
+  ) => Effect.Effect<
+    ChannelInstructionVersionSnapshot,
+    ConversationScopeFailure
+  >;
+  readonly createDirectMessage: (
+    command: CreateDirectMessageCommand,
+  ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
 }
 
 export interface UnitOfWorkService {
