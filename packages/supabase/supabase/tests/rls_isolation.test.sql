@@ -1,6 +1,6 @@
 begin;
 
-select plan(105);
+select plan(107);
 
 select is(
   (
@@ -825,6 +825,41 @@ select throws_ok(
   '42501',
   null,
   'external_contact cannot be promoted to owner directly under SQL trigger guard'
+);
+reset role;
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-000000000007', '10000000-0000-4000-8000-000000000001', 'human', 'member', '30000000-0000-4000-8000-000000000007', 'Grace Member');
+insert into public.conversations (id, workspace_id, kind, last_sequence, created_by_participant_id) values
+  ('70000000-0000-4000-8000-000000000006', '10000000-0000-4000-8000-000000000001', 'public_channel', 0, '20000000-0000-4000-8000-000000000001'),
+  ('70000000-0000-4000-8000-000000000007', '10000000-0000-4000-8000-000000000001', 'group_dm', 0, '20000000-0000-4000-8000-000000000007');
+insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+  ('70000000-0000-4000-8000-000000000006', '10000000-0000-4000-8000-000000000001', 'moderated-room', 'Moderated Room', 'Public moderated channel');
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, revoked_at, removal_reason) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000001', 'owner', null, null),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000007', 'member', now(), 'admin_removed'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000007', '20000000-0000-4000-8000-000000000007', 'owner', now(), 'voluntary_leave'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000007', '20000000-0000-4000-8000-000000000001', 'member', null, null),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000007', '20000000-0000-4000-8000-000000000006', 'member', null, null);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000007', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000007', true);
+set local role nech_tenant;
+select throws_ok(
+  $$update public.conversation_members set removal_reason = 'voluntary_leave'
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and conversation_id = '70000000-0000-4000-8000-000000000006'
+      and participant_id = '20000000-0000-4000-8000-000000000007'$$,
+  '42501',
+  null,
+  'admin-removed member cannot rewrite removal_reason to bypass rejoin block'
+);
+select throws_ok(
+  $$insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000007', '20000000-0000-4000-8000-000000000002', 'owner')$$,
+  '42501',
+  null,
+  'departed group_dm creator cannot insert new members after leaving'
 );
 reset role;
 

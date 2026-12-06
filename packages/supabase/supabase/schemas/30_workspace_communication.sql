@@ -560,7 +560,19 @@ begin
       return p_target_role = 'member';
     end if;
 
-    return v_creator = v_caller_id;
+    if v_creator = v_caller_id then
+      select count(*)::integer
+        into v_member_count
+        from public.conversation_members cm
+       where cm.workspace_id = p_workspace_id
+         and cm.conversation_id = p_conversation_id;
+
+      if v_member_count = 0 and p_target_participant_id = v_caller_id and p_target_role = 'owner' then
+        return true;
+      end if;
+    end if;
+
+    return false;
   end if;
 
   return false;
@@ -1112,6 +1124,12 @@ begin
       end if;
     end if;
 
+    if old.revoked_at is not null and new.revoked_at is not null then
+      if not v_is_manager or new.removal_reason is distinct from old.removal_reason then
+        raise exception 'cannot mutate revoked conversation membership' using errcode = '42501';
+      end if;
+    end if;
+
     if old.revoked_at is null and new.revoked_at is not null then
       if not v_is_manager and (old.participant_id is distinct from v_caller_id or new.removal_reason is distinct from 'voluntary_leave') then
         raise exception 'member can only voluntarily leave self' using errcode = '42501';
@@ -1124,6 +1142,9 @@ begin
   if v_info.kind = 'group_dm' then
     if new.role is distinct from old.role then
       raise exception 'group_dm role cannot change' using errcode = '42501';
+    end if;
+    if old.revoked_at is not null and new.revoked_at is not null then
+      raise exception 'cannot mutate revoked group_dm membership' using errcode = '42501';
     end if;
     if old.revoked_at is null and new.revoked_at is not null then
       if old.participant_id is distinct from v_caller_id or new.removal_reason is distinct from 'voluntary_leave' then
