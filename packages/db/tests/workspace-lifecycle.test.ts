@@ -1,0 +1,734 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  authenticateBearerToken,
+  authenticateHumanJwt,
+  hashBearerToken,
+  parseIdempotencyKey,
+  parseParticipantId,
+  parseUserId,
+  parseWorkspaceId,
+  type HumanPrincipal,
+  type ParticipantId,
+} from "@nech/auth";
+import postgres from "postgres";
+import {
+  addConversationMemberInTx,
+  appendMessageInTx,
+  archiveChannelInTx,
+  createChannelInTx,
+  createDirectMessageInTx,
+  createPgCredentialLookupStore,
+  createRlsDb,
+  createWorkspaceWithGeneral,
+  issueWorkspaceInvite,
+  joinPublicChannelInTx,
+  leaveConversationInTx,
+  listChannelInstructionsInTx,
+  listWorkspaceInvitesInTx,
+  loadWorkspaceShell,
+  previewWorkspaceInvite,
+  publishChannelInstructionsInTx,
+  redeemWorkspaceInvite,
+  removeConversationMemberInTx,
+  revokeWorkspaceInviteInTx,
+  updateChannelInTx,
+  updateChannelMemberRoleInTx,
+  withRlsTransaction,
+  type RlsDb,
+} from "../src";
+import {
+  ADMIN_URL,
+  RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
+
+function requireOk<T, E>(
+  result:
+    | { readonly ok: true; readonly value: T }
+    | { readonly ok: false; readonly error: E },
+): T {
+  if (!result.ok) {
+    throw new Error(`expected ok result, got ${JSON.stringify(result.error)}`);
+  }
+  return result.value;
+}
+
+describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecycle", () => {
+  const admin = postgres(ADMIN_URL, { max: 4, prepare: false });
+  const verifier = createTestHumanJwtVerifier();
+  let runtimeDb: RlsDb;
+  let lookupStore: ReturnType<typeof createPgCredentialLookupStore>;
+
+  beforeAll(() => {
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 10 });
+    lookupStore = createPgCredentialLookupStore(runtimeDb);
+  });
+
+  afterAll(async () => {
+    await runtimeDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  async function humanPrincipalFor(
+    rawUserId: string,
+    rawWorkspaceId: string,
+  ): Promise<HumanPrincipal> {
+    const wsId = requireOk(parseWorkspaceId(rawWorkspaceId));
+    const jwt = signHumanTestJwt(rawUserId);
+    const auth = await authenticateHumanJwt(verifier, lookupStore, jwt, wsId);
+    return requireOk(auth);
+  }
+
+  test("[control:workspace-create-atomic] [control:workspace-create-slug] [control:workspace-create-retry] creates workspace atomically with slug race arbitration, idempotent replay, and owned limit", async () => {
+    const user1 = requireOk(parseUserId(randomUUID()));
+    const user2 = requireOk(parseUserId(randomUUID()));
+    const racedSlug = `race-${randomUUID().slice(0, 8)}`;
+
+    const [first, second] = await Promise.all([
+      createWorkspaceWithGeneral(runtimeDb, {
+        userId: user1,
+        slug: racedSlug,
+        name: "Raced One",
+        displayName: "Owner One",
+        idempotencyKey: "k-ws-1",
+      }),
+      createWorkspaceWithGeneral(runtimeDb, {
+        userId: user2,
+        slug: racedSlug,
+        name: "Raced Two",
+        displayName: "Owner Two",
+        idempotencyKey: "k-ws-2",
+      }),
+    ]);
+
+    const successes = [first, second].filter((item) => item.ok);
+    const conflicts = [first, second].filter(
+      (item) => !item.ok && item.error._tag === "SlugConflict",
+    );
+    expect(successes.length).toBe(1);
+    expect(conflicts.length).toBe(1);
+
+    const winner = first.ok ? first.value : requireOk(second);
+    const winnerUser = first.ok ? user1 : user2;
+    const winnerKey = first.ok ? "k-ws-1" : "k-ws-2";
+    const winnerName = first.ok ? "Raced One" : "Raced Two";
+    expect(winner.replayed).toBe(false);
+
+    const replay = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: winnerUser,
+        slug: racedSlug,
+        name: winnerName,
+        displayName: "Owner Replay",
+        idempotencyKey: winnerKey,
+      }),
+    );
+    expect(replay.replayed).toBe(true);
+    expect(replay.workspaceId).toBe(winner.workspaceId);
+
+    const mismatch = await createWorkspaceWithGeneral(runtimeDb, {
+      userId: winnerUser,
+      slug: racedSlug,
+      name: "Different Name",
+      displayName: "Owner Replay",
+      idempotencyKey: winnerKey,
+    });
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) {
+      expect(mismatch.error._tag).toBe("IdempotencyConflict");
+    }
+
+    const reserved = await createWorkspaceWithGeneral(runtimeDb, {
+      userId: winnerUser,
+      slug: "onboarding",
+      name: "Reserved",
+      displayName: "Owner",
+    });
+    expect(reserved.ok).toBe(false);
+    if (!reserved.ok) {
+      expect(reserved.error._tag).toBe("InvalidInput");
+    }
+
+    const limitUser = requireOk(parseUserId(randomUUID()));
+    const capRes = await Promise.all([
+      createWorkspaceWithGeneral(runtimeDb, {
+        userId: limitUser,
+        slug: `cap-a-${randomUUID().slice(0, 8)}`,
+        name: "Cap A",
+        displayName: "Cap Owner",
+        maxOwned: 2,
+      }),
+      createWorkspaceWithGeneral(runtimeDb, {
+        userId: limitUser,
+        slug: `cap-b-${randomUUID().slice(0, 8)}`,
+        name: "Cap B",
+        displayName: "Cap Owner",
+        maxOwned: 2,
+      }),
+      createWorkspaceWithGeneral(runtimeDb, {
+        userId: limitUser,
+        slug: `cap-c-${randomUUID().slice(0, 8)}`,
+        name: "Cap C",
+        displayName: "Cap Owner",
+        maxOwned: 2,
+      }),
+    ]);
+    expect(capRes.filter((item) => item.ok).length).toBe(2);
+    expect(
+      capRes.filter((item) => !item.ok && item.error._tag === "LimitReached")
+        .length,
+    ).toBe(1);
+  });
+
+  test("[control:invite-redeem-race] [control:invite-manage-auth] serializes invite redemptions, enforces role ceiling, and invalidates links on issuer demotion", async () => {
+    const ownerUser = requireOk(parseUserId(randomUUID()));
+    const adminUser = requireOk(parseUserId(randomUUID()));
+    const memberAUser = requireOk(parseUserId(randomUUID()));
+    const memberBUser = requireOk(parseUserId(randomUUID()));
+    const memberCUser = requireOk(parseUserId(randomUUID()));
+
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUser,
+        slug: `inv-${randomUUID().slice(0, 8)}`,
+        name: "Invite Space",
+        displayName: "Owner",
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUser, ws.workspaceId);
+
+    const adminInvite = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "admin",
+        expiresInHours: 24,
+      }),
+    );
+    const preview = requireOk(
+      await previewWorkspaceInvite(runtimeDb, adminInvite.rawToken),
+    );
+    expect(preview?.workspaceSlug).toBe(ws.workspaceSlug);
+    expect(preview?.role).toBe("admin");
+
+    const adminJoined = requireOk(
+      await redeemWorkspaceInvite(runtimeDb, {
+        userId: adminUser,
+        rawToken: adminInvite.rawToken,
+        displayName: "Admin User",
+      }),
+    );
+    expect(adminJoined.role).toBe("admin");
+    const adminPrincipal = await humanPrincipalFor(adminUser, ws.workspaceId);
+
+    const adminEscalation = await issueWorkspaceInvite(
+      runtimeDb,
+      adminPrincipal,
+      { role: "admin", expiresInHours: 24 },
+    );
+    expect(adminEscalation.ok).toBe(false);
+    if (!adminEscalation.ok) {
+      expect(adminEscalation.error._tag).toBe("Forbidden");
+    }
+
+    const raceInvite = requireOk(
+      await issueWorkspaceInvite(runtimeDb, adminPrincipal, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    const [raceA, raceB] = await Promise.all([
+      redeemWorkspaceInvite(runtimeDb, {
+        userId: memberAUser,
+        rawToken: raceInvite.rawToken,
+        displayName: "Member A",
+      }),
+      redeemWorkspaceInvite(runtimeDb, {
+        userId: memberBUser,
+        rawToken: raceInvite.rawToken,
+        displayName: "Member B",
+      }),
+    ]);
+    expect([raceA, raceB].filter((item) => item.ok).length).toBe(1);
+    expect(
+      [raceA, raceB].filter(
+        (item) => !item.ok && item.error._tag === "InviteUnavailable",
+      ).length,
+    ).toBe(1);
+
+    const inv1 = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    const inv2 = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    const [sameUser1, sameUser2] = await Promise.all([
+      redeemWorkspaceInvite(runtimeDb, {
+        userId: memberCUser,
+        rawToken: inv1.rawToken,
+        displayName: "Member C",
+      }),
+      redeemWorkspaceInvite(runtimeDb, {
+        userId: memberCUser,
+        rawToken: inv2.rawToken,
+        displayName: "Member C",
+      }),
+    ]);
+    expect([sameUser1, sameUser2].filter((item) => item.ok).length).toBe(1);
+    expect(
+      [sameUser1, sameUser2].filter(
+        (item) => !item.ok && item.error._tag === "AlreadyMember",
+      ).length,
+    ).toBe(1);
+    const remainingToken = sameUser1.ok ? inv2.rawToken : inv1.rawToken;
+    const stillActive = requireOk(
+      await previewWorkspaceInvite(runtimeDb, remainingToken),
+    );
+    expect(stillActive?.workspaceSlug).toBe(ws.workspaceSlug);
+
+    const demotedIssuerInvite = requireOk(
+      await issueWorkspaceInvite(runtimeDb, adminPrincipal, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    await admin`update public.participants set role = 'member' where id = ${adminPrincipal.participantId}::uuid`;
+    const demotedPreview = requireOk(
+      await previewWorkspaceInvite(runtimeDb, demotedIssuerInvite.rawToken),
+    );
+    expect(demotedPreview).toBeUndefined();
+    const demotedRedeem = await redeemWorkspaceInvite(runtimeDb, {
+      userId: requireOk(parseUserId(randomUUID())),
+      rawToken: demotedIssuerInvite.rawToken,
+      displayName: "Late User",
+    });
+    expect(demotedRedeem.ok).toBe(false);
+    if (!demotedRedeem.ok) {
+      expect(demotedRedeem.error._tag).toBe("InviteUnavailable");
+    }
+
+    const remainingInviteId = sameUser1.ok ? inv2.invite.id : inv1.invite.id;
+    const revoked = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        revokeWorkspaceInviteInTx(tx, owner, remainingInviteId),
+      ),
+    );
+    expect(revoked.status).toBe("revoked");
+
+    const listed = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        listWorkspaceInvitesInTx(tx, owner),
+      ),
+    );
+    expect(listed.length).toBeGreaterThanOrEqual(4);
+    expect(JSON.stringify(listed)).not.toContain(adminInvite.rawToken);
+  });
+
+  test("[control:dm-dedupe-and-private-rls] [control:dm-inactive-pair] [control:group-dm-participants] deduplicates concurrent 1-to-1 DMs, fails closed on revoked pairs, and validates group DMs", async () => {
+    const userA = requireOk(parseUserId(randomUUID()));
+    const userB = requireOk(parseUserId(randomUUID()));
+    const userC = requireOk(parseUserId(randomUUID()));
+
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: userA,
+        slug: `dm-${randomUUID().slice(0, 8)}`,
+        name: "DM Space",
+        displayName: "Alice",
+      }),
+    );
+    const alice = await humanPrincipalFor(userA, ws.workspaceId);
+
+    const invB = requireOk(
+      await issueWorkspaceInvite(runtimeDb, alice, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    const invC = requireOk(
+      await issueWorkspaceInvite(runtimeDb, alice, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    await redeemWorkspaceInvite(runtimeDb, {
+      userId: userB,
+      rawToken: invB.rawToken,
+      displayName: "Bob",
+    });
+    await redeemWorkspaceInvite(runtimeDb, {
+      userId: userC,
+      rawToken: invC.rawToken,
+      displayName: "Carol",
+    });
+    const bob = await humanPrincipalFor(userB, ws.workspaceId);
+    const carol = await humanPrincipalFor(userC, ws.workspaceId);
+
+    const contactPartId = randomUUID();
+    const contactId = randomUUID();
+    const contactCredId = randomUUID();
+    const contactToken = `nech_contact_dm_${randomUUID()}`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+      values (${contactPartId}::uuid, ${ws.workspaceId}::uuid, 'external_contact', 'contact', null, 'Ext Guest')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
+      values (${contactId}::uuid, ${ws.workspaceId}::uuid, ${contactPartId}::uuid, 'ext@example.test', array['messages:read', 'messages:send', 'conversations:write'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes)
+      values (${contactCredId}::uuid, ${ws.workspaceId}::uuid, ${contactPartId}::uuid, ${contactId}::uuid, 'external-contact', ${hashBearerToken(contactToken)}, array['messages:read', 'messages:send', 'conversations:write'])`;
+
+    const [dmAB, dmBA] = await Promise.all([
+      withRlsTransaction(runtimeDb, alice, (tx) =>
+        createDirectMessageInTx(tx, alice, {
+          participantIds: [bob.participantId],
+        }),
+      ),
+      withRlsTransaction(runtimeDb, bob, (tx) =>
+        createDirectMessageInTx(tx, bob, {
+          participantIds: [alice.participantId],
+        }),
+      ),
+    ]);
+
+    const dmAVal = requireOk(dmAB);
+    const dmBVal = requireOk(dmBA);
+    expect(dmAVal.conversationId).toBe(dmBVal.conversationId);
+    expect(dmAVal.kind).toBe("dm");
+    expect(dmAVal.memberParticipantIds.length).toBe(2);
+
+    const selfDm = await withRlsTransaction(runtimeDb, alice, (tx) =>
+      createDirectMessageInTx(tx, alice, {
+        participantIds: [alice.participantId],
+      }),
+    );
+    expect(selfDm.ok).toBe(false);
+    if (!selfDm.ok) expect(selfDm.error._tag).toBe("InvalidInput");
+
+    const dupGroup = await withRlsTransaction(runtimeDb, alice, (tx) =>
+      createDirectMessageInTx(tx, alice, {
+        participantIds: [bob.participantId, bob.participantId],
+      }),
+    );
+    expect(dupGroup.ok).toBe(false);
+    if (!dupGroup.ok) expect(dupGroup.error._tag).toBe("InvalidInput");
+
+    const parsedContactPart = requireOk(parseParticipantId(contactPartId));
+    const contactDm = await withRlsTransaction(runtimeDb, alice, (tx) =>
+      createDirectMessageInTx(tx, alice, {
+        participantIds: [parsedContactPart],
+      }),
+    );
+    expect(contactDm.ok).toBe(false);
+    if (!contactDm.ok) expect(contactDm.error._tag).toBe("Forbidden");
+
+    const contactPrincipal = requireOk(
+      await authenticateBearerToken(lookupStore, contactToken, ws.workspaceId),
+    );
+    const contactInitiated = await withRlsTransaction(
+      runtimeDb,
+      contactPrincipal,
+      (tx) =>
+        createDirectMessageInTx(tx, contactPrincipal, {
+          participantIds: [alice.participantId],
+        }),
+    );
+    expect(contactInitiated.ok).toBe(false);
+    if (!contactInitiated.ok)
+      expect(contactInitiated.error._tag).toBe("Forbidden");
+
+    const groupDm = requireOk(
+      await withRlsTransaction(runtimeDb, alice, (tx) =>
+        createDirectMessageInTx(tx, alice, {
+          participantIds: [bob.participantId, carol.participantId],
+        }),
+      ),
+    );
+    expect(groupDm.kind).toBe("group_dm");
+    expect(groupDm.memberParticipantIds.length).toBe(3);
+
+    const leaveDm = await withRlsTransaction(runtimeDb, alice, (tx) =>
+      leaveConversationInTx(tx, alice, dmAVal.conversationId),
+    );
+    expect(leaveDm.ok).toBe(false);
+    if (!leaveDm.ok) expect(leaveDm.error._tag).toBe("Conflict");
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, carol, (tx) =>
+        leaveConversationInTx(tx, carol, groupDm.conversationId),
+      ),
+    );
+    const carolShell = await loadWorkspaceShell(runtimeDb, carol, {
+      conversationId: groupDm.conversationId,
+      messageLimit: 10,
+    });
+    expect(carolShell.ok).toBe(false);
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, alice, (tx) =>
+        addConversationMemberInTx(tx, alice, {
+          conversationId: groupDm.conversationId,
+          participantId: carol.participantId,
+        }),
+      ),
+    );
+    const carolReaddedShell = requireOk(
+      await loadWorkspaceShell(runtimeDb, carol, {
+        conversationId: groupDm.conversationId,
+        messageLimit: 10,
+      }),
+    );
+    expect(carolReaddedShell.activeConversation?.kind).toBe("direct_message");
+
+    await admin`update public.participants set revoked_at = now() where id = ${bob.participantId}::uuid`;
+    const reopenRevoked = await withRlsTransaction(runtimeDb, alice, (tx) =>
+      createDirectMessageInTx(tx, alice, {
+        participantIds: [bob.participantId],
+      }),
+    );
+    expect(reopenRevoked.ok).toBe(false);
+    if (!reopenRevoked.ok) {
+      expect(reopenRevoked.error._tag).toBe("ConversationUnavailable");
+    }
+  });
+
+  test("[control:channel-public-join] [control:channel-mutation-auth] [control:channel-slug] [control:channel-last-owner] [control:conversation-delete] [control:channel-instructions-publish] enforces channel CRUD, sole-owner race, archive retention, rejoin rules, and serialized instructions", async () => {
+    const ownerUser = requireOk(parseUserId(randomUUID()));
+    const memberUser = requireOk(parseUserId(randomUUID()));
+    const secondOwnerUser = requireOk(parseUserId(randomUUID()));
+
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUser,
+        slug: `chan-${randomUUID().slice(0, 8)}`,
+        name: "Channel Space",
+        displayName: "Owner",
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUser, ws.workspaceId);
+
+    const invM = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    const invO = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    await redeemWorkspaceInvite(runtimeDb, {
+      userId: memberUser,
+      rawToken: invM.rawToken,
+      displayName: "Member",
+    });
+    await redeemWorkspaceInvite(runtimeDb, {
+      userId: secondOwnerUser,
+      rawToken: invO.rawToken,
+      displayName: "Co-Owner",
+    });
+    const member = await humanPrincipalFor(memberUser, ws.workspaceId);
+    const coOwner = await humanPrincipalFor(secondOwnerUser, ws.workspaceId);
+
+    const pubChannel = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        createChannelInTx(tx, owner, {
+          slug: "engineering",
+          name: "Engineering",
+          purpose: "Build Nech",
+          kind: "public_channel",
+          initialInstructions: "Always link tests.",
+        }),
+      ),
+    );
+    expect(pubChannel.instructionVersion).toBe(1);
+
+    const dupSlug = await withRlsTransaction(runtimeDb, member, (tx) =>
+      createChannelInTx(tx, member, {
+        slug: "engineering",
+        name: "Engineering 2",
+        purpose: "",
+        kind: "private_channel",
+      }),
+    );
+    expect(dupSlug.ok).toBe(false);
+    if (!dupSlug.ok) expect(dupSlug.error._tag).toBe("Conflict");
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, member, (tx) =>
+        joinPublicChannelInTx(tx, member, pubChannel.conversationId),
+      ),
+    );
+    requireOk(
+      await withRlsTransaction(runtimeDb, member, (tx) =>
+        leaveConversationInTx(tx, member, pubChannel.conversationId),
+      ),
+    );
+    requireOk(
+      await withRlsTransaction(runtimeDb, member, (tx) =>
+        joinPublicChannelInTx(tx, member, pubChannel.conversationId),
+      ),
+    );
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        removeConversationMemberInTx(tx, owner, {
+          conversationId: pubChannel.conversationId,
+          participantId: member.participantId,
+        }),
+      ),
+    );
+    const blockedRejoin = await withRlsTransaction(runtimeDb, member, (tx) =>
+      joinPublicChannelInTx(tx, member, pubChannel.conversationId),
+    );
+    expect(blockedRejoin.ok).toBe(false);
+    if (!blockedRejoin.ok) expect(blockedRejoin.error._tag).toBe("Forbidden");
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        addConversationMemberInTx(tx, owner, {
+          conversationId: pubChannel.conversationId,
+          participantId: coOwner.participantId,
+          role: "owner",
+        }),
+      ),
+    );
+    const [leaveA, leaveB] = await Promise.all([
+      withRlsTransaction(runtimeDb, owner, (tx) =>
+        leaveConversationInTx(tx, owner, pubChannel.conversationId),
+      ),
+      withRlsTransaction(runtimeDb, coOwner, (tx) =>
+        leaveConversationInTx(tx, coOwner, pubChannel.conversationId),
+      ),
+    ]);
+    expect([leaveA, leaveB].filter((item) => item.ok).length).toBe(1);
+    expect(
+      [leaveA, leaveB].filter(
+        (item) => !item.ok && item.error._tag === "Conflict",
+      ).length,
+    ).toBe(1);
+
+    const remainingOwner: ParticipantId = leaveA.ok
+      ? coOwner.participantId
+      : owner.participantId;
+    const remainingPrincipal = leaveA.ok ? coOwner : owner;
+
+    const privChannel = requireOk(
+      await withRlsTransaction(runtimeDb, member, (tx) =>
+        createChannelInTx(tx, member, {
+          slug: "member-secret",
+          name: "Member Secret",
+          purpose: "Private notes",
+          kind: "private_channel",
+        }),
+      ),
+    );
+    const blindOwnerEdit = await withRlsTransaction(runtimeDb, owner, (tx) =>
+      updateChannelInTx(tx, owner, {
+        conversationId: privChannel.conversationId,
+        name: "Snooped",
+      }),
+    );
+    expect(blindOwnerEdit.ok).toBe(false);
+    if (!blindOwnerEdit.ok) expect(blindOwnerEdit.error._tag).toBe("Forbidden");
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        joinPublicChannelInTx(tx, owner, pubChannel.conversationId),
+      ),
+    );
+    const [instA, instB] = await Promise.all([
+      withRlsTransaction(runtimeDb, owner, (tx) =>
+        publishChannelInstructionsInTx(tx, owner, {
+          conversationId: pubChannel.conversationId,
+          body: "Version A instruction body.",
+        }),
+      ),
+      withRlsTransaction(runtimeDb, owner, (tx) =>
+        publishChannelInstructionsInTx(tx, owner, {
+          conversationId: pubChannel.conversationId,
+          body: "Version B instruction body.",
+        }),
+      ),
+    ]);
+    const vA = requireOk(instA);
+    const vB = requireOk(instB);
+    expect([vA.version, vB.version].sort((x, y) => x - y)).toEqual([2, 3]);
+
+    const history = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        listChannelInstructionsInTx(tx, owner, pubChannel.conversationId),
+      ),
+    );
+    expect(history.versions.map((item) => item.version)).toEqual([3, 2, 1]);
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        appendMessageInTx(tx, owner, {
+          conversationId: pubChannel.conversationId,
+          idempotencyKey: requireOk(parseIdempotencyKey("pre-archive-1")),
+          blocks: [{ type: "text", text: "Retained before archive" }],
+        }),
+      ),
+    );
+
+    const archiveGeneral = await withRlsTransaction(runtimeDb, owner, (tx) =>
+      archiveChannelInTx(tx, owner, ws.defaultConversationId),
+    );
+    expect(archiveGeneral.ok).toBe(false);
+    if (!archiveGeneral.ok) expect(archiveGeneral.error._tag).toBe("Conflict");
+
+    const archived = requireOk(
+      await withRlsTransaction(runtimeDb, remainingPrincipal, (tx) =>
+        archiveChannelInTx(tx, remainingPrincipal, pubChannel.conversationId),
+      ),
+    );
+    expect(archived.archivedAt).not.toBeNull();
+    expect(remainingOwner).toBe(remainingPrincipal.participantId);
+
+    const sendAfterArchive = await withRlsTransaction(runtimeDb, owner, (tx) =>
+      appendMessageInTx(tx, owner, {
+        conversationId: pubChannel.conversationId,
+        idempotencyKey: requireOk(parseIdempotencyKey("post-archive-1")),
+        blocks: [{ type: "text", text: "Blocked after archive" }],
+      }),
+    );
+    expect(sendAfterArchive.ok).toBe(false);
+    if (!sendAfterArchive.ok) {
+      expect(sendAfterArchive.error._tag).toBe("ConversationUnavailable");
+    }
+
+    const shellAfterArchive = requireOk(
+      await loadWorkspaceShell(runtimeDb, owner, {
+        channelSlug: "engineering",
+        messageLimit: 10,
+      }),
+    );
+    expect(shellAfterArchive.messages.length).toBe(1);
+    expect(shellAfterArchive.viewer.canSend).toBe(false);
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, member, (tx) =>
+        addConversationMemberInTx(tx, member, {
+          conversationId: privChannel.conversationId,
+          participantId: coOwner.participantId,
+        }),
+      ),
+    );
+    const promoted = requireOk(
+      await withRlsTransaction(runtimeDb, member, (tx) =>
+        updateChannelMemberRoleInTx(tx, member, {
+          conversationId: privChannel.conversationId,
+          participantId: coOwner.participantId,
+          role: "owner",
+        }),
+      ),
+    );
+    expect(promoted.memberParticipantIds).toContain(coOwner.participantId);
+  });
+});

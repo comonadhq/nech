@@ -29,6 +29,7 @@ const RESTRICTED_ROLES = [
   "nech_audit_reader",
   "nech_auth_helper",
   "nech_audit_writer",
+  "nech_bootstrap_writer",
 ] as const;
 
 const POLICY_CHECKED_ROLES = new Set<string>([
@@ -37,6 +38,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_audit_reader",
   "nech_auth_helper",
   "nech_audit_writer",
+  "nech_bootstrap_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -50,6 +52,7 @@ const AUDITED_ROLES = [
   "nech_audit_reader",
   "nech_auth_helper",
   "nech_audit_writer",
+  "nech_bootstrap_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -448,7 +451,94 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
   const byKey = new Map(
     tables.map((table) => [`${table.schema}.${table.name}`, table]),
   );
+
+  const alterTablePattern =
+    /^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+([\s\S]+)$/i;
+
   for (const stmt of splitTopLevelStatements(stripped)) {
+    const alterMatch = alterTablePattern.exec(stmt);
+    if (alterMatch !== null) {
+      const schema = alterMatch[1]?.toLowerCase();
+      const tableName = alterMatch[2]?.toLowerCase();
+      const clausesRaw = alterMatch[3];
+      if (
+        schema !== undefined &&
+        tableName !== undefined &&
+        clausesRaw !== undefined
+      ) {
+        const target = byKey.get(`${schema}.${tableName}`);
+        if (target !== undefined) {
+          const mutableColumns = new Map(target.columns);
+          const mutableUniques = new Set(target.uniqueConstraints);
+          const mutableFks = new Set(target.foreignKeys);
+          for (const rawClause of splitTopLevelCommas(clausesRaw)) {
+            const clause = rawClause.replace(/\s+/g, " ").trim();
+            const addColMatch =
+              /^add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\s+([a-z0-9_]+(?:\[\])?(?:\s+with\s+time\s+zone)?)(.*)$/i.exec(
+                clause,
+              );
+            if (
+              addColMatch !== null &&
+              !/^add\s+(?:constraint|unique|foreign|primary|check)\b/i.test(
+                clause,
+              )
+            ) {
+              const colName = addColMatch[1]?.toLowerCase();
+              const rawType = addColMatch[2];
+              const rest = stripSqlQuotedLiterals(addColMatch[3] ?? "");
+              if (colName !== undefined && rawType !== undefined) {
+                if (/\bunique\b/i.test(rest)) {
+                  mutableUniques.add(`(${colName})`);
+                }
+                mutableColumns.set(colName, {
+                  name: colName,
+                  sqlType: normalizeSqlType(rawType),
+                  notNull:
+                    /\bnot\s+null\b/i.test(rest) ||
+                    /\bprimary\s+key\b/i.test(rest),
+                });
+              }
+              continue;
+            }
+            const addUniqueMatch =
+              /^add\s+(?:constraint\s+[a-z_][a-z0-9_]*\s+)?unique\s*\(([^)]+)\)/i.exec(
+                clause,
+              );
+            if (addUniqueMatch !== null) {
+              const cols = (addUniqueMatch[1] ?? "")
+                .split(",")
+                .map((col) => col.trim().toLowerCase())
+                .join(",");
+              mutableUniques.add(`(${cols})`);
+              continue;
+            }
+            const addFkMatch =
+              /^add\s+(?:constraint\s+[a-z_][a-z0-9_]*\s+)?foreign\s+key\s*\(([^)]+)\)\s+references\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/i.exec(
+                clause,
+              );
+            if (addFkMatch !== null) {
+              const localCols = addFkMatch[1]?.split(",") ?? [];
+              const refSchema = addFkMatch[2];
+              const refTable = addFkMatch[3];
+              const refCols = addFkMatch[4]?.split(",") ?? [];
+              if (refSchema !== undefined && refTable !== undefined) {
+                mutableFks.add(
+                  formatForeignKey(localCols, refSchema, refTable, refCols),
+                );
+              }
+            }
+          }
+          byKey.set(`${schema}.${tableName}`, {
+            ...target,
+            columns: mutableColumns,
+            uniqueConstraints: mutableUniques,
+            foreignKeys: mutableFks,
+          });
+        }
+      }
+      continue;
+    }
+
     const match = indexPattern.exec(stmt);
     if (match === null) continue;
     const indexName = match[1]?.toLowerCase();
@@ -1860,7 +1950,8 @@ async function checkLiveDatabase(
       if (
         live.security_definer &&
         live.owner !== "nech_auth_helper" &&
-        live.owner !== "nech_audit_writer"
+        live.owner !== "nech_audit_writer" &&
+        live.owner !== "nech_bootstrap_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -1979,10 +2070,12 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_audit_reader'),
           ('nech_runtime', 'nech_auth_helper'),
           ('nech_runtime', 'nech_audit_writer'),
+          ('nech_runtime', 'nech_bootstrap_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
-          ('nech_worker_runtime', 'nech_audit_writer')
+          ('nech_worker_runtime', 'nech_audit_writer'),
+          ('nech_worker_runtime', 'nech_bootstrap_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

@@ -176,18 +176,28 @@ export async function appendMessageInTx(
   }
 
   const lockedConversation = await tx.execute(
-    sql`select id
+    sql`select id, archived_at
       from public.conversations
       where workspace_id = ${principal.workspaceId}::uuid
         and id = ${input.conversationId}::uuid
       for update`,
   );
-  if (lockedConversation.length === 0) {
+  const lockedRow = lockedConversation[0];
+  if (!isRecord(lockedRow)) {
     return {
       ok: false,
       error: {
         _tag: "ConversationUnavailable",
         reason: "conversation not found",
+      },
+    };
+  }
+  if (lockedRow.archived_at !== null && lockedRow.archived_at !== undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ConversationUnavailable",
+        reason: "conversation is archived",
       },
     };
   }

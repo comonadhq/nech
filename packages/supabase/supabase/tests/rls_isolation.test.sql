@@ -1,6 +1,6 @@
 begin;
 
-select plan(75);
+select plan(100);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  14,
-  '[control:pgtap-workspace-isolation] all 14 M1 tables enable and force RLS'
+  16,
+  '[control:pgtap-workspace-isolation] [control:b05-sql-rls] all 16 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer')
+    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  6,
-  'all 6 restricted roles lack superuser, bypassrls, and inherit'
+  7,
+  'all 7 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -46,7 +46,7 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer')
+      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -59,10 +59,10 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer')
   ),
   0,
-  'every private SECURITY DEFINER function is owned by nech_auth_helper or nech_audit_writer'
+  'every private SECURITY DEFINER function is owned by nech_auth_helper, nech_audit_writer, or nech_bootstrap_writer'
 );
 
 select is(
@@ -592,6 +592,201 @@ set local role nech_runtime;
 select is((select count(*)::integer from private.lookup_credential('pgtap_agent_hash')), 0, 'lookup_credential excludes revoked credentials');
 select is((select count(*)::integer from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')), 0, 'list_human_workspaces excludes revoked human participants');
 reset role;
+
+update public.participants set revoked_at = null where id = '20000000-0000-4000-8000-000000000001';
+update public.contacts set revoked_at = null where id = '50000000-0000-4000-8000-000000000001';
+update private.credentials set revoked_at = null where id = '60000000-0000-4000-8000-000000000001';
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-000000000005', '10000000-0000-4000-8000-000000000001', 'human', 'member', '30000000-0000-4000-8000-000000000005', 'Charlie Hidden'),
+  ('20000000-0000-4000-8000-000000000006', '10000000-0000-4000-8000-000000000001', 'human', 'admin', '30000000-0000-4000-8000-000000000006', 'Dana Admin');
+
+insert into public.conversations (id, workspace_id, kind, last_sequence) values
+  ('70000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000001', 'public_channel', 0);
+
+insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+  ('70000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000001', 'discoverable', 'Discoverable', 'Public room');
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 'owner');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+select set_config('nech.auth_mode', 'external-contact-token', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from public.participants where id = '20000000-0000-4000-8000-000000000005'),
+  0,
+  '[control:external-contact-isolation] external contact cannot see non-shared workspace participant Charlie'
+);
+select is(
+  (select count(*)::integer from public.participants),
+  3,
+  'external contact sees only its 3 shared #general co-members'
+);
+select is(
+  (select count(*)::integer from private.list_discoverable_public_channels()),
+  0,
+  'external contact sees 0 discoverable public channels'
+);
+select is(
+  private.can_join_public_channel('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000004'),
+  false,
+  'external contact cannot self-join discoverable public channel'
+);
+select is(
+  (select count(*)::integer from public.channels where conversation_id = '70000000-0000-4000-8000-000000000001'),
+  1,
+  'external contact retains explicit #general guest channel membership'
+);
+reset role;
+
+update public.contacts set scopes = array['messages:read'] where id = '50000000-0000-4000-8000-000000000001';
+set local role nech_runtime;
+select is(
+  (select scopes from private.lookup_credential('pgtap_guest_hash')),
+  array['messages:read']::text[],
+  'lookup_credential intersects external contact scopes with credential scopes'
+);
+reset role;
+update public.contacts set scopes = array['messages:send', 'messages:read'] where id = '50000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000005', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000005', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'human-jwt', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from private.list_discoverable_public_channels()),
+  2,
+  'internal human non-member sees both discoverable public channels'
+);
+select is(
+  (select count(*)::integer from public.channels),
+  0,
+  'base channels table RLS stays strictly membership-only for unjoined internal human'
+);
+select throws_ok(
+  $$insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, expires_at)
+    values ('10000000-0000-4000-8000-000000000001', 'member_forged_hash', 'member', '20000000-0000-4000-8000-000000000005', now() + interval '1 day')$$,
+  '42501',
+  null,
+  'workspace member cannot issue workspace invite'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000006', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000006', true);
+set local role nech_tenant;
+select throws_ok(
+  $$insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, expires_at)
+    values ('10000000-0000-4000-8000-000000000001', 'admin_escalated_hash', 'admin', '20000000-0000-4000-8000-000000000006', now() + interval '1 day')$$,
+  '42501',
+  null,
+  'workspace admin cannot issue admin-role invite'
+);
+select lives_ok(
+  $$insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, expires_at)
+    values ('10000000-0000-4000-8000-000000000001', 'admin_member_hash', 'member', '20000000-0000-4000-8000-000000000006', now() + interval '1 day')$$,
+  'workspace admin can issue member-role invite'
+);
+select is(
+  (select count(*)::integer from public.channels where conversation_id = '70000000-0000-4000-8000-000000000002'),
+  0,
+  'non-member workspace admin sees 0 private channel rows under RLS'
+);
+update public.channels set name = 'Hijacked' where conversation_id = '70000000-0000-4000-8000-000000000002';
+reset role;
+
+select is(
+  (select name from public.channels where conversation_id = '70000000-0000-4000-8000-000000000002'),
+  'Private A',
+  'private channel remains untouched by non-member workspace admin'
+);
+
+set local role nech_runtime;
+select is(
+  (select count(*)::integer from private.preview_workspace_invite('admin_member_hash')),
+  1,
+  '[control:workspace-invite-single-use] preview_workspace_invite returns active invite without consuming it'
+);
+select is(
+  (select outcome from private.redeem_workspace_invite('30000000-0000-4000-8000-000000000005', 'admin_member_hash', 'Charlie')),
+  'already_member',
+  'active workspace member gets already_member without consuming invite'
+);
+select is(
+  (select count(*)::integer from private.preview_workspace_invite('admin_member_hash')),
+  1,
+  'invite remains active after already_member rejection'
+);
+reset role;
+
+update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-000000000005';
+set local role nech_runtime;
+select is(
+  (select outcome from private.redeem_workspace_invite('30000000-0000-4000-8000-000000000005', 'admin_member_hash', 'Charlie')),
+  'revoked_member',
+  'revoked human participant gets revoked_member fail-closed without consuming invite'
+);
+select is(
+  (select outcome from private.redeem_workspace_invite('30000000-0000-4000-8000-000000000099', 'admin_member_hash', 'Eve New')),
+  'redeemed',
+  'eligible new human redeems invite once'
+);
+select is(
+  (select outcome from private.redeem_workspace_invite('30000000-0000-4000-8000-000000000098', 'admin_member_hash', 'Frank Late')),
+  'unavailable',
+  'second redemption of consumed invite fails as unavailable'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select lives_ok(
+  $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
+    values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 1, 'Cite primary sources.', '20000000-0000-4000-8000-000000000001')$$,
+  '[control:channel-instructions-immutable] active human owner inserts channel instruction version 1'
+);
+select throws_ok(
+  $$update public.channel_instruction_versions set body = 'Tampered' where id = 'a0000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_tenant cannot update channel_instruction_versions'
+);
+select throws_ok(
+  $$update public.conversations set archived_at = now() where id = '70000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'default #general channel cannot be archived'
+);
+select lives_ok(
+  $$update public.conversations set archived_at = now() where id = '70000000-0000-4000-8000-000000000004'$$,
+  'non-general channel can be archived by channel owner'
+);
+select throws_ok(
+  $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 1, 'archived-send', 'h', '[{"type":"text","text":"nope"}]'::jsonb)$$,
+  '42501',
+  null,
+  'archived channel rejects new message inserts under RLS'
+);
+reset role;
+
+select throws_ok(
+  $$delete from public.channel_instruction_versions where id = 'a0000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'even superuser delete is blocked by append-only channel_instruction_versions trigger'
+);
 
 select * from finish();
 

@@ -97,13 +97,17 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function readPgErrorCode(error: unknown): string | undefined {
+export function readPgErrorCode(error: unknown): string | undefined {
   if (!isRecord(error)) return undefined;
   if (typeof error.code === "string") return error.code;
   if (isRecord(error.cause) && typeof error.cause.code === "string") {
     return error.cause.code;
   }
   return undefined;
+}
+
+export function getInternalRlsClient(rlsDb: RlsDb): Sql | undefined {
+  return rlsHandles.get(rlsDb)?.client;
 }
 
 function parseBackendPid(value: unknown): number {
