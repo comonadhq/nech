@@ -7,6 +7,11 @@ import {
   type SubmitShellMessageOutcome,
 } from "../src/lib/api-client";
 import {
+  createPendingSubmission,
+  toRetrySendInput,
+  type PendingSubmission,
+} from "../src/lib/pending-send";
+import {
   composeShellMessage,
   loadWorkspaceShell,
   type ComposeMessageResult,
@@ -33,6 +38,11 @@ export type ComposeShellMessageWitness = AssertAssignable<
   typeof composeShellMessage
 >;
 
+export type RetrySendInputWitness = AssertAssignable<
+  (pending: PendingSubmission) => SendMessageInputDto,
+  typeof toRetrySendInput
+>;
+
 export type SubmitShellMessageWitness = AssertAssignable<
   (
     workspaceSlug: string,
@@ -53,5 +63,14 @@ export async function composedWebShellRoundTrip(
   if (loaded.kind !== "ok") return loaded;
   const composed = composeShellMessage(loaded.view, text, idempotencyKey);
   if (!composed.ok) return composed;
-  return submitShellMessage(workspaceSlug, composed.input);
+  const activeChannel = loaded.view.activeChannel;
+  if (activeChannel === null) return composed;
+  const pending = createPendingSubmission({
+    idempotencyKey: composed.input.idempotencyKey,
+    conversationId: composed.input.conversationId,
+    channelSlug: activeChannel.slug,
+    channelName: activeChannel.name,
+    text,
+  });
+  return submitShellMessage(workspaceSlug, toRetrySendInput(pending));
 }

@@ -83,7 +83,7 @@
     },
     {
       "criterion": "WEB-SLUG-PRIVACY-01",
-      "controls": ["web-slug-privacy"]
+      "controls": ["web-slug-privacy", "web-slug-outage-503"]
     },
     {
       "criterion": "WEB-SEND-ROUNDTRIP-01",
@@ -107,7 +107,7 @@
     },
     {
       "criterion": "SPEC-TRACE-01",
-      "controls": ["web-ci-gate", "ui-sdk-gate", "import-boundary"]
+      "controls": ["spec-trace-valid"]
     }
   ],
   "exemptions": [

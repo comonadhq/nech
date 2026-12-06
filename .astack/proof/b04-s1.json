@@ -7,6 +7,7 @@
     { "path": ".formatignore", "obligation": "UI-SDK-GATE-01" },
     { "path": ".github/workflows/check.yml", "obligation": "WEB-CI-GATE-01" },
     { "path": ".gitignore", "obligation": "WEB-E2E-LIFECYCLE-01" },
+    { "path": "CONTEXT.md", "obligation": "SPEC-TRACE-01" },
     { "path": "NOTICE.md", "obligation": "IMPORT-BOUNDARY-WEB-01" },
     { "path": "apps/api/**", "obligation": "WORKSPACE-SHELL-DOORS-01" },
     { "path": "apps/app/**", "obligation": "WEB-SEND-ROUNDTRIP-01" },
@@ -48,15 +49,15 @@
     "terms": ["Workspace", "Participant", "Conversation", "Channel", "Message"],
     "invariants": [
       {
-        "name": "Unauthenticated or revoked requests to protected web shell routes redirect to login before rendering workspace data",
-        "modelRef": "NoUnauthDataLeak"
+        "name": "Unauthenticated or revoked requests to protected web portal routes never render workspace data",
+        "modelRef": "NoUnauthRenderedShell"
       },
       {
-        "name": "Foreign or revoked workspace slugs never expose tenant data or accept cross-tenant writes",
-        "modelRef": "NoCrossTenantLeak"
+        "name": "Foreign or revoked workspace slugs never render cross-tenant data or commit cross-tenant writes",
+        "modelRef": "NoCrossTenantRenderedShell"
       },
       {
-        "name": "Retrying a failed browser message preserves the original channel and idempotency key after switching channels",
+        "name": "Retrying a failed browser submission preserves the original target channel and idempotency key after switching channels",
         "modelRef": "RetryPreservesOriginalChannel"
       }
     ],
@@ -108,10 +109,24 @@
     "carrier": {
       "kind": "promise-result",
       "error": "WorkspaceShellLoadOutcome",
-      "observation": "Browser navigation, BFF HTTP responses, and PostgreSQL message rows observed through Next.js 16 proxy, API client, and Playwright E2E",
+      "observation": "Browser navigation, server BFF HTTP responses, and PostgreSQL message rows observed through Next.js 16 proxy, API client, and Playwright E2E",
       "rejection": "Expected auth, authorization, slug-not-found, CSRF, and upstream availability failures return typed discriminated outcomes and no-store HTTP responses without leaking bearer tokens or foreign workspace records"
     },
     "objects": [
+      {
+        "name": "WorkspaceShellInputDto",
+        "link": {
+          "path": "packages/contracts/src/contracts.generated.ts",
+          "symbol": "WorkspaceShellInputDto"
+        }
+      },
+      {
+        "name": "WorkspaceShellLoadOutcome",
+        "link": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "WorkspaceShellLoadOutcome"
+        }
+      },
       {
         "name": "WorkspaceShellView",
         "link": {
@@ -120,17 +135,17 @@
         }
       },
       {
-        "name": "ComposeMessageResult",
+        "name": "PendingSubmission",
         "link": {
-          "path": "apps/app/src/lib/workspace-shell-model.ts",
-          "symbol": "ComposeMessageResult"
+          "path": "apps/app/src/lib/pending-send.ts",
+          "symbol": "PendingSubmission"
         }
       },
       {
-        "name": "WorkspaceShellLoadOutcome",
+        "name": "SendMessageInputDto",
         "link": {
-          "path": "apps/app/src/lib/workspace-shell.ts",
-          "symbol": "WorkspaceShellLoadOutcome"
+          "path": "packages/contracts/src/contracts.generated.ts",
+          "symbol": "SendMessageInputDto"
         }
       },
       {
@@ -144,8 +159,8 @@
     "arrows": [
       {
         "name": "loadWorkspaceShell",
-        "from": "WorkspaceShellLoadOutcome",
-        "to": "WorkspaceShellView",
+        "from": "WorkspaceShellInputDto",
+        "to": "WorkspaceShellLoadOutcome",
         "link": {
           "path": "apps/app/src/lib/workspace-shell.ts",
           "symbol": "loadWorkspaceShell"
@@ -153,18 +168,18 @@
         "effects": ["network", "env"]
       },
       {
-        "name": "composeShellMessage",
-        "from": "WorkspaceShellView",
-        "to": "ComposeMessageResult",
+        "name": "toRetrySendInput",
+        "from": "PendingSubmission",
+        "to": "SendMessageInputDto",
         "link": {
-          "path": "apps/app/src/lib/workspace-shell-model.ts",
-          "symbol": "composeShellMessage"
+          "path": "apps/app/src/lib/pending-send.ts",
+          "symbol": "toRetrySendInput"
         },
         "effects": []
       },
       {
         "name": "submitShellMessage",
-        "from": "ComposeMessageResult",
+        "from": "SendMessageInputDto",
         "to": "SubmitShellMessageOutcome",
         "link": {
           "path": "apps/app/src/lib/api-client.ts",
@@ -175,11 +190,7 @@
     ],
     "composites": [
       {
-        "arrows": [
-          "loadWorkspaceShell",
-          "composeShellMessage",
-          "submitShellMessage"
-        ],
+        "arrows": ["toRetrySendInput", "submitShellMessage"],
         "op": ">=>"
       }
     ],
@@ -221,10 +232,10 @@
   "abstraction": {
     "hides": "Supabase SSR cookie refresh and immediate session revocation checks in Next.js 16 proxy.ts, server-side Bearer JWT forwarding to apps/api, UI SDK primitive wrapping in packages/ui, design-token CSS generation, and retry-safe idempotency state across nuqs channel switches",
     "callersKnow": [
-      "Protected web pages and API routes reject unauthenticated or revoked sessions with no-store responses and canonical local return URLs",
+      "Protected portal pages and API routes reject unauthenticated or revoked sessions with no-store responses and canonical local return URLs",
       "apps/app and packages/ui hold zero effect imports, zero direct database imports, and zero bare HTML interactive controls",
-      "GET /v1/me/workspaces and projected workspaces.shell resolve active human memberships and channels solely through PostgreSQL RLS",
-      "Browser message sends and cross-channel retries commit at most once to the original conversation with the original idempotency key"
+      "GET /v1/me/workspaces resolves active human memberships through SECURITY DEFINER private.list_human_workspaces (nech_auth_helper), while projected workspaces.shell admits every active workspace principal holding messages:read scope under PostgreSQL RLS",
+      "Browser message sends lock further sends while a failed submission awaits retry or discard, and retries commit at most once to the original conversation with the original idempotency key"
     ],
     "deletionTest": "Removing apps/app proxy.ts, server BFF routes, tooling/ui-sdk.ts, or tooling/check-imports.ts would expose bearer tokens to browser JS, allow unguarded raw controls or direct database imports in web routes, and break cross-tenant and CSRF guarantees",
     "alternatives": [
@@ -261,14 +272,14 @@
       },
       {
         "concrete": {
-          "path": "apps/app/src/lib/api-client.ts",
-          "symbol": "submitShellMessage"
+          "path": "apps/app/src/lib/pending-send.ts",
+          "symbol": "toRetrySendInput"
         },
         "modelAction": "RetryPendingSend"
       }
     ],
     "omitted": [
-      "Hosted Vercel and Fly.io edge deployments, OAuth providers, and M2 channel creation belong to later milestone blocks per B04 Scope"
+      "Hosted Vercel and Fly.io edge deployments, OAuth providers, marketing website apps/web, and M2 channel creation belong to later milestone blocks per B04 Scope"
     ]
   },
   "model": {
@@ -276,15 +287,15 @@
     "config": "formal/B04WebShell.cfg",
     "dependencies": [],
     "bounds": [
-      "Users = {\"uA\", \"uB\"}, Workspaces = {\"wsA\", \"wsB\"}, Channels = {\"general\", \"engineering\"}, and Keys = {\"k1\"} modeling session sign-in and revocation, tenant-isolated shell loads, channel switches, and retry-safe submissions"
+      "Users = {\"uA\", \"uB\"}, Workspaces = {\"wsA\", \"wsB\"}, Channels = {\"general\", \"engineering\"}, and Keys = {\"k1\"} modeling session sign-in and revocation, rendered shell isolation, channel switches, and retry-safe submissions"
     ],
     "fairness": [
       "Weak fairness on DiscardPendingSend ensures pending failed submissions eventually settle"
     ],
     "invariants": [
       "TypeOK",
-      "NoUnauthDataLeak",
-      "NoCrossTenantLeak",
+      "NoUnauthRenderedShell",
+      "NoCrossTenantRenderedShell",
       "RetryPreservesOriginalChannel"
     ],
     "properties": ["PendingSubmissionsSettle"]
@@ -302,6 +313,6 @@
   },
   "limits": [
     "Playwright E2E tests execute Chromium against local next start, local apps/api, and local Supabase Auth and PostgreSQL rather than hosted Vercel or Fly.io infrastructure.",
-    "The finite TLA+ model bounds users, workspaces, channels, and keys to verify auth denial, tenant isolation, and retry channel preservation rather than full browser DOM or Next.js router internals."
+    "The finite TLA+ model bounds users, workspaces, channels, and keys to verify rendered shell isolation and retry channel preservation rather than full browser DOM or Next.js router internals."
   ]
 }
