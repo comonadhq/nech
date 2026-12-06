@@ -291,12 +291,97 @@ export function scanUiSdkSourceFile(
       return;
     }
 
-    if (node.type === "ImportExpression") {
+    if (node.type === "TSImportType") {
       const specifier = readStaticString(node.source);
       if (specifier !== undefined) {
+        checkImportSpecifier(specifier, "type import");
+      }
+      return;
+    }
+
+    if (
+      node.type === "TSImportEqualsDeclaration" &&
+      isRecord(node.moduleReference) &&
+      node.moduleReference.type === "TSExternalModuleReference"
+    ) {
+      const specifier = readStaticString(node.moduleReference.expression);
+      if (specifier !== undefined) {
+        checkImportSpecifier(specifier, "import-equals");
+      }
+      return;
+    }
+
+    if (node.type === "ImportExpression") {
+      const specifier = readStaticString(node.source);
+      if (specifier === undefined) {
+        violations.push(
+          `${filePath}: non-literal dynamic import() is forbidden in UI sources`,
+        );
+      } else {
         checkImportSpecifier(specifier, "dynamic import");
       }
       return;
+    }
+
+    if (node.type === "VariableDeclarator" && isRecord(node.init)) {
+      const isReactNamespaceInit =
+        (node.init.type === "Identifier" &&
+          typeof node.init.name === "string" &&
+          reactNamespaces.has(node.init.name)) ||
+        (node.init.type === "CallExpression" &&
+          isRecord(node.init.callee) &&
+          node.init.callee.type === "Identifier" &&
+          node.init.callee.name === "require" &&
+          Array.isArray(node.init.arguments) &&
+          node.init.arguments.length > 0 &&
+          (readStaticString(node.init.arguments[0]) === "react" ||
+            readStaticString(node.init.arguments[0]) === "react/jsx-runtime" ||
+            readStaticString(node.init.arguments[0]) ===
+              "react/jsx-dev-runtime"));
+
+      if (isReactNamespaceInit && isRecord(node.id)) {
+        if (node.id.type === "Identifier" && typeof node.id.name === "string") {
+          reactNamespaces.add(node.id.name);
+        } else if (
+          node.id.type === "ObjectPattern" &&
+          Array.isArray(node.id.properties)
+        ) {
+          for (const prop of node.id.properties) {
+            if (!isRecord(prop) || prop.type !== "Property") continue;
+            const keyName = readObjectPropKey(prop);
+            if (
+              keyName !== undefined &&
+              REACT_FACTORY_NAMES.has(keyName) &&
+              isRecord(prop.value) &&
+              prop.value.type === "Identifier" &&
+              typeof prop.value.name === "string"
+            ) {
+              reactFactoryIdentifiers.add(prop.value.name);
+            }
+          }
+        }
+      } else if (
+        node.init.type === "MemberExpression" &&
+        isRecord(node.init.object) &&
+        node.init.object.type === "Identifier" &&
+        typeof node.init.object.name === "string" &&
+        reactNamespaces.has(node.init.object.name) &&
+        isRecord(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        const propName =
+          node.init.computed === true
+            ? readStaticString(node.init.property)
+            : isRecord(node.init.property) &&
+                node.init.property.type === "Identifier" &&
+                typeof node.init.property.name === "string"
+              ? node.init.property.name
+              : undefined;
+        if (propName !== undefined && REACT_FACTORY_NAMES.has(propName)) {
+          reactFactoryIdentifiers.add(node.id.name);
+        }
+      }
     }
 
     if (
@@ -326,11 +411,13 @@ export function scanUiSdkSourceFile(
         } else if (tag === "input") {
           let isHidden = false;
           for (const attr of attrs) {
+            if (isRecord(attr) && attr.type === "JSXSpreadAttribute") {
+              isHidden = false;
+              continue;
+            }
             if (readJsxAttrName(attr) === "type" && isRecord(attr)) {
               const typeVal = readStaticString(attr.value);
-              if (typeVal === "hidden") {
-                isHidden = true;
-              }
+              isHidden = typeVal === "hidden";
             }
           }
           if (!isHidden) {
@@ -385,17 +472,22 @@ export function scanUiSdkSourceFile(
         isElementFactory = true;
       } else if (
         node.callee.type === "MemberExpression" &&
-        node.callee.computed !== true &&
         isRecord(node.callee.object) &&
         node.callee.object.type === "Identifier" &&
         typeof node.callee.object.name === "string" &&
-        reactNamespaces.has(node.callee.object.name) &&
-        isRecord(node.callee.property) &&
-        node.callee.property.type === "Identifier" &&
-        typeof node.callee.property.name === "string" &&
-        REACT_FACTORY_NAMES.has(node.callee.property.name)
+        reactNamespaces.has(node.callee.object.name)
       ) {
-        isElementFactory = true;
+        const propName =
+          node.callee.computed === true
+            ? readStaticString(node.callee.property)
+            : isRecord(node.callee.property) &&
+                node.callee.property.type === "Identifier" &&
+                typeof node.callee.property.name === "string"
+              ? node.callee.property.name
+              : undefined;
+        if (propName !== undefined && REACT_FACTORY_NAMES.has(propName)) {
+          isElementFactory = true;
+        }
       }
 
       if (!isElementFactory || args.length === 0) return;
@@ -462,13 +554,20 @@ export function scanUiCssFile(
   const violations: string[] = [];
   const stripped = stripCssComments(content);
 
-  if (/@import\s+["']@ui-sdk\/core\/web\.css["']/.test(stripped)) {
+  if (
+    /@import\s+(?:url\(\s*)?["']@ui-sdk\/core\/web\.css["']\s*\)?/.test(
+      stripped,
+    )
+  ) {
     violations.push(
       `${filePath}: forbidden @import "@ui-sdk/core/web.css"; keep Tailwind v4 styles cleanly layered`,
     );
   }
 
-  const tailwindMatch = /@import\s+["']tailwindcss["']\s*;/.exec(stripped);
+  const tailwindMatch =
+    /@import\s+(?:url\(\s*)?["']tailwindcss["']\s*\)?(?:\s+[^;]+)?\s*;/.exec(
+      stripped,
+    );
   if (tailwindMatch !== null) {
     const layerMatch = /@layer\s+ui-sdk\s*;/.exec(stripped);
     if (layerMatch === null || layerMatch.index > tailwindMatch.index) {
@@ -560,7 +659,10 @@ export function checkUiSdkManifests(repoRoot: string): readonly string[] {
       if (!existsSync(pkgPath)) continue;
       const relPkgPath = relative(repoRoot, pkgPath);
       const parsed: unknown = JSON.parse(readFileSync(pkgPath, "utf8"));
-      if (!isRecord(parsed)) continue;
+      if (!isRecord(parsed)) {
+        violations.push(`${relPkgPath}: package.json must be a JSON object`);
+        continue;
+      }
       const isUiPackage = group === "packages" && entry === "ui";
       if (isUiPackage) foundUiPackage = true;
 

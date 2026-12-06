@@ -247,6 +247,26 @@ export function scanClientSourceTreeAst(
         return;
       }
 
+      if (node.type === "TSImportType") {
+        const specifier = readStaticString(node.source);
+        if (specifier !== undefined) {
+          checkSpecifier(specifier, "type import");
+        }
+        return;
+      }
+
+      if (
+        node.type === "TSImportEqualsDeclaration" &&
+        isRecord(node.moduleReference) &&
+        node.moduleReference.type === "TSExternalModuleReference"
+      ) {
+        const specifier = readStaticString(node.moduleReference.expression);
+        if (specifier !== undefined) {
+          checkSpecifier(specifier, "import-equals");
+        }
+        return;
+      }
+
       if (node.type === "ImportExpression") {
         const specifier = readStaticString(node.source);
         if (specifier === undefined) {

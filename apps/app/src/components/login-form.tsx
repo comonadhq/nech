@@ -120,7 +120,7 @@ export function LoginForm({
 
         <Card>
           <CardHeader>
-            <CardTitle>
+            <CardTitle as="h1">
               {mode === "signin"
                 ? "Sign in to Nech"
                 : "Create your Nech account"}

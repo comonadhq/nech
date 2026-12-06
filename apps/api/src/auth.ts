@@ -1,11 +1,13 @@
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
+  listWorkspacesForHumanJwt,
   parseUserId,
   parseWorkspaceId,
   type AuthFailure,
   type CredentialLookupStore,
   type HumanJwtVerifier,
+  type HumanWorkspaceMembership,
   type ParticipantPrincipal,
   type Result,
   type VerifiedHumanJwtClaims,
@@ -168,10 +170,10 @@ function parseBearerHeader(headerValue: string | null): string | undefined {
   return match?.[1];
 }
 
-export async function authenticateHumanDiscoveryRequest(
+export async function discoverHumanWorkspacesRequest(
   headers: Headers,
-  deps: Pick<RequestAuthDeps, "jwtVerifier" | "now">,
-): Promise<Result<VerifiedHumanJwtClaims, AuthFailure>> {
+  deps: RequestAuthDeps,
+): Promise<Result<readonly HumanWorkspaceMembership[], AuthFailure>> {
   const token = parseBearerHeader(headers.get("authorization"));
   if (token === undefined) {
     return {
@@ -192,7 +194,12 @@ export async function authenticateHumanDiscoveryRequest(
     };
   }
   const now = deps.now ?? (() => new Date());
-  return deps.jwtVerifier.verify(token, now());
+  return listWorkspacesForHumanJwt(
+    deps.jwtVerifier,
+    deps.lookupStore,
+    token,
+    now,
+  );
 }
 
 export async function authenticateHttpRequest(

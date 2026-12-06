@@ -1,3 +1,7 @@
+create index if not exists participants_human_user_active_idx
+  on public.participants (user_id, workspace_id)
+  where kind = 'human' and revoked_at is null;
+
 drop policy if exists workspaces_select_auth_helper on public.workspaces;
 create policy workspaces_select_auth_helper on public.workspaces
   for select to nech_auth_helper

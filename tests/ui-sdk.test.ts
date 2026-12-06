@@ -127,13 +127,67 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       ),
     ).toBe(true);
 
+    const overriddenInput = scanUiSdkSourceFile(
+      "apps/app/src/overridden-input.tsx",
+      'export function Bad(props: Record<string, unknown>) { return <><input type="hidden" type="text" /><input type="hidden" {...props} /></>; }',
+      { allowDirectUiSdkImports: false },
+    );
+    expect(overriddenInput.violations.length).toBe(2);
+
+    const computedAndAliased = scanUiSdkSourceFile(
+      "apps/app/src/aliased-factory.ts",
+      [
+        'import * as React from "react";',
+        "const { createElement: ce } = React;",
+        'type Legacy = import("@radix-ui/react-dialog").DialogProps;',
+        'export const a = React["createElement"]("button", null, "x");',
+        'export const b = ce("select", null);',
+        "export const c = (p: string) => import(p);",
+        "export type T = Legacy;",
+      ].join("\n"),
+      { allowDirectUiSdkImports: false },
+    );
+    expect(
+      computedAndAliased.violations.some((v) => v.includes("<button>")),
+    ).toBe(true);
+    expect(
+      computedAndAliased.violations.some((v) => v.includes("<select>")),
+    ).toBe(true);
+    expect(
+      computedAndAliased.violations.some((v) =>
+        v.includes("@radix-ui/react-dialog"),
+      ),
+    ).toBe(true);
+    expect(
+      computedAndAliased.violations.some((v) =>
+        v.includes("non-literal dynamic import()"),
+      ),
+    ).toBe(true);
+
+    const cssSourceDirective = scanUiCssFile(
+      "apps/app/src/app/globals.css",
+      '@import "tailwindcss" source("../");\n@import url("@ui-sdk/core/web.css");\n',
+    );
+    expect(cssSourceDirective.some((v) => v.includes("@layer ui-sdk;"))).toBe(
+      true,
+    );
+    expect(
+      cssSourceDirective.some((v) => v.includes("@ui-sdk/core/web.css")),
+    ).toBe(true);
+
     const dir = mkdtempSync(join(tmpdir(), "nech-ui-sdk-fixture-"));
     try {
       mkdirSync(join(dir, "packages", "ui", "src"), { recursive: true });
       mkdirSync(join(dir, "packages", "design-tokens", "src"), {
         recursive: true,
       });
-      mkdirSync(join(dir, "apps", "web", "src"), { recursive: true });
+      mkdirSync(join(dir, "apps", "app", "src"), { recursive: true });
+      mkdirSync(join(dir, "apps", "bad-manifest"), { recursive: true });
+      writeFileSync(
+        join(dir, "apps", "bad-manifest", "package.json"),
+        "[]",
+        "utf8",
+      );
 
       writeFileSync(
         join(dir, "package.json"),
@@ -161,7 +215,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         "utf8",
       );
       writeFileSync(
-        join(dir, "apps", "web", "package.json"),
+        join(dir, "apps", "app", "package.json"),
         JSON.stringify({
           name: "@nech/app",
           dependencies: {
@@ -184,6 +238,11 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       expect(
         manifestViolations.some((v) =>
           v.includes("may only be declared in packages/ui/package.json"),
+        ),
+      ).toBe(true);
+      expect(
+        manifestViolations.some((v) =>
+          v.includes("package.json must be a JSON object"),
         ),
       ).toBe(true);
 

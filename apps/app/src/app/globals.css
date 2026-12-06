@@ -1,4 +1,2 @@
-@layer ui-sdk;
-@import "tailwindcss";
 @import "@nech/ui/styles.css";
-@source "../../../../packages/ui/src";
+@source "../../src";

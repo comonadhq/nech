@@ -548,6 +548,38 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(missingRes.status).toBe(404);
     expect(await privateRes.json()).toEqual(await missingRes.json());
 
+    const protoQueryRes = await app.fetch(
+      new Request("http://localhost/v1/workspace-shell?__proto__=polluted", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${guestToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(protoQueryRes.status).toBe(400);
+    expect(await protoQueryRes.json()).toEqual({
+      error: {
+        code: "INVALID_INPUT",
+        message: "invalid request payload",
+      },
+    });
+
+    const trpcShellRes = await app.fetch(
+      new Request(
+        `http://localhost/trpc/workspaces.shell?input=${encodeURIComponent(JSON.stringify({ channelSlug: "general" }))}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(trpcShellRes.status).toBe(200);
+    expect(trpcShellRes.headers.get("cache-control")).toContain("no-store");
+
     await admin`update public.contacts set revoked_at = now() where id = ${contactAGuestId}::uuid`;
     try {
       const revokedRes = await app.fetch(

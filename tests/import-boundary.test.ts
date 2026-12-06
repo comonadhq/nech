@@ -48,10 +48,10 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       rmSync(dtsFile);
 
       const webRoot = join(dir, "repo");
-      mkdirSync(join(webRoot, "apps", "web", "src"), { recursive: true });
+      mkdirSync(join(webRoot, "apps", "app", "src"), { recursive: true });
       mkdirSync(join(webRoot, "packages", "db", "src"), { recursive: true });
       writeFileSync(
-        join(webRoot, "apps", "web", "src", "leak.ts"),
+        join(webRoot, "apps", "app", "src", "leak.ts"),
         [
           'import postgres from "postgres";',
           'import { createRlsDb } from "../../../packages/db/src";',
@@ -60,8 +60,17 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
         ].join("\n"),
         "utf8",
       );
+      writeFileSync(
+        join(webRoot, "apps", "app", "src", "ts-import-forms.ts"),
+        [
+          'export type LeakedEffect = import("effect").Effect<number>;',
+          'import db = require("@nech/db");',
+          "export const leakedDb = db;",
+        ].join("\n"),
+        "utf8",
+      );
       const astViolations = scanClientSourceTreeAst(
-        join(webRoot, "apps", "web", "src"),
+        join(webRoot, "apps", "app", "src"),
         webRoot,
         { forbidDbAndServer: true },
       );
@@ -74,17 +83,23 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       expect(
         astViolations.some((v) => v.includes("non-literal dynamic import()")),
       ).toBe(true);
+      expect(
+        astViolations.some((v) => v.includes('type import "effect"')),
+      ).toBe(true);
+      expect(
+        astViolations.some((v) => v.includes('import-equals "@nech/db"')),
+      ).toBe(true);
 
-      mkdirSync(join(webRoot, "apps", "web", ".next", "server", "chunks"), {
+      mkdirSync(join(webRoot, "apps", "app", ".next", "server", "chunks"), {
         recursive: true,
       });
       writeFileSync(
-        join(webRoot, "apps", "web", ".next", "server", "chunks", "leaked.js"),
+        join(webRoot, "apps", "app", ".next", "server", "chunks", "leaked.js"),
         'const p = require("drizzle-orm/postgres-js"); module.exports = p;\n',
         "utf8",
       );
       const nextScan = scanNextBuildOutputs(
-        join(webRoot, "apps", "web"),
+        join(webRoot, "apps", "app"),
         webRoot,
       );
       expect(nextScan.scannedFiles).toBe(1);
