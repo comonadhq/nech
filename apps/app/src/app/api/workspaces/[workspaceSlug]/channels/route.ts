@@ -43,13 +43,33 @@ export async function POST(
     return jsonError(400, "INVALID_INPUT", "slug and name are required");
   }
 
-  const kind =
-    body.kind === "private_channel" || body.kind === "public_channel"
-      ? body.kind
-      : undefined;
-  const purpose = typeof body.purpose === "string" ? body.purpose : undefined;
+  let kind: "public_channel" | "private_channel" | undefined;
+  if (body.kind !== undefined) {
+    if (body.kind !== "public_channel" && body.kind !== "private_channel") {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "kind must be public_channel or private_channel",
+      );
+    }
+    kind = body.kind;
+  }
+  if (body.purpose !== undefined && typeof body.purpose !== "string") {
+    return jsonError(400, "INVALID_INPUT", "purpose must be a string");
+  }
+  const purpose = body.purpose;
+  if (
+    body.initialInstructions !== undefined &&
+    typeof body.initialInstructions !== "string"
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "initialInstructions must be a string",
+    );
+  }
   const initialInstructions =
-    typeof body.initialInstructions === "string" &&
+    body.initialInstructions !== undefined &&
     body.initialInstructions.trim() !== ""
       ? body.initialInstructions
       : undefined;
@@ -91,14 +111,24 @@ export async function PATCH(
     return jsonError(400, "INVALID_INPUT", "conversationId is required");
   }
 
+  if (body.slug !== undefined && typeof body.slug !== "string") {
+    return jsonError(400, "INVALID_INPUT", "slug must be a string");
+  }
+  if (body.name !== undefined && typeof body.name !== "string") {
+    return jsonError(400, "INVALID_INPUT", "name must be a string");
+  }
+  if (body.purpose !== undefined && typeof body.purpose !== "string") {
+    return jsonError(400, "INVALID_INPUT", "purpose must be a string");
+  }
+
   const result = await updateChannel(
     resolved.accessToken,
     resolved.workspaceId,
     {
       conversationId: body.conversationId,
-      ...(typeof body.slug === "string" ? { slug: body.slug } : {}),
-      ...(typeof body.name === "string" ? { name: body.name } : {}),
-      ...(typeof body.purpose === "string" ? { purpose: body.purpose } : {}),
+      ...(body.slug !== undefined ? { slug: body.slug } : {}),
+      ...(body.name !== undefined ? { name: body.name } : {}),
+      ...(body.purpose !== undefined ? { purpose: body.purpose } : {}),
     },
     { signal: request.signal },
   );

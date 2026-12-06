@@ -54,11 +54,39 @@ export async function POST(
   const parsed = await readJsonBody(request, INVITE_RESPONSE_HEADERS);
   if (!parsed.ok) return parsed.response;
 
-  const body = isRecord(parsed.body) ? parsed.body : {};
-  const role =
-    body.role === "admin" || body.role === "member" ? body.role : undefined;
-  const expiresInHours =
-    typeof body.expiresInHours === "number" ? body.expiresInHours : undefined;
+  if (!isRecord(parsed.body)) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "JSON object body is required",
+      INVITE_RESPONSE_HEADERS,
+    );
+  }
+  const body = parsed.body;
+  let role: "admin" | "member" | undefined;
+  if (body.role !== undefined) {
+    if (body.role !== "admin" && body.role !== "member") {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "role must be admin or member",
+        INVITE_RESPONSE_HEADERS,
+      );
+    }
+    role = body.role;
+  }
+  if (
+    body.expiresInHours !== undefined &&
+    typeof body.expiresInHours !== "number"
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "expiresInHours must be a number",
+      INVITE_RESPONSE_HEADERS,
+    );
+  }
+  const expiresInHours = body.expiresInHours;
 
   const result = await issueWorkspaceInvite(
     resolved.accessToken,

@@ -778,6 +778,40 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     );
     expect(forgedHeaderRes.status).toBe(404);
 
+    const badChannelKindRes = await fetch(
+      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
+      {
+        method: "POST",
+        headers: {
+          cookie: cookieHeader,
+          origin: WEB_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          slug: `bad-kind-${randomUUID().slice(0, 8)}`,
+          name: "Bad Kind",
+          kind: "invalid_kind",
+        }),
+      },
+    );
+    expect(badChannelKindRes.status).toBe(400);
+
+    const badInviteRoleRes = await fetch(
+      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/invites`,
+      {
+        method: "POST",
+        headers: {
+          cookie: cookieHeader,
+          origin: WEB_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          role: "owner",
+        }),
+      },
+    );
+    expect(badInviteRoleRes.status).toBe(400);
+
     const [csrfRows] = await admin<{ count: string }[]>`
       select count(*)::text as count
       from public.messages
@@ -1160,6 +1194,28 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       page.getByRole("heading", { name: "No active workspaces yet" }),
     ).toBeVisible();
     await assertZeroSevereAxeViolations(page, "/onboarding post-signup");
+
+    const signupCookies = await page.context().cookies();
+    const signupCookieHeader = signupCookies
+      .map((cookie) => `${cookie.name}=${cookie.value}`)
+      .join("; ");
+    const logoutWithPending = await fetch(`${WEB_ORIGIN}/api/auth/logout`, {
+      method: "POST",
+      headers: {
+        cookie: `${signupCookieHeader}; nech_pending_invite=stale-token`,
+        origin: WEB_ORIGIN,
+      },
+    });
+    expect(logoutWithPending.status).toBe(200);
+    const logoutSetCookies = logoutWithPending.headers.getSetCookie();
+    expect(
+      logoutSetCookies.some(
+        (header) =>
+          header.startsWith("nech_pending_invite=;") &&
+          header.toLowerCase().includes("max-age=0") &&
+          header.toLowerCase().includes("httponly"),
+      ),
+    ).toBe(true);
 
     const [createdRow] = await admin<{ id: string }[]>`
       select id::text as id

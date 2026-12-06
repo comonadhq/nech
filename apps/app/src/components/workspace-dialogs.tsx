@@ -192,19 +192,33 @@ export function WorkspaceInvitesDialog({
   const [copied, setCopied] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  const loadSeqRef = React.useRef(0);
+  const loadAbortRef = React.useRef<AbortController | null>(null);
+
   const loadInvites = React.useCallback(async (): Promise<void> => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    const seq = loadSeqRef.current + 1;
+    loadSeqRef.current = seq;
     setLoading(true);
     setErrorMessage(null);
     try {
       const response = await fetch(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invites`,
-        { method: "GET", cache: "no-store" },
+        { method: "GET", cache: "no-store", signal: controller.signal },
       );
+      if (loadSeqRef.current !== seq || controller.signal.aborted) {
+        return;
+      }
       let payload: unknown;
       try {
         payload = await response.json();
       } catch {
         payload = undefined;
+      }
+      if (loadSeqRef.current !== seq || controller.signal.aborted) {
+        return;
       }
       if (!response.ok) {
         setErrorMessage(readApiError(payload, "Unable to load invites."));
@@ -212,19 +226,30 @@ export function WorkspaceInvitesDialog({
       }
       setInvites(parseInvitesArray(payload));
     } catch {
+      if (loadSeqRef.current !== seq || controller.signal.aborted) {
+        return;
+      }
       setErrorMessage("Network error while loading workspace invites.");
     } finally {
-      setLoading(false);
+      if (loadSeqRef.current === seq) {
+        setLoading(false);
+      }
     }
   }, [workspaceSlug]);
 
   React.useEffect(() => {
     if (!open) {
+      loadAbortRef.current?.abort();
+      loadAbortRef.current = null;
       setIssuedLink(null);
       setCopied(false);
       return;
     }
     void loadInvites();
+    return () => {
+      loadAbortRef.current?.abort();
+      loadAbortRef.current = null;
+    };
   }, [open, loadInvites]);
 
   async function handleIssue(

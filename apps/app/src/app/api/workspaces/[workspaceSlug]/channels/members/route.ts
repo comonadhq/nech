@@ -46,8 +46,13 @@ export async function POST(
       "conversationId and participantId are required",
     );
   }
-  const role =
-    body.role === "owner" || body.role === "member" ? body.role : undefined;
+  let role: "owner" | "member" | undefined;
+  if (body.role !== undefined) {
+    if (body.role !== "owner" && body.role !== "member") {
+      return jsonError(400, "INVALID_INPUT", "role must be owner or member");
+    }
+    role = body.role;
+  }
 
   const result = await addChannelMember(
     resolved.accessToken,
