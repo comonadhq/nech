@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { listWorkspaces, loadShell } from "../src/lib/api-client";
 import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
+import {
+  buildClearPendingInviteCookieOptions,
+  buildPendingInviteCookieOptions,
+} from "../src/lib/invite-cookie";
 import { assertSameOriginMutation } from "../src/lib/origin";
 import {
   createPendingSubmission,
@@ -84,7 +88,14 @@ const SAMPLE_VIEW: WorkspaceShellView = {
 describe("apps/app security, return URL, origin, and retry-safe composer invariants", () => {
   test("[control:web-return-url] sanitizeReturnUrl allows canonical workspace paths and blocks external, protocol-relative, backslash, and non-allowlisted paths", () => {
     expect(sanitizeReturnUrl("/onboarding")).toBe("/onboarding");
+    expect(sanitizeReturnUrl("/invite/continue")).toBe("/invite/continue");
     expect(sanitizeReturnUrl("/w/acme-hq")).toBe("/w/acme-hq");
+    expect(sanitizeReturnUrl("/w/acme-hq/channels/engineering")).toBe(
+      "/w/acme-hq/channels/engineering",
+    );
+    expect(
+      sanitizeReturnUrl("/w/acme-hq/dm/33333333-3333-4333-8333-333333333333"),
+    ).toBe("/w/acme-hq/dm/33333333-3333-4333-8333-333333333333");
     expect(sanitizeReturnUrl("/w/acme-hq?channel=engineering")).toBe(
       "/w/acme-hq?channel=engineering",
     );
@@ -93,6 +104,40 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
         "/w/acme-hq?channel=general&evil=https://attacker.test",
       ),
     ).toBe("/w/acme-hq?channel=general");
+    expect(sanitizeReturnUrl("/invite/secret-raw-token-123")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/channels/NOT_A_SLUG")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/dm/not-a-uuid")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/channels/%2e%2e/secret")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/channels/foo%2fbar")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/../onboarding")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(buildPendingInviteCookieOptions("https://app.nech.ai")).toEqual({
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 900,
+      secure: true,
+    });
+    expect(
+      buildClearPendingInviteCookieOptions("http://localhost:3700"),
+    ).toEqual({
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      secure: false,
+    });
     expect(sanitizeReturnUrl("https://evil.example/w/acme-hq")).toBe(
       DEFAULT_AUTH_RETURN_PATH,
     );
@@ -183,6 +228,41 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     };
     expect(composeShellMessage(readOnlyView, "Blocked", "k2").ok).toBe(false);
     expect(composeShellMessage(SAMPLE_VIEW, "   ", "k3").ok).toBe(false);
+    const dmView: WorkspaceShellView = {
+      ...SAMPLE_VIEW,
+      activeChannel: null,
+      activeConversation: {
+        kind: "direct_message",
+        directMessage: {
+          conversationId: "55555555-5555-4555-8555-555555555555",
+          kind: "dm",
+          lastSequence: "0",
+          participants: [
+            {
+              participantId: "22222222-2222-4222-8222-222222222222",
+              displayName: "Alice",
+              kind: "human",
+            },
+            {
+              participantId: "66666666-6666-4666-8666-666666666666",
+              displayName: "Bob",
+              kind: "human",
+            },
+          ],
+        },
+        members: [],
+      },
+    };
+    const composedDm = composeShellMessage(dmView, "Hello DM", "idem-dm-1");
+    expect(composedDm).toEqual({
+      ok: true,
+      input: {
+        conversationId: "55555555-5555-4555-8555-555555555555",
+        idempotencyKey: "idem-dm-1",
+        blocks: [{ type: "text", text: "Hello DM" }],
+      },
+    });
+    expect(parseWorkspaceShellView(dmView)).toEqual(dmView);
     expect(parseWorkspaceShellView(SAMPLE_VIEW)).toEqual(SAMPLE_VIEW);
     expect(
       parseWorkspaceShellView({

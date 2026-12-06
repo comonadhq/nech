@@ -3,6 +3,7 @@ import {
   assertSameOriginMutation,
   NO_STORE_HEADERS,
 } from "../../../../lib/origin";
+import { sanitizeReturnUrl } from "../../../../lib/return-url";
 import {
   isRecord,
   isRetryableAuthError,
@@ -64,6 +65,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  const rawNext = typeof body.next === "string" ? body.next : undefined;
+  const redirectTo = sanitizeReturnUrl(rawNext);
   const pendingCookies: CookieToSet[] = [];
   const supabase = createSupabaseRouteClient(request, (cookiesToSet) => {
     mergeCookies(pendingCookies, cookiesToSet);
@@ -95,7 +98,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const response = NextResponse.json(
-      { ok: true, redirectTo: "/onboarding" },
+      { ok: true, redirectTo },
       { status: 201, headers: NO_STORE_HEADERS },
     );
     applyCookiesToResponse(response, pendingCookies);

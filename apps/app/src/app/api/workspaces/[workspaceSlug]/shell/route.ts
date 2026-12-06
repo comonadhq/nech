@@ -12,11 +12,23 @@ export async function GET(
 ): Promise<NextResponse> {
   const { workspaceSlug } = await context.params;
   const channelParam = request.nextUrl.searchParams.get("channel") ?? undefined;
+  const conversationIdParam =
+    request.nextUrl.searchParams.get("conversationId") ?? undefined;
+  const strict = request.nextUrl.searchParams.get("strict") === "1";
+
+  const trimmedConvId = conversationIdParam?.trim();
+  const trimmedChannel = channelParam?.trim();
+
   const query =
-    channelParam !== undefined && channelParam.trim() !== ""
-      ? { channelSlug: channelParam.trim() }
-      : undefined;
-  const outcome = await loadWorkspaceShell(workspaceSlug, query);
+    trimmedConvId !== undefined && trimmedConvId !== ""
+      ? { conversationId: trimmedConvId }
+      : trimmedChannel !== undefined && trimmedChannel !== ""
+        ? { channelSlug: trimmedChannel }
+        : undefined;
+
+  const outcome = await loadWorkspaceShell(workspaceSlug, query, {
+    allowFallback: !strict && query?.conversationId === undefined,
+  });
 
   switch (outcome.kind) {
     case "ok":
@@ -39,7 +51,7 @@ export async function GET(
         {
           error: {
             code: "CONVERSATION_UNAVAILABLE",
-            message: "workspace not found",
+            message: "workspace or conversation not found",
           },
         },
         { status: 404, headers: NO_STORE_HEADERS },

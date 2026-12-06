@@ -14,12 +14,36 @@ function isProtectedPagePath(pathname: string): boolean {
     pathname === "/onboarding" ||
     pathname.startsWith("/onboarding/") ||
     pathname === "/w" ||
-    pathname.startsWith("/w/")
+    pathname.startsWith("/w/") ||
+    pathname === "/invite/continue"
   );
 }
 
 function isProtectedApiPath(pathname: string): boolean {
-  return pathname.startsWith("/api/workspaces/");
+  return (
+    pathname === "/api/workspaces" ||
+    pathname.startsWith("/api/workspaces/") ||
+    pathname === "/api/invites/redeem" ||
+    pathname === "/api/invites/preview"
+  );
+}
+
+function isInvitePath(pathname: string): boolean {
+  return (
+    pathname === "/invite" ||
+    pathname.startsWith("/invite/") ||
+    pathname === "/api/invites" ||
+    pathname.startsWith("/api/invites/")
+  );
+}
+
+function applySecurityHeaders(response: NextResponse, pathname: string): void {
+  for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
+    response.headers.set(key, value);
+  }
+  if (isInvitePath(pathname)) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
 }
 
 function buildLoginRedirect(
@@ -36,9 +60,7 @@ function buildLoginRedirect(
     loginUrl.searchParams.set("error", errorCode);
   }
   const response = NextResponse.redirect(loginUrl, 307);
-  for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
-    response.headers.set(key, value);
-  }
+  applySecurityHeaders(response, pathname);
   return response;
 }
 
@@ -73,15 +95,17 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   if (protectedApi) {
     if (authUnavailable) {
-      return NextResponse.json(
+      const response = NextResponse.json(
         {
           error: {
             code: "STORAGE_UNAVAILABLE",
             message: "authentication service temporarily unavailable",
           },
         },
-        { status: 503, headers: NO_STORE_HEADERS },
+        { status: 503 },
       );
+      applySecurityHeaders(response, pathname);
+      return response;
     }
     if (authenticatedUserId === null) {
       const response = NextResponse.json(
@@ -91,15 +115,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
             message: "authentication required",
           },
         },
-        { status: 401, headers: NO_STORE_HEADERS },
+        { status: 401 },
       );
+      applySecurityHeaders(response, pathname);
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
     const response = NextResponse.next({ request });
-    for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
-      response.headers.set(key, value);
-    }
+    applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;
   }
@@ -114,9 +137,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return response;
     }
     const response = NextResponse.next({ request });
-    for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
-      response.headers.set(key, value);
-    }
+    applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;
   }
@@ -130,17 +151,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
         ? new URL("/onboarding", getCanonicalWebOrigin())
         : new URL("/login", getCanonicalWebOrigin());
     const response = NextResponse.redirect(destination, 307);
-    for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
-      response.headers.set(key, value);
-    }
+    applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;
   }
 
   const response = NextResponse.next({ request });
-  for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
-    response.headers.set(key, value);
-  }
+  applySecurityHeaders(response, pathname);
   applyCookiesToResponse(response, pendingCookies);
   return response;
 }
@@ -151,8 +168,11 @@ export const config = {
     "/login",
     "/onboarding",
     "/onboarding/:path*",
+    "/invite/:path*",
     "/w",
     "/w/:path*",
+    "/api/workspaces",
     "/api/workspaces/:path*",
+    "/api/invites/:path*",
   ],
 };

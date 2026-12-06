@@ -1,7 +1,16 @@
 export const DEFAULT_AUTH_RETURN_PATH = "/onboarding";
 
+export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
+export const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
-const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const WORKSPACE_CHANNEL_PATH_PATTERN =
+  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/channels\/([a-z0-9][a-z0-9-]{0,62})$/;
+const WORKSPACE_DM_PATH_PATTERN =
+  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/dm\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const ENCODED_TRAVERSAL_PATTERN = /%(?:2f|5c|2e)/i;
 
 function hasUnsafeControlOrBackslash(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -22,7 +31,9 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     trimmed === "" ||
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
-    hasUnsafeControlOrBackslash(trimmed)
+    hasUnsafeControlOrBackslash(trimmed) ||
+    ENCODED_TRAVERSAL_PATTERN.test(trimmed) ||
+    trimmed.includes("..")
   ) {
     return DEFAULT_AUTH_RETURN_PATH;
   }
@@ -40,6 +51,23 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
 
   if (parsed.pathname === "/onboarding") {
     return "/onboarding";
+  }
+
+  if (parsed.pathname === "/invite/continue") {
+    return "/invite/continue";
+  }
+
+  if (WORKSPACE_CHANNEL_PATH_PATTERN.test(parsed.pathname)) {
+    return parsed.pathname;
+  }
+
+  const dmMatch = WORKSPACE_DM_PATH_PATTERN.exec(parsed.pathname);
+  if (
+    dmMatch !== null &&
+    dmMatch[1] !== undefined &&
+    dmMatch[2] !== undefined
+  ) {
+    return `/w/${dmMatch[1]}/dm/${dmMatch[2].toLowerCase()}`;
   }
 
   if (WORKSPACE_PATH_PATTERN.test(parsed.pathname)) {

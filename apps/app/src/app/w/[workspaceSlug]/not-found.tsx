@@ -13,10 +13,10 @@ export default function WorkspaceNotFound() {
     <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Workspace not found</CardTitle>
+          <CardTitle as="h1">Not found</CardTitle>
           <CardDescription>
-            This workspace does not exist or your account does not have access
-            to it.
+            This workspace or conversation does not exist or your account does
+            not have access to it.
           </CardDescription>
         </CardHeader>
         <CardContent>

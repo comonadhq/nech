@@ -18,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Building2, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { CreateWorkspaceForm } from "./create-workspace-form";
 
 interface OnboardingViewProps {
   readonly email: string | null;
@@ -46,7 +47,7 @@ export function OnboardingView({
   return (
     <div className="min-h-screen bg-canvas">
       <header className="border-b border-edge bg-surface">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
           <div className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm font-bold text-accent-ink">
               N
@@ -72,104 +73,112 @@ export function OnboardingView({
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-6 py-10">
-        <div className="space-y-6">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">
-              Your Workspaces
-            </h1>
-            <p className="mt-1 text-sm text-ink-muted">
-              Select a workspace to open its channels and message stream.
-            </p>
-          </div>
+      <main className="mx-auto max-w-5xl px-6 py-10">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-ink">
+                Your Workspaces
+              </h1>
+              <p className="mt-1 text-sm text-ink-muted">
+                Open an existing workspace or create a new workspace with a
+                default #general channel.
+              </p>
+            </div>
 
-          {discoveryError !== null ? (
-            <Alert tone="danger">
-              <AlertTitle>Unable to load workspaces</AlertTitle>
-              <AlertDescription>{discoveryError}</AlertDescription>
-              <div className="mt-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => window.location.reload()}
-                >
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  <span>Retry</span>
-                </Button>
+            {discoveryError !== null ? (
+              <Alert tone="danger">
+                <AlertTitle>Unable to load workspaces</AlertTitle>
+                <AlertDescription>{discoveryError}</AlertDescription>
+                <div className="mt-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => window.location.reload()}
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    <span>Retry</span>
+                  </Button>
+                </div>
+              </Alert>
+            ) : workspaces.length === 0 ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>No active workspaces yet</CardTitle>
+                  <CardDescription>
+                    Create your first workspace on the right or open an invite
+                    link from a workspace administrator.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => window.location.reload()}
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    <span>Refresh workspaces</span>
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {workspaces.map((ws) => (
+                  <Card
+                    key={ws.workspaceId}
+                    className="flex flex-col justify-between"
+                  >
+                    <CardHeader>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-subtle text-accent">
+                            <Building2 className="h-5 w-5" aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0">
+                            <h2 className="truncate text-base font-semibold text-ink">
+                              {ws.workspaceName}
+                            </h2>
+                            <p className="truncate font-mono text-xs text-ink-muted">
+                              /{ws.workspaceSlug}
+                            </p>
+                          </div>
+                        </div>
+                        <Badge tone="accent">{ws.role}</Badge>
+                      </div>
+                    </CardHeader>
+                    <Separator />
+                    <CardContent className="pt-4">
+                      <Button
+                        variant="primary"
+                        size="md"
+                        className="w-full justify-between"
+                        render={<Link href={`/w/${ws.workspaceSlug}`} />}
+                      >
+                        <span>Open workspace</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
-            </Alert>
-          ) : workspaces.length === 0 ? (
+            )}
+          </section>
+
+          <aside>
             <Card>
               <CardHeader>
-                <CardTitle>No active workspaces yet</CardTitle>
+                <CardTitle>Create a workspace</CardTitle>
                 <CardDescription>
-                  Your account is authenticated, but it has no active workspace
-                  membership yet. Ask a workspace owner to add your participant
-                  record, then refresh this page.
+                  Start a new isolated workspace. You become its owner with a
+                  default #general channel.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => window.location.reload()}
-                >
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  <span>Refresh workspaces</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => void handleSignOut()}
-                  disabled={signingOut}
-                >
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                  <span>Sign out</span>
-                </Button>
+              <CardContent>
+                <CreateWorkspaceForm idPrefix="onboarding-ws" />
               </CardContent>
             </Card>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {workspaces.map((ws) => (
-                <Card
-                  key={ws.workspaceId}
-                  className="flex flex-col justify-between"
-                >
-                  <CardHeader>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-subtle text-accent">
-                          <Building2 className="h-5 w-5" aria-hidden="true" />
-                        </div>
-                        <div>
-                          <h2 className="text-base font-semibold text-ink">
-                            {ws.workspaceName}
-                          </h2>
-                          <p className="font-mono text-xs text-ink-muted">
-                            /{ws.workspaceSlug}
-                          </p>
-                        </div>
-                      </div>
-                      <Badge tone="accent">{ws.role}</Badge>
-                    </div>
-                  </CardHeader>
-                  <Separator />
-                  <CardContent className="pt-4">
-                    <Button
-                      variant="primary"
-                      size="md"
-                      className="w-full justify-between"
-                      render={<Link href={`/w/${ws.workspaceSlug}`} />}
-                    >
-                      <span>Open workspace</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
+          </aside>
         </div>
       </main>
     </div>

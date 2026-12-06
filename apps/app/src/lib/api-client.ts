@@ -1,9 +1,29 @@
 import {
   isApiErrorCode,
+  type AddConversationMemberInputDto,
   type ApiErrorCode,
+  type ChannelInstructionVersionDto,
+  type ConversationMembershipResponseDto,
+  type CreateChannelInputDto,
+  type CreateDirectMessageInputDto,
+  type CreateWorkspaceInputDto,
+  type CreateWorkspaceResponseDto,
+  type GetChannelInstructionsResponseDto,
   type HumanWorkspacesResponseDto,
+  type IssueWorkspaceInviteInputDto,
+  type IssueWorkspaceInviteResponseDto,
+  type LeaveConversationResponseDto,
+  type ListWorkspaceInvitesResponseDto,
+  type PreviewWorkspaceInviteResponseDto,
+  type PublishChannelInstructionsInputDto,
+  type PublishChannelInstructionsResponseDto,
+  type RedeemWorkspaceInviteResponseDto,
+  type RevokeWorkspaceInviteResponseDto,
   type SendMessageInputDto,
   type SendMessageResponseDto,
+  type UpdateChannelInputDto,
+  type UpdateChannelMemberRoleInputDto,
+  type WorkspaceInviteSummaryDto,
   type WorkspaceShellInputDto,
   type WorkspaceShellResponseDto,
 } from "@nech/contracts";
@@ -37,6 +57,9 @@ function parseErrorPayload(
   ) {
     return { code: raw.error.code, message: raw.error.message };
   }
+  if (fallbackStatus === 400) {
+    return { code: "INVALID_INPUT", message: "invalid request" };
+  }
   if (fallbackStatus === 401) {
     return { code: "UNAUTHENTICATED", message: "authentication required" };
   }
@@ -47,7 +70,10 @@ function parseErrorPayload(
     return { code: "CONVERSATION_UNAVAILABLE", message: "not found" };
   }
   if (fallbackStatus === 409) {
-    return { code: "IDEMPOTENCY_CONFLICT", message: "idempotency conflict" };
+    return { code: "CONFLICT", message: "request conflict" };
+  }
+  if (fallbackStatus === 429) {
+    return { code: "RATE_LIMITED", message: "too many requests" };
   }
   return {
     code: "STORAGE_UNAVAILABLE",
@@ -63,32 +89,59 @@ async function readJsonSafely(response: Response): Promise<unknown> {
   }
 }
 
-export async function listWorkspaces(
-  accessToken: string,
-  options?: { readonly signal?: AbortSignal | undefined },
-): Promise<ApiCallResult<HumanWorkspacesResponseDto>> {
+async function callApi<T>(params: {
+  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+  readonly path: string;
+  readonly accessToken: string;
+  readonly workspaceId?: string | undefined;
+  readonly query?: Readonly<Record<string, string | undefined>> | undefined;
+  readonly body?: unknown;
+  readonly parse: (raw: unknown) => T | undefined;
+  readonly malformedMessage: string;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<ApiCallResult<T>> {
   try {
-    const response = await fetch(`${getApiBaseUrl()}/v1/me/workspaces`, {
-      method: "GET",
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        accept: "application/json",
-      },
+    const url = new URL(params.path, getApiBaseUrl());
+    if (params.query !== undefined) {
+      for (const [key, value] of Object.entries(params.query)) {
+        if (value !== undefined) {
+          url.searchParams.set(key, value);
+        }
+      }
+    }
+    const headers: Record<string, string> = {
+      authorization: `Bearer ${params.accessToken}`,
+      accept: "application/json",
+    };
+    if (params.workspaceId !== undefined) {
+      headers["x-nech-workspace-id"] = params.workspaceId;
+    }
+    const hasBody =
+      params.method !== "GET" &&
+      params.method !== "DELETE" &&
+      params.body !== undefined;
+    if (hasBody) {
+      headers["content-type"] = "application/json";
+    }
+    const response = await fetch(url.toString(), {
+      method: params.method,
+      headers,
+      ...(hasBody ? { body: JSON.stringify(params.body) } : {}),
       cache: "no-store",
-      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+      ...(params.signal !== undefined ? { signal: params.signal } : {}),
     });
     const raw = await readJsonSafely(response);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
       return { ok: false, status: response.status, ...err };
     }
-    const parsed = parseHumanWorkspacesResponse(raw);
+    const parsed = params.parse(raw);
     if (parsed === undefined) {
       return {
         ok: false,
         status: 503,
         code: "STORAGE_UNAVAILABLE",
-        message: "malformed workspace discovery response",
+        message: params.malformedMessage,
       };
     }
     return { ok: true, status: response.status, data: parsed };
@@ -100,6 +153,321 @@ export async function listWorkspaces(
       message: "workspace service temporarily unavailable",
     };
   }
+}
+
+function parseCreateWorkspaceResponse(
+  raw: unknown,
+): CreateWorkspaceResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.workspaceId !== "string" ||
+    typeof raw.workspaceSlug !== "string" ||
+    typeof raw.workspaceName !== "string" ||
+    typeof raw.participantId !== "string" ||
+    typeof raw.defaultConversationId !== "string" ||
+    typeof raw.replayed !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    workspaceId: raw.workspaceId,
+    workspaceSlug: raw.workspaceSlug,
+    workspaceName: raw.workspaceName,
+    participantId: raw.participantId,
+    defaultConversationId: raw.defaultConversationId,
+    replayed: raw.replayed,
+  };
+}
+
+function parsePreviewInviteResponse(
+  raw: unknown,
+): PreviewWorkspaceInviteResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.workspaceSlug !== "string" ||
+    typeof raw.workspaceName !== "string" ||
+    (raw.role !== "admin" && raw.role !== "member") ||
+    typeof raw.expiresAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    workspaceSlug: raw.workspaceSlug,
+    workspaceName: raw.workspaceName,
+    role: raw.role,
+    expiresAt: raw.expiresAt,
+  };
+}
+
+function parseRedeemInviteResponse(
+  raw: unknown,
+): RedeemWorkspaceInviteResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.workspaceId !== "string" ||
+    typeof raw.workspaceSlug !== "string" ||
+    typeof raw.workspaceName !== "string" ||
+    typeof raw.participantId !== "string" ||
+    (raw.role !== "admin" && raw.role !== "member") ||
+    (raw.defaultConversationId !== null &&
+      typeof raw.defaultConversationId !== "string")
+  ) {
+    return undefined;
+  }
+  return {
+    workspaceId: raw.workspaceId,
+    workspaceSlug: raw.workspaceSlug,
+    workspaceName: raw.workspaceName,
+    participantId: raw.participantId,
+    role: raw.role,
+    defaultConversationId: raw.defaultConversationId,
+  };
+}
+
+function isInviteStatus(
+  value: unknown,
+): value is WorkspaceInviteSummaryDto["status"] {
+  return (
+    value === "active" ||
+    value === "redeemed" ||
+    value === "revoked" ||
+    value === "expired" ||
+    value === "issuer_invalid"
+  );
+}
+
+function parseInviteSummary(
+  raw: unknown,
+): WorkspaceInviteSummaryDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    (raw.role !== "admin" && raw.role !== "member") ||
+    typeof raw.createdByParticipantId !== "string" ||
+    (raw.redeemedByParticipantId !== null &&
+      typeof raw.redeemedByParticipantId !== "string") ||
+    (raw.redeemedAt !== null && typeof raw.redeemedAt !== "string") ||
+    (raw.revokedAt !== null && typeof raw.revokedAt !== "string") ||
+    typeof raw.expiresAt !== "string" ||
+    typeof raw.createdAt !== "string" ||
+    !isInviteStatus(raw.status)
+  ) {
+    return undefined;
+  }
+  return {
+    id: raw.id,
+    role: raw.role,
+    createdByParticipantId: raw.createdByParticipantId,
+    redeemedByParticipantId: raw.redeemedByParticipantId,
+    redeemedAt: raw.redeemedAt,
+    revokedAt: raw.revokedAt,
+    expiresAt: raw.expiresAt,
+    createdAt: raw.createdAt,
+    status: raw.status,
+  };
+}
+
+function parseIssueInviteResponse(
+  raw: unknown,
+): IssueWorkspaceInviteResponseDto | undefined {
+  if (!isRecord(raw) || typeof raw.rawToken !== "string") return undefined;
+  const invite = parseInviteSummary(raw.invite);
+  if (invite === undefined) return undefined;
+  return { invite, rawToken: raw.rawToken };
+}
+
+function parseListInvitesResponse(
+  raw: unknown,
+): ListWorkspaceInvitesResponseDto | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.invites)) return undefined;
+  const invites: WorkspaceInviteSummaryDto[] = [];
+  for (const item of raw.invites) {
+    const parsed = parseInviteSummary(item);
+    if (parsed === undefined) return undefined;
+    invites.push(parsed);
+  }
+  return { invites };
+}
+
+function parseRevokeInviteResponse(
+  raw: unknown,
+): RevokeWorkspaceInviteResponseDto | undefined {
+  if (!isRecord(raw)) return undefined;
+  const invite = parseInviteSummary(raw.invite);
+  if (invite === undefined) return undefined;
+  return { invite };
+}
+
+function isConversationKind(
+  value: unknown,
+): value is ConversationMembershipResponseDto["kind"] {
+  return (
+    value === "public_channel" ||
+    value === "private_channel" ||
+    value === "dm" ||
+    value === "group_dm"
+  );
+}
+
+function parseConversationMembershipResponse(
+  raw: unknown,
+): ConversationMembershipResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.conversationId !== "string" ||
+    !isConversationKind(raw.kind) ||
+    (raw.slug !== null && typeof raw.slug !== "string") ||
+    (raw.name !== null && typeof raw.name !== "string") ||
+    (raw.purpose !== null && typeof raw.purpose !== "string") ||
+    typeof raw.instructionVersion !== "number" ||
+    (raw.archivedAt !== null && typeof raw.archivedAt !== "string") ||
+    !Array.isArray(raw.memberParticipantIds) ||
+    !raw.memberParticipantIds.every((id) => typeof id === "string")
+  ) {
+    return undefined;
+  }
+  return {
+    conversationId: raw.conversationId,
+    kind: raw.kind,
+    slug: raw.slug,
+    name: raw.name,
+    purpose: raw.purpose,
+    instructionVersion: raw.instructionVersion,
+    archivedAt: raw.archivedAt,
+    memberParticipantIds: raw.memberParticipantIds,
+  };
+}
+
+function parseLeaveConversationResponse(
+  raw: unknown,
+): LeaveConversationResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.conversationId !== "string" ||
+    raw.left !== true
+  ) {
+    return undefined;
+  }
+  return { conversationId: raw.conversationId, left: true };
+}
+
+function parseInstructionVersion(
+  raw: unknown,
+): ChannelInstructionVersionDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    typeof raw.conversationId !== "string" ||
+    typeof raw.version !== "number" ||
+    typeof raw.body !== "string" ||
+    typeof raw.authorParticipantId !== "string" ||
+    typeof raw.authorDisplayName !== "string" ||
+    typeof raw.createdAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    id: raw.id,
+    conversationId: raw.conversationId,
+    version: raw.version,
+    body: raw.body,
+    authorParticipantId: raw.authorParticipantId,
+    authorDisplayName: raw.authorDisplayName,
+    createdAt: raw.createdAt,
+  };
+}
+
+function parseGetInstructionsResponse(
+  raw: unknown,
+): GetChannelInstructionsResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.conversationId !== "string" ||
+    !Array.isArray(raw.versions)
+  ) {
+    return undefined;
+  }
+  const latest =
+    raw.latest === null ? null : parseInstructionVersion(raw.latest);
+  if (latest === undefined) return undefined;
+  const versions: ChannelInstructionVersionDto[] = [];
+  for (const item of raw.versions) {
+    const parsed = parseInstructionVersion(item);
+    if (parsed === undefined) return undefined;
+    versions.push(parsed);
+  }
+  return { conversationId: raw.conversationId, latest, versions };
+}
+
+function parsePublishInstructionsResponse(
+  raw: unknown,
+): PublishChannelInstructionsResponseDto | undefined {
+  if (!isRecord(raw)) return undefined;
+  const instruction = parseInstructionVersion(raw.instruction);
+  if (instruction === undefined) return undefined;
+  return { instruction };
+}
+
+export async function listWorkspaces(
+  accessToken: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<HumanWorkspacesResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/me/workspaces",
+    accessToken,
+    parse: parseHumanWorkspacesResponse,
+    malformedMessage: "malformed workspace discovery response",
+    signal: options?.signal,
+  });
+}
+
+export async function createWorkspace(
+  accessToken: string,
+  input: CreateWorkspaceInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<CreateWorkspaceResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/me/workspaces",
+    accessToken,
+    body: input,
+    parse: parseCreateWorkspaceResponse,
+    malformedMessage: "malformed create workspace response",
+    signal: options?.signal,
+  });
+}
+
+export async function previewWorkspaceInvite(
+  accessToken: string,
+  rawToken: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<PreviewWorkspaceInviteResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/invites/preview",
+    accessToken,
+    body: { token: rawToken },
+    parse: parsePreviewInviteResponse,
+    malformedMessage: "malformed invite preview response",
+    signal: options?.signal,
+  });
+}
+
+export async function redeemWorkspaceInvite(
+  accessToken: string,
+  input: { readonly token: string; readonly displayName?: string | undefined },
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RedeemWorkspaceInviteResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/invites/redeem",
+    accessToken,
+    body: input,
+    parse: parseRedeemInviteResponse,
+    malformedMessage: "malformed invite redemption response",
+    signal: options?.signal,
+  });
 }
 
 export async function loadShell(
@@ -108,47 +476,23 @@ export async function loadShell(
   query?: WorkspaceShellInputDto,
   options?: { readonly signal?: AbortSignal | undefined },
 ): Promise<ApiCallResult<WorkspaceShellResponseDto>> {
-  try {
-    const url = new URL("/v1/workspace-shell", getApiBaseUrl());
-    if (query?.channelSlug !== undefined) {
-      url.searchParams.set("channelSlug", query.channelSlug);
-    }
-    if (query?.messageLimit !== undefined) {
-      url.searchParams.set("messageLimit", String(query.messageLimit));
-    }
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        "x-nech-workspace-id": workspaceId,
-        accept: "application/json",
-      },
-      cache: "no-store",
-      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
-    });
-    const raw = await readJsonSafely(response);
-    if (!response.ok) {
-      const err = parseErrorPayload(raw, response.status);
-      return { ok: false, status: response.status, ...err };
-    }
-    const parsed = parseWorkspaceShellResponse(raw);
-    if (parsed === undefined) {
-      return {
-        ok: false,
-        status: 503,
-        code: "STORAGE_UNAVAILABLE",
-        message: "malformed workspace shell response",
-      };
-    }
-    return { ok: true, status: response.status, data: parsed };
-  } catch {
-    return {
-      ok: false,
-      status: 503,
-      code: "STORAGE_UNAVAILABLE",
-      message: "workspace service temporarily unavailable",
-    };
-  }
+  return callApi({
+    method: "GET",
+    path: "/v1/workspace-shell",
+    accessToken,
+    workspaceId,
+    query: {
+      channelSlug: query?.channelSlug,
+      conversationId: query?.conversationId,
+      messageLimit:
+        query?.messageLimit !== undefined
+          ? String(query.messageLimit)
+          : undefined,
+    },
+    parse: parseWorkspaceShellResponse,
+    malformedMessage: "malformed workspace shell response",
+    signal: options?.signal,
+  });
 }
 
 export async function sendMessage(
@@ -157,42 +501,303 @@ export async function sendMessage(
   input: SendMessageInputDto,
   options?: { readonly signal?: AbortSignal | undefined },
 ): Promise<ApiCallResult<SendMessageResponseDto>> {
-  try {
-    const response = await fetch(`${getApiBaseUrl()}/v1/messages`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        "x-nech-workspace-id": workspaceId,
-        "content-type": "application/json",
-        accept: "application/json",
-      },
-      body: JSON.stringify(input),
-      cache: "no-store",
-      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
-    });
-    const raw = await readJsonSafely(response);
-    if (!response.ok) {
-      const err = parseErrorPayload(raw, response.status);
-      return { ok: false, status: response.status, ...err };
-    }
-    const parsed = parseSendMessageResponse(raw);
-    if (parsed === undefined) {
-      return {
-        ok: false,
-        status: 503,
-        code: "STORAGE_UNAVAILABLE",
-        message: "malformed send message response",
-      };
-    }
-    return { ok: true, status: response.status, data: parsed };
-  } catch {
-    return {
-      ok: false,
-      status: 503,
-      code: "STORAGE_UNAVAILABLE",
-      message: "workspace service temporarily unavailable",
-    };
-  }
+  return callApi({
+    method: "POST",
+    path: "/v1/messages",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseSendMessageResponse,
+    malformedMessage: "malformed send message response",
+    signal: options?.signal,
+  });
+}
+
+export async function listWorkspaceInvites(
+  accessToken: string,
+  workspaceId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListWorkspaceInvitesResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/workspace-invites",
+    accessToken,
+    workspaceId,
+    parse: parseListInvitesResponse,
+    malformedMessage: "malformed workspace invites response",
+    signal: options?.signal,
+  });
+}
+
+export async function issueWorkspaceInvite(
+  accessToken: string,
+  workspaceId: string,
+  input: IssueWorkspaceInviteInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<IssueWorkspaceInviteResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/workspace-invites",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseIssueInviteResponse,
+    malformedMessage: "malformed issue invite response",
+    signal: options?.signal,
+  });
+}
+
+export async function revokeWorkspaceInvite(
+  accessToken: string,
+  workspaceId: string,
+  inviteId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RevokeWorkspaceInviteResponseDto>> {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/workspace-invites",
+    accessToken,
+    workspaceId,
+    query: { inviteId },
+    parse: parseRevokeInviteResponse,
+    malformedMessage: "malformed revoke invite response",
+    signal: options?.signal,
+  });
+}
+
+export async function createChannel(
+  accessToken: string,
+  workspaceId: string,
+  input: CreateChannelInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/channels",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed create channel response",
+    signal: options?.signal,
+  });
+}
+
+export async function updateChannel(
+  accessToken: string,
+  workspaceId: string,
+  input: UpdateChannelInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "PATCH",
+    path: "/v1/channels",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed update channel response",
+    signal: options?.signal,
+  });
+}
+
+export async function archiveChannel(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/channels",
+    accessToken,
+    workspaceId,
+    query: { conversationId },
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed archive channel response",
+    signal: options?.signal,
+  });
+}
+
+export async function joinChannel(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/channels/join",
+    accessToken,
+    workspaceId,
+    body: { conversationId },
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed join channel response",
+    signal: options?.signal,
+  });
+}
+
+export async function leaveChannel(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<LeaveConversationResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/channels/leave",
+    accessToken,
+    workspaceId,
+    body: { conversationId },
+    parse: parseLeaveConversationResponse,
+    malformedMessage: "malformed leave channel response",
+    signal: options?.signal,
+  });
+}
+
+export async function addChannelMember(
+  accessToken: string,
+  workspaceId: string,
+  input: AddConversationMemberInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/channel-members",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed add channel member response",
+    signal: options?.signal,
+  });
+}
+
+export async function removeChannelMember(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  participantId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/channel-members",
+    accessToken,
+    workspaceId,
+    query: { conversationId, participantId },
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed remove channel member response",
+    signal: options?.signal,
+  });
+}
+
+export async function updateChannelMemberRole(
+  accessToken: string,
+  workspaceId: string,
+  input: UpdateChannelMemberRoleInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "PATCH",
+    path: "/v1/channel-members",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed update member role response",
+    signal: options?.signal,
+  });
+}
+
+export async function getChannelInstructions(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<GetChannelInstructionsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/channel-instructions",
+    accessToken,
+    workspaceId,
+    query: { conversationId },
+    parse: parseGetInstructionsResponse,
+    malformedMessage: "malformed channel instructions response",
+    signal: options?.signal,
+  });
+}
+
+export async function publishChannelInstructions(
+  accessToken: string,
+  workspaceId: string,
+  input: PublishChannelInstructionsInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<PublishChannelInstructionsResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/channel-instructions",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parsePublishInstructionsResponse,
+    malformedMessage: "malformed publish instructions response",
+    signal: options?.signal,
+  });
+}
+
+export async function createDirectMessage(
+  accessToken: string,
+  workspaceId: string,
+  input: CreateDirectMessageInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/direct-messages",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed direct message response",
+    signal: options?.signal,
+  });
+}
+
+export async function addDirectMessageMember(
+  accessToken: string,
+  workspaceId: string,
+  input: AddConversationMemberInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConversationMembershipResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/direct-message-members",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseConversationMembershipResponse,
+    malformedMessage: "malformed direct message member response",
+    signal: options?.signal,
+  });
+}
+
+export async function leaveDirectMessage(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<LeaveConversationResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/direct-messages/leave",
+    accessToken,
+    workspaceId,
+    body: { conversationId },
+    parse: parseLeaveConversationResponse,
+    malformedMessage: "malformed leave direct message response",
+    signal: options?.signal,
+  });
 }
 
 export type SubmitShellMessageOutcome =
