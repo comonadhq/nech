@@ -675,13 +675,13 @@ export async function updateChannelInTx(
 
   const existing = await tx.execute(
     sql`select ch.slug, c.archived_at
-      from public.channels ch
-      join public.conversations c
-        on c.workspace_id = ch.workspace_id
-       and c.id = ch.conversation_id
-      where ch.workspace_id = ${principal.workspaceId}::uuid
-        and ch.conversation_id = ${input.conversationId}::uuid
-      for update of ch`,
+      from public.conversations c
+      join public.channels ch
+        on ch.workspace_id = c.workspace_id
+       and ch.conversation_id = c.id
+      where c.workspace_id = ${principal.workspaceId}::uuid
+        and c.id = ${input.conversationId}::uuid
+      for update of c, ch`,
   );
   const current = existing[0];
   if (!isRecord(current) || typeof current.slug !== "string") {
@@ -1745,13 +1745,13 @@ export async function publishChannelInstructionsInTx(
 
   const lockedChannel = await tx.execute(
     sql`select ch.conversation_id, ch.instruction_version, c.archived_at
-      from public.channels ch
-      join public.conversations c
-        on c.workspace_id = ch.workspace_id
-       and c.id = ch.conversation_id
-      where ch.workspace_id = ${principal.workspaceId}::uuid
-        and ch.conversation_id = ${input.conversationId}::uuid
-      for update of ch`,
+      from public.conversations c
+      join public.channels ch
+        on ch.workspace_id = c.workspace_id
+       and ch.conversation_id = c.id
+      where c.workspace_id = ${principal.workspaceId}::uuid
+        and c.id = ${input.conversationId}::uuid
+      for update of c, ch`,
   );
   const channelRow = lockedChannel[0];
   if (!isRecord(channelRow)) {

@@ -876,4 +876,76 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       },
     });
   });
+
+  test("serializes channel archive against concurrent instruction publish", async () => {
+    const ownerUser = requireOk(parseUserId(randomUUID()));
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUser,
+        slug: `arch-${randomUUID().slice(0, 8)}`,
+        name: "Archive Race WS",
+        displayName: "Owner",
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUser, ws.workspaceId);
+    const channel = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        createChannelInTx(tx, owner, {
+          slug: "archive-race",
+          name: "Archive Race",
+          purpose: "Test archive lock",
+          kind: "public_channel",
+        }),
+      ),
+    );
+
+    let archiveRan: (() => void) | undefined;
+    let releaseArchive: (() => void) | undefined;
+    const archiveReady = new Promise<void>((resolve) => {
+      archiveRan = resolve;
+    });
+    const archiveTask = withRlsTransaction(runtimeDb, owner, async (tx) => {
+      const archived = await archiveChannelInTx(
+        tx,
+        owner,
+        channel.conversationId,
+      );
+      archiveRan?.();
+      await new Promise<void>((resolve) => {
+        releaseArchive = resolve;
+      });
+      return archived;
+    });
+
+    await archiveReady;
+    let publishCompletedWhileArchiveOpen = false;
+    const publishTask = withRlsTransaction(runtimeDb, owner, (tx) =>
+      publishChannelInstructionsInTx(tx, owner, {
+        conversationId: channel.conversationId,
+        body: "Must wait for archive and fail closed",
+      }),
+    ).then((result) => {
+      publishCompletedWhileArchiveOpen = true;
+      return result;
+    });
+
+    const waitedOnConversationLock = await waitForLockWaiter(
+      admin,
+      "public.channels ch",
+    );
+    const completedBeforeCommit = publishCompletedWhileArchiveOpen;
+    releaseArchive?.();
+
+    const [archiveResult, publishResult] = await Promise.all([
+      archiveTask,
+      publishTask,
+    ]);
+    expect(archiveResult.ok).toBe(true);
+    expect(waitedOnConversationLock).toBe(true);
+    expect(completedBeforeCommit).toBe(false);
+    expect(publishResult.ok).toBe(false);
+    if (!publishResult.ok) {
+      expect(publishResult.error._tag).toBe("ConversationUnavailable");
+    }
+  });
 });
