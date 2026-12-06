@@ -29,8 +29,20 @@ export default async function WorkspacePage({
   const outcome = await loadWorkspaceShell(workspaceSlug, query);
 
   switch (outcome.kind) {
-    case "ok":
+    case "ok": {
+      if (
+        query?.channelSlug !== undefined &&
+        outcome.view.activeChannel !== null &&
+        outcome.view.activeChannel.slug !== query.channelSlug
+      ) {
+        redirect(
+          sanitizeReturnUrl(
+            `/w/${workspaceSlug}?channel=${encodeURIComponent(outcome.view.activeChannel.slug)}`,
+          ),
+        );
+      }
       return <WorkspaceShellClient initialView={outcome.view} />;
+    }
     case "unauthenticated": {
       const nextTarget = sanitizeReturnUrl(
         `/w/${workspaceSlug}${channelSlug !== undefined ? `?channel=${encodeURIComponent(channelSlug)}` : ""}`,

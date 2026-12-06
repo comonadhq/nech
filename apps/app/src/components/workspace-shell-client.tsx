@@ -129,6 +129,25 @@ export function WorkspaceShellClient({
 
   const view = shellQuery.data ?? initialView;
   const activeChannel = view.activeChannel;
+  const settledFallbackSlug =
+    !shellQuery.isFetching &&
+    !shellQuery.isPlaceholderData &&
+    !shellQuery.isError &&
+    activeChannel !== null &&
+    channelQuery !== null &&
+    channelQuery !== activeChannel.slug
+      ? activeChannel.slug
+      : null;
+
+  React.useEffect(() => {
+    if (settledFallbackSlug === null) return;
+    queryClient.setQueryData(
+      ["workspace-shell", workspaceSlug, settledFallbackSlug],
+      view,
+    );
+    void setChannelQuery(settledFallbackSlug, { history: "replace" });
+  }, [queryClient, setChannelQuery, settledFallbackSlug, view, workspaceSlug]);
+
   const channelReady =
     activeChannel !== null &&
     !shellQuery.isPlaceholderData &&

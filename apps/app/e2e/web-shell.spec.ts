@@ -825,4 +825,41 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       createdUserIds.push(createdRow.id);
     }
   });
+
+  test("normalizes stale channel bookmark fallback so URL and composer stay synchronized", async ({
+    page,
+  }) => {
+    await signInAs(
+      page,
+      fixture.aliceEmail,
+      fixture.alicePassword,
+      `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}?channel=stale-bookmark-404`)}`,
+    );
+    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}?channel=general`,
+    );
+    const composer = page.getByLabel("Message #general");
+    await expect(composer).toBeEnabled();
+
+    const fallbackMsg = `Fallback channel send ${randomUUID().slice(0, 8)}`;
+    await composer.fill(fallbackMsg);
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByText(fallbackMsg)).toBeVisible();
+
+    await page.route(
+      `**/api/workspaces/${fixture.wsASlug}/shell?channel=engineering`,
+      async (route) => {
+        const fallbackRes = await route.fetch({
+          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=stale-client-404`,
+        });
+        await route.fulfill({ response: fallbackRes });
+      },
+    );
+    await page.getByRole("button", { name: /engineering/i }).click();
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}?channel=general`,
+    );
+    await expect(page.getByLabel("Message #general")).toBeEnabled();
+  });
 });
