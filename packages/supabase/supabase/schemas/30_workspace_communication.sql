@@ -1591,8 +1591,20 @@ create policy conversations_insert_internal on public.conversations
 drop policy if exists conversations_update_archive_manager on public.conversations;
 create policy conversations_update_archive_manager on public.conversations
   for update to nech_tenant
-  using (private.can_manage_channel(workspace_id, id))
-  with check (private.can_manage_channel(workspace_id, id));
+  using (
+    private.can_manage_channel(workspace_id, id)
+    or (
+      private.is_conversation_member(workspace_id, id)
+      and (private.has_scope('channels:write') or private.has_scope('conversations:write'))
+    )
+  )
+  with check (
+    private.can_manage_channel(workspace_id, id)
+    or (
+      private.is_conversation_member(workspace_id, id)
+      and (private.has_scope('channels:write') or private.has_scope('conversations:write'))
+    )
+  );
 
 drop policy if exists channels_insert_creator on public.channels;
 create policy channels_insert_creator on public.channels

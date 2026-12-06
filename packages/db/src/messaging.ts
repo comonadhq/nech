@@ -161,6 +161,15 @@ export async function appendMessageInTx(
     };
   }
 
+  const lockedConversation = await tx.execute(
+    sql`select id, kind, archived_at, dm_pair_key
+      from public.conversations
+      where workspace_id = ${principal.workspaceId}::uuid
+        and id = ${input.conversationId}::uuid
+      for update`,
+  );
+  const lockedRow = lockedConversation[0];
+
   const memberLock = await tx.execute(
     sql`select private.lock_active_membership(${principal.workspaceId}::uuid, ${input.conversationId}::uuid, ${principal.participantId}::uuid) as active`,
   );
@@ -175,14 +184,6 @@ export async function appendMessageInTx(
     };
   }
 
-  const lockedConversation = await tx.execute(
-    sql`select id, kind, archived_at, dm_pair_key
-      from public.conversations
-      where workspace_id = ${principal.workspaceId}::uuid
-        and id = ${input.conversationId}::uuid
-      for update`,
-  );
-  const lockedRow = lockedConversation[0];
   if (!isRecord(lockedRow)) {
     return {
       ok: false,

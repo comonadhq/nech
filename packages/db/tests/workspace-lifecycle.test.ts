@@ -11,6 +11,7 @@ import {
   type HumanPrincipal,
   type ParticipantId,
 } from "@nech/auth";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
   addConversationMemberInTx,
@@ -54,6 +55,24 @@ function requireOk<T, E>(
     throw new Error(`expected ok result, got ${JSON.stringify(result.error)}`);
   }
   return result.value;
+}
+
+async function waitForLockWaiter(
+  admin: postgres.Sql,
+  marker: string,
+): Promise<boolean> {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const rows = await admin<{ pid: number }[]>`
+      select pid
+      from pg_stat_activity
+      where wait_event_type = 'Lock'
+        and query like ${`%${marker}%`}
+        and pid <> pg_backend_pid()`;
+    if (rows.length > 0) return true;
+    await Bun.sleep(5);
+  }
+  return false;
 }
 
 describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecycle", () => {
@@ -781,5 +800,80 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
     if (!soleOwnerRemoveAfterRevoke.ok) {
       expect(soleOwnerRemoveAfterRevoke.error._tag).toBe("Conflict");
     }
+  });
+
+  test("serializes concurrent appendMessage and member removal without AB-BA deadlock", async () => {
+    const ownerUser = requireOk(parseUserId(randomUUID()));
+    const memberUser = requireOk(parseUserId(randomUUID()));
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUser,
+        slug: `lock-${randomUUID().slice(0, 8)}`,
+        name: "Lock Order WS",
+        displayName: "Owner",
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUser, ws.workspaceId);
+    const inv = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "member",
+        expiresInHours: 24,
+      }),
+    );
+    requireOk(
+      await redeemWorkspaceInvite(runtimeDb, {
+        userId: memberUser,
+        rawToken: inv.rawToken,
+        displayName: "Member",
+      }),
+    );
+    const member = await humanPrincipalFor(memberUser, ws.workspaceId);
+
+    let markLocked: (() => void) | undefined;
+    let releaseRemoval: (() => void) | undefined;
+    const lockedReady = new Promise<void>((resolve) => {
+      markLocked = resolve;
+    });
+    const removalTask = withRlsTransaction(runtimeDb, owner, async (tx) => {
+      await tx.execute(
+        sql`select id
+          from public.conversations
+          where workspace_id = ${owner.workspaceId}::uuid
+            and id = ${ws.defaultConversationId}::uuid
+          for update`,
+      );
+      markLocked?.();
+      await new Promise<void>((resolve) => {
+        releaseRemoval = resolve;
+      });
+      return removeConversationMemberInTx(tx, owner, {
+        conversationId: ws.defaultConversationId,
+        participantId: member.participantId,
+      });
+    });
+
+    await lockedReady;
+    const sendTask = appendMessage(runtimeDb, member, {
+      conversationId: ws.defaultConversationId,
+      idempotencyKey: requireOk(parseIdempotencyKey("deadlock-order-1")),
+      blocks: [{ type: "text", text: "Must serialize without deadlock" }],
+    });
+    expect(await waitForLockWaiter(admin, "from public.conversations")).toBe(
+      true,
+    );
+    releaseRemoval?.();
+
+    const [removalResult, sendResult] = await Promise.all([
+      removalTask,
+      sendTask,
+    ]);
+    expect(removalResult.ok).toBe(true);
+    expect(sendResult).toEqual({
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "participant is not an active conversation member",
+      },
+    });
   });
 });
