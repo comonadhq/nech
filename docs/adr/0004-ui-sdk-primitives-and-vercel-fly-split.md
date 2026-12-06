@@ -15,6 +15,8 @@ The Nech pre-plan noted an unresolved question around "UI SDK" (tentatively gues
 
 `packages/ui`, `apps/web`, and `apps/marketing` use `@ui-sdk/core` and `@ui-sdk/react` (`0.1.0-beta.23`) gated by `ui-sdk-test`, Next.js `16.5.0`, React `19.3.1`, Tailwind v4, TanStack Query, and `nuqs`. Web apps hold no direct database client and call `apps/api` over typed contracts.
 
+> Note 2026-12-06: The web portal uses `apps/app` (`@nech/app`) and the marketing website reserves `apps/web` (`@nech/web`). D1 still applies to both.
+
 ### D2. Web deploys to Vercel UK and API deploys to Fly.io UK with optional AI Gateway
 
 Web apps deploy to Vercel (`lhr1`, London UK) and `apps/api` deploys as stateless Bun instances to Fly.io (`lhr`, London UK) under a verified UK or EEA residency policy matching `almetia` and `sumdoor`. Optional internal AI features call Vercel AI Gateway through AI SDK 7 (`ai` `7.0.187`) behind typed Effect ports, and core messaging stays available when AI Gateway fails.

@@ -1,6 +1,9 @@
 import type { AuthFailure } from "@nech/auth";
 import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
-import type { PostMessageFailure } from "@nech/domain";
+import type {
+  LoadWorkspaceShellFailure,
+  PostMessageFailure,
+} from "@nech/domain";
 import { isRecord, redactSecrets } from "@nech/runtime";
 import { TRPCError } from "@trpc/server";
 
@@ -54,7 +57,7 @@ export function mapAuthFailureToApiError(error: AuthFailure): ApiErrorSpec {
 }
 
 export function mapDomainFailureToApiError(
-  error: PostMessageFailure,
+  error: PostMessageFailure | LoadWorkspaceShellFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":

@@ -39,22 +39,33 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   const wsAId = randomUUID();
   const wsBId = randomUUID();
   const userAId = randomUUID();
+  const userEmptyId = randomUUID();
   const partAHumanId = randomUUID();
   const partAAgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
+  const partASendOnlyId = randomUUID();
+  const partAGuestId = randomUUID();
   const partBHumanId = randomUUID();
   const connAAgentId = randomUUID();
   const connAReadOnlyId = randomUUID();
+  const connASendOnlyId = randomUUID();
+  const contactAGuestId = randomUUID();
   const credAAgentId = randomUUID();
   const credAReadOnlyId = randomUUID();
+  const credASendOnlyId = randomUUID();
+  const credAGuestId = randomUUID();
   const convAId = randomUUID();
+  const convAPrivateId = randomUUID();
   const convBId = randomUUID();
   const agentToken = `nech_door_agent_${randomUUID()}`;
   const readOnlyToken = `nech_door_ro_${randomUUID()}`;
+  const sendOnlyToken = `nech_door_so_${randomUUID()}`;
+  const guestToken = `nech_door_guest_${randomUUID()}`;
 
   let runtimeDb: RlsDb;
   let processRuntime: NechProcessRuntime;
   let humanJwt: string;
+  let emptyHumanJwt: string;
   let app: ReturnType<typeof createApiApp>;
 
   beforeAll(async () => {
@@ -73,6 +84,14 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       .setExpirationTime("1h")
       .sign(privateKey);
 
+    emptyHumanJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "nech-test-es256" })
+      .setSubject(userEmptyId)
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`b03-door-a-${wsAId.slice(0, 8)}`}, 'Door Workspace A'),
       (${wsBId}::uuid, ${`b03-door-b-${wsBId.slice(0, 8)}`}, 'Door Workspace B')`;
@@ -80,20 +99,35 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
       (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
+      (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
+      (${partAGuestId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
-      (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok')`;
-    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read']),
-      (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read'])`;
+      (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
+      (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'door-guest@external.test', array['messages:read'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read']),
+      (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, null, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
+      (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, null, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
+      (${credAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, null, ${contactAGuestId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convAPrivateId}::uuid, ${wsAId}::uuid, 'private_channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'General channel'),
+      (${convAPrivateId}::uuid, ${wsAId}::uuid, 'founders', 'Founders', 'Private founders channel'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B general')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest'),
+      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
 
     const jwtVerifier = createJoseJwtVerifier({
@@ -116,7 +150,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:parity-doors] [control:secret-redaction-doors] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
+  test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
     const fixture: DoorParityFixture = {
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
@@ -125,12 +159,18 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       humanJwt,
       agentToken,
       readOnlyToken,
+      sendOnlyToken,
+      externalContactToken: guestToken,
+      channelSlug: "general",
+      privateChannelSlug: "founders",
+      unprefixedSentinel: "raw-unprefixed-door-sentinel-445566",
+      invalidBearerSentinel: "nech_sentinel_bearer_888222",
       sentinels: [
         agentToken,
         readOnlyToken,
+        sendOnlyToken,
+        guestToken,
         humanJwt,
-        "raw-unprefixed-door-sentinel-445566",
-        "nech_sentinel_bearer_888222",
       ],
     };
 
@@ -138,9 +178,11 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.ok).toBe(true);
     expect(report.leakedSentinels).toEqual([]);
     expect(report.openApiHasSendPath).toBe(true);
+    expect(report.openApiHasShellGetPath).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
+    expect(report.mcpListsShellTool).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
-    expect(report.cases.length).toBeGreaterThanOrEqual(9);
+    expect(report.cases.length).toBeGreaterThanOrEqual(14);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);
@@ -370,5 +412,189 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       ok: false,
       error: { _tag: "Unauthenticated", reason: "invalid jwt token" },
     });
+  });
+
+  test("[control:workspace-discovery-auth] GET /v1/me/workspaces enforces human JWT discovery without tenant headers, rejects machine tokens, and maps auth outages to 503", async () => {
+    const okRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/me/workspaces?userId=${randomUUID()}&workspaceId=${wsBId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsBId,
+          },
+        },
+      ),
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("cache-control")).toContain("no-store");
+    const okBody: unknown = await okRes.json();
+    expect(okBody).toEqual({
+      workspaces: [
+        {
+          workspaceId: wsAId,
+          workspaceSlug: `b03-door-a-${wsAId.slice(0, 8)}`,
+          workspaceName: "Door Workspace A",
+          participantId: partAHumanId,
+          role: "owner",
+        },
+      ],
+    });
+
+    const emptyRes = await app.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "GET",
+        headers: { authorization: `Bearer ${emptyHumanJwt}` },
+      }),
+    );
+    expect(emptyRes.status).toBe(200);
+    expect(await emptyRes.json()).toEqual({ workspaces: [] });
+
+    for (const badHeader of [
+      undefined,
+      `Bearer ${agentToken}`,
+      `Bearer ${guestToken}`,
+      "Bearer invalid.jwt.token",
+    ]) {
+      const res = await app.fetch(
+        new Request("http://localhost/v1/me/workspaces", {
+          method: "GET",
+          ...(badHeader !== undefined
+            ? { headers: { authorization: badHeader } }
+            : {}),
+        }),
+      );
+      expect(res.status).toBe(401);
+      expect(res.headers.get("cache-control")).toContain("no-store");
+    }
+
+    const outageApp = createApiApp({
+      runtime: processRuntime,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+      jwtVerifier: {
+        async verify() {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "jwks unreachable",
+            },
+          };
+        },
+      },
+    });
+    const outageRes = await outageApp.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "GET",
+        headers: { authorization: `Bearer ${humanJwt}` },
+      }),
+    );
+    expect(outageRes.status).toBe(503);
+    expect(await outageRes.json()).toEqual({
+      error: {
+        code: "STORAGE_UNAVAILABLE",
+        message: "authentication service unavailable",
+      },
+    });
+  });
+
+  test("[control:workspace-shell-auth] GET /v1/workspace-shell enforces external-contact read scope, hides non-member private channels, and denies revoked principals immediately", async () => {
+    const guestRes = await app.fetch(
+      new Request("http://localhost/v1/workspace-shell?channelSlug=general", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${guestToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(guestRes.status).toBe(200);
+    expect(guestRes.headers.get("cache-control")).toContain("no-store");
+    const guestJson: unknown = await guestRes.json();
+    expect(guestJson).toMatchObject({
+      workspace: { id: wsAId },
+      viewer: {
+        participantId: partAGuestId,
+        kind: "external_contact",
+        canSend: false,
+      },
+      activeChannel: { slug: "general", conversationId: convAId },
+    });
+    expect(JSON.stringify(guestJson)).not.toContain("founders");
+
+    const privateRes = await app.fetch(
+      new Request("http://localhost/v1/workspace-shell?channelSlug=founders", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${guestToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    const missingRes = await app.fetch(
+      new Request(
+        "http://localhost/v1/workspace-shell?channelSlug=does-not-exist",
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(privateRes.status).toBe(404);
+    expect(missingRes.status).toBe(404);
+    expect(await privateRes.json()).toEqual(await missingRes.json());
+
+    const protoQueryRes = await app.fetch(
+      new Request("http://localhost/v1/workspace-shell?__proto__=polluted", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${guestToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(protoQueryRes.status).toBe(400);
+    expect(await protoQueryRes.json()).toEqual({
+      error: {
+        code: "INVALID_INPUT",
+        message: "invalid request payload",
+      },
+    });
+
+    const trpcShellRes = await app.fetch(
+      new Request(
+        `http://localhost/trpc/workspaces.shell?input=${encodeURIComponent(JSON.stringify({ channelSlug: "general" }))}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(trpcShellRes.status).toBe(200);
+    expect(trpcShellRes.headers.get("cache-control")).toContain("no-store");
+
+    await admin`update public.contacts set revoked_at = now() where id = ${contactAGuestId}::uuid`;
+    try {
+      const revokedRes = await app.fetch(
+        new Request("http://localhost/v1/workspace-shell?channelSlug=general", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect([401, 403]).toContain(revokedRes.status);
+      expect(await revokedRes.text()).not.toContain("Door Workspace A");
+    } finally {
+      await admin`update public.contacts set revoked_at = null where id = ${contactAGuestId}::uuid`;
+    }
   });
 });

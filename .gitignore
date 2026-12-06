@@ -3,6 +3,7 @@ node_modules/
 
 # Build outputs
 .next/
+next-env.d.ts
 .turbo/
 dist/
 build/
@@ -20,3 +21,5 @@ out/
 .audit/
 coverage/
 .supabase/
+test-results/
+playwright-report/

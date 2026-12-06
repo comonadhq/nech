@@ -1,0 +1,35 @@
+{
+  "name": "@nech/app",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bunx --no-install next build",
+    "dev": "bunx --no-install next dev --hostname 127.0.0.1 --port 3700",
+    "start": "bunx --no-install next start --hostname 127.0.0.1 --port 3700",
+    "typecheck": "bunx --no-install tsc --noEmit"
+  },
+  "dependencies": {
+    "@nech/contracts": "workspace:*",
+    "@nech/design-tokens": "workspace:*",
+    "@nech/ui": "workspace:*",
+    "@supabase/ssr": "catalog:",
+    "@supabase/supabase-js": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@trpc/client": "catalog:",
+    "@trpc/tanstack-react-query": "catalog:",
+    "lucide-react": "catalog:",
+    "next": "catalog:",
+    "nuqs": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
+  }
+}

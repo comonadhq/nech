@@ -191,7 +191,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:webhook-routes-auth] [control:webhook-routes-replay] [control:secret-redaction-webhooks] ChatGPT and Grok routes commit valid bound callbacks once, support retries after transient failure, and reject invalid, stale, mismatched, and duplicate deliveries with 0 leaked sentinels", async () => {
+  test("[control:webhook-routes-auth] [control:webhook-routes-replay] [control:webhook-rollback-replay] [control:secret-redaction-webhooks] ChatGPT and Grok routes commit valid bound callbacks once, support retries after transient failure, and reject invalid, stale, mismatched, and duplicate deliveries with 0 leaked sentinels", async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const cases: readonly {
       readonly provider: WebhookProvider;
@@ -674,6 +674,103 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
           ${deriveWebhookIdempotencyKey("chatgpt", chatGpt2ConnId, sharedEventId)}
         )`;
     expect(sharedCountRow?.count).toBe("2");
+
+    let releaseFirstInFlight: (() => void) | undefined;
+    let markFirstEntered: (() => void) | undefined;
+    const firstEntered = new Promise<void>((resolve) => {
+      markFirstEntered = resolve;
+    });
+    const firstCanFail = new Promise<void>((resolve) => {
+      releaseFirstInFlight = resolve;
+    });
+    let overlapCalls = 0;
+    const overlapRuntime: NechProcessRuntime = {
+      ...processRuntime,
+      runPostMessage: async (principal, rawInput, options) => {
+        overlapCalls += 1;
+        if (overlapCalls === 1) {
+          markFirstEntered?.();
+          await firstCanFail;
+          return {
+            ok: false,
+            error: new StorageUnavailable({
+              reason: "rolled back after claim",
+            }),
+          };
+        }
+        return processRuntime.runPostMessage(principal, rawInput, options);
+      },
+    };
+    const overlapApp = createApiApp({
+      runtime: overlapRuntime,
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "hs256",
+        hs256Secret: "unused-local-webhook-test-secret-32b",
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      webhookRegistry,
+      webhookReplayStore: createInMemoryReplayStore(),
+    });
+    const overlapEventId = `evt_overlap_rb_${randomUUID()}`;
+    const overlapBody = JSON.stringify({
+      eventId: overlapEventId,
+      eventType: "mcp.message.created",
+      connectionId: connChatGptId,
+      workspaceId: wsAId,
+      conversationId: convAId,
+      text: "Overlapping duplicate during in-flight rollback",
+    });
+    const overlapHeaders = {
+      "content-type": "application/json",
+      "webhook-id": overlapEventId,
+      "webhook-timestamp": String(nowSec),
+      "webhook-signature": signStandardWebhook(
+        chatGptSecret,
+        overlapEventId,
+        nowSec,
+        overlapBody,
+      ),
+    };
+    const req1Promise = overlapApp.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: overlapHeaders,
+        body: overlapBody,
+      }),
+    );
+    await firstEntered;
+    const req2Promise = overlapApp.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: overlapHeaders,
+        body: overlapBody,
+      }),
+    );
+    releaseFirstInFlight?.();
+    const [overlapRes1, overlapRes2] = await Promise.all([
+      req1Promise,
+      req2Promise,
+    ]);
+    expect(overlapRes1.status).toBe(503);
+    expect(overlapRes2.status).toBe(201);
+
+    const overlapRes3 = await overlapApp.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
+        method: "POST",
+        headers: overlapHeaders,
+        body: overlapBody,
+      }),
+    );
+    expect(overlapRes3.status).toBe(409);
+
+    const [overlapCountRow] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where workspace_id = ${wsAId}::uuid
+        and idempotency_key = ${deriveWebhookIdempotencyKey("chatgpt", chatGptConnId, overlapEventId)}`;
+    expect(overlapCountRow?.count).toBe("1");
   });
 
   test("createApiServerFromEnv wires NECH_WEBHOOK_BINDINGS_JSON into the standalone API entry point and rejects mismatched or invalid bindings", async () => {

@@ -1,3 +1,8 @@
+import {
+  humanWorkspacesContract,
+  isRecord,
+  type JsonSchemaObject,
+} from "@nech/runtime";
 import type { ProjectedDoor } from "./router";
 
 export interface OpenApiDocument {
@@ -19,40 +24,86 @@ export interface OpenApiDocument {
   readonly paths: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
+function projectQueryParameters(
+  inputJsonSchema: JsonSchemaObject,
+): readonly Readonly<Record<string, unknown>>[] {
+  if (!isRecord(inputJsonSchema.properties)) {
+    return [];
+  }
+  const requiredSet = new Set(
+    Array.isArray(inputJsonSchema.required)
+      ? inputJsonSchema.required.filter(
+          (key): key is string => typeof key === "string",
+        )
+      : [],
+  );
+  const params: Readonly<Record<string, unknown>>[] = [];
+  for (const name of Object.keys(inputJsonSchema.properties).sort()) {
+    const schema = inputJsonSchema.properties[name];
+    params.push({
+      name,
+      in: "query",
+      required: requiredSet.has(name),
+      schema: isRecord(schema) ? schema : { type: "string" },
+    });
+  }
+  return params;
+}
+
 export function buildOpenApiDocument(
   doors: readonly ProjectedDoor[],
 ): OpenApiDocument {
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: Record<string, Record<string, unknown>> = {
+    "/v1/me/workspaces": {
+      get: {
+        operationId: "me.workspaces",
+        description:
+          "List active Nech Workspaces for the authenticated human JWT",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Success",
+            content: {
+              "application/json": {
+                schema: humanWorkspacesContract.outputJsonSchema,
+              },
+            },
+          },
+          "401": { description: "Unauthenticated" },
+          "503": { description: "Authentication or storage unavailable" },
+        },
+      },
+    },
+  };
 
   for (const door of doors) {
     const methodKey = door.meta.rest.method.toLowerCase();
     const pathItem = paths[door.meta.rest.path] ?? {};
-    pathItem[methodKey] = {
+    const workspaceHeaderParam: Readonly<Record<string, unknown>> = {
+      name: "x-nech-workspace-id",
+      in: "header",
+      required: true,
+      description: "Target Workspace UUID for tenant authorization",
+      schema: {
+        type: "string",
+        format: "uuid",
+      },
+    };
+    const isGet = door.meta.rest.method === "GET";
+    const parameters = isGet
+      ? [
+          workspaceHeaderParam,
+          ...projectQueryParameters(door.meta.contract.inputJsonSchema),
+        ]
+      : [workspaceHeaderParam];
+
+    const operation: Record<string, unknown> = {
       operationId: door.procedurePath,
       description: door.meta.mcp.description,
       security: [{ bearerAuth: [] }],
-      parameters: [
-        {
-          name: "x-nech-workspace-id",
-          in: "header",
-          required: true,
-          description: "Target Workspace UUID for tenant authorization",
-          schema: {
-            type: "string",
-            format: "uuid",
-          },
-        },
-      ],
+      parameters,
       "x-nech-scope": door.meta.scope,
       "x-nech-mcp-tool": door.meta.mcp.name,
-      requestBody: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: door.meta.contract.inputJsonSchema,
-          },
-        },
-      },
       responses: {
         [String(door.meta.rest.status)]: {
           description: "Success",
@@ -70,6 +121,19 @@ export function buildOpenApiDocument(
         "503": { description: "Storage unavailable" },
       },
     };
+
+    if (!isGet) {
+      operation.requestBody = {
+        required: true,
+        content: {
+          "application/json": {
+            schema: door.meta.contract.inputJsonSchema,
+          },
+        },
+      };
+    }
+
+    pathItem[methodKey] = operation;
     paths[door.meta.rest.path] = pathItem;
   }
 

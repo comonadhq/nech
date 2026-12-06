@@ -4,6 +4,7 @@ import {
   type ApiErrorCode,
   type DoorName,
   type SendMessageResponseDto,
+  type WorkspaceShellResponseDto,
 } from "@nech/contracts";
 import { isRecord } from "@nech/runtime";
 import type { Hono } from "hono";
@@ -16,13 +17,19 @@ export interface DoorParityFixture {
   readonly humanJwt: string;
   readonly agentToken: string;
   readonly readOnlyToken: string;
+  readonly sendOnlyToken?: string | undefined;
+  readonly externalContactToken?: string | undefined;
+  readonly channelSlug?: string | undefined;
+  readonly privateChannelSlug?: string | undefined;
+  readonly unprefixedSentinel?: string | undefined;
+  readonly invalidBearerSentinel?: string | undefined;
   readonly sentinels: readonly string[];
 }
 
-export type DoorNormalizedOutcome =
+export type DoorNormalizedOutcome<T = SendMessageResponseDto> =
   | {
       readonly ok: true;
-      readonly body: SendMessageResponseDto;
+      readonly body: T;
       readonly rawText: string;
     }
   | {
@@ -35,14 +42,16 @@ export type DoorNormalizedOutcome =
 export interface DoorCaseResult {
   readonly name: string;
   readonly matched: boolean;
-  readonly outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome>>;
+  readonly outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome<unknown>>>;
   readonly detail: string;
 }
 
 export interface DoorParityReport {
   readonly ok: boolean;
   readonly openApiHasSendPath: boolean;
+  readonly openApiHasShellGetPath: boolean;
   readonly mcpListsSendTool: boolean;
+  readonly mcpListsShellTool: boolean;
   readonly cases: readonly DoorCaseResult[];
   readonly leakedSentinels: readonly string[];
 }
@@ -58,6 +67,24 @@ function isSendMessageResponse(
     typeof value.postedAt === "string" &&
     typeof value.inboxCount === "number" &&
     typeof value.replayed === "boolean"
+  );
+}
+
+function isWorkspaceShellResponse(
+  value: unknown,
+): value is WorkspaceShellResponseDto {
+  return (
+    isRecord(value) &&
+    isRecord(value.workspace) &&
+    typeof value.workspace.id === "string" &&
+    typeof value.workspace.slug === "string" &&
+    typeof value.workspace.name === "string" &&
+    isRecord(value.viewer) &&
+    typeof value.viewer.participantId === "string" &&
+    typeof value.viewer.canSend === "boolean" &&
+    Array.isArray(value.channels) &&
+    Array.isArray(value.messages) &&
+    (value.activeChannel === null || isRecord(value.activeChannel))
   );
 }
 
@@ -292,10 +319,182 @@ function collectSentinelLeaks(
   return leaks;
 }
 
+async function callRestShellDoor(
+  app: Hono,
+  headers: Readonly<Record<string, string>>,
+  query: Readonly<Record<string, string>>,
+): Promise<DoorNormalizedOutcome<WorkspaceShellResponseDto>> {
+  const url = new URL("http://localhost/v1/workspace-shell");
+  for (const [key, value] of Object.entries(query)) {
+    url.searchParams.set(key, value);
+  }
+  const restHeaders: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== "content-type") {
+      restHeaders[key] = value;
+    }
+  }
+  const res = await app.fetch(
+    new Request(url.toString(), {
+      method: "GET",
+      headers: restHeaders,
+    }),
+  );
+  const rawText = await res.text();
+  const parsed = parseJsonSafely(rawText);
+  if (res.ok && isWorkspaceShellResponse(parsed)) {
+    return { ok: true, body: parsed, rawText };
+  }
+  if (
+    isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isApiErrorCode(parsed.error.code) &&
+    typeof parsed.error.message === "string"
+  ) {
+    return {
+      ok: false,
+      code: parsed.error.code,
+      message: parsed.error.message,
+      rawText,
+    };
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: `unexpected REST shell response (${res.status})`,
+    rawText,
+  };
+}
+
+async function callTrpcShellDoor(
+  app: Hono,
+  headers: Readonly<Record<string, string>>,
+  payload: unknown,
+): Promise<DoorNormalizedOutcome<WorkspaceShellResponseDto>> {
+  const url = new URL("http://localhost/trpc/workspaces.shell");
+  url.searchParams.set("input", JSON.stringify(payload));
+  const res = await app.fetch(
+    new Request(url.toString(), {
+      method: "GET",
+      headers,
+    }),
+  );
+  const rawText = await res.text();
+  const parsed = parseJsonSafely(rawText);
+  if (
+    res.ok &&
+    isRecord(parsed) &&
+    isRecord(parsed.result) &&
+    isWorkspaceShellResponse(parsed.result.data)
+  ) {
+    return { ok: true, body: parsed.result.data, rawText };
+  }
+  if (
+    isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isRecord(parsed.error.data) &&
+    isRecord(parsed.error.data.apiError) &&
+    isApiErrorCode(parsed.error.data.apiError.code) &&
+    typeof parsed.error.data.apiError.message === "string"
+  ) {
+    return {
+      ok: false,
+      code: parsed.error.data.apiError.code,
+      message: parsed.error.data.apiError.message,
+      rawText,
+    };
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: `unexpected tRPC shell response (${res.status})`,
+    rawText,
+  };
+}
+
+async function callMcpShellDoor(
+  app: Hono,
+  headers: Readonly<Record<string, string>>,
+  payload: unknown,
+): Promise<DoorNormalizedOutcome<WorkspaceShellResponseDto>> {
+  const res = await app.fetch(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        ...headers,
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "workspaces_shell",
+          arguments: payload,
+        },
+      }),
+    }),
+  );
+  const rawText = await res.text();
+  const parsed = parseJsonSafely(rawText);
+  if (
+    !res.ok &&
+    isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isApiErrorCode(parsed.error.code) &&
+    typeof parsed.error.message === "string"
+  ) {
+    return {
+      ok: false,
+      code: parsed.error.code,
+      message: parsed.error.message,
+      rawText,
+    };
+  }
+  if (isRecord(parsed) && isRecord(parsed.result)) {
+    if (parsed.result.isError === true) {
+      const firstContent = Array.isArray(parsed.result.content)
+        ? parsed.result.content[0]
+        : undefined;
+      const errorEnvelope =
+        isRecord(firstContent) && typeof firstContent.text === "string"
+          ? parseJsonSafely(firstContent.text)
+          : undefined;
+      if (
+        isRecord(errorEnvelope) &&
+        isRecord(errorEnvelope.error) &&
+        isApiErrorCode(errorEnvelope.error.code) &&
+        typeof errorEnvelope.error.message === "string" &&
+        parsed.result.structuredContent === undefined
+      ) {
+        return {
+          ok: false,
+          code: errorEnvelope.error.code,
+          message: errorEnvelope.error.message,
+          rawText,
+        };
+      }
+    }
+    const structured = parsed.result.structuredContent;
+    if (
+      parsed.result.isError !== true &&
+      isWorkspaceShellResponse(structured)
+    ) {
+      return { ok: true, body: structured, rawText };
+    }
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: `unexpected MCP shell response (${res.status})`,
+    rawText,
+  };
+}
+
 function checkErrorParity(
   name: string,
   expectedCode: ApiErrorCode,
-  outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome>>,
+  outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome<unknown>>>,
 ): DoorCaseResult {
   const doors: readonly DoorName[] = ["trpc", "rest", "mcp"];
   const codesMatch = doors.every((door) => {
@@ -371,6 +570,47 @@ export async function runDoorParitySuite(
     openApiHasBearerAuth &&
     openApiHasWorkspaceHeader;
 
+  const shellGetOp =
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.paths) &&
+    isRecord(openApiDoc.paths["/v1/workspace-shell"]) &&
+    isRecord(openApiDoc.paths["/v1/workspace-shell"].get)
+      ? openApiDoc.paths["/v1/workspace-shell"].get
+      : undefined;
+  const shellParams =
+    shellGetOp !== undefined && Array.isArray(shellGetOp.parameters)
+      ? shellGetOp.parameters
+      : [];
+  const openApiHasShellGetPath =
+    openApiRes.ok &&
+    shellGetOp !== undefined &&
+    !("requestBody" in shellGetOp) &&
+    shellParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "header" &&
+        param.name === "x-nech-workspace-id" &&
+        param.required === true,
+    ) &&
+    shellParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "query" &&
+        param.name === "channelSlug" &&
+        param.required === false,
+    ) &&
+    shellParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "query" &&
+        param.name === "messageLimit" &&
+        param.required === false,
+    ) &&
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.paths) &&
+    isRecord(openApiDoc.paths["/v1/me/workspaces"]) &&
+    isRecord(openApiDoc.paths["/v1/me/workspaces"].get);
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -398,6 +638,18 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         tool.name === "messages_send" &&
+        isRecord(tool.inputSchema) &&
+        tool.inputSchema.additionalProperties === false,
+    );
+  const mcpListsShellTool =
+    mcpListRes.ok &&
+    isRecord(mcpListDoc) &&
+    isRecord(mcpListDoc.result) &&
+    Array.isArray(mcpListDoc.result.tools) &&
+    mcpListDoc.result.tools.some(
+      (tool) =>
+        isRecord(tool) &&
+        tool.name === "workspaces_shell" &&
         isRecord(tool.inputSchema) &&
         tool.inputSchema.additionalProperties === false,
     );
@@ -488,8 +740,18 @@ export async function runDoorParitySuite(
     ),
   );
 
+  const unprefixedSentinel =
+    fixture.unprefixedSentinel ?? "raw-unprefixed-invalid-sentinel";
+  const invalidBearerSentinel =
+    fixture.invalidBearerSentinel ?? "nech_sentinel_invalid_token";
+  const allSentinels = [
+    ...fixture.sentinels,
+    unprefixedSentinel,
+    invalidBearerSentinel,
+  ];
+
   const invalidPayload = {
-    conversationId: fixture.sentinels[3] ?? "raw-unprefixed-invalid-sentinel",
+    conversationId: unprefixedSentinel,
     idempotencyKey: "   ",
     blocks: [],
   };
@@ -515,8 +777,7 @@ export async function runDoorParitySuite(
     conversationId: fixture.conversationId,
     idempotencyKey: `excess-${randomUUID()}`,
     blocks: [{ type: "text", text: "Excess property test" }],
-    [fixture.sentinels[3] ?? "raw-unprefixed-excess-key"]:
-      fixture.sentinels[4] ?? "nech_sentinel_excess_val",
+    [unprefixedSentinel]: invalidBearerSentinel,
   };
   const excessOutcomes = {
     trpc: await callTrpcDoor(app, agentHeaders, excessPayload),
@@ -537,7 +798,7 @@ export async function runDoorParitySuite(
   );
 
   const unauthHeaders = buildAuthHeaders(
-    fixture.sentinels[4] ?? "nech_sentinel_invalid_token",
+    invalidBearerSentinel,
     fixture.workspaceId,
   );
   const validShape = {
@@ -622,17 +883,161 @@ export async function runDoorParitySuite(
     ),
   );
 
-  const leakedSentinels = collectSentinelLeaks(rawTexts, fixture.sentinels);
+  const shellQueryPayload =
+    fixture.channelSlug !== undefined
+      ? { channelSlug: fixture.channelSlug, messageLimit: 25 }
+      : { messageLimit: 25 };
+  const shellQueryParams: Record<string, string> = {
+    messageLimit: "25",
+    ...(fixture.channelSlug !== undefined
+      ? { channelSlug: fixture.channelSlug }
+      : {}),
+  };
+  const shellHuman = {
+    trpc: await callTrpcShellDoor(app, humanHeaders, shellQueryPayload),
+    rest: await callRestShellDoor(app, humanHeaders, shellQueryParams),
+    mcp: await callMcpShellDoor(app, humanHeaders, shellQueryPayload),
+  };
+  rawTexts.push(
+    shellHuman.trpc.rawText,
+    shellHuman.rest.rawText,
+    shellHuman.mcp.rawText,
+  );
+  const shellHumanMatched =
+    shellHuman.trpc.ok &&
+    shellHuman.rest.ok &&
+    shellHuman.mcp.ok &&
+    JSON.stringify(shellHuman.trpc.body) ===
+      JSON.stringify(shellHuman.rest.body) &&
+    JSON.stringify(shellHuman.trpc.body) ===
+      JSON.stringify(shellHuman.mcp.body) &&
+    shellHuman.trpc.body.workspace.id === fixture.workspaceId &&
+    shellHuman.trpc.body.viewer.canSend === true;
+  cases.push({
+    name: "workspace-shell-human-parity",
+    matched: shellHumanMatched,
+    outcomes: shellHuman,
+    detail: shellHumanMatched
+      ? "all 3 doors returned identical WorkspaceShellResponse for human"
+      : "mismatch across doors on human workspaces.shell",
+  });
+
+  const shellReadOnly = {
+    trpc: await callTrpcShellDoor(app, readOnlyHeaders, shellQueryPayload),
+    rest: await callRestShellDoor(app, readOnlyHeaders, shellQueryParams),
+    mcp: await callMcpShellDoor(app, readOnlyHeaders, shellQueryPayload),
+  };
+  rawTexts.push(
+    shellReadOnly.trpc.rawText,
+    shellReadOnly.rest.rawText,
+    shellReadOnly.mcp.rawText,
+  );
+  const shellReadOnlyMatched =
+    shellReadOnly.trpc.ok &&
+    shellReadOnly.rest.ok &&
+    shellReadOnly.mcp.ok &&
+    JSON.stringify(shellReadOnly.trpc.body) ===
+      JSON.stringify(shellReadOnly.rest.body) &&
+    JSON.stringify(shellReadOnly.trpc.body) ===
+      JSON.stringify(shellReadOnly.mcp.body) &&
+    shellReadOnly.trpc.body.viewer.canSend === false;
+  cases.push({
+    name: "workspace-shell-readonly-machine-parity",
+    matched: shellReadOnlyMatched,
+    outcomes: shellReadOnly,
+    detail: shellReadOnlyMatched
+      ? "all 3 doors returned identical WorkspaceShellResponse with canSend=false"
+      : "mismatch across doors on read-only machine workspaces.shell",
+  });
+
+  if (fixture.sendOnlyToken !== undefined) {
+    const sendOnlyHeaders = buildAuthHeaders(
+      fixture.sendOnlyToken,
+      fixture.workspaceId,
+    );
+    const sendOnlyShell = {
+      trpc: await callTrpcShellDoor(app, sendOnlyHeaders, {}),
+      rest: await callRestShellDoor(app, sendOnlyHeaders, {}),
+      mcp: await callMcpShellDoor(app, sendOnlyHeaders, {}),
+    };
+    rawTexts.push(
+      sendOnlyShell.trpc.rawText,
+      sendOnlyShell.rest.rawText,
+      sendOnlyShell.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "workspace-shell-missing-read-scope",
+        "FORBIDDEN",
+        sendOnlyShell,
+      ),
+    );
+  }
+
+  const missingSlug = fixture.privateChannelSlug ?? "nonexistent-channel-slug";
+  const hiddenShell = {
+    trpc: await callTrpcShellDoor(app, readOnlyHeaders, {
+      channelSlug: missingSlug,
+    }),
+    rest: await callRestShellDoor(app, readOnlyHeaders, {
+      channelSlug: missingSlug,
+    }),
+    mcp: await callMcpShellDoor(app, readOnlyHeaders, {
+      channelSlug: missingSlug,
+    }),
+  };
+  rawTexts.push(
+    hiddenShell.trpc.rawText,
+    hiddenShell.rest.rawText,
+    hiddenShell.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "workspace-shell-inaccessible-channel",
+      "CONVERSATION_UNAVAILABLE",
+      hiddenShell,
+    ),
+  );
+
+  const invalidShell = {
+    trpc: await callTrpcShellDoor(app, humanHeaders, {
+      messageLimit: "invalid-limit",
+    }),
+    rest: await callRestShellDoor(app, humanHeaders, {
+      messageLimit: "invalid-limit",
+    }),
+    mcp: await callMcpShellDoor(app, humanHeaders, {
+      messageLimit: "invalid-limit",
+    }),
+  };
+  rawTexts.push(
+    invalidShell.trpc.rawText,
+    invalidShell.rest.rawText,
+    invalidShell.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "workspace-shell-invalid-query",
+      "INVALID_INPUT",
+      invalidShell,
+    ),
+  );
+
+  const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
+    openApiHasShellGetPath &&
     mcpListsSendTool &&
+    mcpListsShellTool &&
     leakedSentinels.length === 0 &&
     cases.every((item) => item.matched);
 
   return {
     ok,
     openApiHasSendPath,
+    openApiHasShellGetPath,
     mcpListsSendTool,
+    mcpListsShellTool,
     cases,
     leakedSentinels,
   };

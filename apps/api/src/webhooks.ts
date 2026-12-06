@@ -327,13 +327,14 @@ export async function handleProviderWebhook(
   }
 
   const scopeKey = `${binding.provider}:${binding.workspaceId}:${binding.connectionId}`;
-  const claim = await deps.replayStore.claim(
+  const replayTtlSeconds =
+    deps.replayTtlSeconds ?? DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS;
+  const alreadyRecorded = await deps.replayStore.has(
     scopeKey,
     verified.value.eventId,
-    deps.replayTtlSeconds ?? DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS,
     nowMs,
   );
-  if (claim === "duplicate") {
+  if (alreadyRecorded) {
     return c.json(
       {
         error: {
@@ -359,6 +360,12 @@ export async function handleProviderWebhook(
   );
 
   if (result.ok) {
+    await deps.replayStore.claim(
+      scopeKey,
+      verified.value.eventId,
+      replayTtlSeconds,
+      nowMs,
+    );
     if (result.value.replayed) {
       return c.json(
         {
@@ -373,8 +380,13 @@ export async function handleProviderWebhook(
     return c.json(result.value, 201);
   }
 
-  if (result.error._tag !== "IdempotencyConflict") {
-    await deps.replayStore.release(scopeKey, verified.value.eventId);
+  if (result.error._tag === "IdempotencyConflict") {
+    await deps.replayStore.claim(
+      scopeKey,
+      verified.value.eventId,
+      replayTtlSeconds,
+      nowMs,
+    );
   }
 
   const spec = mapDomainFailureToApiError(result.error);

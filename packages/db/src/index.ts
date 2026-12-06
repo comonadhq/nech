@@ -29,3 +29,15 @@ export {
   type TextBlock,
   type WebhookEventToClaim,
 } from "./messaging";
+export {
+  loadWorkspaceShell,
+  loadWorkspaceShellInTx,
+  type ShellChannelKind,
+  type ShellParticipantKind,
+  type ShellParticipantRole,
+  type WorkspaceShellChannelRecord,
+  type WorkspaceShellLoadFailure,
+  type WorkspaceShellMessageRecord,
+  type WorkspaceShellQuery,
+  type WorkspaceShellRecord,
+} from "./workspace-shell";

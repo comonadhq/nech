@@ -5,12 +5,14 @@ import { describe, expect, test } from "bun:test";
 import {
   checkImportBoundary,
   checkWorkspaceDependencyClosure,
+  scanClientSourceTreeAst,
   scanDirectoryForEffectReferences,
+  scanNextBuildOutputs,
   type ImportBoundaryReport,
 } from "../tooling/check-imports";
 
-describe("tooling/check-imports Effect boundary enforcement", () => {
-  test("[control:import-boundary] real packages/contracts emits 0 direct or transitive effect imports in source, declarations, and client bundle", async () => {
+describe("tooling/check-imports Effect and direct-DB boundary enforcement", () => {
+  test("[control:import-boundary] real web/client packages emit 0 direct or transitive effect or DB imports in source, declarations, and client bundle", async () => {
     const report: ImportBoundaryReport = await checkImportBoundary();
     expect(report.ok).toBe(true);
     expect(report.violations).toEqual([]);
@@ -20,7 +22,7 @@ describe("tooling/check-imports Effect boundary enforcement", () => {
     expect(report.generatedContractsFresh).toBe(true);
   });
 
-  test("[control:import-boundary-negative] rejects direct effect imports, transitive effect imports, and declaration leaks", () => {
+  test("[control:import-boundary-negative] rejects direct effect, DB, relative-escape, dynamic import, transitive closure, declaration, and Next build output leaks", () => {
     const dir = mkdtempSync(join(tmpdir(), "nech-import-boundary-"));
     try {
       const directFile = join(dir, "direct.ts");
@@ -32,7 +34,6 @@ describe("tooling/check-imports Effect boundary enforcement", () => {
       const directViolations = scanDirectoryForEffectReferences(dir);
       expect(directViolations.length).toBeGreaterThan(0);
       expect(directViolations.some((v) => v.includes("direct.ts"))).toBe(true);
-
       rmSync(directFile);
 
       const dtsFile = join(dir, "leaked.d.ts");
@@ -44,6 +45,67 @@ describe("tooling/check-imports Effect boundary enforcement", () => {
       const dtsViolations = scanDirectoryForEffectReferences(dir);
       expect(dtsViolations.length).toBeGreaterThan(0);
       expect(dtsViolations.some((v) => v.includes("leaked.d.ts"))).toBe(true);
+      rmSync(dtsFile);
+
+      const webRoot = join(dir, "repo");
+      mkdirSync(join(webRoot, "apps", "app", "src"), { recursive: true });
+      mkdirSync(join(webRoot, "packages", "db", "src"), { recursive: true });
+      writeFileSync(
+        join(webRoot, "apps", "app", "src", "leak.ts"),
+        [
+          'import postgres from "postgres";',
+          'import { createRlsDb } from "../../../packages/db/src";',
+          "export const dyn = (m: string) => import(m);",
+          "export const used = [postgres, createRlsDb];",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(webRoot, "apps", "app", "src", "ts-import-forms.ts"),
+        [
+          'export type LeakedEffect = import("effect").Effect<number>;',
+          'import db = require("@nech/db");',
+          "export const leakedDb = db;",
+        ].join("\n"),
+        "utf8",
+      );
+      const astViolations = scanClientSourceTreeAst(
+        join(webRoot, "apps", "app", "src"),
+        webRoot,
+        { forbidDbAndServer: true },
+      );
+      expect(astViolations.some((v) => v.includes('"postgres"'))).toBe(true);
+      expect(
+        astViolations.some((v) =>
+          v.includes('forbidden server package "packages/db"'),
+        ),
+      ).toBe(true);
+      expect(
+        astViolations.some((v) => v.includes("non-literal dynamic import()")),
+      ).toBe(true);
+      expect(
+        astViolations.some((v) => v.includes('type import "effect"')),
+      ).toBe(true);
+      expect(
+        astViolations.some((v) => v.includes('import-equals "@nech/db"')),
+      ).toBe(true);
+
+      mkdirSync(join(webRoot, "apps", "app", ".next", "server", "chunks"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(webRoot, "apps", "app", ".next", "server", "chunks", "leaked.js"),
+        'const p = require("drizzle-orm/postgres-js"); module.exports = p;\n',
+        "utf8",
+      );
+      const nextScan = scanNextBuildOutputs(
+        join(webRoot, "apps", "app"),
+        webRoot,
+      );
+      expect(nextScan.scannedFiles).toBe(1);
+      expect(
+        nextScan.violations.some((v) => v.includes("Next build output")),
+      ).toBe(true);
 
       const transitiveRoot = join(dir, "workspace");
       mkdirSync(join(transitiveRoot, "packages", "contracts"), {
@@ -52,6 +114,7 @@ describe("tooling/check-imports Effect boundary enforcement", () => {
       mkdirSync(join(transitiveRoot, "packages", "helper"), {
         recursive: true,
       });
+      mkdirSync(join(transitiveRoot, "apps", "app"), { recursive: true });
       writeFileSync(
         join(transitiveRoot, "packages", "contracts", "package.json"),
         JSON.stringify({
@@ -68,12 +131,23 @@ describe("tooling/check-imports Effect boundary enforcement", () => {
         }),
         "utf8",
       );
-      const transitiveViolations = checkWorkspaceDependencyClosure(
-        transitiveRoot,
-        "@nech/contracts",
+      writeFileSync(
+        join(transitiveRoot, "apps", "app", "package.json"),
+        JSON.stringify({
+          name: "@nech/app",
+          dependencies: { "@nech/db": "workspace:*" },
+        }),
+        "utf8",
       );
-      expect(transitiveViolations).toEqual([
+      expect(
+        checkWorkspaceDependencyClosure(transitiveRoot, "@nech/contracts"),
+      ).toEqual([
         "dependency closure @nech/contracts -> @nech/helper -> effect reaches effect",
+      ]);
+      expect(
+        checkWorkspaceDependencyClosure(transitiveRoot, "@nech/app"),
+      ).toEqual([
+        "dependency closure @nech/app -> @nech/db reaches forbidden DB/server package @nech/db",
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

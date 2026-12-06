@@ -259,16 +259,26 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
 
     const replayStore = createInMemoryReplayStore();
     const scope = `grok:${target.workspaceId}:${target.connectionId}`;
+    expect(await replayStore.has(scope, eventId, nowSec * 1000)).toBe(false);
     expect(await replayStore.claim(scope, eventId, 600, nowSec * 1000)).toBe(
       "claimed",
+    );
+    expect(await replayStore.has(scope, eventId, nowSec * 1000 + 500)).toBe(
+      true,
     );
     expect(
       await replayStore.claim(scope, eventId, 600, nowSec * 1000 + 1000),
     ).toBe("duplicate");
     await replayStore.release(scope, eventId);
+    expect(await replayStore.has(scope, eventId, nowSec * 1000 + 1500)).toBe(
+      false,
+    );
     expect(
       await replayStore.claim(scope, eventId, 600, nowSec * 1000 + 2000),
     ).toBe("claimed");
+    expect(await replayStore.has(scope, eventId, (nowSec + 603) * 1000)).toBe(
+      false,
+    );
     expect(
       await replayStore.claim(scope, eventId, 600, (nowSec + 603) * 1000),
     ).toBe("claimed");

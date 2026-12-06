@@ -45,8 +45,11 @@ enabled = false
 
 [auth]
 enabled = true
-site_url = "http://localhost:3701"
-additional_redirect_urls = ["http://localhost:3701/**"]
+site_url = "http://localhost:3700"
+additional_redirect_urls = [
+  "http://localhost:3700/**",
+  "http://localhost:3701/**",
+]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
 enable_signup = true

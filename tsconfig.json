@@ -1,13 +1,24 @@
 {
   "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
   "files": [],
   "include": [
     "tooling/**/*.ts",
     "tests/**/*.ts",
     "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx",
     "packages/*/tests/**/*.ts",
+    "packages/*/tests/**/*.tsx",
     "apps/*/trigger.config.ts",
+    "apps/*/next.config.ts",
+    "apps/*/playwright.config.ts",
     "apps/*/src/**/*.ts",
-    "apps/*/tests/**/*.ts"
+    "apps/*/src/**/*.tsx",
+    "apps/*/tests/**/*.ts",
+    "apps/*/tests/**/*.tsx",
+    "apps/*/e2e/**/*.ts"
   ]
 }

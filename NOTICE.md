@@ -24,68 +24,95 @@ Ownership, license policy, and third-party dependency inventory for Nech (`comon
 
 <!-- licenses:start -->
 
-Inventory digest: `sha256:49532e35f933f5b519ec702c856608d7dc0ac42f67429099a3ba23d9c65bf48e` (248 resolved packages)
+Inventory digest: `sha256:940019fe3b83e37b516014ea0159dddee3edcad3677c195dd9bd881250ab7357` (381 resolved packages)
 
 ### License counts
 
 | License                       | Packages |
 | ----------------------------- | -------- |
-| `Apache-2.0`                  | 43       |
+| `0BSD`                        | 2        |
+| `Apache-2.0`                  | 52       |
 | `Apache-2.0 AND BSD-3-Clause` | 1        |
 | `BSD-2-Clause`                | 2        |
-| `BSD-3-Clause`                | 2        |
-| `ISC`                         | 14       |
-| `MIT`                         | 184      |
+| `BSD-3-Clause`                | 3        |
+| `CC-BY-4.0`                   | 1        |
+| `ISC`                         | 15       |
+| `MIT`                         | 289      |
+| `MPL-2.0`                     | 14       |
 | `Unlicense`                   | 2        |
 
 ### Attribution and exception inventory
 
-| Package                                             | Declared                              | Selected                      | Source    | Notice                                  |
-| --------------------------------------------------- | ------------------------------------- | ----------------------------- | --------- | --------------------------------------- |
-| `@electric-sql/client@1.3.0`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@google-cloud/precise-date@4.0.0`                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/api@1.9.1`                          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/api-logs@0.219.0`                   | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/context-async-hooks@2.8.0`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/core@2.8.0`                         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/exporter-logs-otlp-http@0.219.0`    | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/exporter-metrics-otlp-http@0.219.0` | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/exporter-trace-otlp-http@0.219.0`   | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/host-metrics@0.38.3`                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/instrumentation@0.219.0`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/otlp-exporter-base@0.219.0`         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/otlp-transformer@0.219.0`           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/resources@2.8.0`                    | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/sdk-logs@0.219.0`                   | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/sdk-metrics@2.8.0`                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/sdk-trace-base@2.8.0`               | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/sdk-trace-node@2.8.0`               | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@opentelemetry/semantic-conventions@1.41.1`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@protobuf-ts/runtime@2.11.1`                       | `(Apache-2.0 AND BSD-3-Clause)`       | `Apache-2.0 AND BSD-3-Clause` | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-aix-ppc64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-darwin-arm64@7.0.2`         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-darwin-x64@7.0.2`           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-freebsd-arm64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-freebsd-x64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-arm@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-arm64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-loong64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-mips64el@7.0.2`       | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-ppc64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-riscv64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-s390x@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-linux-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-netbsd-arm64@7.0.2`         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-netbsd-x64@7.0.2`           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-openbsd-arm64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-openbsd-x64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-sunos-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-win32-arm64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `@typescript/typescript-win32-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `drizzle-orm@0.45.4`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `import-in-the-middle@3.7.1`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `prom-client@15.1.3`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
-| `rc@1.2.8`                                          | `(BSD-2-Clause OR MIT OR Apache-2.0)` | `BSD-2-Clause`                | allowlist | Selected BSD-2-Clause from dual license |
-| `typescript@7.0.2`                                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
+| Package                                             | Declared                              | Selected                      | Source    | Notice                                       |
+| --------------------------------------------------- | ------------------------------------- | ----------------------------- | --------- | -------------------------------------------- |
+| `@axe-core/playwright@4.14.1`                       | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `@electric-sql/client@1.3.0`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@google-cloud/precise-date@4.0.0`                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/api@1.9.1`                          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/api-logs@0.219.0`                   | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/context-async-hooks@2.8.0`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/core@2.8.0`                         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/exporter-logs-otlp-http@0.219.0`    | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/exporter-metrics-otlp-http@0.219.0` | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/exporter-trace-otlp-http@0.219.0`   | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/host-metrics@0.38.3`                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/instrumentation@0.219.0`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/otlp-exporter-base@0.219.0`         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/otlp-transformer@0.219.0`           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/resources@2.8.0`                    | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/sdk-logs@0.219.0`                   | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/sdk-metrics@2.8.0`                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/sdk-trace-base@2.8.0`               | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/sdk-trace-node@2.8.0`               | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@opentelemetry/semantic-conventions@1.41.1`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@playwright/test@1.65.2`                           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@protobuf-ts/runtime@2.11.1`                       | `(Apache-2.0 AND BSD-3-Clause)`       | `Apache-2.0 AND BSD-3-Clause` | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@swc/helpers@0.5.24`                               | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-aix-ppc64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-darwin-arm64@7.0.2`         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-darwin-x64@7.0.2`           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-freebsd-arm64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-freebsd-x64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-arm@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-arm64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-loong64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-mips64el@7.0.2`       | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-ppc64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-riscv64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-s390x@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-linux-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-netbsd-arm64@7.0.2`         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-netbsd-x64@7.0.2`           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-openbsd-arm64@7.0.2`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-openbsd-x64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-sunos-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-win32-arm64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@typescript/typescript-win32-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@ui-sdk/core@0.1.0-beta.23`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `@ui-sdk/react@0.1.0-beta.23`                       | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `axe-core@4.14.1`                                   | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `baseline-browser-mapping@2.11.42`                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `caniuse-lite@1.0.30001830`                         | `CC-BY-4.0`                           | `CC-BY-4.0`                   | exception | https://creativecommons.org/licenses/by/4.0/ |
+| `class-variance-authority@0.7.1`                    | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `detect-libc@2.1.2`                                 | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `drizzle-orm@0.45.4`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `import-in-the-middle@3.7.1`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `lightningcss@1.33.0`                               | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-android-arm64@1.33.0`                 | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-darwin-arm64@1.33.0`                  | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-darwin-x64@1.33.0`                    | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-freebsd-x64@1.33.0`                   | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-linux-arm-gnueabihf@1.33.0`           | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-linux-arm64-gnu@1.33.0`               | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-linux-arm64-musl@1.33.0`              | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-linux-x64-gnu@1.33.0`                 | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-linux-x64-musl@1.33.0`                | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-win32-arm64-msvc@1.33.0`              | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `lightningcss-win32-x64-msvc@1.33.0`                | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source                    |
+| `playwright@1.65.2`                                 | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `playwright-core@1.65.2`                            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `prom-client@15.1.3`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
+| `rc@1.2.8`                                          | `(BSD-2-Clause OR MIT OR Apache-2.0)` | `BSD-2-Clause`                | allowlist | Selected BSD-2-Clause from dual license      |
+| `typescript@7.0.2`                                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE         |
 
 <!-- licenses:end -->

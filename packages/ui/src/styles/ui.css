@@ -1,0 +1,20 @@
+@layer ui-sdk;
+@import "tailwindcss";
+@import "@nech/design-tokens/tokens.css";
+@source "../";
+
+@layer base {
+  html,
+  body {
+    background-color: var(--nech-color-canvas);
+    color: var(--nech-color-ink);
+    font-family: var(--nech-font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--nech-color-focus-ring);
+    outline-offset: 2px;
+  }
+}

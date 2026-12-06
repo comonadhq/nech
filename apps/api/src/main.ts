@@ -1,4 +1,4 @@
-import { type CredentialLookupStore, type HumanJwtVerifier } from "@nech/auth";
+import type { CredentialLookupStore, HumanJwtVerifier } from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
 import {
   createInMemoryReplayStore,
@@ -7,11 +7,18 @@ import {
 import {
   createProcessRuntime,
   createRlsProcessLayer,
+  humanWorkspacesContract,
+  isRecord,
+  type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
-import { authenticateHttpRequest, createJoseJwtVerifier } from "./auth";
+import {
+  authenticateHttpRequest,
+  createJoseJwtVerifier,
+  discoverHumanWorkspacesRequest,
+} from "./auth";
 import {
   extractApiErrorSpec,
   mapAuthFailureToApiError,
@@ -84,6 +91,39 @@ async function resolveApiContext(
   };
 }
 
+function parseGetQueryInput(
+  rawQuery: Readonly<Record<string, string>>,
+  inputJsonSchema: JsonSchemaObject,
+): Record<string, unknown> {
+  const properties = isRecord(inputJsonSchema.properties)
+    ? inputJsonSchema.properties
+    : {};
+  const result: Record<string, unknown> = {};
+  for (const [key, rawValue] of Object.entries(rawQuery)) {
+    const propSchema = Object.hasOwn(properties, key)
+      ? properties[key]
+      : undefined;
+    let parsedValue: unknown = rawValue;
+    if (
+      isRecord(propSchema) &&
+      propSchema.type === "integer" &&
+      /^-?\d+$/.test(rawValue)
+    ) {
+      const parsed = Number.parseInt(rawValue, 10);
+      if (Number.isSafeInteger(parsed)) {
+        parsedValue = parsed;
+      }
+    }
+    Object.defineProperty(result, key, {
+      value: parsedValue,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return result;
+}
+
 export function createApiApp(deps: ApiAppDeps): Hono {
   const router = deps.router ?? createAppRouter();
   const doors = listProjectedDoors(router);
@@ -94,9 +134,39 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
 
+  app.get("/v1/me/workspaces", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const listed = await discoverHumanWorkspacesRequest(c.req.raw.headers, {
+      lookupStore: deps.lookupStore,
+      jwtVerifier: deps.jwtVerifier,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    });
+    if (!listed.ok) {
+      const spec = mapAuthFailureToApiError(listed.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+
+    const checked = await humanWorkspacesContract.outputStandardSchema[
+      "~standard"
+    ].validate({ workspaces: listed.value });
+    if (checked.issues !== undefined) {
+      return c.json(
+        {
+          error: {
+            code: "INTERNAL_ERROR",
+            message: "failed to encode response",
+          },
+        },
+        500,
+      );
+    }
+    return c.json(checked.value, 200);
+  });
+
   app.all("/trpc/*", async (c) => {
     const ctx = await resolveApiContext(c.req.raw, deps);
     if (!ctx.auth.authenticated) {
+      c.header("Cache-Control", "no-store");
       const dto = toApiErrorDto(ctx.auth.error);
       return c.json(
         {
@@ -113,11 +183,18 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         ctx.auth.error.httpStatus,
       );
     }
-    return fetchRequestHandler({
+    const trpcRes = await fetchRequestHandler({
       endpoint: "/trpc",
       req: c.req.raw,
       router,
       createContext: () => ctx,
+    });
+    const headers = new Headers(trpcRes.headers);
+    headers.set("Cache-Control", "no-store");
+    return new Response(trpcRes.body, {
+      status: trpcRes.status,
+      statusText: trpcRes.statusText,
+      headers,
     });
   });
 
@@ -125,6 +202,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const registerRoute =
       door.meta.rest.method === "GET" ? app.get.bind(app) : app.post.bind(app);
     registerRoute(door.meta.rest.path, async (c) => {
+      if (door.meta.rest.method === "GET") {
+        c.header("Cache-Control", "no-store");
+      }
       const ctx = await resolveApiContext(c.req.raw, deps);
       if (!ctx.auth.authenticated) {
         return c.json(
@@ -135,7 +215,10 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
       let rawBody: unknown;
       if (door.meta.rest.method === "GET") {
-        rawBody = c.req.query();
+        rawBody = parseGetQueryInput(
+          c.req.query(),
+          door.meta.contract.inputJsonSchema,
+        );
       } else {
         try {
           rawBody = await c.req.json();

@@ -1,0 +1,51 @@
+export const designTokens = {
+  color: {
+    canvas: "#f7f8fa",
+    surface: "#ffffff",
+    surfaceSubtle: "#f1f4f8",
+    surfaceHover: "#e8edf4",
+    sidebar: "#101623",
+    sidebarSurface: "#1a2335",
+    sidebarHover: "#243049",
+    sidebarBorder: "#293550",
+    sidebarInk: "#f3f6fc",
+    sidebarMuted: "#a4b1ca",
+    ink: "#0f172a",
+    inkSecondary: "#334155",
+    inkMuted: "#526075",
+    edge: "#d8e0ea",
+    edgeStrong: "#b8c4d4",
+    accent: "#1d4ed8",
+    accentHover: "#1e40af",
+    accentSubtle: "#e8f0fe",
+    accentInk: "#ffffff",
+    success: "#0f6d43",
+    successSubtle: "#e6f6ee",
+    warning: "#92400e",
+    warningSubtle: "#fef3c7",
+    danger: "#b91c1c",
+    dangerSubtle: "#fee2e2",
+    focusRing: "#2563eb",
+  },
+  font: {
+    sans: 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+  },
+  radius: {
+    sm: "0.375rem",
+    md: "0.5rem",
+    lg: "0.75rem",
+    xl: "1rem",
+    full: "9999px",
+  },
+  spacing: {
+    sidebarWidth: "16.5rem",
+    headerHeight: "3.75rem",
+  },
+  shadow: {
+    card: "0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.05)",
+    dialog: "0 20px 50px rgba(15, 23, 42, 0.24)",
+  },
+} as const;
+
+export type DesignTokens = typeof designTokens;

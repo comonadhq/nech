@@ -1,0 +1,301 @@
+import { describe, expect, test } from "bun:test";
+import { listWorkspaces, loadShell } from "../src/lib/api-client";
+import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
+import { assertSameOriginMutation } from "../src/lib/origin";
+import {
+  createPendingSubmission,
+  toRetrySendInput,
+} from "../src/lib/pending-send";
+import {
+  DEFAULT_AUTH_RETURN_PATH,
+  sanitizeReturnUrl,
+} from "../src/lib/return-url";
+import {
+  hardenSessionCookieOptions,
+  isRetryableAuthError,
+  mergeCookies,
+  type CookieToSet,
+} from "../src/lib/shared";
+import {
+  composeShellMessage,
+  parseWorkspaceShellView,
+  type WorkspaceShellView,
+} from "../src/lib/workspace-shell-model";
+
+const SAMPLE_VIEW: WorkspaceShellView = {
+  workspace: {
+    id: "11111111-1111-4111-8111-111111111111",
+    slug: "acme-hq",
+    name: "Acme HQ",
+  },
+  viewer: {
+    participantId: "22222222-2222-4222-8222-222222222222",
+    displayName: "Alice",
+    kind: "human",
+    role: "owner",
+    canSend: true,
+  },
+  channels: [
+    {
+      conversationId: "33333333-3333-4333-8333-333333333333",
+      slug: "general",
+      name: "General",
+      purpose: "Main channel",
+      kind: "public_channel",
+      lastSequence: "1",
+    },
+    {
+      conversationId: "44444444-4444-4444-8444-444444444444",
+      slug: "engineering",
+      name: "Engineering",
+      purpose: "Engineering updates",
+      kind: "public_channel",
+      lastSequence: "0",
+    },
+  ],
+  activeChannel: {
+    conversationId: "33333333-3333-4333-8333-333333333333",
+    slug: "general",
+    name: "General",
+    purpose: "Main channel",
+    kind: "public_channel",
+    lastSequence: "1",
+  },
+  messages: [],
+  memberships: [],
+};
+
+describe("apps/app security, return URL, origin, and retry-safe composer invariants", () => {
+  test("[control:web-return-url] sanitizeReturnUrl allows canonical workspace paths and blocks external, protocol-relative, backslash, and non-allowlisted paths", () => {
+    expect(sanitizeReturnUrl("/onboarding")).toBe("/onboarding");
+    expect(sanitizeReturnUrl("/w/acme-hq")).toBe("/w/acme-hq");
+    expect(sanitizeReturnUrl("/w/acme-hq?channel=engineering")).toBe(
+      "/w/acme-hq?channel=engineering",
+    );
+    expect(
+      sanitizeReturnUrl(
+        "/w/acme-hq?channel=general&evil=https://attacker.test",
+      ),
+    ).toBe("/w/acme-hq?channel=general");
+    expect(sanitizeReturnUrl("https://evil.example/w/acme-hq")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("//evil.example/w/acme-hq")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/\\evil.example/w/acme-hq")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("javascript:alert(1)")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/login?next=/w/acme-hq")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/api/workspaces/acme-hq/messages")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq\r\nLocation: https://evil.test")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+  });
+
+  test("[control:web-write-origin] assertSameOriginMutation accepts exact canonical Origin and rejects missing, malformed, and foreign origins", () => {
+    expect(DEFAULT_WEB_ORIGIN).toBe("http://localhost:3700");
+    const canonical = "http://localhost:3700";
+    expect(
+      assertSameOriginMutation(
+        new Request("http://localhost:3700/api/auth/login", {
+          method: "POST",
+          headers: { origin: "http://localhost:3700" },
+        }),
+        canonical,
+      ),
+    ).toEqual({ ok: true });
+
+    for (const badOrigin of [
+      undefined,
+      "null",
+      "http://evil.example",
+      "http://localhost:3701",
+      "http://localhost:3700/extra",
+      "http://127.0.0.1:3700",
+      "not-a-url",
+    ]) {
+      const result = assertSameOriginMutation(
+        new Request("http://localhost:3700/api/auth/login", {
+          method: "POST",
+          ...(badOrigin !== undefined
+            ? { headers: { origin: badOrigin } }
+            : {}),
+        }),
+        canonical,
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.status).toBe(403);
+      }
+    }
+  });
+
+  test("[control:web-send-retry-unit] composeShellMessage and pending retry keep original conversationId and idempotencyKey across channel switches", () => {
+    const composed = composeShellMessage(
+      SAMPLE_VIEW,
+      "  Hello from Nech web shell  ",
+      "idem-web-retry-001",
+    );
+    expect(composed.ok).toBe(true);
+    if (!composed.ok) return;
+    expect(composed.input).toEqual({
+      conversationId: "33333333-3333-4333-8333-333333333333",
+      idempotencyKey: "idem-web-retry-001",
+      blocks: [{ type: "text", text: "Hello from Nech web shell" }],
+    });
+
+    const pending = createPendingSubmission({
+      idempotencyKey: composed.input.idempotencyKey,
+      conversationId: composed.input.conversationId,
+      channelSlug: "general",
+      channelName: "General",
+      text: "Hello from Nech web shell",
+    });
+    expect(toRetrySendInput(pending)).toEqual(composed.input);
+
+    const readOnlyView: WorkspaceShellView = {
+      ...SAMPLE_VIEW,
+      viewer: { ...SAMPLE_VIEW.viewer, canSend: false },
+    };
+    expect(composeShellMessage(readOnlyView, "Blocked", "k2").ok).toBe(false);
+    expect(composeShellMessage(SAMPLE_VIEW, "   ", "k3").ok).toBe(false);
+    expect(parseWorkspaceShellView(SAMPLE_VIEW)).toEqual(SAMPLE_VIEW);
+    expect(
+      parseWorkspaceShellView({
+        ...SAMPLE_VIEW,
+        activeChannel: undefined,
+      }),
+    ).toBeUndefined();
+    expect(
+      parseWorkspaceShellView({
+        ...SAMPLE_VIEW,
+        viewer: { ...SAMPLE_VIEW.viewer, canSend: "yes" },
+      }),
+    ).toBeUndefined();
+  });
+
+  test("mergeCookies merges by name without clobbering earlier cookies and isRetryableAuthError classifies outages", () => {
+    const merged: CookieToSet[] = [];
+    mergeCookies(merged, [
+      { name: "sb-access", value: "v1", options: { path: "/" } },
+      { name: "sb-refresh", value: "r1", options: { path: "/" } },
+    ]);
+    mergeCookies(merged, [
+      {
+        name: "sb-access",
+        value: "v2",
+        options: { path: "/", httpOnly: true },
+      },
+    ]);
+    expect(merged).toEqual([
+      {
+        name: "sb-access",
+        value: "v2",
+        options: { path: "/", httpOnly: true },
+      },
+      { name: "sb-refresh", value: "r1", options: { path: "/" } },
+    ]);
+
+    expect(
+      hardenSessionCookieOptions(
+        { httpOnly: false, secure: false },
+        "https://app.nech.ai",
+      ),
+    ).toEqual({
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+    });
+    expect(
+      hardenSessionCookieOptions(
+        { httpOnly: false, sameSite: "strict" },
+        "http://localhost:3700",
+      ),
+    ).toEqual({
+      path: "/",
+      httpOnly: true,
+      sameSite: "strict",
+      secure: false,
+    });
+
+    expect(
+      isRetryableAuthError({ name: "AuthRetryableFetchError", status: 0 }),
+    ).toBe(true);
+    expect(isRetryableAuthError({ name: "AuthApiError", status: 503 })).toBe(
+      true,
+    );
+    expect(
+      isRetryableAuthError({ name: "AuthSessionMissingError", status: 0 }),
+    ).toBe(false);
+    expect(isRetryableAuthError({ name: "AuthApiError", status: 400 })).toBe(
+      false,
+    );
+  });
+
+  test("[control:web-slug-outage-503] api-client distinguishes 503 backend discovery outages from 404 not-found responses", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === "/v1/me/workspaces") {
+          return Response.json(
+            {
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "database unavailable",
+              },
+            },
+            { status: 503 },
+          );
+        }
+        return Response.json(
+          {
+            error: {
+              code: "CONVERSATION_UNAVAILABLE",
+              message: "channel not found",
+            },
+          },
+          { status: 404 },
+        );
+      },
+    });
+    const prevApiUrl = process.env.NECH_API_URL;
+    process.env.NECH_API_URL = `http://127.0.0.1:${String(server.port)}`;
+    try {
+      const outage = await listWorkspaces("test-token");
+      expect(outage).toEqual({
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "database unavailable",
+      });
+      const notFound = await loadShell(
+        "test-token",
+        "11111111-1111-4111-8111-111111111111",
+        { channelSlug: "missing" },
+      );
+      expect(notFound).toEqual({
+        ok: false,
+        status: 404,
+        code: "CONVERSATION_UNAVAILABLE",
+        message: "channel not found",
+      });
+    } finally {
+      if (prevApiUrl === undefined) {
+        delete process.env.NECH_API_URL;
+      } else {
+        process.env.NECH_API_URL = prevApiUrl;
+      }
+      await server.stop(true);
+    }
+  });
+});

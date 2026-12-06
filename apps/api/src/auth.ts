@@ -1,11 +1,13 @@
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
+  listWorkspacesForHumanJwt,
   parseUserId,
   parseWorkspaceId,
   type AuthFailure,
   type CredentialLookupStore,
   type HumanJwtVerifier,
+  type HumanWorkspaceMembership,
   type ParticipantPrincipal,
   type Result,
   type VerifiedHumanJwtClaims,
@@ -166,6 +168,38 @@ function parseBearerHeader(headerValue: string | null): string | undefined {
   if (headerValue === null) return undefined;
   const match = /^Bearer\s+(\S+)$/i.exec(headerValue.trim());
   return match?.[1];
+}
+
+export async function discoverHumanWorkspacesRequest(
+  headers: Headers,
+  deps: RequestAuthDeps,
+): Promise<Result<readonly HumanWorkspaceMembership[], AuthFailure>> {
+  const token = parseBearerHeader(headers.get("authorization"));
+  if (token === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "missing or malformed bearer authorization",
+      },
+    };
+  }
+  if (token.split(".").length !== 3) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "human bearer jwt required",
+      },
+    };
+  }
+  const now = deps.now ?? (() => new Date());
+  return listWorkspacesForHumanJwt(
+    deps.jwtVerifier,
+    deps.lookupStore,
+    token,
+    now,
+  );
 }
 
 export async function authenticateHttpRequest(

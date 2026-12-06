@@ -6,11 +6,13 @@ import {
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
   appendMessageInTx,
+  loadWorkspaceShellInTx,
   withRlsTransaction,
   type AppendFailure as DbAppendFailure,
   type RlsDb,
   type RlsTx,
   type StorageFailure,
+  type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
 import {
   ConversationUnavailable,
@@ -18,8 +20,11 @@ import {
   IdempotencyConflict,
   StorageUnavailable,
   type AppendFailure,
+  type LoadWorkspaceShellQuery,
   type PostedMessage,
   type SendMessage,
+  type WorkspaceShellLoadFailure,
+  type WorkspaceShellSnapshot,
 } from "@nech/domain";
 import { Effect, Exit, Fiber, Layer } from "effect";
 
@@ -33,6 +38,23 @@ function mapDbFailure(
       return new ConversationUnavailable({ reason: error.reason });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapShellDbFailure(
+  error: DbShellLoadFailure | StorageFailure,
+): WorkspaceShellLoadFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -73,6 +95,29 @@ function createMessageTransactionScope(
           result.ok
             ? Effect.succeed(result.value)
             : Effect.fail(mapDbFailure(result.error)),
+        ),
+      ),
+
+    loadWorkspaceShell: (
+      query: LoadWorkspaceShellQuery,
+    ): Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure> =>
+      Effect.uninterruptible(
+        Effect.tryPromise({
+          try: () =>
+            loadWorkspaceShellInTx(rlsTx, principal, {
+              ...(query.channelSlug !== undefined
+                ? { channelSlug: query.channelSlug }
+                : {}),
+              messageLimit: query.messageLimit,
+            }),
+          catch: (error) =>
+            new StorageUnavailable({ reason: errorMessage(error) }),
+        }),
+      ).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapShellDbFailure(result.error)),
         ),
       ),
   };
