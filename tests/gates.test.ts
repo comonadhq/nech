@@ -105,7 +105,7 @@ describe("composite gate runner", () => {
 });
 
 describe("PR CI workflow security and pin invariants", () => {
-  test("[control:ci-workflow-least-privilege] enforces read-only permissions, pinned action SHAs, zero release secrets, and setup order", () => {
+  test("[control:ci-workflow-least-privilege] [control:web-ci-gate] [control:web-e2e-lifecycle] enforces read-only permissions, pinned action SHAs, zero release secrets, web-e2e job, and setup order", () => {
     const workflow = readFileSync(
       join(REPO_ROOT, ".github", "workflows", "check.yml"),
       "utf8",
@@ -134,6 +134,21 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(supabasePos).toBeGreaterThan(-1);
     expect(bunPosAfterSupabase).toBeGreaterThan(supabasePos);
     expect(workflow).toContain("bun run check:static");
+    expect(workflow).toContain("web-e2e:");
+    expect(workflow).toContain("bun run test:e2e:ui");
+    expect(workflow).toContain(
+      "needs: [static, test, rls, web-e2e, secret-scan]",
+    );
+    expect(workflow).toContain("needs.web-e2e.result");
+
+    const e2eRunner = readFileSync(
+      join(REPO_ROOT, "tooling", "run-web-e2e.ts"),
+      "utf8",
+    );
+    expect(e2eRunner).toContain("--require-web-build");
+    expect(e2eRunner).toContain('"next",\n        "start"');
+    expect(e2eRunner).not.toContain("next dev");
+    expect(e2eRunner).toContain("await cleanup()");
 
     const pkgText = readFileSync(join(REPO_ROOT, "package.json"), "utf8");
     const pkg: unknown = JSON.parse(pkgText);
@@ -155,6 +170,8 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(checkStatic).toContain("format=bun run format:check");
     expect(checkStatic).toContain("lint=bun run lint");
     expect(checkStatic).toContain("licenses=bun run licenses:check");
+    expect(checkStatic).toContain("imports=bun run check:imports");
+    expect(checkStatic).toContain("ui-sdk=bun run check:ui-sdk");
     expect(checkStatic).toContain("typecheck=bun run typecheck");
   });
 });

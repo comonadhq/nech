@@ -150,7 +150,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:parity-doors] [control:secret-redaction-doors] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
+  test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
     const fixture: DoorParityFixture = {
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
@@ -414,7 +414,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     });
   });
 
-  test("GET /v1/me/workspaces enforces human JWT discovery without tenant headers, rejects machine tokens, and maps auth outages to 503", async () => {
+  test("[control:workspace-discovery-auth] GET /v1/me/workspaces enforces human JWT discovery without tenant headers, rejects machine tokens, and maps auth outages to 503", async () => {
     const okRes = await app.fetch(
       new Request(
         `http://localhost/v1/me/workspaces?userId=${randomUUID()}&workspaceId=${wsBId}`,
@@ -499,7 +499,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     });
   });
 
-  test("GET /v1/workspace-shell enforces external-contact read scope, hides non-member private channels, and denies revoked principals immediately", async () => {
+  test("[control:workspace-shell-auth] GET /v1/workspace-shell enforces external-contact read scope, hides non-member private channels, and denies revoked principals immediately", async () => {
     const guestRes = await app.fetch(
       new Request("http://localhost/v1/workspace-shell?channelSlug=general", {
         method: "GET",

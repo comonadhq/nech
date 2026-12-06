@@ -11,7 +11,7 @@ import {
 } from "../tooling/ui-sdk";
 
 describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", () => {
-  test("[control:ui-sdk-gate] real monorepo passes ui-sdk-test with 0 bare controls, 0 legacy UI deps, and fresh design tokens CSS", () => {
+  test("[control:ui-sdk-gate] [control:ui-sdk-primitive-gate] real monorepo passes ui-sdk-test with 0 bare controls, 0 legacy UI deps, and fresh design tokens CSS", () => {
     const report = checkUiSdkGate();
     expect(report.ok).toBe(true);
     expect(report.violations).toEqual([]);

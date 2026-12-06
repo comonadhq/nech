@@ -233,7 +233,7 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:web-auth-proxy-redirect] unauthenticated page, RSC, prefetch, and API calls deny with no-store, 0 leaks, and canonical safe return URLs", async () => {
+  test("[control:web-auth-proxy-redirect] [control:web-auth-payload] unauthenticated page, RSC, prefetch, and API calls deny with no-store, 0 leaks, and canonical safe return URLs", async () => {
     const protectedPaths = [
       "/onboarding",
       `/w/${fixture.wsASlug}`,
@@ -241,6 +241,18 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     ];
 
     for (const path of protectedPaths) {
+      const plainRes = await fetch(`${WEB_ORIGIN}${path}`, {
+        redirect: "manual",
+      });
+      expect(plainRes.status).toBe(307);
+      const plainResolved = new URL(
+        plainRes.headers.get("location") ?? "",
+        WEB_ORIGIN,
+      );
+      expect(plainResolved.origin).toBe(WEB_ORIGIN);
+      expect(plainResolved.pathname).toBe("/login");
+      expect(plainRes.headers.get("cache-control") ?? "").toContain("no-store");
+
       const directRes = await fetch(`${WEB_ORIGIN}${path}`, {
         redirect: "manual",
         headers: {
@@ -284,7 +296,7 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     expect(apiBody).not.toContain("Welcome to Acme Alpha");
   });
 
-  test("[control:web-send-roundtrip] authenticated persona signs in, switches channels via nuqs, commits 1 message surviving reload, passes axe-core, and clears state on sign-out", async ({
+  test("[control:web-send-roundtrip] [control:web-a11y-e2e] authenticated persona signs in, switches channels via nuqs, commits 1 message surviving reload, passes axe-core, and clears state on sign-out", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -363,6 +375,10 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(`${WEB_ORIGIN}/login`);
 
+    await page.goBack();
+    await expect(page).toHaveURL(/\/login/);
+    expect(await page.content()).not.toContain(uniqueMessage);
+
     await page.goto(`/w/${fixture.wsASlug}`);
     await expect(page).toHaveURL(
       new RegExp(`/login\\?next=%2Fw%2F${fixture.wsASlug}`),
@@ -373,7 +389,7 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     expect(consoleErrors).toEqual([]);
   });
 
-  test("failed message retry preserves original conversationId and idempotencyKey even after switching channels", async ({
+  test("[control:web-send-retry] failed message retry preserves original conversationId and idempotencyKey even after switching channels", async ({
     page,
   }) => {
     await signInAs(
@@ -465,7 +481,7 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     expect(engCount?.count).toBe("0");
   });
 
-  test("enforces same-origin writes, ignores forged headers, hides foreign/revoked/unused slugs identically, and keeps unsafe next URLs local", async ({
+  test("[control:web-tenant-isolation] [control:web-slug-privacy] enforces same-origin writes, ignores forged headers, hides foreign/revoked/unused slugs identically, and keeps unsafe next URLs local", async ({
     page,
     context,
   }) => {
@@ -589,5 +605,82 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     ).toBeVisible();
     await assertZeroSevereAxeViolations(page, "/onboarding empty");
     await maybeCaptureScreenshot(page, "06-onboarding-empty-desktop.png");
+  });
+
+  test("[control:web-session-lifecycle] denies revoked browser sessions immediately, blocks cross-origin logout, and routes new signups to empty onboarding", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(
+      page,
+      fixture.aliceEmail,
+      fixture.alicePassword,
+      `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+    );
+    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+
+    const cookies = await context.cookies(WEB_ORIGIN);
+    const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+
+    const foreignLogout = await fetch(`${WEB_ORIGIN}/api/auth/logout`, {
+      method: "POST",
+      headers: {
+        cookie: cookieHeader,
+        origin: "https://evil.example",
+      },
+    });
+    expect(foreignLogout.status).toBe(403);
+
+    await admin`delete from auth.sessions where user_id = ${fixture.aliceUserId}::uuid`;
+
+    const revokedPageRes = await fetch(`${WEB_ORIGIN}/w/${fixture.wsASlug}`, {
+      redirect: "manual",
+      headers: { cookie: cookieHeader },
+    });
+    expect(revokedPageRes.status).toBe(307);
+    expect(revokedPageRes.headers.get("cache-control") ?? "").toContain(
+      "no-store",
+    );
+    const revokedLocation = new URL(
+      revokedPageRes.headers.get("location") ?? "",
+      WEB_ORIGIN,
+    );
+    expect(revokedLocation.pathname).toBe("/login");
+    expect(await revokedPageRes.text()).not.toContain(fixture.wsAName);
+
+    const revokedApiRes = await fetch(
+      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell`,
+      {
+        redirect: "manual",
+        headers: { cookie: cookieHeader },
+      },
+    );
+    expect(revokedApiRes.status).toBe(401);
+    expect(revokedApiRes.headers.get("cache-control") ?? "").toContain(
+      "no-store",
+    );
+
+    const signupSuffix = randomUUID().slice(0, 8);
+    const signupEmail = `signup-${signupSuffix}@nech.test`;
+    const signupPassword = `SignupPass!${signupSuffix}`;
+    await page.goto("/login");
+    await page.getByRole("tab", { name: "Create account" }).click();
+    await page.getByLabel("Email").fill(signupEmail);
+    await page.getByLabel("Password").fill(signupPassword);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(`${WEB_ORIGIN}/onboarding`);
+    await expect(
+      page.getByRole("heading", { name: "No active workspaces yet" }),
+    ).toBeVisible();
+    await assertZeroSevereAxeViolations(page, "/onboarding post-signup");
+
+    const [createdRow] = await admin<{ id: string }[]>`
+      select id::text as id
+      from auth.users
+      where email = ${signupEmail}
+      limit 1`;
+    if (createdRow !== undefined) {
+      createdUserIds.push(createdRow.id);
+    }
   });
 });

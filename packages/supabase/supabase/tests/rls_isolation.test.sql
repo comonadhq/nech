@@ -289,7 +289,7 @@ select is(
 select is(
   (select workspace_slug from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')),
   'pgtap-ws-a',
-  'list_human_workspaces returns expected workspace slug for Alice'
+  '[control:workspace-discovery-sql] list_human_workspaces returns expected workspace slug for Alice'
 );
 select is(
   (select count(*)::integer from private.list_human_workspaces('30000000-0000-4000-8000-000000000099')),

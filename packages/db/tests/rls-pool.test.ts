@@ -1141,7 +1141,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
   });
 
-  test("[control:migration-resume-converges] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
+  test("[control:migration-resume-converges] [control:workspace-discovery-drift] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
     const tempDbName = `nech_resume_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-resume-"));
 

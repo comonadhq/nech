@@ -191,7 +191,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:webhook-routes-auth] [control:webhook-routes-replay] [control:secret-redaction-webhooks] ChatGPT and Grok routes commit valid bound callbacks once, support retries after transient failure, and reject invalid, stale, mismatched, and duplicate deliveries with 0 leaked sentinels", async () => {
+  test("[control:webhook-routes-auth] [control:webhook-routes-replay] [control:webhook-rollback-replay] [control:secret-redaction-webhooks] ChatGPT and Grok routes commit valid bound callbacks once, support retries after transient failure, and reject invalid, stale, mismatched, and duplicate deliveries with 0 leaked sentinels", async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const cases: readonly {
       readonly provider: WebhookProvider;

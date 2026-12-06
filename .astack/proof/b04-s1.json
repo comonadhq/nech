@@ -1,0 +1,307 @@
+{
+  "version": 1,
+  "change": "b04-s1",
+  "base": "44750b9ed16456fe4617438a55478ed10a17927d",
+  "scope": [
+    { "path": ".astack/**", "obligation": "SPEC-TRACE-01" },
+    { "path": ".formatignore", "obligation": "UI-SDK-GATE-01" },
+    { "path": ".github/workflows/check.yml", "obligation": "WEB-CI-GATE-01" },
+    { "path": ".gitignore", "obligation": "WEB-E2E-LIFECYCLE-01" },
+    { "path": "NOTICE.md", "obligation": "IMPORT-BOUNDARY-WEB-01" },
+    { "path": "apps/api/**", "obligation": "WORKSPACE-SHELL-DOORS-01" },
+    { "path": "apps/web/**", "obligation": "WEB-SEND-ROUNDTRIP-01" },
+    { "path": "bun.lock", "obligation": "UI-SDK-GATE-01" },
+    { "path": "docs/**", "obligation": "SPEC-TRACE-01" },
+    { "path": "formal/B04WebShell.*", "obligation": "WEB-SEND-RETRY-01" },
+    { "path": "package.json", "obligation": "WEB-CI-GATE-01" },
+    {
+      "path": "packages/application/**",
+      "obligation": "WORKSPACE-SHELL-AUTH-01"
+    },
+    { "path": "packages/auth/**", "obligation": "WORKSPACE-DISCOVERY-AUTH-01" },
+    { "path": "packages/contracts/**", "obligation": "IMPORT-BOUNDARY-WEB-01" },
+    { "path": "packages/db/**", "obligation": "WORKSPACE-DISCOVERY-DRIFT-01" },
+    { "path": "packages/design-tokens/**", "obligation": "UI-SDK-GATE-01" },
+    { "path": "packages/domain/**", "obligation": "WORKSPACE-SHELL-DOORS-01" },
+    {
+      "path": "packages/protocols/**",
+      "obligation": "WEBHOOK-ROLLBACK-REPLAY-01"
+    },
+    { "path": "packages/runtime/**", "obligation": "WORKSPACE-SHELL-DOORS-01" },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "WORKSPACE-DISCOVERY-SQL-01"
+    },
+    { "path": "packages/ui/**", "obligation": "UI-SDK-GATE-01" },
+    { "path": "tests/**", "obligation": "UI-SDK-COVERAGE-01" },
+    { "path": "tooling/**", "obligation": "WEB-IMPORT-GRAPH-01" },
+    { "path": "tsconfig.json", "obligation": "WEB-IMPORT-GRAPH-01" },
+    { "path": "turbo.json", "obligation": "WEB-E2E-LIFECYCLE-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "apps/web/src/lib/workspace-shell-model.ts",
+      "symbol": "WorkspaceShellView"
+    },
+    "terms": ["Workspace", "Participant", "Conversation", "Channel", "Message"],
+    "invariants": [
+      {
+        "name": "Unauthenticated or revoked requests to protected web shell routes redirect to login before rendering workspace data",
+        "modelRef": "NoUnauthDataLeak"
+      },
+      {
+        "name": "Foreign or revoked workspace slugs never expose tenant data or accept cross-tenant writes",
+        "modelRef": "NoCrossTenantLeak"
+      },
+      {
+        "name": "Retrying a failed browser message preserves the original channel and idempotency key after switching channels",
+        "modelRef": "RetryPreservesOriginalChannel"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0006-atomic-connection-scoped-webhook-replays.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b04-s1-links.json",
+      "criteria": [
+        "WORKSPACE-DISCOVERY-AUTH-01",
+        "WORKSPACE-DISCOVERY-SQL-01",
+        "WORKSPACE-DISCOVERY-DRIFT-01",
+        "WORKSPACE-SHELL-AUTH-01",
+        "WORKSPACE-SHELL-DOORS-01",
+        "WEBHOOK-ROLLBACK-REPLAY-01",
+        "UI-SDK-GATE-01",
+        "UI-SDK-COVERAGE-01",
+        "IMPORT-BOUNDARY-WEB-01",
+        "NO-DIRECT-DB-01",
+        "WEB-IMPORT-GRAPH-01",
+        "WEB-AUTH-PROXY-01",
+        "WEB-AUTH-PAYLOAD-01",
+        "WEB-RETURN-URL-01",
+        "WEB-SESSION-LIFECYCLE-01",
+        "WEB-WRITE-ORIGIN-01",
+        "WEB-TENANT-ISOLATION-01",
+        "WEB-SLUG-PRIVACY-01",
+        "WEB-SEND-ROUNDTRIP-01",
+        "WEB-SEND-RETRY-01",
+        "WEB-A11Y-E2E-01",
+        "WEB-E2E-LIFECYCLE-01",
+        "WEB-CI-GATE-01",
+        "SPEC-TRACE-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "WorkspaceShellLoadOutcome",
+      "observation": "Browser navigation, BFF HTTP responses, and PostgreSQL message rows observed through Next.js 16 proxy, API client, and Playwright E2E",
+      "rejection": "Expected auth, authorization, slug-not-found, CSRF, and upstream availability failures return typed discriminated outcomes and no-store HTTP responses without leaking bearer tokens or foreign workspace records"
+    },
+    "objects": [
+      {
+        "name": "WorkspaceShellView",
+        "link": {
+          "path": "apps/web/src/lib/workspace-shell-model.ts",
+          "symbol": "WorkspaceShellView"
+        }
+      },
+      {
+        "name": "ComposeMessageResult",
+        "link": {
+          "path": "apps/web/src/lib/workspace-shell-model.ts",
+          "symbol": "ComposeMessageResult"
+        }
+      },
+      {
+        "name": "WorkspaceShellLoadOutcome",
+        "link": {
+          "path": "apps/web/src/lib/workspace-shell.ts",
+          "symbol": "WorkspaceShellLoadOutcome"
+        }
+      },
+      {
+        "name": "SubmitShellMessageOutcome",
+        "link": {
+          "path": "apps/web/src/lib/api-client.ts",
+          "symbol": "SubmitShellMessageOutcome"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "loadWorkspaceShell",
+        "from": "WorkspaceShellLoadOutcome",
+        "to": "WorkspaceShellView",
+        "link": {
+          "path": "apps/web/src/lib/workspace-shell.ts",
+          "symbol": "loadWorkspaceShell"
+        },
+        "effects": ["network", "env"]
+      },
+      {
+        "name": "composeShellMessage",
+        "from": "WorkspaceShellView",
+        "to": "ComposeMessageResult",
+        "link": {
+          "path": "apps/web/src/lib/workspace-shell-model.ts",
+          "symbol": "composeShellMessage"
+        },
+        "effects": []
+      },
+      {
+        "name": "submitShellMessage",
+        "from": "ComposeMessageResult",
+        "to": "SubmitShellMessageOutcome",
+        "link": {
+          "path": "apps/web/src/lib/api-client.ts",
+          "symbol": "submitShellMessage"
+        },
+        "effects": ["network", "env"]
+      }
+    ],
+    "composites": [
+      {
+        "arrows": [
+          "loadWorkspaceShell",
+          "composeShellMessage",
+          "submitShellMessage"
+        ],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two shell round trips are equal when they resolve to the same authorized Workspace, Channel, Message sequence, and HTTP status with identical no-store redaction guarantees",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:web-auth-proxy-redirect"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:web-send-roundtrip"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:web-send-retry"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:web-auth-proxy-redirect"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:web-send-roundtrip"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:web-send-retry"
+      }
+    ],
+    "typedWitness": "apps/web/tests/workspace-shell.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "Supabase SSR cookie refresh and immediate session revocation checks in Next.js 16 proxy.ts, server-side Bearer JWT forwarding to apps/api, UI SDK primitive wrapping in packages/ui, design-token CSS generation, and retry-safe idempotency state across nuqs channel switches",
+    "callersKnow": [
+      "Protected web pages and API routes reject unauthenticated or revoked sessions with no-store responses and canonical local return URLs",
+      "apps/web and packages/ui hold zero effect imports, zero direct database imports, and zero bare HTML interactive controls",
+      "GET /v1/me/workspaces and projected workspaces.shell resolve active human memberships and channels solely through PostgreSQL RLS",
+      "Browser message sends and cross-channel retries commit at most once to the original conversation with the original idempotency key"
+    ],
+    "deletionTest": "Removing apps/web proxy.ts, server BFF routes, tooling/ui-sdk.ts, or tooling/check-imports.ts would expose bearer tokens to browser JS, allow unguarded raw controls or direct database imports in web routes, and break cross-tenant and CSRF guarantees",
+    "alternatives": [
+      {
+        "name": "Query PostgreSQL directly from Next.js server components with Drizzle",
+        "rejectedBecause": "Violates ADR 0004 D1 and duplicates auth, RLS transaction setup, and Effect-free contract boundaries inside the web deployment"
+      },
+      {
+        "name": "Expose Supabase access tokens to browser fetch calls directly against apps/api",
+        "rejectedBecause": "Increases XSS token exfiltration surface and bypasses same-origin cookie BFF controls enforced in apps/web"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/web/src/proxy.ts",
+          "symbol": "proxy"
+        },
+        "modelAction": "RequestShell"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/lib/workspace-shell.ts",
+          "symbol": "loadWorkspaceShell"
+        },
+        "modelAction": "RequestShell"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/lib/pending-send.ts",
+          "symbol": "createPendingSubmission"
+        },
+        "modelAction": "StartFailedSend"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/lib/api-client.ts",
+          "symbol": "submitShellMessage"
+        },
+        "modelAction": "RetryPendingSend"
+      }
+    ],
+    "omitted": [
+      "Hosted Vercel and Fly.io edge deployments, OAuth providers, and M2 channel creation belong to later milestone blocks per B04 Scope"
+    ]
+  },
+  "model": {
+    "module": "formal/B04WebShell.tla",
+    "config": "formal/B04WebShell.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Users = {\"uA\", \"uB\"}, Workspaces = {\"wsA\", \"wsB\"}, Channels = {\"general\", \"engineering\"}, and Keys = {\"k1\"} modeling session sign-in and revocation, tenant-isolated shell loads, channel switches, and retry-safe submissions"
+    ],
+    "fairness": [
+      "Weak fairness on DiscardPendingSend ensures pending failed submissions eventually settle"
+    ],
+    "invariants": [
+      "TypeOK",
+      "NoUnauthDataLeak",
+      "NoCrossTenantLeak",
+      "RetryPreservesOriginalChannel"
+    ],
+    "properties": ["PendingSubmissionsSettle"]
+  },
+  "negative": {
+    "file": "formal/B04WebShell.tla",
+    "action": "RetryPendingSend",
+    "original": "target == pendingChannel[u]",
+    "replacement": "target == selectedChannel[u]",
+    "defect": "Reading the currently selected channel instead of the original frozen channel when retrying a failed submission commits the message into the wrong channel after a channel switch",
+    "expect": {
+      "kind": "invariant",
+      "name": "RetryPreservesOriginalChannel"
+    }
+  },
+  "limits": [
+    "Playwright E2E tests execute Chromium against local next start, local apps/api, and local Supabase Auth and PostgreSQL rather than hosted Vercel or Fly.io infrastructure.",
+    "The finite TLA+ model bounds users, workspaces, channels, and keys to verify auth denial, tenant isolation, and retry channel preservation rather than full browser DOM or Next.js router internals."
+  ]
+}

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
 import { assertSameOriginMutation } from "../src/lib/origin";
 import {
   createPendingSubmission,
@@ -57,7 +58,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
 };
 
 describe("apps/web security, return URL, origin, and retry-safe composer invariants", () => {
-  test("sanitizeReturnUrl allows canonical workspace paths and blocks external, protocol-relative, backslash, and non-allowlisted paths", () => {
+  test("[control:web-return-url] sanitizeReturnUrl allows canonical workspace paths and blocks external, protocol-relative, backslash, and non-allowlisted paths", () => {
     expect(sanitizeReturnUrl("/onboarding")).toBe("/onboarding");
     expect(sanitizeReturnUrl("/w/acme-hq")).toBe("/w/acme-hq");
     expect(sanitizeReturnUrl("/w/acme-hq?channel=engineering")).toBe(
@@ -91,13 +92,14 @@ describe("apps/web security, return URL, origin, and retry-safe composer invaria
     );
   });
 
-  test("assertSameOriginMutation accepts exact canonical Origin and rejects missing, malformed, and foreign origins", () => {
-    const canonical = "http://127.0.0.1:3700";
+  test("[control:web-write-origin] assertSameOriginMutation accepts exact canonical Origin and rejects missing, malformed, and foreign origins", () => {
+    expect(DEFAULT_WEB_ORIGIN).toBe("http://localhost:3700");
+    const canonical = "http://localhost:3700";
     expect(
       assertSameOriginMutation(
-        new Request("http://127.0.0.1:3700/api/auth/login", {
+        new Request("http://localhost:3700/api/auth/login", {
           method: "POST",
-          headers: { origin: "http://127.0.0.1:3700" },
+          headers: { origin: "http://localhost:3700" },
         }),
         canonical,
       ),
@@ -107,12 +109,12 @@ describe("apps/web security, return URL, origin, and retry-safe composer invaria
       undefined,
       "null",
       "http://evil.example",
-      "http://127.0.0.1:3701",
-      "http://localhost:3700",
+      "http://localhost:3701",
+      "http://127.0.0.1:3700",
       "not-a-url",
     ]) {
       const result = assertSameOriginMutation(
-        new Request("http://127.0.0.1:3700/api/auth/login", {
+        new Request("http://localhost:3700/api/auth/login", {
           method: "POST",
           ...(badOrigin !== undefined
             ? { headers: { origin: badOrigin } }
@@ -127,7 +129,7 @@ describe("apps/web security, return URL, origin, and retry-safe composer invaria
     }
   });
 
-  test("composeShellMessage and pending retry keep original conversationId and idempotencyKey across channel switches", () => {
+  test("[control:web-send-retry-unit] composeShellMessage and pending retry keep original conversationId and idempotencyKey across channel switches", () => {
     const composed = composeShellMessage(
       SAMPLE_VIEW,
       "  Hello from Nech web shell  ",
