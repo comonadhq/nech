@@ -1,6 +1,6 @@
 begin;
 
-select plan(102);
+select plan(105);
 
 select is(
   (
@@ -798,6 +798,33 @@ select throws_ok(
   '42501',
   null,
   '1-to-1 DM rejects message insert under RLS when peer participant is revoked'
+);
+select throws_ok(
+  $$update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and conversation_id = '70000000-0000-4000-8000-000000000001'
+      and participant_id = '20000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'sole active channel owner cannot leave directly under SQL trigger guard'
+);
+select throws_ok(
+  $$update public.conversation_members set role = 'member'
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and conversation_id = '70000000-0000-4000-8000-000000000001'
+      and participant_id = '20000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'sole active channel owner cannot demote self directly under SQL trigger guard'
+);
+select throws_ok(
+  $$update public.conversation_members set role = 'owner'
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and conversation_id = '70000000-0000-4000-8000-000000000001'
+      and participant_id = '20000000-0000-4000-8000-000000000003'$$,
+  '42501',
+  null,
+  'external_contact cannot be promoted to owner directly under SQL trigger guard'
 );
 reset role;
 

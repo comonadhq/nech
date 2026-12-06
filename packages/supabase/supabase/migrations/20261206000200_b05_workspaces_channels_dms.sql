@@ -1012,6 +1012,37 @@ as $$
   limit 1
 $$;
 
+create or replace function private.count_active_channel_owners(
+  p_workspace_id uuid,
+  p_conversation_id uuid
+)
+returns integer
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select case
+    when p_workspace_id is null
+      or p_conversation_id is null
+      or p_workspace_id is distinct from private.current_workspace_id()
+      or not private.is_internal_workspace_principal()
+    then 0
+    else (
+      select count(*)::integer
+        from public.conversation_members cm
+        join public.participants p
+          on p.workspace_id = cm.workspace_id
+         and p.id = cm.participant_id
+       where cm.workspace_id = p_workspace_id
+         and cm.conversation_id = p_conversation_id
+         and cm.role = 'owner'
+         and cm.revoked_at is null
+         and p.revoked_at is null
+    )
+  end
+$$;
+
 create or replace function private.guard_conversation_member_update()
 returns trigger
 language plpgsql
@@ -1035,11 +1066,20 @@ begin
     raise exception 'unauthorized conversation member update' using errcode = '42501';
   end if;
 
+  select target.kind, target.revoked_at
+    into v_target
+    from private.read_participant_guard_info(old.workspace_id, old.participant_id) target;
+
+  if not found then
+    raise exception 'target workspace participant not found' using errcode = '42501';
+  end if;
+
+  if v_target.kind = 'external_contact' and new.role <> 'guest' then
+    raise exception 'external contact role must remain guest' using errcode = '42501';
+  end if;
+
   if old.revoked_at is not null and new.revoked_at is null then
-    select target.kind, target.revoked_at
-      into v_target
-      from private.read_participant_guard_info(old.workspace_id, old.participant_id) target;
-    if not found or v_target.revoked_at is not null then
+    if v_target.revoked_at is not null then
       raise exception 'cannot reinstate revoked workspace participant' using errcode = '42501';
     end if;
     if v_info.kind = 'group_dm' and v_target.kind not in ('human', 'agent', 'service') then
@@ -1052,6 +1092,14 @@ begin
 
     if new.role is distinct from old.role and not v_is_manager then
       raise exception 'unauthorized member role update' using errcode = '42501';
+    end if;
+
+    if old.role = 'owner'
+       and old.revoked_at is null
+       and v_target.revoked_at is null
+       and (new.revoked_at is not null or new.role <> 'owner')
+       and private.count_active_channel_owners(old.workspace_id, old.conversation_id) <= 1 then
+      raise exception 'cannot leave or demote sole active channel owner' using errcode = '42501';
     end if;
 
     if old.revoked_at is not null and new.revoked_at is null then
@@ -1393,6 +1441,7 @@ alter function private.is_conversation_open(uuid, uuid) owner to nech_auth_helpe
 alter function private.read_conversation_guard_info(uuid, uuid) owner to nech_auth_helper;
 alter function private.lock_target_participant(uuid, uuid) owner to nech_auth_helper;
 alter function private.read_participant_guard_info(uuid, uuid) owner to nech_auth_helper;
+alter function private.count_active_channel_owners(uuid, uuid) owner to nech_auth_helper;
 
 alter function private.prevent_channel_instruction_mutation() owner to nech_audit_writer;
 alter function private.record_channel_instruction_audit() owner to nech_audit_writer;
@@ -1422,6 +1471,7 @@ revoke all on function private.is_conversation_open(uuid, uuid) from public, ano
 revoke all on function private.read_conversation_guard_info(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.lock_target_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.read_participant_guard_info(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
+revoke all on function private.count_active_channel_owners(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_conversation_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_channel_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_conversation_member_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
@@ -1449,6 +1499,7 @@ grant execute on function private.is_conversation_open(uuid, uuid) to nech_tenan
 grant execute on function private.read_conversation_guard_info(uuid, uuid) to nech_tenant, nech_auth_helper;
 grant execute on function private.lock_target_participant(uuid, uuid) to nech_tenant;
 grant execute on function private.read_participant_guard_info(uuid, uuid) to nech_tenant, nech_auth_helper;
+grant execute on function private.count_active_channel_owners(uuid, uuid) to nech_tenant, nech_auth_helper;
 grant execute on function private.preview_workspace_invite(text) to nech_runtime;
 grant execute on function private.record_bootstrap_audit(uuid, uuid, text, text, uuid, jsonb) to nech_bootstrap_writer;
 grant execute on function private.create_workspace_for_human(uuid, text, text, text, text, integer) to nech_runtime;

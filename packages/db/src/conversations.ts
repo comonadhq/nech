@@ -8,6 +8,7 @@ import {
   type ParticipantId,
   type ParticipantPrincipal,
   type Result,
+  type WorkspaceId,
 } from "@nech/auth";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
@@ -139,6 +140,33 @@ function credentialIdFor(principal: ParticipantPrincipal): string | undefined {
       return unhandled;
     }
   }
+}
+
+async function countActiveChannelOwnersInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  conversationId: ConversationId,
+): Promise<number> {
+  const ownerRows = await tx
+    .select({ participantId: conversationMembers.participantId })
+    .from(conversationMembers)
+    .innerJoin(
+      participants,
+      and(
+        eq(participants.workspaceId, conversationMembers.workspaceId),
+        eq(participants.id, conversationMembers.participantId),
+      ),
+    )
+    .where(
+      and(
+        eq(conversationMembers.workspaceId, workspaceId),
+        eq(conversationMembers.conversationId, conversationId),
+        eq(conversationMembers.role, "owner"),
+        isNull(conversationMembers.revokedAt),
+        isNull(participants.revokedAt),
+      ),
+    );
+  return ownerRows.length;
 }
 
 async function lockCallerPrincipal(
@@ -1015,18 +1043,12 @@ export async function leaveConversationInTx(
     (conv.kind === "public_channel" || conv.kind === "private_channel") &&
     selfRow.role === "owner"
   ) {
-    const ownerRows = await tx
-      .select({ participantId: conversationMembers.participantId })
-      .from(conversationMembers)
-      .where(
-        and(
-          eq(conversationMembers.workspaceId, principal.workspaceId),
-          eq(conversationMembers.conversationId, conversationId),
-          eq(conversationMembers.role, "owner"),
-          isNull(conversationMembers.revokedAt),
-        ),
-      );
-    if (ownerRows.length <= 1) {
+    const activeOwnerCount = await countActiveChannelOwnersInTx(
+      tx,
+      principal.workspaceId,
+      conversationId,
+    );
+    if (activeOwnerCount <= 1) {
       return {
         ok: false,
         error: {
@@ -1327,8 +1349,16 @@ export async function removeConversationMemberInTx(
     .select({
       role: conversationMembers.role,
       revokedAt: conversationMembers.revokedAt,
+      participantRevokedAt: participants.revokedAt,
     })
     .from(conversationMembers)
+    .innerJoin(
+      participants,
+      and(
+        eq(participants.workspaceId, conversationMembers.workspaceId),
+        eq(participants.id, conversationMembers.participantId),
+      ),
+    )
     .where(
       and(
         eq(conversationMembers.workspaceId, principal.workspaceId),
@@ -1348,19 +1378,13 @@ export async function removeConversationMemberInTx(
     };
   }
 
-  if (target.role === "owner") {
-    const ownerRows = await tx
-      .select({ participantId: conversationMembers.participantId })
-      .from(conversationMembers)
-      .where(
-        and(
-          eq(conversationMembers.workspaceId, principal.workspaceId),
-          eq(conversationMembers.conversationId, input.conversationId),
-          eq(conversationMembers.role, "owner"),
-          isNull(conversationMembers.revokedAt),
-        ),
-      );
-    if (ownerRows.length <= 1) {
+  if (target.role === "owner" && target.participantRevokedAt === null) {
+    const activeOwnerCount = await countActiveChannelOwnersInTx(
+      tx,
+      principal.workspaceId,
+      input.conversationId,
+    );
+    if (activeOwnerCount <= 1) {
       return {
         ok: false,
         error: {
@@ -1461,6 +1485,7 @@ export async function updateChannelMemberRoleInTx(
       role: conversationMembers.role,
       revokedAt: conversationMembers.revokedAt,
       participantKind: participants.kind,
+      participantRevokedAt: participants.revokedAt,
     })
     .from(conversationMembers)
     .innerJoin(
@@ -1499,19 +1524,17 @@ export async function updateChannelMemberRoleInTx(
     };
   }
 
-  if (target.role === "owner" && input.role === "member") {
-    const ownerRows = await tx
-      .select({ participantId: conversationMembers.participantId })
-      .from(conversationMembers)
-      .where(
-        and(
-          eq(conversationMembers.workspaceId, principal.workspaceId),
-          eq(conversationMembers.conversationId, input.conversationId),
-          eq(conversationMembers.role, "owner"),
-          isNull(conversationMembers.revokedAt),
-        ),
-      );
-    if (ownerRows.length <= 1) {
+  if (
+    target.role === "owner" &&
+    input.role === "member" &&
+    target.participantRevokedAt === null
+  ) {
+    const activeOwnerCount = await countActiveChannelOwnersInTx(
+      tx,
+      principal.workspaceId,
+      input.conversationId,
+    );
+    if (activeOwnerCount <= 1) {
       return {
         ok: false,
         error: {

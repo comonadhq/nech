@@ -741,5 +741,45 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       ),
     );
     expect(promoted.memberParticipantIds).toContain(coOwner.participantId);
+
+    await admin`update public.participants set revoked_at = now() where id = ${coOwner.participantId}::uuid`;
+    const soleOwnerLeaveAfterRevoke = await withRlsTransaction(
+      runtimeDb,
+      member,
+      (tx) => leaveConversationInTx(tx, member, privChannel.conversationId),
+    );
+    expect(soleOwnerLeaveAfterRevoke.ok).toBe(false);
+    if (!soleOwnerLeaveAfterRevoke.ok) {
+      expect(soleOwnerLeaveAfterRevoke.error._tag).toBe("Conflict");
+    }
+
+    const soleOwnerDemoteAfterRevoke = await withRlsTransaction(
+      runtimeDb,
+      member,
+      (tx) =>
+        updateChannelMemberRoleInTx(tx, member, {
+          conversationId: privChannel.conversationId,
+          participantId: member.participantId,
+          role: "member",
+        }),
+    );
+    expect(soleOwnerDemoteAfterRevoke.ok).toBe(false);
+    if (!soleOwnerDemoteAfterRevoke.ok) {
+      expect(soleOwnerDemoteAfterRevoke.error._tag).toBe("Conflict");
+    }
+
+    const soleOwnerRemoveAfterRevoke = await withRlsTransaction(
+      runtimeDb,
+      member,
+      (tx) =>
+        removeConversationMemberInTx(tx, member, {
+          conversationId: privChannel.conversationId,
+          participantId: member.participantId,
+        }),
+    );
+    expect(soleOwnerRemoveAfterRevoke.ok).toBe(false);
+    if (!soleOwnerRemoveAfterRevoke.ok) {
+      expect(soleOwnerRemoveAfterRevoke.error._tag).toBe("Conflict");
+    }
   });
 });
