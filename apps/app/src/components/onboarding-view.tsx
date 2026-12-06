@@ -47,7 +47,7 @@ export function OnboardingView({
   return (
     <div className="min-h-screen bg-canvas">
       <header className="border-b border-edge bg-surface">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <div className="flex items-center gap-3">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm font-bold text-accent-ink">
               N
@@ -73,7 +73,7 @@ export function OnboardingView({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-10">
+      <main className="mx-auto max-w-6xl px-6 py-10">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
           <section className="space-y-6">
             <div>
@@ -123,19 +123,19 @@ export function OnboardingView({
                 </CardContent>
               </Card>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 {workspaces.map((ws) => (
                   <Card
                     key={ws.workspaceId}
-                    className="flex flex-col justify-between"
+                    className="flex min-w-0 flex-col justify-between overflow-hidden"
                   >
                     <CardHeader>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-subtle text-accent">
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-subtle text-accent">
                             <Building2 className="h-5 w-5" aria-hidden="true" />
                           </div>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <h2 className="truncate text-base font-semibold text-ink">
                               {ws.workspaceName}
                             </h2>
@@ -144,7 +144,9 @@ export function OnboardingView({
                             </p>
                           </div>
                         </div>
-                        <Badge tone="accent">{ws.role}</Badge>
+                        <Badge tone="accent" className="shrink-0">
+                          {ws.role}
+                        </Badge>
                       </div>
                     </CardHeader>
                     <Separator />

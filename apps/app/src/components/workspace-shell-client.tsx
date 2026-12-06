@@ -126,8 +126,11 @@ export function WorkspaceShellClient({
         ? `ch:${targetChannelSlug ?? "none"}`
         : "empty";
 
+  const [signingOut, setSigningOut] = React.useState(false);
+
   const shellQuery = useQuery<WorkspaceShellView>({
     queryKey: ["workspace-shell", workspaceSlug, queryTargetKey],
+    enabled: !signingOut,
     queryFn: async ({ signal }) => {
       const url = new URL(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/shell`,
@@ -209,7 +212,6 @@ export function WorkspaceShellClient({
     null,
   );
   const [isSending, setIsSending] = React.useState(false);
-  const [signingOut, setSigningOut] = React.useState(false);
 
   React.useEffect(() => {
     if (activeChannel === null && activeTab === "instructions") {
@@ -354,10 +356,11 @@ export function WorkspaceShellClient({
   async function handleSignOut(): Promise<void> {
     setSigningOut(true);
     try {
+      await queryClient.cancelQueries();
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
       clearAllPending();
-      queryClient.clear();
+      queryClient.removeQueries();
       window.location.assign("/login");
     }
   }
@@ -718,7 +721,7 @@ export function WorkspaceShellClient({
                 }}
               />
             ) : null}
-            <Badge tone="success">
+            <Badge tone="success" className="hidden sm:inline-flex">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>RLS active</span>
             </Badge>
@@ -765,12 +768,23 @@ export function WorkspaceShellClient({
           >
             <div className="border-b border-edge bg-surface px-6 py-2">
               <TabsList aria-label="Conversation views">
-                <TabsTab value="messages">Messages</TabsTab>
-                <TabsTab value="members">
+                <TabsTab
+                  value="messages"
+                  className="flex-none whitespace-nowrap"
+                >
+                  Messages
+                </TabsTab>
+                <TabsTab
+                  value="members"
+                  className="flex-none whitespace-nowrap"
+                >
                   Members ({activeConversation.members.length})
                 </TabsTab>
                 {activeConversation.kind === "channel" ? (
-                  <TabsTab value="instructions">
+                  <TabsTab
+                    value="instructions"
+                    className="flex-none whitespace-nowrap"
+                  >
                     Instructions
                     {activeConversation.channel.instructionVersion > 0
                       ? ` (v${activeConversation.channel.instructionVersion})`
