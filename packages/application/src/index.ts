@@ -8,6 +8,7 @@ export {
   type WorkerUnitOfWorkService,
 } from "./delivery";
 export {
+  loadWorkspaceShell,
   MessagingService,
   MessagingServiceLive,
   ParticipantInvocation,

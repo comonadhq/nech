@@ -7,12 +7,15 @@ import {
   createHs256JwtVerifier,
   hashBearerToken,
   isVerifiedPrincipal,
+  listWorkspacesForHumanJwt,
   parseOutboxId,
+  parseParticipantId,
   parseWorkspaceId,
   toRlsBinding,
   type CredentialLookupRow,
   type CredentialLookupStore,
   type HumanLookupRow,
+  type HumanWorkspaceLookupRow,
   type WorkerOutboxLookupRow,
 } from "../src/principal";
 
@@ -49,6 +52,7 @@ const OUTBOX_A = "88888888-8888-4888-8888-888888888888";
 function createFakeStore(options: {
   readonly credentials?: Readonly<Record<string, CredentialLookupRow>>;
   readonly human?: HumanLookupRow;
+  readonly humanWorkspaces?: readonly HumanWorkspaceLookupRow[];
   readonly outbox?: WorkerOutboxLookupRow;
 }): CredentialLookupStore {
   return {
@@ -57,6 +61,9 @@ function createFakeStore(options: {
     },
     async lookupHumanParticipant() {
       return { ok: true, value: options.human };
+    },
+    async listHumanWorkspaces() {
+      return { ok: true, value: options.humanWorkspaces ?? [] };
     },
     async lookupOutboxForWorker() {
       return { ok: true, value: options.outbox };
@@ -334,6 +341,64 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
       ok: false,
       error: { _tag: "Forbidden", reason: "outbox workspace mismatch" },
     });
+  });
+
+  test("lists active workspaces for a verified human JWT and rejects invalid tokens", async () => {
+    const verifier = createHs256JwtVerifier({
+      secret: TEST_SECRET,
+      issuer: TEST_ISS,
+      audience: TEST_AUD,
+    });
+    const now = new Date("2026-12-06T00:00:00Z");
+    const validJwt = signJwt({
+      iss: TEST_ISS,
+      aud: TEST_AUD,
+      sub: USER_A,
+      exp: Math.floor(now.getTime() / 1000) + 3600,
+    });
+    const store = createFakeStore({
+      humanWorkspaces: [
+        {
+          workspaceId: WORKSPACE_A,
+          workspaceSlug: "alpha",
+          workspaceName: "Alpha",
+          participantId: PARTICIPANT_A,
+          role: "owner",
+        },
+      ],
+    });
+    const parsedWs = parseWorkspaceId(WORKSPACE_A);
+    const parsedPart = parseParticipantId(PARTICIPANT_A);
+    expect(parsedWs.ok && parsedPart.ok).toBe(true);
+    if (!parsedWs.ok || !parsedPart.ok) return;
+    const listed = await listWorkspacesForHumanJwt(
+      verifier,
+      store,
+      validJwt,
+      () => now,
+    );
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value).toEqual([
+        {
+          workspaceId: parsedWs.value,
+          workspaceSlug: "alpha",
+          workspaceName: "Alpha",
+          participantId: parsedPart.value,
+          role: "owner",
+        },
+      ]);
+    }
+    const invalid = await listWorkspacesForHumanJwt(
+      verifier,
+      store,
+      "nech_not_a_jwt_token",
+      () => now,
+    );
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.error._tag).toBe("Unauthenticated");
+    }
   });
 
   test("rejects malformed UUIDs for WorkspaceId", () => {

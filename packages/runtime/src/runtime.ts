@@ -14,13 +14,20 @@ import type { RlsDb } from "@nech/db";
 import {
   StorageUnavailable,
   Unauthenticated,
+  type LoadWorkspaceShellFailure,
   type PostMessageFailure,
   type SendMessage,
   type SendMessageResponse,
   type WebhookEventClaim,
+  type WorkspaceShellResponse,
 } from "@nech/domain";
 import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
-import { decodeSend, encodePosted } from "./contracts";
+import {
+  decodeSend,
+  decodeWorkspaceShellInput,
+  encodePosted,
+  encodeWorkspaceShell,
+} from "./contracts";
 import { makeUnitOfWorkLayer } from "./rls";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
@@ -87,6 +94,11 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runLoadWorkspaceShell: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<WorkspaceShellResponse, LoadWorkspaceShellFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -177,6 +189,36 @@ export function createProcessRuntime(
         ok: false,
         error: new StorageUnavailable({
           reason: "message execution interrupted or failed",
+        }),
+      };
+    },
+
+    runLoadWorkspaceShell: async (
+      principal: ParticipantPrincipal,
+      rawInput: unknown,
+      options?: RunInvocationOptions,
+    ): Promise<Result<WorkspaceShellResponse, LoadWorkspaceShellFailure>> => {
+      const program = decodeWorkspaceShellInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.loadShell(query);
+          }),
+        ),
+        Effect.flatMap(encodeWorkspaceShell),
+      );
+      const exit = await runWithPrincipal(principal, program, options);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "workspace shell execution interrupted or failed",
         }),
       };
     },

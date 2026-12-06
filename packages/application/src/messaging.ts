@@ -1,11 +1,14 @@
 import type { ParticipantPrincipal } from "@nech/auth";
 import type {
   AppendFailure,
+  LoadWorkspaceShellQuery,
   PostedMessage,
   SendFailure,
   SendMessage,
   StorageUnavailable,
   Unauthenticated,
+  WorkspaceShellLoadFailure,
+  WorkspaceShellSnapshot,
 } from "@nech/domain";
 import { Context, Effect, Layer } from "effect";
 
@@ -25,6 +28,9 @@ export interface MessageTransactionScope {
   readonly appendMessage: (
     command: SendMessage,
   ) => Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable>;
+  readonly loadWorkspaceShell: (
+    query: LoadWorkspaceShellQuery,
+  ) => Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure>;
 }
 
 export interface UnitOfWorkService {
@@ -56,10 +62,34 @@ export function sendMessage(
   });
 }
 
+export function loadWorkspaceShell(
+  query: LoadWorkspaceShellQuery,
+): Effect.Effect<
+  WorkspaceShellSnapshot,
+  Unauthenticated | WorkspaceShellLoadFailure,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.loadWorkspaceShell(query),
+    );
+  });
+}
+
 export interface MessagingServiceShape {
   readonly send: (
     command: SendMessage,
   ) => Effect.Effect<PostedMessage, SendFailure, ParticipantInvocation>;
+  readonly loadShell: (
+    query: LoadWorkspaceShellQuery,
+  ) => Effect.Effect<
+    WorkspaceShellSnapshot,
+    Unauthenticated | WorkspaceShellLoadFailure,
+    ParticipantInvocation
+  >;
 }
 
 export class MessagingService extends Context.Service<
@@ -78,6 +108,10 @@ export const MessagingServiceLive: Layer.Layer<
     return {
       send: (command) =>
         sendMessage(command).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      loadShell: (query) =>
+        loadWorkspaceShell(query).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
     };

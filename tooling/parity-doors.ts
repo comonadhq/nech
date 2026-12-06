@@ -30,15 +30,20 @@ async function main(): Promise<number> {
   const partAHumanId = randomUUID();
   const partAAgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
+  const partASendOnlyId = randomUUID();
   const partBHumanId = randomUUID();
   const connAAgentId = randomUUID();
   const connAReadOnlyId = randomUUID();
+  const connASendOnlyId = randomUUID();
   const credAAgentId = randomUUID();
   const credAReadOnlyId = randomUUID();
+  const credASendOnlyId = randomUUID();
   const convAId = randomUUID();
+  const convAPrivateId = randomUUID();
   const convBId = randomUUID();
   const agentToken = `nech_parity_agent_${randomUUID()}`;
   const readOnlyToken = `nech_parity_ro_${randomUUID()}`;
+  const sendOnlyToken = `nech_parity_so_${randomUUID()}`;
 
   try {
     const { publicKey, privateKey } = await generateKeyPair("ES256");
@@ -60,20 +65,30 @@ async function main(): Promise<number> {
       (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
       (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
+      (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
-      (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok')`;
+      (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
+      (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
       (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read']),
-      (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read'])`;
+      (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
+      (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convAPrivateId}::uuid, ${wsAId}::uuid, 'private_channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Main team channel'),
+      (${convAPrivateId}::uuid, ${wsAId}::uuid, 'founders', 'Founders', 'Private leadership channel'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B general')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
 
     const app = createApiApp({
@@ -95,13 +110,12 @@ async function main(): Promise<number> {
       humanJwt,
       agentToken,
       readOnlyToken,
-      sentinels: [
-        agentToken,
-        readOnlyToken,
-        humanJwt,
-        "whsec_sentinel_cli_999111",
-        "nech_sentinel_cli_888222",
-      ],
+      sendOnlyToken,
+      channelSlug: "general",
+      privateChannelSlug: "founders",
+      unprefixedSentinel: "whsec_sentinel_cli_999111",
+      invalidBearerSentinel: "nech_sentinel_cli_888222",
+      sentinels: [agentToken, readOnlyToken, sendOnlyToken, humanJwt],
     });
 
     for (const item of report.cases) {

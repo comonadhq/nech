@@ -1,4 +1,9 @@
-import { type CredentialLookupStore, type HumanJwtVerifier } from "@nech/auth";
+import {
+  parseParticipantId,
+  parseWorkspaceId,
+  type CredentialLookupStore,
+  type HumanJwtVerifier,
+} from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
 import {
   createInMemoryReplayStore,
@@ -7,11 +12,18 @@ import {
 import {
   createProcessRuntime,
   createRlsProcessLayer,
+  humanWorkspacesContract,
+  isRecord,
+  type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
-import { authenticateHttpRequest, createJoseJwtVerifier } from "./auth";
+import {
+  authenticateHttpRequest,
+  authenticateHumanDiscoveryRequest,
+  createJoseJwtVerifier,
+} from "./auth";
 import {
   extractApiErrorSpec,
   mapAuthFailureToApiError,
@@ -84,6 +96,32 @@ async function resolveApiContext(
   };
 }
 
+function parseGetQueryInput(
+  rawQuery: Readonly<Record<string, string>>,
+  inputJsonSchema: JsonSchemaObject,
+): Record<string, unknown> {
+  const properties = isRecord(inputJsonSchema.properties)
+    ? inputJsonSchema.properties
+    : {};
+  const result: Record<string, unknown> = {};
+  for (const [key, rawValue] of Object.entries(rawQuery)) {
+    const propSchema = properties[key];
+    if (
+      isRecord(propSchema) &&
+      propSchema.type === "integer" &&
+      /^-?\d+$/.test(rawValue)
+    ) {
+      const parsed = Number.parseInt(rawValue, 10);
+      if (Number.isSafeInteger(parsed)) {
+        result[key] = parsed;
+        continue;
+      }
+    }
+    result[key] = rawValue;
+  }
+  return result;
+}
+
 export function createApiApp(deps: ApiAppDeps): Hono {
   const router = deps.router ?? createAppRouter();
   const doors = listProjectedDoors(router);
@@ -93,6 +131,75 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   app.get("/health", (c) => c.json({ ok: true }));
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
+
+  app.get("/v1/me/workspaces", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const verified = await authenticateHumanDiscoveryRequest(
+      c.req.raw.headers,
+      {
+        jwtVerifier: deps.jwtVerifier,
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+      },
+    );
+    if (!verified.ok) {
+      const spec = mapAuthFailureToApiError(verified.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+
+    const listed = await deps.lookupStore.listHumanWorkspaces(
+      verified.value.userId,
+    );
+    if (!listed.ok) {
+      const spec = mapAuthFailureToApiError(listed.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+
+    const normalizedWorkspaces: {
+      readonly workspaceId: string;
+      readonly workspaceSlug: string;
+      readonly workspaceName: string;
+      readonly participantId: string;
+      readonly role: "owner" | "admin" | "member";
+    }[] = [];
+    for (const row of listed.value) {
+      const parsedWs = parseWorkspaceId(row.workspaceId);
+      const parsedPart = parseParticipantId(row.participantId);
+      if (!parsedWs.ok || !parsedPart.ok) {
+        return c.json(
+          {
+            error: {
+              code: "INTERNAL_ERROR",
+              message: "failed to encode response",
+            },
+          },
+          500,
+        );
+      }
+      normalizedWorkspaces.push({
+        workspaceId: parsedWs.value,
+        workspaceSlug: row.workspaceSlug,
+        workspaceName: row.workspaceName,
+        participantId: parsedPart.value,
+        role: row.role,
+      });
+    }
+
+    const checked = await humanWorkspacesContract.outputStandardSchema[
+      "~standard"
+    ].validate({ workspaces: normalizedWorkspaces });
+    if (checked.issues !== undefined) {
+      return c.json(
+        {
+          error: {
+            code: "INTERNAL_ERROR",
+            message: "failed to encode response",
+          },
+        },
+        500,
+      );
+    }
+    return c.json(checked.value, 200);
+  });
 
   app.all("/trpc/*", async (c) => {
     const ctx = await resolveApiContext(c.req.raw, deps);
@@ -125,6 +232,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const registerRoute =
       door.meta.rest.method === "GET" ? app.get.bind(app) : app.post.bind(app);
     registerRoute(door.meta.rest.path, async (c) => {
+      if (door.meta.rest.method === "GET") {
+        c.header("Cache-Control", "no-store");
+      }
       const ctx = await resolveApiContext(c.req.raw, deps);
       if (!ctx.auth.authenticated) {
         return c.json(
@@ -135,7 +245,10 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
       let rawBody: unknown;
       if (door.meta.rest.method === "GET") {
-        rawBody = c.req.query();
+        rawBody = parseGetQueryInput(
+          c.req.query(),
+          door.meta.contract.inputJsonSchema,
+        );
       } else {
         try {
           rawBody = await c.req.json();

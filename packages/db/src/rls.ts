@@ -5,6 +5,7 @@ import {
   type CredentialLookupRow,
   type CredentialLookupStore,
   type HumanLookupRow,
+  type HumanWorkspaceLookupRow,
   type OutboxId,
   type Principal,
   type Result,
@@ -630,6 +631,77 @@ export function createPgCredentialLookupStore(
             revokedAt: revokedAt.value,
           },
         };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
+        };
+      }
+    },
+
+    async listHumanWorkspaces(
+      userId: UserId,
+    ): Promise<Result<readonly HumanWorkspaceLookupRow[], AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
+      try {
+        const rows = await internal.db.execute(
+          sql`select
+            workspace_id,
+            workspace_slug,
+            workspace_name,
+            participant_id,
+            role
+          from private.list_human_workspaces(${userId}::uuid)`,
+        );
+        const memberships: HumanWorkspaceLookupRow[] = [];
+        for (const row of rows) {
+          if (!isRecord(row)) {
+            return {
+              ok: false,
+              error: {
+                _tag: "AuthUnavailable",
+                reason: "malformed human workspace lookup result",
+              },
+            };
+          }
+          const wsId = row.workspace_id;
+          const wsSlug = row.workspace_slug;
+          const wsName = row.workspace_name;
+          const participantId = row.participant_id;
+          const role = row.role;
+          if (
+            typeof wsId !== "string" ||
+            typeof wsSlug !== "string" ||
+            typeof wsName !== "string" ||
+            typeof participantId !== "string" ||
+            (role !== "owner" && role !== "admin" && role !== "member")
+          ) {
+            return {
+              ok: false,
+              error: {
+                _tag: "AuthUnavailable",
+                reason: "unexpected human workspace lookup column types",
+              },
+            };
+          }
+          memberships.push({
+            workspaceId: wsId,
+            workspaceSlug: wsSlug,
+            workspaceName: wsName,
+            participantId,
+            role,
+          });
+        }
+        return { ok: true, value: Object.freeze(memberships) };
       } catch (error) {
         return {
           ok: false,

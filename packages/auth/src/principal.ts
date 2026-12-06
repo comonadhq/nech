@@ -190,6 +190,22 @@ export interface HumanLookupRow {
   readonly revokedAt: Date | null;
 }
 
+export interface HumanWorkspaceLookupRow {
+  readonly workspaceId: string;
+  readonly workspaceSlug: string;
+  readonly workspaceName: string;
+  readonly participantId: string;
+  readonly role: "owner" | "admin" | "member";
+}
+
+export interface HumanWorkspaceMembership {
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceSlug: string;
+  readonly workspaceName: string;
+  readonly participantId: ParticipantId;
+  readonly role: "owner" | "admin" | "member";
+}
+
 export interface WorkerOutboxLookupRow {
   readonly workspaceId: string;
   readonly outboxId: string;
@@ -203,6 +219,9 @@ export interface CredentialLookupStore {
     userId: UserId,
     workspaceId: WorkspaceId,
   ): Promise<Result<HumanLookupRow | undefined, AuthFailure>>;
+  listHumanWorkspaces(
+    userId: UserId,
+  ): Promise<Result<readonly HumanWorkspaceLookupRow[], AuthFailure>>;
   lookupOutboxForWorker(
     workspaceId: WorkspaceId,
     outboxId: OutboxId,
@@ -423,6 +442,47 @@ export async function authenticateHumanJwt(
       scopes: Object.freeze([...PARTICIPANT_SCOPES]),
     }),
   };
+}
+
+export async function listWorkspacesForHumanJwt(
+  verifier: HumanJwtVerifier,
+  store: CredentialLookupStore,
+  rawJwt: string,
+  now: () => Date = () => new Date(),
+): Promise<Result<readonly HumanWorkspaceMembership[], AuthFailure>> {
+  const verified = await verifier.verify(rawJwt, now());
+  if (!verified.ok) return verified;
+
+  const lookup = await store.listHumanWorkspaces(verified.value.userId);
+  if (!lookup.ok) return lookup;
+
+  const memberships: HumanWorkspaceMembership[] = [];
+  for (const row of lookup.value) {
+    const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+    const parsedParticipant = parseParticipantId(row.participantId);
+    if (
+      !parsedWorkspace.ok ||
+      !parsedParticipant.ok ||
+      row.workspaceSlug.trim() === "" ||
+      row.workspaceName.trim() === ""
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "AuthUnavailable",
+          reason: "invalid human workspace lookup row",
+        },
+      };
+    }
+    memberships.push({
+      workspaceId: parsedWorkspace.value,
+      workspaceSlug: row.workspaceSlug,
+      workspaceName: row.workspaceName,
+      participantId: parsedParticipant.value,
+      role: row.role,
+    });
+  }
+  return { ok: true, value: Object.freeze(memberships) };
 }
 
 export async function authenticateBearerToken(

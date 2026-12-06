@@ -1,6 +1,7 @@
 export type ReplayClaimResult = "claimed" | "duplicate";
 
 export interface WebhookReplayStore {
+  has(scopeKey: string, eventId: string, nowMs?: number): Promise<boolean>;
   claim(
     scopeKey: string,
     eventId: string,
@@ -22,6 +23,16 @@ export function createInMemoryReplayStore(): WebhookReplayStore {
   }
 
   return {
+    async has(
+      scopeKey: string,
+      eventId: string,
+      nowMs: number = Date.now(),
+    ): Promise<boolean> {
+      pruneExpired(nowMs);
+      const existing = entries.get(`${scopeKey}\0${eventId}`);
+      return existing !== undefined && existing > nowMs;
+    },
+
     async claim(
       scopeKey: string,
       eventId: string,

@@ -455,6 +455,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       `set role nech_audit_writer`,
       `select * from private.lookup_credential('any_hash')`,
       `select * from private.lookup_human_participant('${userAId}'::uuid, '${wsAId}'::uuid)`,
+      `select * from private.list_human_workspaces('${userAId}'::uuid)`,
     ];
     for (const statement of unboundWorkerStatements) {
       let code: string | undefined;
@@ -1239,6 +1240,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       expect(recordedAfterResume.map((row) => row.version)).toEqual([
         "20261202000100",
         "20261203000100",
+        "20261206000100",
       ]);
 
       const converged = await checkSchemaDrift({
@@ -1362,6 +1364,38 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
       await tempAdmin.unsafe(
         "revoke execute on function private.lookup_credential(text) from nech_tenant",
+      );
+      await tempAdmin.unsafe(
+        "grant execute on function private.list_human_workspaces(uuid) to nech_tenant",
+      );
+      const listWorkspacesExecDrift = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(listWorkspacesExecDrift.ok).toBe(false);
+      if (!listWorkspacesExecDrift.ok) {
+        expect(listWorkspacesExecDrift.error).toContain(
+          "unexpected EXECUTE grant on live function private.list_human_workspaces(uuid) for role nech_tenant",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "revoke execute on function private.list_human_workspaces(uuid) from nech_tenant",
+      );
+      await tempAdmin.unsafe(
+        "grant select on table public.workspaces to nech_auth_helper",
+      );
+      const widenedWorkspacesGrant = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(widenedWorkspacesGrant.ok).toBe(false);
+      if (!widenedWorkspacesGrant.ok) {
+        expect(widenedWorkspacesGrant.error).toContain(
+          "unexpected live table grant on public.workspaces for role nech_auth_helper action select",
+        );
+      }
+
+      await tempAdmin.unsafe(
+        "revoke select on table public.workspaces from nech_auth_helper; grant select (id, slug, name) on table public.workspaces to nech_auth_helper",
       );
       await tempAdmin.unsafe(
         "create or replace function private.is_active_principal() returns boolean language sql volatile security definer set search_path = '' as $$ select true $$",

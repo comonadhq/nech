@@ -77,7 +77,7 @@ export async function handleStatelessMcpRequest(
     }
 
     try {
-      const output = await door.invoke(ctx, request.params.arguments);
+      const output = await door.invoke(ctx, request.params.arguments ?? {});
       const structured = isRecord(output) ? { ...output } : { result: output };
       return {
         content: [{ type: "text", text: JSON.stringify(output) }],

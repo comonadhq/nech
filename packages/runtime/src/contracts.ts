@@ -5,17 +5,28 @@ import {
 } from "@nech/application";
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
+  HumanWorkspacesResponseSchema,
   InvalidInput,
   OutputEncodingFailure,
   parseSendMessageCommand,
+  parseWorkspaceShellQuery,
   SendMessageInputSchema,
   SendMessageResponseSchema,
   toSendMessageWireRecord,
+  toWorkspaceShellWireRecord,
+  WorkspaceShellInputSchema,
+  WorkspaceShellResponseSchema,
+  type HumanWorkspacesResponse,
+  type LoadWorkspaceShellFailure,
+  type LoadWorkspaceShellQuery,
   type PostedMessage,
   type PostMessageFailure,
   type SendMessage,
   type SendMessageInput,
   type SendMessageResponse,
+  type WorkspaceShellInput,
+  type WorkspaceShellResponse,
+  type WorkspaceShellSnapshot,
 } from "@nech/domain";
 import { Effect, Schema } from "effect";
 import {
@@ -206,6 +217,78 @@ export const sendMessageContract: ContractBridge<
   },
 );
 
+export const workspaceShellContract: ContractBridge<
+  WorkspaceShellInput,
+  WorkspaceShellResponse
+> = createContractBridge(
+  "workspaces.shell",
+  WorkspaceShellInputSchema,
+  WorkspaceShellResponseSchema,
+  {
+    input: "WorkspaceShellInput",
+    output: "WorkspaceShellResponse",
+  },
+);
+
+const EmptyInputSchema = Schema.Struct({});
+
+export const humanWorkspacesContract: ContractBridge<
+  Readonly<Record<string, never>>,
+  HumanWorkspacesResponse
+> = createContractBridge(
+  "me.workspaces",
+  EmptyInputSchema,
+  HumanWorkspacesResponseSchema,
+  {
+    input: "HumanWorkspacesInput",
+    output: "HumanWorkspacesResponse",
+  },
+);
+
+export function decodeWorkspaceShellInput(
+  raw: unknown,
+): Effect.Effect<LoadWorkspaceShellQuery, InvalidInput> {
+  return workspaceShellContract.decodeInput(raw).pipe(
+    Effect.flatMap((input) =>
+      parseWorkspaceShellQuery(input).pipe(
+        Effect.mapError(
+          () =>
+            new InvalidInput({
+              reason: "invalid workspace shell query",
+              issues: ["invalid workspace shell query"],
+            }),
+        ),
+      ),
+    ),
+  );
+}
+
+export function encodeWorkspaceShell(
+  snapshot: WorkspaceShellSnapshot,
+): Effect.Effect<WorkspaceShellResponse, OutputEncodingFailure> {
+  for (const message of snapshot.messages) {
+    if (Number.isNaN(message.postedAt.getTime())) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "workspace shell message contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return workspaceShellContract.encodeOutput(
+    toWorkspaceShellWireRecord(snapshot),
+  );
+}
+
+export async function runLoadWorkspaceShell(
+  runtime: NechProcessRuntime,
+  principal: ParticipantPrincipal,
+  rawInput: unknown,
+  options?: RunInvocationOptions,
+): Promise<Result<WorkspaceShellResponse, LoadWorkspaceShellFailure>> {
+  return runtime.runLoadWorkspaceShell(principal, rawInput, options);
+}
+
 export function decodeSend(
   raw: unknown,
 ): Effect.Effect<SendMessage, InvalidInput> {
@@ -274,8 +357,31 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function renderJsonSchemaType(schema: unknown, indent: string): string {
+function renderJsonSchemaType(
+  schema: unknown,
+  indent: string,
+  defs: Readonly<Record<string, unknown>> = {},
+): string {
   if (!isRecord(schema)) return "unknown";
+  if (typeof schema.$ref === "string" && schema.$ref.startsWith("#/$defs/")) {
+    const defName = schema.$ref.slice("#/$defs/".length);
+    if (defName in defs) {
+      return renderJsonSchemaType(defs[defName], indent, defs);
+    }
+  }
+  if ("const" in schema) {
+    return JSON.stringify(schema.const);
+  }
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    return schema.anyOf
+      .map((branch) => renderJsonSchemaType(branch, indent, defs))
+      .join(" | ");
+  }
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    return schema.oneOf
+      .map((branch) => renderJsonSchemaType(branch, indent, defs))
+      .join(" | ");
+  }
   if (Array.isArray(schema.enum) && schema.enum.length > 0) {
     return schema.enum.map((item) => JSON.stringify(item)).join(" | ");
   }
@@ -290,7 +396,7 @@ function renderJsonSchemaType(schema: unknown, indent: string): string {
     case "null":
       return "null";
     case "array":
-      return `readonly (${renderJsonSchemaType(schema.items, indent)})[]`;
+      return `readonly (${renderJsonSchemaType(schema.items, indent, defs)})[]`;
     case "object": {
       if (!isRecord(schema.properties)) {
         return "Readonly<Record<string, unknown>>";
@@ -307,6 +413,7 @@ function renderJsonSchemaType(schema: unknown, indent: string): string {
         const propType = renderJsonSchemaType(
           schema.properties[propName],
           nextIndent,
+          defs,
         );
         lines.push(
           `${nextIndent}readonly ${propName}${optional}: ${propType};`,
@@ -321,8 +428,26 @@ function renderJsonSchemaType(schema: unknown, indent: string): string {
 }
 
 function renderNamedInterface(name: string, schema: JsonSchemaObject): string {
-  const body = renderJsonSchemaType(schema, "");
+  const defs = isRecord(schema.$defs) ? schema.$defs : {};
+  const body = renderJsonSchemaType(schema, "", defs);
   return `export interface ${name} ${body}`;
+}
+
+function extractPropertySchema(
+  schema: JsonSchemaObject,
+  key: string,
+): JsonSchemaObject {
+  const props = isRecord(schema.properties) ? schema.properties : undefined;
+  const candidate = props?.[key];
+  return isRecord(candidate) ? candidate : { type: "object", properties: {} };
+}
+
+function extractArrayItemSchema(
+  schema: JsonSchemaObject,
+  key: string,
+): JsonSchemaObject {
+  const prop = extractPropertySchema(schema, key);
+  return isRecord(prop.items) ? prop.items : { type: "object", properties: {} };
 }
 
 export function renderContractsGeneratedSource(): string {
@@ -336,14 +461,46 @@ export function renderContractsGeneratedSource(): string {
     null,
     2,
   );
+  const shellInputSchemaJson = JSON.stringify(
+    JSON.parse(stableJson(workspaceShellContract.inputJsonSchema)),
+    null,
+    2,
+  );
+  const shellOutputSchemaJson = JSON.stringify(
+    JSON.parse(stableJson(workspaceShellContract.outputJsonSchema)),
+    null,
+    2,
+  );
+  const humanWorkspacesOutputSchemaJson = JSON.stringify(
+    JSON.parse(stableJson(humanWorkspacesContract.outputJsonSchema)),
+    null,
+    2,
+  );
 
-  const blocksProp = isRecord(sendMessageContract.inputJsonSchema.properties)
-    ? sendMessageContract.inputJsonSchema.properties.blocks
-    : undefined;
-  const blockItemSchema =
-    isRecord(blocksProp) && isRecord(blocksProp.items)
-      ? blocksProp.items
-      : { type: "object", properties: {} };
+  const blockItemSchema = extractArrayItemSchema(
+    sendMessageContract.inputJsonSchema,
+    "blocks",
+  );
+  const humanWorkspaceItemSchema = extractArrayItemSchema(
+    humanWorkspacesContract.outputJsonSchema,
+    "workspaces",
+  );
+  const shellWorkspaceSchema = extractPropertySchema(
+    workspaceShellContract.outputJsonSchema,
+    "workspace",
+  );
+  const shellViewerSchema = extractPropertySchema(
+    workspaceShellContract.outputJsonSchema,
+    "viewer",
+  );
+  const shellChannelItemSchema = extractArrayItemSchema(
+    workspaceShellContract.outputJsonSchema,
+    "channels",
+  );
+  const shellMessageItemSchema = extractArrayItemSchema(
+    workspaceShellContract.outputJsonSchema,
+    "messages",
+  );
 
   const textBlockInterface = renderNamedInterface(
     "TextBlockDto",
@@ -357,6 +514,38 @@ export function renderContractsGeneratedSource(): string {
     "SendMessageResponseDto",
     sendMessageContract.outputJsonSchema,
   );
+  const humanWorkspaceMembershipInterface = renderNamedInterface(
+    "HumanWorkspaceMembershipDto",
+    humanWorkspaceItemSchema,
+  );
+  const humanWorkspacesResponseInterface = renderNamedInterface(
+    "HumanWorkspacesResponseDto",
+    humanWorkspacesContract.outputJsonSchema,
+  );
+  const workspaceShellInputInterface = renderNamedInterface(
+    "WorkspaceShellInputDto",
+    workspaceShellContract.inputJsonSchema,
+  );
+  const workspaceShellWorkspaceInterface = renderNamedInterface(
+    "WorkspaceShellWorkspaceDto",
+    shellWorkspaceSchema,
+  );
+  const workspaceShellViewerInterface = renderNamedInterface(
+    "WorkspaceShellViewerDto",
+    shellViewerSchema,
+  );
+  const workspaceShellChannelInterface = renderNamedInterface(
+    "WorkspaceShellChannelDto",
+    shellChannelItemSchema,
+  );
+  const workspaceShellMessageInterface = renderNamedInterface(
+    "WorkspaceShellMessageDto",
+    shellMessageItemSchema,
+  );
+  const workspaceShellResponseInterface = renderNamedInterface(
+    "WorkspaceShellResponseDto",
+    workspaceShellContract.outputJsonSchema,
+  );
 
   return [
     textBlockInterface,
@@ -364,6 +553,22 @@ export function renderContractsGeneratedSource(): string {
     sendInputInterface,
     "",
     sendResponseInterface,
+    "",
+    humanWorkspaceMembershipInterface,
+    "",
+    humanWorkspacesResponseInterface,
+    "",
+    workspaceShellInputInterface,
+    "",
+    workspaceShellWorkspaceInterface,
+    "",
+    workspaceShellViewerInterface,
+    "",
+    workspaceShellChannelInterface,
+    "",
+    workspaceShellMessageInterface,
+    "",
+    workspaceShellResponseInterface,
     "",
     "export const API_ERROR_CODES = [",
     '  "INVALID_INPUT",',
@@ -394,6 +599,12 @@ export function renderContractsGeneratedSource(): string {
     `export const SEND_MESSAGE_INPUT_JSON_SCHEMA = ${inputSchemaJson} as const;`,
     "",
     `export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = ${outputSchemaJson} as const;`,
+    "",
+    `export const WORKSPACE_SHELL_INPUT_JSON_SCHEMA = ${shellInputSchemaJson} as const;`,
+    "",
+    `export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = ${shellOutputSchemaJson} as const;`,
+    "",
+    `export const HUMAN_WORKSPACES_RESPONSE_JSON_SCHEMA = ${humanWorkspacesOutputSchemaJson} as const;`,
     "",
   ].join("\n");
 }

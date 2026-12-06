@@ -6,6 +6,7 @@ import {
 import {
   isRecord,
   sendMessageContract,
+  workspaceShellContract,
   type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
@@ -126,6 +127,39 @@ export function createAppRouter() {
         .output(sendMessageContract.outputStandardSchema)
         .mutation(async ({ ctx, input }) => {
           const result = await ctx.runtime.runPostMessage(
+            ctx.principal,
+            input,
+            { signal: ctx.signal },
+          );
+          if (result.ok) {
+            return result.value;
+          }
+          throw toTrpcError(mapDomainFailureToApiError(result.error));
+        }),
+    }),
+    workspaces: t.router({
+      shell: authorizedProcedure
+        .meta({
+          rest: {
+            method: "GET",
+            path: "/v1/workspace-shell",
+            status: 200,
+          },
+          mcp: {
+            name: "workspaces_shell",
+            description:
+              "Load the active Nech Workspace shell, accessible channels, and recent channel messages",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: workspaceShellContract.inputJsonSchema,
+            outputJsonSchema: workspaceShellContract.outputJsonSchema,
+          },
+        })
+        .input(workspaceShellContract.inputStandardSchema)
+        .output(workspaceShellContract.outputStandardSchema)
+        .query(async ({ ctx, input }) => {
+          const result = await ctx.runtime.runLoadWorkspaceShell(
             ctx.principal,
             input,
             { signal: ctx.signal },

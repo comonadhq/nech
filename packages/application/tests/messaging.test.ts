@@ -56,6 +56,9 @@ async function makeVerifiedMachinePrincipal(): Promise<ParticipantPrincipal> {
     async lookupHumanParticipant() {
       return { ok: true, value: undefined };
     },
+    async listHumanWorkspaces() {
+      return { ok: true, value: [] };
+    },
     async lookupOutboxForWorker() {
       return { ok: true, value: undefined };
     },
@@ -104,6 +107,8 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         recordedPrincipals.push(txPrincipal);
         const scope: MessageTransactionScope = {
           appendMessage: () => Effect.succeed(posted),
+          loadWorkspaceShell: () =>
+            Effect.fail(new Forbidden({ reason: "not used in send test" })),
         };
         return run(scope);
       },
@@ -157,6 +162,8 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         txCalls += 1;
         return run({
           appendMessage: () =>
+            Effect.fail(new Forbidden({ reason: "not a member" })),
+          loadWorkspaceShell: () =>
             Effect.fail(new Forbidden({ reason: "not a member" })),
         });
       },

@@ -1,6 +1,6 @@
 begin;
 
-select plan(68);
+select plan(75);
 
 select is(
   (
@@ -281,6 +281,21 @@ select throws_ok(
   null,
   'nech_runtime cannot execute lookup_outbox_for_worker'
 );
+select is(
+  (select count(*)::integer from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')),
+  1,
+  'nech_runtime lists active human workspaces for Alice'
+);
+select is(
+  (select workspace_slug from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')),
+  'pgtap-ws-a',
+  'list_human_workspaces returns expected workspace slug for Alice'
+);
+select is(
+  (select count(*)::integer from private.list_human_workspaces('30000000-0000-4000-8000-000000000099')),
+  0,
+  'list_human_workspaces returns 0 rows for unknown user'
+);
 reset role;
 
 set local role nech_worker_runtime;
@@ -295,6 +310,12 @@ select throws_ok(
   '42501',
   null,
   'nech_worker_runtime cannot execute lookup_credential'
+);
+select throws_ok(
+  $$select * from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'nech_worker_runtime cannot execute list_human_workspaces'
 );
 reset role;
 
@@ -402,6 +423,12 @@ select is(
   ),
   'forbidden',
   'human principal cannot claim webhook events'
+);
+select throws_ok(
+  $$select * from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute list_human_workspaces'
 );
 reset role;
 
@@ -534,6 +561,12 @@ select throws_ok(
   null,
   'nech_worker cannot execute claim_webhook_event'
 );
+select throws_ok(
+  $$select * from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'nech_worker cannot execute list_human_workspaces'
+);
 reset role;
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -554,8 +587,10 @@ select throws_ok(
 );
 reset role;
 
+update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-000000000001';
 set local role nech_runtime;
 select is((select count(*)::integer from private.lookup_credential('pgtap_agent_hash')), 0, 'lookup_credential excludes revoked credentials');
+select is((select count(*)::integer from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')), 0, 'list_human_workspaces excludes revoked human participants');
 reset role;
 
 select * from finish();

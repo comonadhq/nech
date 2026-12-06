@@ -168,6 +168,33 @@ function parseBearerHeader(headerValue: string | null): string | undefined {
   return match?.[1];
 }
 
+export async function authenticateHumanDiscoveryRequest(
+  headers: Headers,
+  deps: Pick<RequestAuthDeps, "jwtVerifier" | "now">,
+): Promise<Result<VerifiedHumanJwtClaims, AuthFailure>> {
+  const token = parseBearerHeader(headers.get("authorization"));
+  if (token === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "missing or malformed bearer authorization",
+      },
+    };
+  }
+  if (token.split(".").length !== 3) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "human bearer jwt required",
+      },
+    };
+  }
+  const now = deps.now ?? (() => new Date());
+  return deps.jwtVerifier.verify(token, now());
+}
+
 export async function authenticateHttpRequest(
   headers: Headers,
   deps: RequestAuthDeps,
