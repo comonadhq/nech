@@ -15,6 +15,8 @@ Amends: 0002
 
 A narrow `SECURITY DEFINER` PostgreSQL function owned by a dedicated auth-helper role performs credential verification by token hash and returns only minimal identity fields (`workspace_id`, `participant_id`, `connection_id`, `contact_id`, `credential_id`, `principal_kind`, `scopes`, `revoked_at`, and `expires_at`). Neither the API role nor Drizzle ever receives `BYPASSRLS` or direct read access to credential secrets. Inside the transaction that executes `appendMessage`, PostgreSQL takes live `FOR SHARE` row locks on the active credential row (when token-authenticated), active connection or contact row, participant row, and the canonical `conversation_members` row before allocating the message sequence and writing rows, so any concurrent revocation (`FOR UPDATE`) either commits first and blocks the write or waits until the atomic append completes.
 
+> Note 2026-12-06: Pre-tenant human writes (`create_workspace_for_human` and `redeem_workspace_invite`) use a dedicated NOLOGIN `nech_bootstrap_writer` owner role so `nech_auth_helper` remains read and lock only. D1 still applies.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Connection, Conversation, External Contact
