@@ -24,24 +24,26 @@ Ownership, license policy, and third-party dependency inventory for Nech (`comon
 
 <!-- licenses:start -->
 
-Inventory digest: `sha256:49532e35f933f5b519ec702c856608d7dc0ac42f67429099a3ba23d9c65bf48e` (248 resolved packages)
+Inventory digest: `sha256:1862a3b9f96bbf8cfb8bcad439b57f0128a8488391dc81a112b51f21efdba883` (287 resolved packages)
 
 ### License counts
 
 | License                       | Packages |
 | ----------------------------- | -------- |
-| `Apache-2.0`                  | 43       |
+| `Apache-2.0`                  | 49       |
 | `Apache-2.0 AND BSD-3-Clause` | 1        |
 | `BSD-2-Clause`                | 2        |
 | `BSD-3-Clause`                | 2        |
-| `ISC`                         | 14       |
-| `MIT`                         | 184      |
+| `ISC`                         | 15       |
+| `MIT`                         | 214      |
+| `MPL-2.0`                     | 2        |
 | `Unlicense`                   | 2        |
 
 ### Attribution and exception inventory
 
 | Package                                             | Declared                              | Selected                      | Source    | Notice                                  |
 | --------------------------------------------------- | ------------------------------------- | ----------------------------- | --------- | --------------------------------------- |
+| `@axe-core/playwright@4.14.1`                       | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source               |
 | `@electric-sql/client@1.3.0`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@google-cloud/precise-date@4.0.0`                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@opentelemetry/api@1.9.1`                          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
@@ -61,6 +63,7 @@ Inventory digest: `sha256:49532e35f933f5b519ec702c856608d7dc0ac42f67429099a3ba23
 | `@opentelemetry/sdk-trace-base@2.8.0`               | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@opentelemetry/sdk-trace-node@2.8.0`               | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@opentelemetry/semantic-conventions@1.41.1`        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
+| `@playwright/test@1.65.2`                           | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@protobuf-ts/runtime@2.11.1`                       | `(Apache-2.0 AND BSD-3-Clause)`       | `Apache-2.0 AND BSD-3-Clause` | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@typescript/typescript-aix-ppc64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@typescript/typescript-darwin-arm64@7.0.2`         | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
@@ -82,8 +85,14 @@ Inventory digest: `sha256:49532e35f933f5b519ec702c856608d7dc0ac42f67429099a3ba23
 | `@typescript/typescript-sunos-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@typescript/typescript-win32-arm64@7.0.2`          | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `@typescript/typescript-win32-x64@7.0.2`            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
+| `@ui-sdk/core@0.1.0-beta.23`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
+| `@ui-sdk/react@0.1.0-beta.23`                       | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
+| `axe-core@4.14.1`                                   | `MPL-2.0`                             | `MPL-2.0`                     | allowlist | Unmodified MPL-2.0 source               |
+| `class-variance-authority@0.7.1`                    | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `drizzle-orm@0.45.4`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `import-in-the-middle@3.7.1`                        | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
+| `playwright@1.65.2`                                 | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
+| `playwright-core@1.65.2`                            | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `prom-client@15.1.3`                                | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |
 | `rc@1.2.8`                                          | `(BSD-2-Clause OR MIT OR Apache-2.0)` | `BSD-2-Clause`                | allowlist | Selected BSD-2-Clause from dual license |
 | `typescript@7.0.2`                                  | `Apache-2.0`                          | `Apache-2.0`                  | allowlist | Apache-2.0 notice in package LICENSE    |

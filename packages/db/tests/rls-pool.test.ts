@@ -553,7 +553,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         const response = await fetch(`${REST_URL}${probe.path}`, {
           method: probe.method,
           headers,
-          body: probe.body,
+          ...(probe.body !== undefined ? { body: probe.body } : {}),
         });
         expect([401, 403]).toContain(response.status);
         expect(await response.text()).toContain("42501");

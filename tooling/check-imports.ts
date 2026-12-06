@@ -8,8 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { isRecord } from "@nech/runtime";
+import { parseSync } from "oxc-parser";
 import { isGeneratedContractsFresh } from "./generate-contracts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
@@ -17,28 +18,145 @@ const CONTRACTS_DIR = join(REPO_ROOT, "packages", "contracts");
 
 const EFFECT_REFERENCE_PATTERNS: readonly RegExp[] = [
   /\bfrom\s+["']effect(?:\/[^"']*)?["']/,
-  /\bimport\s*\(\s*["']effect(?:\/[^"']*)?["']\s*\)/,
-  /\brequire\s*\(\s*["']effect(?:\/[^"']*)?["']\s*\)/,
-  /\bimport\s+["']effect(?:\/[^"']*)?["']/,
-  /reference\s+types=["']effect(?:\/[^"']*)?["']/,
+  /\bfrom\s+["']@effect\/[^"']*["']/,
+  /\bimport\s*\(\s*["'](?:effect|@effect\/)[^"']*["']\s*\)/,
+  /\brequire\s*\(\s*["'](?:effect|@effect\/)[^"']*["']\s*\)/,
+  /\bimport\s+["'](?:effect|@effect\/)[^"']*["']/,
+  /reference\s+types=["'](?:effect|@effect\/)[^"']*["']/,
   /~effect\//,
 ];
+
+const FORBIDDEN_DB_AND_SERVER_PACKAGES: readonly string[] = [
+  "postgres",
+  "drizzle-orm",
+  "pg",
+  "@nech/db",
+  "@nech/runtime",
+  "@nech/application",
+  "@nech/domain",
+  "@nech/auth",
+  "@nech/protocols",
+];
+
+const FORBIDDEN_SERVER_PACKAGE_DIRS: readonly string[] = [
+  "packages/db",
+  "packages/runtime",
+  "packages/application",
+  "packages/domain",
+  "packages/auth",
+  "packages/protocols",
+];
+
+const BUILD_OUTPUT_FORBIDDEN_PATTERNS: readonly RegExp[] = [
+  ...EFFECT_REFERENCE_PATTERNS,
+  /\bfrom\s+["'](?:postgres|drizzle-orm|pg|@nech\/db|@nech\/runtime|@nech\/application|@nech\/domain|@nech\/auth|@nech\/protocols)(?:\/[^"']*)?["']/,
+  /\brequire\s*\(\s*["'](?:postgres|drizzle-orm|pg|@nech\/db|@nech\/runtime|@nech\/application|@nech\/domain|@nech\/auth|@nech\/protocols)(?:\/[^"']*)?["']\s*\)/,
+  /node_modules\/(?:effect|postgres|drizzle-orm)\//,
+  /packages\/(?:db|runtime|application|domain)\/src\//,
+];
+
+function isEffectSpecifier(specifier: string): boolean {
+  return (
+    specifier === "effect" ||
+    specifier.startsWith("effect/") ||
+    specifier.startsWith("@effect/") ||
+    specifier.includes("~effect/")
+  );
+}
+
+function isForbiddenDbOrServerSpecifier(specifier: string): boolean {
+  return FORBIDDEN_DB_AND_SERVER_PACKAGES.some(
+    (pkg) => specifier === pkg || specifier.startsWith(`${pkg}/`),
+  );
+}
 
 function listCodeFiles(dir: string): readonly string[] {
   const results: string[] = [];
   if (!existsSync(dir)) return results;
   for (const entry of readdirSync(dir)) {
+    if (
+      entry === "node_modules" ||
+      entry === ".next" ||
+      entry === "dist" ||
+      entry === ".turbo"
+    ) {
+      continue;
+    }
     const full = join(dir, entry);
     const stat = statSync(full);
     if (stat.isDirectory()) {
       results.push(...listCodeFiles(full));
       continue;
     }
-    if (/\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/.test(entry)) {
+    if (/\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(entry)) {
       results.push(full);
     }
   }
   return results;
+}
+
+function listBuildJsFiles(dir: string): readonly string[] {
+  const results: string[] = [];
+  if (!existsSync(dir)) return results;
+  for (const entry of readdirSync(dir)) {
+    if (entry === "cache" || entry === "trace") continue;
+    const full = join(dir, entry);
+    const stat = statSync(full);
+    if (stat.isDirectory()) {
+      results.push(...listBuildJsFiles(full));
+      continue;
+    }
+    if (/\.(?:js|mjs|cjs)$/.test(entry)) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+function readStaticString(node: unknown): string | undefined {
+  if (!isRecord(node)) return undefined;
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return node.value;
+  }
+  if (
+    node.type === "TemplateLiteral" &&
+    Array.isArray(node.expressions) &&
+    node.expressions.length === 0 &&
+    Array.isArray(node.quasis) &&
+    node.quasis.length === 1
+  ) {
+    const first = node.quasis[0];
+    if (
+      isRecord(first) &&
+      isRecord(first.value) &&
+      typeof first.value.cooked === "string"
+    ) {
+      return first.value.cooked;
+    }
+  }
+  return undefined;
+}
+
+function walkAst(
+  node: unknown,
+  visit: (current: Readonly<Record<string, unknown>>) => void,
+): void {
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      walkAst(item, visit);
+    }
+    return;
+  }
+  if (!isRecord(node)) return;
+  if (typeof node.type === "string") {
+    visit(node);
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "start" || key === "end" || key === "loc") continue;
+    if (typeof value === "object" && value !== null) {
+      walkAst(value, visit);
+    }
+  }
 }
 
 export function scanDirectoryForEffectReferences(
@@ -58,6 +176,140 @@ export function scanDirectoryForEffectReferences(
     }
   }
   return violations;
+}
+
+export function scanClientSourceTreeAst(
+  dir: string,
+  repoRoot: string,
+  options: { readonly forbidDbAndServer: boolean },
+): readonly string[] {
+  const violations: string[] = [];
+  for (const file of listCodeFiles(dir)) {
+    const rel = relative(repoRoot, file) || file;
+    const content = readFileSync(file, "utf8");
+
+    if (/reference\s+types=["'](?:effect|@effect\/)[^"']*["']/.test(content)) {
+      violations.push(`${rel}: forbidden triple-slash effect type reference`);
+    }
+
+    const parsed = parseSync(rel, content);
+    if (parsed.errors.length > 0) {
+      const first = parsed.errors[0];
+      violations.push(
+        `${rel}: parse error (fail-closed): ${first?.message ?? "invalid syntax"}`,
+      );
+      continue;
+    }
+
+    const checkSpecifier = (specifier: string, kind: string): void => {
+      if (isEffectSpecifier(specifier)) {
+        violations.push(`${rel}: forbidden effect ${kind} "${specifier}"`);
+        return;
+      }
+      if (
+        options.forbidDbAndServer &&
+        isForbiddenDbOrServerSpecifier(specifier)
+      ) {
+        violations.push(
+          `${rel}: forbidden direct DB or server-core ${kind} "${specifier}"`,
+        );
+        return;
+      }
+      if (
+        options.forbidDbAndServer &&
+        (specifier.startsWith(".") || specifier.startsWith("/"))
+      ) {
+        const resolved = resolve(dirname(file), specifier);
+        const relTarget = relative(repoRoot, resolved).replace(/\\/g, "/");
+        for (const forbiddenDir of FORBIDDEN_SERVER_PACKAGE_DIRS) {
+          if (
+            relTarget === forbiddenDir ||
+            relTarget.startsWith(`${forbiddenDir}/`)
+          ) {
+            violations.push(
+              `${rel}: relative ${kind} "${specifier}" resolves into forbidden server package "${forbiddenDir}"`,
+            );
+            break;
+          }
+        }
+      }
+    };
+
+    walkAst(parsed.program, (node) => {
+      if (
+        (node.type === "ImportDeclaration" ||
+          node.type === "ExportNamedDeclaration" ||
+          node.type === "ExportAllDeclaration") &&
+        isRecord(node.source) &&
+        typeof node.source.value === "string"
+      ) {
+        checkSpecifier(node.source.value, "import");
+        return;
+      }
+
+      if (node.type === "ImportExpression") {
+        const specifier = readStaticString(node.source);
+        if (specifier === undefined) {
+          if (options.forbidDbAndServer) {
+            violations.push(
+              `${rel}: non-literal dynamic import() is forbidden in web/client packages`,
+            );
+          }
+        } else {
+          checkSpecifier(specifier, "dynamic import");
+        }
+        return;
+      }
+
+      if (
+        node.type === "CallExpression" &&
+        isRecord(node.callee) &&
+        node.callee.type === "Identifier" &&
+        node.callee.name === "require" &&
+        Array.isArray(node.arguments) &&
+        node.arguments.length > 0
+      ) {
+        const specifier = readStaticString(node.arguments[0]);
+        if (specifier === undefined) {
+          if (options.forbidDbAndServer) {
+            violations.push(
+              `${rel}: non-literal require() is forbidden in web/client packages`,
+            );
+          }
+        } else {
+          checkSpecifier(specifier, "require");
+        }
+      }
+    });
+  }
+  return violations;
+}
+
+export function scanNextBuildOutputs(
+  webDir: string,
+  repoRoot: string = webDir,
+): { readonly scannedFiles: number; readonly violations: readonly string[] } {
+  const nextDir = join(webDir, ".next");
+  if (!existsSync(nextDir)) {
+    return { scannedFiles: 0, violations: [] };
+  }
+  const files = [
+    ...listBuildJsFiles(join(nextDir, "static")),
+    ...listBuildJsFiles(join(nextDir, "server")),
+  ];
+  const violations: string[] = [];
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    for (const pattern of BUILD_OUTPUT_FORBIDDEN_PATTERNS) {
+      if (pattern.test(text)) {
+        violations.push(
+          `${relative(repoRoot, file) || file}: forbidden effect or direct DB reference in Next build output (${pattern.source})`,
+        );
+        break;
+      }
+    }
+  }
+  return { scannedFiles: files.length, violations };
 }
 
 interface WorkspaceManifest {
@@ -103,6 +355,7 @@ function readWorkspaceManifests(
 function checkManifestDependencyClosure(
   packageName: string,
   manifests: ReadonlyMap<string, WorkspaceManifest>,
+  options: { readonly forbidDbAndServer: boolean },
 ): readonly string[] {
   const violations: string[] = [];
   const visited = new Set<string>();
@@ -116,9 +369,16 @@ function checkManifestDependencyClosure(
     const manifest = manifests.get(current.name);
     if (manifest === undefined) continue;
     for (const dep of manifest.deps) {
-      if (dep === "effect" || dep.startsWith("@effect/")) {
+      if (isEffectSpecifier(dep)) {
         violations.push(
           `dependency closure ${[...current.trail, dep].join(" -> ")} reaches ${dep}`,
+        );
+      } else if (
+        options.forbidDbAndServer &&
+        isForbiddenDbOrServerSpecifier(dep)
+      ) {
+        violations.push(
+          `dependency closure ${[...current.trail, dep].join(" -> ")} reaches forbidden DB/server package ${dep}`,
         );
       } else if (manifests.has(dep) && !visited.has(dep)) {
         stack.push({ name: dep, trail: [...current.trail, dep] });
@@ -131,9 +391,12 @@ function checkManifestDependencyClosure(
 export function checkWorkspaceDependencyClosure(
   repoRoot: string,
   packageName: string,
+  forbidDbAndServer: boolean = true,
 ): readonly string[] {
   const manifests = readWorkspaceManifests(repoRoot);
-  return checkManifestDependencyClosure(packageName, manifests);
+  return checkManifestDependencyClosure(packageName, manifests, {
+    forbidDbAndServer,
+  });
 }
 
 export interface ImportBoundaryReport {
@@ -141,15 +404,17 @@ export interface ImportBoundaryReport {
   readonly violations: readonly string[];
   readonly scannedSourceFiles: number;
   readonly scannedDeclarationFiles: number;
+  readonly scannedWebBuildFiles: number;
   readonly bundledOutputBytes: number;
   readonly generatedContractsFresh: boolean;
 }
 
 const CLIENT_PACKAGES: readonly string[] = [
   "@nech/contracts",
+  "@nech/design-tokens",
+  "@nech/ui",
   "@nech/web",
   "@nech/marketing",
-  "@nech/ui",
 ];
 
 const NO_DIRECT_EFFECT_PACKAGES: readonly string[] = [
@@ -160,6 +425,7 @@ const NO_DIRECT_EFFECT_PACKAGES: readonly string[] = [
 
 export async function checkImportBoundary(
   repoRoot: string = REPO_ROOT,
+  options?: { readonly requireWebBuild?: boolean | undefined },
 ): Promise<ImportBoundaryReport> {
   const violations: string[] = [];
   const manifests = readWorkspaceManifests(repoRoot);
@@ -167,27 +433,44 @@ export async function checkImportBoundary(
   for (const clientPkg of CLIENT_PACKAGES) {
     const manifest = manifests.get(clientPkg);
     if (manifest === undefined) continue;
-    violations.push(...checkManifestDependencyClosure(clientPkg, manifests));
     violations.push(
-      ...scanDirectoryForEffectReferences(join(manifest.dir, "src"), repoRoot),
+      ...checkManifestDependencyClosure(clientPkg, manifests, {
+        forbidDbAndServer: true,
+      }),
+    );
+    violations.push(
+      ...scanClientSourceTreeAst(join(manifest.dir, "src"), repoRoot, {
+        forbidDbAndServer: true,
+      }),
     );
   }
 
   for (const edgePkg of NO_DIRECT_EFFECT_PACKAGES) {
     const manifest = manifests.get(edgePkg);
     if (manifest === undefined) continue;
-    if (
-      manifest.deps.some(
-        (dep) => dep === "effect" || dep.startsWith("@effect/"),
-      )
-    ) {
+    if (manifest.deps.some((dep) => isEffectSpecifier(dep))) {
       violations.push(
         `${edgePkg} must not declare direct effect dependencies; keep effect inside domain, application, and runtime`,
       );
     }
     violations.push(
-      ...scanDirectoryForEffectReferences(join(manifest.dir, "src"), repoRoot),
+      ...scanClientSourceTreeAst(join(manifest.dir, "src"), repoRoot, {
+        forbidDbAndServer: false,
+      }),
     );
+  }
+
+  let scannedWebBuildFiles = 0;
+  const webManifest = manifests.get("@nech/web");
+  if (webManifest !== undefined) {
+    const nextScan = scanNextBuildOutputs(webManifest.dir, repoRoot);
+    scannedWebBuildFiles = nextScan.scannedFiles;
+    violations.push(...nextScan.violations);
+    if (options?.requireWebBuild === true && scannedWebBuildFiles === 0) {
+      violations.push(
+        "apps/web/.next build output is missing; run bun run build before --require-web-build",
+      );
+    }
   }
 
   const contractsDir = join(repoRoot, "packages", "contracts");
@@ -254,9 +537,9 @@ export async function checkImportBoundary(
     writeFileSync(
       clientEntry,
       [
-        `import { SEND_MESSAGE_INPUT_JSON_SCHEMA, SEND_MESSAGE_RESPONSE_JSON_SCHEMA, type SendMessageInputDto, type SendMessageResponseDto } from ${JSON.stringify(join(contractsSrcDir, "index.ts"))};`,
-        "export function describeContracts(): { inputTitle: string; outputTitle: string; sample: SendMessageInputDto; sampleRes?: SendMessageResponseDto } {",
-        '  return { inputTitle: SEND_MESSAGE_INPUT_JSON_SCHEMA.title, outputTitle: SEND_MESSAGE_RESPONSE_JSON_SCHEMA.title, sample: { conversationId: "00000000-0000-0000-0000-000000000000", idempotencyKey: "k", blocks: [{ type: "text", text: "hi" }] } };',
+        `import { SEND_MESSAGE_INPUT_JSON_SCHEMA, SEND_MESSAGE_RESPONSE_JSON_SCHEMA, WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA, type SendMessageInputDto, type SendMessageResponseDto, type WorkspaceShellResponseDto } from ${JSON.stringify(join(contractsSrcDir, "index.ts"))};`,
+        "export function describeContracts(): { inputTitle: string; outputTitle: string; shellTitle: string; sample: SendMessageInputDto; sampleRes?: SendMessageResponseDto; sampleShell?: WorkspaceShellResponseDto } {",
+        '  return { inputTitle: SEND_MESSAGE_INPUT_JSON_SCHEMA.title, outputTitle: SEND_MESSAGE_RESPONSE_JSON_SCHEMA.title, shellTitle: WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA.title, sample: { conversationId: "00000000-0000-0000-0000-000000000000", idempotencyKey: "k", blocks: [{ type: "text", text: "hi" }] } };',
         "}",
       ].join("\n"),
       "utf8",
@@ -291,13 +574,15 @@ export async function checkImportBoundary(
     violations,
     scannedSourceFiles,
     scannedDeclarationFiles,
+    scannedWebBuildFiles,
     bundledOutputBytes,
     generatedContractsFresh,
   };
 }
 
 if (import.meta.main) {
-  const report = await checkImportBoundary();
+  const requireWebBuild = Bun.argv.includes("--require-web-build");
+  const report = await checkImportBoundary(REPO_ROOT, { requireWebBuild });
   if (!report.ok) {
     for (const violation of report.violations) {
       console.error(`FAIL check:imports: ${violation}`);
@@ -305,7 +590,7 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    `PASS check:imports (source=${report.scannedSourceFiles}, dts=${report.scannedDeclarationFiles}, bundleBytes=${report.bundledOutputBytes}, effectImports=0, fresh=${String(report.generatedContractsFresh)}).`,
+    `PASS check:imports (source=${report.scannedSourceFiles}, dts=${report.scannedDeclarationFiles}, webBuild=${report.scannedWebBuildFiles}, bundleBytes=${report.bundledOutputBytes}, effectImports=0, dbImports=0, fresh=${String(report.generatedContractsFresh)}).`,
   );
 }
 

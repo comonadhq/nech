@@ -460,8 +460,9 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       const res = await app.fetch(
         new Request("http://localhost/v1/me/workspaces", {
           method: "GET",
-          headers:
-            badHeader !== undefined ? { authorization: badHeader } : undefined,
+          ...(badHeader !== undefined
+            ? { headers: { authorization: badHeader } }
+            : {}),
         }),
       );
       expect(res.status).toBe(401);
