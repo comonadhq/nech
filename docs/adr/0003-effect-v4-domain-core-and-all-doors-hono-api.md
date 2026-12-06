@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-12-02
 Supersedes: none
 Amends: none
+Amended by: 0006
 
 ## Context
 
@@ -19,6 +20,8 @@ Nech exposes the same domain capabilities to the Next.js web app, REST `/v1` wit
 
 `apps/api` runs on Hono and Bun `1.4.x`, verifies Supabase ES256 JWKS with `jose` or scoped machine credentials, and projects tRPC procedures carrying `.meta({ rest, mcp, scope })` to REST `/v1`, OpenAPI, and stateless `/mcp`, verified by `parity:doors`. Dedicated Hono routes handle MCP Events webhooks, provider webhooks (`/webhooks/{connectionId}`), and `/a2a`, calling the same Effect application services.
 
+> Note 2026-12-06: `GET /v1/me/workspaces` runs as an explicit pre-tenant human-JWT bootstrap route beside `/health` and `/openapi.json` so browsers can discover Workspace slugs before sending `x-nech-workspace-id`. All tenant-scoped capabilities stay on the projected tRPC router. D2 still applies.
+
 ### D3. Trigger.dev v4 runs durable jobs on Node 22 with IDs-only payloads
 
 `apps/worker` runs Trigger.dev v4 (`@trigger.dev/sdk` `4.9.1`) with `runtime: "node-22"` and invokes the same Effect application services through its own composition root. Job payloads carry entity identifiers only, never secrets or raw personal context.
@@ -31,7 +34,7 @@ Hono and Trigger.dev each build one process-scoped Effect Layer, and each invoca
 
 Terms. Participant, Connection, Message, Delivery, Request
 
-None. Executable Effect service ports, `parity:doors`, and boundary import controls land in `B03`; `B03.md` defines the domain block.
+None. Executable Effect service ports, `parity:doors`, and boundary import controls landed in `B03` (`PR #3`); `packages/runtime/tests/runtime.test.ts`, `tooling/parity-doors.ts`, and `tooling/check-imports.ts` enforce D1 through D4.
 
 ## Consequences
 
