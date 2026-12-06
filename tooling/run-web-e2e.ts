@@ -2,6 +2,8 @@ import { join, resolve } from "node:path";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const SUPABASE_WORKDIR = join(REPO_ROOT, "packages", "supabase");
+const NEXT_BIN = join(REPO_ROOT, "node_modules", ".bin", "next");
+const PLAYWRIGHT_BIN = join(REPO_ROOT, "node_modules", ".bin", "playwright");
 const API_PORT = 3701;
 const WEB_PORT = 3700;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
@@ -10,6 +12,7 @@ const DEFAULT_ADMIN_DB_URL =
   "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
 const DEFAULT_RUNTIME_DB_URL =
   "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const MAX_TAIL_BYTES = 16_384;
 
 interface LocalSupabaseEnv {
   readonly apiUrl: string;
@@ -17,8 +20,101 @@ interface LocalSupabaseEnv {
   readonly serviceRoleKey: string;
 }
 
+interface ManagedChild {
+  readonly proc: ReturnType<typeof Bun.spawn>;
+  readonly getTail: () => string;
+}
+
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function drainStream(
+  stream: ReadableStream<Uint8Array> | number | undefined,
+  append: (chunk: string) => void,
+): void {
+  if (stream === undefined || typeof stream === "number") return;
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  void (async () => {
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value !== undefined) {
+          append(decoder.decode(value, { stream: true }));
+        }
+      }
+      const rest = decoder.decode();
+      if (rest.length > 0) append(rest);
+    } catch {
+      return;
+    } finally {
+      reader.releaseLock();
+    }
+  })();
+}
+
+export function spawnDrainedProcess(
+  cmd: readonly string[],
+  options: {
+    readonly cwd: string;
+    readonly env: Readonly<Record<string, string | undefined>>;
+  },
+): ManagedChild {
+  let tail = "";
+  const append = (chunk: string): void => {
+    tail += chunk;
+    if (tail.length > MAX_TAIL_BYTES) {
+      tail = tail.slice(tail.length - MAX_TAIL_BYTES);
+    }
+  };
+  const proc = Bun.spawn([...cmd], {
+    cwd: options.cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: options.env,
+  });
+  drainStream(proc.stdout, append);
+  drainStream(proc.stderr, append);
+  return {
+    proc,
+    getTail: () => tail.trim(),
+  };
+}
+
+export async function stopChildProcessGroup(
+  child: ReturnType<typeof Bun.spawn> | undefined,
+): Promise<void> {
+  if (
+    child === undefined ||
+    child.exitCode !== null ||
+    child.signalCode !== null
+  ) {
+    return;
+  }
+  const waitExit = async (timeoutMs: number): Promise<boolean> => {
+    let settled = false;
+    await Promise.race([
+      child.exited.then(() => {
+        settled = true;
+      }),
+      Bun.sleep(timeoutMs),
+    ]);
+    return settled || child.exitCode !== null || child.signalCode !== null;
+  };
+  try {
+    child.kill("SIGTERM");
+  } catch {
+    return;
+  }
+  if (await waitExit(5000)) return;
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    return;
+  }
+  await waitExit(2000);
 }
 
 function readLocalSupabaseEnv(): LocalSupabaseEnv {
@@ -76,13 +172,14 @@ async function waitForHttpReady(
   expectedStatuses: readonly number[],
   timeoutMs: number,
   label: string,
-  child?: ReturnType<typeof Bun.spawn>,
+  managed?: ManagedChild,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (child !== undefined && child.exitCode !== null) {
+    if (managed !== undefined && managed.proc.exitCode !== null) {
+      const logs = managed.getTail();
       throw new Error(
-        `${label} exited early with code ${String(child.exitCode)}`,
+        `${label} exited early with code ${String(managed.proc.exitCode)}${logs !== "" ? `\n${logs}` : ""}`,
       );
     }
     try {
@@ -95,29 +192,10 @@ async function waitForHttpReady(
     }
     await Bun.sleep(150);
   }
-  throw new Error(`timed out waiting for ${label} at ${url}`);
-}
-
-async function stopChild(
-  child: ReturnType<typeof Bun.spawn> | undefined,
-): Promise<void> {
-  if (child === undefined || child.exitCode !== null) return;
-  try {
-    child.kill("SIGTERM");
-  } catch {
-    return;
-  }
-  const deadline = Date.now() + 5000;
-  while (child.exitCode === null && Date.now() < deadline) {
-    await Bun.sleep(50);
-  }
-  if (child.exitCode === null) {
-    try {
-      child.kill("SIGKILL");
-    } catch {
-      return;
-    }
-  }
+  const logs = managed?.getTail() ?? "";
+  throw new Error(
+    `timed out waiting for ${label} at ${url}${logs !== "" ? `\n${logs}` : ""}`,
+  );
 }
 
 async function main(): Promise<number> {
@@ -160,11 +238,16 @@ async function main(): Promise<number> {
     return importCheckProc.exitCode ?? 1;
   }
 
-  let apiProc: ReturnType<typeof Bun.spawn> | undefined;
-  let webProc: ReturnType<typeof Bun.spawn> | undefined;
+  let apiManaged: ManagedChild | undefined;
+  let webManaged: ManagedChild | undefined;
+  let pwProc: ReturnType<typeof Bun.spawn> | undefined;
 
   const cleanup = async (): Promise<void> => {
-    await Promise.all([stopChild(webProc), stopChild(apiProc)]);
+    await Promise.all([
+      stopChildProcessGroup(pwProc),
+      stopChildProcessGroup(webManaged?.proc),
+      stopChildProcessGroup(apiManaged?.proc),
+    ]);
   };
 
   const handleSignal = (): void => {
@@ -176,10 +259,8 @@ async function main(): Promise<number> {
   process.once("SIGTERM", handleSignal);
 
   try {
-    apiProc = Bun.spawn(["bun", "apps/api/src/main.ts"], {
+    apiManaged = spawnDrainedProcess(["bun", "apps/api/src/main.ts"], {
       cwd: REPO_ROOT,
-      stdout: "pipe",
-      stderr: "pipe",
       env: {
         ...process.env,
         PORT: String(API_PORT),
@@ -195,14 +276,12 @@ async function main(): Promise<number> {
       [200],
       15_000,
       "apps/api",
-      apiProc,
+      apiManaged,
     );
 
-    webProc = Bun.spawn(
+    webManaged = spawnDrainedProcess(
       [
-        "bunx",
-        "--no-install",
-        "next",
+        NEXT_BIN,
         "start",
         "--hostname",
         "127.0.0.1",
@@ -211,8 +290,6 @@ async function main(): Promise<number> {
       ],
       {
         cwd: join(REPO_ROOT, "apps", "app"),
-        stdout: "pipe",
-        stderr: "pipe",
         env: {
           ...process.env,
           NEXT_PUBLIC_SUPABASE_URL: supa.apiUrl,
@@ -227,15 +304,13 @@ async function main(): Promise<number> {
       [200],
       20_000,
       "apps/app (next start)",
-      webProc,
+      webManaged,
     );
 
     const extraArgs = Bun.argv.slice(2);
-    const pwProc = Bun.spawn(
+    pwProc = Bun.spawn(
       [
-        "bunx",
-        "--no-install",
-        "playwright",
+        PLAYWRIGHT_BIN,
         "test",
         "--config",
         "apps/app/playwright.config.ts",
@@ -257,7 +332,14 @@ async function main(): Promise<number> {
         },
       },
     );
-    return await pwProc.exited;
+    const exitCode = await pwProc.exited;
+    if (exitCode !== 0) {
+      const apiTail = apiManaged.getTail();
+      const webTail = webManaged.getTail();
+      if (apiTail !== "") console.error(`[apps/api tail]\n${apiTail}`);
+      if (webTail !== "") console.error(`[apps/app tail]\n${webTail}`);
+    }
+    return exitCode;
   } finally {
     process.off("SIGINT", handleSignal);
     process.off("SIGTERM", handleSignal);

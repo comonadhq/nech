@@ -1,6 +1,5 @@
 "use client";
 
-import type { SendMessageResponseDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -43,8 +42,11 @@ import {
   toRetrySendInput,
   type PendingSubmission,
 } from "../lib/pending-send";
+import { readApiError } from "../lib/shared";
 import {
   composeShellMessage,
+  parseSendMessageResponse,
+  parseWorkspaceShellView,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 
@@ -70,32 +72,6 @@ function formatUtcTime(isoString: string): string {
   }).format(date);
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isWorkspaceShellView(value: unknown): value is WorkspaceShellView {
-  return (
-    isRecord(value) &&
-    isRecord(value.workspace) &&
-    isRecord(value.viewer) &&
-    Array.isArray(value.channels) &&
-    Array.isArray(value.messages) &&
-    Array.isArray(value.memberships)
-  );
-}
-
-function readApiError(payload: unknown, fallback: string): string {
-  if (
-    isRecord(payload) &&
-    isRecord(payload.error) &&
-    typeof payload.error.message === "string"
-  ) {
-    return payload.error.message;
-  }
-  return fallback;
-}
-
 export function WorkspaceShellClient({
   initialView,
 }: WorkspaceShellClientProps): React.JSX.Element {
@@ -111,7 +87,7 @@ export function WorkspaceShellClient({
 
   const shellQuery = useQuery<WorkspaceShellView>({
     queryKey: ["workspace-shell", workspaceSlug, selectedChannelSlug],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const url = new URL(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/shell`,
         window.location.origin,
@@ -123,20 +99,27 @@ export function WorkspaceShellClient({
         method: "GET",
         cache: "no-store",
         headers: { accept: "application/json" },
+        signal,
       });
       if (response.status === 401) {
         queryClient.clear();
         window.location.assign("/login");
         throw new Error("Session expired.");
       }
-      const data: unknown = await response.json();
+      let data: unknown;
+      try {
+        data = await response.json();
+      } catch {
+        data = undefined;
+      }
       if (!response.ok) {
         throw new Error(readApiError(data, "Unable to load channel."));
       }
-      if (!isWorkspaceShellView(data)) {
+      const parsedView = parseWorkspaceShellView(data);
+      if (parsedView === undefined) {
         throw new Error("Invalid workspace shell payload.");
       }
-      return data;
+      return parsedView;
     },
     ...(selectedChannelSlug === initialChannelSlug
       ? { initialData: initialView }
@@ -146,6 +129,12 @@ export function WorkspaceShellClient({
 
   const view = shellQuery.data ?? initialView;
   const activeChannel = view.activeChannel;
+  const channelReady =
+    activeChannel !== null &&
+    !shellQuery.isPlaceholderData &&
+    !shellQuery.isError &&
+    (selectedChannelSlug === null ||
+      activeChannel.slug === selectedChannelSlug);
 
   const [draftText, setDraftText] = React.useState("");
   const [composerError, setComposerError] = React.useState<string | null>(null);
@@ -193,24 +182,7 @@ export function WorkspaceShellClient({
         return;
       }
 
-      const posted: SendMessageResponseDto | undefined =
-        isRecord(payload) &&
-        typeof payload.id === "string" &&
-        typeof payload.conversationId === "string" &&
-        typeof payload.sequence === "string" &&
-        typeof payload.postedAt === "string" &&
-        typeof payload.inboxCount === "number" &&
-        typeof payload.replayed === "boolean"
-          ? {
-              id: payload.id,
-              conversationId: payload.conversationId,
-              sequence: payload.sequence,
-              postedAt: payload.postedAt,
-              inboxCount: payload.inboxCount,
-              replayed: payload.replayed,
-            }
-          : undefined;
-
+      const posted = parseSendMessageResponse(payload);
       if (posted === undefined) {
         setPendingSend({
           ...submission,
@@ -238,7 +210,7 @@ export function WorkspaceShellClient({
     event?: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event?.preventDefault();
-    if (isSending) return;
+    if (isSending || pendingSend !== null || !channelReady) return;
     const key = crypto.randomUUID();
     const composed = composeShellMessage(view, draftText, key);
     if (!composed.ok) {
@@ -625,19 +597,25 @@ export function WorkspaceShellClient({
                 }
               }}
               disabled={
-                !view.viewer.canSend || activeChannel === null || isSending
+                !view.viewer.canSend ||
+                !channelReady ||
+                pendingSend !== null ||
+                isSending
               }
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-ink-muted">
-                Press Cmd/Ctrl + Enter to send
+                {pendingSend !== null && pendingSend.errorMessage !== null
+                  ? "Retry or discard the unsent message above before sending another."
+                  : "Press Cmd/Ctrl + Enter to send"}
               </p>
               <Button
                 type="submit"
                 variant="primary"
                 disabled={
                   !view.viewer.canSend ||
-                  activeChannel === null ||
+                  !channelReady ||
+                  pendingSend !== null ||
                   isSending ||
                   draftText.trim() === ""
                 }

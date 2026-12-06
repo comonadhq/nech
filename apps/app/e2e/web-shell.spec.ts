@@ -294,6 +294,30 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     const apiBody = await apiUnauth.text();
     expect(apiBody).not.toContain(fixture.wsAName);
     expect(apiBody).not.toContain("Welcome to Acme Alpha");
+
+    const unauthMsgText = `Unauth post ${randomUUID().slice(0, 8)}`;
+    const unauthPost = await fetch(
+      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+      {
+        method: "POST",
+        headers: {
+          origin: WEB_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          conversationId: fixture.convGeneralId,
+          idempotencyKey: `unauth-${randomUUID()}`,
+          blocks: [{ type: "text", text: unauthMsgText }],
+        }),
+      },
+    );
+    expect(unauthPost.status).toBe(401);
+    expect(unauthPost.headers.get("cache-control") ?? "").toContain("no-store");
+    const [unauthRows] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where blocks::text like ${`%${unauthMsgText}%`}`;
+    expect(unauthRows?.count).toBe("0");
   });
 
   test("[control:web-send-roundtrip] [control:web-a11y-e2e] authenticated persona signs in, switches channels via nuqs, commits 1 message surviving reload, passes axe-core, and clears state on sign-out", async ({
@@ -345,9 +369,11 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(page.getByText(uniqueMessage)).toBeVisible();
 
-    await page.reload();
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}?channel=engineering`,
+    const authWorkspaceRes = await page.goto(
+      `/w/${fixture.wsASlug}?channel=engineering`,
+    );
+    expect(authWorkspaceRes?.headers()["cache-control"] ?? "").toContain(
+      "no-store",
     );
     await expect(page.getByText(uniqueMessage)).toBeVisible();
     await maybeCaptureScreenshot(page, "03-workspace-engineering-desktop.png");
@@ -364,7 +390,10 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
         and blocks::text like ${`%${uniqueMessage}%`}`;
     expect(dbCount?.count).toBe("1");
 
-    await page.goto("/onboarding");
+    const onboardingRes = await page.goto("/onboarding");
+    expect(onboardingRes?.headers()["cache-control"] ?? "").toContain(
+      "no-store",
+    );
     await expect(
       page.getByRole("heading", { name: "Your Workspaces" }),
     ).toBeVisible();
@@ -372,12 +401,17 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     await assertZeroSevereAxeViolations(page, "/onboarding");
     await maybeCaptureScreenshot(page, "05-onboarding-desktop.png");
 
+    await page.goto(`/w/${fixture.wsASlug}?channel=engineering`);
+    await expect(page.getByText(uniqueMessage)).toBeVisible();
+
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(`${WEB_ORIGIN}/login`);
 
     await page.goBack();
     await expect(page).toHaveURL(/\/login/);
-    expect(await page.content()).not.toContain(uniqueMessage);
+    const afterBackHtml = await page.content();
+    expect(afterBackHtml).not.toContain(uniqueMessage);
+    expect(afterBackHtml).not.toContain(fixture.wsAName);
 
     await page.goto(`/w/${fixture.wsASlug}`);
     await expect(page).toHaveURL(
@@ -443,11 +477,13 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     await page.getByLabel("Message #general").fill(retryText);
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(page.getByText("Message to #general not sent")).toBeVisible();
+    await expect(page.getByLabel("Message #general")).toBeDisabled();
 
     await page.getByRole("button", { name: /engineering/i }).click();
     await expect(
       page.getByRole("heading", { name: "#engineering" }),
     ).toBeVisible();
+    await expect(page.getByLabel("Message #engineering")).toBeDisabled();
 
     await page.getByRole("button", { name: "Retry send to #general" }).click();
     await expect(
@@ -479,6 +515,54 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
         and blocks::text like ${`%${retryText}%`}`;
     expect(genCount?.count).toBe("1");
     expect(engCount?.count).toBe("0");
+
+    await page.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
+    let dropAfterCommit = true;
+    let replayResponseBody: unknown;
+    await page.route(
+      `**/api/workspaces/${fixture.wsASlug}/messages`,
+      async (route) => {
+        if (dropAfterCommit) {
+          dropAfterCommit = false;
+          const upstream = await route.fetch();
+          expect(upstream.status()).toBe(201);
+          await route.fulfill({
+            status: 502,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "simulated post-commit transport drop",
+              },
+            }),
+          });
+          return;
+        }
+        const upstream = await route.fetch();
+        replayResponseBody = await upstream.json();
+        await route.fulfill({ response: upstream });
+      },
+    );
+
+    const postCommitText = `Post-commit replay ${randomUUID().slice(0, 8)}`;
+    await page.getByLabel("Message #general").fill(postCommitText);
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByText("Message to #general not sent")).toBeVisible();
+
+    await page.getByRole("button", { name: "Retry send to #general" }).click();
+    await expect(
+      page.getByText("Message to #general not sent"),
+    ).not.toBeVisible();
+    expect(replayResponseBody).toMatchObject({ replayed: true });
+    await expect(page.getByText(postCommitText)).toBeVisible();
+
+    const [replayRows] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where workspace_id = ${fixture.wsAId}::uuid
+        and conversation_id = ${fixture.convGeneralId}::uuid
+        and blocks::text like ${`%${postCommitText}%`}`;
+    expect(replayRows?.count).toBe("1");
   });
 
   test("[control:web-tenant-isolation] [control:web-slug-privacy] enforces same-origin writes, ignores forged headers, hides foreign/revoked/unused slugs identically, and keeps unsafe next URLs local", async ({
@@ -621,6 +705,50 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
 
     const cookies = await context.cookies(WEB_ORIGIN);
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+
+    const authCookies = cookies
+      .filter((c) => c.name.includes("-auth-token"))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const firstAuthCookie = authCookies[0];
+    expect(firstAuthCookie).toBeDefined();
+    if (firstAuthCookie !== undefined) {
+      const combinedCookieVal = authCookies.map((c) => c.value).join("");
+      const rawSessionJson = combinedCookieVal.startsWith("base64-")
+        ? Buffer.from(
+            combinedCookieVal.slice("base64-".length),
+            "base64url",
+          ).toString("utf8")
+        : combinedCookieVal;
+      const parsedSession: unknown = JSON.parse(rawSessionJson);
+      expect(isRecord(parsedSession)).toBe(true);
+      if (isRecord(parsedSession)) {
+        const expiredSession = {
+          ...parsedSession,
+          access_token: "eyJhbGciOiJFUzI1NiJ9.eyJleHAiOjF9.invalid",
+          expires_at: 1,
+          expires_in: 0,
+        };
+        const baseCookieName = firstAuthCookie.name.replace(/\.\d+$/, "");
+        const tamperedValue = `base64-${Buffer.from(JSON.stringify(expiredSession), "utf8").toString("base64url")}`;
+        const refreshedRes = await fetch(`${WEB_ORIGIN}/w/${fixture.wsASlug}`, {
+          redirect: "manual",
+          headers: {
+            cookie: `${baseCookieName}=${tamperedValue}`,
+          },
+        });
+        expect(refreshedRes.status).toBe(200);
+        expect(refreshedRes.headers.get("cache-control") ?? "").toContain(
+          "no-store",
+        );
+        const setCookies = refreshedRes.headers.getSetCookie();
+        expect(setCookies.some((item) => item.includes(baseCookieName))).toBe(
+          true,
+        );
+        const refreshedHtml = await refreshedRes.text();
+        expect(refreshedHtml).toContain("Welcome to Acme Alpha");
+        expect(refreshedHtml).not.toContain("eyJhbGciOiJ");
+      }
+    }
 
     const foreignLogout = await fetch(`${WEB_ORIGIN}/api/auth/logout`, {
       method: "POST",

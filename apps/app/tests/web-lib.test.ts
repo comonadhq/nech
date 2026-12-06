@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { listWorkspaces, loadShell } from "../src/lib/api-client";
 import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
 import { assertSameOriginMutation } from "../src/lib/origin";
 import {
@@ -214,5 +215,63 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     expect(isRetryableAuthError({ name: "AuthApiError", status: 400 })).toBe(
       false,
     );
+  });
+
+  test("[control:web-slug-outage-503] api-client distinguishes 503 backend discovery outages from 404 not-found responses", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === "/v1/me/workspaces") {
+          return Response.json(
+            {
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "database unavailable",
+              },
+            },
+            { status: 503 },
+          );
+        }
+        return Response.json(
+          {
+            error: {
+              code: "CONVERSATION_UNAVAILABLE",
+              message: "channel not found",
+            },
+          },
+          { status: 404 },
+        );
+      },
+    });
+    const prevApiUrl = process.env.NECH_API_URL;
+    process.env.NECH_API_URL = `http://127.0.0.1:${String(server.port)}`;
+    try {
+      const outage = await listWorkspaces("test-token");
+      expect(outage).toEqual({
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "database unavailable",
+      });
+      const notFound = await loadShell(
+        "test-token",
+        "11111111-1111-4111-8111-111111111111",
+        { channelSlug: "missing" },
+      );
+      expect(notFound).toEqual({
+        ok: false,
+        status: 404,
+        code: "CONVERSATION_UNAVAILABLE",
+        message: "channel not found",
+      });
+    } finally {
+      if (prevApiUrl === undefined) {
+        delete process.env.NECH_API_URL;
+      } else {
+        process.env.NECH_API_URL = prevApiUrl;
+      }
+      await server.stop(true);
+    }
   });
 });
