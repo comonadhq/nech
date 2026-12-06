@@ -20,3 +20,5 @@ out/
 .audit/
 coverage/
 .supabase/
+test-results/
+playwright-report/

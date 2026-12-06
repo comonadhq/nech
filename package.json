@@ -74,11 +74,15 @@
     "supabase:start": "bun run --cwd packages/supabase start",
     "supabase:status": "bun run --cwd packages/supabase status",
     "supabase:stop": "bun run --cwd packages/supabase stop",
-    "test": "bun test ./tests ./packages/auth/tests ./packages/domain/tests ./packages/application/tests ./packages/protocols/tests ./packages/design-tokens/tests",
+    "test": "bun test ./tests ./packages/auth/tests ./packages/domain/tests ./packages/application/tests ./packages/protocols/tests ./packages/design-tokens/tests ./apps/web/tests",
     "test:db": "bun test ./packages/db/tests",
+    "test:e2e:ui": "bun tooling/run-web-e2e.ts",
     "test:pgtap": "bun run --cwd packages/supabase test:pgtap",
     "test:rls": "bun tooling/gates.ts \"pgtap=bun run test:pgtap\" \"db=bun run test:db\" \"runtime=bun test ./packages/runtime/tests\" \"api=bun test ./apps/api/tests\" \"worker=bun test ./apps/worker/tests\" \"parity-doors=bun run parity:doors\" \"probe-providers=bun run probe:providers\" \"schema-drift-live=bun tooling/schema-drift.ts --live\"",
     "typecheck": "bunx --no-install tsc --noEmit"
+  },
+  "overrides": {
+    "sharp": "file:./tooling/stubs/sharp"
   },
   "devDependencies": {
     "@axe-core/playwright": "catalog:",

@@ -1,0 +1,177 @@
+"use client";
+
+import type { HumanWorkspaceMembershipDto } from "@nech/contracts";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Separator,
+} from "@nech/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Building2, LogOut, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import * as React from "react";
+
+interface OnboardingViewProps {
+  readonly email: string | null;
+  readonly workspaces: readonly HumanWorkspaceMembershipDto[];
+  readonly discoveryError: string | null;
+}
+
+export function OnboardingView({
+  email,
+  workspaces,
+  discoveryError,
+}: OnboardingViewProps): React.JSX.Element {
+  const queryClient = useQueryClient();
+  const [signingOut, setSigningOut] = React.useState(false);
+
+  async function handleSignOut(): Promise<void> {
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      queryClient.clear();
+      window.location.assign("/login");
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-canvas">
+      <header className="border-b border-edge bg-surface">
+        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm font-bold text-accent-ink">
+              N
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-ink">Nech</p>
+              {email !== null ? (
+                <p className="text-xs text-ink-muted">{email}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleSignOut()}
+            disabled={signingOut}
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-6 py-10">
+        <div className="space-y-6">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">
+              Your Workspaces
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              Select a workspace to open its channels and message stream.
+            </p>
+          </div>
+
+          {discoveryError !== null ? (
+            <Alert tone="danger">
+              <AlertTitle>Unable to load workspaces</AlertTitle>
+              <AlertDescription>{discoveryError}</AlertDescription>
+              <div className="mt-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => window.location.reload()}
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>Retry</span>
+                </Button>
+              </div>
+            </Alert>
+          ) : workspaces.length === 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>No active workspaces yet</CardTitle>
+                <CardDescription>
+                  Your account is authenticated, but it has no active workspace
+                  membership yet. Ask a workspace owner to add your participant
+                  record, then refresh this page.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => window.location.reload()}
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>Refresh workspaces</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void handleSignOut()}
+                  disabled={signingOut}
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>Sign out</span>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {workspaces.map((ws) => (
+                <Card
+                  key={ws.workspaceId}
+                  className="flex flex-col justify-between"
+                >
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-subtle text-accent">
+                          <Building2 className="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <div>
+                          <h2 className="text-base font-semibold text-ink">
+                            {ws.workspaceName}
+                          </h2>
+                          <p className="font-mono text-xs text-ink-muted">
+                            /{ws.workspaceSlug}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge tone="accent">{ws.role}</Badge>
+                    </div>
+                  </CardHeader>
+                  <Separator />
+                  <CardContent className="pt-4">
+                    <Button
+                      variant="primary"
+                      size="md"
+                      className="w-full justify-between"
+                      render={<Link href={`/w/${ws.workspaceSlug}`} />}
+                    >
+                      <span>Open workspace</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

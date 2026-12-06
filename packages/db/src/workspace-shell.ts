@@ -281,7 +281,10 @@ export async function loadWorkspaceShellInTx(
     }
     activeChannel = matched;
   } else {
-    activeChannel = parsedChannels[0] ?? null;
+    activeChannel =
+      parsedChannels.find((channel) => channel.slug === "general") ??
+      parsedChannels[0] ??
+      null;
   }
 
   const loadedMessages: WorkspaceShellMessageRecord[] = [];

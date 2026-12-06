@@ -56,7 +56,14 @@ export interface LicensePolicy {
 
 export const DEFAULT_POLICY: LicensePolicy = {
   fontPackages: ["geist"],
-  exceptions: [],
+  exceptions: [
+    {
+      package: "caniuse-lite",
+      license: "CC-BY-4.0",
+      reason:
+        "Browser compatibility data tables required by Next.js; permissive attribution data license credited in NOTICE.md (owner-approved B04/S1 legal gate).",
+    },
+  ],
 };
 
 export interface SpdxSelection {
@@ -557,6 +564,7 @@ export function extractPackageJsonFromTarball(
 }
 
 function resolveDeclaredLicenseFromDisk(
+  repoRoot: string,
   nodeModulesRoot: string,
   key: string,
   pkgName: string,
@@ -586,6 +594,17 @@ function resolveDeclaredLicenseFromDisk(
     join(nodeModulesRoot, nestedParts.join("/node_modules/"), "package.json"),
     join(nodeModulesRoot, key, "package.json"),
   ];
+  if (isFileSpec) {
+    const relDir = version.slice("file:".length);
+    const resolvedDir = resolve(repoRoot, relDir);
+    const normalizedRoot = resolve(repoRoot);
+    if (
+      resolvedDir === normalizedRoot ||
+      resolvedDir.startsWith(`${normalizedRoot}/`)
+    ) {
+      candidates.push(join(resolvedDir, "package.json"));
+    }
+  }
   if (!isFileSpec || !key.includes("/")) {
     candidates.push(join(nodeModulesRoot, pkgName, "package.json"));
   }
@@ -940,6 +959,7 @@ export async function checkLicenses(
     const { spec, name, version, integrity } = parsedEntry.value;
     const patched = patchedKeys.has(spec) || patchedKeys.has(name);
     let declared = resolveDeclaredLicenseFromDisk(
+      options.repoRoot,
       nodeModulesRoot,
       key,
       name,

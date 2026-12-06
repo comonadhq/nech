@@ -1,0 +1,8 @@
+{
+  "name": "@nech/sharp-stub",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Replaces optional sharp in Next.js so LGPL libvips binaries never enter bun.lock (ADR 0001 D2, ADR 0004 D2).",
+  "main": "index.js"
+}
