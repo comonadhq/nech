@@ -228,7 +228,7 @@ interface StreamSubscription {
   controller: ReadableStreamDefaultController<Uint8Array> | null;
   pendingNotifications: RealtimeNotification[];
   pendingAuthCheck: boolean;
-  needsResync: boolean;
+  pendingResyncReason: "listener_reconnected" | "queue_overflow" | null;
   outboundQueue: string[];
   resyncPending: boolean;
   lastDrainAt: number;
@@ -489,6 +489,21 @@ export function createRealtimeBroker(
     sub.outboundQueue.push(frame);
   };
 
+  const pushPendingNotification = (
+    sub: StreamSubscription,
+    event: RealtimeNotification,
+  ): void => {
+    if (sub.pendingResyncReason !== null) {
+      return;
+    }
+    if (sub.pendingNotifications.length >= maxQueueFrames) {
+      sub.pendingNotifications.length = 0;
+      sub.pendingResyncReason = "queue_overflow";
+      return;
+    }
+    sub.pendingNotifications.push(event);
+  };
+
   const flushPending = async (sub: StreamSubscription): Promise<void> => {
     if (sub.state !== "open") return;
     if (sub.flushInFlight) {
@@ -502,10 +517,10 @@ export function createRealtimeBroker(
     const batch = sub.pendingNotifications.splice(0);
     const needsAuthCheck = sub.pendingAuthCheck;
     sub.pendingAuthCheck = false;
-    const resyncNeeded = sub.needsResync;
-    sub.needsResync = false;
+    const resyncReason = sub.pendingResyncReason;
+    sub.pendingResyncReason = null;
 
-    if (batch.length === 0 && !needsAuthCheck && !resyncNeeded) {
+    if (batch.length === 0 && !needsAuthCheck && resyncReason === null) {
       return;
     }
 
@@ -538,13 +553,13 @@ export function createRealtimeBroker(
         return;
       }
       if (sub.pendingAuthCheck) {
-        if (resyncNeeded) {
-          sub.needsResync = true;
+        if (resyncReason !== null && sub.pendingResyncReason === null) {
+          sub.pendingResyncReason = resyncReason;
         }
-        if (batch.length > 0) {
+        if (batch.length > 0 && sub.pendingResyncReason === null) {
           if (batch.length + sub.pendingNotifications.length > maxQueueFrames) {
             sub.pendingNotifications.length = 0;
-            sub.needsResync = true;
+            sub.pendingResyncReason = "queue_overflow";
           } else {
             sub.pendingNotifications.unshift(...batch);
           }
@@ -568,11 +583,8 @@ export function createRealtimeBroker(
         return;
       }
 
-      if (resyncNeeded) {
-        enqueueFrame(
-          sub,
-          formatSseFrame("resync", { reason: "listener_reconnected" }),
-        );
+      if (resyncReason !== null) {
+        enqueueFrame(sub, formatSseFrame("resync", { reason: resyncReason }));
       }
 
       for (const evt of batch) {
@@ -742,7 +754,7 @@ export function createRealtimeBroker(
           (sub.scopedConversationId === null ||
             sub.scopedConversationId === event.c)
         ) {
-          sub.pendingNotifications.push(event);
+          pushPendingNotification(sub, event);
           scheduleCoalescedFlush(sub);
         }
       }
@@ -756,7 +768,7 @@ export function createRealtimeBroker(
       ) {
         continue;
       }
-      sub.pendingNotifications.push(event);
+      pushPendingNotification(sub, event);
       if (event.t === "membership.changed" && event.p === sub.participantId) {
         sub.pendingAuthCheck = true;
         triggerImmediateFlush(sub);
@@ -1012,7 +1024,7 @@ export function createRealtimeBroker(
       controller: null,
       pendingNotifications: [],
       pendingAuthCheck: false,
-      needsResync: false,
+      pendingResyncReason: null,
       outboundQueue: [],
       resyncPending: false,
       lastDrainAt: nowFn().getTime(),
@@ -1209,7 +1221,7 @@ export function createRealtimeBroker(
           if (
             sub.pendingNotifications.length > 0 ||
             sub.pendingAuthCheck ||
-            sub.needsResync
+            sub.pendingResyncReason !== null
           ) {
             void flushPending(sub);
           }
@@ -1297,7 +1309,8 @@ export function createRealtimeBroker(
           listenerReady = true;
           if (reconnect) {
             for (const sub of activeStreams.values()) {
-              sub.needsResync = true;
+              sub.pendingNotifications.length = 0;
+              sub.pendingResyncReason = "listener_reconnected";
               sub.pendingAuthCheck = true;
               triggerImmediateFlush(sub);
             }

@@ -1783,6 +1783,30 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       const col = collectSseStream(openRes);
       await col.waitForEvent((e) => e.event === "ready");
 
+      const revDownPartId = randomUUID();
+      const revDownConnId = randomUUID();
+      const revDownCredId = randomUUID();
+      const revDownToken = `nech_recon_rev_${randomUUID()}`;
+      await admin`insert into public.participants (id, workspace_id, kind, role, display_name) values
+        (${revDownPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'ReconRev')`;
+      await admin`insert into public.connections (id, workspace_id, participant_id, provider, transport, status) values
+        (${revDownConnId}::uuid, ${wsAId}::uuid, ${revDownPartId}::uuid, 'chatgpt', 'mcp', 'active')`;
+      await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+        (${revDownCredId}::uuid, ${wsAId}::uuid, ${revDownPartId}::uuid, ${revDownConnId}::uuid, 'machine', ${hashBearerToken(revDownToken)}, array['messages:read']::text[])`;
+
+      const revDownRes = await reconBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${revDownToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(revDownRes.status).toBe(200);
+      const revDownCol = collectSseStream(revDownRes);
+      await revDownCol.waitForEvent((e) => e.event === "ready");
+
       const pids = await admin<{ pid: number }[]>`
         select pid
           from pg_stat_activity
@@ -1794,6 +1818,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       for (const row of pids) {
         await admin`select pg_terminate_backend(${row.pid})`;
       }
+      await admin`update private.credentials set revoked_at = clock_timestamp() where id = ${revDownCredId}::uuid`;
 
       await col.waitForEvent(
         (e) =>
@@ -1801,6 +1826,8 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
           readStr(e.json, "reason") === "listener_reconnected",
         6000,
       );
+      await revDownCol.waitForEvent((e) => e.event === "revoked", 6000);
+      await revDownCol.waitForClose();
 
       const postSend = await app.fetch(
         new Request("http://localhost/v1/messages", {
@@ -1966,6 +1993,95 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       cAbort2.abort();
       await Promise.all([c2.cancel(), c3.cancel()]);
       expect(capBroker.getStats().activeStreams).toBe(0);
+
+      const overflowBroker = createRealtimeBroker({
+        rlsDb,
+        lookupStore,
+        allowedOrigins: [ALLOWED_ORIGIN],
+        maxQueueFrames: 2,
+        coalesceMs: 60,
+        stallTimeoutMs: 2000,
+      });
+      overflowBroker.setListenerReadyForTest(true);
+      const ovAbort = new AbortController();
+      try {
+        const ovRes = await overflowBroker.handleStreamRequest(
+          new Request("http://localhost/v1/realtime/events", {
+            method: "GET",
+            headers: {
+              authorization: `Bearer ${readAgentToken}`,
+              "x-nech-workspace-id": wsAId,
+            },
+            signal: ovAbort.signal,
+          }),
+        );
+        expect(ovRes.status).toBe(200);
+        const ovCol = collectSseStream(ovRes);
+        await ovCol.waitForEvent((e) => e.event === "ready");
+        await ovCol.waitForEvent(
+          (e) =>
+            e.event === "resync" && readStr(e.json, "reason") === "connected",
+        );
+
+        for (let i = 0; i < 8; i += 1) {
+          overflowBroker.injectNotification(
+            JSON.stringify({
+              t: "message.created",
+              w: wsAId,
+              c: generalAId,
+              m: randomUUID(),
+              s: String(500 + i),
+            }),
+          );
+        }
+        await ovCol.waitForEvent(
+          (e) =>
+            e.event === "resync" &&
+            readStr(e.json, "reason") === "queue_overflow",
+          2000,
+        );
+        expect(
+          ovCol.events.filter((e) => e.event === "message.created"),
+        ).toHaveLength(0);
+        ovAbort.abort();
+        await ovCol.cancel();
+
+        const pausedAbort = new AbortController();
+        const pausedRes = await overflowBroker.handleStreamRequest(
+          new Request("http://localhost/v1/realtime/events", {
+            method: "GET",
+            headers: {
+              authorization: `Bearer ${readAgentToken}`,
+              "x-nech-workspace-id": wsAId,
+            },
+            signal: pausedAbort.signal,
+          }),
+        );
+        expect(pausedRes.status).toBe(200);
+        for (let round = 0; round < 3; round += 1) {
+          overflowBroker.injectNotification(
+            JSON.stringify({
+              t: "message.created",
+              w: wsAId,
+              c: generalAId,
+              m: randomUUID(),
+              s: String(600 + round),
+            }),
+          );
+          await Bun.sleep(90);
+        }
+        const pausedCol = collectSseStream(pausedRes);
+        await pausedCol.waitForEvent(
+          (e) =>
+            e.event === "resync" &&
+            readStr(e.json, "reason") === "queue_overflow",
+          2000,
+        );
+        pausedAbort.abort();
+        await pausedCol.cancel();
+      } finally {
+        await overflowBroker.shutdown();
+      }
 
       let semInFlight = 0;
       let semObservedPeak = 0;
