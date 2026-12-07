@@ -27,6 +27,7 @@ create table if not exists private.stream_tickets (
   constraint stream_tickets_expires_at_check check (
     expires_at > created_at
     and expires_at <= created_at + interval '120 seconds'
+    and expires_at <= stream_expires_at
   ),
   constraint stream_tickets_stream_expires_at_check check (
     stream_expires_at > created_at
@@ -85,17 +86,18 @@ begin
   end if;
 
   v_now := pg_catalog.clock_timestamp();
-  v_expires_at := v_now + interval '60 seconds';
   v_max_stream_expires := v_now + interval '15 minutes';
 
   if p_stream_expires_at is null then
     v_stream_expires_at := v_max_stream_expires;
   elsif p_stream_expires_at <= v_now then
-    return query select 'forbidden'::text, null::timestamptz, null::timestamptz;
+    return query select 'expired'::text, null::timestamptz, null::timestamptz;
     return;
   else
     v_stream_expires_at := least(v_max_stream_expires, p_stream_expires_at);
   end if;
+
+  v_expires_at := least(v_now + interval '60 seconds', v_stream_expires_at);
 
   delete from private.stream_tickets
    where token_hash in (

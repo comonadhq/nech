@@ -65,6 +65,7 @@ import {
   MessageUnavailable,
   RateLimited,
   StorageUnavailable,
+  Unauthenticated,
   type AddConversationMemberCommand,
   type AppendFailure,
   type ChannelInstructionsSnapshot,
@@ -280,6 +281,8 @@ function mapRealtimeTicketFailure(
   switch (error._tag) {
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Unauthenticated":
+      return new Unauthenticated({ reason: error.reason });
     case "Forbidden":
       return new Forbidden({ reason: error.reason });
     case "ConversationUnavailable":

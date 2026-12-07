@@ -406,6 +406,33 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       wsAId,
     );
     expect(expiredConsume.ok).toBe(false);
+
+    const subMinuteExp = new Date(Date.now() + 20_000);
+    const shortLived = await withRlsTransaction(rlsDb, alice, (tx) =>
+      issueStreamTicketInTx(tx, {
+        tokenHash: generateStreamTicket().tokenHash,
+        conversationId: null,
+        streamExpiresAt: subMinuteExp,
+      }),
+    );
+    expect(shortLived.ok).toBe(true);
+    if (shortLived.ok) {
+      expect(shortLived.value.expiresAt.getTime()).toBeLessThanOrEqual(
+        shortLived.value.streamExpiresAt.getTime(),
+      );
+    }
+
+    const alreadyExpired = await withRlsTransaction(rlsDb, alice, (tx) =>
+      issueStreamTicketInTx(tx, {
+        tokenHash: generateStreamTicket().tokenHash,
+        conversationId: null,
+        streamExpiresAt: new Date(Date.now() - 1_000),
+      }),
+    );
+    expect(alreadyExpired.ok).toBe(false);
+    if (!alreadyExpired.ok) {
+      expect(alreadyExpired.error._tag).toBe("Unauthenticated");
+    }
   });
 
   test("[control:realtime-notify-matrix] [control:realtime-payload-bounds] live LISTEN receives IDs-only <=300B notifications across every message, conversation, instruction, membership, and auth mutation", async () => {

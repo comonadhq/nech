@@ -1,6 +1,6 @@
 begin;
 
-select plan(175);
+select plan(180);
 
 select is(
   (
@@ -32,13 +32,23 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  9,
-  'all 9 restricted roles lack superuser, bypassrls, and inherit'
+  10,
+  'all 10 restricted roles lack superuser, bypassrls, and inherit'
+);
+
+select is(
+  (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_ticket_writer'
+  ),
+  false,
+  'nech_ticket_writer cannot log in directly'
 );
 
 select is(
@@ -1468,15 +1478,14 @@ select is(
     select count(*)::integer
     from information_schema.role_table_grants
     where grantee = 'nech_ticket_writer'
-      and (table_schema, table_name) in (
-        ('private', 'credentials'),
-        ('public', 'messages'),
-        ('public', 'message_revisions'),
-        ('public', 'audit_events')
+      and (table_schema, table_name) not in (
+        ('private', 'stream_tickets'),
+        ('public', 'participants'),
+        ('public', 'conversation_members')
       )
   ),
   0,
-  'nech_ticket_writer holds zero privileges on credentials, messages, revisions, and audit_events'
+  'nech_ticket_writer holds zero privileges outside stream_tickets, participants, and conversation_members'
 );
 
 select is(
@@ -1522,6 +1531,21 @@ select is(
   ),
   'ok:true',
   'issue_stream_ticket succeeds for active human and caps TTL at 60s and stream lifetime at 15m'
+);
+
+select is(
+  (select outcome from private.issue_stream_ticket(repeat('b', 64), null::uuid, clock_timestamp() - interval '1 second')),
+  'expired',
+  'issue_stream_ticket returns expired when p_stream_expires_at is in the past'
+);
+
+select is(
+  (
+    select outcome || ':' || (expires_at <= stream_expires_at)::text
+    from private.issue_stream_ticket(repeat('c', 64), null::uuid, clock_timestamp() + interval '20 seconds')
+  ),
+  'ok:true',
+  'issue_stream_ticket clamps expires_at to stream_expires_at when credential expires within 60 seconds'
 );
 
 select throws_ok(
@@ -1587,6 +1611,27 @@ select is(
   (select count(*)::integer from private.consume_stream_ticket(repeat('1', 64), '10000000-0000-4000-8000-000000000001'::uuid)),
   0,
   'consume_stream_ticket rejects replayed ticket'
+);
+
+reset role;
+select throws_ok(
+  $$update private.stream_tickets set expires_at = created_at + interval '40 seconds', stream_expires_at = created_at + interval '20 seconds' where token_hash = repeat('c', 64)$$,
+  '23514',
+  null,
+  'stream_tickets enforces expires_at <= stream_expires_at check constraint'
+);
+
+update private.stream_tickets
+   set created_at = clock_timestamp() - interval '30 seconds',
+       expires_at = clock_timestamp() - interval '5 seconds',
+       stream_expires_at = clock_timestamp() - interval '5 seconds'
+ where token_hash = repeat('c', 64);
+
+set local role nech_runtime;
+select is(
+  (select count(*)::integer from private.consume_stream_ticket(repeat('c', 64), '10000000-0000-4000-8000-000000000001'::uuid)),
+  0,
+  'consume_stream_ticket rejects ticket with expired stream_expires_at'
 );
 
 reset role;

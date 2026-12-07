@@ -58,7 +58,11 @@ export type ConversationScopeFailure =
   | StorageUnavailable;
 
 export type RealtimeTicketTxFailure =
-  InvalidInput | Forbidden | ConversationUnavailable | StorageUnavailable;
+  | InvalidInput
+  | Unauthenticated
+  | Forbidden
+  | ConversationUnavailable
+  | StorageUnavailable;
 
 export interface IssueStreamTicketTxInput {
   readonly tokenHash: string;

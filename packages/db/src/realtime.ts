@@ -120,6 +120,7 @@ export interface IssuedStreamTicket {
 
 export type RealtimeTicketFailure =
   | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "Unauthenticated"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
   | StorageFailure;
@@ -547,6 +548,14 @@ export async function issueStreamTicketInTx(
       return {
         ok: false,
         error: { _tag: "InvalidInput", reason: "invalid stream ticket input" },
+      };
+    case "expired":
+      return {
+        ok: false,
+        error: {
+          _tag: "Unauthenticated",
+          reason: "caller credential has expired",
+        },
       };
     case "forbidden":
       return {
