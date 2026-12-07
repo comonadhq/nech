@@ -2344,7 +2344,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         await route.abort().catch(() => undefined);
       });
 
+      const initialStaleShell = bobPage.waitForResponse(
+        (res) =>
+          res.url().includes(`/api/workspaces/${fixture.wsASlug}/shell`) &&
+          res.status() === 200,
+      );
       await bobPage.goto(`/w/${fixture.wsASlug}/channels/${staleReadSlug}`);
+      await initialStaleShell;
       const staleRoot1CardBob = bobPage
         .getByTestId("message-item")
         .filter({ hasText: staleRoot1Token });
