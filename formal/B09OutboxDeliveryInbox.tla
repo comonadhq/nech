@@ -23,8 +23,6 @@ VARIABLES
   rows,
   dupRow,
   staleApplied,
-  claimedAfterRevoke,
-  missed,
   inboxLock,
   nextCursor,
   aState,
@@ -48,8 +46,6 @@ vars == <<
   rows,
   dupRow,
   staleApplied,
-  claimedAfterRevoke,
-  missed,
   inboxLock,
   nextCursor,
   aState,
@@ -91,8 +87,6 @@ Init ==
   /\ rows = {}
   /\ dupRow = FALSE
   /\ staleApplied = FALSE
-  /\ claimedAfterRevoke = FALSE
-  /\ missed = {}
   /\ inboxLock = FALSE
   /\ nextCursor = 1
   /\ aState = [a \in Appenders |-> "idle"]
@@ -111,10 +105,9 @@ Expand ==
      IN /\ dstatus' = nextDs
         /\ outbox' = Agg(nextDs)
         /\ expanded' = TRUE
-        /\ missed' = {t \in Targets : ~revoked[t]} \ T
   /\ UNCHANGED <<
        token, attempts, leaseLive, ttlExpired, revoked, redrives,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke,
+       wTarget, wToken, rows, dupRow, staleApplied,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -141,9 +134,8 @@ ClaimLease(w, t) ==
         /\ leaseLive' = [leaseLive EXCEPT ![t] = TRUE]
         /\ wTarget' = [wTarget EXCEPT ![w] = t]
         /\ wToken' = [wToken EXCEPT ![w] = newToken]
-        /\ claimedAfterRevoke' = (claimedAfterRevoke \/ revoked[t])
   /\ UNCHANGED <<
-       expanded, ttlExpired, revoked, redrives, staleApplied, missed,
+       expanded, ttlExpired, revoked, redrives, staleApplied,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -167,7 +159,7 @@ ClaimDeadLetter(t) ==
         /\ outbox' = Agg(nextDs)
   /\ UNCHANGED <<
        expanded, attempts, ttlExpired, revoked, redrives,
-       wTarget, wToken, staleApplied, claimedAfterRevoke, missed,
+       wTarget, wToken, staleApplied,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -196,7 +188,6 @@ Complete(w, r) ==
         /\ wToken' = [wToken EXCEPT ![w] = 0]
   /\ UNCHANGED <<
        expanded, token, attempts, ttlExpired, revoked, redrives,
-       claimedAfterRevoke, missed,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -207,7 +198,7 @@ Expire(t) ==
   /\ leaseLive' = [leaseLive EXCEPT ![t] = FALSE]
   /\ UNCHANGED <<
        outbox, expanded, dstatus, token, attempts, ttlExpired, revoked, redrives,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke, missed,
+       wTarget, wToken, rows, dupRow, staleApplied,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -219,7 +210,7 @@ TtlExpire(t) ==
   /\ ttlExpired' = [ttlExpired EXCEPT ![t] = TRUE]
   /\ UNCHANGED <<
        outbox, expanded, dstatus, token, attempts, leaseLive, revoked, redrives,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke, missed,
+       wTarget, wToken, rows, dupRow, staleApplied,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -231,7 +222,7 @@ Revoke(t) ==
   /\ revoked' = [revoked EXCEPT ![t] = TRUE]
   /\ UNCHANGED <<
        outbox, expanded, dstatus, token, attempts, leaseLive, ttlExpired, redrives,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke, missed,
+       wTarget, wToken, rows, dupRow, staleApplied,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -250,7 +241,7 @@ Redrive(t) ==
   /\ redrives' = [redrives EXCEPT ![t] = @ + 1]
   /\ UNCHANGED <<
        expanded, token, leaseLive, revoked,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke, missed,
+       wTarget, wToken, rows, dupRow, staleApplied,
        inboxLock, nextCursor, aState, aCursor, committed, pollPos, skippedCursor
      >>
 
@@ -264,7 +255,7 @@ Allocate(a) ==
   /\ nextCursor' = nextCursor + 1
   /\ UNCHANGED <<
        outbox, expanded, dstatus, token, attempts, leaseLive, ttlExpired, revoked, redrives,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke, missed,
+       wTarget, wToken, rows, dupRow, staleApplied,
        committed, pollPos, skippedCursor
      >>
 
@@ -277,19 +268,19 @@ Finish(a) ==
   /\ inboxLock' = FALSE
   /\ UNCHANGED <<
        outbox, expanded, dstatus, token, attempts, leaseLive, ttlExpired, revoked, redrives,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke, missed,
+       wTarget, wToken, rows, dupRow, staleApplied,
        nextCursor, aCursor, pollPos
      >>
 
 Poll ==
-  /\ \E c \in committed : c > pollPos
-  /\ LET maxVisible == CHOOSE m \in committed : \A c \in committed : c <= m
-     IN pollPos' = maxVisible
-  /\ UNCHANGED <<
-       outbox, expanded, dstatus, token, attempts, leaseLive, ttlExpired, revoked, redrives,
-       wTarget, wToken, rows, dupRow, staleApplied, claimedAfterRevoke, missed,
-       inboxLock, nextCursor, aState, aCursor, committed, skippedCursor
-     >>
+  \E c \in committed :
+    /\ c > pollPos
+    /\ pollPos' = c
+    /\ UNCHANGED <<
+         outbox, expanded, dstatus, token, attempts, leaseLive, ttlExpired, revoked, redrives,
+         wTarget, wToken, rows, dupRow, staleApplied,
+         inboxLock, nextCursor, aState, aCursor, committed, skippedCursor
+       >>
 
 StutterTerminal ==
   /\ expanded
@@ -340,8 +331,6 @@ TypeOK ==
   /\ rows \subseteq (Targets \X (1..MaxToken))
   /\ dupRow \in BOOLEAN
   /\ staleApplied \in BOOLEAN
-  /\ claimedAfterRevoke \in BOOLEAN
-  /\ missed \subseteq Targets
   /\ inboxLock \in BOOLEAN
   /\ nextCursor \in 1..(MaxCursor + 1)
   /\ aState \in [Appenders -> AppenderStates]
@@ -362,14 +351,17 @@ SingleActiveLease ==
 BoundedAttemptsOrTtl ==
   \A t \in Targets : attempts[t] <= MaxAttempts
 
-NoDeliveryAfterRevoke == ~claimedAfterRevoke
-
-ExpandedCoversActive == missed = {}
+ExpandedCoversActive ==
+  \A t \in Targets : (expanded /\ ~revoked[t]) => dstatus[t] # "none"
 
 MonotonicInboxCursor == ~skippedCursor
 
 OutboxMatchesDeliveries ==
   expanded => (outbox = Agg(dstatus))
+
+NoDeliveryAfterRevoke ==
+  [][\A t \in Targets :
+    (revoked[t] /\ dstatus[t] # "leased") => dstatus'[t] # "leased"]_vars
 
 ExplicitRedriveOnly ==
   [][\A t \in Targets :

@@ -7,8 +7,10 @@
     "packages/domain/tests/delivery.test.ts",
     "packages/protocols/tests/webhooks.test.ts",
     "packages/runtime/tests/delivery-sender.test.ts",
+    "packages/runtime/tests/egress.test.ts",
     "apps/worker/tests/delivery.test.ts",
     "apps/api/tests/deliveries-inbox.test.ts",
+    "apps/api/tests/doors.test.ts",
     "apps/app/e2e/web-shell.spec.ts",
     "tests/gates.test.ts"
   ],
@@ -71,7 +73,7 @@
     },
     {
       "criterion": "B09-EGRESS-DNS-SPLIT-01",
-      "controls": ["b09-egress-dns-split"]
+      "controls": ["b09-egress-dns-split", "b08-egress-dns"]
     },
     {
       "criterion": "B09-RETRY-CLASSIFIER-01",
@@ -99,7 +101,7 @@
     },
     {
       "criterion": "B09-DELIVERY-DOORS-01",
-      "controls": ["b09-delivery-doors"]
+      "controls": ["b09-delivery-doors", "parity-doors"]
     },
     {
       "criterion": "B09-REDRIVE-SELECTION-01",
@@ -123,7 +125,7 @@
     },
     {
       "criterion": "B09-INBOX-DOOR-PARITY-01",
-      "controls": ["b09-inbox-door-parity"]
+      "controls": ["b09-inbox-door-parity", "parity-doors"]
     },
     {
       "criterion": "B09-INBOX-PRIVACY-01",
@@ -416,6 +418,91 @@
       "control": "web-e2e-lifecycle",
       "kind": "regression",
       "reason": "Preserves existing B04 E2E process cleanup control in shared gates.test.ts."
+    },
+    {
+      "control": "outbound-destination-guard",
+      "kind": "regression",
+      "reason": "Preserves existing B08 outbound destination SSRF guard control in shared egress.test.ts."
+    },
+    {
+      "control": "egress-pinning",
+      "kind": "regression",
+      "reason": "Preserves existing B08 IP-pinned HTTPS transport control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-transport",
+      "kind": "regression",
+      "reason": "Preserves existing B08 egress transport control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-tls",
+      "kind": "regression",
+      "reason": "Preserves existing B08 egress TLS SNI and CA control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-bounds",
+      "kind": "regression",
+      "reason": "Preserves existing B08 egress body cap and timeout control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-entry",
+      "kind": "regression",
+      "reason": "Preserves existing B08 stored destination egress entry control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-secret-exposure",
+      "kind": "regression",
+      "reason": "Preserves existing B08 secret redaction control (extended with Trigger.dev keys) in shared egress.test.ts."
+    },
+    {
+      "control": "workspace-shell-doors",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace shell door parity control in shared doors.test.ts."
+    },
+    {
+      "control": "secret-redaction-doors",
+      "kind": "regression",
+      "reason": "Preserves existing B03 API door secret redaction control in shared doors.test.ts."
+    },
+    {
+      "control": "b08-door-security",
+      "kind": "regression",
+      "reason": "Preserves existing B08 connection door security control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-discovery-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace discovery auth control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-shell-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace shell auth control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-create-api",
+      "kind": "regression",
+      "reason": "Preserves existing B05 workspace creation API control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-create-retry-api",
+      "kind": "regression",
+      "reason": "Preserves existing B05 workspace creation retry API control in shared doors.test.ts."
+    },
+    {
+      "control": "invite-api-security",
+      "kind": "regression",
+      "reason": "Preserves existing B05 invite API security control in shared doors.test.ts."
+    },
+    {
+      "control": "b06-doors-and-scopes",
+      "kind": "regression",
+      "reason": "Preserves existing B06 REST/tRPC/MCP door scope control in shared doors.test.ts."
+    },
+    {
+      "control": "b06-get-query",
+      "kind": "regression",
+      "reason": "Preserves existing B06 REST GET/DELETE query parsing control in shared doors.test.ts."
     }
   ]
 }

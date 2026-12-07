@@ -279,6 +279,30 @@ describe("PR CI workflow security and pin invariants", () => {
       for (const criterion of planCriteria) {
         expect(linkedCriteria.has(criterion)).toBe(true);
       }
+
+      const linkedControlIds = new Set<string>();
+      for (const link of linksRaw.links) {
+        if (
+          typeof link === "object" &&
+          link !== null &&
+          "controls" in link &&
+          Array.isArray(link.controls)
+        ) {
+          for (const controlId of link.controls) {
+            if (typeof controlId === "string") {
+              linkedControlIds.add(controlId);
+            }
+          }
+        }
+      }
+      const planPropIds = [
+        ...planText.matchAll(/check:\s*prop\s+([a-z0-9-]+)/g),
+      ].map((m) => m[1] ?? "");
+      expect(planPropIds.length).toBeGreaterThanOrEqual(4);
+      for (const propId of planPropIds) {
+        expect(linkedControlIds.has(propId)).toBe(true);
+        expect(testCorpus).toContain(`[${"control"}:${propId}]`);
+      }
     }
     expect(
       typeof proofRaw === "object" &&

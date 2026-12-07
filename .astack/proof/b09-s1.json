@@ -81,6 +81,14 @@
       {
         "file": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
         "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
+        "decision": "D3"
       }
     ],
     "controls": {
@@ -130,6 +138,13 @@
       "rejection": "Stale lease completions, cross-outbox or direct worker mutations, revoked or expired targets, invalid query booleans, non-admin callers on deliveries doors, MCP calls to deliveries doors, and corrupt or unreadable worker key rings fail closed with typed errors and zero secret leaks"
     },
     "objects": [
+      {
+        "name": "OutboxId",
+        "link": {
+          "path": "packages/auth/src/principal.ts",
+          "symbol": "OutboxId"
+        }
+      },
       {
         "name": "DeliverySummary",
         "link": {
@@ -197,7 +212,7 @@
     "arrows": [
       {
         "name": "claimDelivery",
-        "from": "DeliverySummary",
+        "from": "OutboxId",
         "to": "ClaimDeliveryResult",
         "link": {
           "path": "packages/db/src/delivery.ts",
@@ -352,7 +367,7 @@
     "config": "formal/B09OutboxDeliveryInbox.cfg",
     "dependencies": [],
     "bounds": [
-      "Targets = {t1, t2}, Workers = {w1, w2}, Appenders = {a1, a2}, MaxAttempts = 2, MaxRedrive = 1 modeling two-phase serialized inbox cursor allocation and polling followed by outbox expansion, fenced lease claims, lease expiry takeovers, claim-time dead-letters, stale worker completions, target revocation, TTL expiry, and bounded explicit redrive"
+      "Targets = {t1, t2}, Workers = {w1, w2}, Appenders = {a1, a2}, MaxAttempts = 2, MaxRedrive = 1 (bounded to 1 total explicit redrive across Targets so single-worker TLC finishes well inside the 60s gate budget) modeling two-phase serialized inbox cursor allocation and arbitrary-prefix polling followed by outbox expansion, fenced lease claims, lease expiry takeovers, claim-time dead-letters, stale worker completions, target revocation, TTL expiry, and explicit redrive"
     ],
     "fairness": [
       "Weak fairness on Expand, ClaimDeadLetter, Expire, Complete, Allocate, Finish, and Poll plus strong fairness on ClaimLease guarantee every inbox append is polled and every outbox eventually reaches delivered or dead_letter"
@@ -363,12 +378,12 @@
       "NoDuplicateAttemptRow",
       "SingleActiveLease",
       "BoundedAttemptsOrTtl",
-      "NoDeliveryAfterRevoke",
       "ExpandedCoversActive",
       "MonotonicInboxCursor",
       "OutboxMatchesDeliveries"
     ],
     "properties": [
+      "NoDeliveryAfterRevoke",
       "ExplicitRedriveOnly",
       "CursorNeverRegresses",
       "EventualTerminalOrDelivered"
@@ -386,7 +401,7 @@
     }
   },
   "limits": [
-    "The TLA+ model abstracts away PostgreSQL multi-table row-lock ordering (participants, outbox_events, deliveries, connections) and the bounded in-flight HTTP send window after revoke; lock-order deadlock freedom and post-revoke cutoff bounds are proved directly by PostgreSQL barrier tests and pgTAP.",
+    "The TLA+ model abstracts away PostgreSQL multi-table row-lock ordering (participants FOR SHARE, outbox_events, deliveries, connections), MISSING_SIGNING_SECRET dead-lettering, load_delivery_payload_in_tx token-gated reads, the 50-row batch redrive cap, and the bounded in-flight HTTP send window after revoke; those concrete branches and lock-order deadlock freedom are proved directly by PostgreSQL barrier tests, API tests, and pgTAP.",
     "Local verification uses ephemeral AES-256 keys, local PostgreSQL, local TLS receivers on Bun 1.4.5 and Node 22.20.0, and built local next start rather than hosted Trigger.dev cloud workers or cloud KMS."
   ]
 }
