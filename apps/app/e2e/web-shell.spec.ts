@@ -2567,8 +2567,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         expect(sseUrl).not.toContain("ticket=");
       }
 
-      await assertZeroSevereAxeViolations(alicePage, "B07 live channel Alice");
-      await assertZeroSevereAxeViolations(evePage, "B07 live channel Eve");
+      await assertZeroAxeViolations(alicePage, "B07 live channel Alice");
+      await assertZeroAxeViolations(evePage, "B07 live channel Eve");
 
       const composerLabel = `Message #${liveChannelSlug}`;
       const liveHello = `Live hello ${suffix}`;
@@ -2647,6 +2647,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(evePage.getByTestId("revision-current")).toContainText(
         liveEditedV2,
       );
+      await assertZeroAxeViolations(
+        evePage,
+        "B07 open revisions dialog after live update",
+      );
       await evePage.getByRole("button", { name: "Close" }).click();
 
       const eveV2Card = evePage
@@ -2676,6 +2680,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       });
       await expect(eveThreadDrawer.getByLabel("Reply in thread")).toHaveValue(
         eveThreadDraft,
+      );
+      await assertZeroAxeViolations(
+        evePage,
+        "B07 open thread drawer after live reply",
       );
       await eveThreadDrawer
         .getByRole("button", { name: "Close thread" })
@@ -2785,6 +2793,17 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         evePage.getByText("Unable to refresh conversation"),
       ).toHaveCount(0);
+      await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+      await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+      await evePage.waitForTimeout(150);
 
       const ticketsBeforeRevoke = eveTicketRequests.length;
       const sseBeforeRevoke = eveSseRequests.length;
@@ -2801,6 +2820,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { timeout: 10_000 },
       );
       await expect(evePage.getByTestId("realtime-revoked-alert")).toBeVisible();
+      await assertZeroAxeViolations(evePage, "B07 realtime revoked alert");
 
       const postRevokeSecret = `POST_REVOKE_SECRET_${suffix}`;
       await alicePage.getByLabel(renamedComposerLabel).fill(postRevokeSecret);
