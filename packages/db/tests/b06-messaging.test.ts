@@ -1042,6 +1042,110 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
         }),
     );
 
+    const raceContactPartId = must(parseParticipantId(randomUUID()));
+    const raceContactId = randomUUID();
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, display_name)
+      values (${raceContactPartId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', 'Race Contact')
+    `;
+    await admin`
+      insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
+      values (${raceContactId}::uuid, ${wsAId}::uuid, ${raceContactPartId}::uuid, ${`race-contact-${randomUUID().slice(0, 8)}@example.test`}, array['messages:read']::text[])
+    `;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsAId}::uuid, ${raceRoomId}::uuid, ${raceContactPartId}::uuid, 'guest')
+    `;
+
+    let releaseContactRevoke: (() => void) | undefined;
+    let contactLocked: (() => void) | undefined;
+    const contactLockedReady = new Promise<void>((r) => {
+      contactLocked = r;
+    });
+    const contactRevokeTask = admin.begin(async (tx) => {
+      await tx`update public.contacts set revoked_at = now() where id = ${raceContactId}::uuid`;
+      contactLocked?.();
+      await new Promise<void>((r) => {
+        releaseContactRevoke = r;
+      });
+    });
+    await contactLockedReady;
+
+    const mentionRace = appendMessage(rlsDb, alice, {
+      conversationId: raceRoomId,
+      idempotencyKey: must(parseIdempotencyKey(`race-cm-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "Mentioning contact during revoke" }],
+      mentionParticipantIds: [raceContactPartId],
+    });
+    const sawMentionWait = await waitLock("append_message_in_tx");
+    releaseContactRevoke?.();
+    await contactRevokeTask;
+    const mentionRaceRes = await mentionRace;
+    expect(sawMentionWait).toBe(true);
+    expect(mentionRaceRes.ok).toBe(false);
+    if (!mentionRaceRes.ok) {
+      expect(mentionRaceRes.error._tag).toBe("InvalidInput");
+    }
+
+    const raceEditMsg = await appendMessage(rlsDb, alice, {
+      conversationId: raceRoomId,
+      idempotencyKey: must(
+        parseIdempotencyKey(`race-cm-edit-base-${randomUUID()}`),
+      ),
+      blocks: [
+        { type: "text", text: "Message before edit-mention contact revoke" },
+      ],
+    });
+    expect(raceEditMsg.ok).toBe(true);
+    if (!raceEditMsg.ok) return;
+
+    const raceEditContactPartId = must(parseParticipantId(randomUUID()));
+    const raceEditContactId = randomUUID();
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, display_name)
+      values (${raceEditContactPartId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', 'Race Edit Contact')
+    `;
+    await admin`
+      insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
+      values (${raceEditContactId}::uuid, ${wsAId}::uuid, ${raceEditContactPartId}::uuid, ${`race-edit-contact-${randomUUID().slice(0, 8)}@example.test`}, array['messages:read']::text[])
+    `;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsAId}::uuid, ${raceRoomId}::uuid, ${raceEditContactPartId}::uuid, 'guest')
+    `;
+
+    let releaseEditContactRevoke: (() => void) | undefined;
+    let editContactLocked: (() => void) | undefined;
+    const editContactLockedReady = new Promise<void>((r) => {
+      editContactLocked = r;
+    });
+    const editContactRevokeTask = admin.begin(async (tx) => {
+      await tx`update public.contacts set revoked_at = now() where id = ${raceEditContactId}::uuid`;
+      editContactLocked?.();
+      await new Promise<void>((r) => {
+        releaseEditContactRevoke = r;
+      });
+    });
+    await editContactLockedReady;
+
+    const editMentionRace = editMessage(rlsDb, alice, {
+      conversationId: raceRoomId,
+      messageId: raceEditMsg.value.id,
+      blocks: [
+        { type: "text", text: "Edited mentioning contact during revoke" },
+      ],
+      mentionParticipantIds: [raceEditContactPartId],
+    });
+    const sawEditMentionWait = await waitLock("edit_message_in_tx");
+    releaseEditContactRevoke?.();
+    await editContactRevokeTask;
+    const editMentionRaceRes = await editMentionRace;
+    expect(sawEditMentionWait).toBe(true);
+    expect(editMentionRaceRes.ok).toBe(false);
+    if (!editMentionRaceRes.ok) {
+      expect(editMentionRaceRes.error._tag).toBe("InvalidInput");
+    }
+
     const upgradeDbName = `nech_b06_upg_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
     await admin.unsafe(`create database ${upgradeDbName}`);
     const upgUrl = ADMIN_URL.replace(/\/postgres$/, `/${upgradeDbName}`);

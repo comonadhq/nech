@@ -754,7 +754,21 @@ begin
       return query select 'forbidden_connection'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false;
       return;
     end if;
-  elsif v_principal_kind = 'external-contact' then
+  end if;
+
+  if v_principal_kind = 'external-contact' or coalesce(pg_catalog.array_length(v_mention_ids, 1), 0) > 0 then
+    perform 1
+      from public.contacts ct
+     where ct.workspace_id = v_workspace_id
+       and (
+         (v_principal_kind = 'external-contact' and ct.id = v_contact_id)
+         or ct.participant_id = any(v_mention_ids)
+       )
+     order by ct.id::text asc
+     for share;
+  end if;
+
+  if v_principal_kind = 'external-contact' then
     if not private.lock_active_contact(v_workspace_id, v_contact_id) then
       return query select 'forbidden_contact'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false;
       return;
@@ -1204,7 +1218,22 @@ begin
       return query select 'forbidden_connection'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid;
       return;
     end if;
-  elsif v_principal_kind = 'external-contact' then
+  end if;
+
+  if v_principal_kind = 'external-contact'
+     or (p_replace_mentions and coalesce(pg_catalog.array_length(v_requested_mentions, 1), 0) > 0) then
+    perform 1
+      from public.contacts ct
+     where ct.workspace_id = v_workspace_id
+       and (
+         (v_principal_kind = 'external-contact' and ct.id = v_contact_id)
+         or (p_replace_mentions and ct.participant_id = any(v_requested_mentions))
+       )
+     order by ct.id::text asc
+     for share;
+  end if;
+
+  if v_principal_kind = 'external-contact' then
     if not private.lock_active_contact(v_workspace_id, v_contact_id) then
       return query select 'forbidden_contact'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid;
       return;
@@ -2027,6 +2056,12 @@ create policy contacts_select_message_writer on public.contacts
   for select to nech_message_writer
   using (workspace_id = private.current_workspace_id());
 
+drop policy if exists contacts_lock_message_writer on public.contacts;
+create policy contacts_lock_message_writer on public.contacts
+  for update to nech_message_writer
+  using (workspace_id = private.current_workspace_id())
+  with check (false);
+
 drop policy if exists conversations_select_message_writer on public.conversations;
 create policy conversations_select_message_writer on public.conversations
   for select to nech_message_writer
@@ -2119,7 +2154,7 @@ grant select (deleted_at) on table public.messages to nech_auth_helper;
 grant select on table public.inbox_items to nech_auth_helper;
 
 grant select, update (revoked_at) on table public.participants to nech_message_writer;
-grant select on table public.contacts to nech_message_writer;
+grant select, update (revoked_at) on table public.contacts to nech_message_writer;
 grant select, update (last_sequence, updated_at) on table public.conversations to nech_message_writer;
 grant select, update (last_read_sequence, updated_at) on table public.conversation_members to nech_message_writer;
 grant select, insert, update (blocks, revision_count, edited_at, deleted_at, deleted_by_participant_id) on table public.messages to nech_message_writer;
