@@ -516,11 +516,22 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   });
 
   app.all("/trpc/*", async (c) => {
-    const trpcPath = new URL(c.req.url).pathname
+    const decodePathSafe = (raw: string): string => {
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
+    };
+    const trpcPath = decodePathSafe(new URL(c.req.url).pathname)
       .replace(/^\/trpc\/?/, "")
       .replace(/\/+$/, "")
       .split(",")
-      .map((part) => part.trim().replace(/^\/+|\/+$/g, ""));
+      .map((part) =>
+        decodePathSafe(part)
+          .trim()
+          .replace(/^\/+|\/+$/g, ""),
+      );
     const hasSecretProcedure = trpcPath.some((part) =>
       secretProcedurePaths.has(part),
     );

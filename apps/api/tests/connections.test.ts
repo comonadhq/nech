@@ -318,6 +318,22 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     );
     expect(batchedRotateRes.headers.get("cache-control")).toBe("no-store");
     expect(batchedRotateRes.headers.get("referrer-policy")).toBe("no-referrer");
+
+    for (const encodedPath of [
+      "/trpc/connections%2EissueCredential",
+      "/trpc/%63onnections.issueCredential",
+      "/trpc/connections.list%2Cconnections%2ErotateCredential?batch=1",
+    ]) {
+      const encodedRes = await app.fetch(
+        new Request(`http://localhost${encodedPath}`, {
+          method: "POST",
+          headers: authHeaders(ownerAJwt, wsAId),
+          body: JSON.stringify({}),
+        }),
+      );
+      expect(encodedRes.headers.get("cache-control")).toBe("no-store");
+      expect(encodedRes.headers.get("referrer-policy")).toBe("no-referrer");
+    }
     const rotateTrpcRes = await app.fetch(
       new Request("http://localhost/trpc/connections.rotateCredential", {
         method: "POST",
