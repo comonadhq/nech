@@ -896,21 +896,31 @@ returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  v_allocated_version integer;
 begin
   if current_user <> 'nech_tenant' then
     return new;
   end if;
 
-  perform 1
+  select ch.instruction_version
+    into v_allocated_version
     from public.conversations c
+    join public.channels ch
+      on ch.workspace_id = c.workspace_id
+     and ch.conversation_id = c.id
    where c.workspace_id = new.workspace_id
      and c.id = new.conversation_id
      and c.kind in ('public_channel', 'private_channel')
      and c.archived_at is null
-   for share;
+   for share of c, ch;
 
   if not found then
     raise exception 'cannot publish instructions to archived or non-channel conversation' using errcode = '42501';
+  end if;
+
+  if v_allocated_version < 1 or new.version <> v_allocated_version then
+    raise exception 'channel instruction version must match allocated channels.instruction_version' using errcode = '42501';
   end if;
 
   return new;

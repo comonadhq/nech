@@ -1,6 +1,6 @@
 begin;
 
-select plan(111);
+select plan(112);
 
 select is(
   (
@@ -756,10 +756,21 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
 set local role nech_tenant;
+select throws_ok(
+  $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
+    values ('a0000000-0000-4000-8000-000000000099', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 1, 'Unallocated version.', '20000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'direct channel_instruction_versions insert without allocated channels.instruction_version is rejected'
+);
+update public.channels
+   set instruction_version = instruction_version + 1
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and conversation_id = '70000000-0000-4000-8000-000000000001';
 select lives_ok(
   $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
     values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 1, 'Cite primary sources.', '20000000-0000-4000-8000-000000000001')$$,
-  '[control:channel-instructions-immutable] active human owner inserts channel instruction version 1'
+  '[control:channel-instructions-immutable] active human owner inserts channel instruction version 1 after allocating version'
 );
 select throws_ok(
   $$update public.channel_instruction_versions set body = 'Tampered' where id = 'a0000000-0000-4000-8000-000000000001'$$,
