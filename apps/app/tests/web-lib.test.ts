@@ -1,4 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { NextRequest } from "next/server";
+import { DELETE as deleteMessageRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/route";
+import { GET as getRevisionsRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/revisions/route";
+import { GET as getSearchRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/search/route";
+import { GET as getThreadRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/thread/route";
 import { listWorkspaces, loadShell } from "../src/lib/api-client";
 import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
 import {
@@ -516,5 +521,47 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       }
       await server.stop(true);
     }
+  });
+
+  test("B06 BFF GET and DELETE handlers reject duplicate query parameters with 400", async () => {
+    const convId = "33333333-3333-4333-8333-333333333333";
+    const msgId = "55555555-5555-4555-8555-555555555555";
+    const ctx = { params: Promise.resolve({ workspaceSlug: "acme-hq" }) };
+
+    const dupThreadRes = await getThreadRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/thread?conversationId=${convId}&threadRootMessageId=${msgId}&limit=10&limit=20`,
+      ),
+      ctx,
+    );
+    expect(dupThreadRes.status).toBe(400);
+
+    const dupRevisionsRes = await getRevisionsRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/revisions?conversationId=${convId}&messageId=${msgId}&messageId=${msgId}`,
+      ),
+      ctx,
+    );
+    expect(dupRevisionsRes.status).toBe(400);
+
+    const dupSearchRes = await getSearchRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/search?query=alpha&query=beta`,
+      ),
+      ctx,
+    );
+    expect(dupSearchRes.status).toBe(400);
+
+    const dupDeleteRes = await deleteMessageRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages?conversationId=${convId}&messageId=${msgId}&messageId=${msgId}`,
+        {
+          method: "DELETE",
+          headers: { origin: DEFAULT_WEB_ORIGIN },
+        },
+      ),
+      ctx,
+    );
+    expect(dupDeleteRes.status).toBe(400);
   });
 });

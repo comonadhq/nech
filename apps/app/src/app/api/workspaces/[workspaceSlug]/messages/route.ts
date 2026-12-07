@@ -14,6 +14,7 @@ import {
   readJsonBody,
   relayApiResult,
   requireSameOrigin,
+  requireUniqueQueryParams,
   resolveWorkspaceRouteContext,
 } from "../../../../../lib/route-helpers";
 import { isRecord } from "../../../../../lib/shared";
@@ -204,6 +205,9 @@ export async function DELETE(
       "DELETE requests must pass parameters in the query string",
     );
   }
+
+  const dupQuery = requireUniqueQueryParams(request);
+  if (dupQuery !== null) return dupQuery;
 
   const conversationId = request.nextUrl.searchParams.get("conversationId");
   const messageId = request.nextUrl.searchParams.get("messageId");

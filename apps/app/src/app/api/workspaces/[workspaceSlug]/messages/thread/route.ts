@@ -3,6 +3,7 @@ import { listThreadMessages } from "../../../../../../lib/api-client";
 import {
   jsonError,
   relayApiResult,
+  requireUniqueQueryParams,
   resolveWorkspaceRouteContext,
 } from "../../../../../../lib/route-helpers";
 
@@ -14,6 +15,9 @@ export async function GET(
   request: NextRequest,
   context: RouteParams,
 ): Promise<NextResponse> {
+  const dupQuery = requireUniqueQueryParams(request);
+  if (dupQuery !== null) return dupQuery;
+
   const conversationId = request.nextUrl.searchParams.get("conversationId");
   const threadRootMessageId = request.nextUrl.searchParams.get(
     "threadRootMessageId",

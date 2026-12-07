@@ -35,6 +35,25 @@ export function requireSameOrigin(
   return null;
 }
 
+export function requireUniqueQueryParams(
+  request: NextRequest,
+  extraHeaders?: Readonly<Record<string, string>>,
+): NextResponse | null {
+  const seen = new Set<string>();
+  for (const [key] of request.nextUrl.searchParams.entries()) {
+    if (seen.has(key)) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        `duplicate query parameter: ${key}`,
+        extraHeaders,
+      );
+    }
+    seen.add(key);
+  }
+  return null;
+}
+
 export async function readJsonBody(
   request: NextRequest,
   extraHeaders?: Readonly<Record<string, string>>,
