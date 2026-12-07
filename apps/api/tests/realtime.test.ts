@@ -20,9 +20,11 @@ import postgres from "postgres";
 import {
   createApiApp,
   createApiServerFromEnv,
+  createAppRouter,
   createBunApiFetchHandler,
   createJoseJwtVerifier,
   createRealtimeBroker,
+  listProjectedDoors,
   parseRealtimeAllowedOrigins,
   validateLastEventId,
   type RealtimeBroker,
@@ -388,6 +390,24 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     );
     expect(malformed.status).toBe(400);
 
+    const unreadableBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error("aborted body"));
+      },
+    });
+    const unreadable = await app.fetch(
+      new Request("http://localhost/v1/realtime/tickets", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${aliceJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "content-type": "application/json",
+        },
+        body: unreadableBody,
+      }),
+    );
+    expect(unreadable.status).toBe(400);
+
     const unknownField = await issueTicket(aliceJwt, wsAId, {
       extra: true,
     });
@@ -588,6 +608,42 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     );
     expect(missingWsRes.status).toBe(401);
 
+    const invalidWsRes = await app.fetch(
+      new Request("http://localhost/v1/realtime/events", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${ticket}`,
+          "x-nech-workspace-id": "not-a-uuid",
+        },
+      }),
+    );
+    expect(invalidWsRes.status).toBe(401);
+
+    const invalidConvQueryRes = await app.fetch(
+      new Request("http://localhost/v1/realtime/events?conversationId=bad-id", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${ticket}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(invalidConvQueryRes.status).toBe(400);
+
+    const dupConvQueryRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/realtime/events?conversationId=${generalAId}&conversationId=${privateAId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ticket}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(dupConvQueryRes.status).toBe(400);
+
     const longCursor = `sentinel_cursor_${"x".repeat(120)}`;
     expect(longCursor.length).toBeGreaterThan(128);
     const badCursorRes = await app.fetch(
@@ -602,6 +658,19 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     );
     expect(badCursorRes.status).toBe(400);
     expect(await badCursorRes.text()).not.toContain("sentinel_cursor_");
+
+    const ctrlCursorRes = await app.fetch(
+      new Request("http://localhost/v1/realtime/events", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${ticket}`,
+          "x-nech-workspace-id": wsAId,
+          "last-event-id": "ctrl_sentinel_\x7f_bad",
+        },
+      }),
+    );
+    expect(ctrlCursorRes.status).toBe(400);
+    expect(await ctrlCursorRes.text()).not.toContain("ctrl_sentinel_");
 
     expect(validateLastEventId("good-cursor-123").ok).toBe(true);
     expect(validateLastEventId("a".repeat(128)).ok).toBe(true);
@@ -726,7 +795,9 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     expect(generalSend.status).toBe(201);
     const generalMsg = await readJsonObject(generalSend);
     const generalMsgId = readStr(generalMsg, "id");
-    expect(generalMsgId).toBeTruthy();
+    expect(generalMsgId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
     await omittedCol.waitForEvent(
       (e) =>
         e.event === "message.created" &&
@@ -1762,7 +1833,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       }),
     );
     expect(beforeStart.status).toBe(503);
-    expect(beforeStart.headers.get("retry-after")).toBeTruthy();
+    expect(beforeStart.headers.get("retry-after")).toBe("2");
 
     const started = await reconBroker.start();
     expect(started.ok).toBe(true);
@@ -1926,7 +1997,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
         }),
       );
       expect(overPrincipal.status).toBe(429);
-      expect(overPrincipal.headers.get("retry-after")).toBeTruthy();
+      expect(overPrincipal.headers.get("retry-after")).toBe("5");
 
       const s3 = await capBroker.handleStreamRequest(
         new Request("http://localhost/v1/realtime/events", {
@@ -1953,7 +2024,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
         }),
       );
       expect(overInstance.status).toBe(503);
-      expect(overInstance.headers.get("retry-after")).toBeTruthy();
+      expect(overInstance.headers.get("retry-after")).toBe("5");
 
       cAbort0.abort();
       await c1.cancel();
@@ -2381,7 +2452,70 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     const eventsPath = isRecord(paths["/v1/realtime/events"])
       ? paths["/v1/realtime/events"]
       : {};
-    expect(ticketPath.post).toBeDefined();
-    expect(eventsPath.get).toBeDefined();
+    const ticketPost = isRecord(ticketPath.post) ? ticketPath.post : {};
+    const ticketResponses = isRecord(ticketPost.responses)
+      ? ticketPost.responses
+      : {};
+    const ticket201 = isRecord(ticketResponses["201"])
+      ? ticketResponses["201"]
+      : {};
+    const ticket201Content = isRecord(ticket201.content)
+      ? ticket201.content
+      : {};
+    expect(isRecord(ticket201Content["application/json"])).toBe(true);
+
+    const eventsGet = isRecord(eventsPath.get) ? eventsPath.get : {};
+    const eventsResponses = isRecord(eventsGet.responses)
+      ? eventsGet.responses
+      : {};
+    const events200 = isRecord(eventsResponses["200"])
+      ? eventsResponses["200"]
+      : {};
+    const events200Content = isRecord(events200.content)
+      ? events200.content
+      : {};
+    expect(isRecord(events200Content["text/event-stream"])).toBe(true);
+
+    const projectedDoors = listProjectedDoors(createAppRouter());
+    expect(projectedDoors.length).toBeGreaterThan(0);
+    expect(
+      projectedDoors.some(
+        (door) =>
+          door.procedurePath.toLowerCase().includes("realtime") ||
+          door.meta.rest.path.toLowerCase().includes("realtime") ||
+          door.meta.mcp.name.toLowerCase().includes("realtime"),
+      ),
+    ).toBe(false);
+
+    const mcpToolsRes = await app.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${readAgentToken}`,
+          "x-nech-workspace-id": wsAId,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(mcpToolsRes.status).toBe(200);
+    const mcpToolsDoc = await readJsonObject(mcpToolsRes);
+    const mcpResult = isRecord(mcpToolsDoc.result) ? mcpToolsDoc.result : {};
+    const mcpTools = Array.isArray(mcpResult.tools) ? mcpResult.tools : [];
+    expect(mcpTools.length).toBeGreaterThan(0);
+    expect(
+      mcpTools.some(
+        (tool) =>
+          isRecord(tool) &&
+          typeof tool.name === "string" &&
+          tool.name.toLowerCase().includes("realtime"),
+      ),
+    ).toBe(false);
   });
 });

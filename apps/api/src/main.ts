@@ -35,6 +35,7 @@ import { buildOpenApiDocument } from "./openapi";
 import {
   createRealtimeBroker,
   DEFAULT_REALTIME_ALLOWED_ORIGINS,
+  handleRealtimeOptionsRequest,
   parseRealtimeAllowedOrigins,
   type RealtimeBroker,
 } from "./realtime";
@@ -392,7 +393,20 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       );
     }
 
-    const bodyText = await c.req.text();
+    let bodyText: string;
+    try {
+      bodyText = await c.req.text();
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: "unable to read request body",
+          },
+        },
+        400,
+      );
+    }
     let rawBody: unknown;
     if (bodyText.trim() === "") {
       rawBody = {};
@@ -431,28 +445,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     if (deps.realtimeBroker !== undefined) {
       return deps.realtimeBroker.handleOptions(c.req.raw);
     }
-    const origin = c.req.raw.headers.get("origin");
-    const headers = new Headers({ Vary: "Origin" });
-    if (origin !== null && !fallbackAllowedOrigins.has(origin)) {
-      headers.set("Content-Type", "application/json; charset=utf-8");
-      headers.set("Cache-Control", "no-store");
-      return new Response(
-        JSON.stringify({
-          error: { code: "FORBIDDEN", message: "origin not allowed" },
-        }),
-        { status: 403, headers },
-      );
-    }
-    if (origin !== null && fallbackAllowedOrigins.has(origin)) {
-      headers.set("Access-Control-Allow-Origin", origin);
-      headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
-      headers.set(
-        "Access-Control-Allow-Headers",
-        "authorization, x-nech-workspace-id, last-event-id, cache-control",
-      );
-      headers.set("Access-Control-Max-Age", "600");
-    }
-    return new Response(null, { status: 204, headers });
+    return handleRealtimeOptionsRequest(c.req.raw, fallbackAllowedOrigins);
   });
 
   app.get("/v1/realtime/events", async (c) => {
@@ -754,8 +747,11 @@ if (import.meta.main) {
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
-    await handle.close();
+    const stopGraceful = server.stop(false);
+    await handle.realtimeBroker.shutdown();
+    await Promise.race([stopGraceful, Bun.sleep(2000)]);
     await server.stop(true);
+    await handle.close();
     process.exit(0);
   };
   process.on("SIGINT", () => {

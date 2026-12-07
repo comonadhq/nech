@@ -8,6 +8,7 @@ import {
 } from "@nech/contracts";
 import { isRecord } from "@nech/runtime";
 import type { Hono } from "hono";
+import { createAppRouter, listProjectedDoors } from "./router";
 
 export interface DoorParityFixture {
   readonly workspaceId: string;
@@ -961,6 +962,13 @@ export async function runDoorParitySuite(
         tool.name.includes("realtime"),
     );
 
+  const projectedDoors = listProjectedDoors(createAppRouter());
+  const projectedExcludesRealtime = projectedDoors.every(
+    (door) =>
+      !door.procedurePath.toLowerCase().includes("realtime") &&
+      !door.meta.rest.path.toLowerCase().includes("realtime") &&
+      !door.meta.mcp.name.toLowerCase().includes("realtime"),
+  );
   const trpcRealtimeTicketRes = await app.fetch(
     new Request("http://localhost/trpc/realtime.issueTicket", {
       method: "POST",
@@ -975,6 +983,7 @@ export async function runDoorParitySuite(
     }),
   );
   const trpcExcludesRealtime =
+    projectedExcludesRealtime &&
     trpcRealtimeTicketRes.status === 404 &&
     trpcRealtimeEventsRes.status === 404;
 

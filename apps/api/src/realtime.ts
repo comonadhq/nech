@@ -242,6 +242,24 @@ interface StreamSubscription {
   abortCleanup: (() => void) | null;
 }
 
+export function handleRealtimeOptionsRequest(
+  request: Request,
+  allowedOrigins: ReadonlySet<string>,
+): Response {
+  const origin = request.headers.get("origin");
+  if (origin !== null && !allowedOrigins.has(origin)) {
+    const headers = new Headers({ Vary: "Origin" });
+    return jsonErrorResponse(403, "FORBIDDEN", "origin not allowed", headers);
+  }
+  const headers = buildCorsResponseHeaders(origin, allowedOrigins);
+  if (origin !== null && allowedOrigins.has(origin)) {
+    headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+    headers.set("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS);
+    headers.set("Access-Control-Max-Age", CORS_MAX_AGE_SECONDS);
+  }
+  return new Response(null, { status: 204, headers });
+}
+
 function buildCorsResponseHeaders(
   origin: string | null,
   allowedOrigins: ReadonlySet<string>,
@@ -778,20 +796,8 @@ export function createRealtimeBroker(
     }
   };
 
-  const handleOptions = (request: Request): Response => {
-    const origin = request.headers.get("origin");
-    if (origin !== null && !allowedOrigins.has(origin)) {
-      const headers = new Headers({ Vary: "Origin" });
-      return jsonErrorResponse(403, "FORBIDDEN", "origin not allowed", headers);
-    }
-    const headers = buildCorsResponseHeaders(origin, allowedOrigins);
-    if (origin !== null && allowedOrigins.has(origin)) {
-      headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
-      headers.set("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS);
-      headers.set("Access-Control-Max-Age", CORS_MAX_AGE_SECONDS);
-    }
-    return new Response(null, { status: 204, headers });
-  };
+  const handleOptions = (request: Request): Response =>
+    handleRealtimeOptionsRequest(request, allowedOrigins);
 
   const handleStreamRequest = async (request: Request): Promise<Response> => {
     const origin = request.headers.get("origin");
