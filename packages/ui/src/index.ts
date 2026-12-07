@@ -21,6 +21,7 @@ export {
   CardHeader,
   CardTitle,
 } from "./components/card";
+export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export {
   Dialog,
   DialogBackdrop,

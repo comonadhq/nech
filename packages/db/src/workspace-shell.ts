@@ -1,16 +1,14 @@
 import {
   parseConversationId,
-  parseMessageId,
   parseParticipantId,
   parseWorkspaceId,
   type ConversationId,
-  type MessageId,
   type ParticipantId,
   type ParticipantPrincipal,
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   listChannelInstructionsInTx,
   listDiscoverablePublicChannelsInTx,
@@ -18,7 +16,10 @@ import {
   type ConversationMemberRole,
   type DiscoverableChannelRecord,
 } from "./conversations";
-import type { TextBlock } from "./messaging";
+import {
+  hydrateConversationMessagesInTx,
+  type ConversationMessageRecord,
+} from "./messaging";
 import {
   isRecord,
   withRlsTransaction,
@@ -30,6 +31,8 @@ import {
   channels,
   conversationMembers,
   conversations,
+  inboxItems,
+  messageMentions,
   messages,
   participants,
   workspaces,
@@ -57,6 +60,9 @@ export interface WorkspaceShellChannelRecord {
   readonly purpose: string;
   readonly kind: ShellChannelKind;
   readonly lastSequence: bigint;
+  readonly lastReadSequence: bigint;
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
   readonly instructionVersion: number;
   readonly archivedAt: Date | null;
   readonly viewerRole: ConversationMemberRole;
@@ -81,6 +87,9 @@ export interface WorkspaceShellDirectMessageRecord {
   readonly conversationId: ConversationId;
   readonly kind: ShellDirectMessageKind;
   readonly lastSequence: bigint;
+  readonly lastReadSequence: bigint;
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
   readonly participants: readonly {
     readonly participantId: ParticipantId;
     readonly displayName: string;
@@ -101,15 +110,7 @@ export type WorkspaceShellActiveConversationRecord =
       readonly members: readonly WorkspaceShellConversationMemberRecord[];
     };
 
-export interface WorkspaceShellMessageRecord {
-  readonly id: MessageId;
-  readonly conversationId: ConversationId;
-  readonly senderParticipantId: ParticipantId;
-  readonly senderDisplayName: string;
-  readonly sequence: bigint;
-  readonly postedAt: Date;
-  readonly blocks: readonly TextBlock[];
-}
+export type WorkspaceShellMessageRecord = ConversationMessageRecord;
 
 export interface WorkspaceShellRecord {
   readonly workspace: {
@@ -174,28 +175,81 @@ function isConversationMemberRole(
   return value === "owner" || value === "member" || value === "guest";
 }
 
-function parseStoredBlocks(
-  value: unknown,
-): Result<readonly TextBlock[], string> {
-  if (!Array.isArray(value)) {
-    return { ok: false, error: "stored message blocks must be an array" };
+async function loadUnreadStatsByConversationInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  viewerParticipantId: ParticipantId,
+): Promise<{
+  readonly unreadByConversation: ReadonlyMap<string, number>;
+  readonly unreadMentionsByConversation: ReadonlyMap<string, number>;
+}> {
+  const [unreadRows, unreadMentionRows] = await Promise.all([
+    tx
+      .select({
+        conversationId: inboxItems.conversationId,
+        count: sql<number>`count(*)::integer`,
+      })
+      .from(inboxItems)
+      .innerJoin(
+        messages,
+        and(
+          eq(messages.workspaceId, inboxItems.workspaceId),
+          eq(messages.conversationId, inboxItems.conversationId),
+          eq(messages.id, inboxItems.messageId),
+        ),
+      )
+      .where(
+        and(
+          eq(inboxItems.workspaceId, workspaceId),
+          eq(inboxItems.recipientParticipantId, viewerParticipantId),
+          isNull(inboxItems.readAt),
+          isNull(messages.deletedAt),
+        ),
+      )
+      .groupBy(inboxItems.conversationId),
+    tx
+      .select({
+        conversationId: inboxItems.conversationId,
+        count: sql<number>`count(*)::integer`,
+      })
+      .from(inboxItems)
+      .innerJoin(
+        messages,
+        and(
+          eq(messages.workspaceId, inboxItems.workspaceId),
+          eq(messages.conversationId, inboxItems.conversationId),
+          eq(messages.id, inboxItems.messageId),
+        ),
+      )
+      .innerJoin(
+        messageMentions,
+        and(
+          eq(messageMentions.workspaceId, messages.workspaceId),
+          eq(messageMentions.conversationId, messages.conversationId),
+          eq(messageMentions.messageId, messages.id),
+          eq(messageMentions.mentionedParticipantId, viewerParticipantId),
+        ),
+      )
+      .where(
+        and(
+          eq(inboxItems.workspaceId, workspaceId),
+          eq(inboxItems.recipientParticipantId, viewerParticipantId),
+          isNull(inboxItems.readAt),
+          isNull(messages.deletedAt),
+        ),
+      )
+      .groupBy(inboxItems.conversationId),
+  ]);
+
+  const unreadByConversation = new Map<string, number>();
+  for (const row of unreadRows) {
+    unreadByConversation.set(row.conversationId, Number(row.count));
   }
-  const parsed: TextBlock[] = [];
-  for (const item of value) {
-    if (
-      !isRecord(item) ||
-      item.type !== "text" ||
-      typeof item.text !== "string" ||
-      item.text.length === 0
-    ) {
-      return { ok: false, error: "corrupt stored message block" };
-    }
-    parsed.push({ type: "text", text: item.text });
+  const unreadMentionsByConversation = new Map<string, number>();
+  for (const row of unreadMentionRows) {
+    unreadMentionsByConversation.set(row.conversationId, Number(row.count));
   }
-  if (parsed.length === 0) {
-    return { ok: false, error: "stored message blocks must not be empty" };
-  }
-  return { ok: true, value: parsed };
+  return { unreadByConversation, unreadMentionsByConversation };
 }
 
 async function loadActiveMembersInTx(
@@ -366,6 +420,13 @@ export async function loadWorkspaceShellInTx(
     };
   }
 
+  const { unreadByConversation, unreadMentionsByConversation } =
+    await loadUnreadStatsByConversationInTx(
+      tx,
+      principal.workspaceId,
+      principal.participantId,
+    );
+
   const channelRows = await tx
     .select({
       conversationId: channels.conversationId,
@@ -375,6 +436,7 @@ export async function loadWorkspaceShellInTx(
       instructionVersion: channels.instructionVersion,
       kind: conversations.kind,
       lastSequence: conversations.lastSequence,
+      lastReadSequence: conversationMembers.lastReadSequence,
       archivedAt: conversations.archivedAt,
       viewerRole: conversationMembers.role,
     })
@@ -421,6 +483,10 @@ export async function loadWorkspaceShellInTx(
       purpose: row.purpose,
       kind: row.kind,
       lastSequence: row.lastSequence,
+      lastReadSequence: row.lastReadSequence,
+      unreadCount: unreadByConversation.get(row.conversationId) ?? 0,
+      unreadMentionCount:
+        unreadMentionsByConversation.get(row.conversationId) ?? 0,
       instructionVersion: row.instructionVersion,
       archivedAt: row.archivedAt,
       viewerRole: row.viewerRole,
@@ -452,8 +518,18 @@ export async function loadWorkspaceShellInTx(
       conversationId: conversations.id,
       kind: conversations.kind,
       lastSequence: conversations.lastSequence,
+      lastReadSequence: conversationMembers.lastReadSequence,
     })
     .from(conversations)
+    .innerJoin(
+      conversationMembers,
+      and(
+        eq(conversationMembers.workspaceId, conversations.workspaceId),
+        eq(conversationMembers.conversationId, conversations.id),
+        eq(conversationMembers.participantId, principal.participantId),
+        isNull(conversationMembers.revokedAt),
+      ),
+    )
     .where(
       and(
         eq(conversations.workspaceId, principal.workspaceId),
@@ -540,6 +616,10 @@ export async function loadWorkspaceShellInTx(
       conversationId: parsedConv.value,
       kind: row.kind,
       lastSequence: row.lastSequence,
+      lastReadSequence: row.lastReadSequence,
+      unreadCount: unreadByConversation.get(row.conversationId) ?? 0,
+      unreadMentionCount:
+        unreadMentionsByConversation.get(row.conversationId) ?? 0,
       participants: members,
     });
   }
@@ -685,7 +765,7 @@ export async function loadWorkspaceShellInTx(
     };
   }
 
-  const loadedMessages: WorkspaceShellMessageRecord[] = [];
+  let loadedMessages: readonly WorkspaceShellMessageRecord[] = [];
   if (activeConversationId !== null) {
     const rawMessages = await tx
       .select({
@@ -695,6 +775,11 @@ export async function loadWorkspaceShellInTx(
         senderDisplayName: participants.displayName,
         sequence: messages.sequence,
         postedAt: messages.postedAt,
+        threadRootMessageId: messages.threadRootMessageId,
+        broadcastToChannel: messages.broadcastToChannel,
+        revisionCount: messages.revisionCount,
+        editedAt: messages.editedAt,
+        deletedAt: messages.deletedAt,
         blocks: messages.blocks,
       })
       .from(messages)
@@ -709,40 +794,23 @@ export async function loadWorkspaceShellInTx(
         and(
           eq(messages.workspaceId, principal.workspaceId),
           eq(messages.conversationId, activeConversationId),
+          or(
+            isNull(messages.threadRootMessageId),
+            eq(messages.broadcastToChannel, true),
+          ),
         ),
       )
-      .orderBy(desc(messages.sequence))
+      .orderBy(desc(messages.sequence), desc(messages.id))
       .limit(query.messageLimit);
 
-    for (const row of [...rawMessages].reverse()) {
-      const parsedMsgId = parseMessageId(row.id);
-      const parsedConvId = parseConversationId(row.conversationId);
-      const parsedSenderId = parseParticipantId(row.senderParticipantId);
-      const parsedBlocks = parseStoredBlocks(row.blocks);
-      if (
-        !parsedMsgId.ok ||
-        !parsedConvId.ok ||
-        !parsedSenderId.ok ||
-        !parsedBlocks.ok
-      ) {
-        return {
-          ok: false,
-          error: {
-            _tag: "StorageUnavailable",
-            reason: "corrupt stored message record",
-          },
-        };
-      }
-      loadedMessages.push({
-        id: parsedMsgId.value,
-        conversationId: parsedConvId.value,
-        senderParticipantId: parsedSenderId.value,
-        senderDisplayName: row.senderDisplayName ?? "Former Member",
-        sequence: row.sequence,
-        postedAt: row.postedAt,
-        blocks: parsedBlocks.value,
-      });
-    }
+    const hydrated = await hydrateConversationMessagesInTx(
+      tx,
+      principal.workspaceId,
+      activeConversationId,
+      [...rawMessages].reverse(),
+    );
+    if (!hydrated.ok) return hydrated;
+    loadedMessages = hydrated.value;
   }
 
   return {

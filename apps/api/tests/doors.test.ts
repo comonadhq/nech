@@ -1021,4 +1021,196 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       expect(reservedRe.test("  API-Create-1234  ")).toBe(false);
     }
   });
+
+  test("[control:b06-doors-and-scopes] [control:b06-get-query] enforces B06 REST GET/DELETE query rules, revision conflicts, scopes, and External Contact search isolation", async () => {
+    const privateSecret = `privatesecret${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+    const sharedTerm = `sharedterm${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+
+    const privPost = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAPrivateId,
+          idempotencyKey: `b06-priv-${randomUUID()}`,
+          blocks: [{ type: "text", text: `Founders only ${privateSecret}` }],
+        }),
+      }),
+    );
+    expect(privPost.status).toBe(201);
+
+    const sharedPost = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          idempotencyKey: `b06-shared-${randomUUID()}`,
+          blocks: [{ type: "text", text: `Shared update ${sharedTerm}` }],
+          mentionParticipantIds: [partAGuestId],
+        }),
+      }),
+    );
+    expect(sharedPost.status).toBe(201);
+    const sharedBody: unknown = await sharedPost.json();
+    expect(isRecord(sharedBody) && typeof sharedBody.id === "string").toBe(
+      true,
+    );
+    if (!isRecord(sharedBody) || typeof sharedBody.id !== "string") return;
+    const sharedMsgId = sharedBody.id;
+
+    const staleEdit = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          messageId: sharedMsgId,
+          blocks: [{ type: "text", text: "Stale attempt" }],
+          expectedRevision: 5,
+        }),
+      }),
+    );
+    expect(staleEdit.status).toBe(409);
+
+    const guestEditAlice = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${guestToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          messageId: sharedMsgId,
+          blocks: [{ type: "text", text: "Guest cannot edit Alice" }],
+        }),
+      }),
+    );
+    expect(guestEditAlice.status).toBe(403);
+
+    const guestSearchPrivate = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(privateSecret)}&limit=5`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(guestSearchPrivate.status).toBe(200);
+    const guestPrivateJson: unknown = await guestSearchPrivate.json();
+    expect(
+      isRecord(guestPrivateJson) &&
+        Array.isArray(guestPrivateJson.hits) &&
+        guestPrivateJson.hits.length === 0,
+    ).toBe(true);
+
+    const guestSearchShared = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}&limit=5`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(guestSearchShared.status).toBe(200);
+    const guestSharedJson: unknown = await guestSearchShared.json();
+    expect(
+      isRecord(guestSharedJson) &&
+        Array.isArray(guestSharedJson.hits) &&
+        guestSharedJson.hits.length === 1,
+    ).toBe(true);
+
+    const dupSearchParam = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${sharedTerm}&query=other`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(dupSearchParam.status).toBe(400);
+
+    const deleteWithBody = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages?conversationId=${convAId}&messageId=${sharedMsgId}`,
+        {
+          method: "DELETE",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+          body: JSON.stringify({ messageId: sharedMsgId }),
+        },
+      ),
+    );
+    expect(deleteWithBody.status).toBe(400);
+
+    const sendOnlySearchDenied = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${sendOnlyToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(sendOnlySearchDenied.status).toBe(403);
+
+    const sendOnlyReadDenied = await app.fetch(
+      new Request("http://localhost/v1/conversations/read", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${sendOnlyToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({ conversationId: convAId }),
+      }),
+    );
+    expect(sendOnlyReadDenied.status).toBe(403);
+
+    const readOnlyDeleteDenied = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages?conversationId=${convAId}&messageId=${sharedMsgId}`,
+        {
+          method: "DELETE",
+          headers: {
+            authorization: `Bearer ${readOnlyToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(readOnlyDeleteDenied.status).toBe(403);
+  });
 });

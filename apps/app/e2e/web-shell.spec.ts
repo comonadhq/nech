@@ -100,6 +100,17 @@ async function assertZeroSevereAxeViolations(
   ).toEqual([]);
 }
 
+async function assertZeroAxeViolations(
+  page: Page,
+  label: string,
+): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations,
+    `full axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
+  ).toEqual([]);
+}
+
 async function maybeCaptureScreenshot(
   page: Page,
   fileName: string,
@@ -216,7 +227,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convGeneralId}::uuid, ${partAliceA}::uuid, 1, ${`seed-g1-${suffix}`}, 'h1', '[{"type":"text","text":"Welcome to Acme Alpha. All channels run under PostgreSQL RLS."}]'::jsonb),
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convGeneralId}::uuid, ${partAgentA}::uuid, 2, ${`seed-g2-${suffix}`}, 'h2', '[{"type":"text","text":"Connected over MCP and ready to review the M2 release checklist."}]'::jsonb),
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convEngId}::uuid, ${partAgentA}::uuid, 1, ${`seed-e1-${suffix}`}, 'h3', '[{"type":"text","text":"Playwright baseline and ui-sdk-test AST gate are queued for verification."}]'::jsonb),
-      (${randomUUID()}::uuid, ${wsBId}::uuid, ${convBId}::uuid, ${partBobB}::uuid, 1, ${`seed-b1-${suffix}`}, 'h4', ${JSON.stringify([{ type: "text", text: secretSentinelB }])}::jsonb)`;
+      (${randomUUID()}::uuid, ${wsBId}::uuid, ${convBId}::uuid, ${partBobB}::uuid, 1, ${`seed-b1-${suffix}`}, 'h4', ${JSON.stringify([{ type: "text", text: secretSentinelB }])}::text::jsonb)`;
 
     fixture = {
       aliceEmail,
@@ -1054,7 +1065,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await ownerPage
         .getByRole("button", { name: "New direct message" })
         .click();
-      await ownerPage.getByRole("button", { name: /Dave Teammate/i }).click();
+      await ownerPage
+        .getByRole("dialog")
+        .getByRole("button", { name: /Dave Teammate/i })
+        .click();
       await ownerPage.getByRole("button", { name: "Start DM" }).click();
       await expect(ownerPage).toHaveURL(
         new RegExp(`${WEB_ORIGIN}/w/${newWsSlug}/dm/[0-9a-f-]{36}`),
@@ -1242,6 +1256,400 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       limit 1`;
     if (createdRow !== undefined) {
       createdUserIds.push(createdRow.id);
+    }
+  });
+
+  test("[control:web-b06-csrf] [control:web-b06-session] [control:web-b06-threads] [control:web-b06-edit-delete] [control:web-b06-search-unread] [control:web-b06-a11y] two-human B06 Threads, broadcast, Mentions, Edit & Revisions, Soft Delete, Scoped Search, Unread Cursors, CSRF, and 0 axe violations", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const rootToken = `b06root${suffix}`;
+    const editedToken = `b06edited${suffix}`;
+    const threadOnlyToken = `b06threadonly${suffix}`;
+    const broadcastToken = `b06broadcast${suffix}`;
+    const privateSecretToken = `b06privsecret${suffix}`;
+    const collabSlug = `b06-collab-${suffix}`;
+    const secretSlug = `b06-secret-${suffix}`;
+
+    const unauthEndpoints: readonly {
+      readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+      readonly url: string;
+      readonly body?: string;
+    }[] = [
+      {
+        method: "GET",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages/thread?conversationId=${fixture.convGeneralId}&threadRootMessageId=${randomUUID()}`,
+      },
+      {
+        method: "GET",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages/revisions?conversationId=${fixture.convGeneralId}&messageId=${randomUUID()}`,
+      },
+      {
+        method: "GET",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages/search?query=hello`,
+      },
+      {
+        method: "POST",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        body: JSON.stringify({ conversationId: fixture.convGeneralId }),
+      },
+    ];
+    for (const ep of unauthEndpoints) {
+      const res = await fetch(ep.url, {
+        method: ep.method,
+        ...(ep.method !== "GET"
+          ? {
+              headers: {
+                origin: WEB_ORIGIN,
+                "content-type": "application/json",
+              },
+            }
+          : {}),
+        ...(ep.body !== undefined ? { body: ep.body } : {}),
+      });
+      expect(res.status, `unauth ${ep.method} ${ep.url}`).toBe(401);
+      expect(res.headers.get("cache-control") ?? "").toContain("no-store");
+    }
+
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const bobPage = await bobContext.newPage();
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    for (const p of [alicePage, bobPage]) {
+      p.on("pageerror", (err) => pageErrors.push(err.message));
+      p.on("console", (msg) => {
+        if (msg.type() === "error") consoleErrors.push(msg.text());
+      });
+    }
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
+      const aliceCookies = await aliceContext.cookies(WEB_ORIGIN);
+      const aliceCookieHeader = aliceCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+
+      const b06CsrfChecks: readonly {
+        readonly method: "PATCH" | "DELETE" | "POST";
+        readonly url: string;
+        readonly body?: string;
+      }[] = [
+        {
+          method: "PATCH",
+          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+          body: JSON.stringify({
+            conversationId: fixture.convGeneralId,
+            messageId: randomUUID(),
+            blocks: [{ type: "text", text: "CSRF edit blocked" }],
+          }),
+        },
+        {
+          method: "DELETE",
+          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages?conversationId=${fixture.convGeneralId}&messageId=${randomUUID()}`,
+        },
+        {
+          method: "POST",
+          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/conversations/read`,
+          body: JSON.stringify({ conversationId: fixture.convGeneralId }),
+        },
+      ];
+      for (const check of b06CsrfChecks) {
+        for (const badOrigin of ["https://evil.example", undefined]) {
+          const res = await fetch(check.url, {
+            method: check.method,
+            headers: {
+              cookie: aliceCookieHeader,
+              ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
+              ...(check.body !== undefined
+                ? { "content-type": "application/json" }
+                : {}),
+            },
+            ...(check.body !== undefined ? { body: check.body } : {}),
+          });
+          expect(res.status, `csrf ${check.method} ${check.url}`).toBe(403);
+        }
+      }
+
+      const deleteWithBodyRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages?conversationId=${fixture.convGeneralId}&messageId=${randomUUID()}`,
+        {
+          method: "DELETE",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ messageId: randomUUID() }),
+        },
+      );
+      expect(deleteWithBodyRes.status).toBe(400);
+
+      await alicePage.getByRole("button", { name: "Create channel" }).click();
+      await alicePage.getByLabel("Channel name").fill("B06 Collab");
+      await alicePage.getByLabel("Channel slug").fill(collabSlug);
+      await alicePage
+        .getByLabel("Purpose (optional)")
+        .fill("Threads, mentions, revisions, search, unread");
+      await alicePage
+        .getByRole("button", { name: "Create channel" })
+        .last()
+        .click();
+      await expect(alicePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
+      );
+
+      await alicePage.getByRole("button", { name: "Create channel" }).click();
+      await alicePage.getByLabel("Channel name").fill("B06 Secret");
+      await alicePage.getByLabel("Channel slug").fill(secretSlug);
+      await alicePage.getByRole("combobox", { name: "Visibility" }).click();
+      await alicePage.getByRole("option", { name: /Private/i }).click();
+      await alicePage
+        .getByRole("button", { name: "Create channel" })
+        .last()
+        .click();
+      await expect(alicePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${secretSlug}`,
+      );
+      await alicePage
+        .getByLabel(`Message #${secretSlug}`)
+        .fill(`Private founders note ${privateSecretToken}`);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(privateSecretToken)).toBeVisible();
+
+      await signInAs(
+        bobPage,
+        fixture.bobEmail,
+        fixture.bobPassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+      );
+      await expect(bobPage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
+      );
+      const browseCollab = bobPage
+        .locator("li")
+        .filter({ hasText: collabSlug });
+      await expect(browseCollab).toBeVisible();
+      await browseCollab.getByRole("button", { name: "Join" }).click();
+      await expect(bobPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
+      );
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
+      await expect(
+        alicePage.getByRole("heading", { name: `#${collabSlug}`, exact: true }),
+      ).toBeVisible();
+
+      const mainMentionPicker = alicePage.getByTestId("mention-picker");
+      await mainMentionPicker
+        .getByRole("button", { name: "@Bob Colleague" })
+        .click();
+      await alicePage
+        .getByLabel(`Message #${collabSlug}`)
+        .fill(`Launch plan ${rootToken} for @Bob`);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(rootToken)).toBeVisible();
+      await expect(
+        alicePage
+          .getByTestId("mention-chip")
+          .filter({ hasText: "@Bob Colleague" }),
+      ).toBeVisible();
+
+      await bobPage.reload();
+      await expect(bobPage.getByText(rootToken)).toBeVisible();
+      await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
+        "1 (@1)",
+      );
+      const markReadBtn = bobPage.getByTestId("mark-read-button");
+      await expect(markReadBtn).toBeVisible();
+      await markReadBtn.click();
+      await expect(markReadBtn).toHaveCount(0);
+
+      await bobPage.reload();
+      await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
+
+      const rootCardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken });
+      await expect(
+        rootCardBob.getByRole("button", { name: "Edit" }),
+      ).toHaveCount(0);
+      await rootCardBob
+        .getByRole("button", { name: "Reply in thread" })
+        .click();
+
+      const threadDrawer = bobPage.getByTestId("thread-drawer");
+      await expect(threadDrawer).toBeVisible();
+      await assertZeroAxeViolations(
+        bobPage,
+        "B06 channel feed + thread drawer",
+      );
+
+      await threadDrawer
+        .getByLabel("Reply in thread")
+        .fill(`Thread only note ${threadOnlyToken}`);
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(threadDrawer.getByText(threadOnlyToken)).toBeVisible();
+
+      await threadDrawer
+        .getByLabel("Reply in thread")
+        .fill(`Channel broadcast update ${broadcastToken}`);
+      await threadDrawer.getByLabel("Also send to channel").click();
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(threadDrawer.getByText(broadcastToken)).toBeVisible();
+
+      const mainFeedItems = bobPage.getByTestId("message-item");
+      await expect(
+        mainFeedItems.filter({ hasText: broadcastToken }),
+      ).toBeVisible();
+      await expect(
+        mainFeedItems.filter({ hasText: threadOnlyToken }),
+      ).toHaveCount(0);
+
+      await alicePage.reload();
+      const rootCardAlice = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken });
+      await rootCardAlice.getByRole("button", { name: "Edit" }).click();
+      await alicePage
+        .getByLabel("Edit message")
+        .fill(`Launch plan revised ${editedToken}`);
+      await alicePage.getByRole("button", { name: "Save changes" }).click();
+      await expect(alicePage.getByText(editedToken)).toBeVisible();
+      await expect(
+        alicePage
+          .getByTestId("message-item")
+          .filter({ hasText: editedToken })
+          .getByTestId("edited-badge"),
+      ).toBeVisible();
+
+      await bobPage.reload();
+      const editedCardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: editedToken });
+      await editedCardBob.getByRole("button", { name: "View history" }).click();
+      await expect(
+        bobPage.getByRole("heading", { name: "Edit history" }),
+      ).toBeVisible();
+      await expect(bobPage.getByTestId("revision-current")).toContainText(
+        editedToken,
+      );
+      await expect(bobPage.getByTestId("revision-item").first()).toContainText(
+        rootToken,
+      );
+      await assertZeroAxeViolations(bobPage, "B06 revision history dialog");
+      await bobPage.getByRole("button", { name: "Close" }).click();
+
+      await bobPage.getByTestId("open-search-button").click();
+      await expect(
+        bobPage.getByRole("heading", { name: "Search messages" }),
+      ).toBeVisible();
+      await bobPage.getByLabel("Search query").fill(editedToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-hit").first()).toContainText(
+        editedToken,
+      );
+      await assertZeroAxeViolations(bobPage, "B06 search dialog with hits");
+
+      await bobPage.getByLabel("Search query").fill(rootToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-empty")).toBeVisible();
+
+      await bobPage.getByLabel("Search query").fill(privateSecretToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-empty")).toBeVisible();
+      await bobPage.getByRole("button", { name: "Close" }).click();
+
+      const editedCardAlice = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: editedToken });
+      await editedCardAlice.getByRole("button", { name: "Delete" }).click();
+      await editedCardAlice
+        .getByRole("button", { name: "Confirm delete" })
+        .click();
+      await expect(
+        alicePage.getByTestId("deleted-tombstone").first(),
+      ).toBeVisible();
+      await expect(alicePage.getByText(editedToken)).toHaveCount(0);
+
+      const tombstoneCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: "This message was deleted." })
+        .first();
+      await expect(
+        tombstoneCard.getByRole("button", { name: "Edit" }),
+      ).toHaveCount(0);
+      await expect(
+        tombstoneCard.getByRole("button", { name: "View history" }),
+      ).toHaveCount(0);
+      await tombstoneCard.getByRole("button", { name: /2 replies/i }).click();
+      const aliceThreadDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(
+        aliceThreadDrawer.getByText("The root message was deleted."),
+      ).toBeVisible();
+      await expect(aliceThreadDrawer.getByText(threadOnlyToken)).toBeVisible();
+      await expect(aliceThreadDrawer.getByText(broadcastToken)).toBeVisible();
+      await assertZeroAxeViolations(
+        alicePage,
+        "B06 deleted tombstone + surviving thread replies",
+      );
+
+      await bobPage.reload();
+      await bobPage.getByTestId("open-search-button").click();
+      await bobPage.getByLabel("Search query").fill(editedToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-empty")).toBeVisible();
+      await bobPage.getByRole("button", { name: "Close" }).click();
+
+      await alicePage
+        .getByRole("button", { name: "New direct message" })
+        .click();
+      await alicePage
+        .getByRole("dialog")
+        .getByRole("button", { name: /Bob Colleague/i })
+        .click();
+      await alicePage.getByRole("button", { name: "Start DM" }).click();
+      await expect(alicePage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}/dm/[0-9a-f-]{36}`),
+      );
+      const dmRootText = `DM thread root ${suffix}`;
+      await alicePage.getByLabel(/Message Bob Colleague/i).fill(dmRootText);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(dmRootText)).toBeVisible();
+      const dmRootCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: dmRootText });
+      await dmRootCard.getByRole("button", { name: "Reply in thread" }).click();
+      const dmThreadDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(dmThreadDrawer).toBeVisible();
+      await expect(
+        dmThreadDrawer.getByLabel("Also send to channel"),
+      ).toHaveCount(0);
+      await assertZeroAxeViolations(alicePage, "B06 DM thread drawer");
+
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+      await bobContext.close();
     }
   });
 });

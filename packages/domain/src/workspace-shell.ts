@@ -1,22 +1,23 @@
 import {
   parseConversationId,
   type ConversationId,
-  type MessageId,
   type ParticipantId,
   type WorkspaceId,
 } from "@nech/auth";
 import { Effect, Schema } from "effect";
 import {
+  ConversationMessageSchema,
   InvalidInput,
   IsoUtcTimestampSchema,
-  SequenceStringSchema,
-  TextBlockSchema,
+  NonNegativeSequenceStringSchema,
+  toConversationMessageWireRecord,
   UuidStringSchema,
+  type ConversationMessage,
+  type ConversationMessageSnapshot,
   type ConversationUnavailable,
   type Forbidden,
   type OutputEncodingFailure,
   type StorageUnavailable,
-  type TextBlock,
   type Unauthenticated,
 } from "./messaging";
 import {
@@ -33,16 +34,16 @@ import {
   type ConversationMemberRole,
 } from "./workspaces";
 
-export { ChannelSlugSchema, WorkspaceSlugSchema };
+export {
+  ChannelSlugSchema,
+  NonNegativeSequenceStringSchema,
+  WorkspaceSlugSchema,
+};
 
 export const DEFAULT_SHELL_MESSAGE_LIMIT = 50;
 export const MAX_SHELL_MESSAGE_LIMIT = 100;
 
-export const NonNegativeSequenceStringSchema = Schema.String.check(
-  Schema.isPattern(/^(0|[1-9][0-9]*)$/, {
-    toJsonSchema: () => ({ pattern: "^(0|[1-9][0-9]*)$" }),
-  }),
-);
+const NonNegativeIntSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const ShellParticipantKindSchema = Schema.Literals([
   "human",
@@ -90,7 +91,10 @@ export const WorkspaceShellChannelSchema = Schema.Struct({
   purpose: ChannelPurposeSchema,
   kind: ChannelKindSchema,
   lastSequence: NonNegativeSequenceStringSchema,
-  instructionVersion: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  lastReadSequence: NonNegativeSequenceStringSchema,
+  unreadCount: NonNegativeIntSchema,
+  unreadMentionCount: NonNegativeIntSchema,
+  instructionVersion: NonNegativeIntSchema,
   archivedAt: Schema.NullOr(IsoUtcTimestampSchema),
   viewerRole: ConversationMemberRoleSchema,
 });
@@ -129,6 +133,9 @@ export const WorkspaceShellDirectMessageSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   kind: ShellDirectMessageKindSchema,
   lastSequence: NonNegativeSequenceStringSchema,
+  lastReadSequence: NonNegativeSequenceStringSchema,
+  unreadCount: NonNegativeIntSchema,
+  unreadMentionCount: NonNegativeIntSchema,
   participants: Schema.Array(WorkspaceShellDirectMessageParticipantSchema),
 });
 
@@ -150,18 +157,7 @@ export const WorkspaceShellActiveConversationSchema = Schema.Union([
   WorkspaceShellActiveDirectMessageSchema,
 ]);
 
-export const WorkspaceShellMessageSchema = Schema.Struct({
-  id: UuidStringSchema,
-  conversationId: UuidStringSchema,
-  senderParticipantId: UuidStringSchema,
-  senderDisplayName: NonBlankNameSchema,
-  sequence: SequenceStringSchema,
-  postedAt: IsoUtcTimestampSchema,
-  blocks: Schema.Array(TextBlockSchema).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(64),
-  ),
-});
+export const WorkspaceShellMessageSchema = ConversationMessageSchema;
 
 export const WorkspaceShellViewerSchema = Schema.Struct({
   participantId: UuidStringSchema,
@@ -219,9 +215,7 @@ export type WorkspaceShellDirectMessage = Schema.Schema.Type<
 export type WorkspaceShellActiveConversation = Schema.Schema.Type<
   typeof WorkspaceShellActiveConversationSchema
 >;
-export type WorkspaceShellMessage = Schema.Schema.Type<
-  typeof WorkspaceShellMessageSchema
->;
+export type WorkspaceShellMessage = ConversationMessage;
 export type WorkspaceShellViewer = Schema.Schema.Type<
   typeof WorkspaceShellViewerSchema
 >;
@@ -252,6 +246,9 @@ export interface WorkspaceShellChannelSnapshot {
   readonly purpose: string;
   readonly kind: ChannelKind;
   readonly lastSequence: bigint;
+  readonly lastReadSequence: bigint;
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
   readonly instructionVersion: number;
   readonly archivedAt: Date | null;
   readonly viewerRole: ConversationMemberRole;
@@ -285,6 +282,9 @@ export interface WorkspaceShellDirectMessageSnapshot {
   readonly conversationId: ConversationId;
   readonly kind: "dm" | "group_dm";
   readonly lastSequence: bigint;
+  readonly lastReadSequence: bigint;
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
   readonly participants: readonly {
     readonly participantId: ParticipantId;
     readonly displayName: string;
@@ -305,15 +305,7 @@ export type WorkspaceShellActiveConversationSnapshot =
       readonly members: readonly WorkspaceShellConversationMemberSnapshot[];
     };
 
-export interface WorkspaceShellMessageSnapshot {
-  readonly id: MessageId;
-  readonly conversationId: ConversationId;
-  readonly senderParticipantId: ParticipantId;
-  readonly senderDisplayName: string;
-  readonly sequence: bigint;
-  readonly postedAt: Date;
-  readonly blocks: readonly TextBlock[];
-}
+export type WorkspaceShellMessageSnapshot = ConversationMessageSnapshot;
 
 export interface WorkspaceShellSnapshot {
   readonly workspace: {
@@ -399,6 +391,9 @@ function toShellChannelWire(
     purpose: channel.purpose,
     kind: channel.kind,
     lastSequence: channel.lastSequence.toString(),
+    lastReadSequence: channel.lastReadSequence.toString(),
+    unreadCount: channel.unreadCount,
+    unreadMentionCount: channel.unreadMentionCount,
     instructionVersion: channel.instructionVersion,
     archivedAt:
       channel.archivedAt === null ? null : channel.archivedAt.toISOString(),
@@ -413,6 +408,9 @@ function toShellDirectMessageWire(
     conversationId: dm.conversationId,
     kind: dm.kind,
     lastSequence: dm.lastSequence.toString(),
+    lastReadSequence: dm.lastReadSequence.toString(),
+    unreadCount: dm.unreadCount,
+    unreadMentionCount: dm.unreadMentionCount,
     participants: dm.participants.map((member) => ({
       participantId: member.participantId,
       displayName: member.displayName,
@@ -500,14 +498,6 @@ export function toWorkspaceShellWireRecord(
       snapshot.activeConversation === null
         ? null
         : toActiveConversationWire(snapshot.activeConversation),
-    messages: snapshot.messages.map((message) => ({
-      id: message.id,
-      conversationId: message.conversationId,
-      senderParticipantId: message.senderParticipantId,
-      senderDisplayName: message.senderDisplayName,
-      sequence: message.sequence.toString(),
-      postedAt: message.postedAt.toISOString(),
-      blocks: message.blocks,
-    })),
+    messages: snapshot.messages.map(toConversationMessageWireRecord),
   };
 }

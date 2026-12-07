@@ -51,6 +51,7 @@ export interface DoorParityReport {
   readonly openApiHasSendPath: boolean;
   readonly openApiHasShellGetPath: boolean;
   readonly openApiHasB05Paths: boolean;
+  readonly openApiHasB06Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpScopeFiltered: boolean;
@@ -859,6 +860,26 @@ export async function runDoorParitySuite(
     isRecord(openApiDoc.paths["/v1/direct-messages"]) &&
     isRecord(openApiDoc.paths["/v1/direct-messages"].post);
 
+  const openApiHasB06Paths =
+    openApiRes.ok &&
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.paths) &&
+    isRecord(openApiDoc.paths["/v1/messages"]) &&
+    isRecord(openApiDoc.paths["/v1/messages"].patch) &&
+    isRecord(openApiDoc.paths["/v1/messages"].delete) &&
+    !("requestBody" in openApiDoc.paths["/v1/messages"].delete) &&
+    isRecord(openApiDoc.paths["/v1/messages/thread"]) &&
+    isRecord(openApiDoc.paths["/v1/messages/thread"].get) &&
+    !("requestBody" in openApiDoc.paths["/v1/messages/thread"].get) &&
+    isRecord(openApiDoc.paths["/v1/messages/revisions"]) &&
+    isRecord(openApiDoc.paths["/v1/messages/revisions"].get) &&
+    !("requestBody" in openApiDoc.paths["/v1/messages/revisions"].get) &&
+    isRecord(openApiDoc.paths["/v1/messages/search"]) &&
+    isRecord(openApiDoc.paths["/v1/messages/search"].get) &&
+    !("requestBody" in openApiDoc.paths["/v1/messages/search"].get) &&
+    isRecord(openApiDoc.paths["/v1/conversations/read"]) &&
+    isRecord(openApiDoc.paths["/v1/conversations/read"].post);
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1284,17 +1305,35 @@ export async function runDoorParitySuite(
           buildAuthHeaders(fixture.sendOnlyToken, fixture.workspaceId),
           rawTexts,
         )
-      : ["messages_send"];
+      : ["messages_send", "messages_edit", "messages_delete"];
   const mcpScopeFiltered =
     readOnlyToolNames.includes("workspaces_shell") &&
     readOnlyToolNames.includes("get_channel_instructions") &&
+    readOnlyToolNames.includes("messages_list_thread") &&
+    readOnlyToolNames.includes("messages_list_revisions") &&
+    readOnlyToolNames.includes("messages_search") &&
+    readOnlyToolNames.includes("conversations_mark_read") &&
     !readOnlyToolNames.includes("messages_send") &&
+    !readOnlyToolNames.includes("messages_edit") &&
+    !readOnlyToolNames.includes("messages_delete") &&
     !readOnlyToolNames.includes("channels_create") &&
     !readOnlyToolNames.includes("conversations_create_dm") &&
     sendOnlyToolNames.includes("messages_send") &&
+    sendOnlyToolNames.includes("messages_edit") &&
+    sendOnlyToolNames.includes("messages_delete") &&
     !sendOnlyToolNames.includes("workspaces_shell") &&
     !sendOnlyToolNames.includes("get_channel_instructions") &&
+    !sendOnlyToolNames.includes("messages_list_thread") &&
+    !sendOnlyToolNames.includes("messages_list_revisions") &&
+    !sendOnlyToolNames.includes("messages_search") &&
+    !sendOnlyToolNames.includes("conversations_mark_read") &&
     humanToolNames.includes("get_channel_instructions") &&
+    humanToolNames.includes("messages_list_thread") &&
+    humanToolNames.includes("messages_list_revisions") &&
+    humanToolNames.includes("messages_search") &&
+    humanToolNames.includes("messages_edit") &&
+    humanToolNames.includes("messages_delete") &&
+    humanToolNames.includes("conversations_mark_read") &&
     humanToolNames.includes("channels_create") &&
     humanToolNames.includes("channels_update") &&
     humanToolNames.includes("channels_archive") &&
@@ -1530,11 +1569,336 @@ export async function runDoorParitySuite(
     });
   }
 
+  const b06Token = `zirconparity${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+  const b06EditedToken = `cobaltparity${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+  const b06RootRes = await callRestDoor(app, humanHeaders, {
+    conversationId: fixture.conversationId,
+    idempotencyKey: `b06-root-${randomUUID()}`,
+    blocks: [{ type: "text", text: `Parity root ${b06Token}` }],
+  });
+  rawTexts.push(b06RootRes.rawText);
+
+  if (b06RootRes.ok) {
+    const b06RootId = b06RootRes.body.id;
+    const b06ReplyRes = await callRestDoor(app, agentHeaders, {
+      conversationId: fixture.conversationId,
+      idempotencyKey: `b06-reply-${randomUUID()}`,
+      blocks: [{ type: "text", text: `Parity broadcast reply ${b06Token}` }],
+      threadRootMessageId: b06RootId,
+      broadcastToChannel: true,
+    });
+    rawTexts.push(b06ReplyRes.rawText);
+
+    const threadOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "messages.listThread",
+        humanHeaders,
+        {
+          conversationId: fixture.conversationId,
+          threadRootMessageId: b06RootId,
+          limit: 20,
+        },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/messages/thread",
+        humanHeaders,
+        {
+          conversationId: fixture.conversationId,
+          threadRootMessageId: b06RootId,
+          limit: 20,
+        },
+      ),
+      mcp: await callGenericMcpDoor(app, "messages_list_thread", humanHeaders, {
+        conversationId: fixture.conversationId,
+        threadRootMessageId: b06RootId,
+        limit: 20,
+      }),
+    };
+    rawTexts.push(
+      threadOutcomes.trpc.rawText,
+      threadOutcomes.rest.rawText,
+      threadOutcomes.mcp.rawText,
+    );
+    const threadMatched =
+      b06ReplyRes.ok &&
+      threadOutcomes.trpc.ok &&
+      threadOutcomes.rest.ok &&
+      threadOutcomes.mcp.ok &&
+      JSON.stringify(threadOutcomes.trpc.body) ===
+        JSON.stringify(threadOutcomes.rest.body) &&
+      JSON.stringify(threadOutcomes.trpc.body) ===
+        JSON.stringify(threadOutcomes.mcp.body);
+    cases.push({
+      name: "b06-thread-list-parity",
+      matched: threadMatched,
+      outcomes: threadOutcomes,
+      detail: threadMatched
+        ? "all 3 doors returned identical Thread root and reply payload"
+        : "mismatch across doors on messages.listThread",
+    });
+
+    const editRest = await callGenericRestDoor(
+      app,
+      "PATCH",
+      "/v1/messages",
+      humanHeaders,
+      {
+        conversationId: fixture.conversationId,
+        messageId: b06RootId,
+        blocks: [
+          { type: "text", text: `Parity root edited ${b06EditedToken}` },
+        ],
+        expectedRevision: 0,
+      },
+    );
+    rawTexts.push(editRest.rawText);
+
+    const revisionOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "messages.listRevisions",
+        humanHeaders,
+        { conversationId: fixture.conversationId, messageId: b06RootId },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/messages/revisions",
+        humanHeaders,
+        { conversationId: fixture.conversationId, messageId: b06RootId },
+      ),
+      mcp: await callGenericMcpDoor(
+        app,
+        "messages_list_revisions",
+        humanHeaders,
+        { conversationId: fixture.conversationId, messageId: b06RootId },
+      ),
+    };
+    rawTexts.push(
+      revisionOutcomes.trpc.rawText,
+      revisionOutcomes.rest.rawText,
+      revisionOutcomes.mcp.rawText,
+    );
+    const revisionMatched =
+      editRest.ok &&
+      revisionOutcomes.trpc.ok &&
+      revisionOutcomes.rest.ok &&
+      revisionOutcomes.mcp.ok &&
+      JSON.stringify(revisionOutcomes.trpc.body) ===
+        JSON.stringify(revisionOutcomes.rest.body) &&
+      JSON.stringify(revisionOutcomes.trpc.body) ===
+        JSON.stringify(revisionOutcomes.mcp.body) &&
+      isRecord(revisionOutcomes.trpc.body) &&
+      revisionOutcomes.trpc.body.revisionCount === 1;
+    cases.push({
+      name: "b06-edit-and-revisions-parity",
+      matched: revisionMatched,
+      outcomes: revisionOutcomes,
+      detail: revisionMatched
+        ? "all 3 doors returned identical revision history after PATCH edit"
+        : "mismatch across doors on messages.listRevisions",
+    });
+
+    const searchOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "messages.search",
+        humanHeaders,
+        {
+          query: b06EditedToken,
+          conversationId: fixture.conversationId,
+          limit: 10,
+        },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/messages/search",
+        humanHeaders,
+        {
+          query: b06EditedToken,
+          conversationId: fixture.conversationId,
+          limit: 10,
+        },
+      ),
+      mcp: await callGenericMcpDoor(app, "messages_search", humanHeaders, {
+        query: b06EditedToken,
+        conversationId: fixture.conversationId,
+        limit: 10,
+      }),
+    };
+    rawTexts.push(
+      searchOutcomes.trpc.rawText,
+      searchOutcomes.rest.rawText,
+      searchOutcomes.mcp.rawText,
+    );
+    const searchMatched =
+      searchOutcomes.trpc.ok &&
+      searchOutcomes.rest.ok &&
+      searchOutcomes.mcp.ok &&
+      JSON.stringify(searchOutcomes.trpc.body) ===
+        JSON.stringify(searchOutcomes.rest.body) &&
+      JSON.stringify(searchOutcomes.trpc.body) ===
+        JSON.stringify(searchOutcomes.mcp.body) &&
+      isRecord(searchOutcomes.trpc.body) &&
+      Array.isArray(searchOutcomes.trpc.body.hits) &&
+      searchOutcomes.trpc.body.hits.length === 1;
+    cases.push({
+      name: "b06-search-parity",
+      matched: searchMatched,
+      outcomes: searchOutcomes,
+      detail: searchMatched
+        ? "all 3 doors returned identical scoped search hits"
+        : "mismatch across doors on messages.search",
+    });
+
+    const markReadOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "conversations.markRead",
+        humanHeaders,
+        { conversationId: fixture.conversationId },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/conversations/read",
+        humanHeaders,
+        { conversationId: fixture.conversationId },
+      ),
+      mcp: await callGenericMcpDoor(
+        app,
+        "conversations_mark_read",
+        humanHeaders,
+        { conversationId: fixture.conversationId },
+      ),
+    };
+    rawTexts.push(
+      markReadOutcomes.trpc.rawText,
+      markReadOutcomes.rest.rawText,
+      markReadOutcomes.mcp.rawText,
+    );
+    const markReadMatched =
+      markReadOutcomes.trpc.ok &&
+      markReadOutcomes.rest.ok &&
+      markReadOutcomes.mcp.ok &&
+      isRecord(markReadOutcomes.trpc.body) &&
+      isRecord(markReadOutcomes.rest.body) &&
+      isRecord(markReadOutcomes.mcp.body) &&
+      markReadOutcomes.trpc.body.lastReadSequence ===
+        markReadOutcomes.rest.body.lastReadSequence &&
+      markReadOutcomes.trpc.body.lastReadSequence ===
+        markReadOutcomes.mcp.body.lastReadSequence &&
+      markReadOutcomes.mcp.body.unreadCount === 0;
+    cases.push({
+      name: "b06-mark-read-parity",
+      matched: markReadMatched,
+      outcomes: markReadOutcomes,
+      detail: markReadMatched
+        ? "all 3 doors converged on monotonic read cursor with 0 unread"
+        : "mismatch across doors on conversations.markRead",
+    });
+
+    const deleteOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "messages.delete",
+        humanHeaders,
+        { conversationId: fixture.conversationId, messageId: b06RootId },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "DELETE",
+        "/v1/messages",
+        humanHeaders,
+        { conversationId: fixture.conversationId, messageId: b06RootId },
+      ),
+      mcp: await callGenericMcpDoor(app, "messages_delete", humanHeaders, {
+        conversationId: fixture.conversationId,
+        messageId: b06RootId,
+      }),
+    };
+    rawTexts.push(
+      deleteOutcomes.trpc.rawText,
+      deleteOutcomes.rest.rawText,
+      deleteOutcomes.mcp.rawText,
+    );
+    const deleteMatched =
+      deleteOutcomes.trpc.ok &&
+      deleteOutcomes.rest.ok &&
+      deleteOutcomes.mcp.ok &&
+      isRecord(deleteOutcomes.trpc.body) &&
+      deleteOutcomes.trpc.body.alreadyDeleted === false &&
+      isRecord(deleteOutcomes.rest.body) &&
+      deleteOutcomes.rest.body.alreadyDeleted === true &&
+      isRecord(deleteOutcomes.mcp.body) &&
+      deleteOutcomes.mcp.body.alreadyDeleted === true;
+    cases.push({
+      name: "b06-delete-idempotent-parity",
+      matched: deleteMatched,
+      outcomes: deleteOutcomes,
+      detail: deleteMatched
+        ? "tRPC, bodyless REST DELETE, and MCP converged idempotently on soft delete"
+        : "mismatch across doors on messages.delete",
+    });
+
+    const readOnlyEditDenied = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "messages.edit",
+        readOnlyHeaders,
+        {
+          conversationId: fixture.conversationId,
+          messageId: b06RootId,
+          blocks: [{ type: "text", text: "Denied" }],
+        },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "PATCH",
+        "/v1/messages",
+        readOnlyHeaders,
+        {
+          conversationId: fixture.conversationId,
+          messageId: b06RootId,
+          blocks: [{ type: "text", text: "Denied" }],
+        },
+      ),
+      mcp: await callGenericMcpDoor(app, "messages_edit", readOnlyHeaders, {
+        conversationId: fixture.conversationId,
+        messageId: b06RootId,
+        blocks: [{ type: "text", text: "Denied" }],
+      }),
+    };
+    rawTexts.push(
+      readOnlyEditDenied.trpc.rawText,
+      readOnlyEditDenied.rest.rawText,
+      readOnlyEditDenied.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "b06-edit-missing-send-scope",
+        "FORBIDDEN",
+        readOnlyEditDenied,
+      ),
+    );
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
     openApiHasShellGetPath &&
     openApiHasB05Paths &&
+    openApiHasB06Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpScopeFiltered &&
@@ -1546,6 +1910,7 @@ export async function runDoorParitySuite(
     openApiHasSendPath,
     openApiHasShellGetPath,
     openApiHasB05Paths,
+    openApiHasB06Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpScopeFiltered,

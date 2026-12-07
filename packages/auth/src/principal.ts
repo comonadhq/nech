@@ -26,6 +26,7 @@ export type ConnectionId = Id<"Connection">;
 export type CredentialId = Id<"Credential">;
 export type ContactId = Id<"Contact">;
 export type MessageId = Id<"Message">;
+export type MessageRevisionId = Id<"MessageRevision">;
 export type OutboxId = Id<"Outbox">;
 export type WorkspaceInviteId = Id<"WorkspaceInvite">;
 export type ChannelInstructionId = Id<"ChannelInstruction">;
@@ -89,6 +90,12 @@ export function parseContactId(raw: string): Result<ContactId, string> {
 
 export function parseMessageId(raw: string): Result<MessageId, string> {
   return parseUuid(raw, "Message");
+}
+
+export function parseMessageRevisionId(
+  raw: string,
+): Result<MessageRevisionId, string> {
+  return parseUuid(raw, "MessageRevision");
 }
 
 export function parseOutboxId(raw: string): Result<OutboxId, string> {

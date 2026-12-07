@@ -98,6 +98,9 @@ describe("packages/domain messaging contracts and aggregate", () => {
       outboxId: outboxId.value,
       inboxCount: 2,
       replayed: false,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
     };
 
     const event = toMessagePosted(ws.value, sender.value, posted);
@@ -128,6 +131,9 @@ describe("packages/domain messaging contracts and aggregate", () => {
       postedAt: "2026-12-03T06:00:00.000Z",
       inboxCount: 2,
       replayed: false,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
     });
   });
 

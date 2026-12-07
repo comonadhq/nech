@@ -8,17 +8,27 @@ import {
   type CreateDirectMessageInputDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,
+  type DeleteMessageResponseDto,
+  type EditMessageInputDto,
+  type EditMessageResponseDto,
   type GetChannelInstructionsResponseDto,
   type HumanWorkspacesResponseDto,
   type IssueWorkspaceInviteInputDto,
   type IssueWorkspaceInviteResponseDto,
   type LeaveConversationResponseDto,
+  type ListMessageRevisionsResponseDto,
+  type ListThreadMessagesInputDto,
+  type ListThreadMessagesResponseDto,
   type ListWorkspaceInvitesResponseDto,
+  type MarkConversationReadInputDto,
+  type MarkConversationReadResponseDto,
   type PreviewWorkspaceInviteResponseDto,
   type PublishChannelInstructionsInputDto,
   type PublishChannelInstructionsResponseDto,
   type RedeemWorkspaceInviteResponseDto,
   type RevokeWorkspaceInviteResponseDto,
+  type SearchMessagesInputDto,
+  type SearchMessagesResponseDto,
   type SendMessageInputDto,
   type SendMessageResponseDto,
   type UpdateChannelInputDto,
@@ -31,7 +41,13 @@ import { getApiBaseUrl } from "./env";
 import { isRecord } from "./shared";
 import { getAccessToken } from "./supabase-server";
 import {
+  parseDeleteMessageResponse,
+  parseEditMessageResponse,
   parseHumanWorkspacesResponse,
+  parseListMessageRevisionsResponse,
+  parseListThreadMessagesResponse,
+  parseMarkConversationReadResponse,
+  parseSearchMessagesResponse,
   parseSendMessageResponse,
   parseWorkspaceShellResponse,
 } from "./workspace-shell-model";
@@ -509,6 +525,125 @@ export async function sendMessage(
     body: input,
     parse: parseSendMessageResponse,
     malformedMessage: "malformed send message response",
+    signal: options?.signal,
+  });
+}
+
+export async function editMessage(
+  accessToken: string,
+  workspaceId: string,
+  input: EditMessageInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<EditMessageResponseDto>> {
+  return callApi({
+    method: "PATCH",
+    path: "/v1/messages",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseEditMessageResponse,
+    malformedMessage: "malformed edit message response",
+    signal: options?.signal,
+  });
+}
+
+export async function deleteMessage(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  messageId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<DeleteMessageResponseDto>> {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/messages",
+    accessToken,
+    workspaceId,
+    query: { conversationId, messageId },
+    parse: parseDeleteMessageResponse,
+    malformedMessage: "malformed delete message response",
+    signal: options?.signal,
+  });
+}
+
+export async function listThreadMessages(
+  accessToken: string,
+  workspaceId: string,
+  input: ListThreadMessagesInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListThreadMessagesResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/messages/thread",
+    accessToken,
+    workspaceId,
+    query: {
+      conversationId: input.conversationId,
+      threadRootMessageId: input.threadRootMessageId,
+      limit: input.limit !== undefined ? String(input.limit) : undefined,
+    },
+    parse: parseListThreadMessagesResponse,
+    malformedMessage: "malformed thread messages response",
+    signal: options?.signal,
+  });
+}
+
+export async function listMessageRevisions(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  messageId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListMessageRevisionsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/messages/revisions",
+    accessToken,
+    workspaceId,
+    query: { conversationId, messageId },
+    parse: parseListMessageRevisionsResponse,
+    malformedMessage: "malformed message revisions response",
+    signal: options?.signal,
+  });
+}
+
+export async function searchMessages(
+  accessToken: string,
+  workspaceId: string,
+  input: SearchMessagesInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<SearchMessagesResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/messages/search",
+    accessToken,
+    workspaceId,
+    query: {
+      query: input.query,
+      conversationId: input.conversationId,
+      senderParticipantId: input.senderParticipantId,
+      limit: input.limit !== undefined ? String(input.limit) : undefined,
+    },
+    parse: parseSearchMessagesResponse,
+    malformedMessage: "malformed message search response",
+    signal: options?.signal,
+  });
+}
+
+export async function markConversationRead(
+  accessToken: string,
+  workspaceId: string,
+  input: MarkConversationReadInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<MarkConversationReadResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/conversations/read",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseMarkConversationReadResponse,
+    malformedMessage: "malformed mark read response",
     signal: options?.signal,
   });
 }

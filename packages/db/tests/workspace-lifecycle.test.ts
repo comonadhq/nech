@@ -860,9 +860,7 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       idempotencyKey: requireOk(parseIdempotencyKey("deadlock-order-1")),
       blocks: [{ type: "text", text: "Must serialize without deadlock" }],
     });
-    expect(await waitForLockWaiter(admin, "from public.conversations")).toBe(
-      true,
-    );
+    expect(await waitForLockWaiter(admin, "append_message_in_tx")).toBe(true);
     releaseRemoval?.();
 
     const [removalResult, sendResult] = await Promise.all([

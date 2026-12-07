@@ -10,20 +10,34 @@ import type {
   ConversationUnavailable,
   CreateChannelCommand,
   CreateDirectMessageCommand,
+  DeletedMessageSnapshot,
+  DeleteMessageCommand,
+  EditedMessageSnapshot,
+  EditMessageCommand,
   Forbidden,
   InvalidInput,
   InviteUnavailable,
   IssuedWorkspaceInviteSnapshot,
   IssueWorkspaceInviteCommand,
   LeftConversationSnapshot,
+  ListMessageRevisionsQuery,
+  ListThreadMessagesQuery,
   LoadWorkspaceShellQuery,
+  MarkConversationReadCommand,
+  MessageMutationFailure,
+  MessageQueryFailure,
+  MessageRevisionsListSnapshot,
   PostedMessage,
   PublishChannelInstructionsCommand,
+  ReadCursorSnapshot,
   RemoveConversationMemberCommand,
   RevokeWorkspaceInviteCommand,
+  SearchMessagesQueryCommand,
+  SearchMessagesResultSnapshot,
   SendFailure,
   SendMessage,
   StorageUnavailable,
+  ThreadMessagesSnapshot,
   Unauthenticated,
   UpdateChannelCommand,
   UpdateChannelMemberRoleCommand,
@@ -59,6 +73,42 @@ export interface MessageTransactionScope {
   readonly appendMessage: (
     command: SendMessage,
   ) => Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable>;
+  readonly editMessage: (
+    command: EditMessageCommand,
+  ) => Effect.Effect<
+    EditedMessageSnapshot,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly deleteMessage: (
+    command: DeleteMessageCommand,
+  ) => Effect.Effect<
+    DeletedMessageSnapshot,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly listThreadMessages: (
+    query: ListThreadMessagesQuery,
+  ) => Effect.Effect<
+    ThreadMessagesSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly listMessageRevisions: (
+    query: ListMessageRevisionsQuery,
+  ) => Effect.Effect<
+    MessageRevisionsListSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly searchMessages: (
+    query: SearchMessagesQueryCommand,
+  ) => Effect.Effect<
+    SearchMessagesResultSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly markConversationRead: (
+    command: MarkConversationReadCommand,
+  ) => Effect.Effect<
+    ReadCursorSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
   readonly loadWorkspaceShell: (
     query: LoadWorkspaceShellQuery,
   ) => Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure>;
@@ -156,10 +206,154 @@ export function loadWorkspaceShell(
   });
 }
 
+export function editMessage(
+  command: EditMessageCommand,
+): Effect.Effect<
+  EditedMessageSnapshot,
+  Unauthenticated | MessageMutationFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.editMessage(command),
+    );
+  });
+}
+
+export function deleteMessage(
+  command: DeleteMessageCommand,
+): Effect.Effect<
+  DeletedMessageSnapshot,
+  Unauthenticated | MessageMutationFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.deleteMessage(command),
+    );
+  });
+}
+
+export function listThreadMessages(
+  query: ListThreadMessagesQuery,
+): Effect.Effect<
+  ThreadMessagesSnapshot,
+  Unauthenticated | MessageQueryFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.listThreadMessages(query),
+    );
+  });
+}
+
+export function listMessageRevisions(
+  query: ListMessageRevisionsQuery,
+): Effect.Effect<
+  MessageRevisionsListSnapshot,
+  Unauthenticated | MessageQueryFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.listMessageRevisions(query),
+    );
+  });
+}
+
+export function searchMessages(
+  query: SearchMessagesQueryCommand,
+): Effect.Effect<
+  SearchMessagesResultSnapshot,
+  Unauthenticated | MessageQueryFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.searchMessages(query),
+    );
+  });
+}
+
+export function markConversationRead(
+  command: MarkConversationReadCommand,
+): Effect.Effect<
+  ReadCursorSnapshot,
+  Unauthenticated | MessageQueryFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.markConversationRead(command),
+    );
+  });
+}
+
 export interface MessagingServiceShape {
   readonly send: (
     command: SendMessage,
   ) => Effect.Effect<PostedMessage, SendFailure, ParticipantInvocation>;
+  readonly edit: (
+    command: EditMessageCommand,
+  ) => Effect.Effect<
+    EditedMessageSnapshot,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly delete: (
+    command: DeleteMessageCommand,
+  ) => Effect.Effect<
+    DeletedMessageSnapshot,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly listThread: (
+    query: ListThreadMessagesQuery,
+  ) => Effect.Effect<
+    ThreadMessagesSnapshot,
+    Unauthenticated | MessageQueryFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly listRevisions: (
+    query: ListMessageRevisionsQuery,
+  ) => Effect.Effect<
+    MessageRevisionsListSnapshot,
+    Unauthenticated | MessageQueryFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly search: (
+    query: SearchMessagesQueryCommand,
+  ) => Effect.Effect<
+    SearchMessagesResultSnapshot,
+    Unauthenticated | MessageQueryFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly markRead: (
+    command: MarkConversationReadCommand,
+  ) => Effect.Effect<
+    ReadCursorSnapshot,
+    Unauthenticated | MessageQueryFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly loadShell: (
     query: LoadWorkspaceShellQuery,
   ) => Effect.Effect<
@@ -185,6 +379,30 @@ export const MessagingServiceLive: Layer.Layer<
     return {
       send: (command) =>
         sendMessage(command).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      edit: (command) =>
+        editMessage(command).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      delete: (command) =>
+        deleteMessage(command).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      listThread: (query) =>
+        listThreadMessages(query).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      listRevisions: (query) =>
+        listMessageRevisions(query).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      search: (query) =>
+        searchMessages(query).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      markRead: (command) =>
+        markConversationRead(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
       loadShell: (query) =>

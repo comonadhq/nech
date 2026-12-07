@@ -21,7 +21,9 @@ import {
   type CookieToSet,
 } from "../src/lib/shared";
 import {
+  canViewerDeleteMessage,
   composeShellMessage,
+  parseConversationMessage,
   parseWorkspaceShellView,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
@@ -50,6 +52,9 @@ const SAMPLE_VIEW: WorkspaceShellView = {
       purpose: "Main channel",
       kind: "public_channel",
       lastSequence: "1",
+      lastReadSequence: "0",
+      unreadCount: 1,
+      unreadMentionCount: 0,
       instructionVersion: 0,
       archivedAt: null,
       viewerRole: "owner",
@@ -61,6 +66,9 @@ const SAMPLE_VIEW: WorkspaceShellView = {
       purpose: "Engineering updates",
       kind: "public_channel",
       lastSequence: "0",
+      lastReadSequence: "0",
+      unreadCount: 0,
+      unreadMentionCount: 0,
       instructionVersion: 0,
       archivedAt: null,
       viewerRole: "owner",
@@ -76,6 +84,9 @@ const SAMPLE_VIEW: WorkspaceShellView = {
     purpose: "Main channel",
     kind: "public_channel",
     lastSequence: "1",
+    lastReadSequence: "0",
+    unreadCount: 1,
+    unreadMentionCount: 0,
     instructionVersion: 0,
     archivedAt: null,
     viewerRole: "owner",
@@ -237,6 +248,9 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
           conversationId: "55555555-5555-4555-8555-555555555555",
           kind: "dm",
           lastSequence: "0",
+          lastReadSequence: "0",
+          unreadCount: 0,
+          unreadMentionCount: 0,
           participants: [
             {
               participantId: "22222222-2222-4222-8222-222222222222",
@@ -276,6 +290,115 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
         viewer: { ...SAMPLE_VIEW.viewer, canSend: "yes" },
       }),
     ).toBeUndefined();
+
+    const threaded = composeShellMessage(
+      SAMPLE_VIEW,
+      "Reply with broadcast",
+      "idem-thread-1",
+      {
+        threadRootMessageId: "77777777-7777-4777-8777-777777777777",
+        broadcastToChannel: true,
+        mentionParticipantIds: [
+          "66666666-6666-4666-8666-666666666666",
+          "66666666-6666-4666-8666-666666666666",
+        ],
+      },
+    );
+    expect(threaded).toEqual({
+      ok: true,
+      input: {
+        conversationId: "33333333-3333-4333-8333-333333333333",
+        idempotencyKey: "idem-thread-1",
+        blocks: [{ type: "text", text: "Reply with broadcast" }],
+        threadRootMessageId: "77777777-7777-4777-8777-777777777777",
+        broadcastToChannel: true,
+        mentionParticipantIds: ["66666666-6666-4666-8666-666666666666"],
+      },
+    });
+    if (threaded.ok) {
+      const pendingThread = createPendingSubmission({
+        idempotencyKey: threaded.input.idempotencyKey,
+        conversationId: threaded.input.conversationId,
+        channelSlug: "general",
+        channelName: "General",
+        text: "Reply with broadcast",
+        threadRootMessageId: threaded.input.threadRootMessageId,
+        broadcastToChannel: threaded.input.broadcastToChannel,
+        mentionParticipantIds: threaded.input.mentionParticipantIds,
+      });
+      expect(toRetrySendInput(pendingThread)).toEqual(threaded.input);
+    }
+
+    expect(
+      composeShellMessage(SAMPLE_VIEW, "Invalid broadcast", "idem-bad-bc", {
+        broadcastToChannel: true,
+      }).ok,
+    ).toBe(false);
+
+    const liveMsg = parseConversationMessage({
+      status: "live",
+      id: "88888888-8888-4888-8888-888888888888",
+      conversationId: "33333333-3333-4333-8333-333333333333",
+      senderParticipantId: "66666666-6666-4666-8666-666666666666",
+      senderDisplayName: "Bob",
+      sequence: "2",
+      postedAt: "2026-12-07T07:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [{ type: "text", text: "Hi" }],
+      mentions: [],
+    });
+    expect(liveMsg?.status).toBe("live");
+    if (liveMsg !== undefined) {
+      expect(canViewerDeleteMessage(SAMPLE_VIEW, liveMsg)).toBe(true);
+    }
+    expect(
+      parseConversationMessage({
+        status: "live",
+        id: "88888888-8888-4888-8888-888888888888",
+        conversationId: "33333333-3333-4333-8333-333333333333",
+        senderParticipantId: "66666666-6666-4666-8666-666666666666",
+        senderDisplayName: "Bob",
+        sequence: "2",
+        postedAt: "2026-12-07T07:00:00.000Z",
+        threadRootMessageId: null,
+        broadcastToChannel: false,
+        replyCount: 0,
+        latestReplyAt: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        blocks: [],
+        mentions: [],
+      }),
+    ).toBeUndefined();
+    const deletedMsg = parseConversationMessage({
+      status: "deleted",
+      id: "99999999-9999-4999-8999-999999999999",
+      conversationId: "33333333-3333-4333-8333-333333333333",
+      senderParticipantId: "66666666-6666-4666-8666-666666666666",
+      senderDisplayName: "Bob",
+      sequence: "3",
+      postedAt: "2026-12-07T07:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 1,
+      latestReplyAt: "2026-12-07T07:01:00.000Z",
+      revisionCount: 1,
+      editedAt: null,
+      deletedAt: "2026-12-07T07:02:00.000Z",
+      blocks: [],
+      mentions: [],
+    });
+    expect(deletedMsg?.status).toBe("deleted");
+    if (deletedMsg !== undefined) {
+      expect(canViewerDeleteMessage(SAMPLE_VIEW, deletedMsg)).toBe(false);
+    }
   });
 
   test("mergeCookies merges by name without clobbering earlier cookies and isRetryableAuthError classifies outages", () => {

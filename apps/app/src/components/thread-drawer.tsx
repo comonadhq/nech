@@ -1,0 +1,354 @@
+"use client";
+
+import type { ListThreadMessagesResponseDto } from "@nech/contracts";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Checkbox,
+  Label,
+  ScrollArea,
+  Textarea,
+} from "@nech/ui";
+import { Send, X } from "lucide-react";
+import * as React from "react";
+import { readApiError } from "../lib/shared";
+import {
+  parseListThreadMessagesResponse,
+  parseSendMessageResponse,
+  type WorkspaceShellView,
+} from "../lib/workspace-shell-model";
+import {
+  MentionPicker,
+  MessageCard,
+  type ActiveMemberOption,
+} from "./message-feed";
+
+interface ThreadDrawerProps {
+  readonly workspaceSlug: string;
+  readonly view: WorkspaceShellView;
+  readonly conversationId: string;
+  readonly threadRootMessageId: string;
+  readonly isChannel: boolean;
+  readonly isArchived: boolean;
+  readonly members: readonly ActiveMemberOption[];
+  readonly onClose: () => void;
+  readonly onOpenRevisions: (messageId: string) => void;
+  readonly onMutated: () => Promise<void>;
+}
+
+export function ThreadDrawer({
+  workspaceSlug,
+  view,
+  conversationId,
+  threadRootMessageId,
+  isChannel,
+  isArchived,
+  members,
+  onClose,
+  onOpenRevisions,
+  onMutated,
+}: ThreadDrawerProps): React.JSX.Element {
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [thread, setThread] =
+    React.useState<ListThreadMessagesResponseDto | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
+
+  const [replyText, setReplyText] = React.useState("");
+  const [broadcast, setBroadcast] = React.useState(false);
+  const [mentionIds, setMentionIds] = React.useState<readonly string[]>([]);
+  const [pendingKey, setPendingKey] = React.useState<string | null>(null);
+  const [sending, setSending] = React.useState(false);
+  const [sendError, setSendError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setLoading(true);
+    setError(null);
+
+    const url = new URL(
+      `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/thread`,
+      window.location.origin,
+    );
+    url.searchParams.set("conversationId", conversationId);
+    url.searchParams.set("threadRootMessageId", threadRootMessageId);
+    url.searchParams.set("limit", "100");
+
+    void fetch(url.toString(), {
+      method: "GET",
+      cache: "no-store",
+      headers: { accept: "application/json" },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!active) return;
+        if (response.status === 401) {
+          window.location.assign("/login");
+          return;
+        }
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = undefined;
+        }
+        if (!response.ok) {
+          setError(readApiError(payload, "Unable to load thread."));
+          return;
+        }
+        const parsed = parseListThreadMessagesResponse(payload);
+        if (parsed === undefined) {
+          setError("Received an invalid thread response.");
+          return;
+        }
+        setThread(parsed);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError("Network error while loading thread.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [workspaceSlug, conversationId, threadRootMessageId, reloadTick]);
+
+  React.useEffect(() => {
+    setReplyText("");
+    setBroadcast(false);
+    setMentionIds([]);
+    setPendingKey(null);
+    setSendError(null);
+  }, [conversationId, threadRootMessageId]);
+
+  async function refreshBoth(): Promise<void> {
+    setReloadTick((tick) => tick + 1);
+    await onMutated();
+  }
+
+  async function handleReplySubmit(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (sending || isArchived || !view.viewer.canSend) return;
+    const trimmed = replyText.trim();
+    if (trimmed === "") {
+      setSendError("Enter a reply before sending.");
+      return;
+    }
+    const idempotencyKey = pendingKey ?? crypto.randomUUID();
+    setPendingKey(idempotencyKey);
+    setSending(true);
+    setSendError(null);
+
+    try {
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            conversationId,
+            idempotencyKey,
+            blocks: [{ type: "text", text: trimmed }],
+            threadRootMessageId,
+            ...(isChannel && broadcast ? { broadcastToChannel: true } : {}),
+            ...(mentionIds.length > 0
+              ? { mentionParticipantIds: mentionIds }
+              : {}),
+          }),
+        },
+      );
+      if (response.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = undefined;
+      }
+      if (!response.ok) {
+        setSendError(readApiError(payload, "Unable to post thread reply."));
+        return;
+      }
+      if (parseSendMessageResponse(payload) === undefined) {
+        setSendError("Received an invalid thread reply confirmation.");
+        return;
+      }
+      setReplyText("");
+      setBroadcast(false);
+      setMentionIds([]);
+      setPendingKey(null);
+      await refreshBoth();
+    } catch {
+      setSendError("Network error while posting thread reply.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const rootDeleted = thread?.root.status === "deleted";
+  const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
+
+  return (
+    <aside
+      aria-label="Thread panel"
+      data-testid="thread-drawer"
+      className="flex w-full max-w-md shrink-0 flex-col border-l border-edge bg-surface-subtle"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3">
+        <div>
+          <h2 className="text-sm font-semibold text-ink">Thread</h2>
+          <p className="text-xs text-ink-muted">
+            {thread !== null
+              ? `${thread.replies.length} ${thread.replies.length === 1 ? "reply" : "replies"}`
+              : "Loading replies..."}
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label="Close thread"
+          onClick={onClose}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+
+      <ScrollArea className="flex-1 px-4 py-4">
+        {loading && thread === null ? (
+          <p className="text-sm text-ink-muted">Loading thread...</p>
+        ) : error !== null ? (
+          <Alert tone="danger">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : thread !== null ? (
+          <div className="space-y-4">
+            <ol aria-label="Thread root message" className="space-y-2">
+              <MessageCard
+                workspaceSlug={workspaceSlug}
+                view={view}
+                message={thread.root}
+                members={members}
+                inThreadView
+                onOpenRevisions={onOpenRevisions}
+                onMutated={refreshBoth}
+              />
+            </ol>
+
+            <div className="border-t border-edge pt-3">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Replies
+              </h3>
+              {thread.replies.length === 0 ? (
+                <p className="text-xs text-ink-muted">
+                  No replies yet. Start the thread below.
+                </p>
+              ) : (
+                <ol aria-label="Thread replies" className="space-y-2.5">
+                  {thread.replies.map((reply) => (
+                    <MessageCard
+                      key={reply.id}
+                      workspaceSlug={workspaceSlug}
+                      view={view}
+                      message={reply}
+                      members={members}
+                      inThreadView
+                      onOpenRevisions={onOpenRevisions}
+                      onMutated={refreshBoth}
+                    />
+                  ))}
+                </ol>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </ScrollArea>
+
+      <div className="border-t border-edge bg-surface p-4">
+        {rootDeleted ? (
+          <Alert tone="warning">
+            <AlertDescription>
+              The root message was deleted. Existing replies stay readable, but
+              new replies are closed.
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <form
+            onSubmit={(e) => void handleReplySubmit(e)}
+            className="space-y-2.5"
+          >
+            {sendError !== null ? (
+              <Alert tone="danger">
+                <AlertDescription>{sendError}</AlertDescription>
+              </Alert>
+            ) : null}
+            <Label htmlFor="thread-reply-input">Reply in thread</Label>
+            <Textarea
+              id="thread-reply-input"
+              rows={2}
+              placeholder={
+                isArchived
+                  ? "This channel is archived."
+                  : "Write a thread reply..."
+              }
+              value={replyText}
+              onChange={(e) => {
+                setReplyText(e.target.value);
+                setPendingKey(null);
+              }}
+              disabled={!canReply || sending}
+            />
+            <MentionPicker
+              members={members}
+              selectedIds={mentionIds}
+              disabled={!canReply || sending}
+              onChange={setMentionIds}
+              label="Mention in reply"
+            />
+            {isChannel ? (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="thread-broadcast-checkbox"
+                  checked={broadcast}
+                  disabled={!canReply || sending}
+                  onCheckedChange={(checked) => setBroadcast(checked === true)}
+                />
+                <Label
+                  htmlFor="thread-broadcast-checkbox"
+                  className="text-xs font-normal text-ink-secondary cursor-pointer"
+                >
+                  Also send to channel
+                </Label>
+              </div>
+            ) : null}
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                disabled={!canReply || sending || replyText.trim() === ""}
+              >
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{sending ? "Sending..." : "Send reply"}</span>
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </aside>
+  );
+}

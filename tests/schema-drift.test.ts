@@ -61,7 +61,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
-      value: { sqlTables: 16, drizzleTables: 14, liveChecked: false },
+      value: { sqlTables: 18, drizzleTables: 16, liveChecked: false },
     });
 
     const commentedForce = cloneSqlDirs();
@@ -90,30 +90,25 @@ describe("SQL and Drizzle schema:drift gate", () => {
 
     const partialPolicy = cloneSqlDirs();
     const stripInsertPolicy = (text: string): string =>
-      text.replace(/create policy messages_insert_member[\s\S]*?;\n/, "");
-    writeFileSync(
-      partialPolicy.schemaPath,
-      stripInsertPolicy(partialPolicy.originalSchema),
-    );
-    writeFileSync(
-      partialPolicy.migrationPath,
-      stripInsertPolicy(partialPolicy.originalMigration),
-    );
-    const b05SchemaPath = join(
+      text.replace(
+        /create policy messages_insert_message_writer[\s\S]*?;\n/,
+        "",
+      );
+    const b06SchemaPath = join(
       partialPolicy.schemasDir,
-      "30_workspace_communication.sql",
+      "40_threads_mentions_revisions_search_unread.sql",
     );
-    const b05MigrationPath = join(
+    const b06MigrationPath = join(
       partialPolicy.migrationsDir,
-      "20261206000200_b05_workspaces_channels_dms.sql",
+      "20261207000100_b06_threads_mentions_revisions_search_unread.sql",
     );
     writeFileSync(
-      b05SchemaPath,
-      stripInsertPolicy(readFileSync(b05SchemaPath, "utf8")),
+      b06SchemaPath,
+      stripInsertPolicy(readFileSync(b06SchemaPath, "utf8")),
     );
     writeFileSync(
-      b05MigrationPath,
-      stripInsertPolicy(readFileSync(b05MigrationPath, "utf8")),
+      b06MigrationPath,
+      stripInsertPolicy(readFileSync(b06MigrationPath, "utf8")),
     );
     const partialPolicyVerdict = await checkSchemaDrift({
       schemasDir: partialPolicy.schemasDir,
@@ -122,7 +117,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     expect(partialPolicyVerdict).toEqual({
       ok: false,
       error: [
-        "missing RLS policy on public.messages for role nech_tenant action insert",
+        "missing RLS policy on public.messages for role nech_message_writer action insert",
       ],
     });
 
@@ -414,6 +409,27 @@ describe("SQL and Drizzle schema:drift gate", () => {
       expect(dollarMismatchVerdict.error[0]).toContain(
         "drifted from declarative",
       );
+    }
+
+    const revokedGrantDrift = cloneSqlDirs();
+    const revokeLine =
+      "revoke select, insert on table public.messages from nech_tenant;\n";
+    const b06SchemaFile = join(
+      revokedGrantDrift.schemasDir,
+      "40_threads_mentions_revisions_search_unread.sql",
+    );
+    const b06SchemaText = readFileSync(b06SchemaFile, "utf8");
+    expect(b06SchemaText.includes(revokeLine)).toBe(true);
+    writeFileSync(b06SchemaFile, b06SchemaText.replace(revokeLine, ""));
+    const revokeVerdict = await checkSchemaDrift({
+      schemasDir: revokedGrantDrift.schemasDir,
+      migrationsDir: revokedGrantDrift.migrationsDir,
+    });
+    expect(revokeVerdict.ok).toBe(false);
+    if (!revokeVerdict.ok) {
+      expect(
+        revokeVerdict.error.some((msg) => msg.includes("public.messages")),
+      ).toBe(true);
     }
   });
 });
