@@ -257,6 +257,41 @@ describe("packages/runtime outbound webhook sender", () => {
     expect(warnings[0]).not.toContain(k1);
     expect(warnings[0]).not.toContain(rawKey1.toString("base64"));
 
+    const retiredKey = randomBytes(32).toString("base64");
+    const retiredRing = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `k_retired:${retiredKey}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "k_retired",
+    });
+    if (!retiredRing.ok) throw new Error(retiredRing.error.reason);
+    const retiredCipher: SecretCipher = createSecretCipher(retiredRing.value);
+    const sealedRetired = retiredCipher.seal(randomBytes(32), {
+      workspaceId: wsId,
+      connectionId: connId,
+      purpose: "outbound_sign",
+      secretId: s1,
+      keyId: "k_retired",
+    });
+    if (!sealedRetired.ok) throw new Error("retired seal failed");
+
+    nextStatus = 200;
+    const partialRingOutcome = await Effect.runPromise(
+      sender.send({
+        workspaceId: wsId,
+        connectionId: connId,
+        deliveryId,
+        destinationUrl,
+        envelopes: [
+          { secretId: s1, version: 2, ...sealedRetired.value },
+          { secretId: s2, version: 1, ...sealed2.value },
+        ],
+        rawBody: body,
+      }),
+    );
+    expect(partialRingOutcome).toEqual({ _tag: "HttpResponse", status: 200 });
+    expect(String(lastHeaders["webhook-signature"]).split(" ").length).toBe(1);
+    expect(warnings.length).toBe(2);
+    expect(warnings[1]).not.toContain(retiredKey);
+
     const dnsSender = makeOutboundWebhookSender({
       cipher,
       sign: testSigner,

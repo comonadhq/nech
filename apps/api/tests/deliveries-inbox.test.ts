@@ -357,6 +357,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       }),
     );
     expect(restAll.status).toBe(200);
+    expect(restAll.headers.get("cache-control")).toBe("no-store");
     const restAllBody = await readJsonObj(restAll);
     const items = Array.isArray(restAllBody.items) ? restAllBody.items : [];
     expect(items.length).toBe(3);
@@ -470,6 +471,78 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     expect(
       isRecord(trpcGuestBody.result) ? trpcGuestBody.result.data : undefined,
     ).toEqual(guestBody);
+
+    for (const badInboxQuery of [
+      "afterCursor=-1",
+      "afterCursor=abc",
+      "limit=0",
+      "limit=101",
+    ]) {
+      const badInboxRes = await app.fetch(
+        new Request(`http://localhost/v1/inbox?${badInboxQuery}`, {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${agentTokenA}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(badInboxRes.status).toBe(400);
+    }
+
+    const highCursorMsgId = randomUUID();
+    const highCursorVal = "9007199254740993";
+    await admin`insert into public.messages (
+      id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks
+    ) values (
+      ${highCursorMsgId}::uuid, ${wsAId}::uuid, ${convPublicAId}::uuid, ${partOwnerAId}::uuid, 9901, ${`hi-cur-${randomUUID()}`}, ${"b".repeat(64)}, '[{"type":"text","text":"bigint cursor probe"}]'::jsonb
+    )`;
+    await admin`insert into public.inbox_items (
+      workspace_id, recipient_participant_id, conversation_id, message_id, inbox_cursor
+    ) overriding system value values (
+      ${wsAId}::uuid, ${partAgentAId}::uuid, ${convPublicAId}::uuid, ${highCursorMsgId}::uuid, ${highCursorVal}::bigint
+    )`;
+
+    const restHigh = await app.fetch(
+      new Request(
+        "http://localhost/v1/inbox?afterCursor=9007199254740992&limit=5",
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${agentTokenA}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(restHigh.status).toBe(200);
+    const restHighBody = await readJsonObj(restHigh);
+    expect(restHighBody.nextCursor).toBe(highCursorVal);
+    const restHighItems = Array.isArray(restHighBody.items)
+      ? restHighBody.items
+      : [];
+    expect(restHighItems.length).toBe(1);
+    expect(restHighItems[0]).toMatchObject({
+      inboxCursor: highCursorVal,
+      message: { id: highCursorMsgId },
+    });
+
+    const trpcHighUrl = new URL("http://localhost/trpc/inbox.poll");
+    trpcHighUrl.searchParams.set(
+      "input",
+      JSON.stringify({ afterCursor: "9007199254740992", limit: 5 }),
+    );
+    const trpcHigh = await app.fetch(
+      new Request(trpcHighUrl.toString(), {
+        method: "GET",
+        headers: agentAHeaders(),
+      }),
+    );
+    expect(trpcHigh.status).toBe(200);
+    const trpcHighBody = await readJsonObj(trpcHigh);
+    expect(
+      isRecord(trpcHighBody.result) ? trpcHighBody.result.data : undefined,
+    ).toEqual(restHighBody);
   });
 
   test("[control:b09-delivery-list-cursor] [control:b09-delivery-doors] [control:b09-redrive-selection-api] [control:b09-redrive-audit-api] deliveries.list and deliveries.redrive enforce keyset cursor pagination, concurrent single redrive race, batch redrive, audit, and admin boundaries", async () => {
@@ -551,6 +624,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       ),
     );
     expect(page1Res.status).toBe(200);
+    expect(page1Res.headers.get("cache-control")).toBe("no-store");
     const page1 = await readJsonObj(page1Res);
     const page1Items = Array.isArray(page1.items) ? page1.items : [];
     expect(page1Items.length).toBe(2);
@@ -821,5 +895,106 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     expect(await readJsonObj(crossWsOwnerB)).toMatchObject({
       error: { code: "DELIVERY_UNAVAILABLE" },
     });
+
+    const statusFilterRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/deliveries?connectionId=${connAgentAId}&status=dead_letter`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(statusFilterRes.status).toBe(200);
+    expect(statusFilterRes.headers.get("cache-control")).toBe("no-store");
+    const statusFilterBody = await readJsonObj(statusFilterRes);
+    const filteredItems = Array.isArray(statusFilterBody.items)
+      ? statusFilterBody.items
+      : [];
+    expect(filteredItems.length).toBeGreaterThanOrEqual(1);
+    expect(
+      filteredItems.every(
+        (item) => isRecord(item) && item.status === "dead_letter",
+      ),
+    ).toBe(true);
+
+    for (const badLimit of [0, 51]) {
+      const badBatchLimit = await app.fetch(
+        new Request("http://localhost/v1/deliveries/redrive", {
+          method: "POST",
+          headers: ownerAHeaders(),
+          body: JSON.stringify({
+            mode: "batch",
+            connectionId: connAgentAId,
+            limit: badLimit,
+          }),
+        }),
+      );
+      expect(badBatchLimit.status).toBe(400);
+    }
+
+    const trpcDlvId = randomUUID();
+    const trpcOutboxId = randomUUID();
+    await admin`insert into public.outbox_events (id, workspace_id, event_type, conversation_id, message_id, status)
+      values (${trpcOutboxId}::uuid, ${wsAId}::uuid, 'message.appended', ${convPublicAId}::uuid, ${msgAId}::uuid, 'dead_letter')`;
+    await admin`insert into public.deliveries (
+      id, workspace_id, outbox_id, message_id, recipient_participant_id, connection_id,
+      status, attempt, lease_token, next_attempt_at, expires_at, last_failure_code, dead_letter_reason
+    ) values (
+      ${trpcDlvId}::uuid, ${wsAId}::uuid, ${trpcOutboxId}::uuid, ${msgAId}::uuid, ${partAgentAId}::uuid, ${connAgentAId}::uuid,
+      'dead_letter', 1, 1, now(), now() + interval '1 hour', 'HTTP_5XX', 'MAX_ATTEMPTS'
+    )`;
+
+    const trpcRedriveOk = await app.fetch(
+      new Request("http://localhost/trpc/deliveries.redrive", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: trpcDlvId }),
+      }),
+    );
+    expect(trpcRedriveOk.status).toBe(200);
+    expect(trpcRedriveOk.headers.get("cache-control")).toBe("no-store");
+    const trpcRedriveOkBody = await readJsonObj(trpcRedriveOk);
+    expect(
+      isRecord(trpcRedriveOkBody.result)
+        ? trpcRedriveOkBody.result.data
+        : undefined,
+    ).toMatchObject({
+      hasMore: false,
+      redriven: [{ deliveryId: trpcDlvId, redriveGeneration: 1 }],
+    });
+
+    const trpcRedriveForbidden = await app.fetch(
+      new Request("http://localhost/trpc/deliveries.redrive", {
+        method: "POST",
+        headers: memberAHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: trpcDlvId }),
+      }),
+    );
+    expect(trpcRedriveForbidden.status).toBe(403);
+
+    const trpcRedriveConflict = await app.fetch(
+      new Request("http://localhost/trpc/deliveries.redrive", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({
+          mode: "batch",
+          connectionId: connRevokedAId,
+        }),
+      }),
+    );
+    expect(trpcRedriveConflict.status).toBe(409);
+
+    const trpcRedriveNotFound = await app.fetch(
+      new Request("http://localhost/trpc/deliveries.redrive", {
+        method: "POST",
+        headers: ownerBHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: trpcDlvId }),
+      }),
+    );
+    expect(trpcRedriveNotFound.status).toBe(404);
   });
 });
