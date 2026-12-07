@@ -999,7 +999,7 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       reason: "revoked",
     });
 
-    const tinyParser = createSseParser(32);
+    const tinyParser = createSseParser(48);
     const overflowed = tinyParser.feed(
       enc.encode(
         `event: resync\ndata: {"reason":"${"x".repeat(80)}"}\n\nevent: resync\ndata: {"reason":"ok"}\n\n`,
@@ -1014,6 +1014,48 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       type: "resync",
       reason: "ok",
     });
+
+    const exactMultipleParser = createSseParser(48);
+    const exactLine = `data: ${"a".repeat(43)}`;
+    expect(exactLine.length).toBe(49);
+    const leakedTail = exactMultipleParser.feed(
+      enc.encode(
+        `event: resync\n${exactLine}\ndata: {"reason":"leaked"}\n\nevent: resync\ndata: {"reason":"clean"}\n\n`,
+      ),
+    );
+    expect(leakedTail).toHaveLength(1);
+    expect(
+      leakedTail[0] !== undefined
+        ? parseRealtimeEventFrame(leakedTail[0])
+        : undefined,
+    ).toEqual({ type: "resync", reason: "clean" });
+
+    const emptyDataParser = createSseParser(48);
+    const manyEmptyLines = `event: resync\n${"data:\n".repeat(20)}data: {"reason":"too-many"}\n\nevent: resync\ndata: {"reason":"after-empty"}\n\n`;
+    const emptyRes = emptyDataParser.feed(enc.encode(manyEmptyLines));
+    expect(emptyRes).toHaveLength(1);
+    expect(
+      emptyRes[0] !== undefined
+        ? parseRealtimeEventFrame(emptyRes[0])
+        : undefined,
+    ).toEqual({ type: "resync", reason: "after-empty" });
+
+    const eofParser = createSseParser(256);
+    const partialFrames = [
+      ...eofParser.feed(enc.encode('event: resync\ndata: {"reason":"trunc')),
+      ...eofParser.flush(),
+    ];
+    expect(partialFrames).toHaveLength(0);
+
+    const retryOnlyParser = createSseParser(256);
+    expect(retryOnlyParser.feed(enc.encode("retry: 2500\n\n"))).toHaveLength(0);
+    expect(retryOnlyParser.getRetryMs()).toBe(2500);
+    expect(
+      computeRealtimeReconnectDelayMs(0, {
+        serverRetryMs: 2500,
+        random: () => 0,
+      }),
+    ).toBe(2500);
   });
 
   test("[control:web-realtime-scope-cancel] [control:web-realtime-retry-stop] enforces full-jitter backoff, Retry-After, terminal stop on 401/403/revoked, and abort on scope cancel", async () => {

@@ -14,6 +14,7 @@ export interface RawSseFrame {
 export interface SseParser {
   readonly feed: (chunk: Uint8Array) => readonly RawSseFrame[];
   readonly flush: () => readonly RawSseFrame[];
+  readonly getRetryMs: () => number | undefined;
 }
 
 export function createSseParser(
@@ -22,10 +23,12 @@ export function createSseParser(
   const decoder = new TextDecoder("utf-8");
   let lineBuffer = "";
   let pendingCarriageReturn = false;
+  let lineOverflowed = false;
   let eventName = "";
   let dataLines: string[] = [];
   let eventId: string | undefined;
   let retryMs: number | undefined;
+  let lastRetryMs: number | undefined;
   let eventCharCount = 0;
   let overflowedEvent = false;
 
@@ -67,18 +70,19 @@ export function createSseParser(
     if (line.startsWith(":")) {
       return;
     }
+
+    eventCharCount += line.length + 1;
+    if (eventCharCount > maxBufferChars) {
+      overflowedEvent = true;
+      dataLines = [];
+      return;
+    }
+
     const colonIdx = line.indexOf(":");
     const field = colonIdx === -1 ? line : line.slice(0, colonIdx);
     let value = colonIdx === -1 ? "" : line.slice(colonIdx + 1);
     if (value.startsWith(" ")) {
       value = value.slice(1);
-    }
-
-    eventCharCount += value.length;
-    if (eventCharCount > maxBufferChars) {
-      overflowedEvent = true;
-      dataLines = [];
-      return;
     }
 
     if (field === "event") {
@@ -94,6 +98,7 @@ export function createSseParser(
         const parsed = Number.parseInt(value, 10);
         if (Number.isSafeInteger(parsed) && parsed >= 0) {
           retryMs = parsed;
+          lastRetryMs = parsed;
         }
       }
     }
@@ -110,9 +115,14 @@ export function createSseParser(
     for (; idx < text.length; idx += 1) {
       const ch = text[idx];
       if (ch === "\r") {
-        const line = lineBuffer;
-        lineBuffer = "";
-        processLine(line, out);
+        if (lineOverflowed) {
+          lineOverflowed = false;
+          lineBuffer = "";
+        } else {
+          const line = lineBuffer;
+          lineBuffer = "";
+          processLine(line, out);
+        }
         if (idx + 1 < text.length) {
           if (text[idx + 1] === "\n") {
             idx += 1;
@@ -121,13 +131,21 @@ export function createSseParser(
           pendingCarriageReturn = true;
         }
       } else if (ch === "\n") {
-        const line = lineBuffer;
-        lineBuffer = "";
-        processLine(line, out);
+        if (lineOverflowed) {
+          lineOverflowed = false;
+          lineBuffer = "";
+        } else {
+          const line = lineBuffer;
+          lineBuffer = "";
+          processLine(line, out);
+        }
+      } else if (lineOverflowed) {
+        continue;
       } else if (lineBuffer.length < maxBufferChars) {
         lineBuffer += ch ?? "";
       } else {
         overflowedEvent = true;
+        lineOverflowed = true;
         lineBuffer = "";
       }
     }
@@ -147,13 +165,14 @@ export function createSseParser(
       if (tail.length > 0) {
         consumeText(tail, out);
       }
-      if (lineBuffer.length > 0) {
-        const line = lineBuffer;
-        lineBuffer = "";
-        processLine(line, out);
-      }
-      dispatchEvent(out);
+      lineBuffer = "";
+      lineOverflowed = false;
+      pendingCarriageReturn = false;
+      resetEvent();
       return out;
+    },
+    getRetryMs(): number | undefined {
+      return lastRetryMs;
     },
   };
 }
@@ -362,6 +381,7 @@ export function computeRealtimeReconnectDelayMs(
   attempt: number,
   options?: {
     readonly retryAfterHeader?: string | null | undefined;
+    readonly serverRetryMs?: number | undefined;
     readonly random?: (() => number) | undefined;
     readonly nowMs?: number | undefined;
   },
@@ -384,6 +404,17 @@ export function computeRealtimeReconnectDelayMs(
   );
   if (retryAfterMs !== null) {
     return Math.max(jittered, retryAfterMs);
+  }
+  if (
+    options?.serverRetryMs !== undefined &&
+    Number.isFinite(options.serverRetryMs) &&
+    options.serverRetryMs >= 0
+  ) {
+    const clampedServerRetry = Math.min(
+      Math.max(Math.floor(options.serverRetryMs), MIN_RECONNECT_DELAY_MS),
+      MAX_RECONNECT_DELAY_MS,
+    );
+    return Math.max(jittered, clampedServerRetry);
   }
   return jittered;
 }
@@ -434,7 +465,12 @@ export interface RealtimeStreamLoopOptions {
   readonly onRevoked?: (() => void) | undefined;
   readonly onUnauthorized?: (() => void) | undefined;
   readonly computeDelayMs?:
-    ((attempt: number, retryAfterHeader: string | null) => number) | undefined;
+    | ((
+        attempt: number,
+        retryAfterHeader: string | null,
+        serverRetryMs?: number,
+      ) => number)
+    | undefined;
 }
 
 export interface RealtimeStreamLoopHandle {
@@ -447,8 +483,11 @@ export function startRealtimeStreamLoop(
   const fetchFn = options.fetchImpl ?? fetch;
   const delayFn =
     options.computeDelayMs ??
-    ((attempt, retryAfterHeader) =>
-      computeRealtimeReconnectDelayMs(attempt, { retryAfterHeader }));
+    ((attempt, retryAfterHeader, serverRetryMs) =>
+      computeRealtimeReconnectDelayMs(attempt, {
+        retryAfterHeader,
+        serverRetryMs,
+      }));
 
   let stopped = false;
   let activeController: AbortController | null = null;
@@ -461,10 +500,13 @@ export function startRealtimeStreamLoop(
     }
   };
 
-  const scheduleReconnect = (retryAfterHeader: string | null): void => {
+  const scheduleReconnect = (
+    retryAfterHeader: string | null,
+    serverRetryMs?: number,
+  ): void => {
     if (stopped) return;
     setStatus("reconnecting");
-    const delayMs = delayFn(attempt, retryAfterHeader);
+    const delayMs = delayFn(attempt, retryAfterHeader, serverRetryMs);
     attempt += 1;
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
@@ -505,6 +547,7 @@ export function startRealtimeStreamLoop(
 
     if (!isCurrent()) return;
     if (!ticketRes.ok) {
+      void ticketRes.body?.cancel().catch(() => undefined);
       if (
         shouldStopRealtimeReconnect({
           kind: "ticket_http",
@@ -561,6 +604,7 @@ export function startRealtimeStreamLoop(
 
     if (!isCurrent()) return;
     if (!sseRes.ok || sseRes.body === null) {
+      void sseRes.body?.cancel().catch(() => undefined);
       if (
         !sseRes.ok &&
         shouldStopRealtimeReconnect({
@@ -630,7 +674,7 @@ export function startRealtimeStreamLoop(
     }
 
     if (!isCurrent() || sawRevoked) return;
-    scheduleReconnect(null);
+    scheduleReconnect(null, parser.getRetryMs());
   };
 
   void connectOnce();
