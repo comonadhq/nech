@@ -129,7 +129,7 @@ export function WorkspaceShellClient({
     routeKind === "dm"
       ? `dm:${targetConversationId ?? "none"}`
       : routeKind === "channel"
-        ? `ch:${targetConversationId ?? targetChannelSlug ?? "none"}`
+        ? `ch:${targetConversationId ?? "none"}:${targetChannelSlug ?? "none"}`
         : "empty";
 
   const [signingOut, setSigningOut] = React.useState(false);
@@ -223,6 +223,7 @@ export function WorkspaceShellClient({
   React.useEffect(() => {
     if (
       routeKind !== "channel" ||
+      !shellQuery.isFetchedAfterMount ||
       activeChannelSlug === null ||
       targetChannelSlug === null ||
       activeChannelSlug === targetChannelSlug
@@ -240,6 +241,7 @@ export function WorkspaceShellClient({
     }
   }, [
     routeKind,
+    shellQuery.isFetchedAfterMount,
     workspaceSlug,
     targetChannelSlug,
     activeChannelSlug,

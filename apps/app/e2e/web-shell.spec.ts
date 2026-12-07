@@ -2770,6 +2770,14 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       expect(await evePage.content()).not.toContain(privateLeakSentinel);
 
+      await alicePage
+        .getByRole("link", { name: /^general\b/i })
+        .first()
+        .click();
+      await expect(alicePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+      );
+
       const renamedSlug = `b07-renamed-${suffix}`;
       const renameRes = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
@@ -2799,6 +2807,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         evePage.getByText("Unable to refresh conversation"),
       ).toHaveCount(0);
+
+      const aliceRenamedLink = alicePage
+        .getByRole("link", { name: new RegExp(renamedSlug, "i") })
+        .first();
+      await expect(aliceRenamedLink).toBeVisible({ timeout: 10_000 });
+      await aliceRenamedLink.click();
+      await expect(alicePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${renamedSlug}`,
+        { timeout: 10_000 },
+      );
+      await expect(alicePage.getByLabel(renamedComposerLabel)).toBeVisible({
+        timeout: 10_000,
+      });
       await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
         "data-realtime-state",
         "connected",
