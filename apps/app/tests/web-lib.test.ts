@@ -661,5 +661,38 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
 
     const overCap = buildEditedMessageBlocks("z".repeat(64 * 16000 + 1));
     expect(overCap.ok).toBe(false);
+
+    const blankLineEditedText = `b${"a".repeat(15999)}\n\ny`;
+    const blankLineBlocks = buildEditedMessageBlocks(blankLineEditedText);
+    expect(blankLineBlocks.ok).toBe(true);
+    if (blankLineBlocks.ok) {
+      expect(blankLineBlocks.blocks.map((b) => b.text).join("\n")).toBe(
+        blankLineEditedText,
+      );
+      for (const blk of blankLineBlocks.blocks) {
+        expect(Array.from(blk.text).length).toBeGreaterThan(0);
+        expect(Array.from(blk.text).length).toBeLessThanOrEqual(16000);
+      }
+    }
+
+    const multiBlankEditedText = `b${"a".repeat(15999)}\n\n\ny`;
+    const multiBlankBlocks = buildEditedMessageBlocks(multiBlankEditedText);
+    expect(multiBlankBlocks.ok).toBe(true);
+    if (multiBlankBlocks.ok) {
+      expect(multiBlankBlocks.blocks.map((b) => b.text).join("\n")).toBe(
+        multiBlankEditedText,
+      );
+    }
+
+    const blankBeforeFull = `${"a".repeat(16000)}\n\n${"c".repeat(16000)}`;
+    const blankBeforeFullBlocks = buildEditedMessageBlocks(blankBeforeFull);
+    expect(blankBeforeFullBlocks.ok).toBe(true);
+    if (blankBeforeFullBlocks.ok) {
+      for (const blk of blankBeforeFullBlocks.blocks) {
+        expect(Array.from(blk.text).length).toBeGreaterThan(0);
+        expect(Array.from(blk.text).length).toBeLessThanOrEqual(16000);
+      }
+      expect(blankBeforeFullBlocks.blocks[1]?.text.startsWith("\n")).toBe(true);
+    }
   });
 });

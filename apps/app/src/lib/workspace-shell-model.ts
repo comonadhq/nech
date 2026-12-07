@@ -854,51 +854,68 @@ export function buildEditedMessageBlocks(
   }
 
   const chunks: TextBlockDto[] = [];
+  let hasCurrent = false;
   let current = "";
   let currentLen = 0;
 
-  const flushCurrent = (): void => {
-    if (currentLen > 0) {
-      chunks.push({ type: "text", text: current });
-      current = "";
-      currentLen = 0;
+  const pushCodePointChunks = (points: readonly string[]): void => {
+    for (
+      let offset = 0;
+      offset < points.length;
+      offset += MAX_TEXT_BLOCK_CODE_POINTS
+    ) {
+      chunks.push({
+        type: "text",
+        text: points
+          .slice(offset, offset + MAX_TEXT_BLOCK_CODE_POINTS)
+          .join(""),
+      });
     }
+  };
+
+  const flushCurrent = (): void => {
+    if (hasCurrent && currentLen > 0) {
+      chunks.push({ type: "text", text: current });
+    }
+    hasCurrent = false;
+    current = "";
+    currentLen = 0;
   };
 
   for (const line of trimmed.split("\n")) {
     const linePoints = Array.from(line);
-    if (linePoints.length > MAX_TEXT_BLOCK_CODE_POINTS) {
-      flushCurrent();
-      for (
-        let offset = 0;
-        offset < linePoints.length;
-        offset += MAX_TEXT_BLOCK_CODE_POINTS
-      ) {
-        chunks.push({
-          type: "text",
-          text: linePoints
-            .slice(offset, offset + MAX_TEXT_BLOCK_CODE_POINTS)
-            .join(""),
-        });
-      }
-      continue;
-    }
-    if (currentLen === 0) {
-      if (linePoints.length === 0) continue;
-      current = line;
-      currentLen = linePoints.length;
-    } else if (
-      currentLen + 1 + linePoints.length <=
-      MAX_TEXT_BLOCK_CODE_POINTS
-    ) {
-      current = `${current}\n${line}`;
-      currentLen += 1 + linePoints.length;
-    } else {
-      flushCurrent();
-      if (linePoints.length > 0) {
+    if (!hasCurrent) {
+      if (linePoints.length > MAX_TEXT_BLOCK_CODE_POINTS) {
+        pushCodePointChunks(linePoints);
+      } else {
+        hasCurrent = true;
         current = line;
         currentLen = linePoints.length;
       }
+      continue;
+    }
+
+    if (currentLen + 1 + linePoints.length <= MAX_TEXT_BLOCK_CODE_POINTS) {
+      current = `${current}\n${line}`;
+      currentLen += 1 + linePoints.length;
+      continue;
+    }
+
+    if (currentLen === 0) {
+      hasCurrent = false;
+      current = "";
+      currentLen = 0;
+      pushCodePointChunks(["\n", ...linePoints]);
+      continue;
+    }
+
+    flushCurrent();
+    if (linePoints.length > MAX_TEXT_BLOCK_CODE_POINTS) {
+      pushCodePointChunks(linePoints);
+    } else {
+      hasCurrent = true;
+      current = line;
+      currentLen = linePoints.length;
     }
   }
   flushCurrent();
