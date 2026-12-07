@@ -78,9 +78,8 @@ describe("packages/domain messaging contracts and aggregate", () => {
 
     const fiftyUnique = Array.from({ length: 50 }, () => randomUUID());
     const firstUnique = fiftyUnique[0];
-    if (firstUnique === undefined) {
-      throw new Error("expected first mention UUID");
-    }
+    expect(firstUnique).toBeDefined();
+    if (firstUnique === undefined) return;
     const fiftyOneWithDup = [...fiftyUnique, firstUnique.toUpperCase()];
     const dedupSendDecoded = await Effect.runPromise(
       Schema.decodeUnknownEffect(SendMessageInputSchema)(
