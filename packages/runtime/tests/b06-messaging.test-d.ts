@@ -104,6 +104,7 @@ export type ListThreadWitness = AssertAssignable<
     conversationId: ConversationId,
     threadRootMessageId: MessageId,
     limit: number,
+    afterSequence?: bigint | undefined,
   ) => Promise<
     Result<ThreadMessagesRecord, MessageQueryFailure | StorageFailure>
   >,

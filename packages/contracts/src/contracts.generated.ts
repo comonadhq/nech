@@ -129,12 +129,15 @@ export interface DeleteMessageResponseDto {
 }
 
 export interface ListThreadMessagesInputDto {
+  readonly afterSequence?: string;
   readonly conversationId: string;
   readonly limit?: number;
   readonly threadRootMessageId: string;
 }
 
 export interface ListThreadMessagesResponseDto {
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: string | null;
   readonly replies: readonly ({
     readonly blocks: readonly [{
       readonly text: string;

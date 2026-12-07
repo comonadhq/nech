@@ -59,10 +59,16 @@ export function ThreadDrawer({
   onLoadedSequenceChange,
 }: ThreadDrawerProps): React.JSX.Element {
   const [loading, setLoading] = React.useState(true);
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [thread, setThread] =
     React.useState<ListThreadMessagesResponseDto | null>(null);
   const [reloadTick, setReloadTick] = React.useState(0);
+  const loadMoreAbortRef = React.useRef<AbortController | null>(null);
+  const loadMoreSeqRef = React.useRef(0);
+  const drainToTailRef = React.useRef(false);
+  const loadedCountRef = React.useRef(0);
+  loadedCountRef.current = thread?.replies.length ?? 0;
 
   const { pendingReply, setPendingReply, clearAllPending } =
     usePendingThreadReply(workspaceSlug, conversationId, threadRootMessageId);
@@ -90,53 +96,97 @@ export function ThreadDrawer({
     let active = true;
     setLoading(true);
     setError(null);
+    const shouldDrainToTail = drainToTailRef.current;
+    drainToTailRef.current = false;
+    const targetLoadedCount = Math.max(100, loadedCountRef.current);
 
-    const url = new URL(
-      `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/thread`,
-      window.location.origin,
-    );
-    url.searchParams.set("conversationId", conversationId);
-    url.searchParams.set("threadRootMessageId", threadRootMessageId);
-    url.searchParams.set("limit", "100");
+    async function fetchPage(
+      afterSequence?: string,
+    ): Promise<ListThreadMessagesResponseDto | null> {
+      const url = new URL(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/thread`,
+        window.location.origin,
+      );
+      url.searchParams.set("conversationId", conversationId);
+      url.searchParams.set("threadRootMessageId", threadRootMessageId);
+      url.searchParams.set("limit", "100");
+      if (afterSequence !== undefined) {
+        url.searchParams.set("afterSequence", afterSequence);
+      }
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        cache: "no-store",
+        headers: { accept: "application/json" },
+        signal: controller.signal,
+      });
+      if (!active) return null;
+      if (response.status === 401) {
+        window.location.assign("/login");
+        return null;
+      }
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = undefined;
+      }
+      if (!active) return null;
+      if (!response.ok) {
+        setError(readApiError(payload, "Unable to load thread."));
+        return null;
+      }
+      const parsed = parseListThreadMessagesResponse(payload);
+      if (parsed === undefined) {
+        setError("Received an invalid thread response.");
+        return null;
+      }
+      return parsed;
+    }
 
-    void fetch(url.toString(), {
-      method: "GET",
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: controller.signal,
-    })
-      .then(async (response) => {
+    void (async () => {
+      try {
+        const firstPage = await fetchPage();
+        if (!active || firstPage === null) return;
+        let latestRoot = firstPage.root;
+        const merged = [...firstPage.replies];
+        const seen = new Set(merged.map((reply) => reply.id));
+        let hasMore = firstPage.hasMore;
+        let nextAfterSequence = firstPage.nextAfterSequence;
+
+        while (
+          active &&
+          hasMore &&
+          nextAfterSequence !== null &&
+          (shouldDrainToTail || merged.length < targetLoadedCount)
+        ) {
+          const nextPage = await fetchPage(nextAfterSequence);
+          if (!active || nextPage === null) return;
+          latestRoot = nextPage.root;
+          for (const reply of nextPage.replies) {
+            if (!seen.has(reply.id)) {
+              seen.add(reply.id);
+              merged.push(reply);
+            }
+          }
+          hasMore = nextPage.hasMore;
+          nextAfterSequence = nextPage.nextAfterSequence;
+        }
+
         if (!active) return;
-        if (response.status === 401) {
-          window.location.assign("/login");
-          return;
-        }
-        let payload: unknown;
-        try {
-          payload = await response.json();
-        } catch {
-          payload = undefined;
-        }
-        if (!active) return;
-        if (!response.ok) {
-          setError(readApiError(payload, "Unable to load thread."));
-          return;
-        }
-        const parsed = parseListThreadMessagesResponse(payload);
-        if (parsed === undefined) {
-          setError("Received an invalid thread response.");
-          return;
-        }
-        setThread(parsed);
-      })
-      .catch((err: unknown) => {
+        setThread({
+          root: latestRoot,
+          replies: merged,
+          hasMore,
+          nextAfterSequence,
+        });
+      } catch (err: unknown) {
         if (!active) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError("Network error while loading thread.");
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    })();
 
     return () => {
       active = false;
@@ -147,8 +197,12 @@ export function ThreadDrawer({
   React.useEffect(() => {
     replySeqRef.current += 1;
     replyAbortRef.current?.abort();
+    loadMoreSeqRef.current += 1;
+    loadMoreAbortRef.current?.abort();
+    drainToTailRef.current = false;
     const restored = pendingReplyRef.current;
     setThread(null);
+    setLoadingMore(false);
     setReplyText(restored?.text ?? "");
     setBroadcast(restored?.broadcastToChannel === true);
     setMentionIds(restored?.mentionParticipantIds ?? []);
@@ -157,8 +211,90 @@ export function ThreadDrawer({
     return () => {
       replySeqRef.current += 1;
       replyAbortRef.current?.abort();
+      loadMoreSeqRef.current += 1;
+      loadMoreAbortRef.current?.abort();
     };
   }, [workspaceSlug, conversationId, threadRootMessageId]);
+
+  async function handleLoadMoreReplies(): Promise<void> {
+    if (
+      loadingMore ||
+      thread === null ||
+      !thread.hasMore ||
+      thread.nextAfterSequence === null
+    ) {
+      return;
+    }
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
+    const reqSeq = ++loadMoreSeqRef.current;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const url = new URL(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/thread`,
+        window.location.origin,
+      );
+      url.searchParams.set("conversationId", conversationId);
+      url.searchParams.set("threadRootMessageId", threadRootMessageId);
+      url.searchParams.set("limit", "100");
+      url.searchParams.set("afterSequence", thread.nextAfterSequence);
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        cache: "no-store",
+        headers: { accept: "application/json" },
+        signal: controller.signal,
+      });
+      if (loadMoreSeqRef.current !== reqSeq) return;
+      if (response.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = undefined;
+      }
+      if (loadMoreSeqRef.current !== reqSeq) return;
+      if (!response.ok) {
+        setError(readApiError(payload, "Unable to load more replies."));
+        return;
+      }
+      const parsed = parseListThreadMessagesResponse(payload);
+      if (parsed === undefined) {
+        setError("Received an invalid thread response.");
+        return;
+      }
+      setThread((prev) => {
+        if (prev === null) return parsed;
+        const seen = new Set(prev.replies.map((reply) => reply.id));
+        const nextReplies = [...prev.replies];
+        for (const reply of parsed.replies) {
+          if (!seen.has(reply.id)) {
+            seen.add(reply.id);
+            nextReplies.push(reply);
+          }
+        }
+        return {
+          root: parsed.root,
+          replies: nextReplies,
+          hasMore: parsed.hasMore,
+          nextAfterSequence: parsed.nextAfterSequence,
+        };
+      });
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (loadMoreSeqRef.current === reqSeq) {
+        setError("Network error while loading more replies.");
+      }
+    } finally {
+      if (loadMoreSeqRef.current === reqSeq) {
+        setLoadingMore(false);
+      }
+    }
+  }
 
   React.useEffect(() => {
     if (onLoadedSequenceChange === undefined) return;
@@ -265,6 +401,7 @@ export function ThreadDrawer({
       setReplyText("");
       setBroadcast(false);
       setMentionIds([]);
+      drainToTailRef.current = true;
       await refreshBoth();
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -294,7 +431,7 @@ export function ThreadDrawer({
           <h2 className="text-sm font-semibold text-ink">Thread</h2>
           <p className="text-xs text-ink-muted">
             {thread !== null
-              ? `${thread.replies.length} ${thread.replies.length === 1 ? "reply" : "replies"}`
+              ? `${thread.root.replyCount} ${thread.root.replyCount === 1 ? "reply" : "replies"}`
               : "Loading replies..."}
           </p>
         </div>
@@ -354,6 +491,20 @@ export function ThreadDrawer({
                   ))}
                 </ol>
               )}
+              {thread.hasMore && thread.nextAfterSequence !== null ? (
+                <div className="mt-3 flex justify-center">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    data-testid="load-more-thread-replies"
+                    disabled={loadingMore}
+                    onClick={() => void handleLoadMoreReplies()}
+                  >
+                    {loadingMore ? "Loading..." : "Load more replies"}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}

@@ -375,6 +375,7 @@ function createMessageTransactionScope(
             query.conversationId,
             query.threadRootMessageId,
             query.limit,
+            query.afterSequence,
           ),
         mapMessageQueryFailure,
       ),

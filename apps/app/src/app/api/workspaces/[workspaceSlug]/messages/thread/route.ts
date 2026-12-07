@@ -23,6 +23,7 @@ export async function GET(
     "threadRootMessageId",
   );
   const limitParam = request.nextUrl.searchParams.get("limit");
+  const afterSequenceParam = request.nextUrl.searchParams.get("afterSequence");
 
   if (
     conversationId === null ||
@@ -53,6 +54,19 @@ export async function GET(
     limit = parsed;
   }
 
+  let afterSequence: string | undefined;
+  if (afterSequenceParam !== null && afterSequenceParam.trim() !== "") {
+    const trimmedAfter = afterSequenceParam.trim();
+    if (!/^(0|[1-9][0-9]*)$/.test(trimmedAfter)) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "afterSequence must be a non-negative integer string",
+      );
+    }
+    afterSequence = trimmedAfter;
+  }
+
   const { workspaceSlug } = await context.params;
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) return ctx.response;
@@ -65,6 +79,7 @@ export async function GET(
         conversationId,
         threadRootMessageId,
         ...(limit !== undefined ? { limit } : {}),
+        ...(afterSequence !== undefined ? { afterSequence } : {}),
       },
       { signal: request.signal },
     ),

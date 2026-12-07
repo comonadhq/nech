@@ -17,7 +17,7 @@ import {
   type WorkerPrincipal,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import {
   isRecord,
   parseOptionalDate,
@@ -194,6 +194,8 @@ export interface MessageRevisionsListRecord {
 export interface ThreadMessagesRecord {
   readonly root: ConversationMessageRecord;
   readonly replies: readonly ConversationMessageRecord[];
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: bigint | null;
 }
 
 export interface SearchMessagesQuery {
@@ -1348,6 +1350,7 @@ export async function listThreadMessagesInTx(
   conversationId: ConversationId,
   threadRootMessageId: MessageId,
   limit: number,
+  afterSequence?: bigint | undefined,
 ): Promise<Result<ThreadMessagesRecord, MessageQueryFailure | StorageFailure>> {
   if (!principal.scopes.includes("messages:read")) {
     return {
@@ -1461,16 +1464,22 @@ export async function listThreadMessagesInTx(
         eq(messages.workspaceId, principal.workspaceId),
         eq(messages.conversationId, conversationId),
         eq(messages.threadRootMessageId, threadRootMessageId),
+        ...(afterSequence !== undefined
+          ? [gt(messages.sequence, afterSequence)]
+          : []),
       ),
     )
     .orderBy(asc(messages.sequence), asc(messages.id))
-    .limit(limit);
+    .limit(limit + 1);
+
+  const hasMore = replyRows.length > limit;
+  const pageRows = hasMore ? replyRows.slice(0, limit) : replyRows;
 
   const hydrated = await hydrateConversationMessagesInTx(
     tx,
     principal.workspaceId,
     conversationId,
-    [rootRow, ...replyRows],
+    [rootRow, ...pageRows],
   );
   if (!hydrated.ok) return hydrated;
 
@@ -1485,9 +1494,13 @@ export async function listThreadMessagesInTx(
     };
   }
 
+  const lastReply = replies[replies.length - 1];
+  const nextAfterSequence =
+    hasMore && lastReply !== undefined ? lastReply.sequence : null;
+
   return {
     ok: true,
-    value: { root, replies },
+    value: { root, replies, hasMore, nextAfterSequence },
   };
 }
 
@@ -1497,6 +1510,7 @@ export async function listThreadMessages(
   conversationId: ConversationId,
   threadRootMessageId: MessageId,
   limit: number = DEFAULT_THREAD_REPLY_LIMIT,
+  afterSequence?: bigint | undefined,
 ): Promise<Result<ThreadMessagesRecord, MessageQueryFailure | StorageFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listThreadMessagesInTx(
@@ -1505,6 +1519,7 @@ export async function listThreadMessages(
       conversationId,
       threadRootMessageId,
       limit,
+      afterSequence,
     ),
   );
 }

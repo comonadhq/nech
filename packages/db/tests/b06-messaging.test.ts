@@ -334,7 +334,7 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       alice,
       generalAId,
       rootRes.value.id,
-      50,
+      2,
     );
     expect(thread.ok).toBe(true);
     if (!thread.ok) return;
@@ -342,8 +342,88 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
     expect(thread.value.replies.map((m) => m.id)).toEqual([
       broadcastReply.value.id,
       hiddenReply1.value.id,
+    ]);
+    expect(thread.value.hasMore).toBe(true);
+    expect(thread.value.nextAfterSequence).toBe(hiddenReply1.value.sequence);
+
+    const threadPage2 = await listThreadMessages(
+      rlsDb,
+      alice,
+      generalAId,
+      rootRes.value.id,
+      2,
+      thread.value.nextAfterSequence ?? undefined,
+    );
+    expect(threadPage2.ok).toBe(true);
+    if (!threadPage2.ok) return;
+    expect(threadPage2.value.replies.map((m) => m.id)).toEqual([
       hiddenReply2.value.id,
     ]);
+    expect(threadPage2.value.hasMore).toBe(false);
+    expect(threadPage2.value.nextAfterSequence).toBeNull();
+
+    const longCh = await withRlsTransaction(rlsDb, alice, (tx) =>
+      createChannelInTx(tx, alice, {
+        slug: `long-thread-${randomUUID().slice(0, 6)}`,
+        name: "Long Thread",
+        purpose: "Pagination past 100 replies",
+        kind: "public_channel",
+      }),
+    );
+    expect(longCh.ok).toBe(true);
+    if (!longCh.ok) return;
+    const longRoot = await appendMessage(rlsDb, alice, {
+      conversationId: longCh.value.conversationId,
+      idempotencyKey: must(parseIdempotencyKey(`lt-root-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "Root with 101 replies" }],
+    });
+    expect(longRoot.ok).toBe(true);
+    if (!longRoot.ok) return;
+
+    let lastReplyId: typeof longRoot.value.id | undefined;
+    let lastReplySeq: bigint | undefined;
+    for (let i = 1; i <= 101; i += 1) {
+      const r = await appendMessage(rlsDb, alice, {
+        conversationId: longCh.value.conversationId,
+        idempotencyKey: must(parseIdempotencyKey(`lt-${i}-${randomUUID()}`)),
+        blocks: [{ type: "text", text: `Reply #${i}` }],
+        threadRootMessageId: longRoot.value.id,
+      });
+      expect(r.ok).toBe(true);
+      if (r.ok) {
+        lastReplyId = r.value.id;
+        lastReplySeq = r.value.sequence;
+      }
+    }
+    const page1 = await listThreadMessages(
+      rlsDb,
+      alice,
+      longCh.value.conversationId,
+      longRoot.value.id,
+      100,
+    );
+    expect(page1.ok).toBe(true);
+    if (!page1.ok) return;
+    expect(page1.value.root.replyCount).toBe(101);
+    expect(page1.value.replies).toHaveLength(100);
+    expect(page1.value.hasMore).toBe(true);
+    expect(page1.value.nextAfterSequence).not.toBeNull();
+
+    const page2 = await listThreadMessages(
+      rlsDb,
+      alice,
+      longCh.value.conversationId,
+      longRoot.value.id,
+      100,
+      page1.value.nextAfterSequence ?? undefined,
+    );
+    expect(page2.ok).toBe(true);
+    if (!page2.ok) return;
+    expect(page2.value.replies).toHaveLength(1);
+    expect(page2.value.replies[0]?.id).toBe(lastReplyId);
+    expect(page2.value.replies[0]?.sequence).toBe(lastReplySeq);
+    expect(page2.value.hasMore).toBe(false);
+    expect(page2.value.nextAfterSequence).toBeNull();
 
     const dmRes = await withRlsTransaction(rlsDb, alice, (tx) =>
       createDirectMessageInTx(tx, alice, {

@@ -581,6 +581,7 @@ export async function listThreadMessages(
       conversationId: input.conversationId,
       threadRootMessageId: input.threadRootMessageId,
       limit: input.limit !== undefined ? String(input.limit) : undefined,
+      afterSequence: input.afterSequence,
     },
     parse: parseListThreadMessagesResponse,
     malformedMessage: "malformed thread messages response",

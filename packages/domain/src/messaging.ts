@@ -209,11 +209,14 @@ export const ListThreadMessagesInputSchema = Schema.Struct({
       Schema.isLessThanOrEqualTo(MAX_THREAD_REPLY_LIMIT),
     ),
   ),
+  afterSequence: Schema.optionalKey(NonNegativeSequenceStringSchema),
 });
 
 export const ListThreadMessagesResponseSchema = Schema.Struct({
   root: ConversationMessageSchema,
   replies: Schema.Array(ConversationMessageSchema),
+  hasMore: Schema.Boolean,
+  nextAfterSequence: Schema.NullOr(SequenceStringSchema),
 });
 
 export const MessageRevisionSchema = Schema.Struct({
@@ -589,11 +592,14 @@ export interface ListThreadMessagesQuery {
   readonly conversationId: ConversationId;
   readonly threadRootMessageId: MessageId;
   readonly limit: number;
+  readonly afterSequence?: bigint | undefined;
 }
 
 export interface ThreadMessagesSnapshot {
   readonly root: ConversationMessageSnapshot;
   readonly replies: readonly ConversationMessageSnapshot[];
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: bigint | null;
 }
 
 export interface ListMessageRevisionsQuery {
@@ -852,11 +858,24 @@ export function parseListThreadMessagesQuery(
       }),
     );
   }
+  let afterSequence: bigint | undefined;
+  if (input.afterSequence !== undefined) {
+    if (!/^(0|[1-9][0-9]*)$/.test(input.afterSequence)) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "invalid afterSequence",
+          issues: ["invalid afterSequence"],
+        }),
+      );
+    }
+    afterSequence = BigInt(input.afterSequence);
+  }
   return Effect.succeed({
     _tag: "ListThreadMessagesQuery",
     conversationId: parsedConv.value,
     threadRootMessageId: parsedRoot.value,
     limit,
+    ...(afterSequence !== undefined ? { afterSequence } : {}),
   });
 }
 
@@ -1129,6 +1148,11 @@ export function toListThreadMessagesWireRecord(
   return {
     root: toConversationMessageWireRecord(thread.root),
     replies: thread.replies.map(toConversationMessageWireRecord),
+    hasMore: thread.hasMore,
+    nextAfterSequence:
+      thread.nextAfterSequence === null
+        ? null
+        : thread.nextAfterSequence.toString(),
   };
 }
 

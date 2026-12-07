@@ -615,7 +615,16 @@ export function parseDeleteMessageResponse(
 export function parseListThreadMessagesResponse(
   raw: unknown,
 ): ListThreadMessagesResponseDto | undefined {
-  if (!isRecord(raw) || !Array.isArray(raw.replies)) return undefined;
+  if (
+    !isRecord(raw) ||
+    !Array.isArray(raw.replies) ||
+    typeof raw.hasMore !== "boolean" ||
+    (raw.nextAfterSequence !== null &&
+      (typeof raw.nextAfterSequence !== "string" ||
+        !/^[1-9][0-9]*$/.test(raw.nextAfterSequence)))
+  ) {
+    return undefined;
+  }
   const root = parseConversationMessage(raw.root);
   if (root === undefined) return undefined;
   const replies: ConversationMessageDto[] = [];
@@ -624,7 +633,12 @@ export function parseListThreadMessagesResponse(
     if (parsed === undefined) return undefined;
     replies.push(parsed);
   }
-  return { root, replies };
+  return {
+    root,
+    replies,
+    hasMore: raw.hasMore,
+    nextAfterSequence: raw.nextAfterSequence,
+  };
 }
 
 export function parseListMessageRevisionsResponse(
