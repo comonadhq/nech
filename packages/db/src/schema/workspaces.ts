@@ -88,6 +88,10 @@ export const connections = pgTable(
     transport: text("transport").notNull(),
     provider: text("provider").notNull(),
     status: text("status").default("active").notNull(),
+    destinationUrl: text("destination_url"),
+    createdByParticipantId: uuid("created_by_participant_id"),
+    revokedByParticipantId: uuid("revoked_by_participant_id"),
+    revokeReason: text("revoke_reason"),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -103,6 +107,16 @@ export const connections = pgTable(
       columns: [table.workspaceId, table.participantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "connections_created_by_fkey",
+      columns: [table.workspaceId, table.createdByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "connections_revoked_by_fkey",
+      columns: [table.workspaceId, table.revokedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
   ],
 );
 

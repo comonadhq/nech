@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
@@ -260,6 +261,7 @@ async function main(): Promise<number> {
   process.once("SIGTERM", handleSignal);
 
   try {
+    const e2eSecretKey = randomBytes(32).toString("base64");
     apiManaged = spawnDrainedProcess(["bun", "apps/api/src/main.ts"], {
       cwd: REPO_ROOT,
       env: {
@@ -270,6 +272,10 @@ async function main(): Promise<number> {
         DATABASE_DIRECT_URL:
           process.env.NECH_TEST_RUNTIME_DB_URL ?? DEFAULT_RUNTIME_DB_URL,
         NECH_REALTIME_ALLOWED_ORIGINS: WEB_ORIGIN,
+        NECH_SECRET_KEYS:
+          process.env.NECH_SECRET_KEYS ?? `e2e1:${e2eSecretKey}`,
+        NECH_SECRET_ACTIVE_KEY_ID:
+          process.env.NECH_SECRET_ACTIVE_KEY_ID ?? "e2e1",
         SUPABASE_JWT_ISSUER: `${supa.apiUrl}/auth/v1`,
         SUPABASE_JWKS_URL: `${supa.apiUrl}/auth/v1/.well-known/jwks.json`,
         SUPABASE_JWT_AUDIENCE: "authenticated",

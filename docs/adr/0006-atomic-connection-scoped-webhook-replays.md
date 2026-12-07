@@ -22,6 +22,8 @@ Inside `appendMessageInTx`, `private.claim_webhook_event` runs as `SECURITY DEFI
 It validates the active machine principal, workspace, connection, conversation membership, and `messages:send` scope, then inserts into `private.webhook_replays` inside the same `UnitOfWork` transaction.
 `deriveWebhookIdempotencyKey` in `packages/protocols/src/webhook.ts` formats `webhook:<provider>:<connectionId>:<sha256(eventId)>` so keys stay at `114` to `117` characters and match connection-scoped replay identity.
 
+> Note 2026-12-07: `B08` replaces static `NECH_WEBHOOK_BINDINGS_JSON` webhook registries with DB-backed encrypted `private.connection_secrets` (`purpose = 'inbound_verify'`) bound to hidden `usage = 'webhook_binding'` credentials via `private.lookup_webhook_binding` (`ADR 0008 D1`). Atomic replay claims inside `appendMessageInTx` remain unchanged. D1 still applies.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Connection, Conversation, Message

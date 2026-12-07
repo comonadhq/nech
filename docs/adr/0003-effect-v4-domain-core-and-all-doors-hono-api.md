@@ -23,6 +23,8 @@ Nech exposes the same domain capabilities to the Next.js web app, REST `/v1` wit
 `apps/api` runs on Hono and Bun `1.4.x`, verifies Supabase ES256 JWKS with `jose` or scoped machine credentials, and projects tRPC procedures carrying `.meta({ rest, mcp, scope })` to REST `/v1`, OpenAPI, and stateless `/mcp`, verified by `parity:doors`. Dedicated Hono routes handle MCP Events webhooks, provider webhooks (`/webhooks/{connectionId}`), and `/a2a`, calling the same Effect application services.
 
 > Note 2026-12-06: `GET /v1/me/workspaces` runs as an explicit pre-tenant human-JWT bootstrap route beside `/health` and `/openapi.json` so browsers can discover Workspace slugs before sending `x-nech-workspace-id`. All tenant-scoped capabilities stay on the projected tRPC router. D2 still applies.
+>
+> Note 2026-12-07: Human workspace-admin doors (`access: "workspace-admin"`, such as connection, credential, and signing-secret management in `B08`) project to tRPC, REST `/v1`, and OpenAPI (`x-nech-access: workspace-admin`) while staying excluded from stateless `/mcp` (`tools/list` and `doorsByToolName`) so one-time credentials never enter LLM tool context. D2 still applies.
 
 ### D3. Trigger.dev v4 runs durable jobs on Node 22 with IDs-only payloads
 

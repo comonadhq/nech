@@ -8,6 +8,7 @@ import {
   scanClientSourceTreeAst,
   scanDirectoryForEffectReferences,
   scanNextBuildOutputs,
+  scanServerEgressBoundaryAst,
   type ImportBoundaryReport,
 } from "../tooling/check-imports";
 
@@ -149,6 +150,74 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       ).toEqual([
         "dependency closure @nech/app -> @nech/db reaches forbidden DB/server package @nech/db",
       ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("[control:b08-egress-guard] forbids bare fetch(), globalThis.fetch(), undici, and direct node:dns/https/tls imports outside packages/runtime/src/egress.ts while allowing app.fetch()", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nech-egress-guard-"));
+    try {
+      mkdirSync(join(dir, "apps", "api", "src"), { recursive: true });
+      mkdirSync(join(dir, "packages", "runtime", "src"), { recursive: true });
+
+      writeFileSync(
+        join(dir, "apps", "api", "src", "bad-egress.ts"),
+        [
+          'import https from "node:https";',
+          'import dns from "node:dns";',
+          'import tls from "node:tls";',
+          'import { request } from "undici";',
+          'import httpsEq = require("node:https");',
+          "export async function leaky(app: { fetch: (r: Request) => Promise<Response> }, mod: string) {",
+          '  await app.fetch(new Request("http://localhost/health"));',
+          '  await fetch("https://169.254.169.254/latest/meta-data");',
+          '  await globalThis.fetch("https://127.0.0.1/");',
+          "  await import(mod);",
+          "  const dyn = require(mod);",
+          "  return [https, dns, tls, request, httpsEq, dyn];",
+          "}",
+        ].join("\n"),
+        "utf8",
+      );
+
+      writeFileSync(
+        join(dir, "packages", "runtime", "src", "egress.ts"),
+        [
+          'import * as dns from "node:dns";',
+          'import * as https from "node:https";',
+          'import * as tls from "node:tls";',
+          "export const ok = [dns, https, tls];",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const apiViolations = scanServerEgressBoundaryAst(
+        join(dir, "apps", "api", "src"),
+        dir,
+      );
+      expect(apiViolations.some((v) => v.includes('"node:https"'))).toBe(true);
+      expect(apiViolations.some((v) => v.includes('"node:dns"'))).toBe(true);
+      expect(apiViolations.some((v) => v.includes('"node:tls"'))).toBe(true);
+      expect(apiViolations.some((v) => v.includes('"undici"'))).toBe(true);
+      expect(apiViolations.some((v) => v.includes("import-equals"))).toBe(true);
+      expect(
+        apiViolations.some((v) => v.includes("non-literal dynamic import()")),
+      ).toBe(true);
+      expect(
+        apiViolations.some((v) => v.includes("non-literal require()")),
+      ).toBe(true);
+      expect(apiViolations.some((v) => v.includes("bare fetch()"))).toBe(true);
+      expect(apiViolations.some((v) => v.includes("globalThis.fetch()"))).toBe(
+        true,
+      );
+      expect(apiViolations).toHaveLength(9);
+
+      const runtimeViolations = scanServerEgressBoundaryAst(
+        join(dir, "packages", "runtime", "src"),
+        dir,
+      );
+      expect(runtimeViolations).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

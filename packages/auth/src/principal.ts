@@ -28,6 +28,7 @@ export type ParticipantId = Id<"Participant">;
 export type ConversationId = Id<"Conversation">;
 export type UserId = Id<"User">;
 export type ConnectionId = Id<"Connection">;
+export type ConnectionSecretId = Id<"ConnectionSecret">;
 export type CredentialId = Id<"Credential">;
 export type ContactId = Id<"Contact">;
 export type MessageId = Id<"Message">;
@@ -83,6 +84,12 @@ export function parseUserId(raw: string): Result<UserId, string> {
 
 export function parseConnectionId(raw: string): Result<ConnectionId, string> {
   return parseUuid(raw, "Connection");
+}
+
+export function parseConnectionSecretId(
+  raw: string,
+): Result<ConnectionSecretId, string> {
+  return parseUuid(raw, "ConnectionSecret");
 }
 
 export function parseCredentialId(raw: string): Result<CredentialId, string> {
@@ -178,6 +185,7 @@ export interface MachinePrincipal extends ParticipantAuthority {
   readonly kind: "machine";
   readonly connectionId: ConnectionId;
   readonly credentialId: CredentialId;
+  readonly credentialExpiresAt: Date | null;
 }
 
 export interface ExternalContactPrincipal extends ParticipantAuthority {
@@ -255,6 +263,38 @@ export interface StreamPrincipal {
   readonly principal: HumanPrincipal;
   readonly conversationId: ConversationId | null;
   readonly streamExpiresAt: Date;
+}
+
+export interface WebhookBindingCandidateRow {
+  readonly workspaceId: string;
+  readonly participantId: string;
+  readonly connectionId: string;
+  readonly provider: string;
+  readonly credentialId: string;
+  readonly secretId: string;
+  readonly keyId: string;
+  readonly iv: Buffer;
+  readonly ciphertext: Buffer;
+  readonly authTag: Buffer;
+}
+
+export interface WebhookBindingLookupStore {
+  lookupWebhookBinding(
+    connectionId: ConnectionId,
+    provider?: "chatgpt" | "grok",
+  ): Promise<Result<readonly WebhookBindingCandidateRow[], AuthFailure>>;
+}
+
+export interface AuthenticatedWebhookCandidate {
+  readonly provider: "chatgpt" | "grok";
+  readonly workspaceId: WorkspaceId;
+  readonly connectionId: ConnectionId;
+  readonly secretId: ConnectionSecretId;
+  readonly keyId: string;
+  readonly iv: Buffer;
+  readonly ciphertext: Buffer;
+  readonly authTag: Buffer;
+  readonly principal: MachinePrincipal;
 }
 
 export interface CredentialLookupStore {
@@ -452,6 +492,9 @@ export function isVerifiedPrincipal(value: Principal): boolean {
 export const STREAM_TICKET_PREFIX = "nech_rt_";
 const STREAM_TICKET_PATTERN = /^nech_rt_[A-Za-z0-9_-]{32,128}$/;
 
+export const PARTICIPANT_TOKEN_PREFIX = "nech_pat_";
+const PARTICIPANT_TOKEN_PATTERN = /^nech_pat_[A-Za-z0-9_-]{43}$/;
+
 export function isStreamTicket(rawToken: string): boolean {
   return rawToken.trim().startsWith(STREAM_TICKET_PREFIX);
 }
@@ -464,6 +507,24 @@ export interface GeneratedStreamTicket {
 export function generateStreamTicket(): GeneratedStreamTicket {
   const rawToken = `${STREAM_TICKET_PREFIX}${randomBytes(32).toString("base64url")}`;
   return { rawToken, tokenHash: hashBearerToken(rawToken) };
+}
+
+export interface GeneratedParticipantToken {
+  readonly rawToken: string;
+  readonly tokenHash: string;
+  readonly tokenHint: string;
+}
+
+export function generateParticipantToken(): GeneratedParticipantToken {
+  const rawToken = `${PARTICIPANT_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+  if (!PARTICIPANT_TOKEN_PATTERN.test(rawToken)) {
+    throw new Error("generated participant token failed format check");
+  }
+  return {
+    rawToken,
+    tokenHash: hashBearerToken(rawToken),
+    tokenHint: rawToken.slice(-4),
+  };
 }
 
 export function hashBearerToken(rawToken: string): string {
@@ -662,6 +723,7 @@ export async function authenticateBearerToken(
           participantId: parsedParticipant.value,
           connectionId: parsedConnection.value,
           credentialId: parsedCredential.value,
+          credentialExpiresAt: row.expiresAt,
           scopes: parsedScopes.value,
         }),
       };
@@ -828,6 +890,90 @@ export async function authorizeWorkerOutbox(
       outboxId: parsedOutbox.value,
     }),
   };
+}
+
+export async function authenticateWebhookBinding(
+  store: WebhookBindingLookupStore,
+  connectionId: ConnectionId,
+  provider?: "chatgpt" | "grok",
+): Promise<Result<readonly AuthenticatedWebhookCandidate[], AuthFailure>> {
+  const lookup = await store.lookupWebhookBinding(connectionId, provider);
+  if (!lookup.ok) return lookup;
+
+  const candidates: AuthenticatedWebhookCandidate[] = [];
+  for (const row of lookup.value) {
+    if (row.provider !== "chatgpt" && row.provider !== "grok") {
+      return {
+        ok: false,
+        error: {
+          _tag: "AuthUnavailable",
+          reason: "unsupported webhook provider in binding row",
+        },
+      };
+    }
+    if (provider !== undefined && row.provider !== provider) {
+      return {
+        ok: false,
+        error: {
+          _tag: "AuthUnavailable",
+          reason: "webhook provider mismatch in binding row",
+        },
+      };
+    }
+    const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+    const parsedParticipant = parseParticipantId(row.participantId);
+    const parsedConnection = parseConnectionId(row.connectionId);
+    const parsedCredential = parseCredentialId(row.credentialId);
+    const parsedSecret = parseConnectionSecretId(row.secretId);
+    if (
+      !parsedWorkspace.ok ||
+      !parsedParticipant.ok ||
+      !parsedConnection.ok ||
+      !parsedCredential.ok ||
+      !parsedSecret.ok
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "AuthUnavailable",
+          reason: "corrupt webhook binding identifiers",
+        },
+      };
+    }
+    if (parsedConnection.value !== connectionId) {
+      return {
+        ok: false,
+        error: {
+          _tag: "AuthUnavailable",
+          reason: "webhook binding connection mismatch",
+        },
+      };
+    }
+    const principal: MachinePrincipal = sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "machine" as const,
+      workspaceId: parsedWorkspace.value,
+      participantId: parsedParticipant.value,
+      connectionId: parsedConnection.value,
+      credentialId: parsedCredential.value,
+      credentialExpiresAt: null,
+      scopes: Object.freeze(["messages:send"] as const),
+    });
+    candidates.push(
+      Object.freeze({
+        provider: row.provider,
+        workspaceId: parsedWorkspace.value,
+        connectionId: parsedConnection.value,
+        secretId: parsedSecret.value,
+        keyId: row.keyId,
+        iv: row.iv,
+        ciphertext: row.ciphertext,
+        authTag: row.authTag,
+        principal,
+      }),
+    );
+  }
+  return { ok: true, value: Object.freeze(candidates) };
 }
 
 export interface RlsBinding {

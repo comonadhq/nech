@@ -6,7 +6,11 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { isRecord } from "@nech/runtime";
 import { extractApiErrorSpec, toApiErrorDto } from "./errors";
-import type { ApiContext, ProjectedDoor } from "./router";
+import type {
+  ApiContext,
+  ParticipantProcedureMeta,
+  ProjectedDoor,
+} from "./router";
 
 function normalizeMcpRequest(rawRequest: Request): Request {
   const accept = rawRequest.headers.get("accept") ?? "";
@@ -40,11 +44,20 @@ export async function handleStatelessMcpRequest(
   }
 
   const principal = ctx.auth.principal;
-  const doorsByToolName = new Map<string, ProjectedDoor>();
-  for (const door of doors) {
+  const participantDoors = doors.filter(
+    (
+      door,
+    ): door is ProjectedDoor & { readonly meta: ParticipantProcedureMeta } =>
+      door.meta.access === "participant",
+  );
+  const doorsByToolName = new Map<
+    string,
+    ProjectedDoor & { readonly meta: ParticipantProcedureMeta }
+  >();
+  for (const door of participantDoors) {
     doorsByToolName.set(door.meta.mcp.name, door);
   }
-  const visibleDoors = doors.filter((door) =>
+  const visibleDoors = participantDoors.filter((door) =>
     principal.scopes.includes(door.meta.scope),
   );
 

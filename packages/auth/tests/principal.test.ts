@@ -1,16 +1,21 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
   authenticateStreamTicket,
+  authenticateWebhookBinding,
   authorizeWorkerOutbox,
   createHs256JwtVerifier,
+  generateParticipantToken,
   generateStreamTicket,
   hashBearerToken,
   isStreamTicket,
   isVerifiedPrincipal,
   listWorkspacesForHumanJwt,
+  PARTICIPANT_TOKEN_PREFIX,
+  parseConnectionId,
+  parseConnectionSecretId,
   parseConversationId,
   parseOutboxId,
   parseParticipantId,
@@ -21,8 +26,16 @@ import {
   type HumanLookupRow,
   type HumanWorkspaceLookupRow,
   type StreamTicketConsumeRow,
+  type WebhookBindingLookupStore,
   type WorkerOutboxLookupRow,
 } from "../src/principal";
+import {
+  createSecretCipher,
+  formatSigningSecret,
+  generateOutboundSigningSecret,
+  parseInboundSigningSecret,
+  parseSecretKeyRing,
+} from "../src/secret-cipher";
 
 const TEST_SECRET = "nech-unit-test-hs256-secret-32-bytes";
 const TEST_ISS = "http://127.0.0.1:55321/auth/v1";
@@ -500,5 +513,320 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     if (!replay.ok) {
       expect(replay.error._tag).toBe("Unauthenticated");
     }
+  });
+
+  test("generates nech_pat_ participant tokens, carries credentialExpiresAt, and seals webhook binding principals", async () => {
+    const wsA = parseWorkspaceId(WORKSPACE_A);
+    const connA = parseConnectionId(CONNECTION_A);
+    const secretA = parseConnectionSecretId(
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    );
+    expect(wsA.ok && connA.ok && secretA.ok).toBe(true);
+    if (!wsA.ok || !connA.ok || !secretA.ok) return;
+
+    const generated = generateParticipantToken();
+    expect(generated.rawToken.startsWith(PARTICIPANT_TOKEN_PREFIX)).toBe(true);
+    expect(generated.rawToken).toMatch(/^nech_pat_[A-Za-z0-9_-]{43}$/);
+    expect(generated.tokenHash).toBe(hashBearerToken(generated.rawToken));
+    expect(generated.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(generated.tokenHint).toBe(generated.rawToken.slice(-4));
+
+    const expiresAt = new Date("2026-12-10T00:00:00Z");
+    const store = createFakeStore({
+      credentials: {
+        [generated.tokenHash]: {
+          credentialId: CREDENTIAL_A,
+          workspaceId: WORKSPACE_A,
+          participantId: PARTICIPANT_A,
+          connectionId: CONNECTION_A,
+          contactId: null,
+          principalKind: "machine",
+          scopes: ["messages:read"],
+          revokedAt: null,
+          expiresAt,
+        },
+      },
+    });
+    const authed = await authenticateBearerToken(
+      store,
+      generated.rawToken,
+      wsA.value,
+      () => new Date("2026-12-08T00:00:00Z"),
+    );
+    expect(authed.ok).toBe(true);
+    if (authed.ok && authed.value.kind === "machine") {
+      expect(authed.value.credentialExpiresAt).toEqual(expiresAt);
+    }
+
+    const webhookStore: WebhookBindingLookupStore = {
+      async lookupWebhookBinding(connectionId, provider) {
+        if (connectionId !== connA.value || provider === "grok") {
+          return { ok: true, value: [] };
+        }
+        return {
+          ok: true,
+          value: [
+            {
+              workspaceId: WORKSPACE_A,
+              participantId: PARTICIPANT_A,
+              connectionId: CONNECTION_A,
+              provider: "chatgpt",
+              credentialId: CREDENTIAL_A,
+              secretId: secretA.value,
+              keyId: "k1",
+              iv: Buffer.alloc(12, 1),
+              ciphertext: Buffer.alloc(32, 2),
+              authTag: Buffer.alloc(16, 3),
+            },
+          ],
+        };
+      },
+    };
+    const candidates = await authenticateWebhookBinding(
+      webhookStore,
+      connA.value,
+      "chatgpt",
+    );
+    expect(candidates.ok).toBe(true);
+    if (candidates.ok) {
+      expect(candidates.value).toHaveLength(1);
+      const first = candidates.value[0];
+      expect(first).toBeDefined();
+      if (first !== undefined) {
+        expect(isVerifiedPrincipal(first.principal)).toBe(true);
+        expect(first.principal.scopes).toEqual(["messages:send"]);
+        expect(first.principal.credentialExpiresAt).toBeNull();
+      }
+    }
+  });
+
+  test("[control:b08-keyring-boot] parses strict 1..8 AES-256 secret key rings and rejects malformed configs", () => {
+    const k1 = randomBytes(32).toString("base64");
+    const k2 = randomBytes(32).toString("base64");
+
+    const okRing = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "k2",
+    });
+    expect(okRing.ok).toBe(true);
+    if (okRing.ok) {
+      expect(okRing.value.activeKeyId).toBe("k2");
+      expect(okRing.value.keys.size).toBe(2);
+    }
+
+    expect(parseSecretKeyRing({}).ok).toBe(false);
+    expect(parseSecretKeyRing({ NECH_SECRET_KEYS: `k1:${k1}` }).ok).toBe(false);
+    expect(
+      parseSecretKeyRing({
+        NECH_SECRET_KEYS: `k1:${k1}`,
+        NECH_SECRET_ACTIVE_KEY_ID: "k2",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseSecretKeyRing({
+        NECH_SECRET_KEYS: `k1:${k1},k1:${k2}`,
+        NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseSecretKeyRing({
+        NECH_SECRET_KEYS: `k1:${randomBytes(16).toString("base64")}`,
+        NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseSecretKeyRing({
+        NECH_SECRET_KEYS: `k1:${k1.replace(/=+$/, "")}`,
+        NECH_SECRET_ACTIVE_KEY_ID: "k1",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseSecretKeyRing({
+        NECH_SECRET_KEYS: `BadKey:${k1}`,
+        NECH_SECRET_ACTIVE_KEY_ID: "BadKey",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseSecretKeyRing({
+        NECH_SECRET_KEYS: `k1:${k1}`,
+        NECH_SECRET_ACTIVE_KEY_ID: " k1 ",
+      }).ok,
+    ).toBe(false);
+    const nineKeys = Array.from(
+      { length: 9 },
+      (_, idx) => `k${idx}:${randomBytes(32).toString("base64")}`,
+    ).join(",");
+    expect(
+      parseSecretKeyRing({
+        NECH_SECRET_KEYS: nineKeys,
+        NECH_SECRET_ACTIVE_KEY_ID: "k0",
+      }).ok,
+    ).toBe(false);
+
+    const swapped = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `${k1}:k1,k2:${k2}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "k2",
+    });
+    expect(swapped.ok).toBe(false);
+    if (!swapped.ok) {
+      expect(swapped.error.reason).not.toContain(k1);
+      expect(swapped.error.reason).not.toContain(k2);
+    }
+  });
+
+  test("[control:b08-secret-envelope-fail] enforces AES-256-GCM 12B IV, 16B tag, and full AAD binding", () => {
+    const wsA = parseWorkspaceId(WORKSPACE_A);
+    const wsB = parseWorkspaceId(WORKSPACE_B);
+    const connA = parseConnectionId(CONNECTION_A);
+    const secretA = parseConnectionSecretId(
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    );
+    const secretB = parseConnectionSecretId(
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    );
+    expect(wsA.ok && wsB.ok && connA.ok && secretA.ok && secretB.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok || !connA.ok || !secretA.ok || !secretB.ok) return;
+
+    const k1 = randomBytes(32).toString("base64");
+    const k2 = randomBytes(32).toString("base64");
+    const ring = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "k1",
+    });
+    expect(ring.ok).toBe(true);
+    if (!ring.ok) return;
+
+    const cipher = createSecretCipher(ring.value);
+    const plaintext = randomBytes(32);
+    const sealed = cipher.seal(plaintext, {
+      workspaceId: wsA.value,
+      connectionId: connA.value,
+      purpose: "inbound_verify",
+      secretId: secretA.value,
+    });
+    expect(sealed.ok).toBe(true);
+    if (!sealed.ok) return;
+
+    const opened = cipher.open(sealed.value, {
+      workspaceId: wsA.value,
+      connectionId: connA.value,
+      purpose: "inbound_verify",
+      secretId: secretA.value,
+    });
+    expect(opened.ok).toBe(true);
+    if (opened.ok) {
+      expect(opened.value.equals(plaintext)).toBe(true);
+    }
+
+    expect(
+      cipher.open(sealed.value, {
+        workspaceId: wsB.value,
+        connectionId: connA.value,
+        purpose: "inbound_verify",
+        secretId: secretA.value,
+      }).ok,
+    ).toBe(false);
+    expect(
+      cipher.open(sealed.value, {
+        workspaceId: wsA.value,
+        connectionId: connA.value,
+        purpose: "outbound_sign",
+        secretId: secretA.value,
+      }).ok,
+    ).toBe(false);
+    expect(
+      cipher.open(sealed.value, {
+        workspaceId: wsA.value,
+        connectionId: connA.value,
+        purpose: "inbound_verify",
+        secretId: secretB.value,
+      }).ok,
+    ).toBe(false);
+    expect(
+      cipher.open(
+        { ...sealed.value, keyId: "k2" },
+        {
+          workspaceId: wsA.value,
+          connectionId: connA.value,
+          purpose: "inbound_verify",
+          secretId: secretA.value,
+        },
+      ).ok,
+    ).toBe(false);
+    expect(
+      cipher.open(
+        { ...sealed.value, iv: Buffer.alloc(16, 1) },
+        {
+          workspaceId: wsA.value,
+          connectionId: connA.value,
+          purpose: "inbound_verify",
+          secretId: secretA.value,
+        },
+      ).ok,
+    ).toBe(false);
+    expect(
+      cipher.open(
+        { ...sealed.value, authTag: sealed.value.authTag.subarray(0, 4) },
+        {
+          workspaceId: wsA.value,
+          connectionId: connA.value,
+          purpose: "inbound_verify",
+          secretId: secretA.value,
+        },
+      ).ok,
+    ).toBe(false);
+    const flipped = Buffer.from(sealed.value.ciphertext);
+    const firstByte = flipped[0];
+    if (firstByte !== undefined) flipped[0] = firstByte ^ 0xff;
+    expect(
+      cipher.open(
+        { ...sealed.value, ciphertext: flipped },
+        {
+          workspaceId: wsA.value,
+          connectionId: connA.value,
+          purpose: "inbound_verify",
+          secretId: secretA.value,
+        },
+      ).ok,
+    ).toBe(false);
+  });
+
+  test("[control:b08-secret-input] validates pasted inbound secrets strictly and mints 32B whsec_ outbound secrets", () => {
+    const generated = generateOutboundSigningSecret();
+    expect(generated.keyBytes.length).toBe(32);
+    expect(generated.rawSecret).toBe(formatSigningSecret(generated.keyBytes));
+    expect(generated.rawSecret.startsWith("whsec_")).toBe(true);
+
+    const parsedGenerated = parseInboundSigningSecret(generated.rawSecret);
+    expect(parsedGenerated.ok).toBe(true);
+    if (parsedGenerated.ok) {
+      expect(parsedGenerated.value.equals(generated.keyBytes)).toBe(true);
+    }
+
+    expect(parseInboundSigningSecret("a".repeat(16)).ok).toBe(true);
+    expect(parseInboundSigningSecret("a".repeat(512)).ok).toBe(true);
+    expect(
+      parseInboundSigningSecret(`whsec_${randomBytes(512).toString("base64")}`)
+        .ok,
+    ).toBe(true);
+
+    expect(parseInboundSigningSecret("a".repeat(15)).ok).toBe(false);
+    expect(parseInboundSigningSecret("a".repeat(513)).ok).toBe(false);
+    expect(parseInboundSigningSecret(` ${"a".repeat(16)}`).ok).toBe(false);
+    expect(parseInboundSigningSecret(`${"a".repeat(16)}\n`).ok).toBe(false);
+    expect(
+      parseInboundSigningSecret(`${"a".repeat(8)}\u0000${"a".repeat(8)}`).ok,
+    ).toBe(false);
+    expect(
+      parseInboundSigningSecret(`whsec_${randomBytes(15).toString("base64")}`)
+        .ok,
+    ).toBe(false);
+    expect(
+      parseInboundSigningSecret(`whsec_${randomBytes(513).toString("base64")}`)
+        .ok,
+    ).toBe(false);
+    expect(parseInboundSigningSecret("whsec_not-valid-base64!!!").ok).toBe(
+      false,
+    );
   });
 });

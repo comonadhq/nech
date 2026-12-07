@@ -1,4 +1,8 @@
 import {
+  ConnectionService,
+  ConnectionServiceLive,
+  ConnectionUnitOfWork,
+  DestinationResolver,
   MessagingService,
   MessagingServiceLive,
   ParticipantInvocation,
@@ -14,25 +18,32 @@ import {
   isVerifiedPrincipal,
   type ParticipantPrincipal,
   type Result,
+  type SecretCipher,
   type UserId,
 } from "@nech/auth";
 import type { RlsDb } from "@nech/db";
 import {
   StorageUnavailable,
   Unauthenticated,
+  type ConnectionAdminDomainFailure,
   type ConversationLifecycleDomainFailure,
   type ConversationMembershipResponse,
+  type CreateConnectionResponse,
   type CreateWorkspaceResponse,
   type DeleteMessageResponse,
+  type DestinationPolicyOptions,
   type EditMessageResponse,
   type GetChannelInstructionsResponse,
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
   type InviteRedeemDomainFailure,
+  type IssueCredentialResponse,
   type IssueStreamTicketFailure,
   type IssueStreamTicketResponse,
   type IssueWorkspaceInviteResponse,
   type LeaveConversationResponse,
+  type ListConnectionCredentialsResponse,
+  type ListConnectionsResponse,
   type ListMessageRevisionsResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -43,10 +54,16 @@ import {
   type PreviewWorkspaceInviteResponse,
   type PublishChannelInstructionsResponse,
   type RedeemWorkspaceInviteResponse,
+  type RevokeConnectionResponse,
+  type RevokeCredentialResponse,
+  type RevokeSigningSecretResponse,
   type RevokeWorkspaceInviteResponse,
+  type RotateCredentialResponse,
   type SearchMessagesResponse,
   type SendMessage,
   type SendMessageResponse,
+  type SetSigningSecretResponse,
+  type UpdateConnectionResponse,
   type WebhookEventClaim,
   type WorkspaceCreateDomainFailure,
   type WorkspaceShellResponse,
@@ -56,15 +73,18 @@ import {
   decodeAddConversationMemberInput,
   decodeArchiveChannelInput,
   decodeCreateChannelInput,
+  decodeCreateConnectionInput,
   decodeCreateDirectMessageInput,
   decodeCreateWorkspaceInput,
   decodeDeleteMessageInput,
   decodeEditMessageInput,
   decodeGetChannelInstructionsInput,
+  decodeIssueCredentialInput,
   decodeIssueStreamTicketInput,
   decodeIssueWorkspaceInviteInput,
   decodeJoinChannelInput,
   decodeLeaveConversationInput,
+  decodeListConnectionCredentialsInput,
   decodeListMessageRevisionsInput,
   decodeListThreadMessagesInput,
   decodeMarkConversationReadInput,
@@ -72,17 +92,27 @@ import {
   decodePublishChannelInstructionsInput,
   decodeRedeemWorkspaceInviteInput,
   decodeRemoveConversationMemberInput,
+  decodeRevokeConnectionInput,
+  decodeRevokeCredentialInput,
+  decodeRevokeSigningSecretInput,
   decodeRevokeWorkspaceInviteInput,
+  decodeRotateCredentialInput,
   decodeSearchMessagesInput,
   decodeSend,
+  decodeSetSigningSecretInput,
   decodeUpdateChannelInput,
   decodeUpdateChannelMemberRoleInput,
+  decodeUpdateConnectionInput,
   decodeWorkspaceShellInput,
   encodeChannelInstructions,
+  encodeConnectionCredentialsList,
+  encodeConnectionsList,
   encodeConversationMembership,
+  encodeCreatedConnection,
   encodeCreatedWorkspace,
   encodeDeletedMessage,
   encodeEditedMessage,
+  encodeIssuedCredential,
   encodeIssuedStreamTicket,
   encodeIssuedWorkspaceInvite,
   encodeLeftConversation,
@@ -93,13 +123,29 @@ import {
   encodePreviewWorkspaceInvite,
   encodePublishedChannelInstruction,
   encodeRedeemWorkspaceInvite,
+  encodeRevokedConnection,
+  encodeRevokedCredential,
+  encodeRevokedSigningSecret,
   encodeRevokedWorkspaceInvite,
+  encodeRotatedCredential,
   encodeSearchMessages,
+  encodeSetSigningSecret,
+  encodeUpdatedConnection,
   encodeWorkspaceInvitesList,
   encodeWorkspaceShell,
+  listConnectionsContract,
   listWorkspaceInvitesContract,
 } from "./contracts";
-import { makeUnitOfWorkLayer, makeWorkspaceBootstrapLayer } from "./rls";
+import {
+  makeDestinationResolverLayer,
+  type DnsLookupFn,
+  type EgressPolicy,
+} from "./egress";
+import {
+  makeConnectionUnitOfWorkLayer,
+  makeUnitOfWorkLayer,
+  makeWorkspaceBootstrapLayer,
+} from "./rls";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
 
@@ -131,9 +177,12 @@ export const currentPrincipal: Effect.Effect<
 export type ProcessRuntimeServices =
   | UnitOfWork
   | WorkspaceBootstrap
+  | ConnectionUnitOfWork
+  | DestinationResolver
   | MessagingService
   | WorkspaceService
-  | RealtimeService;
+  | RealtimeService
+  | ConnectionService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -157,27 +206,60 @@ const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
       ),
   });
 
+const unavailableConnectionUnitOfWorkLayer: Layer.Layer<ConnectionUnitOfWork> =
+  Layer.succeed(ConnectionUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "connection unit of work service unavailable",
+        }),
+      ),
+  });
+
+export interface CreateRlsProcessLayerOptions {
+  readonly secretCipher?: SecretCipher | undefined;
+  readonly egressPolicy?: EgressPolicy | undefined;
+  readonly dnsLookup?: DnsLookupFn | undefined;
+}
+
 export function createProcessLayer(
   unitOfWorkLayer: Layer.Layer<UnitOfWork>,
   bootstrapLayer: Layer.Layer<WorkspaceBootstrap> = unavailableBootstrapLayer,
+  connectionUnitOfWorkLayer: Layer.Layer<ConnectionUnitOfWork> = unavailableConnectionUnitOfWorkLayer,
+  destinationResolverLayer: Layer.Layer<DestinationResolver> = makeDestinationResolverLayer(),
 ): Layer.Layer<ProcessRuntimeServices> {
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
     WorkspaceServiceLive,
     RealtimeServiceLive,
   );
-  return Layer.merge(
+  const connectionDeps = Layer.merge(
+    connectionUnitOfWorkLayer,
+    destinationResolverLayer,
+  );
+  const connectionServices = Layer.provideMerge(
+    ConnectionServiceLive,
+    connectionDeps,
+  );
+  return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
+    connectionServices,
   );
 }
 
 export function createRlsProcessLayer(
   rlsDb: RlsDb,
+  options?: CreateRlsProcessLayerOptions,
 ): Layer.Layer<ProcessRuntimeServices> {
   return createProcessLayer(
     makeUnitOfWorkLayer(rlsDb),
     makeWorkspaceBootstrapLayer(rlsDb),
+    makeConnectionUnitOfWorkLayer(rlsDb, options?.secretCipher),
+    makeDestinationResolverLayer({
+      allowLoopback: options?.egressPolicy?.allowLoopback,
+      lookup: options?.dnsLookup,
+    }),
   );
 }
 
@@ -363,6 +445,60 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<IssueStreamTicketResponse, IssueStreamTicketFailure>>;
+  readonly runCreateConnection: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CreateConnectionResponse, ConnectionAdminDomainFailure>>;
+  readonly runListConnections: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListConnectionsResponse, ConnectionAdminDomainFailure>>;
+  readonly runUpdateConnection: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<UpdateConnectionResponse, ConnectionAdminDomainFailure>>;
+  readonly runRevokeConnection: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RevokeConnectionResponse, ConnectionAdminDomainFailure>>;
+  readonly runIssueCredential: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<IssueCredentialResponse, ConnectionAdminDomainFailure>>;
+  readonly runListConnectionCredentials: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ListConnectionCredentialsResponse, ConnectionAdminDomainFailure>
+  >;
+  readonly runRotateCredential: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RotateCredentialResponse, ConnectionAdminDomainFailure>>;
+  readonly runRevokeCredential: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RevokeCredentialResponse, ConnectionAdminDomainFailure>>;
+  readonly runSetSigningSecret: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<SetSigningSecretResponse, ConnectionAdminDomainFailure>>;
+  readonly runRevokeSigningSecret: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<RevokeSigningSecretResponse, ConnectionAdminDomainFailure>
+  >;
   readonly dispose: () => Promise<void>;
 }
 
@@ -383,10 +519,16 @@ function exitToResult<A, E>(
   };
 }
 
+export interface CreateProcessRuntimeOptions {
+  readonly destinationPolicy?: DestinationPolicyOptions | undefined;
+}
+
 export function createProcessRuntime(
   layer: Layer.Layer<ProcessRuntimeServices>,
+  runtimeOptions?: CreateProcessRuntimeOptions,
 ): NechProcessRuntime {
   const managed = ManagedRuntime.make(layer);
+  const destinationPolicy = runtimeOptions?.destinationPolicy;
 
   const runEffect = async <A, E>(
     effect: Effect.Effect<A, E, ProcessRuntimeServices>,
@@ -921,6 +1063,192 @@ export function createProcessRuntime(
         principal,
         program,
         "stream ticket issuance interrupted or failed",
+        options,
+      );
+    },
+
+    runCreateConnection: (principal, rawInput, options) => {
+      const program = decodeCreateConnectionInput(
+        rawInput,
+        destinationPolicy,
+      ).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.createConnection(command);
+          }),
+        ),
+        Effect.flatMap(encodeCreatedConnection),
+      );
+      return runTenant(
+        principal,
+        program,
+        "connection creation interrupted or failed",
+        options,
+      );
+    },
+
+    runListConnections: (principal, rawInput, options) => {
+      const program = listConnectionsContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(() =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.listConnections();
+          }),
+        ),
+        Effect.flatMap(encodeConnectionsList),
+      );
+      return runTenant(
+        principal,
+        program,
+        "connection listing interrupted or failed",
+        options,
+      );
+    },
+
+    runUpdateConnection: (principal, rawInput, options) => {
+      const program = decodeUpdateConnectionInput(
+        rawInput,
+        destinationPolicy,
+      ).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.updateConnection(command);
+          }),
+        ),
+        Effect.flatMap(encodeUpdatedConnection),
+      );
+      return runTenant(
+        principal,
+        program,
+        "connection update interrupted or failed",
+        options,
+      );
+    },
+
+    runRevokeConnection: (principal, rawInput, options) => {
+      const program = decodeRevokeConnectionInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.revokeConnection(command);
+          }),
+        ),
+        Effect.flatMap(encodeRevokedConnection),
+      );
+      return runTenant(
+        principal,
+        program,
+        "connection revocation interrupted or failed",
+        options,
+      );
+    },
+
+    runIssueCredential: (principal, rawInput, options) => {
+      const program = decodeIssueCredentialInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.issueCredential(command);
+          }),
+        ),
+        Effect.flatMap(encodeIssuedCredential),
+      );
+      return runTenant(
+        principal,
+        program,
+        "credential issuance interrupted or failed",
+        options,
+      );
+    },
+
+    runListConnectionCredentials: (principal, rawInput, options) => {
+      const program = decodeListConnectionCredentialsInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.listConnectionCredentials(command);
+          }),
+        ),
+        Effect.flatMap(encodeConnectionCredentialsList),
+      );
+      return runTenant(
+        principal,
+        program,
+        "credential listing interrupted or failed",
+        options,
+      );
+    },
+
+    runRotateCredential: (principal, rawInput, options) => {
+      const program = decodeRotateCredentialInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.rotateCredential(command);
+          }),
+        ),
+        Effect.flatMap(encodeRotatedCredential),
+      );
+      return runTenant(
+        principal,
+        program,
+        "credential rotation interrupted or failed",
+        options,
+      );
+    },
+
+    runRevokeCredential: (principal, rawInput, options) => {
+      const program = decodeRevokeCredentialInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.revokeCredential(command);
+          }),
+        ),
+        Effect.flatMap(encodeRevokedCredential),
+      );
+      return runTenant(
+        principal,
+        program,
+        "credential revocation interrupted or failed",
+        options,
+      );
+    },
+
+    runSetSigningSecret: (principal, rawInput, options) => {
+      const program = decodeSetSigningSecretInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.setSigningSecret(command);
+          }),
+        ),
+        Effect.flatMap(encodeSetSigningSecret),
+      );
+      return runTenant(
+        principal,
+        program,
+        "signing secret update interrupted or failed",
+        options,
+      );
+    },
+
+    runRevokeSigningSecret: (principal, rawInput, options) => {
+      const program = decodeRevokeSigningSecretInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.revokeSigningSecret(command);
+          }),
+        ),
+        Effect.flatMap(encodeRevokedSigningSecret),
+      );
+      return runTenant(
+        principal,
+        program,
+        "signing secret revocation interrupted or failed",
         options,
       );
     },

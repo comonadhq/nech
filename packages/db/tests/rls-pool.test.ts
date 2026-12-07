@@ -1141,7 +1141,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
   });
 
-  test("[control:migration-resume-converges] [control:workspace-discovery-drift] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
+  test("[control:migration-resume-converges] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
     const tempDbName = `nech_resume_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-resume-"));
 
@@ -1244,6 +1244,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "20261206000200",
         "20261207000100",
         "20261207000200",
+        "20261208000100",
       ]);
 
       const converged = await checkSchemaDrift({
@@ -1251,8 +1252,48 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 19, drizzleTables: 16, liveChecked: true },
+        value: { sqlTables: 20, drizzleTables: 16, liveChecked: true },
       });
+    } finally {
+      rmSync(tempWorkdir, { recursive: true, force: true });
+      await tempAdmin.end({ timeout: 5 });
+      await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
+    }
+  });
+
+  test("[control:workspace-discovery-drift] detects live policy, grant, function, trigger, and constraint drift", async () => {
+    const tempDbName = `nech_drift_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-drift-"));
+
+    await admin.unsafe(`create database ${tempDbName}`);
+    const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
+    const tempAdmin = postgres(tempUrl, {
+      max: 1,
+      prepare: false,
+      onnotice: () => {},
+    });
+
+    try {
+      await tempAdmin.unsafe("create schema if not exists extensions");
+      cpSync(
+        join(SUPABASE_WORKDIR, "supabase"),
+        join(tempWorkdir, "supabase"),
+        { recursive: true },
+      );
+
+      const applied = Bun.spawnSync(
+        [
+          "supabase",
+          "migration",
+          "up",
+          `--remote=${tempUrl}`,
+          "--workdir",
+          tempWorkdir,
+          "--yes",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(applied.exitCode).toBe(0);
 
       await tempAdmin.unsafe(
         "alter policy messages_select_member on public.messages using (true)",

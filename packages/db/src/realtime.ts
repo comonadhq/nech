@@ -128,6 +128,7 @@ export type RealtimeTicketFailure =
 export interface VerifiedRealtimeAccess {
   readonly active: boolean;
   readonly allowed: ReadonlySet<ConversationId>;
+  readonly credentialExpiresAt: Date | null;
 }
 
 export interface RealtimeListenerConfig {
@@ -606,7 +607,8 @@ export async function verifyRealtimeAccess(
       const statusRows = await tx.execute(
         sql`select
         private.is_active_principal() as active,
-        private.has_scope('messages:read') as can_read`,
+        private.has_scope('messages:read') as can_read,
+        private.current_credential_expires_at() as credential_expires_at`,
       );
       const status = statusRows[0];
       if (
@@ -619,6 +621,17 @@ export async function verifyRealtimeAccess(
           value: {
             active: false,
             allowed: new Set<ConversationId>(),
+            credentialExpiresAt: null,
+          },
+        };
+      }
+      const parsedExpiry = parseOptionalDate(status.credential_expires_at);
+      if (!parsedExpiry.ok) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt credential expiry timestamp",
           },
         };
       }
@@ -628,6 +641,7 @@ export async function verifyRealtimeAccess(
           value: {
             active: true,
             allowed: new Set<ConversationId>(),
+            credentialExpiresAt: parsedExpiry.value,
           },
         };
       }
@@ -655,6 +669,7 @@ export async function verifyRealtimeAccess(
         value: {
           active: true,
           allowed,
+          credentialExpiresAt: parsedExpiry.value,
         },
       };
     },

@@ -27,7 +27,9 @@ async function main(): Promise<number> {
   const wsAId = randomUUID();
   const wsBId = randomUUID();
   const userAId = randomUUID();
+  const userMemberId = randomUUID();
   const partAHumanId = randomUUID();
+  const partAMemberId = randomUUID();
   const partAAgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
   const partASendOnlyId = randomUUID();
@@ -58,11 +60,20 @@ async function main(): Promise<number> {
       .setExpirationTime("1h")
       .sign(privateKey);
 
+    const memberHumanJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "nech-parity-es256" })
+      .setSubject(userMemberId)
+      .setIssuer(ISSUER)
+      .setAudience(AUDIENCE)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`parity-a-${wsAId.slice(0, 8)}`}, 'Parity Workspace A'),
       (${wsBId}::uuid, ${`parity-b-${wsBId.slice(0, 8)}`}, 'Parity Workspace B')`;
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
       (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
+      (${partAMemberId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userMemberId}::uuid, 'Eve Member'),
       (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
@@ -108,6 +119,7 @@ async function main(): Promise<number> {
       conversationId: convAId,
       otherConversationId: convBId,
       humanJwt,
+      memberHumanJwt,
       agentToken,
       readOnlyToken,
       sendOnlyToken,
@@ -115,7 +127,13 @@ async function main(): Promise<number> {
       privateChannelSlug: "founders",
       unprefixedSentinel: "whsec_sentinel_cli_999111",
       invalidBearerSentinel: "nech_sentinel_cli_888222",
-      sentinels: [agentToken, readOnlyToken, sendOnlyToken, humanJwt],
+      sentinels: [
+        agentToken,
+        readOnlyToken,
+        sendOnlyToken,
+        humanJwt,
+        memberHumanJwt,
+      ],
     });
 
     for (const item of report.cases) {

@@ -1,19 +1,24 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import {
   createApiApp,
+  createDbWebhookBindingRegistry,
   createJoseJwtVerifier,
-  type WebhookBinding,
-  type WebhookBindingRegistry,
 } from "@nech/api";
 import {
-  authenticateBearerToken,
-  hashBearerToken,
+  authenticateHumanJwt,
+  createHs256JwtVerifier,
+  createSecretCipher,
   parseConnectionId,
+  parseSecretKeyRing,
   parseWorkspaceId,
   type ConnectionId,
 } from "@nech/auth";
-import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
+import {
+  createPgCredentialLookupStore,
+  createPgWebhookBindingLookupStore,
+  createRlsDb,
+} from "@nech/db";
 import {
   createInMemoryReplayStore,
   deriveWebhookIdempotencyKey,
@@ -25,6 +30,7 @@ import {
   createRlsProcessLayer,
   redactSecrets,
 } from "@nech/runtime";
+import { SignJWT } from "jose";
 import postgres from "postgres";
 
 const ADMIN_URL =
@@ -77,36 +83,41 @@ export async function runProviderProbes(options?: {
 }): Promise<ProviderProbeReport> {
   const admin = postgres(ADMIN_URL, { max: 2, prepare: false });
   const runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
-  const runtime = createProcessRuntime(createRlsProcessLayer(runtimeDb));
+  const keyBase64 = randomBytes(32).toString("base64");
+  const keyRing = parseSecretKeyRing({
+    NECH_SECRET_KEYS: `probe1:${keyBase64}`,
+    NECH_SECRET_ACTIVE_KEY_ID: "probe1",
+  });
+  if (!keyRing.ok) {
+    throw new Error(keyRing.error.reason);
+  }
+  const secretCipher = createSecretCipher(keyRing.value);
+  const runtime = createProcessRuntime(
+    createRlsProcessLayer(runtimeDb, { secretCipher }),
+  );
 
   const wsId = randomUUID();
+  const ownerUserId = randomUUID();
   const partHumanId = randomUUID();
   const partChatGptId = randomUUID();
   const partGrokId = randomUUID();
   const connChatGptId = randomUUID();
   const connGrokId = randomUUID();
-  const credChatGptId = randomUUID();
-  const credGrokId = randomUUID();
   const convId = randomUUID();
-  const chatGptToken = `nech_probe_cgpt_${randomUUID()}`;
-  const grokToken = `nech_probe_grok_${randomUUID()}`;
   const chatGptSecret = "whsec_cHJvYmVfY2hhdGdwdF9zZW50aW5lbF9zZWNyZXRfMTIz";
   const grokSecret = "raw-unprefixed-grok-probe-secret-77889900";
-  const sentinels = [chatGptToken, grokToken, chatGptSecret, grokSecret];
+  const sentinels = [keyBase64, chatGptSecret, grokSecret];
 
   try {
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsId}::uuid, ${`probe-${wsId.slice(0, 8)}`}, 'Provider Probe Workspace')`;
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
-      (${partHumanId}::uuid, ${wsId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Probe Owner'),
+      (${partHumanId}::uuid, ${wsId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Probe Owner'),
       (${partChatGptId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'ChatGPT Probe'),
       (${partGrokId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Grok Probe')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connChatGptId}::uuid, ${wsId}::uuid, ${partChatGptId}::uuid, 'mcp', 'chatgpt'),
       (${connGrokId}::uuid, ${wsId}::uuid, ${partGrokId}::uuid, 'webhook', 'grok')`;
-    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credChatGptId}::uuid, ${wsId}::uuid, ${partChatGptId}::uuid, ${connChatGptId}::uuid, 'machine', ${hashBearerToken(chatGptToken)}, array['messages:send', 'messages:read']),
-      (${credGrokId}::uuid, ${wsId}::uuid, ${partGrokId}::uuid, ${connGrokId}::uuid, 'machine', ${hashBearerToken(grokToken)}, array['messages:send', 'messages:read'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convId}::uuid, ${wsId}::uuid, 'public_channel')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
@@ -121,49 +132,53 @@ export async function runProviderProbes(options?: {
       throw new Error("failed to parse probe identifiers");
     }
     const lookupStore = createPgCredentialLookupStore(runtimeDb);
-    const [cgptAuth, grokAuth] = await Promise.all([
-      authenticateBearerToken(lookupStore, chatGptToken, ws.value),
-      authenticateBearerToken(lookupStore, grokToken, ws.value),
-    ]);
-    if (!cgptAuth.ok || !grokAuth.ok) {
-      throw new Error("failed to authenticate probe principals");
+    const hsSecret = "unused-probe-jwt-secret-key-32bytes";
+    const ownerJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(ownerUserId)
+      .setIssuer("http://127.0.0.1:55321/auth/v1")
+      .setAudience("authenticated")
+      .setExpirationTime("1h")
+      .sign(new TextEncoder().encode(hsSecret));
+    const ownerAuth = await authenticateHumanJwt(
+      createHs256JwtVerifier({
+        secret: hsSecret,
+        issuer: "http://127.0.0.1:55321/auth/v1",
+        audience: "authenticated",
+      }),
+      lookupStore,
+      ownerJwt,
+      ws.value,
+    );
+    if (!ownerAuth.ok) {
+      throw new Error("failed to authenticate probe workspace owner");
     }
 
-    const bindings = new Map<string, WebhookBinding>([
-      [
-        `chatgpt:${parsedCgptConn.value}`,
-        {
-          provider: "chatgpt",
-          connectionId: parsedCgptConn.value,
-          workspaceId: ws.value,
-          signingSecret: chatGptSecret,
-          principal: cgptAuth.value,
-        },
-      ],
-      [
-        `grok:${parsedGrokConn.value}`,
-        {
-          provider: "grok",
-          connectionId: parsedGrokConn.value,
-          workspaceId: ws.value,
-          signingSecret: grokSecret,
-          principal: grokAuth.value,
-        },
-      ],
-    ]);
+    const setCgpt = await runtime.runSetSigningSecret(ownerAuth.value, {
+      connectionId: connChatGptId,
+      purpose: "inbound_verify",
+      secret: chatGptSecret,
+    });
+    const setGrok = await runtime.runSetSigningSecret(ownerAuth.value, {
+      connectionId: connGrokId,
+      purpose: "inbound_verify",
+      secret: grokSecret,
+    });
+    if (!setCgpt.ok || !setGrok.ok) {
+      throw new Error("failed to store encrypted probe signing secrets");
+    }
 
-    const registry: WebhookBindingRegistry = {
-      async resolve(provider, connectionId) {
-        return bindings.get(`${provider}:${connectionId}`);
-      },
-    };
+    const registry = createDbWebhookBindingRegistry(
+      createPgWebhookBindingLookupStore(runtimeDb),
+      secretCipher,
+    );
 
     const app = createApiApp({
       runtime,
       lookupStore,
       jwtVerifier: createJoseJwtVerifier({
         mode: "hs256",
-        hs256Secret: "unused-probe-jwt-secret-key-32bytes",
+        hs256Secret: hsSecret,
         issuer: "http://127.0.0.1:55321/auth/v1",
         audience: "authenticated",
       }),

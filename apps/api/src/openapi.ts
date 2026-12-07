@@ -23,6 +23,12 @@ export interface OpenApiDocument {
         readonly scheme: "bearer";
         readonly bearerFormat: "JWT or participant token";
       };
+      readonly humanJwtAuth: {
+        readonly type: "http";
+        readonly scheme: "bearer";
+        readonly bearerFormat: "JWT";
+        readonly description: string;
+      };
     };
   };
   readonly paths: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -302,31 +308,69 @@ export function buildOpenApiDocument(
         ]
       : [workspaceHeaderParam];
 
-    const operation: Record<string, unknown> = {
-      operationId: door.procedurePath,
-      description: door.meta.mcp.description,
-      security: [{ bearerAuth: [] }],
-      parameters,
-      "x-nech-scope": door.meta.scope,
-      "x-nech-mcp-tool": door.meta.mcp.name,
-      responses: {
-        [String(door.meta.rest.status)]: {
-          description: "Success",
-          content: {
-            "application/json": {
-              schema: door.meta.contract.outputJsonSchema,
+    let operation: Record<string, unknown>;
+    switch (door.meta.access) {
+      case "participant":
+        operation = {
+          operationId: door.procedurePath,
+          description: door.meta.mcp.description,
+          security: [{ bearerAuth: [] }],
+          parameters,
+          "x-nech-scope": door.meta.scope,
+          "x-nech-mcp-tool": door.meta.mcp.name,
+          responses: {
+            [String(door.meta.rest.status)]: {
+              description: "Success",
+              content: {
+                "application/json": {
+                  schema: door.meta.contract.outputJsonSchema,
+                },
+              },
             },
+            "400": { description: "Invalid input" },
+            "401": { description: "Unauthenticated" },
+            "403": { description: "Forbidden" },
+            "404": { description: "Resource unavailable" },
+            "409": { description: "Conflict or idempotency conflict" },
+            "429": { description: "Rate limited" },
+            "503": { description: "Storage unavailable" },
           },
-        },
-        "400": { description: "Invalid input" },
-        "401": { description: "Unauthenticated" },
-        "403": { description: "Forbidden" },
-        "404": { description: "Resource unavailable" },
-        "409": { description: "Conflict or idempotency conflict" },
-        "429": { description: "Rate limited" },
-        "503": { description: "Storage unavailable" },
-      },
-    };
+        };
+        break;
+      case "workspace-admin":
+        operation = {
+          operationId: door.procedurePath,
+          description: door.meta.description,
+          security: [{ humanJwtAuth: [] }],
+          parameters,
+          "x-nech-access": "workspace-admin",
+          "x-nech-roles": ["owner", "admin"],
+          ...(door.meta.secretResponse === true
+            ? { "x-nech-secret-response": true }
+            : {}),
+          responses: {
+            [String(door.meta.rest.status)]: {
+              description: "Success",
+              content: {
+                "application/json": {
+                  schema: door.meta.contract.outputJsonSchema,
+                },
+              },
+            },
+            "400": { description: "Invalid input or destination rejected" },
+            "401": { description: "Unauthenticated" },
+            "403": { description: "Workspace owner or admin required" },
+            "404": { description: "Resource unavailable" },
+            "409": { description: "Conflict" },
+            "503": { description: "Storage unavailable" },
+          },
+        };
+        break;
+      default: {
+        const unhandled: never = door.meta;
+        return unhandled;
+      }
+    }
 
     if (!isQueryMethod) {
       operation.requestBody = {
@@ -356,6 +400,13 @@ export function buildOpenApiDocument(
           type: "http",
           scheme: "bearer",
           bearerFormat: "JWT or participant token",
+        },
+        humanJwtAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+          description:
+            "Supabase human JWT for an active Workspace owner or admin",
         },
       },
     },

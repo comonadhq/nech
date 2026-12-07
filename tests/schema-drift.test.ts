@@ -61,7 +61,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
-      value: { sqlTables: 19, drizzleTables: 16, liveChecked: false },
+      value: { sqlTables: 20, drizzleTables: 16, liveChecked: false },
     });
 
     const commentedForce = cloneSqlDirs();

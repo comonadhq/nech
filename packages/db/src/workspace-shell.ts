@@ -18,6 +18,7 @@ import {
 } from "./conversations";
 import {
   hydrateConversationMessagesInTx,
+  parseBigIntString,
   type ConversationMessageRecord,
 } from "./messaging";
 import {
@@ -427,6 +428,36 @@ export async function loadWorkspaceShellInTx(
       principal.participantId,
     );
 
+  const cursorRows = await tx.execute(
+    sql`select
+      conversation_id::text as conversation_id,
+      last_read_sequence::text as last_read_sequence
+    from private.list_own_read_cursors()`,
+  );
+  const readCursorByConversation = new Map<string, bigint>();
+  for (const row of cursorRows) {
+    if (!isRecord(row) || typeof row.conversation_id !== "string") {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt read cursor row",
+        },
+      };
+    }
+    const parsedCursor = parseBigIntString(row.last_read_sequence);
+    if (!parsedCursor.ok) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt read cursor sequence",
+        },
+      };
+    }
+    readCursorByConversation.set(row.conversation_id, parsedCursor.value);
+  }
+
   const channelRows = await tx
     .select({
       conversationId: channels.conversationId,
@@ -436,7 +467,6 @@ export async function loadWorkspaceShellInTx(
       instructionVersion: channels.instructionVersion,
       kind: conversations.kind,
       lastSequence: conversations.lastSequence,
-      lastReadSequence: conversationMembers.lastReadSequence,
       archivedAt: conversations.archivedAt,
       viewerRole: conversationMembers.role,
     })
@@ -476,6 +506,10 @@ export async function loadWorkspaceShellInTx(
         },
       };
     }
+    const lastReadSequence = readCursorByConversation.get(row.conversationId);
+    if (lastReadSequence === undefined) {
+      continue;
+    }
     parsedChannels.push({
       conversationId: parsedConv.value,
       slug: row.slug,
@@ -483,7 +517,7 @@ export async function loadWorkspaceShellInTx(
       purpose: row.purpose,
       kind: row.kind,
       lastSequence: row.lastSequence,
-      lastReadSequence: row.lastReadSequence,
+      lastReadSequence,
       unreadCount: unreadByConversation.get(row.conversationId) ?? 0,
       unreadMentionCount:
         unreadMentionsByConversation.get(row.conversationId) ?? 0,
@@ -518,7 +552,6 @@ export async function loadWorkspaceShellInTx(
       conversationId: conversations.id,
       kind: conversations.kind,
       lastSequence: conversations.lastSequence,
-      lastReadSequence: conversationMembers.lastReadSequence,
     })
     .from(conversations)
     .innerJoin(
@@ -612,11 +645,15 @@ export async function loadWorkspaceShellInTx(
     if (row.kind === "dm" && members.length < 2) {
       continue;
     }
+    const lastReadSequence = readCursorByConversation.get(row.conversationId);
+    if (lastReadSequence === undefined) {
+      continue;
+    }
     directMessages.push({
       conversationId: parsedConv.value,
       kind: row.kind,
       lastSequence: row.lastSequence,
-      lastReadSequence: row.lastReadSequence,
+      lastReadSequence,
       unreadCount: unreadByConversation.get(row.conversationId) ?? 0,
       unreadMentionCount:
         unreadMentionsByConversation.get(row.conversationId) ?? 0,
