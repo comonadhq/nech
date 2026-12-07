@@ -13,10 +13,14 @@ VARIABLES
   streamState,
   streamScope,
   queuedDomain,
+  outboundQueuedConv,
   flushPendingConv,
+  verifySnapshotStreamOk,
   verifySnapshotAuth,
+  verifySnapshotOutboundOk,
   pendingAuthCheck,
   revokedSent,
+  selfCursorDelivered,
   unauthorizedDelivered,
   foreignCursorDelivered,
   postRevokeDomainDelivered
@@ -31,10 +35,14 @@ vars == <<
   streamState,
   streamScope,
   queuedDomain,
+  outboundQueuedConv,
   flushPendingConv,
+  verifySnapshotStreamOk,
   verifySnapshotAuth,
+  verifySnapshotOutboundOk,
   pendingAuthCheck,
   revokedSent,
+  selfCursorDelivered,
   unauthorizedDelivered,
   foreignCursorDelivered,
   postRevokeDomainDelivered
@@ -59,10 +67,14 @@ TypeOK ==
   /\ streamState \in StreamStates
   /\ streamScope \in ScopeDomain
   /\ queuedDomain \in 0..2
+  /\ outboundQueuedConv \in ScopeDomain
   /\ flushPendingConv \in ScopeDomain
+  /\ verifySnapshotStreamOk \in BOOLEAN
   /\ verifySnapshotAuth \in BOOLEAN
+  /\ verifySnapshotOutboundOk \in BOOLEAN
   /\ pendingAuthCheck \in BOOLEAN
   /\ revokedSent \in BOOLEAN
+  /\ selfCursorDelivered \in 0..1
   /\ unauthorizedDelivered \in 0..2
   /\ foreignCursorDelivered \in 0..2
   /\ postRevokeDomainDelivered \in 0..2
@@ -78,8 +90,8 @@ NoCrossParticipantCursor ==
 
 NoPostRevocationDelivery ==
   /\ postRevokeDomainDelivered = 0
-  /\ (streamState = "revoked" => queuedDomain = 0)
-  /\ (streamState = "closed" => queuedDomain = 0)
+  /\ (streamState = "revoked" => queuedDomain = 0 /\ outboundQueuedConv = 0)
+  /\ (streamState = "closed" => queuedDomain = 0 /\ outboundQueuedConv = 0)
 
 Init ==
   /\ ticketState = "absent"
@@ -91,10 +103,14 @@ Init ==
   /\ streamState = "disconnected"
   /\ streamScope = 0
   /\ queuedDomain = 0
+  /\ outboundQueuedConv = 0
   /\ flushPendingConv = 0
+  /\ verifySnapshotStreamOk = FALSE
   /\ verifySnapshotAuth = FALSE
+  /\ verifySnapshotOutboundOk = FALSE
   /\ pendingAuthCheck = FALSE
   /\ revokedSent = FALSE
+  /\ selfCursorDelivered = 0
   /\ unauthorizedDelivered = 0
   /\ foreignCursorDelivered = 0
   /\ postRevokeDomainDelivered = 0
@@ -109,9 +125,11 @@ IssueTicket(scope) ==
   /\ ticketScope' = scope
   /\ UNCHANGED <<
        ticketConsumes, principalActive, hasReadScope, isMember,
-       streamState, streamScope, queuedDomain, flushPendingConv,
-       verifySnapshotAuth, pendingAuthCheck, revokedSent,
-       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
+       streamState, streamScope, queuedDomain, outboundQueuedConv,
+       flushPendingConv, verifySnapshotStreamOk, verifySnapshotAuth,
+       verifySnapshotOutboundOk, pendingAuthCheck, revokedSent,
+       selfCursorDelivered, unauthorizedDelivered, foreignCursorDelivered,
+       postRevokeDomainDelivered
      >>
 
 ExpireTicket ==
@@ -119,9 +137,11 @@ ExpireTicket ==
   /\ ticketState' = "expired"
   /\ UNCHANGED <<
        ticketConsumes, ticketScope, principalActive, hasReadScope, isMember,
-       streamState, streamScope, queuedDomain, flushPendingConv,
-       verifySnapshotAuth, pendingAuthCheck, revokedSent,
-       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
+       streamState, streamScope, queuedDomain, outboundQueuedConv,
+       flushPendingConv, verifySnapshotStreamOk, verifySnapshotAuth,
+       verifySnapshotOutboundOk, pendingAuthCheck, revokedSent,
+       selfCursorDelivered, unauthorizedDelivered, foreignCursorDelivered,
+       postRevokeDomainDelivered
      >>
 
 ConsumeTicketAndSubscribe ==
@@ -136,9 +156,10 @@ ConsumeTicketAndSubscribe ==
   /\ streamScope' = ticketScope
   /\ UNCHANGED <<
        ticketScope, principalActive, hasReadScope, isMember,
-       queuedDomain, flushPendingConv, verifySnapshotAuth, pendingAuthCheck,
-       revokedSent, unauthorizedDelivered, foreignCursorDelivered,
-       postRevokeDomainDelivered
+       queuedDomain, outboundQueuedConv, flushPendingConv,
+       verifySnapshotStreamOk, verifySnapshotAuth, verifySnapshotOutboundOk,
+       pendingAuthCheck, revokedSent, selfCursorDelivered,
+       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
      >>
 
 ReplayTicketAttempt ==
@@ -149,16 +170,18 @@ CompleteInitialVerify ==
   /\ streamState = "buffering"
   /\ IF StreamAuthorized /\ ~pendingAuthCheck
      THEN /\ streamState' = "open"
-          /\ UNCHANGED queuedDomain
+          /\ UNCHANGED <<queuedDomain, outboundQueuedConv>>
      ELSE IF ~StreamAuthorized
      THEN /\ streamState' = "closed"
           /\ queuedDomain' = 0
-     ELSE /\ UNCHANGED <<streamState, queuedDomain>>
+          /\ outboundQueuedConv' = 0
+     ELSE /\ UNCHANGED <<streamState, queuedDomain, outboundQueuedConv>>
   /\ pendingAuthCheck' = FALSE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       isMember, streamScope, flushPendingConv, verifySnapshotAuth,
-       revokedSent, unauthorizedDelivered, foreignCursorDelivered,
+       isMember, streamScope, flushPendingConv, verifySnapshotStreamOk,
+       verifySnapshotAuth, verifySnapshotOutboundOk, revokedSent,
+       selfCursorDelivered, unauthorizedDelivered, foreignCursorDelivered,
        postRevokeDomainDelivered
      >>
 
@@ -168,9 +191,11 @@ BufferDomainNotification ==
   /\ queuedDomain' = queuedDomain + 1
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       isMember, streamState, streamScope, flushPendingConv, verifySnapshotAuth,
-       pendingAuthCheck, revokedSent, unauthorizedDelivered,
-       foreignCursorDelivered, postRevokeDomainDelivered
+       isMember, streamState, streamScope, outboundQueuedConv,
+       flushPendingConv, verifySnapshotStreamOk, verifySnapshotAuth,
+       verifySnapshotOutboundOk, pendingAuthCheck, revokedSent,
+       selfCursorDelivered, unauthorizedDelivered, foreignCursorDelivered,
+       postRevokeDomainDelivered
      >>
 
 StartFlushVerify(c) ==
@@ -180,18 +205,22 @@ StartFlushVerify(c) ==
   /\ c \in Convs
   /\ (streamScope = 0 \/ streamScope = c)
   /\ flushPendingConv' = c
+  /\ verifySnapshotStreamOk' = StreamAuthorized
   /\ verifySnapshotAuth' = (StreamAuthorized /\ isMember[c])
+  /\ verifySnapshotOutboundOk' = (outboundQueuedConv /= 0 /\ StreamAuthorized /\ isMember[outboundQueuedConv])
   /\ pendingAuthCheck' = FALSE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       isMember, streamState, streamScope, queuedDomain, revokedSent,
-       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
+       isMember, streamState, streamScope, queuedDomain, outboundQueuedConv,
+       revokedSent, selfCursorDelivered, unauthorizedDelivered,
+       foreignCursorDelivered, postRevokeDomainDelivered
      >>
 
 FinishFlushDeliver ==
   /\ streamState = "open"
   /\ flushPendingConv /= 0
   /\ ~pendingAuthCheck
+  /\ verifySnapshotStreamOk
   /\ verifySnapshotAuth
   /\ LET c == flushPendingConv
          badAuth == (~principalActive \/ ~hasReadScope \/ ~isMember[c] \/ (streamScope /= 0 /\ streamScope /= c))
@@ -199,12 +228,15 @@ FinishFlushDeliver ==
      /\ unauthorizedDelivered' = IF badAuth THEN unauthorizedDelivered + 1 ELSE unauthorizedDelivered
      /\ postRevokeDomainDelivered' = IF revokedSent THEN postRevokeDomainDelivered + 1 ELSE postRevokeDomainDelivered
      /\ queuedDomain' = IF queuedDomain > 0 THEN queuedDomain - 1 ELSE 0
+     /\ outboundQueuedConv' = c
   /\ flushPendingConv' = 0
+  /\ verifySnapshotStreamOk' = FALSE
   /\ verifySnapshotAuth' = FALSE
+  /\ verifySnapshotOutboundOk' = FALSE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
        isMember, streamState, streamScope, pendingAuthCheck, revokedSent,
-       foreignCursorDelivered
+       selfCursorDelivered, foreignCursorDelivered
      >>
 
 FinishFlushAbortOnInFlightAuth ==
@@ -212,12 +244,14 @@ FinishFlushAbortOnInFlightAuth ==
   /\ flushPendingConv /= 0
   /\ pendingAuthCheck
   /\ flushPendingConv' = 0
+  /\ verifySnapshotStreamOk' = FALSE
   /\ verifySnapshotAuth' = FALSE
+  /\ verifySnapshotOutboundOk' = FALSE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       isMember, streamState, streamScope, queuedDomain, pendingAuthCheck,
-       revokedSent, unauthorizedDelivered, foreignCursorDelivered,
-       postRevokeDomainDelivered
+       isMember, streamState, streamScope, queuedDomain, outboundQueuedConv,
+       pendingAuthCheck, revokedSent, selfCursorDelivered,
+       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
      >>
 
 FinishFlushDropUnauthorized ==
@@ -226,12 +260,58 @@ FinishFlushDropUnauthorized ==
   /\ ~pendingAuthCheck
   /\ ~verifySnapshotAuth
   /\ flushPendingConv' = 0
+  /\ verifySnapshotStreamOk' = FALSE
   /\ verifySnapshotAuth' = FALSE
-  /\ queuedDomain' = IF queuedDomain > 0 THEN queuedDomain - 1 ELSE 0
+  /\ verifySnapshotOutboundOk' = FALSE
+  /\ IF ~verifySnapshotStreamOk
+     THEN /\ streamState' = "revoked"
+          /\ queuedDomain' = 0
+          /\ outboundQueuedConv' = 0
+          /\ revokedSent' = TRUE
+     ELSE /\ UNCHANGED <<streamState, revokedSent>>
+          /\ queuedDomain' = IF queuedDomain > 0 THEN queuedDomain - 1 ELSE 0
+          /\ outboundQueuedConv' = IF verifySnapshotOutboundOk THEN outboundQueuedConv ELSE 0
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       isMember, streamState, streamScope, pendingAuthCheck, revokedSent,
+       isMember, streamScope, pendingAuthCheck, selfCursorDelivered,
        unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
+     >>
+
+ReverifyOutboundOnAuthCheck ==
+  /\ streamState = "open"
+  /\ pendingAuthCheck
+  /\ flushPendingConv = 0
+  /\ StreamAuthorized
+  /\ pendingAuthCheck' = FALSE
+  /\ outboundQueuedConv' =
+       IF outboundQueuedConv /= 0 /\ ~isMember[outboundQueuedConv]
+       THEN 0
+       ELSE outboundQueuedConv
+  /\ UNCHANGED <<
+       ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
+       isMember, streamState, streamScope, queuedDomain, flushPendingConv,
+       verifySnapshotStreamOk, verifySnapshotAuth, verifySnapshotOutboundOk,
+       revokedSent, selfCursorDelivered, unauthorizedDelivered,
+       foreignCursorDelivered, postRevokeDomainDelivered
+     >>
+
+DrainOutboundFrame ==
+  /\ streamState = "open"
+  /\ outboundQueuedConv /= 0
+  /\ flushPendingConv = 0
+  /\ ~pendingAuthCheck
+  /\ LET c == outboundQueuedConv
+         badAuth == (~principalActive \/ ~hasReadScope \/ ~isMember[c] \/ (streamScope /= 0 /\ streamScope /= c))
+     IN
+     /\ unauthorizedDelivered' = IF badAuth THEN unauthorizedDelivered + 1 ELSE unauthorizedDelivered
+     /\ postRevokeDomainDelivered' = IF revokedSent THEN postRevokeDomainDelivered + 1 ELSE postRevokeDomainDelivered
+  /\ outboundQueuedConv' = 0
+  /\ UNCHANGED <<
+       ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
+       isMember, streamState, streamScope, queuedDomain, flushPendingConv,
+       verifySnapshotStreamOk, verifySnapshotAuth, verifySnapshotOutboundOk,
+       pendingAuthCheck, revokedSent, selfCursorDelivered,
+       foreignCursorDelivered
      >>
 
 HandleReadCursor(isSelf) ==
@@ -239,12 +319,14 @@ HandleReadCursor(isSelf) ==
   /\ StreamAuthorized
   /\ isSelf \in BOOLEAN
   /\ IF isSelf
-     THEN UNCHANGED foreignCursorDelivered
-     ELSE UNCHANGED foreignCursorDelivered
+     THEN /\ selfCursorDelivered' = 1
+          /\ UNCHANGED foreignCursorDelivered
+     ELSE /\ UNCHANGED <<selfCursorDelivered, foreignCursorDelivered>>
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       isMember, streamState, streamScope, queuedDomain, flushPendingConv,
-       verifySnapshotAuth, pendingAuthCheck, revokedSent,
+       isMember, streamState, streamScope, queuedDomain, outboundQueuedConv,
+       flushPendingConv, verifySnapshotStreamOk, verifySnapshotAuth,
+       verifySnapshotOutboundOk, pendingAuthCheck, revokedSent,
        unauthorizedDelivered, postRevokeDomainDelivered
      >>
 
@@ -254,9 +336,10 @@ RevokePrincipal ==
   /\ pendingAuthCheck' = TRUE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, hasReadScope, isMember,
-       streamState, streamScope, queuedDomain, flushPendingConv,
-       verifySnapshotAuth, revokedSent, unauthorizedDelivered,
-       foreignCursorDelivered, postRevokeDomainDelivered
+       streamState, streamScope, queuedDomain, outboundQueuedConv,
+       flushPendingConv, verifySnapshotStreamOk, verifySnapshotAuth,
+       verifySnapshotOutboundOk, revokedSent, selfCursorDelivered,
+       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
      >>
 
 DropReadScope ==
@@ -265,9 +348,10 @@ DropReadScope ==
   /\ pendingAuthCheck' = TRUE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, isMember,
-       streamState, streamScope, queuedDomain, flushPendingConv,
-       verifySnapshotAuth, revokedSent, unauthorizedDelivered,
-       foreignCursorDelivered, postRevokeDomainDelivered
+       streamState, streamScope, queuedDomain, outboundQueuedConv,
+       flushPendingConv, verifySnapshotStreamOk, verifySnapshotAuth,
+       verifySnapshotOutboundOk, revokedSent, selfCursorDelivered,
+       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
      >>
 
 RemoveMember(c) ==
@@ -277,9 +361,10 @@ RemoveMember(c) ==
   /\ pendingAuthCheck' = TRUE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       streamState, streamScope, queuedDomain, flushPendingConv,
-       verifySnapshotAuth, revokedSent, unauthorizedDelivered,
-       foreignCursorDelivered, postRevokeDomainDelivered
+       streamState, streamScope, queuedDomain, outboundQueuedConv,
+       flushPendingConv, verifySnapshotStreamOk, verifySnapshotAuth,
+       verifySnapshotOutboundOk, revokedSent, selfCursorDelivered,
+       unauthorizedDelivered, foreignCursorDelivered, postRevokeDomainDelivered
      >>
 
 CutOffRevokedStream ==
@@ -287,13 +372,16 @@ CutOffRevokedStream ==
   /\ ~StreamAuthorized
   /\ streamState' = "revoked"
   /\ queuedDomain' = 0
+  /\ outboundQueuedConv' = 0
   /\ flushPendingConv' = 0
+  /\ verifySnapshotStreamOk' = FALSE
   /\ verifySnapshotAuth' = FALSE
+  /\ verifySnapshotOutboundOk' = FALSE
   /\ pendingAuthCheck' = FALSE
   /\ revokedSent' = TRUE
   /\ UNCHANGED <<
        ticketState, ticketConsumes, ticketScope, principalActive, hasReadScope,
-       isMember, streamScope, unauthorizedDelivered,
+       isMember, streamScope, selfCursorDelivered, unauthorizedDelivered,
        foreignCursorDelivered, postRevokeDomainDelivered
      >>
 
@@ -313,6 +401,8 @@ Next ==
   \/ FinishFlushDeliver
   \/ FinishFlushAbortOnInFlightAuth
   \/ FinishFlushDropUnauthorized
+  \/ ReverifyOutboundOnAuthCheck
+  \/ DrainOutboundFrame
   \/ \E isSelf \in BOOLEAN : HandleReadCursor(isSelf)
   \/ RevokePrincipal
   \/ DropReadScope
