@@ -144,6 +144,15 @@ export interface RunDeliverySweepOptions {
   readonly deadlineMs?: number | undefined;
 }
 
+const SKEW_RETRY_SLEEP_MS = 50;
+const MAX_SKEW_RETRIES = 5;
+
+function resolveDefaultCutoffMs(value: number): number {
+  return Number.isFinite(value) && value >= 0
+    ? value
+    : DELIVERY_CLAIM_CUTOFF_MS;
+}
+
 export function executeDeliveryJob(
   command: DeliveryJobCommand,
   options?: ExecuteDeliveryOptions,
@@ -158,7 +167,7 @@ export function executeDeliveryJob(
     const env = yield* DeliveryEnvironment;
     const deadlineMs =
       options?.deadlineMs ??
-      env.nowMs() + (env.defaultCutoffMs || DELIVERY_CLAIM_CUTOFF_MS);
+      env.nowMs() + resolveDefaultCutoffMs(env.defaultCutoffMs);
 
     const principal = yield* workerUow.authorizeWorker(
       command.workspaceId,
@@ -202,6 +211,7 @@ export function executeDeliveryJob(
     let retrying = 0;
     let deadLettered = 0;
     let staleLease = 0;
+    let consecutiveSkewNones = 0;
     let stoppedBy: DeliveryStopReason = "drained";
 
     if (targets === 0) {
@@ -238,6 +248,7 @@ export function executeDeliveryJob(
           stoppedBy = "busy";
           break;
         case "dead_lettered":
+          consecutiveSkewNones = 0;
           deadLettered += 1;
           continue;
         case "none": {
@@ -245,9 +256,18 @@ export function executeDeliveryJob(
             const nextDueMs = claimed.nextDueAt.getTime();
             const nowMs = env.nowMs();
             if (nextDueMs <= nowMs && nowMs < deadlineMs) {
+              consecutiveSkewNones += 1;
+              if (consecutiveSkewNones > MAX_SKEW_RETRIES) {
+                stoppedBy = "busy";
+                break;
+              }
+              yield* env.sleep(
+                Math.min(deadlineMs - nowMs, SKEW_RETRY_SLEEP_MS),
+              );
               continue;
             }
             if (nextDueMs < deadlineMs) {
+              consecutiveSkewNones = 0;
               yield* env.sleep(nextDueMs - nowMs);
               continue;
             }
@@ -256,6 +276,7 @@ export function executeDeliveryJob(
           break;
         }
         case "claimed": {
+          consecutiveSkewNones = 0;
           attempted += 1;
           const startedAt = new Date(env.nowMs());
           const outcome: DeliveryAttemptOutcome =
@@ -354,7 +375,7 @@ export function runDeliverySweep(
     const concurrency = Math.max(1, options?.concurrency ?? 4);
     const deadlineMs =
       options?.deadlineMs ??
-      env.nowMs() + (env.defaultCutoffMs || DELIVERY_CLAIM_CUTOFF_MS);
+      env.nowMs() + resolveDefaultCutoffMs(env.defaultCutoffMs);
 
     const due = yield* workerUow.listDueOutbox(limit);
     let processed = 0;
