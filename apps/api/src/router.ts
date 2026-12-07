@@ -12,6 +12,7 @@ import {
   deleteMessageContract,
   editMessageContract,
   getChannelInstructionsContract,
+  inboxPollContract,
   isRecord,
   issueCredentialContract,
   issueWorkspaceInviteContract,
@@ -19,11 +20,13 @@ import {
   leaveConversationContract,
   listConnectionCredentialsContract,
   listConnectionsContract,
+  listDeliveriesContract,
   listMessageRevisionsContract,
   listThreadMessagesContract,
   listWorkspaceInvitesContract,
   markConversationReadContract,
   publishChannelInstructionsContract,
+  redriveDeliveriesContract,
   removeConversationMemberContract,
   revokeConnectionContract,
   revokeCredentialContract,
@@ -1068,6 +1071,77 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runRevokeSigningSecret(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    inbox: t.router({
+      poll: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/inbox", status: 200 },
+          mcp: {
+            name: "inbox_poll",
+            description:
+              "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly filtering",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: inboxPollContract.inputJsonSchema,
+            outputJsonSchema: inboxPollContract.outputJsonSchema,
+          },
+        })
+        .input(inboxPollContract.inputStandardSchema)
+        .output(inboxPollContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runPollInbox(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    deliveries: t.router({
+      list: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/deliveries", status: 200 },
+          description:
+            "List outbound webhook Deliveries for the Workspace with optional status, connectionId, and keyset cursor filters",
+          contract: {
+            inputJsonSchema: listDeliveriesContract.inputJsonSchema,
+            outputJsonSchema: listDeliveriesContract.outputJsonSchema,
+          },
+        })
+        .input(listDeliveriesContract.inputStandardSchema)
+        .output(listDeliveriesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListDeliveries(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      redrive: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/deliveries/redrive", status: 200 },
+          description:
+            "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging",
+          contract: {
+            inputJsonSchema: redriveDeliveriesContract.inputJsonSchema,
+            outputJsonSchema: redriveDeliveriesContract.outputJsonSchema,
+          },
+        })
+        .input(redriveDeliveriesContract.inputStandardSchema)
+        .output(redriveDeliveriesContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRedriveDeliveries(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

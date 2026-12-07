@@ -7,6 +7,7 @@ export {
   type ConnectionScopeFailure,
   type ConnectionServiceShape,
   type ConnectionUnitOfWorkService,
+  type DeliveryAdminScopeFailure,
   type DestinationResolverService,
 } from "./connections";
 export {
@@ -41,6 +42,7 @@ export {
   MessagingService,
   MessagingServiceLive,
   ParticipantInvocation,
+  pollInbox,
   searchMessages,
   sendMessage,
   UnitOfWork,

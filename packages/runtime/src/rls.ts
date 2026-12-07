@@ -9,6 +9,7 @@ import {
   type ConnectionScopeFailure,
   type ConnectionUnitOfWorkService,
   type ConversationScopeFailure,
+  type DeliveryAdminScopeFailure,
   type InviteScopeFailure,
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
@@ -36,15 +37,18 @@ import {
   leaveConversationInTx,
   listChannelInstructionsInTx,
   listConnectionCredentialsInTx,
+  listDeliveriesInTx,
   listMessageRevisionsInTx,
   listThreadMessagesInTx,
   listWorkspaceConnectionsInTx,
   listWorkspaceInvitesInTx,
   loadWorkspaceShellInTx,
   markConversationReadInTx,
+  pollInboxInTx,
   previewWorkspaceInvite,
   publishChannelInstructionsInTx,
   redeemWorkspaceInvite,
+  redriveDeliveriesInTx,
   removeConversationMemberInTx,
   revokeConnectionInTx,
   revokeConnectionSecretInTx,
@@ -60,6 +64,7 @@ import {
   type AppendFailure as DbAppendFailure,
   type ConnectionAdminFailure as DbConnectionAdminFailure,
   type ConversationLifecycleFailure as DbConversationFailure,
+  type DeliveryAdminFailure as DbDeliveryAdminFailure,
   type InviteManageFailure as DbInviteManageFailure,
   type InviteRedeemFailure as DbInviteRedeemFailure,
   type MessageMutationFailure as DbMessageMutationFailure,
@@ -76,6 +81,7 @@ import {
   ConnectionUnavailable,
   ConversationUnavailable,
   CredentialUnavailable,
+  DeliveryUnavailable,
   Forbidden,
   IdempotencyConflict,
   InvalidInput,
@@ -99,6 +105,8 @@ import {
   type DeleteMessageCommand,
   type EditedMessageSnapshot,
   type EditMessageCommand,
+  type InboxPollQuery,
+  type InboxPollSnapshot,
   type IssuedWorkspaceInviteSnapshot,
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
@@ -477,6 +485,22 @@ function createMessageTransactionScope(
             ...(command.lastReadSequence !== undefined
               ? { lastReadSequence: command.lastReadSequence }
               : {}),
+          }),
+        mapMessageQueryFailure,
+      ),
+
+    pollInbox: (
+      query: InboxPollQuery,
+    ): Effect.Effect<
+      InboxPollSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          pollInboxInTx(rlsTx, principal, {
+            afterCursor: query.afterCursor,
+            limit: query.limit,
+            unreadOnly: query.unreadOnly,
           }),
         mapMessageQueryFailure,
       ),
@@ -875,6 +899,29 @@ function mapConnectionAdminFailure(
   }
 }
 
+function mapDeliveryAdminFailure(
+  error: DbDeliveryAdminFailure | StorageFailure,
+): DeliveryAdminScopeFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "DeliveryUnavailable":
+      return new DeliveryUnavailable({ reason: error.reason });
+    case "ConnectionUnavailable":
+      return new ConnectionUnavailable({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
 function createConnectionAdminScope(
   rlsTx: RlsTx,
   principal: ParticipantPrincipal,
@@ -1026,6 +1073,28 @@ function createConnectionAdminScope(
             secretId: command.secretId,
           }),
         mapConnectionAdminFailure,
+      ),
+
+    listDeliveries: (query) =>
+      runDbCall(
+        () =>
+          listDeliveriesInTx(rlsTx, {
+            ...(query.status !== undefined ? { status: query.status } : {}),
+            ...(query.connectionId !== undefined
+              ? { connectionId: query.connectionId }
+              : {}),
+            ...(query.beforeDeliveryId !== undefined
+              ? { beforeDeliveryId: query.beforeDeliveryId }
+              : {}),
+            limit: query.limit,
+          }),
+        mapDeliveryAdminFailure,
+      ),
+
+    redriveDeliveries: (command) =>
+      runDbCall(
+        () => redriveDeliveriesInTx(rlsTx, command),
+        mapDeliveryAdminFailure,
       ),
   };
 }

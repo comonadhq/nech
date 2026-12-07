@@ -9,11 +9,16 @@ import {
   type CreatedConnectionSnapshot,
   type CredentialSummarySnapshot,
   type CredentialUnavailable,
+  type DeliveryUnavailable,
   type DestinationRejected,
   type InvalidInput,
   type IssueCredentialCommand,
   type IssuedCredentialSnapshot,
   type ListConnectionCredentialsCommand,
+  type ListDeliveriesQuery,
+  type ListDeliveriesSnapshot,
+  type RedriveDeliveriesCommand,
+  type RedriveDeliveriesSnapshot,
   type RevokeConnectionCommand,
   type RevokeCredentialCommand,
   type RevokeSigningSecretCommand,
@@ -39,6 +44,14 @@ export type ConnectionScopeFailure =
   | ConnectionUnavailable
   | CredentialUnavailable
   | SecretUnavailable
+  | Conflict
+  | StorageUnavailable;
+
+export type DeliveryAdminScopeFailure =
+  | Forbidden
+  | InvalidInput
+  | DeliveryUnavailable
+  | ConnectionUnavailable
   | Conflict
   | StorageUnavailable;
 
@@ -92,6 +105,12 @@ export interface ConnectionAdminScope {
   readonly revokeSigningSecret: (
     command: RevokeSigningSecretCommand,
   ) => Effect.Effect<RevokedSigningSecretSnapshot, ConnectionScopeFailure>;
+  readonly listDeliveries: (
+    query: ListDeliveriesQuery,
+  ) => Effect.Effect<ListDeliveriesSnapshot, DeliveryAdminScopeFailure>;
+  readonly redriveDeliveries: (
+    command: RedriveDeliveriesCommand,
+  ) => Effect.Effect<RedriveDeliveriesSnapshot, DeliveryAdminScopeFailure>;
 }
 
 export interface ConnectionUnitOfWorkService {
@@ -173,6 +192,20 @@ export interface ConnectionServiceShape {
   ) => Effect.Effect<
     RevokedSigningSecretSnapshot,
     Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly listDeliveries: (
+    query: ListDeliveriesQuery,
+  ) => Effect.Effect<
+    ListDeliveriesSnapshot,
+    Unauthenticated | DeliveryAdminScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly redriveDeliveries: (
+    command: RedriveDeliveriesCommand,
+  ) => Effect.Effect<
+    RedriveDeliveriesSnapshot,
+    Unauthenticated | DeliveryAdminScopeFailure,
     ParticipantInvocation
   >;
 }
@@ -270,6 +303,9 @@ export const ConnectionServiceLive: Layer.Layer<
         runTx((scope) => scope.setSigningSecret(command)),
       revokeSigningSecret: (command) =>
         runTx((scope) => scope.revokeSigningSecret(command)),
+      listDeliveries: (query) => runTx((scope) => scope.listDeliveries(query)),
+      redriveDeliveries: (command) =>
+        runTx((scope) => scope.redriveDeliveries(command)),
     };
   }),
 );

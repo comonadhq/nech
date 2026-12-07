@@ -1,0 +1,825 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  createSecretCipher,
+  hashBearerToken,
+  parseSecretKeyRing,
+} from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  type RlsDb,
+} from "@nech/db";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  isRecord,
+  type DeliveryEnqueueNotification,
+  type NechProcessRuntime,
+} from "@nech/runtime";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import postgres from "postgres";
+import { createApiApp, createJoseJwtVerifier } from "../src";
+
+const ADMIN_URL =
+  process.env.NECH_TEST_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const RUNTIME_URL =
+  process.env.NECH_TEST_RUNTIME_DB_URL ??
+  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
+const TEST_AUDIENCE = "authenticated";
+
+async function readJsonObj(res: Response): Promise<Record<string, unknown>> {
+  const parsed: unknown = await res.json();
+  if (!isRecord(parsed)) {
+    throw new Error(`expected JSON object response, got ${typeof parsed}`);
+  }
+  return parsed;
+}
+
+async function waitForCount(
+  read: () => number,
+  expected: number,
+  timeoutMs = 2_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (read() >= expected) return;
+    await Bun.sleep(15);
+  }
+}
+
+describe("apps/api B09 inbox polling and admin delivery doors", () => {
+  const admin = postgres(ADMIN_URL, { max: 4, prepare: false });
+  const wsAId = randomUUID();
+  const wsBId = randomUUID();
+  const ownerAUserId = randomUUID();
+  const memberAUserId = randomUUID();
+  const formerMemberUserId = randomUUID();
+  const ownerBUserId = randomUUID();
+
+  const partOwnerAId = randomUUID();
+  const partMemberAId = randomUUID();
+  const partFormerAId = randomUUID();
+  const partAgentAId = randomUUID();
+  const partGuestAId = randomUUID();
+  const partOwnerBId = randomUUID();
+  const partAgentBId = randomUUID();
+
+  const connAgentAId = randomUUID();
+  const connRevokedAId = randomUUID();
+  const connAgentBId = randomUUID();
+  const contactGuestAId = randomUUID();
+  const credAgentAId = randomUUID();
+  const credGuestAId = randomUUID();
+
+  const convPublicAId = randomUUID();
+  const convPrivateAId = randomUUID();
+  const convDmAId = randomUUID();
+  const convPublicBId = randomUUID();
+
+  const agentTokenA = `nech_b09_api_agent_${randomUUID()}`;
+  const guestTokenA = `nech_b09_api_guest_${randomUUID()}`;
+  const keyBase64 = randomBytes(32).toString("base64");
+
+  let runtimeDb: RlsDb;
+  let processRuntime: NechProcessRuntime;
+  let app: ReturnType<typeof createApiApp>;
+  let ownerAJwt: string;
+  let memberAJwt: string;
+  let ownerBJwt: string;
+
+  const notifications: DeliveryEnqueueNotification[] = [];
+  const notifyErrors: string[] = [];
+  let failNextNotifyWith: string | undefined;
+
+  beforeAll(async () => {
+    const keyRing = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `b09api:${keyBase64}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "b09api",
+    });
+    if (!keyRing.ok) {
+      throw new Error(keyRing.error.reason);
+    }
+    const secretCipher = createSecretCipher(keyRing.value);
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 8 });
+    processRuntime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, { secretCipher }),
+      {
+        deliveryNotifier: async (notification) => {
+          if (failNextNotifyWith !== undefined) {
+            const msg = failNextNotifyWith;
+            failNextNotifyWith = undefined;
+            throw new Error(msg);
+          }
+          notifications.push(notification);
+        },
+        onDeliveryNotifyError: (reason) => {
+          notifyErrors.push(reason);
+        },
+      },
+    );
+
+    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "b09-api-es256";
+
+    const signJwt = async (userId: string) =>
+      new SignJWT({ role: "authenticated" })
+        .setProtectedHeader({ alg: "ES256", kid: "b09-api-es256" })
+        .setSubject(userId)
+        .setIssuer(TEST_ISSUER)
+        .setAudience(TEST_AUDIENCE)
+        .setExpirationTime("1h")
+        .sign(privateKey);
+
+    ownerAJwt = await signJwt(ownerAUserId);
+    memberAJwt = await signJwt(memberAUserId);
+    ownerBJwt = await signJwt(ownerBUserId);
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsAId}::uuid, ${`b09-api-a-${wsAId.slice(0, 8)}`}, 'B09 API A'),
+      (${wsBId}::uuid, ${`b09-api-b-${wsBId.slice(0, 8)}`}, 'B09 API B')`;
+
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${partOwnerAId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${ownerAUserId}::uuid, 'Alice Owner'),
+      (${partMemberAId}::uuid, ${wsAId}::uuid, 'human', 'member', ${memberAUserId}::uuid, 'Bob Member'),
+      (${partFormerAId}::uuid, ${wsAId}::uuid, 'human', 'member', ${formerMemberUserId}::uuid, 'Carol Former'),
+      (${partAgentAId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partGuestAId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
+      (${partOwnerBId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Dana Owner B'),
+      (${partAgentBId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Agent B')`;
+
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status, revoked_at, destination_url) values
+      (${connAgentAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'webhook', 'custom', 'active', null, 'https://hooks.example.test/agent-a'),
+      (${connRevokedAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'webhook', 'custom', 'revoked', now(), 'https://hooks.example.test/revoked-a'),
+      (${connAgentBId}::uuid, ${wsBId}::uuid, ${partAgentBId}::uuid, 'webhook', 'custom', 'active', null, 'https://hooks.example.test/agent-b')`;
+
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${contactGuestAId}::uuid, ${wsAId}::uuid, ${partGuestAId}::uuid, 'guest-b09@external.test', array['messages:read'])`;
+
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+      (${credAgentAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, ${connAgentAId}::uuid, null, 'machine', ${hashBearerToken(agentTokenA)}, array['messages:send', 'messages:read']),
+      (${credGuestAId}::uuid, ${wsAId}::uuid, ${partGuestAId}::uuid, null, ${contactGuestAId}::uuid, 'external-contact', ${hashBearerToken(guestTokenA)}, array['messages:read'])`;
+
+    const dmPairKey = [partOwnerAId, partAgentAId].sort().join(":");
+    await admin`insert into public.conversations (id, workspace_id, kind, dm_pair_key) values
+      (${convPublicAId}::uuid, ${wsAId}::uuid, 'public_channel', null),
+      (${convPrivateAId}::uuid, ${wsAId}::uuid, 'private_channel', null),
+      (${convDmAId}::uuid, ${wsAId}::uuid, 'dm', ${dmPairKey}),
+      (${convPublicBId}::uuid, ${wsBId}::uuid, 'public_channel', null)`;
+
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${convPublicAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Public channel'),
+      (${convPrivateAId}::uuid, ${wsAId}::uuid, 'secret-ops', 'Secret Ops', 'Private channel'),
+      (${convPublicBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B channel')`;
+
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partOwnerAId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partMemberAId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partFormerAId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partAgentAId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partGuestAId}::uuid, 'guest'),
+      (${wsAId}::uuid, ${convPrivateAId}::uuid, ${partOwnerAId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convPrivateAId}::uuid, ${partAgentAId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convDmAId}::uuid, ${partOwnerAId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convDmAId}::uuid, ${partAgentAId}::uuid, 'member'),
+      (${wsBId}::uuid, ${convPublicBId}::uuid, ${partOwnerBId}::uuid, 'owner'),
+      (${wsBId}::uuid, ${convPublicBId}::uuid, ${partAgentBId}::uuid, 'member')`;
+
+    const jwtVerifier = createJoseJwtVerifier({
+      mode: "jwks",
+      jwks: { keys: [jwk] },
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+    });
+    app = createApiApp({
+      runtime: processRuntime,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+      jwtVerifier,
+    });
+  });
+
+  afterAll(async () => {
+    await processRuntime.dispose();
+    await runtimeDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  const ownerAHeaders = () => ({
+    "content-type": "application/json",
+    authorization: `Bearer ${ownerAJwt}`,
+    "x-nech-workspace-id": wsAId,
+  });
+
+  const memberAHeaders = () => ({
+    "content-type": "application/json",
+    authorization: `Bearer ${memberAJwt}`,
+    "x-nech-workspace-id": wsAId,
+  });
+
+  const agentAHeaders = () => ({
+    "content-type": "application/json",
+    authorization: `Bearer ${agentTokenA}`,
+    "x-nech-workspace-id": wsAId,
+  });
+
+  const guestAHeaders = () => ({
+    "content-type": "application/json",
+    authorization: `Bearer ${guestTokenA}`,
+    "x-nech-workspace-id": wsAId,
+  });
+
+  const ownerBHeaders = () => ({
+    "content-type": "application/json",
+    authorization: `Bearer ${ownerBJwt}`,
+    "x-nech-workspace-id": wsBId,
+  });
+
+  test("[control:b09-inbox-door-parity] [control:b09-inbox-privacy] [control:b09-inbox-deletions] [control:b09-enqueue] inbox.poll enforces strict boolean query parsing, tombstones, external-contact privacy, and post-commit enqueue redaction", async () => {
+    const startNotifyCount = notifications.length;
+    const leakedSecret = "whsec_c2VjcmV0X25vdGlmeV9sZWFrXzEyMzQ1Njc4OTA=";
+    failNextNotifyWith = `trigger sdk error with ${leakedSecret}`;
+
+    const pubSend = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({
+          conversationId: convPublicAId,
+          idempotencyKey: `b09-pub-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Hello public channel @carol" }],
+          mentionParticipantIds: [partFormerAId],
+        }),
+      }),
+    );
+    expect(pubSend.status).toBe(201);
+    const pubMsg = await readJsonObj(pubSend);
+    expect(typeof pubMsg.id).toBe("string");
+
+    await waitForCount(() => notifyErrors.length, 1);
+    expect(notifyErrors.length).toBeGreaterThanOrEqual(1);
+    expect(notifyErrors[0]).not.toContain(leakedSecret);
+    expect(notifyErrors[0]).toContain("[REDACTED]");
+
+    const privSend = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({
+          conversationId: convPrivateAId,
+          idempotencyKey: `b09-priv-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Private ops update" }],
+        }),
+      }),
+    );
+    expect(privSend.status).toBe(201);
+    const privMsg = await readJsonObj(privSend);
+
+    const dmSend = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({
+          conversationId: convDmAId,
+          idempotencyKey: `b09-dm-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Direct message to agent" }],
+        }),
+      }),
+    );
+    expect(dmSend.status).toBe(201);
+
+    await waitForCount(() => notifications.length, startNotifyCount + 2);
+    const recentOutboxNotes = notifications.slice(startNotifyCount);
+    expect(recentOutboxNotes.length).toBe(2);
+    for (const note of recentOutboxNotes) {
+      expect(String(note.workspaceId)).toBe(wsAId);
+      expect(note.idempotencyKey).toBe(`outbox:${note.outboxId}`);
+    }
+
+    await admin`update public.conversation_members
+      set revoked_at = now()
+      where workspace_id = ${wsAId}::uuid
+        and conversation_id = ${convPublicAId}::uuid
+        and participant_id = ${partFormerAId}::uuid`;
+
+    const delRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages?conversationId=${convPrivateAId}&messageId=${String(privMsg.id)}`,
+        {
+          method: "DELETE",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(delRes.status).toBe(200);
+
+    for (const badBool of ["1", "0", "TRUE", "FALSE", "yes"]) {
+      const badRes = await app.fetch(
+        new Request(`http://localhost/v1/inbox?unreadOnly=${badBool}`, {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${agentTokenA}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(badRes.status).toBe(400);
+      const body = await readJsonObj(badRes);
+      expect(body.error).toMatchObject({ code: "INVALID_INPUT" });
+    }
+
+    const dupBoolRes = await app.fetch(
+      new Request(
+        "http://localhost/v1/inbox?unreadOnly=true&unreadOnly=false",
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${agentTokenA}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(dupBoolRes.status).toBe(400);
+
+    const restAll = await app.fetch(
+      new Request("http://localhost/v1/inbox?unreadOnly=false&limit=10", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${agentTokenA}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(restAll.status).toBe(200);
+    const restAllBody = await readJsonObj(restAll);
+    const items = Array.isArray(restAllBody.items) ? restAllBody.items : [];
+    expect(items.length).toBe(3);
+    expect(restAllBody.hasMore).toBe(false);
+    expect(typeof restAllBody.nextCursor).toBe("string");
+
+    const first = items[0];
+    const second = items[1];
+    const third = items[2];
+    expect(first).toMatchObject({
+      conversationKind: "public_channel",
+      channelSlug: "general",
+      channelName: "General",
+      readAt: null,
+      message: { status: "live", conversationId: convPublicAId },
+    });
+    expect(second).toMatchObject({
+      conversationKind: "private_channel",
+      channelSlug: "secret-ops",
+      channelName: "Secret Ops",
+      message: { status: "deleted", blocks: [], mentions: [] },
+    });
+    expect(third).toMatchObject({
+      conversationKind: "dm",
+      channelSlug: null,
+      channelName: null,
+      message: { status: "live", conversationId: convDmAId },
+    });
+
+    const emptyAfterRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/inbox?afterCursor=${String(restAllBody.nextCursor)}&unreadOnly=true`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${agentTokenA}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(emptyAfterRes.status).toBe(200);
+    expect(await readJsonObj(emptyAfterRes)).toEqual({
+      items: [],
+      hasMore: false,
+      nextCursor: restAllBody.nextCursor,
+    });
+
+    const markReadRes = await app.fetch(
+      new Request("http://localhost/v1/conversations/read", {
+        method: "POST",
+        headers: agentAHeaders(),
+        body: JSON.stringify({ conversationId: convPublicAId }),
+      }),
+    );
+    expect(markReadRes.status).toBe(200);
+
+    const unreadOnlyRes = await app.fetch(
+      new Request("http://localhost/v1/inbox?unreadOnly=true", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${agentTokenA}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(unreadOnlyRes.status).toBe(200);
+    const unreadBody = await readJsonObj(unreadOnlyRes);
+    const unreadItems = Array.isArray(unreadBody.items) ? unreadBody.items : [];
+    expect(unreadItems.length).toBe(2);
+
+    const guestRes = await app.fetch(
+      new Request("http://localhost/v1/inbox?limit=20", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${guestTokenA}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(guestRes.status).toBe(200);
+    const guestBody = await readJsonObj(guestRes);
+    const guestItems = Array.isArray(guestBody.items) ? guestBody.items : [];
+    expect(guestItems.length).toBe(1);
+    expect(guestItems[0]).toMatchObject({
+      conversationKind: "public_channel",
+      channelSlug: "general",
+      message: {
+        senderDisplayName: "Alice Owner",
+        mentions: [
+          {
+            participantId: partFormerAId,
+            displayName: "Former Member",
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(guestBody)).not.toContain("Secret Ops");
+    expect(JSON.stringify(guestBody)).not.toContain("Carol Former");
+
+    const trpcGuestUrl = new URL("http://localhost/trpc/inbox.poll");
+    trpcGuestUrl.searchParams.set("input", JSON.stringify({ limit: 20 }));
+    const trpcGuest = await app.fetch(
+      new Request(trpcGuestUrl.toString(), {
+        method: "GET",
+        headers: guestAHeaders(),
+      }),
+    );
+    expect(trpcGuest.status).toBe(200);
+    const trpcGuestBody = await readJsonObj(trpcGuest);
+    expect(
+      isRecord(trpcGuestBody.result) ? trpcGuestBody.result.data : undefined,
+    ).toEqual(guestBody);
+  });
+
+  test("[control:b09-delivery-list-cursor] [control:b09-delivery-doors] [control:b09-redrive-selection] [control:b09-redrive-audit] deliveries.list and deliveries.redrive enforce keyset cursor pagination, concurrent single redrive race, batch redrive, audit, and admin boundaries", async () => {
+    const tiedAt = "2026-12-08T12:00:00.000Z";
+    const msgAId = randomUUID();
+    const msgBId = randomUUID();
+    const outboxA1 = randomUUID();
+    const outboxA2 = randomUUID();
+    const outboxA3 = randomUUID();
+    const outboxA4 = randomUUID();
+    const outboxB1 = randomUUID();
+    const convRevokedMemberId = randomUUID();
+
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${convRevokedMemberId}::uuid, ${wsAId}::uuid, 'private_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${convRevokedMemberId}::uuid, ${wsAId}::uuid, 'revoked-mem', 'Revoked Mem', 'Membership revoked test')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, revoked_at) values
+      (${wsAId}::uuid, ${convRevokedMemberId}::uuid, ${partOwnerAId}::uuid, 'owner', null),
+      (${wsAId}::uuid, ${convRevokedMemberId}::uuid, ${partAgentAId}::uuid, 'member', now())`;
+
+    const msgRevokedId = randomUUID();
+    const dummyHash = "a".repeat(64);
+    await admin`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values
+      (${msgAId}::uuid, ${wsAId}::uuid, ${convPublicAId}::uuid, ${partOwnerAId}::uuid, 9001, ${`dlv-msg-a-${randomUUID()}`}, ${dummyHash}, '[{"type":"text","text":"Delivery fixture A"}]'::jsonb),
+      (${msgRevokedId}::uuid, ${wsAId}::uuid, ${convRevokedMemberId}::uuid, ${partOwnerAId}::uuid, 9002, ${`dlv-msg-rev-${randomUUID()}`}, ${dummyHash}, '[{"type":"text","text":"Delivery fixture revoked"}]'::jsonb),
+      (${msgBId}::uuid, ${wsBId}::uuid, ${convPublicBId}::uuid, ${partOwnerBId}::uuid, 9001, ${`dlv-msg-b-${randomUUID()}`}, ${dummyHash}, '[{"type":"text","text":"Delivery fixture B"}]'::jsonb)`;
+
+    await admin`insert into public.outbox_events (id, workspace_id, event_type, conversation_id, message_id, status) values
+      (${outboxA1}::uuid, ${wsAId}::uuid, 'message.appended', ${convPublicAId}::uuid, ${msgAId}::uuid, 'dead_letter'),
+      (${outboxA2}::uuid, ${wsAId}::uuid, 'message.appended', ${convPublicAId}::uuid, ${msgAId}::uuid, 'dead_letter'),
+      (${outboxA3}::uuid, ${wsAId}::uuid, 'message.appended', ${convPublicAId}::uuid, ${msgAId}::uuid, 'processing'),
+      (${outboxA4}::uuid, ${wsAId}::uuid, 'message.appended', ${convRevokedMemberId}::uuid, ${msgRevokedId}::uuid, 'dead_letter'),
+      (${outboxB1}::uuid, ${wsBId}::uuid, 'message.appended', ${convPublicBId}::uuid, ${msgBId}::uuid, 'dead_letter')`;
+
+    const dlvIds = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ].sort();
+    const dlv1 = dlvIds[0] ?? randomUUID();
+    const dlv2 = dlvIds[1] ?? randomUUID();
+    const dlv3 = dlvIds[2] ?? randomUUID();
+    const dlv4RevokedMember = dlvIds[3] ?? randomUUID();
+    const dlvForeignB = randomUUID();
+
+    await admin`insert into public.deliveries (
+      id, workspace_id, outbox_id, message_id, recipient_participant_id, connection_id,
+      status, attempt, lease_token, next_attempt_at, expires_at, last_failure_code, dead_letter_reason, created_at, updated_at
+    ) values
+      (${dlv1}::uuid, ${wsAId}::uuid, ${outboxA1}::uuid, ${msgAId}::uuid, ${partAgentAId}::uuid, ${connAgentAId}::uuid,
+       'dead_letter', 3, 3, now(), now() + interval '1 hour', 'HTTP_5XX', 'MAX_ATTEMPTS', ${tiedAt}::timestamptz, ${tiedAt}::timestamptz),
+      (${dlv2}::uuid, ${wsAId}::uuid, ${outboxA2}::uuid, ${msgAId}::uuid, ${partAgentAId}::uuid, ${connAgentAId}::uuid,
+       'dead_letter', 1, 1, now(), now() + interval '1 hour', 'HTTP_4XX', 'HTTP_4XX', ${tiedAt}::timestamptz, ${tiedAt}::timestamptz),
+      (${dlv3}::uuid, ${wsAId}::uuid, ${outboxA3}::uuid, ${msgAId}::uuid, ${partAgentAId}::uuid, ${connAgentAId}::uuid,
+       'pending', 0, 0, now(), now() + interval '24 hours', null, null, ${tiedAt}::timestamptz, ${tiedAt}::timestamptz),
+      (${dlv4RevokedMember}::uuid, ${wsAId}::uuid, ${outboxA4}::uuid, ${msgRevokedId}::uuid, ${partAgentAId}::uuid, ${connAgentAId}::uuid,
+       'dead_letter', 1, 1, now(), now() + interval '1 hour', 'TARGET_REVOKED', 'TARGET_REVOKED', ${tiedAt}::timestamptz, ${tiedAt}::timestamptz),
+      (${dlvForeignB}::uuid, ${wsBId}::uuid, ${outboxB1}::uuid, ${msgBId}::uuid, ${partAgentBId}::uuid, ${connAgentBId}::uuid,
+       'dead_letter', 1, 1, now(), now() + interval '1 hour', 'HTTP_4XX', 'HTTP_4XX', ${tiedAt}::timestamptz, ${tiedAt}::timestamptz)`;
+
+    await admin`insert into private.delivery_attempts (
+      workspace_id, delivery_id, lease_token, attempt_number, redrive_generation, outcome, failure_code, http_status, started_at
+    ) values (
+      ${wsAId}::uuid, ${dlv1}::uuid, 1, 1, 0, 'dead_letter', 'HTTP_4XX', 400, now()
+    )`;
+
+    const page1Res = await app.fetch(
+      new Request(
+        `http://localhost/v1/deliveries?connectionId=${connAgentAId}&limit=2`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(page1Res.status).toBe(200);
+    const page1 = await readJsonObj(page1Res);
+    const page1Items = Array.isArray(page1.items) ? page1.items : [];
+    expect(page1Items.length).toBe(2);
+    expect(page1.hasMore).toBe(true);
+    const cursor = page1.nextBeforeDeliveryId;
+    expect(typeof cursor).toBe("string");
+
+    await admin`update public.deliveries
+      set status = 'sent', updated_at = now()
+      where workspace_id = ${wsAId}::uuid and id = ${String(cursor)}::uuid and id = ${dlv3}::uuid`;
+
+    const page2Res = await app.fetch(
+      new Request(
+        `http://localhost/v1/deliveries?connectionId=${connAgentAId}&beforeDeliveryId=${String(cursor)}&limit=2`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(page2Res.status).toBe(200);
+    const page2 = await readJsonObj(page2Res);
+    const page2Items = Array.isArray(page2.items) ? page2.items : [];
+    expect(page2Items.length).toBe(2);
+    expect(page2.hasMore).toBe(false);
+    const allListedIds = [...page1Items, ...page2Items].map((item) =>
+      isRecord(item) && typeof item.id === "string" ? item.id : "",
+    );
+    expect(allListedIds).toEqual([dlv4RevokedMember, dlv3, dlv2, dlv1]);
+
+    for (const badCursor of [randomUUID(), dlvForeignB]) {
+      const restMissing = await app.fetch(
+        new Request(
+          `http://localhost/v1/deliveries?beforeDeliveryId=${badCursor}`,
+          {
+            method: "GET",
+            headers: {
+              authorization: `Bearer ${ownerAJwt}`,
+              "x-nech-workspace-id": wsAId,
+            },
+          },
+        ),
+      );
+      expect(restMissing.status).toBe(404);
+      expect(await readJsonObj(restMissing)).toEqual({
+        error: {
+          code: "DELIVERY_UNAVAILABLE",
+          message: "delivery cursor anchor was not found",
+        },
+      });
+    }
+
+    const notifyBeforeSingle = notifications.length;
+    const [raceResA, raceResB] = await Promise.all([
+      app.fetch(
+        new Request("http://localhost/v1/deliveries/redrive", {
+          method: "POST",
+          headers: ownerAHeaders(),
+          body: JSON.stringify({ mode: "single", deliveryId: dlv1 }),
+        }),
+      ),
+      app.fetch(
+        new Request("http://localhost/v1/deliveries/redrive", {
+          method: "POST",
+          headers: ownerAHeaders(),
+          body: JSON.stringify({ mode: "single", deliveryId: dlv1 }),
+        }),
+      ),
+    ]);
+    const raceStatuses = [raceResA.status, raceResB.status].sort();
+    expect(raceStatuses).toEqual([200, 409]);
+    const okRaceRes = raceResA.status === 200 ? raceResA : raceResB;
+    const errRaceRes = raceResA.status === 409 ? raceResA : raceResB;
+    const okRaceBody = await readJsonObj(okRaceRes);
+    expect(okRaceBody).toMatchObject({
+      connectionId: connAgentAId,
+      skippedInactive: 0,
+      hasMore: false,
+      redriven: [{ deliveryId: dlv1, redriveGeneration: 1 }],
+    });
+    expect(await readJsonObj(errRaceRes)).toMatchObject({
+      error: { code: "CONFLICT" },
+    });
+
+    await waitForCount(() => notifications.length, notifyBeforeSingle + 1);
+    const singleNotes = notifications.slice(notifyBeforeSingle).map((n) => ({
+      workspaceId: String(n.workspaceId),
+      outboxId: String(n.outboxId),
+      idempotencyKey: n.idempotencyKey,
+    }));
+    expect(singleNotes).toEqual([
+      {
+        workspaceId: wsAId,
+        outboxId: outboxA1,
+        idempotencyKey: `redrive:${dlv1}:1`,
+      },
+    ]);
+
+    const preservedAttempts = await admin<readonly { count: string }[]>`
+      select count(*)::text as count
+      from private.delivery_attempts
+      where workspace_id = ${wsAId}::uuid and delivery_id = ${dlv1}::uuid`;
+    expect(preservedAttempts[0]?.count).toBe("1");
+
+    const singleAudits = await admin<
+      readonly { event_type: string; actor_participant_id: string }[]
+    >`select event_type, actor_participant_id
+      from public.audit_events
+      where workspace_id = ${wsAId}::uuid and entity_id = ${dlv1}::uuid`;
+    expect([...singleAudits]).toEqual([
+      { event_type: "delivery.redriven", actor_participant_id: partOwnerAId },
+    ]);
+
+    const foreignRedrive = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: dlvForeignB }),
+      }),
+    );
+    expect(foreignRedrive.status).toBe(404);
+    expect(await readJsonObj(foreignRedrive)).toMatchObject({
+      error: { code: "DELIVERY_UNAVAILABLE" },
+    });
+
+    const inactiveSingleRedrive = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: dlv4RevokedMember }),
+      }),
+    );
+    expect(inactiveSingleRedrive.status).toBe(409);
+    expect(await readJsonObj(inactiveSingleRedrive)).toMatchObject({
+      error: { code: "CONFLICT" },
+    });
+
+    const notifyBeforeBatch = notifications.length;
+    const batchRes = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({
+          mode: "batch",
+          connectionId: connAgentAId,
+          limit: 10,
+        }),
+      }),
+    );
+    expect(batchRes.status).toBe(200);
+    expect(await readJsonObj(batchRes)).toMatchObject({
+      connectionId: connAgentAId,
+      skippedInactive: 1,
+      hasMore: false,
+      redriven: [{ deliveryId: dlv2, redriveGeneration: 1 }],
+    });
+
+    await waitForCount(() => notifications.length, notifyBeforeBatch + 1);
+    expect(
+      notifications.slice(notifyBeforeBatch).map((n) => ({
+        workspaceId: String(n.workspaceId),
+        outboxId: String(n.outboxId),
+        idempotencyKey: n.idempotencyKey,
+      })),
+    ).toEqual([
+      {
+        workspaceId: wsAId,
+        outboxId: outboxA2,
+        idempotencyKey: `redrive:${dlv2}:1`,
+      },
+    ]);
+
+    const batchAudits = await admin<
+      readonly {
+        event_type: string;
+        actor_participant_id: string;
+        metadata: Record<string, unknown>;
+      }[]
+    >`select event_type, actor_participant_id, metadata
+      from public.audit_events
+      where workspace_id = ${wsAId}::uuid
+        and entity_type = 'connection'
+        and entity_id = ${connAgentAId}::uuid
+        and event_type = 'delivery.redriven'`;
+    expect(batchAudits.length).toBe(1);
+    expect(batchAudits[0]).toMatchObject({
+      event_type: "delivery.redriven",
+      actor_participant_id: partOwnerAId,
+      metadata: {
+        mode: "batch",
+        deliveryIds: [dlv2],
+        skippedInactive: 1,
+      },
+    });
+
+    const revokedConnBatch = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({
+          mode: "batch",
+          connectionId: connRevokedAId,
+        }),
+      }),
+    );
+    expect(revokedConnBatch.status).toBe(409);
+
+    const foreignConnBatch = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({
+          mode: "batch",
+          connectionId: connAgentBId,
+        }),
+      }),
+    );
+    expect(foreignConnBatch.status).toBe(404);
+    expect(await readJsonObj(foreignConnBatch)).toMatchObject({
+      error: { code: "CONNECTION_UNAVAILABLE" },
+    });
+
+    const queryParamOnPost = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive?extra=1", {
+        method: "POST",
+        headers: ownerAHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: dlv1 }),
+      }),
+    );
+    expect(queryParamOnPost.status).toBe(400);
+
+    for (const deniedHeaders of [
+      memberAHeaders(),
+      agentAHeaders(),
+      guestAHeaders(),
+    ]) {
+      const deniedList = await app.fetch(
+        new Request("http://localhost/v1/deliveries", {
+          method: "GET",
+          headers: {
+            authorization: deniedHeaders.authorization,
+            "x-nech-workspace-id": deniedHeaders["x-nech-workspace-id"],
+          },
+        }),
+      );
+      expect(deniedList.status).toBe(403);
+      const deniedRedrive = await app.fetch(
+        new Request("http://localhost/v1/deliveries/redrive", {
+          method: "POST",
+          headers: deniedHeaders,
+          body: JSON.stringify({ mode: "single", deliveryId: dlv1 }),
+        }),
+      );
+      expect(deniedRedrive.status).toBe(403);
+    }
+
+    const crossWsOwnerB = await app.fetch(
+      new Request("http://localhost/v1/deliveries/redrive", {
+        method: "POST",
+        headers: ownerBHeaders(),
+        body: JSON.stringify({ mode: "single", deliveryId: dlv1 }),
+      }),
+    );
+    expect(crossWsOwnerB.status).toBe(404);
+    expect(await readJsonObj(crossWsOwnerB)).toMatchObject({
+      error: { code: "DELIVERY_UNAVAILABLE" },
+    });
+  });
+});

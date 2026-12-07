@@ -196,12 +196,13 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasShellGetPath).toBe(true);
     expect(report.openApiHasB05Paths).toBe(true);
     expect(report.openApiHasB08Paths).toBe(true);
+    expect(report.openApiHasB09Paths).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.mcpListsShellTool).toBe(true);
     expect(report.mcpExcludesAdminTools).toBe(true);
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
-    expect(report.cases.length).toBeGreaterThanOrEqual(18);
+    expect(report.cases.length).toBeGreaterThanOrEqual(34);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);

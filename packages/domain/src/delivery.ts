@@ -23,9 +23,11 @@ import {
   MAX_BIGINT_SEQUENCE,
   MAX_INT4,
   NonNegativeSequenceStringSchema,
+  OutputEncodingFailure,
   SearchConversationKindSchema,
   StorageUnavailable,
   toConversationMessageWireRecord,
+  Unauthenticated,
   UuidStringSchema,
   type ConversationMessageSnapshot,
   type SearchConversationKind,
@@ -275,12 +277,14 @@ export type DeliveryJobFailure =
   InvalidInput | Forbidden | OutboxUnavailable | StorageUnavailable;
 
 export type DeliveryAdminDomainFailure =
+  | Unauthenticated
   | InvalidInput
   | Forbidden
   | DeliveryUnavailable
   | ConnectionUnavailable
   | Conflict
-  | StorageUnavailable;
+  | StorageUnavailable
+  | OutputEncodingFailure;
 
 export function parseDeliveryJobCommand(
   input: DeliveryJobInput,

@@ -160,6 +160,12 @@ function parseQueryInput(
       if (Number.isSafeInteger(parsed)) {
         parsedValue = parsed;
       }
+    } else if (isRecord(propSchema) && propSchema.type === "boolean") {
+      if (rawValue === "true") {
+        parsedValue = true;
+      } else if (rawValue === "false") {
+        parsedValue = false;
+      }
     }
     Object.defineProperty(result, key, {
       value: parsedValue,

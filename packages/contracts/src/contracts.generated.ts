@@ -1164,6 +1164,193 @@ export interface RevokeSigningSecretResponseDto {
   readonly secretId: string;
 }
 
+export interface InboxPollInputDto {
+  readonly afterCursor?: string;
+  readonly limit?: number;
+  readonly unreadOnly?: boolean;
+}
+
+export interface InboxItemDto {
+  readonly channelName: string | null;
+  readonly channelSlug: string | null;
+  readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  readonly inboxCursor: string;
+  readonly message: {
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
+    readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly participantId: string;
+    })[];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "live";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
+  };
+  readonly readAt: string | null;
+}
+
+export interface InboxPollResponseDto {
+  readonly hasMore: boolean;
+  readonly items: readonly ({
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    readonly inboxCursor: string;
+    readonly message: {
+      readonly blocks: readonly [{
+        readonly text: string;
+        readonly type: "text";
+      }, ...({
+        readonly text: string;
+        readonly type: "text";
+      })[]];
+      readonly broadcastToChannel: boolean;
+      readonly conversationId: string;
+      readonly deletedAt: null;
+      readonly editedAt: string | null;
+      readonly id: string;
+      readonly latestReplyAt: string | null;
+      readonly mentions: readonly ({
+        readonly displayName: string;
+        readonly participantId: string;
+      })[];
+      readonly postedAt: string;
+      readonly replyCount: number;
+      readonly revisionCount: number;
+      readonly senderDisplayName: string;
+      readonly senderParticipantId: string;
+      readonly sequence: string;
+      readonly status: "live";
+      readonly threadRootMessageId: string | null;
+    } | {
+      readonly blocks: readonly [];
+      readonly broadcastToChannel: boolean;
+      readonly conversationId: string;
+      readonly deletedAt: string;
+      readonly editedAt: string | null;
+      readonly id: string;
+      readonly latestReplyAt: string | null;
+      readonly mentions: readonly [];
+      readonly postedAt: string;
+      readonly replyCount: number;
+      readonly revisionCount: number;
+      readonly senderDisplayName: string;
+      readonly senderParticipantId: string;
+      readonly sequence: string;
+      readonly status: "deleted";
+      readonly threadRootMessageId: string | null;
+    };
+    readonly readAt: string | null;
+  })[];
+  readonly nextCursor: string;
+}
+
+export interface ListDeliveriesInputDto {
+  readonly beforeDeliveryId?: string;
+  readonly connectionId?: string;
+  readonly limit?: number;
+  readonly status?: "pending" | "leased" | "sent" | "dead_letter";
+}
+
+export interface DeliverySummaryDto {
+  readonly attempts: number;
+  readonly connectionId: string;
+  readonly conversationId: string;
+  readonly createdAt: string;
+  readonly deadLetterReason: "HTTP_4XX" | "HTTP_UNEXPECTED_STATUS" | "REDIRECT_REFUSED" | "DESTINATION_SYNTAX" | "DESTINATION_ADDRESS" | "RESPONSE_TOO_LARGE" | "MISSING_SIGNING_SECRET" | "SECRET_UNREADABLE" | "TARGET_REVOKED" | "MAX_ATTEMPTS" | "TTL_EXPIRED" | null;
+  readonly expiresAt: string;
+  readonly id: string;
+  readonly lastFailureCode: "HTTP_408" | "HTTP_429" | "HTTP_5XX" | "DNS_FAILURE" | "TIMEOUT" | "TRANSPORT_ERROR" | "HTTP_4XX" | "HTTP_UNEXPECTED_STATUS" | "REDIRECT_REFUSED" | "DESTINATION_SYNTAX" | "DESTINATION_ADDRESS" | "RESPONSE_TOO_LARGE" | "MISSING_SIGNING_SECRET" | "SECRET_UNREADABLE" | "TARGET_REVOKED" | "MAX_ATTEMPTS" | "TTL_EXPIRED" | "LEASE_EXPIRED" | null;
+  readonly messageId: string;
+  readonly nextAttemptAt: string;
+  readonly outboxId: string;
+  readonly recipientParticipantId: string;
+  readonly redriveGeneration: number;
+  readonly status: "pending" | "leased" | "sent" | "dead_letter";
+  readonly updatedAt: string;
+}
+
+export interface ListDeliveriesResponseDto {
+  readonly hasMore: boolean;
+  readonly items: readonly ({
+    readonly attempts: number;
+    readonly connectionId: string;
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly deadLetterReason: "HTTP_4XX" | "HTTP_UNEXPECTED_STATUS" | "REDIRECT_REFUSED" | "DESTINATION_SYNTAX" | "DESTINATION_ADDRESS" | "RESPONSE_TOO_LARGE" | "MISSING_SIGNING_SECRET" | "SECRET_UNREADABLE" | "TARGET_REVOKED" | "MAX_ATTEMPTS" | "TTL_EXPIRED" | null;
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly lastFailureCode: "HTTP_408" | "HTTP_429" | "HTTP_5XX" | "DNS_FAILURE" | "TIMEOUT" | "TRANSPORT_ERROR" | "HTTP_4XX" | "HTTP_UNEXPECTED_STATUS" | "REDIRECT_REFUSED" | "DESTINATION_SYNTAX" | "DESTINATION_ADDRESS" | "RESPONSE_TOO_LARGE" | "MISSING_SIGNING_SECRET" | "SECRET_UNREADABLE" | "TARGET_REVOKED" | "MAX_ATTEMPTS" | "TTL_EXPIRED" | "LEASE_EXPIRED" | null;
+    readonly messageId: string;
+    readonly nextAttemptAt: string;
+    readonly outboxId: string;
+    readonly recipientParticipantId: string;
+    readonly redriveGeneration: number;
+    readonly status: "pending" | "leased" | "sent" | "dead_letter";
+    readonly updatedAt: string;
+  })[];
+  readonly nextBeforeDeliveryId: string | null;
+}
+
+export type RedriveDeliveriesInputDto = {
+  readonly deliveryId: string;
+  readonly mode: "single";
+} | {
+  readonly connectionId: string;
+  readonly limit?: number;
+  readonly mode: "batch";
+};
+
+export interface RedrivenDeliveryDto {
+  readonly deliveryId: string;
+  readonly expiresAt: string;
+  readonly redriveGeneration: number;
+}
+
+export interface RedriveDeliveriesResponseDto {
+  readonly connectionId: string;
+  readonly hasMore: boolean;
+  readonly redriven: readonly ({
+    readonly deliveryId: string;
+    readonly expiresAt: string;
+    readonly redriveGeneration: number;
+  })[];
+  readonly skippedInactive: number;
+}
+
 export const API_ERROR_CODES = [
   "INVALID_INPUT",
   "DESTINATION_REJECTED",
@@ -1175,6 +1362,7 @@ export const API_ERROR_CODES = [
   "CONNECTION_UNAVAILABLE",
   "CREDENTIAL_UNAVAILABLE",
   "SECRET_UNAVAILABLE",
+  "DELIVERY_UNAVAILABLE",
   "CONFLICT",
   "IDEMPOTENCY_CONFLICT",
   "RATE_LIMITED",

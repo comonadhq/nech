@@ -21,6 +21,8 @@ import {
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
   HumanWorkspacesResponseSchema,
+  InboxPollInputSchema,
+  InboxPollResponseSchema,
   InvalidInput,
   IssueCredentialInputSchema,
   IssueCredentialResponseSchema,
@@ -35,6 +37,8 @@ import {
   ListConnectionCredentialsResponseSchema,
   ListConnectionsInputSchema,
   ListConnectionsResponseSchema,
+  ListDeliveriesInputSchema,
+  ListDeliveriesResponseSchema,
   ListMessageRevisionsInputSchema,
   ListMessageRevisionsResponseSchema,
   ListThreadMessagesInputSchema,
@@ -52,16 +56,19 @@ import {
   parseCreateWorkspaceCommand,
   parseDeleteMessageCommand,
   parseEditMessageCommand,
+  parseInboxPollQuery,
   parseIssueCredentialCommand,
   parseIssueStreamTicketCommand,
   parseIssueWorkspaceInviteCommand,
   parseListConnectionCredentialsCommand,
+  parseListDeliveriesQuery,
   parseListMessageRevisionsQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
   parsePreviewWorkspaceInviteCommand,
   parsePublishChannelInstructionsCommand,
   parseRedeemWorkspaceInviteCommand,
+  parseRedriveDeliveriesCommand,
   parseRemoveConversationMemberCommand,
   parseRevokeConnectionCommand,
   parseRevokeCredentialCommand,
@@ -81,6 +88,8 @@ import {
   PublishChannelInstructionsResponseSchema,
   RedeemWorkspaceInviteInputSchema,
   RedeemWorkspaceInviteResponseSchema,
+  RedriveDeliveriesInputSchema,
+  RedriveDeliveriesResponseSchema,
   RemoveConversationMemberInputSchema,
   RevokeConnectionInputSchema,
   RevokeConnectionResponseSchema,
@@ -105,16 +114,19 @@ import {
   toCreateWorkspaceWireRecord,
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
+  toInboxPollWireRecord,
   toIssuedCredentialWireRecord,
   toIssueStreamTicketWireRecord,
   toIssueWorkspaceInviteWireRecord,
   toListConnectionCredentialsWireRecord,
   toListConnectionsWireRecord,
+  toListDeliveriesWireRecord,
   toListMessageRevisionsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
   toPreviewWorkspaceInviteWireRecord,
   toRedeemWorkspaceInviteWireRecord,
+  toRedriveDeliveriesWireRecord,
   toRevokedConnectionWireRecord,
   toRevokedCredentialWireRecord,
   toRevokedSigningSecretWireRecord,
@@ -167,6 +179,10 @@ import {
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
   type HumanWorkspacesResponse,
+  type InboxPollInput,
+  type InboxPollQuery,
+  type InboxPollResponse,
+  type InboxPollSnapshot,
   type IssueCredentialCommand,
   type IssueCredentialInput,
   type IssueCredentialResponse,
@@ -188,6 +204,10 @@ import {
   type ListConnectionCredentialsResponse,
   type ListConnectionsInput,
   type ListConnectionsResponse,
+  type ListDeliveriesInput,
+  type ListDeliveriesQuery,
+  type ListDeliveriesResponse,
+  type ListDeliveriesSnapshot,
   type ListMessageRevisionsInput,
   type ListMessageRevisionsQuery,
   type ListMessageRevisionsResponse,
@@ -214,6 +234,10 @@ import {
   type RedeemWorkspaceInviteCommand,
   type RedeemWorkspaceInviteInput,
   type RedeemWorkspaceInviteResponse,
+  type RedriveDeliveriesCommand,
+  type RedriveDeliveriesInput,
+  type RedriveDeliveriesResponse,
+  type RedriveDeliveriesSnapshot,
   type RevokeConnectionCommand,
   type RevokeConnectionInput,
   type RevokeConnectionResponse,
@@ -879,6 +903,45 @@ export const revokeSigningSecretContract: ContractBridge<
   {
     input: "RevokeSigningSecretInput",
     output: "RevokeSigningSecretResponse",
+  },
+);
+
+export const inboxPollContract: ContractBridge<
+  InboxPollInput,
+  InboxPollResponse
+> = createContractBridge(
+  "inbox.poll",
+  InboxPollInputSchema,
+  InboxPollResponseSchema,
+  {
+    input: "InboxPollInput",
+    output: "InboxPollResponse",
+  },
+);
+
+export const listDeliveriesContract: ContractBridge<
+  ListDeliveriesInput,
+  ListDeliveriesResponse
+> = createContractBridge(
+  "deliveries.list",
+  ListDeliveriesInputSchema,
+  ListDeliveriesResponseSchema,
+  {
+    input: "ListDeliveriesInput",
+    output: "ListDeliveriesResponse",
+  },
+);
+
+export const redriveDeliveriesContract: ContractBridge<
+  RedriveDeliveriesInput,
+  RedriveDeliveriesResponse
+> = createContractBridge(
+  "deliveries.redrive",
+  RedriveDeliveriesInputSchema,
+  RedriveDeliveriesResponseSchema,
+  {
+    input: "RedriveDeliveriesInput",
+    output: "RedriveDeliveriesResponse",
   },
 );
 
@@ -1651,6 +1714,87 @@ export function encodeRevokedSigningSecret(
   );
 }
 
+export function decodeInboxPollInput(
+  raw: unknown,
+): Effect.Effect<InboxPollQuery, InvalidInput> {
+  return inboxPollContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseInboxPollQuery));
+}
+
+export function encodeInboxPoll(
+  snapshot: InboxPollSnapshot,
+): Effect.Effect<InboxPollResponse, OutputEncodingFailure> {
+  for (const item of snapshot.items) {
+    if (
+      !isValidDate(item.readAt) ||
+      !validateConversationMessageDates(item.message)
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "inbox item contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return inboxPollContract.encodeOutput(toInboxPollWireRecord(snapshot));
+}
+
+export function decodeListDeliveriesInput(
+  raw: unknown,
+): Effect.Effect<ListDeliveriesQuery, InvalidInput> {
+  return listDeliveriesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListDeliveriesQuery));
+}
+
+export function encodeListDeliveries(
+  snapshot: ListDeliveriesSnapshot,
+): Effect.Effect<ListDeliveriesResponse, OutputEncodingFailure> {
+  for (const item of snapshot.items) {
+    if (
+      !isValidDate(item.nextAttemptAt) ||
+      !isValidDate(item.expiresAt) ||
+      !isValidDate(item.createdAt) ||
+      !isValidDate(item.updatedAt)
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "delivery summary contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listDeliveriesContract.encodeOutput(
+    toListDeliveriesWireRecord(snapshot),
+  );
+}
+
+export function decodeRedriveDeliveriesInput(
+  raw: unknown,
+): Effect.Effect<RedriveDeliveriesCommand, InvalidInput> {
+  return redriveDeliveriesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRedriveDeliveriesCommand));
+}
+
+export function encodeRedriveDeliveries(
+  snapshot: RedriveDeliveriesSnapshot,
+): Effect.Effect<RedriveDeliveriesResponse, OutputEncodingFailure> {
+  for (const item of snapshot.redriven) {
+    if (!isValidDate(item.expiresAt)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "redriven delivery contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return redriveDeliveriesContract.encodeOutput(
+    toRedriveDeliveriesWireRecord(snapshot),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -1851,6 +1995,15 @@ export function renderContractsGeneratedSource(): string {
     : {};
   const threadDefs = isRecord(listThreadMessagesContract.outputJsonSchema.$defs)
     ? listThreadMessagesContract.outputJsonSchema.$defs
+    : {};
+  const inboxDefs = isRecord(inboxPollContract.outputJsonSchema.$defs)
+    ? inboxPollContract.outputJsonSchema.$defs
+    : {};
+  const deliveriesDefs = isRecord(listDeliveriesContract.outputJsonSchema.$defs)
+    ? listDeliveriesContract.outputJsonSchema.$defs
+    : {};
+  const redriveDefs = isRecord(redriveDeliveriesContract.outputJsonSchema.$defs)
+    ? redriveDeliveriesContract.outputJsonSchema.$defs
     : {};
 
   const declarations: readonly string[] = [
@@ -2241,6 +2394,48 @@ export function renderContractsGeneratedSource(): string {
       "RevokeSigningSecretResponseDto",
       revokeSigningSecretContract.outputJsonSchema,
     ),
+    renderNamedInterface(
+      "InboxPollInputDto",
+      inboxPollContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "InboxItemDto",
+      extractArrayItemSchema(inboxPollContract.outputJsonSchema, "items"),
+      inboxDefs,
+    ),
+    renderNamedInterface(
+      "InboxPollResponseDto",
+      inboxPollContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListDeliveriesInputDto",
+      listDeliveriesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DeliverySummaryDto",
+      extractArrayItemSchema(listDeliveriesContract.outputJsonSchema, "items"),
+      deliveriesDefs,
+    ),
+    renderNamedInterface(
+      "ListDeliveriesResponseDto",
+      listDeliveriesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RedriveDeliveriesInputDto",
+      redriveDeliveriesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RedrivenDeliveryDto",
+      extractArrayItemSchema(
+        redriveDeliveriesContract.outputJsonSchema,
+        "redriven",
+      ),
+      redriveDefs,
+    ),
+    renderNamedInterface(
+      "RedriveDeliveriesResponseDto",
+      redriveDeliveriesContract.outputJsonSchema,
+    ),
   ];
 
   const jsonSchemaConsts: readonly string[] = [
@@ -2291,6 +2486,7 @@ export function renderContractsGeneratedSource(): string {
     '  "CONNECTION_UNAVAILABLE",',
     '  "CREDENTIAL_UNAVAILABLE",',
     '  "SECRET_UNAVAILABLE",',
+    '  "DELIVERY_UNAVAILABLE",',
     '  "CONFLICT",',
     '  "IDEMPOTENCY_CONFLICT",',
     '  "RATE_LIMITED",',

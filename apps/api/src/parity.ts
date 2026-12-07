@@ -56,6 +56,7 @@ export interface DoorParityReport {
   readonly openApiHasB06Paths: boolean;
   readonly openApiHasB07Paths: boolean;
   readonly openApiHasB08Paths: boolean;
+  readonly openApiHasB09Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -1028,6 +1029,110 @@ export async function runDoorParitySuite(
       );
     });
 
+  const inboxGetOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/inbox"]) &&
+    isRecord(openApiPaths["/v1/inbox"].get)
+      ? openApiPaths["/v1/inbox"].get
+      : undefined;
+  const inboxGetParams =
+    inboxGetOp !== undefined && Array.isArray(inboxGetOp.parameters)
+      ? inboxGetOp.parameters
+      : [];
+  const openApiHasInboxPath =
+    inboxGetOp !== undefined &&
+    inboxGetOp.operationId === "inbox.poll" &&
+    inboxGetOp["x-nech-scope"] === "messages:read" &&
+    inboxGetOp["x-nech-mcp-tool"] === "inbox_poll" &&
+    !("requestBody" in inboxGetOp) &&
+    inboxGetParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "header" &&
+        param.name === "x-nech-workspace-id" &&
+        param.required === true,
+    ) &&
+    inboxGetParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "query" &&
+        param.name === "unreadOnly" &&
+        param.required === false &&
+        isRecord(param.schema) &&
+        param.schema.type === "boolean",
+    ) &&
+    inboxGetParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "query" &&
+        param.name === "afterCursor" &&
+        param.required === false,
+    ) &&
+    inboxGetParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "query" &&
+        param.name === "limit" &&
+        param.required === false,
+    );
+  const b09AdminOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post";
+    readonly operationId: string;
+  }[] = [
+    {
+      path: "/v1/deliveries",
+      method: "get",
+      operationId: "deliveries.list",
+    },
+    {
+      path: "/v1/deliveries/redrive",
+      method: "post",
+      operationId: "deliveries.redrive",
+    },
+  ];
+  const openApiHasB09Paths =
+    openApiRes.ok &&
+    openApiHasHumanJwtAuth &&
+    openApiPaths !== undefined &&
+    openApiHasInboxPath &&
+    b09AdminOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const hasHumanSecurity =
+        Array.isArray(op.security) &&
+        op.security.some(
+          (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+        );
+      const hasRoles =
+        Array.isArray(op["x-nech-roles"]) &&
+        op["x-nech-roles"].includes("owner") &&
+        op["x-nech-roles"].includes("admin");
+      const queryOnlyOk =
+        spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-access"] === "workspace-admin" &&
+        !("x-nech-mcp-tool" in op) &&
+        !("x-nech-scope" in op) &&
+        !("x-nech-secret-response" in op) &&
+        hasWorkspaceHeader &&
+        hasHumanSecurity &&
+        hasRoles &&
+        queryOnlyOk
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1107,6 +1212,10 @@ export async function runDoorParitySuite(
     "connections_list",
     "connections_issue_credential",
     "connections_set_signing_secret",
+    "deliveries_list",
+    "deliveries.list",
+    "deliveries_redrive",
+    "deliveries.redrive",
   ];
   const adminMcpDirectCallOutcomes = await Promise.all(
     adminToolProbes.flatMap((toolName) => [
@@ -1136,7 +1245,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        tool.name.toLowerCase().includes("connection"),
+        /connection|deliver/i.test(tool.name),
     ) &&
     humanMcpListRes.ok &&
     isRecord(humanMcpListDoc) &&
@@ -1146,7 +1255,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        tool.name.toLowerCase().includes("connection"),
+        /connection|deliver/i.test(tool.name),
     ) &&
     adminMcpDirectCallOutcomes.every(
       (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",
@@ -1568,6 +1677,7 @@ export async function runDoorParitySuite(
     readOnlyToolNames.includes("messages_list_revisions") &&
     readOnlyToolNames.includes("messages_search") &&
     readOnlyToolNames.includes("conversations_mark_read") &&
+    readOnlyToolNames.includes("inbox_poll") &&
     !readOnlyToolNames.includes("messages_send") &&
     !readOnlyToolNames.includes("messages_edit") &&
     !readOnlyToolNames.includes("messages_delete") &&
@@ -1582,6 +1692,7 @@ export async function runDoorParitySuite(
     !sendOnlyToolNames.includes("messages_list_revisions") &&
     !sendOnlyToolNames.includes("messages_search") &&
     !sendOnlyToolNames.includes("conversations_mark_read") &&
+    !sendOnlyToolNames.includes("inbox_poll") &&
     humanToolNames.includes("get_channel_instructions") &&
     humanToolNames.includes("messages_list_thread") &&
     humanToolNames.includes("messages_list_revisions") &&
@@ -1589,6 +1700,7 @@ export async function runDoorParitySuite(
     humanToolNames.includes("messages_edit") &&
     humanToolNames.includes("messages_delete") &&
     humanToolNames.includes("conversations_mark_read") &&
+    humanToolNames.includes("inbox_poll") &&
     humanToolNames.includes("channels_create") &&
     humanToolNames.includes("channels_update") &&
     humanToolNames.includes("channels_archive") &&
@@ -2268,6 +2380,234 @@ export async function runDoorParitySuite(
     });
   }
 
+  const inboxPollOutcomes = {
+    trpc: await callGenericTrpcDoor(app, "query", "inbox.poll", agentHeaders, {
+      unreadOnly: true,
+      limit: 20,
+    }),
+    rest: await callGenericRestDoor(app, "GET", "/v1/inbox", agentHeaders, {
+      unreadOnly: true,
+      limit: 20,
+    }),
+    mcp: await callGenericMcpDoor(app, "inbox_poll", agentHeaders, {
+      unreadOnly: true,
+      limit: 20,
+    }),
+  };
+  rawTexts.push(
+    inboxPollOutcomes.trpc.rawText,
+    inboxPollOutcomes.rest.rawText,
+    inboxPollOutcomes.mcp.rawText,
+  );
+  const inboxPollMatched =
+    inboxPollOutcomes.trpc.ok &&
+    inboxPollOutcomes.rest.ok &&
+    inboxPollOutcomes.mcp.ok &&
+    JSON.stringify(inboxPollOutcomes.trpc.body) ===
+      JSON.stringify(inboxPollOutcomes.rest.body) &&
+    JSON.stringify(inboxPollOutcomes.trpc.body) ===
+      JSON.stringify(inboxPollOutcomes.mcp.body) &&
+    isRecord(inboxPollOutcomes.trpc.body) &&
+    Array.isArray(inboxPollOutcomes.trpc.body.items) &&
+    inboxPollOutcomes.trpc.body.items.length > 0;
+  cases.push({
+    name: "b09-inbox-poll-parity",
+    matched: inboxPollMatched,
+    outcomes: inboxPollOutcomes,
+    detail: inboxPollMatched
+      ? "all 3 doors returned identical non-empty unread InboxPollResponse"
+      : "mismatch across doors on inbox.poll",
+  });
+
+  const invalidInboxBoolOutcomes = {
+    trpc: await callGenericTrpcDoor(app, "query", "inbox.poll", agentHeaders, {
+      unreadOnly: "1",
+    }),
+    rest: await callGenericRestDoor(app, "GET", "/v1/inbox", agentHeaders, {
+      unreadOnly: "1",
+    }),
+    mcp: await callGenericMcpDoor(app, "inbox_poll", agentHeaders, {
+      unreadOnly: "1",
+    }),
+  };
+  rawTexts.push(
+    invalidInboxBoolOutcomes.trpc.rawText,
+    invalidInboxBoolOutcomes.rest.rawText,
+    invalidInboxBoolOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b09-inbox-poll-invalid-boolean-query",
+      "INVALID_INPUT",
+      invalidInboxBoolOutcomes,
+    ),
+  );
+
+  if (fixture.externalContactToken !== undefined) {
+    const guestHeaders = buildAuthHeaders(
+      fixture.externalContactToken,
+      fixture.workspaceId,
+    );
+    const guestInboxOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "inbox.poll",
+        guestHeaders,
+        { unreadOnly: false, limit: 20 },
+      ),
+      rest: await callGenericRestDoor(app, "GET", "/v1/inbox", guestHeaders, {
+        unreadOnly: false,
+        limit: 20,
+      }),
+      mcp: await callGenericMcpDoor(app, "inbox_poll", guestHeaders, {
+        unreadOnly: false,
+        limit: 20,
+      }),
+    };
+    rawTexts.push(
+      guestInboxOutcomes.trpc.rawText,
+      guestInboxOutcomes.rest.rawText,
+      guestInboxOutcomes.mcp.rawText,
+    );
+    const guestInboxMatched =
+      guestInboxOutcomes.trpc.ok &&
+      guestInboxOutcomes.rest.ok &&
+      guestInboxOutcomes.mcp.ok &&
+      JSON.stringify(guestInboxOutcomes.trpc.body) ===
+        JSON.stringify(guestInboxOutcomes.rest.body) &&
+      JSON.stringify(guestInboxOutcomes.trpc.body) ===
+        JSON.stringify(guestInboxOutcomes.mcp.body);
+    cases.push({
+      name: "b09-inbox-poll-external-contact-parity",
+      matched: guestInboxMatched,
+      outcomes: guestInboxOutcomes,
+      detail: guestInboxMatched
+        ? "external contact received identical InboxPollResponse across all 3 doors"
+        : "mismatch across doors on external contact inbox.poll",
+    });
+  }
+
+  const ownerListDeliveriesOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "deliveries.list",
+      humanHeaders,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/deliveries",
+      humanHeaders,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(app, "deliveries_list", humanHeaders, {}),
+  };
+  rawTexts.push(
+    ownerListDeliveriesOutcomes.trpc.rawText,
+    ownerListDeliveriesOutcomes.rest.rawText,
+    ownerListDeliveriesOutcomes.mcp.rawText,
+  );
+  const ownerListDeliveriesMatched =
+    ownerListDeliveriesOutcomes.trpc.ok &&
+    ownerListDeliveriesOutcomes.rest.ok &&
+    JSON.stringify(ownerListDeliveriesOutcomes.trpc.body) ===
+      JSON.stringify(ownerListDeliveriesOutcomes.rest.body) &&
+    !ownerListDeliveriesOutcomes.mcp.ok &&
+    ownerListDeliveriesOutcomes.mcp.code === "INVALID_INPUT";
+  cases.push({
+    name: "b09-deliveries-list-owner-rest-trpc-and-mcp-excluded",
+    matched: ownerListDeliveriesMatched,
+    outcomes: ownerListDeliveriesOutcomes,
+    detail: ownerListDeliveriesMatched
+      ? "owner REST and tRPC matched on deliveries.list while MCP rejected deliveries_list"
+      : "mismatch on owner deliveries.list or MCP exclusion",
+  });
+
+  const machineListDeliveriesOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "deliveries.list",
+      agentHeaders,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/deliveries",
+      agentHeaders,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(app, "deliveries_list", agentHeaders, {}),
+  };
+  rawTexts.push(
+    machineListDeliveriesOutcomes.trpc.rawText,
+    machineListDeliveriesOutcomes.rest.rawText,
+    machineListDeliveriesOutcomes.mcp.rawText,
+  );
+  const machineListDeliveriesMatched =
+    !machineListDeliveriesOutcomes.trpc.ok &&
+    machineListDeliveriesOutcomes.trpc.code === "FORBIDDEN" &&
+    !machineListDeliveriesOutcomes.rest.ok &&
+    machineListDeliveriesOutcomes.rest.code === "FORBIDDEN" &&
+    !machineListDeliveriesOutcomes.mcp.ok &&
+    machineListDeliveriesOutcomes.mcp.code === "INVALID_INPUT";
+  cases.push({
+    name: "b09-deliveries-list-machine-denied",
+    matched: machineListDeliveriesMatched,
+    outcomes: machineListDeliveriesOutcomes,
+    detail: machineListDeliveriesMatched
+      ? "machine bearer denied with FORBIDDEN on REST and tRPC and excluded from MCP"
+      : "machine bearer was not properly denied on deliveries.list",
+  });
+
+  if (fixture.memberHumanJwt !== undefined) {
+    const memberHeaders = buildAuthHeaders(
+      fixture.memberHumanJwt,
+      fixture.workspaceId,
+    );
+    const memberListDeliveriesOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "deliveries.list",
+        memberHeaders,
+        {},
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/deliveries",
+        memberHeaders,
+        {},
+      ),
+      mcp: await callGenericMcpDoor(app, "deliveries_list", memberHeaders, {}),
+    };
+    rawTexts.push(
+      memberListDeliveriesOutcomes.trpc.rawText,
+      memberListDeliveriesOutcomes.rest.rawText,
+      memberListDeliveriesOutcomes.mcp.rawText,
+    );
+    const memberListDeliveriesMatched =
+      !memberListDeliveriesOutcomes.trpc.ok &&
+      memberListDeliveriesOutcomes.trpc.code === "FORBIDDEN" &&
+      !memberListDeliveriesOutcomes.rest.ok &&
+      memberListDeliveriesOutcomes.rest.code === "FORBIDDEN" &&
+      !memberListDeliveriesOutcomes.mcp.ok &&
+      memberListDeliveriesOutcomes.mcp.code === "INVALID_INPUT";
+    cases.push({
+      name: "b09-deliveries-list-member-denied",
+      matched: memberListDeliveriesMatched,
+      outcomes: memberListDeliveriesOutcomes,
+      detail: memberListDeliveriesMatched
+        ? "human member denied with FORBIDDEN on REST and tRPC and excluded from MCP"
+        : "human member was not properly denied on deliveries.list",
+    });
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -2276,6 +2616,7 @@ export async function runDoorParitySuite(
     openApiHasB06Paths &&
     openApiHasB07Paths &&
     openApiHasB08Paths &&
+    openApiHasB09Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -2293,6 +2634,7 @@ export async function runDoorParitySuite(
     openApiHasB06Paths,
     openApiHasB07Paths,
     openApiHasB08Paths,
+    openApiHasB09Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

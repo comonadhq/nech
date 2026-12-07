@@ -2,6 +2,7 @@ import type { AuthFailure } from "@nech/auth";
 import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
 import type {
   ConnectionAdminDomainFailure,
+  DeliveryAdminDomainFailure,
   IssueStreamTicketFailure,
   LoadWorkspaceShellFailure,
   MessageOperationFailure,
@@ -67,7 +68,8 @@ export function mapDomainFailureToApiError(
     | LoadWorkspaceShellFailure
     | WorkspaceOperationFailure
     | IssueStreamTicketFailure
-    | ConnectionAdminDomainFailure,
+    | ConnectionAdminDomainFailure
+    | DeliveryAdminDomainFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -139,6 +141,13 @@ export function mapDomainFailureToApiError(
     case "SecretUnavailable":
       return {
         code: "SECRET_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "DeliveryUnavailable":
+      return {
+        code: "DELIVERY_UNAVAILABLE",
         message: redactSecrets(error.reason),
         httpStatus: 404,
         trpcCode: "NOT_FOUND",
