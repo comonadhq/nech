@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "change": "b08-s1",
+  "base": "c4a0a607654c72d03e261203368dff1b60448230",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B08-PROOF-EXECUTION-01" },
+    { "path": "apps/api/**", "obligation": "B08-ADMIN-DOORS-01" },
+    { "path": "docs/**", "obligation": "B08-SQL-RLS-01" },
+    {
+      "path": "formal/B08ConnectionCredentialEgress.*",
+      "obligation": "B08-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B08-ADMIN-DOORS-01"
+    },
+    { "path": "packages/auth/**", "obligation": "B08-KEYRING-BOOT-01" },
+    { "path": "packages/contracts/**", "obligation": "B08-ADMIN-DOORS-01" },
+    { "path": "packages/db/**", "obligation": "CREDENTIAL-ROTATION-01" },
+    { "path": "packages/domain/**", "obligation": "OUTBOUND-DESTINATION-01" },
+    { "path": "packages/runtime/**", "obligation": "OUTBOUND-DESTINATION-01" },
+    { "path": "packages/supabase/**", "obligation": "B08-SQL-RLS-01" },
+    { "path": "tests/**", "obligation": "B08-PROOF-EXECUTION-01" },
+    { "path": "tooling/**", "obligation": "B08-EGRESS-GUARD-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/db/src/connections.ts",
+      "symbol": "CredentialSummary"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Delivery",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Every bearer credential is SHA-256 hashed, rotated by human owners or admins under sorted row locks with at most two live tokens per lineage and exact scope copy, and revoked or expired tokens never authenticate",
+        "modelRef": "AtMostTwoLiveInLineage"
+      },
+      {
+        "name": "Revoked or expired credentials and revoked connections never complete authorization under row locks",
+        "modelRef": "NoAuthAfterRevoke"
+      },
+      {
+        "name": "Every outbound HTTPS connect resolves once, validates every returned IP against global-unicast CIDR rules, connects only to the single pinned IP with canonical SNI and Host, and refuses all redirects",
+        "modelRef": "DeliverOnlyToPinnedAllowedIp"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0005-credential-lookup-and-revoke-write-locking.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0006-atomic-connection-scoped-webhook-replays.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0008-encrypted-connection-secrets-and-pinned-egress.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b08-s1-links.json",
+      "criteria": [
+        "B08-SQL-RLS-01",
+        "B08-RPC-PRIVILEGES-01",
+        "B08-UPGRADE-CUTOVER-01",
+        "B08-CURSOR-AUTH-01",
+        "B08-CURSOR-CONSISTENCY-01",
+        "B08-ADMIN-DOORS-01",
+        "B08-ADMIN-INPUT-01",
+        "B08-ADMIN-LOCK-01",
+        "B08-ADMIN-ISOLATION-01",
+        "B08-ADMIN-ATOMICITY-01",
+        "B08-DOOR-SECURITY-01",
+        "CREDENTIAL-ROTATION-01",
+        "B08-PAT-INPUT-01",
+        "B08-PAT-LINEAGE-01",
+        "B08-PAT-COMPAT-01",
+        "B08-REVOKE-REPEAT-01",
+        "B08-REVOKE-RACES-01",
+        "B08-SSE-LIVE-CUTOFF-01",
+        "B08-KEYRING-BOOT-01",
+        "B08-SECRET-INPUT-01",
+        "B08-SECRET-ENVELOPE-FAIL-01",
+        "B08-SECRET-RESEAL-01",
+        "B08-SECRET-LINEAGE-01",
+        "B08-WEBHOOK-BINDING-01",
+        "B08-WEBHOOK-CUTOFF-01",
+        "B08-WEBHOOK-REPLAY-01",
+        "B08-WEBHOOK-INTAKE-01",
+        "B08-SECRET-EXPOSURE-01",
+        "OUTBOUND-DESTINATION-01",
+        "B08-EGRESS-URL-01",
+        "B08-EGRESS-ADDRESS-01",
+        "B08-EGRESS-DNS-01",
+        "B08-EGRESS-TRANSPORT-01",
+        "B08-EGRESS-TLS-01",
+        "B08-EGRESS-BOUNDS-01",
+        "B08-EGRESS-ENTRY-01",
+        "B08-EGRESS-GUARD-01",
+        "B08-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "ConnectionAdminFailure | DestinationRejected | EgressFailure",
+      "observation": "PostgreSQL 20-table FORCE RLS rows across 11 restricted roles, deadlock-free lock races, live API admin doors and DB webhook overlap verification, live SSE expiry reclamp, local TLS IP-pinned delivery on Bun and Node 22, and 8-spec built Playwright web E2E",
+      "rejection": "Non-admin callers, cross-workspace IDs, invalid or escalated credentials, unreadable or tampered AES-256-GCM envelopes, oversized or revoked webhook requests, blocked or rebinding outbound destinations, redirects, and MCP calls to admin doors fail closed with typed errors and zero secret leaks"
+    },
+    "objects": [
+      {
+        "name": "RotateCredentialInput",
+        "link": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "RotateCredentialInput"
+        }
+      },
+      {
+        "name": "RotatedCredential",
+        "link": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "RotatedCredential"
+        }
+      },
+      {
+        "name": "CredentialSummary",
+        "link": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "CredentialSummary"
+        }
+      },
+      {
+        "name": "SetConnectionSecretInput",
+        "link": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "SetConnectionSecretInput"
+        }
+      },
+      {
+        "name": "ConnectionSecretSummary",
+        "link": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "ConnectionSecretSummary"
+        }
+      },
+      {
+        "name": "CanonicalDestinationUrl",
+        "link": {
+          "path": "packages/domain/src/egress.ts",
+          "symbol": "CanonicalDestinationUrl"
+        }
+      },
+      {
+        "name": "PinnedAddress",
+        "link": {
+          "path": "packages/runtime/src/egress.ts",
+          "symbol": "PinnedAddress"
+        }
+      },
+      {
+        "name": "PinnedHttpResponse",
+        "link": {
+          "path": "packages/runtime/src/egress.ts",
+          "symbol": "PinnedHttpResponse"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "rotateCredentialInTx",
+        "from": "RotateCredentialInput",
+        "to": "RotatedCredential",
+        "link": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "rotateCredentialInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "setConnectionSecretInTx",
+        "from": "SetConnectionSecretInput",
+        "to": "ConnectionSecretSummary",
+        "link": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "setConnectionSecretInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "resolveDestination",
+        "from": "CanonicalDestinationUrl",
+        "to": "PinnedAddress",
+        "link": {
+          "path": "packages/runtime/src/egress.ts",
+          "symbol": "resolveDestination"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "sendPinned",
+        "from": "PinnedAddress",
+        "to": "PinnedHttpResponse",
+        "link": {
+          "path": "packages/runtime/src/egress.ts",
+          "symbol": "sendPinned"
+        },
+        "effects": ["network"]
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["resolveDestination", "sendPinned"],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two credential or egress executions are equal when they converge on identical row-locked credential lineage state, identical encrypted secret and hidden webhook binding resolution, identical single-resolve IP-pinned HTTPS connection decisions, and zero secret or co-member cursor disclosures",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:credential-rotation-overlap"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b08-revoke-repeat"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b08-revoke-races"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b08-sql-rls"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:outbound-destination-guard"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:egress-pinning"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b08-connections.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "NOLOGIN NOBYPASSRLS nech_connection_writer SECURITY DEFINER connection, credential lineage, AES-256-GCM secret, reseal, and pre-tenant lookup_webhook_binding RPCs over 20 FORCE RLS tables and 11 roles, column-narrowed conversation_members grants with list_own_read_cursors, discriminated ProcedureMeta workspace-admin doors excluded from MCP, live machine SSE credentialExpiresAt reclamping, and single-resolve node:https IP-pinned egress",
+    "callersKnow": [
+      "Only live human Workspace owners and admins manage Connections, nech_pat_ bearer credentials, and encrypted signing secrets through 10 flat REST and tRPC doors with Cache-Control: no-store and Referrer-Policy: no-referrer on secret responses, while /mcp excludes all admin doors from discovery and dispatch",
+      "Bearer rotation preserves exact scopes, enforces at most two live credentials per lineage with bounded overlap, keeps legacy tokens compatible, and reclamps open and new machine SSE streams immediately when credentialExpiresAt shortens",
+      "Inbound webhooks verify against up to two overlapping AES-256-GCM encrypted DB secrets paired with hidden messages:send webhook_binding credentials under bounded 64 KiB raw-body intake and atomic ADR 0006 replay",
+      "Outbound destinations validate canonical HTTPS port-443 URLs and explicit bigint CIDR rules on all resolved IPs, connect once directly to the single pinned IP with canonical SNI and Host, refuse redirects, bypass proxy env vars, and cap responses at 64 KiB"
+    ],
+    "deletionTest": "Removing nech_connection_writer row locks, ProcedureMeta access discrimination, hidden webhook_binding credentials, live SSE credentialExpiresAt reclamping, bigint CIDR filtering on all DNS answers, or node:https IP pinning would re-open auth-after-revoke races, MCP admin exposure, webhook scope escalation, 30s SSE expiry drift, or DNS-rebinding SSRF",
+    "alternatives": [
+      {
+        "name": "Keep static NECH_WEBHOOK_BINDINGS_JSON or store plaintext or pgcrypto secrets on public.connections",
+        "rejectedBecause": "Leaves static plaintext secrets in env or exposes ciphertext and encryption keys to tenant reads or SQL logs"
+      },
+      {
+        "name": "Use fetch(), undici, or net.BlockList with lookup pinning for outbound HTTPS delivery",
+        "rejectedBecause": "Honors proxy environment variables, allows socket reuse or happy-eyeballs fallback across IPs, and fails open on missing address families"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "rotateCredentialInTx"
+        },
+        "modelAction": "RotateCredential"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "revokeCredentialInTx"
+        },
+        "modelAction": "RevokeCredential"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "revokeConnectionInTx"
+        },
+        "modelAction": "RevokeConnection"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/egress.ts",
+          "symbol": "resolveDestination"
+        },
+        "modelAction": "ResolveAndPin"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/egress.ts",
+          "symbol": "sendPinned"
+        },
+        "modelAction": "Deliver"
+      }
+    ],
+    "omitted": [
+      "Outbox delivery leases, retries, dead-letter redrive, and inbox cursor polling (B09), MCP OAuth and web connections UI (B10), and cloud KMS integration (M8) are out of scope for B08"
+    ]
+  },
+  "model": {
+    "module": "formal/B08ConnectionCredentialEgress.tla",
+    "config": "formal/B08ConnectionCredentialEgress.cfg",
+    "dependencies": [],
+    "bounds": [
+      "MaxTime = 2, CredIds = {1, 2, 3}, non-empty subset dnsAnswer over {public, private}, and rebinds in 0..2 modeling locked auth vs revoke and overlap rotation, exact scope copy, unlocked outbound Deliver after single-resolve pin, redirect refusal, and StutterTerminal"
+    ],
+    "fairness": [
+      "Weak fairness on CompleteAuth and strong fairness on Tick and ExpireOverlap guarantee every bounded credential overlap window eventually terminates to at most one live credential"
+    ],
+    "invariants": [
+      "TypeOK",
+      "NoAuthAfterRevoke",
+      "NoAuthAfterExpiry",
+      "AtMostTwoLiveInLineage",
+      "NoScopeEscalation",
+      "DeliverOnlyToPinnedAllowedIp",
+      "NoRedirectFollow"
+    ],
+    "properties": ["OverlapEventuallyEnds"]
+  },
+  "negative": {
+    "file": "formal/B08ConnectionCredentialEgress.tla",
+    "action": "RevokeCredential",
+    "original": "/\\ credLock = \"free\"",
+    "replacement": "/\\ TRUE",
+    "defect": "Removing the row-lock guard in RevokeCredential allows revocation to interleave with an in-flight locked authorization, violating NoAuthAfterRevoke",
+    "expect": {
+      "kind": "invariant",
+      "name": "NoAuthAfterRevoke"
+    }
+  },
+  "limits": [
+    "PostgreSQL clock_timestamp() is the linearization point for expiry and revocation; the TLA+ model uses one abstract lock for auth/rotate/revoke and does not model multi-table lock-order deadlocks, which are directly proved by PostgreSQL barrier concurrency tests and pgTAP.",
+    "Local verification uses ephemeral AES-256 keys, local PostgreSQL, local TLS fixtures on Bun 1.4.5 and Node 22/24, and built local next start rather than hosted cloud KMS or production internet DNS."
+  ]
+}

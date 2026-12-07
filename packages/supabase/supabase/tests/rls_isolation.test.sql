@@ -1732,7 +1732,7 @@ select is(
       and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
   ),
   0,
-  '[control:b08-sql-rls] only nech_connection_writer holds privileges on private.connection_secrets'
+  '[control:b08-connection-writer-sql] only nech_connection_writer holds privileges on private.connection_secrets'
 );
 
 select is(

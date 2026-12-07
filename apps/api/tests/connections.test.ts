@@ -164,12 +164,11 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     "x-nech-workspace-id": workspaceId,
   });
 
-  test("[control:b08-admin-doors] [control:b08-secret-exposure] exercises all 10 admin doors across REST and tRPC with no-store, no-referrer, OpenAPI metadata, MCP exclusion, and zero secret leaks", async () => {
+  test("[control:b08-admin-doors] [control:b08-secret-exposure-api] exercises all 10 admin doors across REST and tRPC with no-store, no-referrer, OpenAPI metadata, MCP exclusion, and zero secret leaks", async () => {
     const capabilitySecret = `cap_secret_${randomUUID()}`;
     const destUrl = `https://hooks.nech.dev/callback?token=${capabilitySecret}`;
     const pastedInboundSecret = "raw-pasted-inbound-sentinel-secret-99887766";
 
-    // 1. connections.create via REST
     const createRes = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "POST",
@@ -191,7 +190,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     const connId = String(created.connectionId);
     const partId = String(created.participantId);
 
-    // 2. connections.list via REST and tRPC return identical results
     const listRestRes = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "GET",
@@ -217,7 +215,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(listTrpcResult.data).toEqual(listRest);
     expect(Array.isArray(listRest.connections)).toBe(true);
 
-    // 3. connections.update via tRPC
     const updatedUrl = "https://updated.hooks.nech.dev/events";
     const updateTrpcRes = await app.fetch(
       new Request("http://localhost/trpc/connections.update", {
@@ -240,7 +237,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       },
     });
 
-    // 4. connections.issueCredential via REST (secretResponse -> no-store + no-referrer)
     const issueRestRes = await app.fetch(
       new Request("http://localhost/v1/connection-credentials", {
         method: "POST",
@@ -259,7 +255,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     const rawToken1 = String(issued.rawToken);
     expect(rawToken1.startsWith("nech_pat_")).toBe(true);
 
-    // 5. connections.listCredentials via REST and tRPC never expose rawToken
     const listCredsRestRes = await app.fetch(
       new Request(
         `http://localhost/v1/connection-credentials?connectionId=${connId}`,
@@ -274,7 +269,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(listCredsText).not.toContain(rawToken1);
     expect(listCredsText).toContain(String(issued.tokenHint));
 
-    // 6. connections.rotateCredential via batched tRPC (secretResponse -> no-store + no-referrer)
     const batchedRotateRes = await app.fetch(
       new Request(
         "http://localhost/trpc/connections.list,connections.rotateCredential?batch=1",
@@ -290,7 +284,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     );
     expect(batchedRotateRes.headers.get("cache-control")).toBe("no-store");
     expect(batchedRotateRes.headers.get("referrer-policy")).toBe("no-referrer");
-    // Single tRPC call for rotateCredential (mutations cannot mix with queries in tRPC batch)
     const rotateTrpcRes = await app.fetch(
       new Request("http://localhost/trpc/connections.rotateCredential", {
         method: "POST",
@@ -314,7 +307,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(rawToken2.startsWith("nech_pat_")).toBe(true);
     expect(rawToken2).not.toBe(rawToken1);
 
-    // 7. connections.revokeCredential via REST bodyless DELETE
     const revokeCredRes = await app.fetch(
       new Request(
         `http://localhost/v1/connection-credentials?credentialId=${cred2Id}&reason=retired`,
@@ -326,7 +318,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     );
     expect(revokeCredRes.status).toBe(200);
 
-    // 8. connections.setSigningSecret (inbound_verify + outbound_sign) with no-store + no-referrer
     const setInboundRes = await app.fetch(
       new Request("http://localhost/v1/connection-signing-secrets", {
         method: "POST",
@@ -349,7 +340,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(inboundBody.signingSecret).toBeUndefined();
     const inboundSecretId = String(inboundBody.secretId);
 
-    // Hidden webhook_binding credential never appears in connections.listCredentials
     const credsAfterInboundRes = await app.fetch(
       new Request(
         `http://localhost/v1/connection-credentials?connectionId=${connId}`,
@@ -404,7 +394,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     );
     expect(sigCheck.ok).toBe(true);
 
-    // 9. connections.revokeSigningSecret via REST bodyless DELETE
     const revokeSecretRes = await app.fetch(
       new Request(
         `http://localhost/v1/connection-signing-secrets?secretId=${inboundSecretId}`,
@@ -416,7 +405,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     );
     expect(revokeSecretRes.status).toBe(200);
 
-    // 10. connections.revoke via REST bodyless DELETE
     const revokeConnRes = await app.fetch(
       new Request(
         `http://localhost/v1/connections?connectionId=${connId}&reason=done`,
@@ -428,7 +416,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     );
     expect(revokeConnRes.status).toBe(200);
 
-    // Verify audit_events never persisted any raw secret, token, key, or capability URL query
     const auditRows = await admin<{ metadata: unknown }[]>`
       select metadata from public.audit_events
       where workspace_id = ${wsAId}::uuid
@@ -447,10 +434,9 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     }
   });
 
-  test("[control:b08-admin-input] [control:b08-pat-input] [control:b08-secret-input] rejects malformed inputs, query secrets, bad overlap/scopes, bad pasted secrets, and blocked destinations consistently", async () => {
+  test("[control:b08-admin-input] [control:b08-pat-input-api] [control:b08-secret-input-api] rejects malformed inputs, query secrets, bad overlap/scopes, bad pasted secrets, and blocked destinations consistently", async () => {
     dnsCalls = [];
 
-    // Syntax-rejected destination causes 0 DNS lookups
     const badSyntaxRes = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "POST",
@@ -470,7 +456,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     });
     expect(dnsCalls).toEqual([]);
 
-    // Address-rejected destination (private IP & mixed public+private IP)
     for (const host of ["private.hooks.nech.dev", "mixed.hooks.nech.dev"]) {
       const blockedRes = await app.fetch(
         new Request("http://localhost/v1/connections", {
@@ -492,7 +477,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       expect(blockedText).not.toContain("169.254.169.254");
     }
 
-    // Query parameter on admin POST rejected so pasted secrets cannot enter URLs
     const querySecretSentinel = "raw-query-secret-sentinel-55667788";
     const queryParamRes = await app.fetch(
       new Request(
@@ -511,7 +495,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(queryParamRes.status).toBe(400);
     expect(await queryParamRes.text()).not.toContain(querySecretSentinel);
 
-    // Conflicting participantId + displayName rejected across REST and tRPC
     const conflictInput = {
       participantId: partAgentAId,
       displayName: "Conflict",
@@ -536,7 +519,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(conflictRest.status).toBe(400);
     expect(conflictTrpc.status).toBe(400);
 
-    // Malformed PAT scopes & overlap bounds
     for (const badScopes of [
       [],
       ["messages:read", "messages:read"],
@@ -569,7 +551,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       expect(res.status).toBe(400);
     }
 
-    // Invalid pasted inbound secrets (leading/trailing whitespace, invalid base64, short, outbound with secret)
     const badSecretBodies = [
       {
         connectionId: connMachineAId,
@@ -605,7 +586,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       expect(text).not.toContain(badBody.secret);
     }
 
-    // DELETE with JSON body rejected
     const deleteWithBodyRes = await app.fetch(
       new Request(
         `http://localhost/v1/connections?connectionId=${connMachineAId}`,
@@ -619,10 +599,9 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(deleteWithBodyRes.status).toBe(400);
   });
 
-  test("[control:b08-admin-isolation] enforces uniform 404 for foreign vs nonexistent IDs, denies non-admin roles, and blocks demoted admins immediately", async () => {
+  test("[control:b08-admin-isolation-api] enforces uniform 404 for foreign vs nonexistent IDs, denies non-admin roles, and blocks demoted admins immediately", async () => {
     const missingId = randomUUID();
 
-    // Foreign workspace connection vs nonexistent connection give identical 404
     const foreignUpdate = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "PATCH",
@@ -647,7 +626,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     expect(missingUpdate.status).toBe(404);
     expect(await foreignUpdate.json()).toEqual(await missingUpdate.json());
 
-    // Foreign workspace participant rejected uniformly
     const foreignPartCreate = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "POST",
@@ -661,7 +639,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     );
     expect(foreignPartCreate.status).toBe(404);
 
-    // Ordinary member and machine bearer denied 403 across REST and tRPC
     for (const token of [memberAJwt, machineTokenA]) {
       const restRes = await app.fetch(
         new Request("http://localhost/v1/connections", {
@@ -691,7 +668,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       expect(trpcRes.status).toBe(403);
     }
 
-    // Demote Admin A to member -> immediately denied 403 even with valid human JWT
     await admin`update public.participants set role = 'member' where id = ${partAdminAId}::uuid`;
     try {
       const demotedRes = await app.fetch(
@@ -705,7 +681,6 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       await admin`update public.participants set role = 'admin' where id = ${partAdminAId}::uuid`;
     }
 
-    // Owner B cannot list or touch Workspace A connections even if targeting Workspace A header
     const crossWsRes = await app.fetch(
       new Request("http://localhost/v1/connections", {
         method: "GET",

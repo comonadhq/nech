@@ -1064,7 +1064,7 @@ export interface IssueCredentialResponseDto {
   readonly expiresAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }
@@ -1121,7 +1121,7 @@ export interface RotateCredentialResponseDto {
   readonly oldRevokedAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }

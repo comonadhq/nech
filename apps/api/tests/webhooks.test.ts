@@ -779,7 +779,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     expect(overlapCountRow?.count).toBe("1");
   });
 
-  test("[control:b08-keyring-boot] createApiServerFromEnv enforces fail-closed NECH_SECRET_KEYS and egress policy at boot and serves DB-backed webhooks even with unknown historical envelope keys", async () => {
+  test("[control:b08-keyring-boot-api] createApiServerFromEnv enforces fail-closed NECH_SECRET_KEYS and egress policy at boot and serves DB-backed webhooks even with unknown historical envelope keys", async () => {
     expect(() =>
       createApiServerFromEnv({
         DATABASE_URL: RUNTIME_URL,
@@ -832,7 +832,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       }),
     ).toThrow(/NODE_ENV=test/);
 
-    // Insert a connection whose envelope references an unknown historical key_id
     const orphanConnId = randomUUID();
     const orphanCredId = randomUUID();
     const orphanSecretId = randomUUID();
@@ -883,7 +882,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
         replayed: false,
       });
 
-      // Unknown historical key returns 503 without leaking key material
       const orphanEventId = `evt_orphan_${randomUUID()}`;
       const orphanBody = JSON.stringify({
         eventId: orphanEventId,
@@ -939,7 +937,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     expect(set2.ok).toBe(true);
 
     const nowSec = Math.floor(Date.now() / 1000);
-    // Both v1 (overlap) and v2 (current) verify
     for (const [label, secret] of [
       ["v1", secretV1],
       ["v2", secretV2],
@@ -973,7 +970,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       expect(res.status).toBe(201);
     }
 
-    // Wrong provider route rejects with 404
     const wrongProvRes = await app.fetch(
       new Request(`http://localhost/webhooks/grok/${overlapConnId}`, {
         method: "POST",
@@ -988,7 +984,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     );
     expect(wrongProvRes.status).toBe(404);
 
-    // Same eventId raced under BOTH v1 and v2 across two independent API instances -> 1 message, 1 conflict
     const secondApp = createApiApp({
       runtime: processRuntime,
       lookupStore,
@@ -1058,7 +1053,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
         and idempotency_key = ${deriveWebhookIdempotencyKey("chatgpt", parsedOverlapConn.value, crossKeyEventId)}`;
     expect(crossKeyCount?.count).toBe("1");
 
-    // Partial decrypt failure: corrupt v1 key_id -> v2 STILL decrypts and verifies, while v1 logs only keyId
     const decryptErrors: WebhookDecryptErrorInfo[] = [];
     const diagRegistry = createDbWebhookBindingRegistry(
       createPgWebhookBindingLookupStore(runtimeDb),
@@ -1109,7 +1103,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     expect(partialRes.status).toBe(201);
     expect(decryptErrors.some((err) => err.keyId === "missing_k99")).toBe(true);
 
-    // Revoking last readable secret revokes hidden webhook_binding credential -> 404
     if (set2.ok) {
       await processRuntime.runRevokeSigningSecret(ownerPrincipal, {
         secretId: set2.value.secretId,
@@ -1148,7 +1141,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     expect(setCutoff.ok).toBe(true);
 
     const nowSec = Math.floor(Date.now() / 1000);
-    // Pause after signature verification (before append) and revoke connection -> 403 and 0 rows
     const pauseAfterVerifyRuntime: NechProcessRuntime = {
       ...processRuntime,
       runPostMessage: async (principal, rawInput, options) => {
@@ -1208,7 +1200,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
         and idempotency_key = ${deriveWebhookIdempotencyKey("chatgpt", parsedCutoffConn.value, cutoffEventId)}`;
     expect(cutoffRow?.count).toBe("0");
 
-    // Intake bounds: declared oversized Content-Length -> 413
     const declaredOversizeRes = await app.fetch(
       new Request(`http://localhost/webhooks/chatgpt/${connChatGptId}`, {
         method: "POST",
@@ -1221,7 +1212,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     );
     expect(declaredOversizeRes.status).toBe(413);
 
-    // Intake bounds: streamed body exceeding MAX_WEBHOOK_BODY_BYTES without Content-Length -> 413
     const chunkedStream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array(MAX_WEBHOOK_BODY_BYTES + 17));
@@ -1237,7 +1227,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     );
     expect(streamedOversizeRes.status).toBe(413);
 
-    // Intake bounds: aborted request -> 400 and 0 writes
     const abortCtrl = new AbortController();
     abortCtrl.abort();
     const abortedRes = await app.fetch(
@@ -1250,7 +1239,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     );
     expect(abortedRes.status).toBe(400);
 
-    // Intake bounds: correctly signed malformed JSON -> 400 and 0 writes
     const malformedEventId = `evt_malformed_${randomUUID()}`;
     const malformedBody = "{not-valid-json";
     const malformedRes = await app.fetch(
@@ -1272,7 +1260,6 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
     );
     expect(malformedRes.status).toBe(400);
 
-    // Intake bounds: DB lookup outage -> 503
     const outageRegistry: WebhookBindingRegistry = {
       async resolveCandidates() {
         return { status: "unavailable", reason: "database unreachable" };

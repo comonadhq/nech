@@ -2691,7 +2691,6 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     expect(tokenA).toBeDefined();
     if (credAId === undefined || tokenA === undefined) return;
 
-    // Case A: Open idle machine SSE stream (30s default heartbeat) is reclamped live when rotated to 1s overlap
     const idleRes = await app.fetch(
       new Request("http://localhost/v1/realtime/events", {
         method: "GET",
@@ -2732,7 +2731,6 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     await idleStream.waitForClose(4000);
     expect(Date.now() - startedRotateMs).toBeLessThan(8000);
 
-    // Case B + C: Open stream on token B with 60s overlap, then re-rotate successor C -> B revoked immediately
     const streamBRes = await app.fetch(
       new Request("http://localhost/v1/realtime/events", {
         method: "GET",
@@ -2787,7 +2785,6 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     await streamB.waitForEvent((evt) => evt.event === "revoked", 5000);
     await streamB.waitForClose(4000);
 
-    // Case D: New stream opened on C during its 1s overlap clamps at open and emits no post-cutoff frames
     const streamCRes = await app.fetch(
       new Request("http://localhost/v1/realtime/events", {
         method: "GET",
@@ -2808,7 +2805,6 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       expect(streamCRes.status).toBe(401);
     }
 
-    // Case E: Delayed/missed notification recovery via heartbeat verify and zero protected frames after cutoff
     const credD = await readJsonObject(rotateCDRes);
     const credDId = readStr(credD, "newCredentialId");
     const tokenD = readStr(credD, "rawToken");

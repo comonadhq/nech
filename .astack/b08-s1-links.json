@@ -1,0 +1,483 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B08.md"],
+  "tests": [
+    "packages/supabase/supabase/tests/rls_isolation.test.sql",
+    "packages/auth/tests/principal.test.ts",
+    "packages/db/tests/b08-connections.test.ts",
+    "packages/domain/tests/egress.test.ts",
+    "packages/runtime/tests/egress.test.ts",
+    "apps/api/tests/connections.test.ts",
+    "apps/api/tests/webhooks.test.ts",
+    "apps/api/tests/realtime.test.ts",
+    "apps/api/tests/doors.test.ts",
+    "tests/import-boundary.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B08-SQL-RLS-01",
+      "controls": ["b08-sql-rls", "b08-connection-writer-sql"]
+    },
+    {
+      "criterion": "B08-RPC-PRIVILEGES-01",
+      "controls": ["b08-rpc-privileges"]
+    },
+    {
+      "criterion": "B08-UPGRADE-CUTOVER-01",
+      "controls": ["b08-upgrade-cutover"]
+    },
+    {
+      "criterion": "B08-CURSOR-AUTH-01",
+      "controls": ["b08-cursor-auth-sql"]
+    },
+    {
+      "criterion": "B08-CURSOR-CONSISTENCY-01",
+      "controls": ["b08-cursor-consistency"]
+    },
+    {
+      "criterion": "B08-ADMIN-DOORS-01",
+      "controls": ["b08-admin-doors"]
+    },
+    {
+      "criterion": "B08-ADMIN-INPUT-01",
+      "controls": ["b08-admin-input"]
+    },
+    {
+      "criterion": "B08-ADMIN-LOCK-01",
+      "controls": ["b08-admin-lock"]
+    },
+    {
+      "criterion": "B08-ADMIN-ISOLATION-01",
+      "controls": ["b08-admin-isolation", "b08-admin-isolation-api"]
+    },
+    {
+      "criterion": "B08-ADMIN-ATOMICITY-01",
+      "controls": ["b08-admin-atomicity"]
+    },
+    {
+      "criterion": "B08-DOOR-SECURITY-01",
+      "controls": ["b08-door-security"]
+    },
+    {
+      "criterion": "CREDENTIAL-ROTATION-01",
+      "controls": ["credential-rotation-overlap"]
+    },
+    {
+      "criterion": "B08-PAT-INPUT-01",
+      "controls": ["b08-pat-input", "b08-pat-input-api"]
+    },
+    {
+      "criterion": "B08-PAT-LINEAGE-01",
+      "controls": ["b08-pat-lineage"]
+    },
+    {
+      "criterion": "B08-PAT-COMPAT-01",
+      "controls": ["b08-pat-compat"]
+    },
+    {
+      "criterion": "B08-REVOKE-REPEAT-01",
+      "controls": ["b08-revoke-repeat"]
+    },
+    {
+      "criterion": "B08-REVOKE-RACES-01",
+      "controls": ["b08-revoke-races"]
+    },
+    {
+      "criterion": "B08-SSE-LIVE-CUTOFF-01",
+      "controls": ["b08-sse-live-cutoff"]
+    },
+    {
+      "criterion": "B08-KEYRING-BOOT-01",
+      "controls": ["b08-keyring-boot", "b08-keyring-boot-api"]
+    },
+    {
+      "criterion": "B08-SECRET-INPUT-01",
+      "controls": ["b08-secret-input", "b08-secret-input-api"]
+    },
+    {
+      "criterion": "B08-SECRET-ENVELOPE-FAIL-01",
+      "controls": ["b08-secret-envelope-fail"]
+    },
+    {
+      "criterion": "B08-SECRET-RESEAL-01",
+      "controls": ["b08-secret-reseal"]
+    },
+    {
+      "criterion": "B08-SECRET-LINEAGE-01",
+      "controls": ["b08-secret-lineage"]
+    },
+    {
+      "criterion": "B08-WEBHOOK-BINDING-01",
+      "controls": ["b08-webhook-binding"]
+    },
+    {
+      "criterion": "B08-WEBHOOK-CUTOFF-01",
+      "controls": ["b08-webhook-cutoff"]
+    },
+    {
+      "criterion": "B08-WEBHOOK-REPLAY-01",
+      "controls": ["b08-webhook-replay"]
+    },
+    {
+      "criterion": "B08-WEBHOOK-INTAKE-01",
+      "controls": ["b08-webhook-intake"]
+    },
+    {
+      "criterion": "B08-SECRET-EXPOSURE-01",
+      "controls": ["b08-secret-exposure", "b08-secret-exposure-api"]
+    },
+    {
+      "criterion": "OUTBOUND-DESTINATION-01",
+      "controls": ["outbound-destination-guard", "egress-pinning"]
+    },
+    {
+      "criterion": "B08-EGRESS-URL-01",
+      "controls": ["b08-egress-url"]
+    },
+    {
+      "criterion": "B08-EGRESS-ADDRESS-01",
+      "controls": ["b08-egress-address"]
+    },
+    {
+      "criterion": "B08-EGRESS-DNS-01",
+      "controls": ["b08-egress-dns"]
+    },
+    {
+      "criterion": "B08-EGRESS-TRANSPORT-01",
+      "controls": ["b08-egress-transport"]
+    },
+    {
+      "criterion": "B08-EGRESS-TLS-01",
+      "controls": ["b08-egress-tls"]
+    },
+    {
+      "criterion": "B08-EGRESS-BOUNDS-01",
+      "controls": ["b08-egress-bounds"]
+    },
+    {
+      "criterion": "B08-EGRESS-ENTRY-01",
+      "controls": ["b08-egress-entry"]
+    },
+    {
+      "criterion": "B08-EGRESS-GUARD-01",
+      "controls": ["b08-egress-guard"]
+    },
+    {
+      "criterion": "B08-PROOF-EXECUTION-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "pgtap-workspace-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing B02 pgTAP workspace isolation control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "workspace-discovery-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace discovery SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "external-contact-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing B05 external contact isolation control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "workspace-invite-single-use",
+      "kind": "regression",
+      "reason": "Preserves existing B05 single-use invite SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "channel-instructions-immutable",
+      "kind": "regression",
+      "reason": "Preserves existing B05 channel instructions immutability control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b06-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing B06 FORCE RLS control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "external-author-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing B06 external author privacy control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "inbox-sql-integrity",
+      "kind": "regression",
+      "reason": "Preserves existing B06 inbox SQL integrity control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "mention-sql-integrity",
+      "kind": "regression",
+      "reason": "Preserves existing B06 mention SQL integrity control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "message-edit-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 message edit auth control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "message-sql-envelope",
+      "kind": "regression",
+      "reason": "Preserves existing B06 message SQL envelope control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "revision-append-only",
+      "kind": "regression",
+      "reason": "Preserves existing B06 append-only revision control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "soft-delete-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 soft-delete auth control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "soft-delete-redaction-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 soft-delete redaction control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "thread-single-level-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 single-level thread SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "unread-cursor-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 unread cursor auth control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "unread-cursor-sync-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 unread cursor sync control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b07-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing B07 FORCE RLS control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b07-ticket-writer-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B07 stream ticket writer privilege control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "realtime-payload-bounds-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime payload bounds SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "realtime-ticket-prefix-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B07 stream ticket prefix auth control in shared principal.test.ts."
+    },
+    {
+      "control": "webhook-routes-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B03 webhook route auth control in shared webhooks.test.ts."
+    },
+    {
+      "control": "webhook-routes-replay",
+      "kind": "regression",
+      "reason": "Preserves existing B03 webhook replay control in shared webhooks.test.ts."
+    },
+    {
+      "control": "webhook-rollback-replay",
+      "kind": "regression",
+      "reason": "Preserves existing B03 webhook rollback retry control in shared webhooks.test.ts."
+    },
+    {
+      "control": "secret-redaction-webhooks",
+      "kind": "regression",
+      "reason": "Preserves existing B03 webhook secret redaction control in shared webhooks.test.ts."
+    },
+    {
+      "control": "probe-roundtrip",
+      "kind": "regression",
+      "reason": "Preserves existing B03 provider probe roundtrip control in shared webhooks.test.ts."
+    },
+    {
+      "control": "realtime-request-shape",
+      "kind": "regression",
+      "reason": "Preserves existing B07 stream ticket shape control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-ticket-prefix-api",
+      "kind": "regression",
+      "reason": "Preserves existing B07 ticket prefix API control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-request-boundary",
+      "kind": "regression",
+      "reason": "Preserves existing B07 SSE request boundary control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-raw-jwt-deny",
+      "kind": "regression",
+      "reason": "Preserves existing B07 raw human JWT denial control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-conversation-binding",
+      "kind": "regression",
+      "reason": "Preserves existing B07 conversation binding control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-scope-api",
+      "kind": "regression",
+      "reason": "Preserves existing B07 per-event scope API control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-cursor-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing B07 read-cursor privacy control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-connect-race",
+      "kind": "regression",
+      "reason": "Preserves existing B07 connect race buffering control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-admin-revoke",
+      "kind": "regression",
+      "reason": "Preserves existing B07 admin revoke cutoff control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-expiry-heartbeat",
+      "kind": "regression",
+      "reason": "Preserves existing B07 heartbeat expiry control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-max-lifetime",
+      "kind": "regression",
+      "reason": "Preserves existing B07 max stream lifetime control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-listener-health",
+      "kind": "regression",
+      "reason": "Preserves existing B07 listener health 503 control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-listen-reconnect",
+      "kind": "regression",
+      "reason": "Preserves existing B07 listener reconnect control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-limits",
+      "kind": "regression",
+      "reason": "Preserves existing B07 stream cap and overflow control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-stream-cleanup",
+      "kind": "regression",
+      "reason": "Preserves existing B07 stream cleanup control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-sse-framing",
+      "kind": "regression",
+      "reason": "Preserves existing B07 SSE framing control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-cors",
+      "kind": "regression",
+      "reason": "Preserves existing B07 exact CORS origin control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-cors-preflight",
+      "kind": "regression",
+      "reason": "Preserves existing B07 CORS preflight control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-shutdown",
+      "kind": "regression",
+      "reason": "Preserves existing B07 graceful shutdown drain control in shared realtime.test.ts."
+    },
+    {
+      "control": "realtime-doors",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime doors boundary control in shared realtime.test.ts."
+    },
+    {
+      "control": "parity-doors",
+      "kind": "regression",
+      "reason": "Preserves existing B03 door parity control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-shell-doors",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace shell doors control in shared doors.test.ts."
+    },
+    {
+      "control": "secret-redaction-doors",
+      "kind": "regression",
+      "reason": "Preserves existing B03 door secret redaction control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-discovery-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace discovery auth control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-shell-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace shell auth control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-create-api",
+      "kind": "regression",
+      "reason": "Preserves existing B05 workspace create API control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-create-retry-api",
+      "kind": "regression",
+      "reason": "Preserves existing B05 workspace create retry control in shared doors.test.ts."
+    },
+    {
+      "control": "invite-api-security",
+      "kind": "regression",
+      "reason": "Preserves existing B05 invite API security control in shared doors.test.ts."
+    },
+    {
+      "control": "b06-doors-and-scopes",
+      "kind": "regression",
+      "reason": "Preserves existing B06 doors and scopes control in shared doors.test.ts."
+    },
+    {
+      "control": "b06-get-query",
+      "kind": "regression",
+      "reason": "Preserves existing B06 GET/DELETE query rule control in shared doors.test.ts."
+    },
+    {
+      "control": "import-boundary",
+      "kind": "regression",
+      "reason": "Preserves existing B03 import boundary control in shared import-boundary.test.ts."
+    },
+    {
+      "control": "import-boundary-negative",
+      "kind": "regression",
+      "reason": "Preserves existing B03 negative import boundary control in shared import-boundary.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing B01 composite gate runner control in shared gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing B01 CI workflow security control in shared gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing B04 CI web-e2e gate control in shared gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing B04 E2E runner cleanup control in shared gates.test.ts."
+    }
+  ]
+}

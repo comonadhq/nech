@@ -202,15 +202,15 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B07 spec-links matrix and ChangeProof reference existing files, all plan criteria, and real exported symbols", () => {
-    const linksPath = join(REPO_ROOT, ".astack", "b07-s1-links.json");
-    const proofPath = join(REPO_ROOT, ".astack", "proof", "b07-s1.json");
+  test("[control:spec-trace-valid] B08 spec-links matrix and ChangeProof reference existing files, all plan criteria, and real exported symbols", () => {
+    const linksPath = join(REPO_ROOT, ".astack", "b08-s1-links.json");
+    const proofPath = join(REPO_ROOT, ".astack", "proof", "b08-s1.json");
     const planPath = join(
       REPO_ROOT,
       "docs",
       "plans",
       "nech-release-one",
-      "B07.md",
+      "B08.md",
     );
     expect(existsSync(linksPath)).toBe(true);
     expect(existsSync(proofPath)).toBe(true);
@@ -284,7 +284,7 @@ describe("PR CI workflow security and pin invariants", () => {
       typeof proofRaw === "object" &&
         proofRaw !== null &&
         "change" in proofRaw &&
-        proofRaw.change === "b07-s1" &&
+        proofRaw.change === "b08-s1" &&
         "domain" in proofRaw &&
         typeof proofRaw.domain === "object" &&
         proofRaw.domain !== null &&

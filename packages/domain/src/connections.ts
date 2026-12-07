@@ -191,7 +191,8 @@ export const IssueCredentialResponseSchema = Schema.Struct({
     Schema.isMinLength(16),
     Schema.isMaxLength(128),
   ),
-  scopes: Schema.NonEmptyArray(ParticipantScopeSchema).check(
+  scopes: Schema.Array(ParticipantScopeSchema).check(
+    Schema.isMinLength(1),
     Schema.isMaxLength(4),
   ),
   expiresAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -245,7 +246,8 @@ export const RotateCredentialResponseSchema = Schema.Struct({
     Schema.isMinLength(16),
     Schema.isMaxLength(128),
   ),
-  scopes: Schema.NonEmptyArray(ParticipantScopeSchema).check(
+  scopes: Schema.Array(ParticipantScopeSchema).check(
+    Schema.isMinLength(1),
     Schema.isMaxLength(4),
   ),
   oldExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -900,16 +902,6 @@ export function parseRevokeSigningSecretCommand(
   });
 }
 
-function toNonEmptyScopes(
-  scopes: readonly ParticipantScope[],
-): readonly [ParticipantScope, ...ParticipantScope[]] {
-  const [first, ...rest] = scopes;
-  if (first === undefined) {
-    throw new Error("credential scopes unexpectedly empty");
-  }
-  return [first, ...rest];
-}
-
 export function toCreatedConnectionWireRecord(
   snapshot: CreatedConnectionSnapshot,
 ): CreateConnectionResponse {
@@ -980,7 +972,7 @@ export function toIssuedCredentialWireRecord(
     tokenPrefix: snapshot.tokenPrefix,
     tokenHint: snapshot.tokenHint,
     rawToken: snapshot.rawToken,
-    scopes: toNonEmptyScopes(snapshot.scopes),
+    scopes: [...snapshot.scopes],
     expiresAt:
       snapshot.expiresAt === null ? null : snapshot.expiresAt.toISOString(),
     createdAt: snapshot.createdAt.toISOString(),
@@ -1020,7 +1012,7 @@ export function toRotatedCredentialWireRecord(
     tokenPrefix: snapshot.tokenPrefix,
     tokenHint: snapshot.tokenHint,
     rawToken: snapshot.rawToken,
-    scopes: toNonEmptyScopes(snapshot.scopes),
+    scopes: [...snapshot.scopes],
     oldExpiresAt:
       snapshot.oldExpiresAt === null
         ? null

@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as https from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { TLSSocket } from "node:tls";
 import {
   authenticateHumanJwt,
   formatSigningSecret,
@@ -155,10 +154,14 @@ function startTlsServer(
         const chunks: Buffer[] = [];
         req.on("data", (chunk: Buffer) => chunks.push(chunk));
         req.on("end", () => {
-          const tlsSocket = req.socket as TLSSocket;
+          const sni =
+            "servername" in req.socket &&
+            typeof req.socket.servername === "string"
+              ? req.socket.servername
+              : null;
           const payload = JSON.stringify({
             host: req.headers.host ?? null,
-            sni: tlsSocket.servername ?? null,
+            sni,
             body: Buffer.concat(chunks).toString("utf8"),
           });
           res.writeHead(200, { "content-type": "application/json" });
@@ -352,7 +355,7 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
     expect(Exit.isFailure(nonLocalhostLoopback)).toBe(true);
   });
 
-  test("[control:outbound-destination-guard] [control:b08-egress-transport] [control:b08-egress-tls] [control:b08-egress-bounds] proves IP-pinned node:https, SNI/CA validation, proxy bypass immunity, redirect refusal, and 64 KiB cap on Bun and Node", async () => {
+  test("[control:outbound-destination-guard] [control:egress-pinning] [control:b08-egress-transport] [control:b08-egress-tls] [control:b08-egress-bounds] proves IP-pinned node:https, SNI/CA validation, proxy bypass immunity, redirect refusal, and 64 KiB cap on Bun and Node", async () => {
     const prevHttpsProxy = process.env.HTTPS_PROXY;
     const prevHttpProxy = process.env.HTTP_PROXY;
     const prevTlsReject = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
