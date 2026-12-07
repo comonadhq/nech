@@ -1478,9 +1478,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await bobPage.reload();
       await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
 
+      const secondRootToken = `b06root2${suffix}`;
+      await bobPage
+        .getByLabel(`Message #${collabSlug}`)
+        .fill(`Second root ${secondRootToken}`);
+      await bobPage.getByRole("button", { name: "Send message" }).click();
+      await expect(bobPage.getByText(secondRootToken)).toBeVisible();
+
       const rootCardBob = bobPage
         .getByTestId("message-item")
         .filter({ hasText: rootToken });
+      const secondRootCardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: secondRootToken });
       await expect(
         rootCardBob.getByRole("button", { name: "Edit" }),
       ).toHaveCount(0);
@@ -1494,6 +1504,54 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         bobPage,
         "B06 channel feed + thread drawer",
       );
+
+      let releaseStaleReply: (() => void) | undefined;
+      let markStaleReplyRequested: (() => void) | undefined;
+      const staleReplyRequested = new Promise<void>((resolve) => {
+        markStaleReplyRequested = resolve;
+      });
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "POST") {
+            await route.continue();
+            return;
+          }
+          markStaleReplyRequested?.();
+          await new Promise<void>((resolve) => {
+            releaseStaleReply = resolve;
+          });
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ invalid: true }),
+          });
+        },
+        { times: 1 },
+      );
+
+      await threadDrawer
+        .getByLabel("Reply in thread")
+        .fill("Stale thread A reply");
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await staleReplyRequested;
+
+      await secondRootCardBob
+        .getByRole("button", { name: "Reply in thread" })
+        .click();
+      await expect(threadDrawer.getByText(secondRootToken)).toBeVisible();
+      releaseStaleReply?.();
+      await bobPage.waitForTimeout(200);
+      await expect(
+        threadDrawer.getByText(
+          "Received an invalid thread reply confirmation.",
+        ),
+      ).toHaveCount(0);
+
+      await rootCardBob
+        .getByRole("button", { name: "Reply in thread" })
+        .click();
+      await expect(threadDrawer.getByText(rootToken)).toBeVisible();
 
       await threadDrawer
         .getByLabel("Reply in thread")

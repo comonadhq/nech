@@ -49,10 +49,15 @@ export function SearchDialog({
   const requestSeqRef = React.useRef(0);
 
   React.useEffect(() => {
+    requestSeqRef.current += 1;
     abortRef.current?.abort();
     setHits(null);
     setError(null);
     setLoading(false);
+    return () => {
+      requestSeqRef.current += 1;
+      abortRef.current?.abort();
+    };
   }, [workspaceSlug, open]);
 
   async function runSearch(
@@ -101,6 +106,7 @@ export function SearchDialog({
       } catch {
         payload = undefined;
       }
+      if (requestSeqRef.current !== reqId) return;
       if (!response.ok) {
         setError(readApiError(payload, "Search failed."));
         return;

@@ -219,6 +219,8 @@ export function WorkspaceShellClient({
   >(null);
   const [markingRead, setMarkingRead] = React.useState(false);
   const [markReadError, setMarkReadError] = React.useState<string | null>(null);
+  const markReadAbortRef = React.useRef<AbortController | null>(null);
+  const markReadSeqRef = React.useRef(0);
   const [composerError, setComposerError] = React.useState<string | null>(null);
   const [joinError, setJoinError] = React.useState<string | null>(null);
   const [joiningChannelId, setJoiningChannelId] = React.useState<string | null>(
@@ -255,9 +257,12 @@ export function WorkspaceShellClient({
   }, [activeChannel, activeTab]);
 
   React.useEffect(() => {
+    markReadSeqRef.current += 1;
+    markReadAbortRef.current?.abort();
     setActiveThreadRootId(null);
     setRevisionsMessageId(null);
     setSelectedMentionIds([]);
+    setMarkingRead(false);
     setMarkReadError(null);
     if (typeof window !== "undefined") {
       const threadParam = new URLSearchParams(window.location.search).get(
@@ -267,6 +272,10 @@ export function WorkspaceShellClient({
         setActiveThreadRootId(threadParam.trim());
       }
     }
+    return () => {
+      markReadSeqRef.current += 1;
+      markReadAbortRef.current?.abort();
+    };
   }, [activeConvId]);
 
   async function refreshShell(): Promise<void> {
@@ -284,6 +293,10 @@ export function WorkspaceShellClient({
     ) {
       return;
     }
+    markReadAbortRef.current?.abort();
+    const controller = new AbortController();
+    markReadAbortRef.current = controller;
+    const reqSeq = ++markReadSeqRef.current;
     setMarkingRead(true);
     setMarkReadError(null);
     try {
@@ -295,12 +308,14 @@ export function WorkspaceShellClient({
             "content-type": "application/json",
             accept: "application/json",
           },
+          signal: controller.signal,
           body: JSON.stringify({
             conversationId: activeConvId,
             lastReadSequence: activeLoadedHeadSequence,
           }),
         },
       );
+      if (markReadSeqRef.current !== reqSeq) return;
       if (response.status === 401) {
         clearAllPending();
         queryClient.clear();
@@ -313,6 +328,7 @@ export function WorkspaceShellClient({
       } catch {
         payload = undefined;
       }
+      if (markReadSeqRef.current !== reqSeq) return;
       if (!response.ok) {
         setMarkReadError(readApiError(payload, "Unable to mark as read."));
         return;
@@ -322,10 +338,15 @@ export function WorkspaceShellClient({
         return;
       }
       await refreshShell();
-    } catch {
-      setMarkReadError("Network error while marking conversation read.");
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (markReadSeqRef.current === reqSeq) {
+        setMarkReadError("Network error while marking conversation read.");
+      }
     } finally {
-      setMarkingRead(false);
+      if (markReadSeqRef.current === reqSeq) {
+        setMarkingRead(false);
+      }
     }
   }
 

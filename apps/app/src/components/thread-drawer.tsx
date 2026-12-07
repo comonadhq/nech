@@ -61,6 +61,8 @@ export function ThreadDrawer({
   const [pendingKey, setPendingKey] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState(false);
   const [sendError, setSendError] = React.useState<string | null>(null);
+  const replyAbortRef = React.useRef<AbortController | null>(null);
+  const replySeqRef = React.useRef(0);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -94,6 +96,7 @@ export function ThreadDrawer({
         } catch {
           payload = undefined;
         }
+        if (!active) return;
         if (!response.ok) {
           setError(readApiError(payload, "Unable to load thread."));
           return;
@@ -121,12 +124,20 @@ export function ThreadDrawer({
   }, [workspaceSlug, conversationId, threadRootMessageId, reloadTick]);
 
   React.useEffect(() => {
+    replySeqRef.current += 1;
+    replyAbortRef.current?.abort();
+    setThread(null);
     setReplyText("");
     setBroadcast(false);
     setMentionIds([]);
     setPendingKey(null);
+    setSending(false);
     setSendError(null);
-  }, [conversationId, threadRootMessageId]);
+    return () => {
+      replySeqRef.current += 1;
+      replyAbortRef.current?.abort();
+    };
+  }, [workspaceSlug, conversationId, threadRootMessageId]);
 
   async function refreshBoth(): Promise<void> {
     setReloadTick((tick) => tick + 1);
@@ -145,6 +156,10 @@ export function ThreadDrawer({
     }
     const idempotencyKey = pendingKey ?? crypto.randomUUID();
     setPendingKey(idempotencyKey);
+    replyAbortRef.current?.abort();
+    const controller = new AbortController();
+    replyAbortRef.current = controller;
+    const reqSeq = ++replySeqRef.current;
     setSending(true);
     setSendError(null);
 
@@ -157,6 +172,7 @@ export function ThreadDrawer({
             "content-type": "application/json",
             accept: "application/json",
           },
+          signal: controller.signal,
           body: JSON.stringify({
             conversationId,
             idempotencyKey,
@@ -169,6 +185,7 @@ export function ThreadDrawer({
           }),
         },
       );
+      if (replySeqRef.current !== reqSeq) return;
       if (response.status === 401) {
         window.location.assign("/login");
         return;
@@ -179,6 +196,7 @@ export function ThreadDrawer({
       } catch {
         payload = undefined;
       }
+      if (replySeqRef.current !== reqSeq) return;
       if (!response.ok) {
         setSendError(readApiError(payload, "Unable to post thread reply."));
         return;
@@ -192,10 +210,15 @@ export function ThreadDrawer({
       setMentionIds([]);
       setPendingKey(null);
       await refreshBoth();
-    } catch {
-      setSendError("Network error while posting thread reply.");
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (replySeqRef.current === reqSeq) {
+        setSendError("Network error while posting thread reply.");
+      }
     } finally {
-      setSending(false);
+      if (replySeqRef.current === reqSeq) {
+        setSending(false);
+      }
     }
   }
 

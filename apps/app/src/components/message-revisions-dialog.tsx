@@ -88,6 +88,7 @@ export function MessageRevisionsDialog({
         } catch {
           payload = undefined;
         }
+        if (!active) return;
         if (!response.ok) {
           setError(readApiError(payload, "Unable to load edit history."));
           return;
