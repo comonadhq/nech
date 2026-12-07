@@ -810,6 +810,9 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
           idempotencyKey: notification.idempotencyKey,
           idempotencyKeyTTL: "1h",
         },
+        {
+          retry: { maxAttempts: 1 },
+        },
       );
     };
   }

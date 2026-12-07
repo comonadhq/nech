@@ -674,17 +674,20 @@ export function createProcessRuntime(
                 );
               }, deliveryNotifyTimeoutMs);
             });
+            const notifyPromise = Promise.resolve().then(() =>
+              deliveryNotifier(notification, controller.signal),
+            );
+            notifyPromise
+              .catch(() => undefined)
+              .finally(() => {
+                activeNotifyControllers.delete(controller);
+              });
             try {
-              const notifyPromise = Promise.resolve().then(() =>
-                deliveryNotifier(notification, controller.signal),
-              );
-              notifyPromise.catch(() => undefined);
               await Promise.race([notifyPromise, timeoutPromise]);
             } finally {
               if (timer !== undefined) {
                 clearTimeout(timer);
               }
-              activeNotifyControllers.delete(controller);
             }
           },
           catch: (error) =>
