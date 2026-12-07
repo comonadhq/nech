@@ -101,6 +101,23 @@ export function parseDestinationUrl(
   if (raw.includes("#")) {
     return rejectSyntax("destination URL must not contain fragments");
   }
+  const schemeSep = raw.indexOf("://");
+  if (schemeSep !== -1) {
+    const afterScheme = raw.slice(schemeSep + 3);
+    const slashIdx = afterScheme.indexOf("/");
+    const queryIdx = afterScheme.indexOf("?");
+    const authorityEnd =
+      slashIdx === -1
+        ? queryIdx === -1
+          ? afterScheme.length
+          : queryIdx
+        : queryIdx === -1
+          ? slashIdx
+          : Math.min(slashIdx, queryIdx);
+    if (afterScheme.slice(0, authorityEnd).includes("@")) {
+      return rejectSyntax("destination URL must not contain userinfo");
+    }
+  }
 
   let parsed: URL;
   try {

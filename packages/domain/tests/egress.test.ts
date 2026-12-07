@@ -8,11 +8,13 @@ import {
 
 describe("packages/domain pure outbound destination URL parser and bigint CIDR classifier", () => {
   test("[control:b08-egress-url] accepts canonical HTTPS port-443 public URLs and punycode IDNs while rejecting non-443 ports, fragments, userinfo, IP literals, and reserved suffixes", () => {
-    const basic = parseDestinationUrl("https://hooks.acme.com/v1/events?a=1");
+    const basic = parseDestinationUrl(
+      "https://hooks.acme.com/v1/events?a=1&notify=ops@acme.com",
+    );
     expect(basic.ok).toBe(true);
     if (basic.ok) {
       expect(basic.value.canonicalUrl).toBe(
-        "https://hooks.acme.com/v1/events?a=1",
+        "https://hooks.acme.com/v1/events?a=1&notify=ops@acme.com",
       );
       expect(basic.value.hostname).toBe("hooks.acme.com");
       expect(basic.value.port).toBe(443);
@@ -48,6 +50,8 @@ describe("packages/domain pure outbound destination URL parser and bigint CIDR c
       "https://hooks.acme.com:80/cb",
       "https://user:pass@hooks.acme.com/cb",
       "https://user@hooks.acme.com/cb",
+      "https://@hooks.acme.com/cb",
+      "https://:@hooks.acme.com/cb",
       "https://hooks.acme.com/cb#frag",
       "https://hooks.acme.com/cb#",
       "https://hooks.acme.com\\cb",
