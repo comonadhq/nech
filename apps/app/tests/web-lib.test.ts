@@ -26,7 +26,6 @@ import {
   parseBrowserRealtimeTicketPayload,
   parseRealtimeEventFrame,
   parseRetryAfterMs,
-  shouldRefreshOnRealtimeResync,
   shouldStopRealtimeReconnect,
   startRealtimeStreamLoop,
   type RealtimeConnectionStatus,
@@ -1169,15 +1168,6 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     expect(
       shouldStopRealtimeReconnect({ kind: "event", event: "shutdown" }),
     ).toBe(false);
-    expect(shouldRefreshOnRealtimeResync("connected", false)).toBe(false);
-    expect(shouldRefreshOnRealtimeResync("connected", true)).toBe(true);
-    expect(shouldRefreshOnRealtimeResync("listener_reconnected", false)).toBe(
-      true,
-    );
-    expect(shouldRefreshOnRealtimeResync("queue_overflow", false)).toBe(true);
-    expect(shouldRefreshOnRealtimeResync("membership_changed", false)).toBe(
-      true,
-    );
 
     const enc = new TextEncoder();
     let ticketCalls = 0;

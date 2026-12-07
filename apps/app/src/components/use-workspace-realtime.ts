@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import {
-  shouldRefreshOnRealtimeResync,
   startRealtimeStreamLoop,
   type RealtimeConnectionStatus,
   type RealtimeEvent,
@@ -80,7 +79,6 @@ export function useWorkspaceRealtime(
     }
 
     let effectActive = true;
-    let hasConnectedOnce = false;
     setStatus("connecting");
 
     const scheduleFlush = (): void => {
@@ -124,16 +122,6 @@ export function useWorkspaceRealtime(
           clearPendingDebounce();
           return;
         case "resync": {
-          const shouldRefresh = shouldRefreshOnRealtimeResync(
-            event.reason,
-            hasConnectedOnce,
-          );
-          if (event.reason === "connected") {
-            hasConnectedOnce = true;
-          }
-          if (!shouldRefresh) {
-            return;
-          }
           flags.shell = true;
           if (event.reason === "membership_changed") {
             flags.router = true;

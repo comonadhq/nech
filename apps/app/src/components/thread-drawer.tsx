@@ -151,7 +151,9 @@ export function ThreadDrawer({
     let active = true;
     setLoading(true);
     setError(null);
-    setLoadMoreError(null);
+    if (wasLoadingMore) {
+      setLoadMoreError(null);
+    }
     const shouldDrainToTail = drainToTailRef.current;
     drainToTailRef.current = false;
     const targetLoadedCount =

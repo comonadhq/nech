@@ -426,16 +426,6 @@ export type RealtimeStopReason =
   | { readonly kind: "eof" }
   | { readonly kind: "network_error" };
 
-export function shouldRefreshOnRealtimeResync(
-  reason: string,
-  hasConnectedOnce: boolean,
-): boolean {
-  if (reason === "connected") {
-    return hasConnectedOnce;
-  }
-  return true;
-}
-
 export function shouldStopRealtimeReconnect(
   reason: RealtimeStopReason,
 ): boolean {

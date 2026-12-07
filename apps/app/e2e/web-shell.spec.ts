@@ -2066,6 +2066,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       }
 
       await alicePage.goto(`/w/${fixture.wsASlug}/channels/${deepSlug}`);
+      await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
       const deepRootCard = alicePage
         .getByTestId("message-item")
         .filter({ hasText: deepRootToken });
@@ -2078,22 +2083,21 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
 
       allowSimulated503Console = true;
       await alicePage.route(
-        `**/api/workspaces/${fixture.wsASlug}/messages/thread*`,
+        (url) =>
+          url.pathname ===
+            `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+          url.searchParams.has("afterSequence"),
         async (route) => {
-          if (route.request().url().includes("afterSequence=")) {
-            await route.fulfill({
-              status: 503,
-              contentType: "application/json",
-              body: JSON.stringify({
-                error: {
-                  code: "STORAGE_UNAVAILABLE",
-                  message: "Transient thread pagination outage.",
-                },
-              }),
-            });
-            return;
-          }
-          await route.continue();
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "Transient thread pagination outage.",
+              },
+            }),
+          });
         },
         { times: 1 },
       );
@@ -2180,25 +2184,24 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         markStaleLoadMoreCaptured = resolve;
       });
       await alicePage.route(
-        `**/api/workspaces/${fixture.wsASlug}/messages/thread*`,
+        (url) =>
+          url.pathname ===
+            `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+          url.searchParams.has("afterSequence"),
         async (route) => {
-          if (route.request().url().includes("afterSequence=")) {
-            const staleResponse = await route.fetch();
-            const staleBody = await staleResponse.text();
-            markStaleLoadMoreCaptured?.();
-            await new Promise<void>((resolve) => {
-              releaseStaleLoadMore = resolve;
-            });
-            await route
-              .fulfill({
-                status: staleResponse.status(),
-                contentType: "application/json",
-                body: staleBody,
-              })
-              .catch(() => undefined);
-            return;
-          }
-          await route.continue();
+          const staleResponse = await route.fetch();
+          const staleBody = await staleResponse.text();
+          markStaleLoadMoreCaptured?.();
+          await new Promise<void>((resolve) => {
+            releaseStaleLoadMore = resolve;
+          });
+          await route
+            .fulfill({
+              status: staleResponse.status(),
+              contentType: "application/json",
+              body: staleBody,
+            })
+            .catch(() => undefined);
         },
         { times: 1 },
       );
@@ -2544,6 +2547,29 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(alicePage).toHaveURL(`${WEB_ORIGIN}${liveChannelPath}`, {
         timeout: 10_000,
       });
+      await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+
+      const eveInitialTicketHeld = Promise.withResolvers<void>();
+      const releaseEveInitialTicket = Promise.withResolvers<void>();
+      await evePage.route(
+        `**/api/workspaces/${fixture.wsASlug}/realtime/ticket`,
+        async (route) => {
+          eveInitialTicketHeld.resolve();
+          await releaseEveInitialTicket.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      const eveInitialShellLoaded = evePage.waitForResponse(
+        (res) =>
+          res.url().includes(`/api/workspaces/${fixture.wsASlug}/shell`) &&
+          res.status() === 200,
+      );
+
       await signInAs(
         evePage,
         eveEmail,
@@ -2553,17 +2579,26 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(evePage).toHaveURL(`${WEB_ORIGIN}${liveChannelPath}`, {
         timeout: 10_000,
       });
+      await eveInitialShellLoaded;
+      await eveInitialTicketHeld.promise;
 
-      await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
-        "data-realtime-state",
-        "connected",
-        { timeout: 10_000 },
-      );
+      const composerLabel = `Message #${liveChannelSlug}`;
+      const gapMessage = `Initial connect gap ${suffix}`;
+      await alicePage.getByLabel(composerLabel).fill(gapMessage);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(gapMessage)).toBeVisible({
+        timeout: 10_000,
+      });
+      releaseEveInitialTicket.resolve();
+
       await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
         "data-realtime-state",
         "connected",
         { timeout: 10_000 },
       );
+      await expect(evePage.getByText(gapMessage)).toBeVisible({
+        timeout: 5_000,
+      });
 
       expect(eveSseResponses.some((r) => r.status === 200)).toBe(true);
       for (const sseUrl of eveSseRequests) {
@@ -2576,7 +2611,6 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await assertZeroAxeViolations(alicePage, "B07 live channel Alice");
       await assertZeroAxeViolations(evePage, "B07 live channel Eve");
 
-      const composerLabel = `Message #${liveChannelSlug}`;
       const liveHello = `Live hello ${suffix}`;
       await alicePage.getByLabel(composerLabel).fill(liveHello);
       await alicePage.getByRole("button", { name: "Send message" }).click();
