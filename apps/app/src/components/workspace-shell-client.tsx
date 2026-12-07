@@ -366,17 +366,13 @@ export function WorkspaceShellClient({
   }
 
   function handleSelectSearchHit(hit: SearchMessageHitDto): void {
+    const targetThreadRootId = hit.threadRootMessageId ?? hit.messageId;
     if (hit.conversationId === activeConvId) {
       setActiveTab("messages");
-      if (hit.threadRootMessageId !== null) {
-        setActiveThreadRootId(hit.threadRootMessageId);
-      }
+      setActiveThreadRootId(targetThreadRootId);
       return;
     }
-    const threadQuery =
-      hit.threadRootMessageId !== null
-        ? `?thread=${encodeURIComponent(hit.threadRootMessageId)}`
-        : "";
+    const threadQuery = `?thread=${encodeURIComponent(targetThreadRootId)}`;
     if (hit.channelSlug !== null) {
       router.push(
         `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(hit.channelSlug)}${threadQuery}`,

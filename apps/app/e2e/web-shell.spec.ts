@@ -1891,7 +1891,20 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         editedToken,
       );
       await assertZeroAxeViolations(bobPage, "B06 search dialog with hits");
+      await bobPage
+        .getByTestId("search-hit")
+        .first()
+        .getByRole("button", { name: "Open" })
+        .click();
+      await expect(
+        bobPage.getByTestId("thread-drawer").getByText(editedToken),
+      ).toBeVisible();
+      await bobPage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
 
+      await bobPage.getByTestId("open-search-button").click();
       await bobPage.getByLabel("Search query").fill(rootToken);
       await bobPage
         .getByRole("button", { name: "Search", exact: true })
