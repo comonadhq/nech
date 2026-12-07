@@ -19,7 +19,11 @@ import {
   makeOutboundWebhookSender,
   type OutboundWebhookSigner,
 } from "../src/delivery-sender";
-import { EgressDnsError, RedirectRefused } from "../src/egress";
+import {
+  deliverToStoredDestination,
+  EgressDnsError,
+  RedirectRefused,
+} from "../src/egress";
 
 function must<T>(
   result:
@@ -425,5 +429,43 @@ describe("packages/runtime outbound webhook sender", () => {
     );
     expect(slowSignOutcome).toEqual({ _tag: "Timeout", phase: "total" });
     expect(dnsCallsAfterSlowSign).toBe(0);
+
+    let overrideClock = 52_800;
+    let overrideRequestSeen = false;
+    const overrideSender = makeOutboundWebhookSender({
+      cipher,
+      sign: testSigner,
+      nowMs: () => overrideClock,
+      deliver: (url, req, opts) =>
+        deliverToStoredDestination(url, req, opts).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              overrideRequestSeen = true;
+            }),
+          ),
+        ),
+      egressOptions: {
+        allowLoopback: true,
+        ca: caPem,
+        lookup: async () => {
+          overrideClock += 300;
+          return [{ address: "127.0.0.1", family: 4 }];
+        },
+      },
+    });
+    const overrideOutcome = await Effect.runPromise(
+      overrideSender.send({
+        workspaceId: wsId,
+        connectionId: connId,
+        deliveryId,
+        destinationUrl,
+        envelopes: [{ secretId: s1, version: 2, ...sealed1.value }],
+        rawBody: body,
+        timeoutMs: 200,
+        deadlineMs: 53_000,
+      }),
+    );
+    expect(overrideOutcome).toEqual({ _tag: "Timeout", phase: "total" });
+    expect(overrideRequestSeen).toBe(false);
   });
 });

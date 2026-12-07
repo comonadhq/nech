@@ -126,6 +126,8 @@ export interface PinnedHttpResponse {
 export interface SendPinnedOptions {
   readonly socketTimeoutMs?: number | undefined;
   readonly totalTimeoutMs?: number | undefined;
+  readonly deadlineMs?: number | undefined;
+  readonly nowMs?: (() => number) | undefined;
   readonly maxResponseBytes?: number | undefined;
   readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
 }
@@ -505,8 +507,54 @@ export function deliverToStoredDestination(
     if (!parsed.ok) {
       return Effect.fail(parsed.error);
     }
-    return resolveDestination(parsed.value, options).pipe(
-      Effect.flatMap((pinned) => sendPinned(pinned, request, options)),
+    const deadlineMs = options?.deadlineMs;
+    const readNow = options?.nowMs ?? (() => Date.now());
+    const remainingForDns =
+      deadlineMs === undefined ? undefined : Math.floor(deadlineMs - readNow());
+    if (
+      remainingForDns !== undefined &&
+      (!Number.isFinite(remainingForDns) || remainingForDns <= 0)
+    ) {
+      return Effect.fail(new EgressTimeout({ phase: "total" }));
+    }
+    const dnsOptions: ResolveDestinationOptions | undefined =
+      remainingForDns === undefined
+        ? options
+        : {
+            ...options,
+            timeoutMs: Math.min(
+              options?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS,
+              remainingForDns,
+            ),
+          };
+    return resolveDestination(parsed.value, dnsOptions).pipe(
+      Effect.flatMap((pinned) => {
+        const remainingForHttp =
+          deadlineMs === undefined
+            ? undefined
+            : Math.floor(deadlineMs - readNow());
+        if (
+          remainingForHttp !== undefined &&
+          (!Number.isFinite(remainingForHttp) || remainingForHttp <= 0)
+        ) {
+          return Effect.fail(new EgressTimeout({ phase: "total" }));
+        }
+        const sendOptions: SendPinnedOptions | undefined =
+          remainingForHttp === undefined
+            ? options
+            : {
+                ...options,
+                socketTimeoutMs: Math.min(
+                  options?.socketTimeoutMs ?? DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
+                  remainingForHttp,
+                ),
+                totalTimeoutMs: Math.min(
+                  options?.totalTimeoutMs ?? DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
+                  remainingForHttp,
+                ),
+              };
+        return sendPinned(pinned, request, sendOptions);
+      }),
     );
   });
 }
