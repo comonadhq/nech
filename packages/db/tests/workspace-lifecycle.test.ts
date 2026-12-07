@@ -1127,4 +1127,104 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
     expect(completedBeforeCommit).toBe(false);
     expect(directInsertResult.ok).toBe(false);
   });
+
+  test("preserves channel instructions and messages for external contacts when author leaves shared channels", async () => {
+    const ownerUser = requireOk(parseUserId(randomUUID()));
+    const adminUser = requireOk(parseUserId(randomUUID()));
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUser,
+        slug: `ext-hist-${randomUUID().slice(0, 8)}`,
+        name: "External History WS",
+        displayName: "Owner",
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUser, ws.workspaceId);
+    const inv = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "admin",
+        expiresInHours: 24,
+      }),
+    );
+    requireOk(
+      await redeemWorkspaceInvite(runtimeDb, {
+        userId: adminUser,
+        rawToken: inv.rawToken,
+        displayName: "Departing Admin",
+      }),
+    );
+    const departingAdmin = await humanPrincipalFor(adminUser, ws.workspaceId);
+
+    const guestPartId = randomUUID();
+    const guestContactId = randomUUID();
+    const guestCredId = randomUUID();
+    const guestToken = `nech_ext_hist_${randomUUID()}`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name)
+      values (${guestPartId}::uuid, ${ws.workspaceId}::uuid, 'external_contact', 'contact', 'External Guest')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
+      values (${guestContactId}::uuid, ${ws.workspaceId}::uuid, ${guestPartId}::uuid, ${`ext-hist-${guestPartId.slice(0, 8)}@external.test`}, array['messages:read', 'messages:send'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes)
+      values (${guestCredId}::uuid, ${ws.workspaceId}::uuid, ${guestPartId}::uuid, ${guestContactId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read', 'messages:send'])`;
+
+    const channel = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        createChannelInTx(tx, owner, {
+          slug: "guest-room",
+          name: "Guest Room",
+          purpose: "External collaboration",
+          kind: "private_channel",
+        }),
+      ),
+    );
+    requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        addConversationMemberInTx(tx, owner, {
+          conversationId: channel.conversationId,
+          participantId: departingAdmin.participantId,
+        }),
+      ),
+    );
+    requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        addConversationMemberInTx(tx, owner, {
+          conversationId: channel.conversationId,
+          participantId: requireOk(parseParticipantId(guestPartId)),
+        }),
+      ),
+    );
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, departingAdmin, (tx) =>
+        publishChannelInstructionsInTx(tx, departingAdmin, {
+          conversationId: channel.conversationId,
+          body: "Keep guest instructions visible after author leaves.",
+        }),
+      ),
+    );
+
+    requireOk(
+      await withRlsTransaction(runtimeDb, departingAdmin, (tx) =>
+        leaveConversationInTx(tx, departingAdmin, channel.conversationId),
+      ),
+    );
+    requireOk(
+      await withRlsTransaction(runtimeDb, departingAdmin, (tx) =>
+        leaveConversationInTx(tx, departingAdmin, ws.defaultConversationId),
+      ),
+    );
+
+    const guestPrincipal = requireOk(
+      await authenticateBearerToken(lookupStore, guestToken, ws.workspaceId),
+    );
+    const instructions = requireOk(
+      await withRlsTransaction(runtimeDb, guestPrincipal, (tx) =>
+        listChannelInstructionsInTx(tx, guestPrincipal, channel.conversationId),
+      ),
+    );
+    expect(instructions.versions.length).toBe(1);
+    expect(instructions.latest?.body).toBe(
+      "Keep guest instructions visible after author leaves.",
+    );
+    expect(instructions.latest?.authorDisplayName).toBe("Workspace Admin");
+  });
 });

@@ -1633,7 +1633,7 @@ export async function listChannelInstructionsInTx(
       createdAt: channelInstructionVersions.createdAt,
     })
     .from(channelInstructionVersions)
-    .innerJoin(
+    .leftJoin(
       participants,
       and(
         eq(participants.workspaceId, channelInstructionVersions.workspaceId),
@@ -1668,7 +1668,7 @@ export async function listChannelInstructionsInTx(
       version: row.version,
       body: row.body,
       authorParticipantId: parsedAuthor.value,
-      authorDisplayName: row.authorDisplayName,
+      authorDisplayName: row.authorDisplayName ?? "Workspace Admin",
       createdAt: row.createdAt,
     });
   }

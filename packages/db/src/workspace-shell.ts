@@ -698,7 +698,7 @@ export async function loadWorkspaceShellInTx(
         blocks: messages.blocks,
       })
       .from(messages)
-      .innerJoin(
+      .leftJoin(
         participants,
         and(
           eq(participants.workspaceId, messages.workspaceId),
@@ -737,7 +737,7 @@ export async function loadWorkspaceShellInTx(
         id: parsedMsgId.value,
         conversationId: parsedConvId.value,
         senderParticipantId: parsedSenderId.value,
-        senderDisplayName: row.senderDisplayName,
+        senderDisplayName: row.senderDisplayName ?? "Former Member",
         sequence: row.sequence,
         postedAt: row.postedAt,
         blocks: parsedBlocks.value,
