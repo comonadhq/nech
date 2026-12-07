@@ -104,8 +104,9 @@ begin
      select st.token_hash
        from private.stream_tickets st
       where st.expires_at < v_now - interval '5 minutes'
-      order by st.expires_at asc
+      order by st.expires_at asc, st.token_hash asc
       limit 100
+      for update skip locked
    );
 
   insert into private.stream_tickets (

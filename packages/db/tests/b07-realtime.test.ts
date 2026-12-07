@@ -16,6 +16,7 @@ import {
   type HumanPrincipal,
   type MachinePrincipal,
 } from "@nech/auth";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
   addConversationMemberInTx,
@@ -432,6 +433,54 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
     expect(alreadyExpired.ok).toBe(false);
     if (!alreadyExpired.ok) {
       expect(alreadyExpired.error._tag).toBe("Unauthenticated");
+    }
+
+    const lockedOldHash = generateStreamTicket().tokenHash;
+    await admin`
+      insert into private.stream_tickets (
+        token_hash, workspace_id, participant_id, user_id, conversation_id, created_at, expires_at, stream_expires_at
+      ) values (
+        ${lockedOldHash},
+        ${wsAId}::uuid,
+        ${alicePartId}::uuid,
+        ${aliceUserId}::uuid,
+        null,
+        clock_timestamp() - interval '15 minutes',
+        clock_timestamp() - interval '14 minutes',
+        clock_timestamp() - interval '1 minute'
+      )
+    `;
+    const lockAcquired = Promise.withResolvers<void>();
+    const releaseLock = Promise.withResolvers<void>();
+    const lockerPromise = admin.begin(async (sqlTx) => {
+      await sqlTx`
+        select token_hash
+          from private.stream_tickets
+         where token_hash = ${lockedOldHash}
+           for update
+      `;
+      lockAcquired.resolve();
+      await releaseLock.promise;
+    });
+    await lockAcquired.promise;
+    try {
+      const concurrentIssue = await withRlsTransaction(
+        rlsDb,
+        alice,
+        async (tx) => {
+          await tx.execute(sql`set local lock_timeout = '300ms'`);
+          return issueStreamTicketInTx(tx, {
+            tokenHash: generateStreamTicket().tokenHash,
+            conversationId: null,
+            streamExpiresAt: null,
+          });
+        },
+      );
+      expect(concurrentIssue.ok).toBe(true);
+    } finally {
+      releaseLock.resolve();
+      await lockerPromise;
+      await admin`delete from private.stream_tickets where token_hash = ${lockedOldHash}`;
     }
   });
 
