@@ -131,8 +131,35 @@ describe("packages/domain messaging contracts and aggregate", () => {
     });
   });
 
-  test("enforces 120-character workspace and display name ceilings matching SQL", async () => {
+  test("enforces 120-character Unicode code-point ceilings and workspace slug constraints matching SQL", async () => {
+    const emoji61 = "🏡".repeat(61);
+    const emoji121 = "🏡".repeat(121);
     const tooLong = "a".repeat(121);
+
+    const emoji61SchemaExit = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "acme-120",
+        name: emoji61,
+      }),
+    );
+    expect(Exit.isSuccess(emoji61SchemaExit)).toBe(true);
+
+    const emoji61CmdExit = await Effect.runPromiseExit(
+      parseCreateWorkspaceCommand({
+        slug: "acme-120",
+        name: emoji61,
+      }),
+    );
+    expect(Exit.isSuccess(emoji61CmdExit)).toBe(true);
+
+    const emoji121SchemaExit = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "acme-120",
+        name: emoji121,
+      }),
+    );
+    expect(Exit.isFailure(emoji121SchemaExit)).toBe(true);
+
     const schemaExit = await Effect.runPromiseExit(
       Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
         slug: "acme-120",
@@ -148,5 +175,21 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(cmdExit)).toBe(true);
+
+    const reservedSchemaExit = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "api",
+        name: "Valid Name",
+      }),
+    );
+    expect(Exit.isFailure(reservedSchemaExit)).toBe(true);
+
+    const longSlugSchemaExit = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "a".repeat(64),
+        name: "Valid Name",
+      }),
+    );
+    expect(Exit.isFailure(longSlugSchemaExit)).toBe(true);
   });
 });

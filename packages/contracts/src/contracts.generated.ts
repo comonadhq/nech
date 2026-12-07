@@ -664,6 +664,8 @@ export const WORKSPACE_SHELL_INPUT_JSON_SCHEMA = {
   "additionalProperties": false,
   "properties": {
     "channelSlug": {
+      "maxLength": 63,
+      "minLength": 1,
       "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
       "type": "string"
     },
@@ -734,6 +736,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "type": "string"
             },
             "slug": {
+              "maxLength": 63,
+              "minLength": 1,
               "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
               "type": "string"
             },
@@ -815,6 +819,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "type": "string"
                 },
                 "slug": {
+                  "maxLength": 63,
+                  "minLength": 1,
                   "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
                   "type": "string"
                 },
@@ -1220,6 +1226,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "slug": {
+            "maxLength": 63,
+            "minLength": 1,
             "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
             "type": "string"
           },
@@ -1338,6 +1346,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "slug": {
+            "maxLength": 63,
+            "minLength": 1,
             "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
             "type": "string"
           }
@@ -1543,6 +1553,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
           "type": "string"
         },
         "slug": {
+          "maxLength": 63,
+          "minLength": 2,
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
           "type": "string"
         }
@@ -1603,6 +1615,8 @@ export const HUMAN_WORKSPACES_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "workspaceSlug": {
+            "maxLength": 63,
+            "minLength": 2,
             "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
             "type": "string"
           }
@@ -1649,8 +1663,34 @@ export const CREATE_WORKSPACE_INPUT_JSON_SCHEMA = {
       "type": "string"
     },
     "slug": {
-      "maxLength": 80,
-      "minLength": 1,
+      "allOf": [
+        {
+          "not": {
+            "enum": [
+              "admin",
+              "api",
+              "auth",
+              "health",
+              "invite",
+              "invites",
+              "login",
+              "logout",
+              "mcp",
+              "new",
+              "onboarding",
+              "openapi",
+              "settings",
+              "signup",
+              "trpc",
+              "v1",
+              "webhooks"
+            ]
+          }
+        }
+      ],
+      "maxLength": 63,
+      "minLength": 2,
+      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\\s*$",
       "type": "string"
     }
   },
@@ -1691,6 +1731,8 @@ export const CREATE_WORKSPACE_RESPONSE_JSON_SCHEMA = {
       "type": "string"
     },
     "workspaceSlug": {
+      "maxLength": 63,
+      "minLength": 2,
       "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
       "type": "string"
     }

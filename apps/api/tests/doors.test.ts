@@ -973,5 +973,33 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       }),
     );
     expect(guestCreateChannel.status).toBe(403);
+
+    const openApiRes = await app.fetch(
+      new Request("http://localhost/openapi.json", { method: "GET" }),
+    );
+    expect(openApiRes.status).toBe(200);
+    const openApiDoc: unknown = await openApiRes.json();
+    const createWsPath =
+      isRecord(openApiDoc) &&
+      isRecord(openApiDoc.paths) &&
+      isRecord(openApiDoc.paths["/v1/me/workspaces"])
+        ? openApiDoc.paths["/v1/me/workspaces"].post
+        : undefined;
+    const reqBody = isRecord(createWsPath)
+      ? createWsPath.requestBody
+      : undefined;
+    const content = isRecord(reqBody) ? reqBody.content : undefined;
+    const appJson = isRecord(content) ? content["application/json"] : undefined;
+    const createSchema = isRecord(appJson) ? appJson.schema : undefined;
+    const slugSchema =
+      isRecord(createSchema) && isRecord(createSchema.properties)
+        ? createSchema.properties.slug
+        : undefined;
+    const slugSchemaText = JSON.stringify(slugSchema);
+    expect(slugSchemaText).toContain('"minLength":2');
+    expect(slugSchemaText).toContain('"maxLength":63');
+    expect(slugSchemaText).toContain('"pattern"');
+    expect(slugSchemaText).toContain('"api"');
+    expect(slugSchemaText).toContain('"webhooks"');
   });
 });

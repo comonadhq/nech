@@ -1704,7 +1704,7 @@ export async function publishChannelInstructionsInTx(
     };
   }
   const trimmedBody = input.body.trim();
-  if (trimmedBody.length === 0 || input.body.length > 16000) {
+  if (trimmedBody.length === 0 || Array.from(input.body).length > 16000) {
     return {
       ok: false,
       error: {
