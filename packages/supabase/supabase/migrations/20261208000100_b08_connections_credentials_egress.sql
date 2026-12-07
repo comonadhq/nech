@@ -968,6 +968,7 @@ declare
   v_clean_scopes text[] := '{}'::text[];
   v_old_expires_at timestamptz;
   v_old_revoked_at timestamptz;
+  v_new_expires_at timestamptz;
   v_pred_revoked boolean := false;
   v_new private.credentials%rowtype;
 begin
@@ -1142,6 +1143,13 @@ begin
     end if;
   end if;
 
+  v_new_expires_at := case
+    when v_old.expires_at is null then null
+    when v_old.expires_at > v_old.created_at then
+      greatest(v_old.expires_at, v_now + (v_old.expires_at - v_old.created_at))
+    else v_old.expires_at
+  end;
+
   insert into private.credentials (
     workspace_id,
     participant_id,
@@ -1169,7 +1177,7 @@ begin
     p_token_hash,
     p_token_hint,
     v_clean_scopes,
-    null,
+    v_new_expires_at,
     v_caller_id,
     v_old.id,
     v_now,

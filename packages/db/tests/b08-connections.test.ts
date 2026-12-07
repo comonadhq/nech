@@ -437,6 +437,16 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
     );
     expect(oldStillWorks.ok).toBe(true);
     expect(newWorks.ok).toBe(true);
+    if (newWorks.ok && newWorks.value.kind === "machine") {
+      expect(newWorks.value.credentialExpiresAt).not.toBeNull();
+      if (newWorks.value.credentialExpiresAt !== null) {
+        const preservedTtlMs =
+          newWorks.value.credentialExpiresAt.getTime() -
+          rot1.value.createdAt.getTime();
+        expect(preservedTtlMs).toBeGreaterThanOrEqual(1_150_000);
+        expect(preservedTtlMs).toBeLessThanOrEqual(1_250_000);
+      }
+    }
 
     const realtimeVerify = await verifyRealtimeAccess(rlsDb, authed1.value, []);
     expect(realtimeVerify.ok).toBe(true);
@@ -479,6 +489,9 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
     );
     expect(midStillWorks.ok).toBe(true);
     expect(latestWorks.ok).toBe(true);
+    if (latestWorks.ok && latestWorks.value.kind === "machine") {
+      expect(latestWorks.value.credentialExpiresAt).not.toBeNull();
+    }
 
     await admin`
       update private.credentials
@@ -542,6 +555,12 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
     );
     expect(legacyStillWorks.ok).toBe(true);
     expect(legacySuccessorWorks.ok).toBe(true);
+    if (
+      legacySuccessorWorks.ok &&
+      legacySuccessorWorks.value.kind === "machine"
+    ) {
+      expect(legacySuccessorWorks.value.credentialExpiresAt).toBeNull();
+    }
 
     const listedCreds = await listConnectionCredentials(
       rlsDb,
