@@ -966,7 +966,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       idempotencyKey: key1.value,
       blocks: [{ type: "text", text: "Must fail after credential revoke" }],
     });
-    expect(await waitForLockWaiter(admin, "lock_active_credential")).toBe(true);
+    expect(await waitForLockWaiter(admin, "append_message_in_tx")).toBe(true);
     releaseCredRevoke?.();
     await credRevokeDone;
     const credRaceResult = await credRacePending;
@@ -1001,7 +1001,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       idempotencyKey: key2.value,
       blocks: [{ type: "text", text: "Must fail after membership revoke" }],
     });
-    expect(await waitForLockWaiter(admin, "lock_active_membership")).toBe(true);
+    expect(await waitForLockWaiter(admin, "append_message_in_tx")).toBe(true);
     releaseMemberRevoke?.();
     await memberRevokeDone;
     const memberRaceResult = await memberRacePending;
@@ -1242,6 +1242,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "20261203000100",
         "20261206000100",
         "20261206000200",
+        "20261207000100",
       ]);
 
       const converged = await checkSchemaDrift({
@@ -1249,7 +1250,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 16, drizzleTables: 14, liveChecked: true },
+        value: { sqlTables: 18, drizzleTables: 16, liveChecked: true },
       });
 
       await tempAdmin.unsafe(
@@ -1300,7 +1301,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       }
 
       await tempAdmin.unsafe(
-        "revoke select on table public.messages from nech_auth_helper; grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, posted_at) on table public.messages to nech_auth_helper",
+        "revoke select on table public.messages from nech_auth_helper; grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, posted_at, deleted_at) on table public.messages to nech_auth_helper",
       );
       await tempAdmin.unsafe(
         "grant select (id) on table public.workspaces to nech_tenant",

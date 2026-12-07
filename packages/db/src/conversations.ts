@@ -1113,6 +1113,11 @@ export async function addConversationMemberInTx(
   const locked = await lockCallerPrincipal(tx, principal);
   if (!locked.ok) return locked;
 
+  const targetLock = await tx.execute(
+    sql`select private.lock_target_participant(${principal.workspaceId}::uuid, ${input.participantId}::uuid) as active`,
+  );
+  const targetActive = isRecord(targetLock[0]) && targetLock[0].active === true;
+
   const convRows = await tx.execute(
     sql`select id, kind, archived_at
       from public.conversations
@@ -1180,10 +1185,7 @@ export async function addConversationMemberInTx(
     }
   }
 
-  const targetLock = await tx.execute(
-    sql`select private.lock_target_participant(${principal.workspaceId}::uuid, ${input.participantId}::uuid) as active`,
-  );
-  if (!isRecord(targetLock[0]) || targetLock[0].active !== true) {
+  if (!targetActive) {
     return {
       ok: false,
       error: {

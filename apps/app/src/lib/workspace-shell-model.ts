@@ -1,10 +1,21 @@
 import type {
   ChannelInstructionVersionDto,
+  ConversationMessageDto,
+  DeleteMessageResponseDto,
+  EditMessageResponseDto,
   GetChannelInstructionsResponseDto,
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
+  ListMessageRevisionsResponseDto,
+  ListThreadMessagesResponseDto,
+  MarkConversationReadResponseDto,
+  MessageMentionDto,
+  MessageRevisionDto,
+  SearchMessageHitDto,
+  SearchMessagesResponseDto,
   SendMessageInputDto,
   SendMessageResponseDto,
+  TextBlockDto,
   WorkspaceShellActiveConversationDto,
   WorkspaceShellChannelDto,
   WorkspaceShellDirectMessageDto,
@@ -56,6 +67,61 @@ function isConversationMemberRole(
   return value === "owner" || value === "member" || value === "guest";
 }
 
+function isSearchConversationKind(
+  value: unknown,
+): value is "public_channel" | "private_channel" | "dm" | "group_dm" {
+  return (
+    value === "public_channel" ||
+    value === "private_channel" ||
+    value === "dm" ||
+    value === "group_dm"
+  );
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function parseNonEmptyTextBlocks(
+  raw: unknown,
+): readonly [TextBlockDto, ...TextBlockDto[]] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const blocks: TextBlockDto[] = [];
+  for (const item of raw) {
+    if (
+      !isRecord(item) ||
+      item.type !== "text" ||
+      typeof item.text !== "string"
+    ) {
+      return undefined;
+    }
+    blocks.push({ type: "text", text: item.text });
+  }
+  const [first, ...rest] = blocks;
+  return first === undefined ? undefined : [first, ...rest];
+}
+
+function parseMentionList(
+  raw: unknown,
+): readonly MessageMentionDto[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const mentions: MessageMentionDto[] = [];
+  for (const item of raw) {
+    if (
+      !isRecord(item) ||
+      typeof item.participantId !== "string" ||
+      typeof item.displayName !== "string"
+    ) {
+      return undefined;
+    }
+    mentions.push({
+      participantId: item.participantId,
+      displayName: item.displayName,
+    });
+  }
+  return mentions;
+}
+
 export function isHumanWorkspaceMembership(
   value: unknown,
 ): value is HumanWorkspaceMembershipDto {
@@ -92,7 +158,10 @@ function isShellChannel(value: unknown): value is WorkspaceShellChannelDto {
     typeof value.purpose === "string" &&
     (value.kind === "public_channel" || value.kind === "private_channel") &&
     typeof value.lastSequence === "string" &&
-    typeof value.instructionVersion === "number" &&
+    typeof value.lastReadSequence === "string" &&
+    isNonNegativeInt(value.unreadCount) &&
+    isNonNegativeInt(value.unreadMentionCount) &&
+    isNonNegativeInt(value.instructionVersion) &&
     (value.archivedAt === null || typeof value.archivedAt === "string") &&
     isConversationMemberRole(value.viewerRole)
   );
@@ -132,6 +201,9 @@ function isShellDirectMessage(
     typeof value.conversationId === "string" &&
     (value.kind === "dm" || value.kind === "group_dm") &&
     typeof value.lastSequence === "string" &&
+    typeof value.lastReadSequence === "string" &&
+    isNonNegativeInt(value.unreadCount) &&
+    isNonNegativeInt(value.unreadMentionCount) &&
     Array.isArray(value.participants) &&
     value.participants.every(
       (member) =>
@@ -187,11 +259,11 @@ function isConversationMember(value: unknown): value is {
   );
 }
 
-function parseActiveConversation(raw: unknown):
+function parseActiveConversation(
+  raw: unknown,
+):
   | { readonly ok: true; readonly value: WorkspaceShellActiveConversationDto }
-  | {
-      readonly ok: false;
-    } {
+  | { readonly ok: false } {
   if (raw === null) {
     return { ok: true, value: null };
   }
@@ -242,7 +314,9 @@ function parseActiveConversation(raw: unknown):
   return { ok: false };
 }
 
-function isShellMessage(value: unknown): value is WorkspaceShellMessageDto {
+export function parseConversationMessage(
+  value: unknown,
+): ConversationMessageDto | undefined {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -251,16 +325,78 @@ function isShellMessage(value: unknown): value is WorkspaceShellMessageDto {
     typeof value.senderDisplayName !== "string" ||
     typeof value.sequence !== "string" ||
     typeof value.postedAt !== "string" ||
-    !Array.isArray(value.blocks)
+    (value.threadRootMessageId !== null &&
+      typeof value.threadRootMessageId !== "string") ||
+    typeof value.broadcastToChannel !== "boolean" ||
+    !isNonNegativeInt(value.replyCount) ||
+    (value.latestReplyAt !== null && typeof value.latestReplyAt !== "string") ||
+    !isNonNegativeInt(value.revisionCount) ||
+    (value.editedAt !== null && typeof value.editedAt !== "string")
   ) {
-    return false;
+    return undefined;
   }
-  return value.blocks.every(
-    (block) =>
-      isRecord(block) &&
-      block.type === "text" &&
-      typeof block.text === "string",
-  );
+
+  if (value.status === "live") {
+    const blocks = parseNonEmptyTextBlocks(value.blocks);
+    const mentions = parseMentionList(value.mentions);
+    if (
+      value.deletedAt !== null ||
+      blocks === undefined ||
+      mentions === undefined
+    ) {
+      return undefined;
+    }
+    return {
+      status: "live",
+      id: value.id,
+      conversationId: value.conversationId,
+      senderParticipantId: value.senderParticipantId,
+      senderDisplayName: value.senderDisplayName,
+      sequence: value.sequence,
+      postedAt: value.postedAt,
+      threadRootMessageId: value.threadRootMessageId,
+      broadcastToChannel: value.broadcastToChannel,
+      replyCount: value.replyCount,
+      latestReplyAt: value.latestReplyAt,
+      revisionCount: value.revisionCount,
+      editedAt: value.editedAt,
+      deletedAt: null,
+      blocks,
+      mentions,
+    };
+  }
+
+  if (value.status === "deleted") {
+    if (
+      typeof value.deletedAt !== "string" ||
+      !Array.isArray(value.blocks) ||
+      value.blocks.length !== 0 ||
+      !Array.isArray(value.mentions) ||
+      value.mentions.length !== 0
+    ) {
+      return undefined;
+    }
+    return {
+      status: "deleted",
+      id: value.id,
+      conversationId: value.conversationId,
+      senderParticipantId: value.senderParticipantId,
+      senderDisplayName: value.senderDisplayName,
+      sequence: value.sequence,
+      postedAt: value.postedAt,
+      threadRootMessageId: value.threadRootMessageId,
+      broadcastToChannel: value.broadcastToChannel,
+      replyCount: value.replyCount,
+      latestReplyAt: value.latestReplyAt,
+      revisionCount: value.revisionCount,
+      editedAt: value.editedAt,
+      deletedAt: value.deletedAt,
+      blocks: [],
+      mentions: [],
+    };
+  }
+
+  return undefined;
 }
 
 export function parseWorkspaceShellResponse(
@@ -322,8 +458,9 @@ export function parseWorkspaceShellResponse(
 
   const messages: WorkspaceShellMessageDto[] = [];
   for (const msg of raw.messages) {
-    if (!isShellMessage(msg)) return undefined;
-    messages.push(msg);
+    const parsedMsg = parseConversationMessage(msg);
+    if (parsedMsg === undefined) return undefined;
+    messages.push(parsedMsg);
   }
   return {
     workspace: {
@@ -382,8 +519,13 @@ export function parseSendMessageResponse(
     typeof raw.conversationId !== "string" ||
     typeof raw.sequence !== "string" ||
     typeof raw.postedAt !== "string" ||
-    typeof raw.inboxCount !== "number" ||
-    typeof raw.replayed !== "boolean"
+    !isNonNegativeInt(raw.inboxCount) ||
+    typeof raw.replayed !== "boolean" ||
+    (raw.threadRootMessageId !== null &&
+      typeof raw.threadRootMessageId !== "string") ||
+    typeof raw.broadcastToChannel !== "boolean" ||
+    !Array.isArray(raw.mentionParticipantIds) ||
+    !raw.mentionParticipantIds.every((id) => typeof id === "string")
   ) {
     return undefined;
   }
@@ -394,6 +536,235 @@ export function parseSendMessageResponse(
     postedAt: raw.postedAt,
     inboxCount: raw.inboxCount,
     replayed: raw.replayed,
+    threadRootMessageId: raw.threadRootMessageId,
+    broadcastToChannel: raw.broadcastToChannel,
+    mentionParticipantIds: raw.mentionParticipantIds,
+  };
+}
+
+export function parseEditMessageResponse(
+  raw: unknown,
+): EditMessageResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    typeof raw.conversationId !== "string" ||
+    typeof raw.senderParticipantId !== "string" ||
+    typeof raw.sequence !== "string" ||
+    !isNonNegativeInt(raw.revisionCount) ||
+    (raw.editedAt !== null && typeof raw.editedAt !== "string") ||
+    typeof raw.postedAt !== "string" ||
+    (raw.threadRootMessageId !== null &&
+      typeof raw.threadRootMessageId !== "string") ||
+    typeof raw.broadcastToChannel !== "boolean"
+  ) {
+    return undefined;
+  }
+  const blocks = parseNonEmptyTextBlocks(raw.blocks);
+  if (blocks === undefined) return undefined;
+  let mentionParticipantIds: readonly string[] | null;
+  if (raw.mentionParticipantIds === null) {
+    mentionParticipantIds = null;
+  } else if (
+    Array.isArray(raw.mentionParticipantIds) &&
+    raw.mentionParticipantIds.every((id) => typeof id === "string")
+  ) {
+    mentionParticipantIds = raw.mentionParticipantIds;
+  } else {
+    return undefined;
+  }
+  return {
+    id: raw.id,
+    conversationId: raw.conversationId,
+    senderParticipantId: raw.senderParticipantId,
+    sequence: raw.sequence,
+    revisionCount: raw.revisionCount,
+    editedAt: raw.editedAt,
+    postedAt: raw.postedAt,
+    threadRootMessageId: raw.threadRootMessageId,
+    broadcastToChannel: raw.broadcastToChannel,
+    blocks,
+    mentionParticipantIds,
+  };
+}
+
+export function parseDeleteMessageResponse(
+  raw: unknown,
+): DeleteMessageResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    typeof raw.conversationId !== "string" ||
+    typeof raw.sequence !== "string" ||
+    typeof raw.deletedAt !== "string" ||
+    typeof raw.deletedByParticipantId !== "string" ||
+    typeof raw.alreadyDeleted !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    id: raw.id,
+    conversationId: raw.conversationId,
+    sequence: raw.sequence,
+    deletedAt: raw.deletedAt,
+    deletedByParticipantId: raw.deletedByParticipantId,
+    alreadyDeleted: raw.alreadyDeleted,
+  };
+}
+
+export function parseListThreadMessagesResponse(
+  raw: unknown,
+): ListThreadMessagesResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    !Array.isArray(raw.replies) ||
+    typeof raw.hasMore !== "boolean" ||
+    (raw.nextAfterSequence !== null &&
+      (typeof raw.nextAfterSequence !== "string" ||
+        !/^[1-9][0-9]*$/.test(raw.nextAfterSequence)))
+  ) {
+    return undefined;
+  }
+  const root = parseConversationMessage(raw.root);
+  if (root === undefined) return undefined;
+  const replies: ConversationMessageDto[] = [];
+  for (const item of raw.replies) {
+    const parsed = parseConversationMessage(item);
+    if (parsed === undefined) return undefined;
+    replies.push(parsed);
+  }
+  return {
+    root,
+    replies,
+    hasMore: raw.hasMore,
+    nextAfterSequence: raw.nextAfterSequence,
+  };
+}
+
+export function parseListMessageRevisionsResponse(
+  raw: unknown,
+): ListMessageRevisionsResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.messageId !== "string" ||
+    typeof raw.conversationId !== "string" ||
+    !isNonNegativeInt(raw.revisionCount) ||
+    (raw.editedAt !== null && typeof raw.editedAt !== "string") ||
+    !Array.isArray(raw.revisions)
+  ) {
+    return undefined;
+  }
+  const currentBlocks = parseNonEmptyTextBlocks(raw.currentBlocks);
+  if (currentBlocks === undefined) return undefined;
+  const revisions: MessageRevisionDto[] = [];
+  for (const item of raw.revisions) {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== "string" ||
+      typeof item.revisionNumber !== "number" ||
+      !Number.isSafeInteger(item.revisionNumber) ||
+      item.revisionNumber < 1 ||
+      typeof item.editedByParticipantId !== "string" ||
+      typeof item.editedByDisplayName !== "string" ||
+      typeof item.createdAt !== "string"
+    ) {
+      return undefined;
+    }
+    const previousBlocks = parseNonEmptyTextBlocks(item.previousBlocks);
+    if (previousBlocks === undefined) return undefined;
+    revisions.push({
+      id: item.id,
+      revisionNumber: item.revisionNumber,
+      previousBlocks,
+      editedByParticipantId: item.editedByParticipantId,
+      editedByDisplayName: item.editedByDisplayName,
+      createdAt: item.createdAt,
+    });
+  }
+  return {
+    messageId: raw.messageId,
+    conversationId: raw.conversationId,
+    revisionCount: raw.revisionCount,
+    currentBlocks,
+    editedAt: raw.editedAt,
+    revisions,
+  };
+}
+
+export function parseSearchMessagesResponse(
+  raw: unknown,
+): SearchMessagesResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.query !== "string" ||
+    !Array.isArray(raw.hits)
+  ) {
+    return undefined;
+  }
+  const hits: SearchMessageHitDto[] = [];
+  for (const item of raw.hits) {
+    if (
+      !isRecord(item) ||
+      typeof item.messageId !== "string" ||
+      typeof item.conversationId !== "string" ||
+      !isSearchConversationKind(item.conversationKind) ||
+      (item.channelSlug !== null && typeof item.channelSlug !== "string") ||
+      (item.channelName !== null && typeof item.channelName !== "string") ||
+      typeof item.senderParticipantId !== "string" ||
+      typeof item.senderDisplayName !== "string" ||
+      typeof item.sequence !== "string" ||
+      (item.threadRootMessageId !== null &&
+        typeof item.threadRootMessageId !== "string") ||
+      typeof item.broadcastToChannel !== "boolean" ||
+      typeof item.postedAt !== "string" ||
+      (item.editedAt !== null && typeof item.editedAt !== "string") ||
+      typeof item.snippet !== "string"
+    ) {
+      return undefined;
+    }
+    const blocks = parseNonEmptyTextBlocks(item.blocks);
+    const mentions = parseMentionList(item.mentions);
+    if (blocks === undefined || mentions === undefined) return undefined;
+    hits.push({
+      messageId: item.messageId,
+      conversationId: item.conversationId,
+      conversationKind: item.conversationKind,
+      channelSlug: item.channelSlug,
+      channelName: item.channelName,
+      senderParticipantId: item.senderParticipantId,
+      senderDisplayName: item.senderDisplayName,
+      sequence: item.sequence,
+      threadRootMessageId: item.threadRootMessageId,
+      broadcastToChannel: item.broadcastToChannel,
+      postedAt: item.postedAt,
+      editedAt: item.editedAt,
+      snippet: item.snippet,
+      blocks,
+      mentions,
+    });
+  }
+  return { query: raw.query, hits };
+}
+
+export function parseMarkConversationReadResponse(
+  raw: unknown,
+): MarkConversationReadResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.conversationId !== "string" ||
+    typeof raw.lastReadSequence !== "string" ||
+    !isNonNegativeInt(raw.unreadCount) ||
+    !isNonNegativeInt(raw.unreadMentionCount) ||
+    !isNonNegativeInt(raw.markedInboxCount)
+  ) {
+    return undefined;
+  }
+  return {
+    conversationId: raw.conversationId,
+    lastReadSequence: raw.lastReadSequence,
+    unreadCount: raw.unreadCount,
+    unreadMentionCount: raw.unreadMentionCount,
+    markedInboxCount: raw.markedInboxCount,
   };
 }
 
@@ -408,14 +779,221 @@ export function activeConversationIdOf(
   return view.activeChannel?.conversationId ?? null;
 }
 
+export function resolveLoadedReadSequence(
+  messages: readonly WorkspaceShellMessageDto[],
+  loadedThreadSequences: readonly string[] = [],
+  feedSnapshotLastSequence?: string | null,
+): string | null {
+  let highest: bigint | null = null;
+  for (const message of messages) {
+    if (!/^[1-9][0-9]*$/.test(message.sequence)) continue;
+    const seq = BigInt(message.sequence);
+    if (highest === null || seq > highest) {
+      highest = seq;
+    }
+  }
+  if (highest === null) {
+    return null;
+  }
+
+  let feedSnapshotCeiling = highest;
+  if (
+    feedSnapshotLastSequence !== undefined &&
+    feedSnapshotLastSequence !== null &&
+    /^[1-9][0-9]*$/.test(feedSnapshotLastSequence)
+  ) {
+    const snapshotSeq = BigInt(feedSnapshotLastSequence);
+    if (snapshotSeq > feedSnapshotCeiling) {
+      feedSnapshotCeiling = snapshotSeq;
+    }
+  }
+
+  for (const rawSeq of loadedThreadSequences) {
+    if (!/^[1-9][0-9]*$/.test(rawSeq)) continue;
+    const threadSeq = BigInt(rawSeq);
+    if (threadSeq <= feedSnapshotCeiling && threadSeq > highest) {
+      highest = threadSeq;
+    }
+  }
+  return highest.toString();
+}
+
+export function canViewerDeleteMessage(
+  view: WorkspaceShellView,
+  message: WorkspaceShellMessageDto,
+): boolean {
+  if (message.status === "deleted") return false;
+  if (view.activeChannel !== null && view.activeChannel.archivedAt !== null) {
+    return false;
+  }
+  if (!view.viewer.canSend) return false;
+  if (message.senderParticipantId === view.viewer.participantId) return true;
+  if (view.viewer.role === "owner" || view.viewer.role === "admin") return true;
+  if (
+    view.activeChannel !== null &&
+    view.activeChannel.viewerRole === "owner"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const MAX_MESSAGE_BLOCKS = 64;
+const MAX_TEXT_BLOCK_CODE_POINTS = 16000;
+const MAX_TOTAL_JOINED_CODE_POINTS =
+  MAX_MESSAGE_BLOCKS * MAX_TEXT_BLOCK_CODE_POINTS + (MAX_MESSAGE_BLOCKS - 1);
+
+function codePointLength(value: string): number {
+  let count = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+      const next = value.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        i += 1;
+      }
+    }
+    count += 1;
+  }
+  return count;
+}
+
+export type BuildMessageBlocksResult =
+  | {
+      readonly ok: true;
+      readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+    }
+  | { readonly ok: false; readonly reason: string };
+
+export function buildEditedMessageBlocks(
+  rawText: string,
+  originalBlocks?: readonly [TextBlockDto, ...TextBlockDto[]],
+): BuildMessageBlocksResult {
+  if (
+    originalBlocks !== undefined &&
+    rawText === originalBlocks.map((block) => block.text).join("\n")
+  ) {
+    return { ok: true, blocks: originalBlocks };
+  }
+  const trimmed = rawText.trim();
+  if (trimmed === "") {
+    return { ok: false, reason: "Message body cannot be empty." };
+  }
+  const totalLength = codePointLength(trimmed);
+  if (totalLength <= MAX_TEXT_BLOCK_CODE_POINTS) {
+    return { ok: true, blocks: [{ type: "text", text: trimmed }] };
+  }
+  if (totalLength > MAX_TOTAL_JOINED_CODE_POINTS) {
+    return {
+      ok: false,
+      reason: "Message exceeds the maximum allowed size.",
+    };
+  }
+
+  const lines = trimmed.split("\n");
+  const lineCount = lines.length;
+  const prefix = new Int32Array(lineCount + 1);
+  for (let i = 0; i < lineCount; i += 1) {
+    const lineLen = codePointLength(lines[i] ?? "");
+    if (lineLen > MAX_TEXT_BLOCK_CODE_POINTS) {
+      return {
+        ok: false,
+        reason: "Each line must be 16,000 characters or fewer.",
+      };
+    }
+    prefix[i + 1] = (prefix[i] ?? 0) + lineLen + 1;
+  }
+
+  const prev = new Int32Array(lineCount + 1).fill(-1);
+  const dist = new Int32Array(lineCount + 1).fill(-1);
+  const queue = new Int32Array(lineCount + 1);
+  let head = 0;
+  let tail = 0;
+  dist[0] = 0;
+  queue[tail] = 0;
+  tail += 1;
+  let highWater = 1;
+
+  while (head < tail) {
+    const u = queue[head] ?? 0;
+    head += 1;
+    const nextDist = (dist[u] ?? 0) + 1;
+    const uPrefix = prefix[u] ?? 0;
+    const minTarget = uPrefix + 2;
+    const maxTarget = uPrefix + MAX_TEXT_BLOCK_CODE_POINTS + 1;
+
+    while (highWater <= lineCount && (prefix[highWater] ?? 0) < minTarget) {
+      highWater += 1;
+    }
+    while (highWater <= lineCount && (prefix[highWater] ?? 0) <= maxTarget) {
+      const v = highWater;
+      prev[v] = u;
+      dist[v] = nextDist;
+      if (v === lineCount) {
+        head = tail;
+        break;
+      }
+      queue[tail] = v;
+      tail += 1;
+      highWater += 1;
+    }
+  }
+
+  const blockCount = dist[lineCount] ?? -1;
+  if (blockCount === -1) {
+    return {
+      ok: false,
+      reason:
+        "Cannot preserve a single blank line between two 16,000-character lines. Shorten one line by one character or add another line break.",
+    };
+  }
+  if (blockCount > MAX_MESSAGE_BLOCKS) {
+    return {
+      ok: false,
+      reason: "Message exceeds the maximum allowed size.",
+    };
+  }
+
+  const boundaries: number[] = [];
+  let cursor = lineCount;
+  while (cursor > 0) {
+    boundaries.push(cursor);
+    const parent = prev[cursor] ?? -1;
+    if (parent < 0) {
+      return { ok: false, reason: "Message body cannot be empty." };
+    }
+    cursor = parent;
+  }
+  boundaries.reverse();
+
+  const chunks: TextBlockDto[] = [];
+  let start = 0;
+  for (const end of boundaries) {
+    chunks.push({ type: "text", text: lines.slice(start, end).join("\n") });
+    start = end;
+  }
+  const [first, ...rest] = chunks;
+  if (first === undefined) {
+    return { ok: false, reason: "Message body cannot be empty." };
+  }
+  return { ok: true, blocks: [first, ...rest] };
+}
+
 export type ComposeMessageResult =
   | { readonly ok: true; readonly input: SendMessageInputDto }
   | { readonly ok: false; readonly reason: string };
+
+export interface ComposeMessageOptions {
+  readonly threadRootMessageId?: string | undefined;
+  readonly broadcastToChannel?: boolean | undefined;
+  readonly mentionParticipantIds?: readonly string[] | undefined;
+}
 
 export function composeShellMessage(
   view: WorkspaceShellView,
   rawText: string,
   idempotencyKey: string,
+  options?: ComposeMessageOptions,
 ): ComposeMessageResult {
   if (!view.viewer.canSend) {
     return {
@@ -431,18 +1009,39 @@ export function composeShellMessage(
     };
   }
   const text = rawText.trim();
-  if (text.length === 0) {
+  const codePointLen = Array.from(text).length;
+  if (codePointLen === 0) {
     return { ok: false, reason: "Enter a message before sending." };
   }
-  if (text.length > 16000) {
+  if (codePointLen > 16000) {
     return {
       ok: false,
       reason: "Message exceeds the 16,000 character limit.",
     };
   }
   const key = idempotencyKey.trim();
-  if (key.length === 0 || key.length > 256) {
+  const keyLen = Array.from(key).length;
+  if (keyLen === 0 || keyLen > 256) {
     return { ok: false, reason: "Missing message idempotency key." };
+  }
+  if (
+    options?.broadcastToChannel === true &&
+    options.threadRootMessageId === undefined
+  ) {
+    return {
+      ok: false,
+      reason: "Broadcast to channel is only allowed on thread replies.",
+    };
+  }
+  const uniqueMentions =
+    options?.mentionParticipantIds !== undefined
+      ? [...new Set(options.mentionParticipantIds)]
+      : undefined;
+  if (uniqueMentions !== undefined && uniqueMentions.length > 50) {
+    return {
+      ok: false,
+      reason: "At most 50 unique mentions are allowed per message.",
+    };
   }
   return {
     ok: true,
@@ -450,6 +1049,15 @@ export function composeShellMessage(
       conversationId: targetConversationId,
       idempotencyKey: key,
       blocks: [{ type: "text", text }],
+      ...(options?.threadRootMessageId !== undefined
+        ? { threadRootMessageId: options.threadRootMessageId }
+        : {}),
+      ...(options?.broadcastToChannel === true
+        ? { broadcastToChannel: true }
+        : {}),
+      ...(uniqueMentions !== undefined && uniqueMentions.length > 0
+        ? { mentionParticipantIds: uniqueMentions }
+        : {}),
     },
   };
 }

@@ -1021,4 +1021,365 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       expect(reservedRe.test("  API-Create-1234  ")).toBe(false);
     }
   });
+
+  test("[control:b06-doors-and-scopes] [control:b06-get-query] enforces B06 REST GET/DELETE query rules, revision conflicts, scopes, and External Contact search isolation", async () => {
+    const privateSecret = `privatesecret${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+    const sharedTerm = `sharedterm${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+
+    const privPost = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAPrivateId,
+          idempotencyKey: `b06-priv-${randomUUID()}`,
+          blocks: [{ type: "text", text: `Founders only ${privateSecret}` }],
+        }),
+      }),
+    );
+    expect(privPost.status).toBe(201);
+
+    const sharedPost = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          idempotencyKey: `b06-shared-${randomUUID()}`,
+          blocks: [{ type: "text", text: `Shared update ${sharedTerm}` }],
+          mentionParticipantIds: Array.from({ length: 51 }, () => partAGuestId),
+        }),
+      }),
+    );
+    expect(sharedPost.status).toBe(201);
+    const sharedBody: unknown = await sharedPost.json();
+    expect(
+      isRecord(sharedBody) &&
+        typeof sharedBody.id === "string" &&
+        Array.isArray(sharedBody.mentionParticipantIds) &&
+        sharedBody.mentionParticipantIds.length === 1 &&
+        sharedBody.mentionParticipantIds[0] === partAGuestId,
+    ).toBe(true);
+    if (!isRecord(sharedBody) || typeof sharedBody.id !== "string") return;
+    const sharedMsgId = sharedBody.id;
+
+    const staleEdit = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          messageId: sharedMsgId,
+          blocks: [{ type: "text", text: "Stale attempt" }],
+          expectedRevision: 5,
+        }),
+      }),
+    );
+    expect(staleEdit.status).toBe(409);
+
+    const guestEditAlice = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${guestToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          messageId: sharedMsgId,
+          blocks: [{ type: "text", text: "Guest cannot edit Alice" }],
+        }),
+      }),
+    );
+    expect(guestEditAlice.status).toBe(403);
+
+    const guestSearchPrivate = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(privateSecret)}&limit=5`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(guestSearchPrivate.status).toBe(200);
+    const guestPrivateJson: unknown = await guestSearchPrivate.json();
+    expect(
+      isRecord(guestPrivateJson) &&
+        Array.isArray(guestPrivateJson.hits) &&
+        guestPrivateJson.hits.length === 0,
+    ).toBe(true);
+
+    const guestSearchShared = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}&limit=5`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(guestSearchShared.status).toBe(200);
+    const guestSharedJson: unknown = await guestSearchShared.json();
+    expect(
+      isRecord(guestSharedJson) &&
+        Array.isArray(guestSharedJson.hits) &&
+        guestSharedJson.hits.length === 1,
+    ).toBe(true);
+
+    const senderMatchSearch = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}&senderParticipantId=${encodeURIComponent(partAHumanId)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(senderMatchSearch.status).toBe(200);
+    const senderMatchJson: unknown = await senderMatchSearch.json();
+    expect(
+      isRecord(senderMatchJson) &&
+        Array.isArray(senderMatchJson.hits) &&
+        senderMatchJson.hits.length === 1,
+    ).toBe(true);
+
+    const senderOtherSearch = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}&senderParticipantId=${encodeURIComponent(partAGuestId)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(senderOtherSearch.status).toBe(200);
+    const senderOtherJson: unknown = await senderOtherSearch.json();
+    expect(
+      isRecord(senderOtherJson) &&
+        Array.isArray(senderOtherJson.hits) &&
+        senderOtherJson.hits.length === 0,
+    ).toBe(true);
+
+    const maxBoundQuery = `${"🚀".repeat(10)}${"z".repeat(246)}`;
+    const maxBoundRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(maxBoundQuery)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(maxBoundRes.status).toBe(200);
+
+    const overBoundQuery = `${"🚀".repeat(10)}${"z".repeat(247)}`;
+    const overBoundRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(overBoundQuery)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(overBoundRes.status).toBe(400);
+
+    const dupSearchParam = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${sharedTerm}&query=other`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(dupSearchParam.status).toBe(400);
+
+    const deleteWithBody = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages?conversationId=${convAId}&messageId=${sharedMsgId}`,
+        {
+          method: "DELETE",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+          body: JSON.stringify({ messageId: sharedMsgId }),
+        },
+      ),
+    );
+    expect(deleteWithBody.status).toBe(400);
+
+    const sendOnlySearchDenied = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${sendOnlyToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(sendOnlySearchDenied.status).toBe(403);
+
+    const sendOnlyReadDenied = await app.fetch(
+      new Request("http://localhost/v1/conversations/read", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${sendOnlyToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({ conversationId: convAId }),
+      }),
+    );
+    expect(sendOnlyReadDenied.status).toBe(403);
+
+    const readOnlyDeleteDenied = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages?conversationId=${convAId}&messageId=${sharedMsgId}`,
+        {
+          method: "DELETE",
+          headers: {
+            authorization: `Bearer ${readOnlyToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(readOnlyDeleteDenied.status).toBe(403);
+  });
+
+  test("OpenAPI 3.1 and MCP published schemas contain no unresolved $ref and enforce int64 cursor ceilings", async () => {
+    const openApiRes = await app.fetch(
+      new Request("http://localhost/openapi.json"),
+    );
+    expect(openApiRes.status).toBe(200);
+    const openApiDoc: unknown = await openApiRes.json();
+    const serializedOpenApi = JSON.stringify(openApiDoc);
+    expect(serializedOpenApi).not.toContain('"$ref"');
+    expect(serializedOpenApi).not.toContain('"$defs"');
+
+    expect(isRecord(openApiDoc) && isRecord(openApiDoc.paths)).toBe(true);
+    if (!isRecord(openApiDoc) || !isRecord(openApiDoc.paths)) return;
+    const threadPath = openApiDoc.paths["/v1/messages/thread"];
+    expect(isRecord(threadPath) && isRecord(threadPath.get)).toBe(true);
+    if (!isRecord(threadPath) || !isRecord(threadPath.get)) return;
+    const params = threadPath.get.parameters;
+    expect(Array.isArray(params)).toBe(true);
+    if (!Array.isArray(params)) return;
+    const afterSeqParam = params.find(
+      (p) => isRecord(p) && p.name === "afterSequence",
+    );
+    expect(isRecord(afterSeqParam) && isRecord(afterSeqParam.schema)).toBe(
+      true,
+    );
+    if (!isRecord(afterSeqParam) || !isRecord(afterSeqParam.schema)) return;
+    const openApiPattern = afterSeqParam.schema.pattern;
+    expect(typeof openApiPattern).toBe("string");
+    if (typeof openApiPattern !== "string") return;
+    const openApiRe = new RegExp(openApiPattern);
+    expect(openApiRe.test("0")).toBe(true);
+    expect(openApiRe.test("9223372036854775807")).toBe(true);
+    expect(openApiRe.test("9223372036854775808")).toBe(false);
+
+    const mcpClient = new Client({
+      name: "nech-schema-audit-client",
+      version: "0.1.0",
+    });
+    const mcpTransport = new StreamableHTTPClientTransport(
+      new URL("http://localhost/mcp"),
+      {
+        requestInit: {
+          headers: {
+            authorization: `Bearer ${agentToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+        fetch: async (input, init) =>
+          app.fetch(new Request(String(input), init)),
+      },
+    );
+    await mcpClient.connect(mcpTransport);
+    try {
+      const { tools } = await mcpClient.listTools();
+      expect(JSON.stringify(tools)).not.toContain('"$ref"');
+      expect(JSON.stringify(tools)).not.toContain('"$defs"');
+
+      const threadTool = tools.find(
+        (tool) => tool.name === "messages_list_thread",
+      );
+      const readTool = tools.find(
+        (tool) => tool.name === "conversations_mark_read",
+      );
+      expect(threadTool).toBeDefined();
+      expect(readTool).toBeDefined();
+      if (threadTool === undefined || readTool === undefined) return;
+
+      const threadProps = threadTool.inputSchema.properties;
+      const readProps = readTool.inputSchema.properties;
+      expect(isRecord(threadProps) && isRecord(readProps)).toBe(true);
+      if (!isRecord(threadProps) || !isRecord(readProps)) return;
+
+      const mcpAfterSeq = threadProps.afterSequence;
+      const mcpLastRead = readProps.lastReadSequence;
+      expect(isRecord(mcpAfterSeq) && isRecord(mcpLastRead)).toBe(true);
+      if (!isRecord(mcpAfterSeq) || !isRecord(mcpLastRead)) return;
+      expect(typeof mcpAfterSeq.pattern).toBe("string");
+      expect(typeof mcpLastRead.pattern).toBe("string");
+      if (
+        typeof mcpAfterSeq.pattern !== "string" ||
+        typeof mcpLastRead.pattern !== "string"
+      ) {
+        return;
+      }
+
+      const afterRe = new RegExp(mcpAfterSeq.pattern);
+      const lastReadRe = new RegExp(mcpLastRead.pattern);
+      expect(afterRe.test("9223372036854775807")).toBe(true);
+      expect(afterRe.test("9223372036854775808")).toBe(false);
+      expect(lastReadRe.test("9223372036854775807")).toBe(true);
+      expect(lastReadRe.test("9223372036854775808")).toBe(false);
+    } finally {
+      await mcpClient.close();
+    }
+  });
 });

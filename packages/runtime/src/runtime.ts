@@ -21,19 +21,26 @@ import {
   type ConversationLifecycleDomainFailure,
   type ConversationMembershipResponse,
   type CreateWorkspaceResponse,
+  type DeleteMessageResponse,
+  type EditMessageResponse,
   type GetChannelInstructionsResponse,
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
   type InviteRedeemDomainFailure,
   type IssueWorkspaceInviteResponse,
   type LeaveConversationResponse,
+  type ListMessageRevisionsResponse,
+  type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
   type LoadWorkspaceShellFailure,
+  type MarkConversationReadResponse,
+  type MessageOperationFailure,
   type PostMessageFailure,
   type PreviewWorkspaceInviteResponse,
   type PublishChannelInstructionsResponse,
   type RedeemWorkspaceInviteResponse,
   type RevokeWorkspaceInviteResponse,
+  type SearchMessagesResponse,
   type SendMessage,
   type SendMessageResponse,
   type WebhookEventClaim,
@@ -47,15 +54,21 @@ import {
   decodeCreateChannelInput,
   decodeCreateDirectMessageInput,
   decodeCreateWorkspaceInput,
+  decodeDeleteMessageInput,
+  decodeEditMessageInput,
   decodeGetChannelInstructionsInput,
   decodeIssueWorkspaceInviteInput,
   decodeJoinChannelInput,
   decodeLeaveConversationInput,
+  decodeListMessageRevisionsInput,
+  decodeListThreadMessagesInput,
+  decodeMarkConversationReadInput,
   decodePreviewWorkspaceInviteInput,
   decodePublishChannelInstructionsInput,
   decodeRedeemWorkspaceInviteInput,
   decodeRemoveConversationMemberInput,
   decodeRevokeWorkspaceInviteInput,
+  decodeSearchMessagesInput,
   decodeSend,
   decodeUpdateChannelInput,
   decodeUpdateChannelMemberRoleInput,
@@ -63,13 +76,19 @@ import {
   encodeChannelInstructions,
   encodeConversationMembership,
   encodeCreatedWorkspace,
+  encodeDeletedMessage,
+  encodeEditedMessage,
   encodeIssuedWorkspaceInvite,
   encodeLeftConversation,
+  encodeListMessageRevisions,
+  encodeListThreadMessages,
+  encodeMarkConversationRead,
   encodePosted,
   encodePreviewWorkspaceInvite,
   encodePublishedChannelInstruction,
   encodeRedeemWorkspaceInvite,
   encodeRevokedWorkspaceInvite,
+  encodeSearchMessages,
   encodeWorkspaceInvitesList,
   encodeWorkspaceShell,
   listWorkspaceInvitesContract,
@@ -178,6 +197,36 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runEditMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<EditMessageResponse, MessageOperationFailure>>;
+  readonly runDeleteMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<DeleteMessageResponse, MessageOperationFailure>>;
+  readonly runListThreadMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListThreadMessagesResponse, MessageOperationFailure>>;
+  readonly runListMessageRevisions: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListMessageRevisionsResponse, MessageOperationFailure>>;
+  readonly runSearchMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<SearchMessagesResponse, MessageOperationFailure>>;
+  readonly runMarkConversationRead: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MarkConversationReadResponse, MessageOperationFailure>>;
   readonly runLoadWorkspaceShell: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -414,6 +463,114 @@ export function createProcessRuntime(
         principal,
         program,
         "message execution interrupted or failed",
+        options,
+      );
+    },
+
+    runEditMessage: (principal, rawInput, options) => {
+      const program = decodeEditMessageInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.edit(command);
+          }),
+        ),
+        Effect.flatMap(encodeEditedMessage),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message edit interrupted or failed",
+        options,
+      );
+    },
+
+    runDeleteMessage: (principal, rawInput, options) => {
+      const program = decodeDeleteMessageInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.delete(command);
+          }),
+        ),
+        Effect.flatMap(encodeDeletedMessage),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message delete interrupted or failed",
+        options,
+      );
+    },
+
+    runListThreadMessages: (principal, rawInput, options) => {
+      const program = decodeListThreadMessagesInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.listThread(query);
+          }),
+        ),
+        Effect.flatMap(encodeListThreadMessages),
+      );
+      return runTenant(
+        principal,
+        program,
+        "thread listing interrupted or failed",
+        options,
+      );
+    },
+
+    runListMessageRevisions: (principal, rawInput, options) => {
+      const program = decodeListMessageRevisionsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.listRevisions(query);
+          }),
+        ),
+        Effect.flatMap(encodeListMessageRevisions),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message revision listing interrupted or failed",
+        options,
+      );
+    },
+
+    runSearchMessages: (principal, rawInput, options) => {
+      const program = decodeSearchMessagesInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.search(query);
+          }),
+        ),
+        Effect.flatMap(encodeSearchMessages),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message search interrupted or failed",
+        options,
+      );
+    },
+
+    runMarkConversationRead: (principal, rawInput, options) => {
+      const program = decodeMarkConversationReadInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.markRead(command);
+          }),
+        ),
+        Effect.flatMap(encodeMarkConversationRead),
+      );
+      return runTenant(
+        principal,
+        program,
+        "mark conversation read interrupted or failed",
         options,
       );
     },

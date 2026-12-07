@@ -6,6 +6,9 @@ export interface PendingSubmission {
   readonly channelSlug: string;
   readonly channelName: string;
   readonly text: string;
+  readonly threadRootMessageId?: string | undefined;
+  readonly broadcastToChannel?: boolean | undefined;
+  readonly mentionParticipantIds?: readonly string[] | undefined;
   readonly errorMessage: string | null;
 }
 
@@ -15,6 +18,9 @@ export function createPendingSubmission(params: {
   readonly channelSlug: string;
   readonly channelName: string;
   readonly text: string;
+  readonly threadRootMessageId?: string | undefined;
+  readonly broadcastToChannel?: boolean | undefined;
+  readonly mentionParticipantIds?: readonly string[] | undefined;
 }): PendingSubmission {
   return {
     idempotencyKey: params.idempotencyKey,
@@ -22,6 +28,14 @@ export function createPendingSubmission(params: {
     channelSlug: params.channelSlug,
     channelName: params.channelName,
     text: params.text.trim(),
+    ...(params.threadRootMessageId !== undefined
+      ? { threadRootMessageId: params.threadRootMessageId }
+      : {}),
+    ...(params.broadcastToChannel === true ? { broadcastToChannel: true } : {}),
+    ...(params.mentionParticipantIds !== undefined &&
+    params.mentionParticipantIds.length > 0
+      ? { mentionParticipantIds: [...params.mentionParticipantIds] }
+      : {}),
     errorMessage: null,
   };
 }
@@ -33,5 +47,15 @@ export function toRetrySendInput(
     conversationId: pending.conversationId,
     idempotencyKey: pending.idempotencyKey,
     blocks: [{ type: "text", text: pending.text }],
+    ...(pending.threadRootMessageId !== undefined
+      ? { threadRootMessageId: pending.threadRootMessageId }
+      : {}),
+    ...(pending.broadcastToChannel === true
+      ? { broadcastToChannel: true }
+      : {}),
+    ...(pending.mentionParticipantIds !== undefined &&
+    pending.mentionParticipantIds.length > 0
+      ? { mentionParticipantIds: [...pending.mentionParticipantIds] }
+      : {}),
   };
 }

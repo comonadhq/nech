@@ -1,21 +1,50 @@
 import {
   parseConversationId,
   parseIdempotencyKey,
+  parseMessageId,
+  parseParticipantId,
   type ConnectionId,
   type ConversationId,
   type IdempotencyKey,
   type MessageId,
+  type MessageRevisionId,
   type OutboxId,
   type ParticipantId,
   type WorkspaceId,
 } from "@nech/auth";
 import { Data, Effect, Schema } from "effect";
 
+export const MAX_MESSAGE_MENTIONS = 50;
+export const MAX_RAW_MESSAGE_MENTIONS = 200;
+export const MAX_MESSAGE_BLOCKS = 64;
+export const MAX_TEXT_BLOCK_CODE_POINTS = 16000;
+export const DEFAULT_THREAD_REPLY_LIMIT = 50;
+export const MAX_THREAD_REPLY_LIMIT = 100;
+export const DEFAULT_SEARCH_LIMIT = 20;
+export const MAX_SEARCH_LIMIT = 50;
+export const MAX_SEARCH_QUERY_CODE_POINTS = 256;
+export const MAX_BIGINT_SEQUENCE = 9_223_372_036_854_775_807n;
+export const MAX_INT4 = 2_147_483_647;
+
+const POSITIVE_INT64_PATTERN =
+  "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$";
+
+const NON_NEGATIVE_INT64_PATTERN = `^(?:0|${POSITIVE_INT64_PATTERN.slice(4)}`;
+
+const POSITIVE_INT64_REGEX = new RegExp(POSITIVE_INT64_PATTERN);
+const NON_NEGATIVE_INT64_REGEX = new RegExp(NON_NEGATIVE_INT64_PATTERN);
+
 export const UuidStringSchema = Schema.String.check(Schema.isUUID());
 
 export const SequenceStringSchema = Schema.String.check(
-  Schema.isPattern(/^[1-9][0-9]*$/, {
-    toJsonSchema: () => ({ pattern: "^[1-9][0-9]*$" }),
+  Schema.isPattern(POSITIVE_INT64_REGEX, {
+    toJsonSchema: () => ({ pattern: POSITIVE_INT64_PATTERN }),
+  }),
+);
+
+export const NonNegativeSequenceStringSchema = Schema.String.check(
+  Schema.isPattern(NON_NEGATIVE_INT64_REGEX, {
+    toJsonSchema: () => ({ pattern: NON_NEGATIVE_INT64_PATTERN }),
   }),
 );
 
@@ -25,24 +54,108 @@ export const IsoUtcTimestampSchema = Schema.String.check(
   }),
 );
 
+const NonNegativeIntSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_INT4),
+);
+
+const NonBlankDisplayNameSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(120),
+  Schema.isPattern(/^\s*\S[\s\S]*$/, {
+    toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
+  }),
+);
+
 export const TextBlockSchema = Schema.Struct({
   type: Schema.Literal("text"),
-  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16000)),
+  text: Schema.String.check(
+    Schema.isMinCodePoints(1),
+    Schema.isMaxCodePoints(MAX_TEXT_BLOCK_CODE_POINTS),
+  ),
 });
+
+export const LiveBlocksSchema = Schema.NonEmptyArray(TextBlockSchema).check(
+  Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
+);
+
+export const MessageMentionSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  displayName: NonBlankDisplayNameSchema,
+});
+
+export const LiveConversationMessageSchema = Schema.Struct({
+  status: Schema.Literal("live"),
+  id: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  senderParticipantId: UuidStringSchema,
+  senderDisplayName: NonBlankDisplayNameSchema,
+  sequence: SequenceStringSchema,
+  postedAt: IsoUtcTimestampSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  replyCount: NonNegativeIntSchema,
+  latestReplyAt: Schema.NullOr(IsoUtcTimestampSchema),
+  revisionCount: NonNegativeIntSchema,
+  editedAt: Schema.NullOr(IsoUtcTimestampSchema),
+  deletedAt: Schema.Null,
+  blocks: LiveBlocksSchema,
+  mentions: Schema.Array(MessageMentionSchema).check(
+    Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
+  ),
+});
+
+export const DeletedConversationMessageSchema = Schema.Struct({
+  status: Schema.Literal("deleted"),
+  id: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  senderParticipantId: UuidStringSchema,
+  senderDisplayName: NonBlankDisplayNameSchema,
+  sequence: SequenceStringSchema,
+  postedAt: IsoUtcTimestampSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  replyCount: NonNegativeIntSchema,
+  latestReplyAt: Schema.NullOr(IsoUtcTimestampSchema),
+  revisionCount: NonNegativeIntSchema,
+  editedAt: Schema.NullOr(IsoUtcTimestampSchema),
+  deletedAt: IsoUtcTimestampSchema,
+  blocks: Schema.Tuple([]),
+  mentions: Schema.Tuple([]),
+});
+
+export const ConversationMessageSchema = Schema.Union([
+  LiveConversationMessageSchema,
+  DeletedConversationMessageSchema,
+]);
+
+export const MentionParticipantIdsInputSchema = Schema.Array(
+  UuidStringSchema,
+).check(
+  Schema.isMaxLength(MAX_RAW_MESSAGE_MENTIONS),
+  Schema.makeFilter(
+    (ids: readonly string[]) =>
+      new Set(ids.map((id) => id.toLowerCase())).size <= MAX_MESSAGE_MENTIONS,
+    {
+      description: `at most ${MAX_MESSAGE_MENTIONS} deduplicated mention targets`,
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
 
 export const SendMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(256),
+    Schema.isMinCodePoints(1),
+    Schema.isMaxCodePoints(256),
     Schema.isPattern(/^\s*\S[\s\S]*$/, {
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
   ),
-  blocks: Schema.Array(TextBlockSchema).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(64),
-  ),
+  blocks: LiveBlocksSchema,
+  threadRootMessageId: Schema.optionalKey(UuidStringSchema),
+  broadcastToChannel: Schema.optionalKey(Schema.Boolean),
+  mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
 });
 
 export const SendMessageResponseSchema = Schema.Struct({
@@ -50,16 +163,222 @@ export const SendMessageResponseSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   sequence: SequenceStringSchema,
   postedAt: IsoUtcTimestampSchema,
-  inboxCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  inboxCount: NonNegativeIntSchema,
   replayed: Schema.Boolean,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  mentionParticipantIds: Schema.Array(UuidStringSchema).check(
+    Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
+  ),
+});
+
+export const EditMessageInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  messageId: UuidStringSchema,
+  blocks: LiveBlocksSchema,
+  mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
+  expectedRevision: Schema.optionalKey(NonNegativeIntSchema),
+});
+
+export const EditMessageResponseSchema = Schema.Struct({
+  id: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  senderParticipantId: UuidStringSchema,
+  sequence: SequenceStringSchema,
+  revisionCount: NonNegativeIntSchema,
+  editedAt: Schema.NullOr(IsoUtcTimestampSchema),
+  postedAt: IsoUtcTimestampSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  blocks: LiveBlocksSchema,
+  mentionParticipantIds: Schema.NullOr(
+    Schema.Array(UuidStringSchema).check(
+      Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
+    ),
+  ),
+});
+
+export const DeleteMessageInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  messageId: UuidStringSchema,
+});
+
+export const DeleteMessageResponseSchema = Schema.Struct({
+  id: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  sequence: SequenceStringSchema,
+  deletedAt: IsoUtcTimestampSchema,
+  deletedByParticipantId: UuidStringSchema,
+  alreadyDeleted: Schema.Boolean,
+});
+
+export const ListThreadMessagesInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  threadRootMessageId: UuidStringSchema,
+  limit: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(MAX_THREAD_REPLY_LIMIT),
+    ),
+  ),
+  afterSequence: Schema.optionalKey(NonNegativeSequenceStringSchema),
+});
+
+export const ListThreadMessagesResponseSchema = Schema.Struct({
+  root: ConversationMessageSchema,
+  replies: Schema.Array(ConversationMessageSchema),
+  hasMore: Schema.Boolean,
+  nextAfterSequence: Schema.NullOr(SequenceStringSchema),
+});
+
+export const MessageRevisionSchema = Schema.Struct({
+  id: UuidStringSchema,
+  revisionNumber: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  previousBlocks: LiveBlocksSchema,
+  editedByParticipantId: UuidStringSchema,
+  editedByDisplayName: NonBlankDisplayNameSchema,
+  createdAt: IsoUtcTimestampSchema,
+});
+
+export const ListMessageRevisionsInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  messageId: UuidStringSchema,
+});
+
+export const ListMessageRevisionsResponseSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  revisionCount: NonNegativeIntSchema,
+  currentBlocks: LiveBlocksSchema,
+  editedAt: Schema.NullOr(IsoUtcTimestampSchema),
+  revisions: Schema.Array(MessageRevisionSchema),
+});
+
+export const SearchConversationKindSchema = Schema.Literals([
+  "public_channel",
+  "private_channel",
+  "dm",
+  "group_dm",
+]);
+
+export const SearchMessagesInputSchema = Schema.Struct({
+  query: Schema.String.check(
+    Schema.isMinCodePoints(1),
+    Schema.isMaxCodePoints(MAX_SEARCH_QUERY_CODE_POINTS),
+    Schema.isPattern(/^\s*\S[\s\S]*$/, {
+      toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
+    }),
+  ),
+  conversationId: Schema.optionalKey(UuidStringSchema),
+  senderParticipantId: Schema.optionalKey(UuidStringSchema),
+  limit: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(MAX_SEARCH_LIMIT),
+    ),
+  ),
+});
+
+export const SearchMessageHitSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  conversationKind: SearchConversationKindSchema,
+  channelSlug: Schema.NullOr(Schema.String),
+  channelName: Schema.NullOr(Schema.String),
+  senderParticipantId: UuidStringSchema,
+  senderDisplayName: NonBlankDisplayNameSchema,
+  sequence: SequenceStringSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  postedAt: IsoUtcTimestampSchema,
+  editedAt: Schema.NullOr(IsoUtcTimestampSchema),
+  snippet: Schema.String,
+  blocks: LiveBlocksSchema,
+  mentions: Schema.Array(MessageMentionSchema).check(
+    Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
+  ),
+});
+
+export const SearchMessagesResponseSchema = Schema.Struct({
+  query: Schema.String.check(
+    Schema.isMinCodePoints(1),
+    Schema.isMaxCodePoints(MAX_SEARCH_QUERY_CODE_POINTS),
+  ),
+  hits: Schema.Array(SearchMessageHitSchema),
+});
+
+export const MarkConversationReadInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  lastReadSequence: Schema.optionalKey(NonNegativeSequenceStringSchema),
+});
+
+export const MarkConversationReadResponseSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  lastReadSequence: NonNegativeSequenceStringSchema,
+  unreadCount: NonNegativeIntSchema,
+  unreadMentionCount: NonNegativeIntSchema,
+  markedInboxCount: NonNegativeIntSchema,
 });
 
 export type TextBlock = Schema.Schema.Type<typeof TextBlockSchema>;
+export type MessageMention = Schema.Schema.Type<typeof MessageMentionSchema>;
+export type LiveConversationMessage = Schema.Schema.Type<
+  typeof LiveConversationMessageSchema
+>;
+export type DeletedConversationMessage = Schema.Schema.Type<
+  typeof DeletedConversationMessageSchema
+>;
+export type ConversationMessage = Schema.Schema.Type<
+  typeof ConversationMessageSchema
+>;
 export type SendMessageInput = Schema.Schema.Type<
   typeof SendMessageInputSchema
 >;
 export type SendMessageResponse = Schema.Schema.Type<
   typeof SendMessageResponseSchema
+>;
+export type EditMessageInput = Schema.Schema.Type<
+  typeof EditMessageInputSchema
+>;
+export type EditMessageResponse = Schema.Schema.Type<
+  typeof EditMessageResponseSchema
+>;
+export type DeleteMessageInput = Schema.Schema.Type<
+  typeof DeleteMessageInputSchema
+>;
+export type DeleteMessageResponse = Schema.Schema.Type<
+  typeof DeleteMessageResponseSchema
+>;
+export type ListThreadMessagesInput = Schema.Schema.Type<
+  typeof ListThreadMessagesInputSchema
+>;
+export type ListThreadMessagesResponse = Schema.Schema.Type<
+  typeof ListThreadMessagesResponseSchema
+>;
+export type MessageRevision = Schema.Schema.Type<typeof MessageRevisionSchema>;
+export type ListMessageRevisionsInput = Schema.Schema.Type<
+  typeof ListMessageRevisionsInputSchema
+>;
+export type ListMessageRevisionsResponse = Schema.Schema.Type<
+  typeof ListMessageRevisionsResponseSchema
+>;
+export type SearchConversationKind = Schema.Schema.Type<
+  typeof SearchConversationKindSchema
+>;
+export type SearchMessagesInput = Schema.Schema.Type<
+  typeof SearchMessagesInputSchema
+>;
+export type SearchMessageHit = Schema.Schema.Type<
+  typeof SearchMessageHitSchema
+>;
+export type SearchMessagesResponse = Schema.Schema.Type<
+  typeof SearchMessagesResponseSchema
+>;
+export type MarkConversationReadInput = Schema.Schema.Type<
+  typeof MarkConversationReadInputSchema
+>;
+export type MarkConversationReadResponse = Schema.Schema.Type<
+  typeof MarkConversationReadResponseSchema
 >;
 
 export class InvalidInput extends Data.TaggedError("InvalidInput")<{
@@ -87,6 +406,10 @@ export class ConversationUnavailable extends Data.TaggedError(
   readonly reason: string;
 }> {}
 
+export class MessageUnavailable extends Data.TaggedError("MessageUnavailable")<{
+  readonly reason: string;
+}> {}
+
 export class IdempotencyConflict extends Data.TaggedError(
   "IdempotencyConflict",
 )<{
@@ -110,12 +433,36 @@ export class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{
 }> {}
 
 export type AppendFailure =
-  Forbidden | ConversationUnavailable | IdempotencyConflict;
+  | InvalidInput
+  | Forbidden
+  | ConversationUnavailable
+  | MessageUnavailable
+  | IdempotencyConflict;
 
 export type SendFailure = Unauthenticated | AppendFailure | StorageUnavailable;
 
 export type PostMessageFailure =
   InvalidInput | SendFailure | OutputEncodingFailure;
+
+export type MessageMutationFailure =
+  | InvalidInput
+  | Forbidden
+  | ConversationUnavailable
+  | MessageUnavailable
+  | Conflict;
+
+export type MessageQueryFailure =
+  InvalidInput | Forbidden | ConversationUnavailable | MessageUnavailable;
+
+export type MessageOperationFailure =
+  | InvalidInput
+  | Unauthenticated
+  | Forbidden
+  | ConversationUnavailable
+  | MessageUnavailable
+  | Conflict
+  | OutputEncodingFailure
+  | StorageUnavailable;
 
 export interface Conversation {
   readonly id: ConversationId;
@@ -131,11 +478,60 @@ export interface WebhookEventClaim {
   readonly eventId: string;
 }
 
+export interface MessageMentionSnapshot {
+  readonly participantId: ParticipantId;
+  readonly displayName: string;
+}
+
+export interface LiveConversationMessageSnapshot {
+  readonly status: "live";
+  readonly id: MessageId;
+  readonly conversationId: ConversationId;
+  readonly senderParticipantId: ParticipantId;
+  readonly senderDisplayName: string;
+  readonly sequence: bigint;
+  readonly postedAt: Date;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly replyCount: number;
+  readonly latestReplyAt: Date | null;
+  readonly revisionCount: number;
+  readonly editedAt: Date | null;
+  readonly deletedAt: null;
+  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly mentions: readonly MessageMentionSnapshot[];
+}
+
+export interface DeletedConversationMessageSnapshot {
+  readonly status: "deleted";
+  readonly id: MessageId;
+  readonly conversationId: ConversationId;
+  readonly senderParticipantId: ParticipantId;
+  readonly senderDisplayName: string;
+  readonly sequence: bigint;
+  readonly postedAt: Date;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly replyCount: number;
+  readonly latestReplyAt: Date | null;
+  readonly revisionCount: number;
+  readonly editedAt: Date | null;
+  readonly deletedAt: Date;
+  readonly blocks: readonly [];
+  readonly mentions: readonly [];
+}
+
+export type ConversationMessageSnapshot =
+  LiveConversationMessageSnapshot | DeletedConversationMessageSnapshot;
+
 export interface SendMessage {
   readonly _tag: "SendMessage";
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
   readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly threadRootMessageId?: MessageId | undefined;
+  readonly broadcastToChannel?: boolean | undefined;
+  readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly webhookEvent?: WebhookEventClaim | undefined;
 }
 
@@ -147,6 +543,9 @@ export interface PostedMessage {
   readonly outboxId: OutboxId | undefined;
   readonly inboxCount: number;
   readonly replayed: boolean;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly mentionParticipantIds: readonly ParticipantId[];
 }
 
 export interface MessagePosted {
@@ -160,6 +559,151 @@ export interface MessagePosted {
   readonly outboxId: OutboxId | undefined;
   readonly inboxCount: number;
   readonly replayed: boolean;
+}
+
+export interface EditMessageCommand {
+  readonly _tag: "EditMessageCommand";
+  readonly conversationId: ConversationId;
+  readonly messageId: MessageId;
+  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
+  readonly expectedRevision?: number | undefined;
+}
+
+export interface EditedMessageSnapshot {
+  readonly id: MessageId;
+  readonly conversationId: ConversationId;
+  readonly senderParticipantId: ParticipantId;
+  readonly sequence: bigint;
+  readonly revisionCount: number;
+  readonly editedAt: Date | null;
+  readonly postedAt: Date;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly mentionParticipantIds: readonly ParticipantId[] | null;
+}
+
+export interface DeleteMessageCommand {
+  readonly _tag: "DeleteMessageCommand";
+  readonly conversationId: ConversationId;
+  readonly messageId: MessageId;
+}
+
+export interface DeletedMessageSnapshot {
+  readonly id: MessageId;
+  readonly conversationId: ConversationId;
+  readonly sequence: bigint;
+  readonly deletedAt: Date;
+  readonly deletedByParticipantId: ParticipantId;
+  readonly alreadyDeleted: boolean;
+}
+
+export interface ListThreadMessagesQuery {
+  readonly _tag: "ListThreadMessagesQuery";
+  readonly conversationId: ConversationId;
+  readonly threadRootMessageId: MessageId;
+  readonly limit: number;
+  readonly afterSequence?: bigint | undefined;
+}
+
+export interface ThreadMessagesSnapshot {
+  readonly root: ConversationMessageSnapshot;
+  readonly replies: readonly ConversationMessageSnapshot[];
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: bigint | null;
+}
+
+export interface ListMessageRevisionsQuery {
+  readonly _tag: "ListMessageRevisionsQuery";
+  readonly conversationId: ConversationId;
+  readonly messageId: MessageId;
+}
+
+export interface MessageRevisionSnapshot {
+  readonly id: MessageRevisionId;
+  readonly revisionNumber: number;
+  readonly previousBlocks: readonly [TextBlock, ...TextBlock[]];
+  readonly editedByParticipantId: ParticipantId;
+  readonly editedByDisplayName: string;
+  readonly createdAt: Date;
+}
+
+export interface MessageRevisionsListSnapshot {
+  readonly messageId: MessageId;
+  readonly conversationId: ConversationId;
+  readonly revisionCount: number;
+  readonly currentBlocks: readonly [TextBlock, ...TextBlock[]];
+  readonly editedAt: Date | null;
+  readonly revisions: readonly MessageRevisionSnapshot[];
+}
+
+export interface SearchMessagesQueryCommand {
+  readonly _tag: "SearchMessagesQueryCommand";
+  readonly query: string;
+  readonly conversationId?: ConversationId | undefined;
+  readonly senderParticipantId?: ParticipantId | undefined;
+  readonly limit: number;
+}
+
+export interface SearchMessageHitSnapshot {
+  readonly messageId: MessageId;
+  readonly conversationId: ConversationId;
+  readonly conversationKind: SearchConversationKind;
+  readonly channelSlug: string | null;
+  readonly channelName: string | null;
+  readonly senderParticipantId: ParticipantId;
+  readonly senderDisplayName: string;
+  readonly sequence: bigint;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly postedAt: Date;
+  readonly editedAt: Date | null;
+  readonly snippet: string;
+  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly mentions: readonly MessageMentionSnapshot[];
+}
+
+export interface SearchMessagesResultSnapshot {
+  readonly query: string;
+  readonly hits: readonly SearchMessageHitSnapshot[];
+}
+
+export interface MarkConversationReadCommand {
+  readonly _tag: "MarkConversationReadCommand";
+  readonly conversationId: ConversationId;
+  readonly lastReadSequence?: bigint | undefined;
+}
+
+export interface ReadCursorSnapshot {
+  readonly conversationId: ConversationId;
+  readonly lastReadSequence: bigint;
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
+  readonly markedInboxCount: number;
+}
+
+function parseMentionIdList(
+  rawIds: readonly string[],
+  issues: string[],
+): readonly ParticipantId[] {
+  const unique = new Set<ParticipantId>();
+  for (const rawId of rawIds) {
+    const parsed = parseParticipantId(rawId);
+    if (!parsed.ok) {
+      issues.push("mentionParticipantIds must contain valid UUIDs");
+      return [];
+    }
+    unique.add(parsed.value);
+  }
+  const sorted = [...unique].sort();
+  if (sorted.length > MAX_MESSAGE_MENTIONS) {
+    issues.push(
+      `at most ${MAX_MESSAGE_MENTIONS} unique mentions are allowed per message`,
+    );
+    return [];
+  }
+  return sorted;
 }
 
 export function parseSendMessageCommand(
@@ -177,6 +721,24 @@ export function parseSendMessageCommand(
   const [firstBlock, ...restBlocks] = input.blocks;
   if (firstBlock === undefined) {
     issues.push("blocks must contain at least one text block");
+  }
+  let parsedRoot: MessageId | undefined;
+  if (input.threadRootMessageId !== undefined) {
+    const checked = parseMessageId(input.threadRootMessageId);
+    if (!checked.ok) {
+      issues.push("invalid threadRootMessageId");
+    } else {
+      parsedRoot = checked.value;
+    }
+  }
+  if (input.broadcastToChannel === true && parsedRoot === undefined) {
+    issues.push(
+      "broadcastToChannel is only valid when replying to a threadRootMessageId",
+    );
+  }
+  let parsedMentions: readonly ParticipantId[] | undefined;
+  if (input.mentionParticipantIds !== undefined) {
+    parsedMentions = parseMentionIdList(input.mentionParticipantIds, issues);
   }
   if (
     !parsedConversation.ok ||
@@ -196,6 +758,265 @@ export function parseSendMessageCommand(
     conversationId: parsedConversation.value,
     idempotencyKey: parsedKey.value,
     blocks: [firstBlock, ...restBlocks],
+    ...(parsedRoot !== undefined ? { threadRootMessageId: parsedRoot } : {}),
+    ...(input.broadcastToChannel !== undefined
+      ? { broadcastToChannel: input.broadcastToChannel }
+      : {}),
+    ...(parsedMentions !== undefined
+      ? { mentionParticipantIds: parsedMentions }
+      : {}),
+  });
+}
+
+export function parseEditMessageCommand(
+  input: EditMessageInput,
+): Effect.Effect<EditMessageCommand, InvalidInput> {
+  const issues: string[] = [];
+  const parsedConv = parseConversationId(input.conversationId);
+  if (!parsedConv.ok) issues.push("invalid conversation identifier");
+  const parsedMsg = parseMessageId(input.messageId);
+  if (!parsedMsg.ok) issues.push("invalid message identifier");
+  const [firstBlock, ...restBlocks] = input.blocks;
+  if (firstBlock === undefined) {
+    issues.push("blocks must contain at least one text block");
+  }
+  let parsedMentions: readonly ParticipantId[] | undefined;
+  if (input.mentionParticipantIds !== undefined) {
+    parsedMentions = parseMentionIdList(input.mentionParticipantIds, issues);
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    (!Number.isSafeInteger(input.expectedRevision) ||
+      input.expectedRevision < 0 ||
+      input.expectedRevision > MAX_INT4)
+  ) {
+    issues.push("expectedRevision must be a non-negative 32-bit integer");
+  }
+  if (
+    !parsedConv.ok ||
+    !parsedMsg.ok ||
+    firstBlock === undefined ||
+    issues.length > 0
+  ) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: issues[0] ?? "invalid edit message input",
+        issues,
+      }),
+    );
+  }
+  return Effect.succeed({
+    _tag: "EditMessageCommand",
+    conversationId: parsedConv.value,
+    messageId: parsedMsg.value,
+    blocks: [firstBlock, ...restBlocks],
+    ...(parsedMentions !== undefined
+      ? { mentionParticipantIds: parsedMentions }
+      : {}),
+    ...(input.expectedRevision !== undefined
+      ? { expectedRevision: input.expectedRevision }
+      : {}),
+  });
+}
+
+export function parseDeleteMessageCommand(
+  input: DeleteMessageInput,
+): Effect.Effect<DeleteMessageCommand, InvalidInput> {
+  const parsedConv = parseConversationId(input.conversationId);
+  const parsedMsg = parseMessageId(input.messageId);
+  if (!parsedConv.ok || !parsedMsg.ok) {
+    const reason = !parsedConv.ok
+      ? "invalid conversation identifier"
+      : "invalid message identifier";
+    return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+  }
+  return Effect.succeed({
+    _tag: "DeleteMessageCommand",
+    conversationId: parsedConv.value,
+    messageId: parsedMsg.value,
+  });
+}
+
+export function parseListThreadMessagesQuery(
+  input: ListThreadMessagesInput,
+): Effect.Effect<ListThreadMessagesQuery, InvalidInput> {
+  const parsedConv = parseConversationId(input.conversationId);
+  const parsedRoot = parseMessageId(input.threadRootMessageId);
+  const limit = input.limit ?? DEFAULT_THREAD_REPLY_LIMIT;
+  if (!parsedConv.ok) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: "invalid conversation identifier",
+        issues: ["invalid conversation identifier"],
+      }),
+    );
+  }
+  if (!parsedRoot.ok) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: "invalid threadRootMessageId",
+        issues: ["invalid threadRootMessageId"],
+      }),
+    );
+  }
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > MAX_THREAD_REPLY_LIMIT
+  ) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: `limit must be between 1 and ${MAX_THREAD_REPLY_LIMIT}`,
+        issues: [`limit must be between 1 and ${MAX_THREAD_REPLY_LIMIT}`],
+      }),
+    );
+  }
+  let afterSequence: bigint | undefined;
+  if (input.afterSequence !== undefined) {
+    if (!/^(0|[1-9][0-9]*)$/.test(input.afterSequence)) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "invalid afterSequence",
+          issues: ["invalid afterSequence"],
+        }),
+      );
+    }
+    const seqVal = BigInt(input.afterSequence);
+    if (seqVal < 0n || seqVal > MAX_BIGINT_SEQUENCE) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "afterSequence is out of valid range",
+          issues: ["afterSequence is out of valid range"],
+        }),
+      );
+    }
+    afterSequence = seqVal;
+  }
+  return Effect.succeed({
+    _tag: "ListThreadMessagesQuery",
+    conversationId: parsedConv.value,
+    threadRootMessageId: parsedRoot.value,
+    limit,
+    ...(afterSequence !== undefined ? { afterSequence } : {}),
+  });
+}
+
+export function parseListMessageRevisionsQuery(
+  input: ListMessageRevisionsInput,
+): Effect.Effect<ListMessageRevisionsQuery, InvalidInput> {
+  const parsedConv = parseConversationId(input.conversationId);
+  const parsedMsg = parseMessageId(input.messageId);
+  if (!parsedConv.ok || !parsedMsg.ok) {
+    const reason = !parsedConv.ok
+      ? "invalid conversation identifier"
+      : "invalid message identifier";
+    return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+  }
+  return Effect.succeed({
+    _tag: "ListMessageRevisionsQuery",
+    conversationId: parsedConv.value,
+    messageId: parsedMsg.value,
+  });
+}
+
+export function parseSearchMessagesQuery(
+  input: SearchMessagesInput,
+): Effect.Effect<SearchMessagesQueryCommand, InvalidInput> {
+  const trimmed = input.query.trim();
+  const codePointLen = Array.from(trimmed).length;
+  if (codePointLen < 1 || codePointLen > MAX_SEARCH_QUERY_CODE_POINTS) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: `query must be between 1 and ${MAX_SEARCH_QUERY_CODE_POINTS} characters`,
+        issues: [
+          `query must be between 1 and ${MAX_SEARCH_QUERY_CODE_POINTS} characters`,
+        ],
+      }),
+    );
+  }
+  let parsedConv: ConversationId | undefined;
+  if (input.conversationId !== undefined) {
+    const checked = parseConversationId(input.conversationId);
+    if (!checked.ok) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "invalid conversation identifier",
+          issues: ["invalid conversation identifier"],
+        }),
+      );
+    }
+    parsedConv = checked.value;
+  }
+  let parsedSender: ParticipantId | undefined;
+  if (input.senderParticipantId !== undefined) {
+    const checked = parseParticipantId(input.senderParticipantId);
+    if (!checked.ok) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "invalid senderParticipantId",
+          issues: ["invalid senderParticipantId"],
+        }),
+      );
+    }
+    parsedSender = checked.value;
+  }
+  const limit = input.limit ?? DEFAULT_SEARCH_LIMIT;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_SEARCH_LIMIT) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: `limit must be between 1 and ${MAX_SEARCH_LIMIT}`,
+        issues: [`limit must be between 1 and ${MAX_SEARCH_LIMIT}`],
+      }),
+    );
+  }
+  return Effect.succeed({
+    _tag: "SearchMessagesQueryCommand",
+    query: trimmed,
+    ...(parsedConv !== undefined ? { conversationId: parsedConv } : {}),
+    ...(parsedSender !== undefined
+      ? { senderParticipantId: parsedSender }
+      : {}),
+    limit,
+  });
+}
+
+export function parseMarkConversationReadCommand(
+  input: MarkConversationReadInput,
+): Effect.Effect<MarkConversationReadCommand, InvalidInput> {
+  const parsedConv = parseConversationId(input.conversationId);
+  if (!parsedConv.ok) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: "invalid conversation identifier",
+        issues: ["invalid conversation identifier"],
+      }),
+    );
+  }
+  let parsedSeq: bigint | undefined;
+  if (input.lastReadSequence !== undefined) {
+    if (!/^(0|[1-9][0-9]*)$/.test(input.lastReadSequence)) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "lastReadSequence must be a non-negative integer string",
+          issues: ["lastReadSequence must be a non-negative integer string"],
+        }),
+      );
+    }
+    const seqVal = BigInt(input.lastReadSequence);
+    if (seqVal < 0n || seqVal > MAX_BIGINT_SEQUENCE) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "lastReadSequence is out of valid range",
+          issues: ["lastReadSequence is out of valid range"],
+        }),
+      );
+    }
+    parsedSeq = seqVal;
+  }
+  return Effect.succeed({
+    _tag: "MarkConversationReadCommand",
+    conversationId: parsedConv.value,
+    ...(parsedSeq !== undefined ? { lastReadSequence: parsedSeq } : {}),
   });
 }
 
@@ -231,6 +1052,66 @@ export function applyMessagePosted(
   };
 }
 
+export function toConversationMessageWireRecord(
+  message: ConversationMessageSnapshot,
+): ConversationMessage {
+  switch (message.status) {
+    case "live":
+      return {
+        status: "live",
+        id: message.id,
+        conversationId: message.conversationId,
+        senderParticipantId: message.senderParticipantId,
+        senderDisplayName: message.senderDisplayName,
+        sequence: message.sequence.toString(),
+        postedAt: message.postedAt.toISOString(),
+        threadRootMessageId: message.threadRootMessageId,
+        broadcastToChannel: message.broadcastToChannel,
+        replyCount: message.replyCount,
+        latestReplyAt:
+          message.latestReplyAt === null
+            ? null
+            : message.latestReplyAt.toISOString(),
+        revisionCount: message.revisionCount,
+        editedAt:
+          message.editedAt === null ? null : message.editedAt.toISOString(),
+        deletedAt: null,
+        blocks: message.blocks,
+        mentions: message.mentions.map((mention) => ({
+          participantId: mention.participantId,
+          displayName: mention.displayName,
+        })),
+      };
+    case "deleted":
+      return {
+        status: "deleted",
+        id: message.id,
+        conversationId: message.conversationId,
+        senderParticipantId: message.senderParticipantId,
+        senderDisplayName: message.senderDisplayName,
+        sequence: message.sequence.toString(),
+        postedAt: message.postedAt.toISOString(),
+        threadRootMessageId: message.threadRootMessageId,
+        broadcastToChannel: message.broadcastToChannel,
+        replyCount: message.replyCount,
+        latestReplyAt:
+          message.latestReplyAt === null
+            ? null
+            : message.latestReplyAt.toISOString(),
+        revisionCount: message.revisionCount,
+        editedAt:
+          message.editedAt === null ? null : message.editedAt.toISOString(),
+        deletedAt: message.deletedAt.toISOString(),
+        blocks: [],
+        mentions: [],
+      };
+    default: {
+      const unhandled: never = message;
+      return unhandled;
+    }
+  }
+}
+
 export function toSendMessageWireRecord(
   posted: PostedMessage,
 ): SendMessageResponse {
@@ -241,5 +1122,116 @@ export function toSendMessageWireRecord(
     postedAt: posted.postedAt.toISOString(),
     inboxCount: posted.inboxCount,
     replayed: posted.replayed,
+    threadRootMessageId: posted.threadRootMessageId,
+    broadcastToChannel: posted.broadcastToChannel,
+    mentionParticipantIds: [...posted.mentionParticipantIds],
+  };
+}
+
+export function toEditMessageWireRecord(
+  edited: EditedMessageSnapshot,
+): EditMessageResponse {
+  return {
+    id: edited.id,
+    conversationId: edited.conversationId,
+    senderParticipantId: edited.senderParticipantId,
+    sequence: edited.sequence.toString(),
+    revisionCount: edited.revisionCount,
+    editedAt: edited.editedAt === null ? null : edited.editedAt.toISOString(),
+    postedAt: edited.postedAt.toISOString(),
+    threadRootMessageId: edited.threadRootMessageId,
+    broadcastToChannel: edited.broadcastToChannel,
+    blocks: edited.blocks,
+    mentionParticipantIds:
+      edited.mentionParticipantIds === null
+        ? null
+        : [...edited.mentionParticipantIds],
+  };
+}
+
+export function toDeleteMessageWireRecord(
+  deleted: DeletedMessageSnapshot,
+): DeleteMessageResponse {
+  return {
+    id: deleted.id,
+    conversationId: deleted.conversationId,
+    sequence: deleted.sequence.toString(),
+    deletedAt: deleted.deletedAt.toISOString(),
+    deletedByParticipantId: deleted.deletedByParticipantId,
+    alreadyDeleted: deleted.alreadyDeleted,
+  };
+}
+
+export function toListThreadMessagesWireRecord(
+  thread: ThreadMessagesSnapshot,
+): ListThreadMessagesResponse {
+  return {
+    root: toConversationMessageWireRecord(thread.root),
+    replies: thread.replies.map(toConversationMessageWireRecord),
+    hasMore: thread.hasMore,
+    nextAfterSequence:
+      thread.nextAfterSequence === null
+        ? null
+        : thread.nextAfterSequence.toString(),
+  };
+}
+
+export function toListMessageRevisionsWireRecord(
+  list: MessageRevisionsListSnapshot,
+): ListMessageRevisionsResponse {
+  return {
+    messageId: list.messageId,
+    conversationId: list.conversationId,
+    revisionCount: list.revisionCount,
+    currentBlocks: list.currentBlocks,
+    editedAt: list.editedAt === null ? null : list.editedAt.toISOString(),
+    revisions: list.revisions.map((rev) => ({
+      id: rev.id,
+      revisionNumber: rev.revisionNumber,
+      previousBlocks: rev.previousBlocks,
+      editedByParticipantId: rev.editedByParticipantId,
+      editedByDisplayName: rev.editedByDisplayName,
+      createdAt: rev.createdAt.toISOString(),
+    })),
+  };
+}
+
+export function toSearchMessagesWireRecord(
+  result: SearchMessagesResultSnapshot,
+): SearchMessagesResponse {
+  return {
+    query: result.query,
+    hits: result.hits.map((hit) => ({
+      messageId: hit.messageId,
+      conversationId: hit.conversationId,
+      conversationKind: hit.conversationKind,
+      channelSlug: hit.channelSlug,
+      channelName: hit.channelName,
+      senderParticipantId: hit.senderParticipantId,
+      senderDisplayName: hit.senderDisplayName,
+      sequence: hit.sequence.toString(),
+      threadRootMessageId: hit.threadRootMessageId,
+      broadcastToChannel: hit.broadcastToChannel,
+      postedAt: hit.postedAt.toISOString(),
+      editedAt: hit.editedAt === null ? null : hit.editedAt.toISOString(),
+      snippet: hit.snippet,
+      blocks: hit.blocks,
+      mentions: hit.mentions.map((mention) => ({
+        participantId: mention.participantId,
+        displayName: mention.displayName,
+      })),
+    })),
+  };
+}
+
+export function toMarkConversationReadWireRecord(
+  cursor: ReadCursorSnapshot,
+): MarkConversationReadResponse {
+  return {
+    conversationId: cursor.conversationId,
+    lastReadSequence: cursor.lastReadSequence.toString(),
+    unreadCount: cursor.unreadCount,
+    unreadMentionCount: cursor.unreadMentionCount,
+    markedInboxCount: cursor.markedInboxCount,
   };
 }

@@ -1,42 +1,138 @@
-import type { SendMessageInputDto, TextBlockDto } from "@nech/contracts";
-import { NextResponse, type NextRequest } from "next/server";
-import { submitShellMessage } from "../../../../../lib/api-client";
+import type {
+  EditMessageInputDto,
+  SendMessageInputDto,
+  TextBlockDto,
+} from "@nech/contracts";
+import type { NextRequest, NextResponse } from "next/server";
 import {
-  assertSameOriginMutation,
-  NO_STORE_HEADERS,
-} from "../../../../../lib/origin";
+  deleteMessage,
+  editMessage,
+  sendMessage,
+} from "../../../../../lib/api-client";
+import {
+  jsonError,
+  readJsonBody,
+  relayApiResult,
+  requireSameOrigin,
+  requireUniqueQueryParams,
+  resolveWorkspaceRouteContext,
+} from "../../../../../lib/route-helpers";
 import { isRecord } from "../../../../../lib/shared";
 
 interface RouteParams {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
 }
 
-function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
-  if (
-    !isRecord(raw) ||
-    typeof raw.conversationId !== "string" ||
-    typeof raw.idempotencyKey !== "string" ||
-    !Array.isArray(raw.blocks) ||
-    raw.blocks.length === 0
-  ) {
+function parseNonEmptyBlocks(
+  raw: unknown,
+): readonly [TextBlockDto, ...TextBlockDto[]] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 64) {
     return undefined;
   }
   const blocks: TextBlockDto[] = [];
-  for (const item of raw.blocks) {
+  for (const item of raw) {
     if (
       !isRecord(item) ||
       item.type !== "text" ||
       typeof item.text !== "string" ||
-      item.text.trim() === ""
+      item.text.length === 0
     ) {
       return undefined;
     }
     blocks.push({ type: "text", text: item.text });
   }
+  if (!blocks.some((block) => block.text.trim() !== "")) {
+    return undefined;
+  }
+  const [first, ...rest] = blocks;
+  return first === undefined ? undefined : [first, ...rest];
+}
+
+function parseOptionalStringArray(
+  raw: unknown,
+):
+  | { readonly ok: true; readonly value: readonly string[] | undefined }
+  | { readonly ok: false } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (!Array.isArray(raw) || !raw.every((item) => typeof item === "string")) {
+    return { ok: false };
+  }
+  return { ok: true, value: raw };
+}
+
+function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.conversationId !== "string" ||
+    typeof raw.idempotencyKey !== "string"
+  ) {
+    return undefined;
+  }
+  const blocks = parseNonEmptyBlocks(raw.blocks);
+  if (blocks === undefined) return undefined;
+  if (
+    raw.threadRootMessageId !== undefined &&
+    typeof raw.threadRootMessageId !== "string"
+  ) {
+    return undefined;
+  }
+  if (
+    raw.broadcastToChannel !== undefined &&
+    typeof raw.broadcastToChannel !== "boolean"
+  ) {
+    return undefined;
+  }
+  const mentions = parseOptionalStringArray(raw.mentionParticipantIds);
+  if (!mentions.ok) return undefined;
+
   return {
     conversationId: raw.conversationId,
     idempotencyKey: raw.idempotencyKey,
     blocks,
+    ...(raw.threadRootMessageId !== undefined
+      ? { threadRootMessageId: raw.threadRootMessageId }
+      : {}),
+    ...(raw.broadcastToChannel !== undefined
+      ? { broadcastToChannel: raw.broadcastToChannel }
+      : {}),
+    ...(mentions.value !== undefined
+      ? { mentionParticipantIds: mentions.value }
+      : {}),
+  };
+}
+
+function parseEditBody(raw: unknown): EditMessageInputDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.conversationId !== "string" ||
+    typeof raw.messageId !== "string"
+  ) {
+    return undefined;
+  }
+  const blocks = parseNonEmptyBlocks(raw.blocks);
+  if (blocks === undefined) return undefined;
+  const mentions = parseOptionalStringArray(raw.mentionParticipantIds);
+  if (!mentions.ok) return undefined;
+  if (
+    raw.expectedRevision !== undefined &&
+    (typeof raw.expectedRevision !== "number" ||
+      !Number.isSafeInteger(raw.expectedRevision) ||
+      raw.expectedRevision < 0 ||
+      raw.expectedRevision > 2_147_483_647)
+  ) {
+    return undefined;
+  }
+
+  return {
+    conversationId: raw.conversationId,
+    messageId: raw.messageId,
+    blocks,
+    ...(mentions.value !== undefined
+      ? { mentionParticipantIds: mentions.value }
+      : {}),
+    ...(raw.expectedRevision !== undefined
+      ? { expectedRevision: raw.expectedRevision }
+      : {}),
   };
 }
 
@@ -44,77 +140,107 @@ export async function POST(
   request: NextRequest,
   context: RouteParams,
 ): Promise<NextResponse> {
-  const originCheck = assertSameOriginMutation(request);
-  if (!originCheck.ok) {
-    return NextResponse.json(
-      { error: { code: "FORBIDDEN", message: originCheck.message } },
-      { status: originCheck.status, headers: NO_STORE_HEADERS },
-    );
-  }
+  const denied = requireSameOrigin(request);
+  if (denied !== null) return denied;
 
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: { code: "INVALID_INPUT", message: "malformed JSON body" } },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
+  const body = await readJsonBody(request);
+  if (!body.ok) return body.response;
 
-  const parsedInput = parseSendBody(rawBody);
+  const parsedInput = parseSendBody(body.body);
   if (parsedInput === undefined) {
-    return NextResponse.json(
-      {
-        error: {
-          code: "INVALID_INPUT",
-          message:
-            "conversationId, idempotencyKey, and non-empty text blocks are required",
-        },
-      },
-      { status: 400, headers: NO_STORE_HEADERS },
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "conversationId, idempotencyKey, and non-empty text blocks are required",
     );
   }
 
   const { workspaceSlug } = await context.params;
-  const outcome = await submitShellMessage(workspaceSlug, parsedInput, {
-    signal: request.signal,
-  });
+  const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
+  if (!ctx.ok) return ctx.response;
 
-  switch (outcome.kind) {
-    case "ok":
-      return NextResponse.json(outcome.message, {
-        status: 201,
-        headers: NO_STORE_HEADERS,
-      });
-    case "unauthenticated":
-      return NextResponse.json(
-        {
-          error: {
-            code: "UNAUTHENTICATED",
-            message: "authentication required",
-          },
-        },
-        { status: 401, headers: NO_STORE_HEADERS },
-      );
-    case "not_found":
-      return NextResponse.json(
-        {
-          error: {
-            code: "CONVERSATION_UNAVAILABLE",
-            message: "workspace not found",
-          },
-        },
-        { status: 404, headers: NO_STORE_HEADERS },
-      );
-    case "error":
-      return NextResponse.json(
-        { error: { code: outcome.code, message: outcome.message } },
-        { status: outcome.status, headers: NO_STORE_HEADERS },
-      );
-    default: {
-      const unhandled: never = outcome;
-      return unhandled;
-    }
+  return relayApiResult(
+    await sendMessage(ctx.accessToken, ctx.workspaceId, parsedInput, {
+      signal: request.signal,
+    }),
+  );
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: RouteParams,
+): Promise<NextResponse> {
+  const denied = requireSameOrigin(request);
+  if (denied !== null) return denied;
+
+  const body = await readJsonBody(request);
+  if (!body.ok) return body.response;
+
+  const parsedInput = parseEditBody(body.body);
+  if (parsedInput === undefined) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "conversationId, messageId, and non-empty text blocks are required",
+    );
   }
+
+  const { workspaceSlug } = await context.params;
+  const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
+  if (!ctx.ok) return ctx.response;
+
+  return relayApiResult(
+    await editMessage(ctx.accessToken, ctx.workspaceId, parsedInput, {
+      signal: request.signal,
+    }),
+  );
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: RouteParams,
+): Promise<NextResponse> {
+  const denied = requireSameOrigin(request);
+  if (denied !== null) return denied;
+
+  const bodyText = await request.text();
+  if (bodyText.trim().length > 0) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "DELETE requests must pass parameters in the query string",
+    );
+  }
+
+  const dupQuery = requireUniqueQueryParams(request);
+  if (dupQuery !== null) return dupQuery;
+
+  const conversationId = request.nextUrl.searchParams.get("conversationId");
+  const messageId = request.nextUrl.searchParams.get("messageId");
+  if (
+    conversationId === null ||
+    conversationId.trim() === "" ||
+    messageId === null ||
+    messageId.trim() === ""
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "conversationId and messageId query parameters are required",
+    );
+  }
+
+  const { workspaceSlug } = await context.params;
+  const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
+  if (!ctx.ok) return ctx.response;
+
+  return relayApiResult(
+    await deleteMessage(
+      ctx.accessToken,
+      ctx.workspaceId,
+      conversationId,
+      messageId,
+      { signal: request.signal },
+    ),
+  );
 }

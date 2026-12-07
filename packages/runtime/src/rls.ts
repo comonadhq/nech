@@ -18,17 +18,23 @@ import {
   createChannelInTx,
   createDirectMessageInTx,
   createWorkspaceWithGeneral,
+  deleteMessageInTx,
+  editMessageInTx,
   issueWorkspaceInviteInTx,
   joinPublicChannelInTx,
   leaveConversationInTx,
   listChannelInstructionsInTx,
+  listMessageRevisionsInTx,
+  listThreadMessagesInTx,
   listWorkspaceInvitesInTx,
   loadWorkspaceShellInTx,
+  markConversationReadInTx,
   previewWorkspaceInvite,
   publishChannelInstructionsInTx,
   redeemWorkspaceInvite,
   removeConversationMemberInTx,
   revokeWorkspaceInviteInTx,
+  searchMessagesInTx,
   updateChannelInTx,
   updateChannelMemberRoleInTx,
   withRlsTransaction,
@@ -36,6 +42,8 @@ import {
   type ConversationLifecycleFailure as DbConversationFailure,
   type InviteManageFailure as DbInviteManageFailure,
   type InviteRedeemFailure as DbInviteRedeemFailure,
+  type MessageMutationFailure as DbMessageMutationFailure,
+  type MessageQueryFailure as DbMessageQueryFailure,
   type RlsDb,
   type RlsTx,
   type StorageFailure,
@@ -49,6 +57,7 @@ import {
   IdempotencyConflict,
   InvalidInput,
   InviteUnavailable,
+  MessageUnavailable,
   RateLimited,
   StorageUnavailable,
   type AddConversationMemberCommand,
@@ -61,17 +70,31 @@ import {
   type CreateDirectMessageCommand,
   type CreatedWorkspaceSnapshot,
   type CreateWorkspaceCommand,
+  type DeletedMessageSnapshot,
+  type DeleteMessageCommand,
+  type EditedMessageSnapshot,
+  type EditMessageCommand,
   type IssuedWorkspaceInviteSnapshot,
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
+  type ListMessageRevisionsQuery,
+  type ListThreadMessagesQuery,
   type LoadWorkspaceShellQuery,
+  type MarkConversationReadCommand,
+  type MessageMutationFailure,
+  type MessageQueryFailure,
+  type MessageRevisionsListSnapshot,
   type PostedMessage,
   type PreviewWorkspaceInviteCommand,
   type PublishChannelInstructionsCommand,
+  type ReadCursorSnapshot,
   type RedeemWorkspaceInviteCommand,
   type RemoveConversationMemberCommand,
   type RevokeWorkspaceInviteCommand,
+  type SearchMessagesQueryCommand,
+  type SearchMessagesResultSnapshot,
   type SendMessage,
+  type ThreadMessagesSnapshot,
   type UpdateChannelCommand,
   type UpdateChannelMemberRoleCommand,
   type WorkspaceInvitePreviewSnapshot,
@@ -86,12 +109,60 @@ function mapDbFailure(
   error: DbAppendFailure | StorageFailure,
 ): AppendFailure | StorageUnavailable {
   switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
       return new Forbidden({ reason: error.reason });
     case "ConversationUnavailable":
       return new ConversationUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapMessageMutationFailure(
+  error: DbMessageMutationFailure | StorageFailure,
+): MessageMutationFailure | StorageUnavailable {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapMessageQueryFailure(
+  error: DbMessageQueryFailure | StorageFailure,
+): MessageQueryFailure | StorageUnavailable {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -237,11 +308,131 @@ function createMessageTransactionScope(
             conversationId: command.conversationId,
             idempotencyKey: command.idempotencyKey,
             blocks: command.blocks,
+            ...(command.threadRootMessageId !== undefined
+              ? { threadRootMessageId: command.threadRootMessageId }
+              : {}),
+            ...(command.broadcastToChannel !== undefined
+              ? { broadcastToChannel: command.broadcastToChannel }
+              : {}),
+            ...(command.mentionParticipantIds !== undefined
+              ? { mentionParticipantIds: command.mentionParticipantIds }
+              : {}),
             ...(command.webhookEvent !== undefined
               ? { webhookEvent: command.webhookEvent }
               : {}),
           }),
         mapDbFailure,
+      ),
+
+    editMessage: (
+      command: EditMessageCommand,
+    ): Effect.Effect<
+      EditedMessageSnapshot,
+      MessageMutationFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          editMessageInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            messageId: command.messageId,
+            blocks: command.blocks,
+            ...(command.mentionParticipantIds !== undefined
+              ? { mentionParticipantIds: command.mentionParticipantIds }
+              : {}),
+            ...(command.expectedRevision !== undefined
+              ? { expectedRevision: command.expectedRevision }
+              : {}),
+          }),
+        mapMessageMutationFailure,
+      ),
+
+    deleteMessage: (
+      command: DeleteMessageCommand,
+    ): Effect.Effect<
+      DeletedMessageSnapshot,
+      MessageMutationFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          deleteMessageInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            messageId: command.messageId,
+          }),
+        mapMessageMutationFailure,
+      ),
+
+    listThreadMessages: (
+      query: ListThreadMessagesQuery,
+    ): Effect.Effect<
+      ThreadMessagesSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          listThreadMessagesInTx(
+            rlsTx,
+            principal,
+            query.conversationId,
+            query.threadRootMessageId,
+            query.limit,
+            query.afterSequence,
+          ),
+        mapMessageQueryFailure,
+      ),
+
+    listMessageRevisions: (
+      query: ListMessageRevisionsQuery,
+    ): Effect.Effect<
+      MessageRevisionsListSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          listMessageRevisionsInTx(
+            rlsTx,
+            principal,
+            query.conversationId,
+            query.messageId,
+          ),
+        mapMessageQueryFailure,
+      ),
+
+    searchMessages: (
+      query: SearchMessagesQueryCommand,
+    ): Effect.Effect<
+      SearchMessagesResultSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          searchMessagesInTx(rlsTx, principal, {
+            query: query.query,
+            ...(query.conversationId !== undefined
+              ? { conversationId: query.conversationId }
+              : {}),
+            ...(query.senderParticipantId !== undefined
+              ? { senderParticipantId: query.senderParticipantId }
+              : {}),
+            limit: query.limit,
+          }),
+        mapMessageQueryFailure,
+      ),
+
+    markConversationRead: (
+      command: MarkConversationReadCommand,
+    ): Effect.Effect<
+      ReadCursorSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          markConversationReadInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            ...(command.lastReadSequence !== undefined
+              ? { lastReadSequence: command.lastReadSequence }
+              : {}),
+          }),
+        mapMessageQueryFailure,
       ),
 
     loadWorkspaceShell: (

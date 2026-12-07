@@ -12,6 +12,10 @@ import {
   CreateDirectMessageInputSchema,
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
+  DeleteMessageInputSchema,
+  DeleteMessageResponseSchema,
+  EditMessageInputSchema,
+  EditMessageResponseSchema,
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
   HumanWorkspacesResponseSchema,
@@ -21,20 +25,32 @@ import {
   JoinChannelInputSchema,
   LeaveConversationInputSchema,
   LeaveConversationResponseSchema,
+  ListMessageRevisionsInputSchema,
+  ListMessageRevisionsResponseSchema,
+  ListThreadMessagesInputSchema,
+  ListThreadMessagesResponseSchema,
   ListWorkspaceInvitesInputSchema,
   ListWorkspaceInvitesResponseSchema,
+  MarkConversationReadInputSchema,
+  MarkConversationReadResponseSchema,
   OutputEncodingFailure,
   parseAddConversationMemberCommand,
   parseConversationTargetCommand,
   parseCreateChannelCommand,
   parseCreateDirectMessageCommand,
   parseCreateWorkspaceCommand,
+  parseDeleteMessageCommand,
+  parseEditMessageCommand,
   parseIssueWorkspaceInviteCommand,
+  parseListMessageRevisionsQuery,
+  parseListThreadMessagesQuery,
+  parseMarkConversationReadCommand,
   parsePreviewWorkspaceInviteCommand,
   parsePublishChannelInstructionsCommand,
   parseRedeemWorkspaceInviteCommand,
   parseRemoveConversationMemberCommand,
   parseRevokeWorkspaceInviteCommand,
+  parseSearchMessagesQuery,
   parseSendMessageCommand,
   parseUpdateChannelCommand,
   parseUpdateChannelMemberRoleCommand,
@@ -48,15 +64,23 @@ import {
   RemoveConversationMemberInputSchema,
   RevokeWorkspaceInviteInputSchema,
   RevokeWorkspaceInviteResponseSchema,
+  SearchMessagesInputSchema,
+  SearchMessagesResponseSchema,
   SendMessageInputSchema,
   SendMessageResponseSchema,
   toChannelInstructionsWireRecord,
   toChannelInstructionVersionWireRecord,
   toConversationMembershipWireRecord,
   toCreateWorkspaceWireRecord,
+  toDeleteMessageWireRecord,
+  toEditMessageWireRecord,
   toIssueWorkspaceInviteWireRecord,
+  toListMessageRevisionsWireRecord,
+  toListThreadMessagesWireRecord,
+  toMarkConversationReadWireRecord,
   toPreviewWorkspaceInviteWireRecord,
   toRedeemWorkspaceInviteWireRecord,
+  toSearchMessagesWireRecord,
   toSendMessageWireRecord,
   toWorkspaceInviteSummaryWireRecord,
   toWorkspaceShellWireRecord,
@@ -71,6 +95,7 @@ import {
   type ChannelInstructionVersionSnapshot,
   type ConversationMembershipResponse,
   type ConversationMembershipSnapshot,
+  type ConversationMessageSnapshot,
   type ConversationTargetCommand,
   type CreateChannelCommand,
   type CreateChannelInput,
@@ -80,6 +105,14 @@ import {
   type CreateWorkspaceCommand,
   type CreateWorkspaceInput,
   type CreateWorkspaceResponse,
+  type DeletedMessageSnapshot,
+  type DeleteMessageCommand,
+  type DeleteMessageInput,
+  type DeleteMessageResponse,
+  type EditedMessageSnapshot,
+  type EditMessageCommand,
+  type EditMessageInput,
+  type EditMessageResponse,
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
   type HumanWorkspacesResponse,
@@ -91,10 +124,20 @@ import {
   type LeaveConversationInput,
   type LeaveConversationResponse,
   type LeftConversationSnapshot,
+  type ListMessageRevisionsInput,
+  type ListMessageRevisionsQuery,
+  type ListMessageRevisionsResponse,
+  type ListThreadMessagesInput,
+  type ListThreadMessagesQuery,
+  type ListThreadMessagesResponse,
   type ListWorkspaceInvitesInput,
   type ListWorkspaceInvitesResponse,
   type LoadWorkspaceShellFailure,
   type LoadWorkspaceShellQuery,
+  type MarkConversationReadCommand,
+  type MarkConversationReadInput,
+  type MarkConversationReadResponse,
+  type MessageRevisionsListSnapshot,
   type PostedMessage,
   type PostMessageFailure,
   type PreviewWorkspaceInviteCommand,
@@ -103,6 +146,7 @@ import {
   type PublishChannelInstructionsCommand,
   type PublishChannelInstructionsInput,
   type PublishChannelInstructionsResponse,
+  type ReadCursorSnapshot,
   type RedeemWorkspaceInviteCommand,
   type RedeemWorkspaceInviteInput,
   type RedeemWorkspaceInviteResponse,
@@ -111,9 +155,14 @@ import {
   type RevokeWorkspaceInviteCommand,
   type RevokeWorkspaceInviteInput,
   type RevokeWorkspaceInviteResponse,
+  type SearchMessagesInput,
+  type SearchMessagesQueryCommand,
+  type SearchMessagesResponse,
+  type SearchMessagesResultSnapshot,
   type SendMessage,
   type SendMessageInput,
   type SendMessageResponse,
+  type ThreadMessagesSnapshot,
   type UpdateChannelCommand,
   type UpdateChannelInput,
   type UpdateChannelMemberRoleCommand,
@@ -311,6 +360,72 @@ export const sendMessageContract: ContractBridge<
   SendMessageInputSchema,
   SendMessageResponseSchema,
   { input: "SendMessageInput", output: "SendMessageResponse" },
+);
+
+export const editMessageContract: ContractBridge<
+  EditMessageInput,
+  EditMessageResponse
+> = createContractBridge(
+  "messages.edit",
+  EditMessageInputSchema,
+  EditMessageResponseSchema,
+  { input: "EditMessageInput", output: "EditMessageResponse" },
+);
+
+export const deleteMessageContract: ContractBridge<
+  DeleteMessageInput,
+  DeleteMessageResponse
+> = createContractBridge(
+  "messages.delete",
+  DeleteMessageInputSchema,
+  DeleteMessageResponseSchema,
+  { input: "DeleteMessageInput", output: "DeleteMessageResponse" },
+);
+
+export const listThreadMessagesContract: ContractBridge<
+  ListThreadMessagesInput,
+  ListThreadMessagesResponse
+> = createContractBridge(
+  "messages.listThread",
+  ListThreadMessagesInputSchema,
+  ListThreadMessagesResponseSchema,
+  { input: "ListThreadMessagesInput", output: "ListThreadMessagesResponse" },
+);
+
+export const listMessageRevisionsContract: ContractBridge<
+  ListMessageRevisionsInput,
+  ListMessageRevisionsResponse
+> = createContractBridge(
+  "messages.listRevisions",
+  ListMessageRevisionsInputSchema,
+  ListMessageRevisionsResponseSchema,
+  {
+    input: "ListMessageRevisionsInput",
+    output: "ListMessageRevisionsResponse",
+  },
+);
+
+export const searchMessagesContract: ContractBridge<
+  SearchMessagesInput,
+  SearchMessagesResponse
+> = createContractBridge(
+  "messages.search",
+  SearchMessagesInputSchema,
+  SearchMessagesResponseSchema,
+  { input: "SearchMessagesInput", output: "SearchMessagesResponse" },
+);
+
+export const markConversationReadContract: ContractBridge<
+  MarkConversationReadInput,
+  MarkConversationReadResponse
+> = createContractBridge(
+  "conversations.markRead",
+  MarkConversationReadInputSchema,
+  MarkConversationReadResponseSchema,
+  {
+    input: "MarkConversationReadInput",
+    output: "MarkConversationReadResponse",
+  },
 );
 
 export const workspaceShellContract: ContractBridge<
@@ -540,6 +655,17 @@ function isValidDate(date: Date | null): boolean {
   return date === null || !Number.isNaN(date.getTime());
 }
 
+function validateConversationMessageDates(
+  message: ConversationMessageSnapshot,
+): boolean {
+  return (
+    isValidDate(message.postedAt) &&
+    isValidDate(message.latestReplyAt) &&
+    isValidDate(message.editedAt) &&
+    isValidDate(message.deletedAt)
+  );
+}
+
 export function decodeWorkspaceShellInput(
   raw: unknown,
 ): Effect.Effect<LoadWorkspaceShellQuery, InvalidInput> {
@@ -552,7 +678,7 @@ export function encodeWorkspaceShell(
   snapshot: WorkspaceShellSnapshot,
 ): Effect.Effect<WorkspaceShellResponse, OutputEncodingFailure> {
   for (const message of snapshot.messages) {
-    if (!isValidDate(message.postedAt)) {
+    if (!validateConversationMessageDates(message)) {
       return Effect.fail(
         new OutputEncodingFailure({
           reason: "workspace shell message contains invalid timestamp",
@@ -600,19 +726,9 @@ export async function runLoadWorkspaceShell(
 export function decodeSend(
   raw: unknown,
 ): Effect.Effect<SendMessage, InvalidInput> {
-  return sendMessageContract.decodeInput(raw).pipe(
-    Effect.flatMap((input) =>
-      parseSendMessageCommand(input).pipe(
-        Effect.mapError(
-          () =>
-            new InvalidInput({
-              reason: "invalid send message command",
-              issues: ["invalid send message command"],
-            }),
-        ),
-      ),
-    ),
-  );
+  return sendMessageContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseSendMessageCommand));
 }
 
 export function encodePosted(
@@ -630,6 +746,141 @@ export function encodePosted(
     );
   }
   return sendMessageContract.encodeOutput(toSendMessageWireRecord(posted));
+}
+
+export function decodeEditMessageInput(
+  raw: unknown,
+): Effect.Effect<EditMessageCommand, InvalidInput> {
+  return editMessageContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseEditMessageCommand));
+}
+
+export function encodeEditedMessage(
+  edited: EditedMessageSnapshot,
+): Effect.Effect<EditMessageResponse, OutputEncodingFailure> {
+  if (!isValidDate(edited.postedAt) || !isValidDate(edited.editedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "edited message contains invalid timestamp",
+      }),
+    );
+  }
+  return editMessageContract.encodeOutput(toEditMessageWireRecord(edited));
+}
+
+export function decodeDeleteMessageInput(
+  raw: unknown,
+): Effect.Effect<DeleteMessageCommand, InvalidInput> {
+  return deleteMessageContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseDeleteMessageCommand));
+}
+
+export function encodeDeletedMessage(
+  deleted: DeletedMessageSnapshot,
+): Effect.Effect<DeleteMessageResponse, OutputEncodingFailure> {
+  if (!isValidDate(deleted.deletedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "deleted message contains invalid timestamp",
+      }),
+    );
+  }
+  return deleteMessageContract.encodeOutput(toDeleteMessageWireRecord(deleted));
+}
+
+export function decodeListThreadMessagesInput(
+  raw: unknown,
+): Effect.Effect<ListThreadMessagesQuery, InvalidInput> {
+  return listThreadMessagesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListThreadMessagesQuery));
+}
+
+export function encodeListThreadMessages(
+  thread: ThreadMessagesSnapshot,
+): Effect.Effect<ListThreadMessagesResponse, OutputEncodingFailure> {
+  if (
+    !validateConversationMessageDates(thread.root) ||
+    !thread.replies.every(validateConversationMessageDates)
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "thread message contains invalid timestamp",
+      }),
+    );
+  }
+  return listThreadMessagesContract.encodeOutput(
+    toListThreadMessagesWireRecord(thread),
+  );
+}
+
+export function decodeListMessageRevisionsInput(
+  raw: unknown,
+): Effect.Effect<ListMessageRevisionsQuery, InvalidInput> {
+  return listMessageRevisionsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListMessageRevisionsQuery));
+}
+
+export function encodeListMessageRevisions(
+  list: MessageRevisionsListSnapshot,
+): Effect.Effect<ListMessageRevisionsResponse, OutputEncodingFailure> {
+  if (
+    !isValidDate(list.editedAt) ||
+    !list.revisions.every((rev) => isValidDate(rev.createdAt))
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "message revision contains invalid timestamp",
+      }),
+    );
+  }
+  return listMessageRevisionsContract.encodeOutput(
+    toListMessageRevisionsWireRecord(list),
+  );
+}
+
+export function decodeSearchMessagesInput(
+  raw: unknown,
+): Effect.Effect<SearchMessagesQueryCommand, InvalidInput> {
+  return searchMessagesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseSearchMessagesQuery));
+}
+
+export function encodeSearchMessages(
+  result: SearchMessagesResultSnapshot,
+): Effect.Effect<SearchMessagesResponse, OutputEncodingFailure> {
+  for (const hit of result.hits) {
+    if (!isValidDate(hit.postedAt) || !isValidDate(hit.editedAt)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "search hit contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return searchMessagesContract.encodeOutput(
+    toSearchMessagesWireRecord(result),
+  );
+}
+
+export function decodeMarkConversationReadInput(
+  raw: unknown,
+): Effect.Effect<MarkConversationReadCommand, InvalidInput> {
+  return markConversationReadContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseMarkConversationReadCommand));
+}
+
+export function encodeMarkConversationRead(
+  cursor: ReadCursorSnapshot,
+): Effect.Effect<MarkConversationReadResponse, OutputEncodingFailure> {
+  return markConversationReadContract.encodeOutput(
+    toMarkConversationReadWireRecord(cursor),
+  );
 }
 
 export function decodeCreateWorkspaceInput(
@@ -966,8 +1217,26 @@ function renderJsonSchemaType(
       return "boolean";
     case "null":
       return "null";
-    case "array":
+    case "array": {
+      const prefix = Array.isArray(schema.prefixItems)
+        ? schema.prefixItems
+        : [];
+      if (prefix.length > 0) {
+        const parts = prefix.map((item) =>
+          renderJsonSchemaType(item, indent, defs),
+        );
+        if (schema.items !== undefined && schema.items !== false) {
+          parts.push(
+            `...(${renderJsonSchemaType(schema.items, indent, defs)})[]`,
+          );
+        }
+        return `readonly [${parts.join(", ")}]`;
+      }
+      if (schema.items === false) {
+        return "readonly []";
+      }
       return `readonly (${renderJsonSchemaType(schema.items, indent, defs)})[]`;
+    }
     case "object": {
       if (!isRecord(schema.properties)) {
         return "Readonly<Record<string, unknown>>";
@@ -1069,10 +1338,36 @@ export function renderContractsGeneratedSource(): string {
     ? publishChannelInstructionsContract.outputJsonSchema.$defs
     : {};
 
+  const revDefs = isRecord(listMessageRevisionsContract.outputJsonSchema.$defs)
+    ? listMessageRevisionsContract.outputJsonSchema.$defs
+    : {};
+  const searchDefs = isRecord(searchMessagesContract.outputJsonSchema.$defs)
+    ? searchMessagesContract.outputJsonSchema.$defs
+    : {};
+  const threadDefs = isRecord(listThreadMessagesContract.outputJsonSchema.$defs)
+    ? listThreadMessagesContract.outputJsonSchema.$defs
+    : {};
+
   const declarations: readonly string[] = [
     renderNamedInterface(
       "TextBlockDto",
       extractArrayItemSchema(sendMessageContract.inputJsonSchema, "blocks"),
+    ),
+    renderNamedInterface(
+      "MessageMentionDto",
+      extractArrayItemSchema(
+        extractArrayItemSchema(searchMessagesContract.outputJsonSchema, "hits"),
+        "mentions",
+      ),
+      searchDefs,
+    ),
+    renderNamedInterface(
+      "ConversationMessageDto",
+      extractPropertySchema(
+        listThreadMessagesContract.outputJsonSchema,
+        "root",
+      ),
+      threadDefs,
     ),
     renderNamedInterface(
       "SendMessageInputDto",
@@ -1081,6 +1376,67 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "SendMessageResponseDto",
       sendMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "EditMessageInputDto",
+      editMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "EditMessageResponseDto",
+      editMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DeleteMessageInputDto",
+      deleteMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DeleteMessageResponseDto",
+      deleteMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListThreadMessagesInputDto",
+      listThreadMessagesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListThreadMessagesResponseDto",
+      listThreadMessagesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MessageRevisionDto",
+      extractArrayItemSchema(
+        listMessageRevisionsContract.outputJsonSchema,
+        "revisions",
+      ),
+      revDefs,
+    ),
+    renderNamedInterface(
+      "ListMessageRevisionsInputDto",
+      listMessageRevisionsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMessageRevisionsResponseDto",
+      listMessageRevisionsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SearchMessageHitDto",
+      extractArrayItemSchema(searchMessagesContract.outputJsonSchema, "hits"),
+      searchDefs,
+    ),
+    renderNamedInterface(
+      "SearchMessagesInputDto",
+      searchMessagesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SearchMessagesResponseDto",
+      searchMessagesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MarkConversationReadInputDto",
+      markConversationReadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MarkConversationReadResponseDto",
+      markConversationReadContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "HumanWorkspaceMembershipDto",
@@ -1326,6 +1682,7 @@ export function renderContractsGeneratedSource(): string {
     '  "UNAUTHENTICATED",',
     '  "FORBIDDEN",',
     '  "CONVERSATION_UNAVAILABLE",',
+    '  "MESSAGE_UNAVAILABLE",',
     '  "INVITE_UNAVAILABLE",',
     '  "CONFLICT",',
     '  "IDEMPOTENCY_CONFLICT",',

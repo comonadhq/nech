@@ -3,22 +3,354 @@ export interface TextBlockDto {
   readonly type: "text";
 }
 
-export interface SendMessageInputDto {
-  readonly blocks: readonly ({
+export interface MessageMentionDto {
+  readonly displayName: string;
+  readonly participantId: string;
+}
+
+export type ConversationMessageDto = {
+  readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly broadcastToChannel: boolean;
+  readonly conversationId: string;
+  readonly deletedAt: null;
+  readonly editedAt: string | null;
+  readonly id: string;
+  readonly latestReplyAt: string | null;
+  readonly mentions: readonly ({
+    readonly displayName: string;
+    readonly participantId: string;
   })[];
+  readonly postedAt: string;
+  readonly replyCount: number;
+  readonly revisionCount: number;
+  readonly senderDisplayName: string;
+  readonly senderParticipantId: string;
+  readonly sequence: string;
+  readonly status: "live";
+  readonly threadRootMessageId: string | null;
+} | {
+  readonly blocks: readonly [];
+  readonly broadcastToChannel: boolean;
+  readonly conversationId: string;
+  readonly deletedAt: string;
+  readonly editedAt: string | null;
+  readonly id: string;
+  readonly latestReplyAt: string | null;
+  readonly mentions: readonly [];
+  readonly postedAt: string;
+  readonly replyCount: number;
+  readonly revisionCount: number;
+  readonly senderDisplayName: string;
+  readonly senderParticipantId: string;
+  readonly sequence: string;
+  readonly status: "deleted";
+  readonly threadRootMessageId: string | null;
+};
+
+export interface SendMessageInputDto {
+  readonly blocks: readonly [{
+    readonly text: string;
+    readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly broadcastToChannel?: boolean;
   readonly conversationId: string;
   readonly idempotencyKey: string;
+  readonly mentionParticipantIds?: readonly (string)[];
+  readonly threadRootMessageId?: string;
 }
 
 export interface SendMessageResponseDto {
+  readonly broadcastToChannel: boolean;
   readonly conversationId: string;
   readonly id: string;
   readonly inboxCount: number;
+  readonly mentionParticipantIds: readonly (string)[];
   readonly postedAt: string;
   readonly replayed: boolean;
   readonly sequence: string;
+  readonly threadRootMessageId: string | null;
+}
+
+export interface EditMessageInputDto {
+  readonly blocks: readonly [{
+    readonly text: string;
+    readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly conversationId: string;
+  readonly expectedRevision?: number;
+  readonly mentionParticipantIds?: readonly (string)[];
+  readonly messageId: string;
+}
+
+export interface EditMessageResponseDto {
+  readonly blocks: readonly [{
+    readonly text: string;
+    readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly broadcastToChannel: boolean;
+  readonly conversationId: string;
+  readonly editedAt: string | null;
+  readonly id: string;
+  readonly mentionParticipantIds: readonly (string)[] | null;
+  readonly postedAt: string;
+  readonly revisionCount: number;
+  readonly senderParticipantId: string;
+  readonly sequence: string;
+  readonly threadRootMessageId: string | null;
+}
+
+export interface DeleteMessageInputDto {
+  readonly conversationId: string;
+  readonly messageId: string;
+}
+
+export interface DeleteMessageResponseDto {
+  readonly alreadyDeleted: boolean;
+  readonly conversationId: string;
+  readonly deletedAt: string;
+  readonly deletedByParticipantId: string;
+  readonly id: string;
+  readonly sequence: string;
+}
+
+export interface ListThreadMessagesInputDto {
+  readonly afterSequence?: string;
+  readonly conversationId: string;
+  readonly limit?: number;
+  readonly threadRootMessageId: string;
+}
+
+export interface ListThreadMessagesResponseDto {
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: string | null;
+  readonly replies: readonly ({
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
+    readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly participantId: string;
+    })[];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "live";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
+  })[];
+  readonly root: {
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
+    readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly participantId: string;
+    })[];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "live";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
+  };
+}
+
+export interface MessageRevisionDto {
+  readonly createdAt: string;
+  readonly editedByDisplayName: string;
+  readonly editedByParticipantId: string;
+  readonly id: string;
+  readonly previousBlocks: readonly [{
+    readonly text: string;
+    readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly revisionNumber: number;
+}
+
+export interface ListMessageRevisionsInputDto {
+  readonly conversationId: string;
+  readonly messageId: string;
+}
+
+export interface ListMessageRevisionsResponseDto {
+  readonly conversationId: string;
+  readonly currentBlocks: readonly [{
+    readonly text: string;
+    readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly editedAt: string | null;
+  readonly messageId: string;
+  readonly revisionCount: number;
+  readonly revisions: readonly ({
+    readonly createdAt: string;
+    readonly editedByDisplayName: string;
+    readonly editedByParticipantId: string;
+    readonly id: string;
+    readonly previousBlocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly revisionNumber: number;
+  })[];
+}
+
+export interface SearchMessageHitDto {
+  readonly blocks: readonly [{
+    readonly text: string;
+    readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly broadcastToChannel: boolean;
+  readonly channelName: string | null;
+  readonly channelSlug: string | null;
+  readonly conversationId: string;
+  readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  readonly editedAt: string | null;
+  readonly mentions: readonly ({
+    readonly displayName: string;
+    readonly participantId: string;
+  })[];
+  readonly messageId: string;
+  readonly postedAt: string;
+  readonly senderDisplayName: string;
+  readonly senderParticipantId: string;
+  readonly sequence: string;
+  readonly snippet: string;
+  readonly threadRootMessageId: string | null;
+}
+
+export interface SearchMessagesInputDto {
+  readonly conversationId?: string;
+  readonly limit?: number;
+  readonly query: string;
+  readonly senderParticipantId?: string;
+}
+
+export interface SearchMessagesResponseDto {
+  readonly hits: readonly ({
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationId: string;
+    readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    readonly editedAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly participantId: string;
+    })[];
+    readonly messageId: string;
+    readonly postedAt: string;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly snippet: string;
+    readonly threadRootMessageId: string | null;
+  })[];
+  readonly query: string;
+}
+
+export interface MarkConversationReadInputDto {
+  readonly conversationId: string;
+  readonly lastReadSequence?: string;
+}
+
+export interface MarkConversationReadResponseDto {
+  readonly conversationId: string;
+  readonly lastReadSequence: string;
+  readonly markedInboxCount: number;
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
 }
 
 export interface HumanWorkspaceMembershipDto {
@@ -290,10 +622,13 @@ export interface WorkspaceShellChannelDto {
   readonly conversationId: string;
   readonly instructionVersion: number;
   readonly kind: "public_channel" | "private_channel";
+  readonly lastReadSequence: string;
   readonly lastSequence: string;
   readonly name: string;
   readonly purpose: string;
   readonly slug: string;
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
   readonly viewerRole: "owner" | "member" | "guest";
 }
 
@@ -309,12 +644,15 @@ export interface WorkspaceShellDiscoverableChannelDto {
 export interface WorkspaceShellDirectMessageDto {
   readonly conversationId: string;
   readonly kind: "dm" | "group_dm";
+  readonly lastReadSequence: string;
   readonly lastSequence: string;
   readonly participants: readonly ({
     readonly displayName: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
   })[];
+  readonly unreadCount: number;
+  readonly unreadMentionCount: number;
 }
 
 export interface WorkspaceShellParticipantDto {
@@ -330,10 +668,13 @@ export type WorkspaceShellActiveConversationDto = {
     readonly conversationId: string;
     readonly instructionVersion: number;
     readonly kind: "public_channel" | "private_channel";
+    readonly lastReadSequence: string;
     readonly lastSequence: string;
     readonly name: string;
     readonly purpose: string;
     readonly slug: string;
+    readonly unreadCount: number;
+    readonly unreadMentionCount: number;
     readonly viewerRole: "owner" | "member" | "guest";
   };
   readonly instructions: {
@@ -369,12 +710,15 @@ export type WorkspaceShellActiveConversationDto = {
   readonly directMessage: {
     readonly conversationId: string;
     readonly kind: "dm" | "group_dm";
+    readonly lastReadSequence: string;
     readonly lastSequence: string;
     readonly participants: readonly ({
       readonly displayName: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
     })[];
+    readonly unreadCount: number;
+    readonly unreadMentionCount: number;
   };
   readonly kind: "direct_message";
   readonly members: readonly ({
@@ -386,18 +730,50 @@ export type WorkspaceShellActiveConversationDto = {
   })[];
 } | null;
 
-export interface WorkspaceShellMessageDto {
-  readonly blocks: readonly ({
+export type WorkspaceShellMessageDto = {
+  readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
-  })[];
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly broadcastToChannel: boolean;
   readonly conversationId: string;
+  readonly deletedAt: null;
+  readonly editedAt: string | null;
   readonly id: string;
+  readonly latestReplyAt: string | null;
+  readonly mentions: readonly ({
+    readonly displayName: string;
+    readonly participantId: string;
+  })[];
   readonly postedAt: string;
+  readonly replyCount: number;
+  readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderParticipantId: string;
   readonly sequence: string;
-}
+  readonly status: "live";
+  readonly threadRootMessageId: string | null;
+} | {
+  readonly blocks: readonly [];
+  readonly broadcastToChannel: boolean;
+  readonly conversationId: string;
+  readonly deletedAt: string;
+  readonly editedAt: string | null;
+  readonly id: string;
+  readonly latestReplyAt: string | null;
+  readonly mentions: readonly [];
+  readonly postedAt: string;
+  readonly replyCount: number;
+  readonly revisionCount: number;
+  readonly senderDisplayName: string;
+  readonly senderParticipantId: string;
+  readonly sequence: string;
+  readonly status: "deleted";
+  readonly threadRootMessageId: string | null;
+};
 
 export interface WorkspaceShellResponseDto {
   readonly activeChannel: {
@@ -405,10 +781,13 @@ export interface WorkspaceShellResponseDto {
     readonly conversationId: string;
     readonly instructionVersion: number;
     readonly kind: "public_channel" | "private_channel";
+    readonly lastReadSequence: string;
     readonly lastSequence: string;
     readonly name: string;
     readonly purpose: string;
     readonly slug: string;
+    readonly unreadCount: number;
+    readonly unreadMentionCount: number;
     readonly viewerRole: "owner" | "member" | "guest";
   } | null;
   readonly activeConversation: {
@@ -417,10 +796,13 @@ export interface WorkspaceShellResponseDto {
       readonly conversationId: string;
       readonly instructionVersion: number;
       readonly kind: "public_channel" | "private_channel";
+      readonly lastReadSequence: string;
       readonly lastSequence: string;
       readonly name: string;
       readonly purpose: string;
       readonly slug: string;
+      readonly unreadCount: number;
+      readonly unreadMentionCount: number;
       readonly viewerRole: "owner" | "member" | "guest";
     };
     readonly instructions: {
@@ -456,12 +838,15 @@ export interface WorkspaceShellResponseDto {
     readonly directMessage: {
       readonly conversationId: string;
       readonly kind: "dm" | "group_dm";
+      readonly lastReadSequence: string;
       readonly lastSequence: string;
       readonly participants: readonly ({
         readonly displayName: string;
         readonly kind: "human" | "agent" | "service" | "external_contact";
         readonly participantId: string;
       })[];
+      readonly unreadCount: number;
+      readonly unreadMentionCount: number;
     };
     readonly kind: "direct_message";
     readonly members: readonly ({
@@ -477,21 +862,27 @@ export interface WorkspaceShellResponseDto {
     readonly conversationId: string;
     readonly instructionVersion: number;
     readonly kind: "public_channel" | "private_channel";
+    readonly lastReadSequence: string;
     readonly lastSequence: string;
     readonly name: string;
     readonly purpose: string;
     readonly slug: string;
+    readonly unreadCount: number;
+    readonly unreadMentionCount: number;
     readonly viewerRole: "owner" | "member" | "guest";
   })[];
   readonly directMessages: readonly ({
     readonly conversationId: string;
     readonly kind: "dm" | "group_dm";
+    readonly lastReadSequence: string;
     readonly lastSequence: string;
     readonly participants: readonly ({
       readonly displayName: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
     })[];
+    readonly unreadCount: number;
+    readonly unreadMentionCount: number;
   })[];
   readonly discoverableChannels: readonly ({
     readonly canJoin: boolean;
@@ -502,16 +893,48 @@ export interface WorkspaceShellResponseDto {
     readonly slug: string;
   })[];
   readonly messages: readonly ({
-    readonly blocks: readonly ({
+    readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
-    })[];
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
     readonly conversationId: string;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
     readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly participantId: string;
+    })[];
     readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
     readonly sequence: string;
+    readonly status: "live";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly id: string;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
   })[];
   readonly participants: readonly ({
     readonly displayName: string;
@@ -541,6 +964,7 @@ export const API_ERROR_CODES = [
   "UNAUTHENTICATED",
   "FORBIDDEN",
   "CONVERSATION_UNAVAILABLE",
+  "MESSAGE_UNAVAILABLE",
   "INVITE_UNAVAILABLE",
   "CONFLICT",
   "IDEMPOTENCY_CONFLICT",
@@ -593,7 +1017,33 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
       },
       "maxItems": 64,
       "minItems": 1,
+      "prefixItems": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "maxLength": 16000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "text"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "type": "object"
+        }
+      ],
       "type": "array"
+    },
+    "broadcastToChannel": {
+      "type": "boolean"
     },
     "conversationId": {
       "format": "uuid",
@@ -604,6 +1054,21 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
       "maxLength": 256,
       "minLength": 1,
       "pattern": "^\\s*\\S[\\s\\S]*$",
+      "type": "string"
+    },
+    "mentionParticipantIds": {
+      "description": "at most 50 deduplicated mention targets",
+      "items": {
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "type": "array"
+    },
+    "threadRootMessageId": {
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
       "type": "string"
     }
   },
@@ -620,6 +1085,9 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "broadcastToChannel": {
+      "type": "boolean"
+    },
     "conversationId": {
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -631,9 +1099,18 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "type": "string"
     },
     "inboxCount": {
-      "maximum": 9007199254740991,
+      "maximum": 2147483647,
       "minimum": 0,
       "type": "integer"
+    },
+    "mentionParticipantIds": {
+      "items": {
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "type": "array"
     },
     "postedAt": {
       "format": "date-time",
@@ -643,8 +1120,20 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "type": "boolean"
     },
     "sequence": {
-      "pattern": "^[1-9][0-9]*$",
+      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
       "type": "string"
+    },
+    "threadRootMessageId": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -653,7 +1142,10 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
     "sequence",
     "postedAt",
     "inboxCount",
-    "replayed"
+    "replayed",
+    "threadRootMessageId",
+    "broadcastToChannel",
+    "mentionParticipantIds"
   ],
   "title": "SendMessageResponse",
   "type": "object"
@@ -721,8 +1213,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               ],
               "type": "string"
             },
+            "lastReadSequence": {
+              "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+              "type": "string"
+            },
             "lastSequence": {
-              "pattern": "^(0|[1-9][0-9]*)$",
+              "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
               "type": "string"
             },
             "name": {
@@ -741,6 +1237,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
               "type": "string"
             },
+            "unreadCount": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unreadMentionCount": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
             "viewerRole": {
               "enum": [
                 "owner",
@@ -757,6 +1263,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "purpose",
             "kind",
             "lastSequence",
+            "lastReadSequence",
+            "unreadCount",
+            "unreadMentionCount",
             "instructionVersion",
             "archivedAt",
             "viewerRole"
@@ -804,8 +1313,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   ],
                   "type": "string"
                 },
+                "lastReadSequence": {
+                  "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+                  "type": "string"
+                },
                 "lastSequence": {
-                  "pattern": "^(0|[1-9][0-9]*)$",
+                  "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
                   "type": "string"
                 },
                 "name": {
@@ -824,6 +1337,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
                   "type": "string"
                 },
+                "unreadCount": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "unreadMentionCount": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "viewerRole": {
                   "enum": [
                     "owner",
@@ -840,6 +1363,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "purpose",
                 "kind",
                 "lastSequence",
+                "lastReadSequence",
+                "unreadCount",
+                "unreadMentionCount",
                 "instructionVersion",
                 "archivedAt",
                 "viewerRole"
@@ -1060,8 +1586,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   ],
                   "type": "string"
                 },
+                "lastReadSequence": {
+                  "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+                  "type": "string"
+                },
                 "lastSequence": {
-                  "pattern": "^(0|[1-9][0-9]*)$",
+                  "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
                   "type": "string"
                 },
                 "participants": {
@@ -1097,12 +1627,25 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "unreadCount": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "unreadMentionCount": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
                 }
               },
               "required": [
                 "conversationId",
                 "kind",
                 "lastSequence",
+                "lastReadSequence",
+                "unreadCount",
+                "unreadMentionCount",
                 "participants"
               ],
               "type": "object"
@@ -1211,8 +1754,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             ],
             "type": "string"
           },
+          "lastReadSequence": {
+            "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+            "type": "string"
+          },
           "lastSequence": {
-            "pattern": "^(0|[1-9][0-9]*)$",
+            "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
             "type": "string"
           },
           "name": {
@@ -1231,6 +1778,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
             "type": "string"
           },
+          "unreadCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unreadMentionCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "viewerRole": {
             "enum": [
               "owner",
@@ -1247,6 +1804,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
           "purpose",
           "kind",
           "lastSequence",
+          "lastReadSequence",
+          "unreadCount",
+          "unreadMentionCount",
           "instructionVersion",
           "archivedAt",
           "viewerRole"
@@ -1271,8 +1831,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             ],
             "type": "string"
           },
+          "lastReadSequence": {
+            "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+            "type": "string"
+          },
           "lastSequence": {
-            "pattern": "^(0|[1-9][0-9]*)$",
+            "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
             "type": "string"
           },
           "participants": {
@@ -1308,12 +1872,25 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "type": "object"
             },
             "type": "array"
+          },
+          "unreadCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unreadMentionCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "conversationId",
           "kind",
           "lastSequence",
+          "lastReadSequence",
+          "unreadCount",
+          "unreadMentionCount",
           "participants"
         ],
         "type": "object"
@@ -1366,74 +1943,309 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
     },
     "messages": {
       "items": {
-        "additionalProperties": false,
-        "properties": {
-          "blocks": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "text": {
-                  "maxLength": 16000,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "type": {
-                  "enum": [
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "blocks": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "maxLength": 16000,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": [
+                        "text"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
                     "text"
                   ],
-                  "type": "string"
-                }
+                  "type": "object"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "prefixItems": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "text": {
+                        "maxLength": 16000,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "text"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "text"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "type": "array"
               },
-              "required": [
-                "type",
-                "text"
-              ],
-              "type": "object"
+              "broadcastToChannel": {
+                "type": "boolean"
+              },
+              "conversationId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "deletedAt": {
+                "type": "null"
+              },
+              "editedAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "latestReplyAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mentions": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "displayName": {
+                      "maxLength": 120,
+                      "minLength": 1,
+                      "pattern": "^\\s*\\S[\\s\\S]*$",
+                      "type": "string"
+                    },
+                    "participantId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "participantId",
+                    "displayName"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "postedAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "replyCount": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "revisionCount": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "senderDisplayName": {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^\\s*\\S[\\s\\S]*$",
+                "type": "string"
+              },
+              "senderParticipantId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "sequence": {
+                "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "live"
+                ],
+                "type": "string"
+              },
+              "threadRootMessageId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
             },
-            "maxItems": 64,
-            "minItems": 1,
-            "type": "array"
+            "required": [
+              "status",
+              "id",
+              "conversationId",
+              "senderParticipantId",
+              "senderDisplayName",
+              "sequence",
+              "postedAt",
+              "threadRootMessageId",
+              "broadcastToChannel",
+              "replyCount",
+              "latestReplyAt",
+              "revisionCount",
+              "editedAt",
+              "deletedAt",
+              "blocks",
+              "mentions"
+            ],
+            "type": "object"
           },
-          "conversationId": {
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-            "type": "string"
-          },
-          "postedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "senderDisplayName": {
-            "maxLength": 120,
-            "minLength": 1,
-            "pattern": "^\\s*\\S[\\s\\S]*$",
-            "type": "string"
-          },
-          "senderParticipantId": {
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-            "type": "string"
-          },
-          "sequence": {
-            "pattern": "^[1-9][0-9]*$",
-            "type": "string"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "blocks": {
+                "items": false,
+                "type": "array"
+              },
+              "broadcastToChannel": {
+                "type": "boolean"
+              },
+              "conversationId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "deletedAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "editedAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "latestReplyAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mentions": {
+                "items": false,
+                "type": "array"
+              },
+              "postedAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "replyCount": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "revisionCount": {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "senderDisplayName": {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^\\s*\\S[\\s\\S]*$",
+                "type": "string"
+              },
+              "senderParticipantId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "sequence": {
+                "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "deleted"
+                ],
+                "type": "string"
+              },
+              "threadRootMessageId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "id",
+              "conversationId",
+              "senderParticipantId",
+              "senderDisplayName",
+              "sequence",
+              "postedAt",
+              "threadRootMessageId",
+              "broadcastToChannel",
+              "replyCount",
+              "latestReplyAt",
+              "revisionCount",
+              "editedAt",
+              "deletedAt",
+              "blocks",
+              "mentions"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "id",
-          "conversationId",
-          "senderParticipantId",
-          "senderDisplayName",
-          "sequence",
-          "postedAt",
-          "blocks"
-        ],
-        "type": "object"
+        ]
       },
       "type": "array"
     },

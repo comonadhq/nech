@@ -1,6 +1,9 @@
 "use client";
 
-import type { WorkspaceShellDirectMessageDto } from "@nech/contracts";
+import type {
+  SearchMessageHitDto,
+  WorkspaceShellDirectMessageDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -30,6 +33,7 @@ import {
 } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CheckCheck,
   Hash,
   Info,
   Lock,
@@ -52,15 +56,25 @@ import { readApiError } from "../lib/shared";
 import {
   activeConversationIdOf,
   composeShellMessage,
+  parseMarkConversationReadResponse,
   parseSendMessageResponse,
   parseWorkspaceShellView,
+  resolveLoadedReadSequence,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import {
   ChannelInstructionsPanel,
   ConversationMembersPanel,
 } from "./conversation-panels";
+import {
+  MentionPicker,
+  MessageFeed,
+  type ActiveMemberOption,
+} from "./message-feed";
+import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { usePendingSend } from "./providers";
+import { SearchDialog } from "./search-dialog";
+import { ThreadDrawer } from "./thread-drawer";
 import {
   ChannelSettingsDialog,
   CreateChannelDialog,
@@ -81,17 +95,6 @@ function initialsFor(name: string): string {
   const first = parts[0]?.[0] ?? "N";
   const second = parts[1]?.[0] ?? parts[0]?.[1] ?? "";
   return `${first}${second}`.toUpperCase();
-}
-
-function formatUtcTime(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hour12: false,
-  }).format(date);
 }
 
 function formatDirectMessageLabel(
@@ -206,6 +209,25 @@ export function WorkspaceShellClient({
     "messages" | "members" | "instructions"
   >("messages");
   const [draftText, setDraftText] = React.useState("");
+  const [selectedMentionIds, setSelectedMentionIds] = React.useState<
+    readonly string[]
+  >([]);
+  const [activeThreadRootId, setActiveThreadRootId] = React.useState<
+    string | null
+  >(null);
+  const [activeThreadTargetMessageId, setActiveThreadTargetMessageId] =
+    React.useState<string | null>(null);
+  const [threadRefreshTick, setThreadRefreshTick] = React.useState(0);
+  const [loadedThreadSequences, setLoadedThreadSequences] = React.useState<
+    readonly string[]
+  >([]);
+  const [revisionsMessageId, setRevisionsMessageId] = React.useState<
+    string | null
+  >(null);
+  const [markingRead, setMarkingRead] = React.useState(false);
+  const [markReadError, setMarkReadError] = React.useState<string | null>(null);
+  const markReadAbortRef = React.useRef<AbortController | null>(null);
+  const markReadSeqRef = React.useRef(0);
   const [composerError, setComposerError] = React.useState<string | null>(null);
   const [joinError, setJoinError] = React.useState<string | null>(null);
   const [joiningChannelId, setJoiningChannelId] = React.useState<string | null>(
@@ -213,17 +235,175 @@ export function WorkspaceShellClient({
   );
   const [isSending, setIsSending] = React.useState(false);
 
+  const activeMemberOptions: readonly ActiveMemberOption[] = React.useMemo(
+    () =>
+      (activeConversation?.members ?? []).map((member) => ({
+        participantId: member.participantId,
+        displayName: member.displayName,
+      })),
+    [activeConversation],
+  );
+
+  const activeUnreadCount =
+    activeChannel !== null
+      ? activeChannel.unreadCount
+      : activeDm !== null
+        ? activeDm.unreadCount
+        : 0;
+  const activeLastReadSequence =
+    activeChannel !== null
+      ? activeChannel.lastReadSequence
+      : activeDm !== null
+        ? activeDm.lastReadSequence
+        : "0";
+  const activeLastSequence =
+    activeChannel !== null
+      ? activeChannel.lastSequence
+      : activeDm !== null
+        ? activeDm.lastSequence
+        : null;
+  const activeLoadedHeadSequence = resolveLoadedReadSequence(
+    view.messages,
+    loadedThreadSequences,
+    activeLastSequence,
+  );
+  const canMarkLoadedRead =
+    activeUnreadCount > 0 &&
+    activeConvId !== null &&
+    activeLoadedHeadSequence !== null &&
+    /^(0|[1-9][0-9]*)$/.test(activeLastReadSequence) &&
+    BigInt(activeLoadedHeadSequence) > BigInt(activeLastReadSequence);
+
   React.useEffect(() => {
     if (activeChannel === null && activeTab === "instructions") {
       setActiveTab("messages");
     }
   }, [activeChannel, activeTab]);
 
+  React.useEffect(() => {
+    markReadSeqRef.current += 1;
+    markReadAbortRef.current?.abort();
+    setActiveThreadRootId(null);
+    setActiveThreadTargetMessageId(null);
+    setLoadedThreadSequences([]);
+    setRevisionsMessageId(null);
+    setSelectedMentionIds([]);
+    setMarkingRead(false);
+    setMarkReadError(null);
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const threadParam = searchParams.get("thread");
+      const messageParam = searchParams.get("message");
+      if (threadParam !== null && threadParam.trim() !== "") {
+        setActiveThreadRootId(threadParam.trim());
+        if (messageParam !== null && messageParam.trim() !== "") {
+          setActiveThreadTargetMessageId(messageParam.trim());
+        }
+      }
+    }
+    return () => {
+      markReadSeqRef.current += 1;
+      markReadAbortRef.current?.abort();
+    };
+  }, [activeConvId]);
+
   async function refreshShell(): Promise<void> {
+    setThreadRefreshTick((tick) => tick + 1);
     await queryClient.invalidateQueries({
       queryKey: ["workspace-shell", workspaceSlug],
     });
     router.refresh();
+  }
+
+  async function handleMarkActiveRead(): Promise<void> {
+    if (
+      activeConvId === null ||
+      activeLoadedHeadSequence === null ||
+      markingRead
+    ) {
+      return;
+    }
+    markReadAbortRef.current?.abort();
+    const controller = new AbortController();
+    markReadAbortRef.current = controller;
+    const reqSeq = ++markReadSeqRef.current;
+    setMarkingRead(true);
+    setMarkReadError(null);
+    try {
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/conversations/read`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            conversationId: activeConvId,
+            lastReadSequence: activeLoadedHeadSequence,
+          }),
+        },
+      );
+      if (markReadSeqRef.current !== reqSeq) return;
+      if (response.status === 401) {
+        clearAllPending();
+        queryClient.clear();
+        window.location.assign("/login");
+        return;
+      }
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = undefined;
+      }
+      if (markReadSeqRef.current !== reqSeq) return;
+      if (!response.ok) {
+        setMarkReadError(readApiError(payload, "Unable to mark as read."));
+        return;
+      }
+      if (parseMarkConversationReadResponse(payload) === undefined) {
+        setMarkReadError("Received an invalid mark-read confirmation.");
+        return;
+      }
+      await refreshShell();
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (markReadSeqRef.current === reqSeq) {
+        setMarkReadError("Network error while marking conversation read.");
+      }
+    } finally {
+      if (markReadSeqRef.current === reqSeq) {
+        setMarkingRead(false);
+      }
+    }
+  }
+
+  function handleSelectSearchHit(hit: SearchMessageHitDto): void {
+    const targetThreadRootId = hit.threadRootMessageId ?? hit.messageId;
+    const targetMessageId =
+      hit.threadRootMessageId !== null ? hit.messageId : null;
+    if (hit.conversationId === activeConvId) {
+      setActiveTab("messages");
+      setActiveThreadRootId(targetThreadRootId);
+      setActiveThreadTargetMessageId(targetMessageId);
+      return;
+    }
+    const queryParams = new URLSearchParams({ thread: targetThreadRootId });
+    if (targetMessageId !== null) {
+      queryParams.set("message", targetMessageId);
+    }
+    const threadQuery = `?${queryParams.toString()}`;
+    if (hit.channelSlug !== null) {
+      router.push(
+        `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(hit.channelSlug)}${threadQuery}`,
+      );
+    } else {
+      router.push(
+        `/w/${encodeURIComponent(workspaceSlug)}/dm/${encodeURIComponent(hit.conversationId)}${threadQuery}`,
+      );
+    }
   }
 
   async function handleJoinPublicChannel(
@@ -337,7 +517,14 @@ export function WorkspaceShellClient({
     event?.preventDefault();
     if (isSending || pendingSend !== null || !conversationReady) return;
     const key = crypto.randomUUID();
-    const composed = composeShellMessage(view, draftText, key);
+    const composed = composeShellMessage(
+      view,
+      draftText,
+      key,
+      selectedMentionIds.length > 0
+        ? { mentionParticipantIds: selectedMentionIds }
+        : undefined,
+    );
     if (!composed.ok) {
       setComposerError(composed.reason);
       return;
@@ -348,8 +535,12 @@ export function WorkspaceShellClient({
       channelSlug: activeChannel !== null ? activeChannel.slug : activeLabel,
       channelName: activeChannel !== null ? activeChannel.name : activeLabel,
       text: draftText,
+      ...(composed.input.mentionParticipantIds !== undefined
+        ? { mentionParticipantIds: composed.input.mentionParticipantIds }
+        : {}),
     });
     setDraftText("");
+    setSelectedMentionIds([]);
     await postSubmission(submission);
   }
 
@@ -497,11 +688,25 @@ export function WorkspaceShellClient({
                           )}
                           <span className="truncate">{channel.slug}</span>
                         </span>
-                        <Badge tone="sidebar">
-                          {channel.archivedAt !== null
-                            ? "arch"
-                            : channel.lastSequence}
-                        </Badge>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {channel.unreadCount > 0 ? (
+                            <Badge
+                              tone="accent"
+                              data-testid="unread-badge"
+                              data-conversation-id={channel.conversationId}
+                            >
+                              {channel.unreadCount}
+                              {channel.unreadMentionCount > 0
+                                ? ` (@${channel.unreadMentionCount})`
+                                : ""}
+                            </Badge>
+                          ) : null}
+                          <Badge tone="sidebar">
+                            {channel.archivedAt !== null
+                              ? "arch"
+                              : channel.lastSequence}
+                          </Badge>
+                        </span>
                       </Button>
                     </li>
                   );
@@ -619,7 +824,21 @@ export function WorkspaceShellClient({
                           )}
                           <span className="truncate">{label}</span>
                         </span>
-                        <Badge tone="sidebar">{dm.lastSequence}</Badge>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {dm.unreadCount > 0 ? (
+                            <Badge
+                              tone="accent"
+                              data-testid="unread-badge"
+                              data-conversation-id={dm.conversationId}
+                            >
+                              {dm.unreadCount}
+                              {dm.unreadMentionCount > 0
+                                ? ` (@${dm.unreadMentionCount})`
+                                : ""}
+                            </Badge>
+                          ) : null}
+                          <Badge tone="sidebar">{dm.lastSequence}</Badge>
+                        </span>
                       </Button>
                     </li>
                   );
@@ -700,6 +919,29 @@ export function WorkspaceShellClient({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <SearchDialog
+              workspaceSlug={workspaceSlug}
+              activeConversationId={activeConvId}
+              activeConversationLabel={activeLabel}
+              onSelectHit={handleSelectSearchHit}
+            />
+            {canMarkLoadedRead ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="mark-read-button"
+                disabled={markingRead}
+                onClick={() => void handleMarkActiveRead()}
+              >
+                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {markingRead
+                    ? "Marking..."
+                    : `Mark as read (${activeUnreadCount})`}
+                </span>
+              </Button>
+            ) : null}
             {canManageActiveChannel && activeChannel !== null ? (
               <ChannelSettingsDialog
                 workspaceSlug={workspaceSlug}
@@ -796,191 +1038,192 @@ export function WorkspaceShellClient({
 
             <TabsPanel
               value="messages"
-              className="mt-0 flex min-h-0 flex-1 flex-col"
+              className="mt-0 flex min-h-0 flex-1 flex-row"
             >
-              <ScrollArea className="flex-1 px-6 py-5">
-                {activeIsArchived ? (
-                  <div className="mb-4">
-                    <Alert tone="warning">
-                      <AlertTitle>This channel is archived</AlertTitle>
-                      <AlertDescription>
-                        Message and instruction history stays readable, but new
-                        posts are disabled.
-                      </AlertDescription>
-                    </Alert>
-                  </div>
-                ) : null}
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <ScrollArea className="flex-1 px-6 py-5">
+                  {markReadError !== null ? (
+                    <div className="mb-4">
+                      <Alert tone="danger">
+                        <AlertDescription>{markReadError}</AlertDescription>
+                      </Alert>
+                    </div>
+                  ) : null}
 
-                {view.messages.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
-                    <h2 className="text-base font-semibold text-ink">
-                      Start the conversation in {activeLabel}
-                    </h2>
-                    <p className="mt-1 text-sm text-ink-muted">
-                      Messages posted here are persisted atomically through the
-                      Nech API with monotonic sequence numbers.
-                    </p>
-                  </div>
-                ) : (
-                  <ol aria-label="Conversation messages" className="space-y-3">
-                    {view.messages.map((message) => (
-                      <li
-                        key={message.id}
-                        data-testid="message-item"
-                        data-sequence={message.sequence}
-                        className="rounded-xl border border-edge bg-surface p-4 shadow-xs"
-                      >
-                        <div className="flex items-start gap-3">
-                          <Avatar className="mt-0.5 h-8 w-8">
-                            <AvatarFallback>
-                              {initialsFor(message.senderDisplayName)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-baseline gap-2">
-                              <span className="text-sm font-semibold text-ink">
-                                {message.senderDisplayName}
-                              </span>
-                              <span className="font-mono text-xs text-ink-muted">
-                                #{message.sequence}
-                              </span>
-                              <time
-                                dateTime={message.postedAt}
-                                className="text-xs text-ink-muted"
-                              >
-                                {formatUtcTime(message.postedAt)} UTC
-                              </time>
-                            </div>
-                            <div className="mt-1.5 space-y-1 text-sm leading-relaxed text-ink-secondary">
-                              {message.blocks.map((block, index) => (
-                                <p
-                                  key={`${message.id}-${index}`}
-                                  className="whitespace-pre-wrap break-words"
-                                >
-                                  {block.text}
-                                </p>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </ScrollArea>
+                  {activeIsArchived ? (
+                    <div className="mb-4">
+                      <Alert tone="warning">
+                        <AlertTitle>This channel is archived</AlertTitle>
+                        <AlertDescription>
+                          Message and instruction history stays readable, but
+                          new posts are disabled.
+                        </AlertDescription>
+                      </Alert>
+                    </div>
+                  ) : null}
 
-              <footer className="border-t border-edge bg-surface px-6 py-4">
-                {pendingSend !== null && pendingSend.errorMessage !== null ? (
-                  <div className="mb-3">
-                    <Alert tone="danger">
-                      <AlertTitle>
-                        Message to {pendingSend.channelSlug} not sent
-                      </AlertTitle>
-                      <AlertDescription>
-                        {pendingSend.errorMessage}
-                      </AlertDescription>
-                      <p className="mt-1 truncate text-xs text-ink-secondary">
-                        Queued text: &ldquo;{pendingSend.text}&rdquo;
-                      </p>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          disabled={isSending}
-                          onClick={() => void postSubmission(pendingSend)}
-                        >
-                          <RotateCcw
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {isSending
-                              ? "Retrying..."
-                              : `Retry send to ${pendingSend.channelSlug}`}
-                          </span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={isSending}
-                          onClick={() => setPendingSend(null)}
-                        >
-                          Discard
-                        </Button>
-                      </div>
-                    </Alert>
-                  </div>
-                ) : null}
-
-                {composerError !== null ? (
-                  <div className="mb-3">
-                    <Alert tone="warning">
-                      <AlertDescription>{composerError}</AlertDescription>
-                    </Alert>
-                  </div>
-                ) : null}
-
-                <form
-                  onSubmit={(e) => void handleSendMessage(e)}
-                  className="space-y-3"
-                >
-                  <Label htmlFor="channel-message-input">
-                    Message {activeLabel}
-                  </Label>
-                  <Textarea
-                    id="channel-message-input"
-                    name="message"
-                    rows={3}
-                    placeholder={
-                      activeIsArchived
-                        ? "This channel is archived and read-only."
-                        : `Write a message in ${activeLabel}...`
-                    }
-                    value={draftText}
-                    onChange={(e) => {
-                      setDraftText(e.target.value);
-                      if (composerError !== null) setComposerError(null);
+                  <MessageFeed
+                    workspaceSlug={workspaceSlug}
+                    view={view}
+                    activeLabel={activeLabel}
+                    members={activeMemberOptions}
+                    onOpenThread={(rootId) => {
+                      setActiveThreadRootId(rootId);
+                      setActiveThreadTargetMessageId(null);
                     }}
-                    onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                        e.preventDefault();
-                        void handleSendMessage();
-                      }
-                    }}
-                    disabled={
-                      !view.viewer.canSend ||
-                      activeIsArchived ||
-                      !conversationReady ||
-                      pendingSend !== null ||
-                      isSending
-                    }
+                    onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
+                    onMutated={refreshShell}
                   />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-ink-muted">
-                      {pendingSend !== null && pendingSend.errorMessage !== null
-                        ? "Retry or discard the unsent message above before sending another."
-                        : "Press Cmd/Ctrl + Enter to send"}
-                    </p>
-                    <Button
-                      type="submit"
-                      variant="primary"
+                </ScrollArea>
+
+                <footer className="border-t border-edge bg-surface px-6 py-4">
+                  {pendingSend !== null && pendingSend.errorMessage !== null ? (
+                    <div className="mb-3">
+                      <Alert tone="danger">
+                        <AlertTitle>
+                          Message to {pendingSend.channelSlug} not sent
+                        </AlertTitle>
+                        <AlertDescription>
+                          {pendingSend.errorMessage}
+                        </AlertDescription>
+                        <p className="mt-1 truncate text-xs text-ink-secondary">
+                          Queued text: &ldquo;{pendingSend.text}&rdquo;
+                        </p>
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            disabled={isSending}
+                            onClick={() => void postSubmission(pendingSend)}
+                          >
+                            <RotateCcw
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {isSending
+                                ? "Retrying..."
+                                : `Retry send to ${pendingSend.channelSlug}`}
+                            </span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={isSending}
+                            onClick={() => setPendingSend(null)}
+                          >
+                            Discard
+                          </Button>
+                        </div>
+                      </Alert>
+                    </div>
+                  ) : null}
+
+                  {composerError !== null ? (
+                    <div className="mb-3">
+                      <Alert tone="warning">
+                        <AlertDescription>{composerError}</AlertDescription>
+                      </Alert>
+                    </div>
+                  ) : null}
+
+                  <form
+                    onSubmit={(e) => void handleSendMessage(e)}
+                    className="space-y-3"
+                  >
+                    <Label htmlFor="channel-message-input">
+                      Message {activeLabel}
+                    </Label>
+                    <Textarea
+                      id="channel-message-input"
+                      name="message"
+                      rows={3}
+                      placeholder={
+                        activeIsArchived
+                          ? "This channel is archived and read-only."
+                          : `Write a message in ${activeLabel}...`
+                      }
+                      value={draftText}
+                      onChange={(e) => {
+                        setDraftText(e.target.value);
+                        if (composerError !== null) setComposerError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                          e.preventDefault();
+                          void handleSendMessage();
+                        }
+                      }}
                       disabled={
                         !view.viewer.canSend ||
                         activeIsArchived ||
                         !conversationReady ||
                         pendingSend !== null ||
-                        isSending ||
-                        draftText.trim() === ""
+                        isSending
                       }
-                    >
-                      <Send className="h-4 w-4" aria-hidden="true" />
-                      <span>{isSending ? "Sending..." : "Send message"}</span>
-                    </Button>
-                  </div>
-                </form>
-              </footer>
+                    />
+                    <MentionPicker
+                      members={activeMemberOptions}
+                      selectedIds={selectedMentionIds}
+                      disabled={
+                        !view.viewer.canSend ||
+                        activeIsArchived ||
+                        !conversationReady ||
+                        pendingSend !== null ||
+                        isSending
+                      }
+                      onChange={setSelectedMentionIds}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-ink-muted">
+                        {pendingSend !== null &&
+                        pendingSend.errorMessage !== null
+                          ? "Retry or discard the unsent message above before sending another."
+                          : "Press Cmd/Ctrl + Enter to send"}
+                      </p>
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        disabled={
+                          !view.viewer.canSend ||
+                          activeIsArchived ||
+                          !conversationReady ||
+                          pendingSend !== null ||
+                          isSending ||
+                          draftText.trim() === ""
+                        }
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                        <span>{isSending ? "Sending..." : "Send message"}</span>
+                      </Button>
+                    </div>
+                  </form>
+                </footer>
+              </div>
+
+              {activeThreadRootId !== null && activeConvId !== null ? (
+                <ThreadDrawer
+                  workspaceSlug={workspaceSlug}
+                  view={view}
+                  conversationId={activeConvId}
+                  threadRootMessageId={activeThreadRootId}
+                  targetMessageId={activeThreadTargetMessageId}
+                  refreshTick={threadRefreshTick}
+                  isChannel={activeChannel !== null}
+                  isArchived={activeIsArchived}
+                  members={activeMemberOptions}
+                  onClose={() => {
+                    setActiveThreadRootId(null);
+                    setActiveThreadTargetMessageId(null);
+                    setLoadedThreadSequences([]);
+                  }}
+                  onLoadedSequencesChange={setLoadedThreadSequences}
+                  onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
+                  onMutated={refreshShell}
+                />
+              ) : null}
             </TabsPanel>
 
             <TabsPanel
@@ -1051,6 +1294,14 @@ export function WorkspaceShellClient({
             </footer>
           </div>
         )}
+        {activeConvId !== null ? (
+          <MessageRevisionsDialog
+            workspaceSlug={workspaceSlug}
+            conversationId={activeConvId}
+            messageId={revisionsMessageId}
+            onClose={() => setRevisionsMessageId(null)}
+          />
+        ) : null}
       </ShellMain>
     </ShellFrame>
   );

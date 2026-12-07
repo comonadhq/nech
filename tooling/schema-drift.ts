@@ -30,6 +30,7 @@ const RESTRICTED_ROLES = [
   "nech_auth_helper",
   "nech_audit_writer",
   "nech_bootstrap_writer",
+  "nech_message_writer",
 ] as const;
 
 const POLICY_CHECKED_ROLES = new Set<string>([
@@ -39,6 +40,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_auth_helper",
   "nech_audit_writer",
   "nech_bootstrap_writer",
+  "nech_message_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -53,6 +55,7 @@ const AUDITED_ROLES = [
   "nech_auth_helper",
   "nech_audit_writer",
   "nech_bootstrap_writer",
+  "nech_message_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -132,6 +135,7 @@ function normalizeSqlType(raw: string): string {
   }
   if (lowered === "int4" || lowered === "integer") return "integer";
   if (lowered === "int8" || lowered === "bigint") return "bigint";
+  if (lowered === "bool" || lowered === "boolean") return "boolean";
   if (lowered === "text[]" || lowered === "array") return "text[]";
   return lowered;
 }
@@ -653,18 +657,153 @@ function extractDrizzleTables(
   return result;
 }
 
+function expandTablePrivilegeActions(action: string): readonly string[] {
+  if (action === "all" || action === "all privileges") {
+    return [
+      "select",
+      "insert",
+      "update",
+      "delete",
+      "truncate",
+      "references",
+      "trigger",
+    ];
+  }
+  if (
+    action === "select" ||
+    action === "insert" ||
+    action === "update" ||
+    action === "delete" ||
+    action === "truncate" ||
+    action === "references" ||
+    action === "trigger"
+  ) {
+    return [action];
+  }
+  return [];
+}
+
 function extractGrantSpecs(strippedSql: string): GrantSpecs {
   const tableGrants = new Set<string>();
   const columnGrants = new Set<string>();
-  const policyRequiredActions = new Set<string>();
-  const grantPattern =
-    /\bgrant\s+([^;]+?)\s+on\s+table\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+to\s+([^;]+);/gi;
+  const grantTablePattern =
+    /^grant\s+([\s\S]+?)\s+on\s+table\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+to\s+([\s\S]+)$/i;
+  const revokeTablePattern =
+    /^revoke\s+([\s\S]+?)\s+on\s+table\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+from\s+([\s\S]+)$/i;
+  const revokeAllSchemaTablesPattern =
+    /^revoke\s+([\s\S]+?)\s+on\s+all\s+tables\s+in\s+schema\s+([a-z_][a-z0-9_]*)\s+from\s+([\s\S]+)$/i;
 
-  for (const match of strippedSql.matchAll(grantPattern)) {
-    const privList = match[1];
-    const schema = match[2]?.toLowerCase();
-    const table = match[3]?.toLowerCase();
-    const roleList = match[4];
+  for (const stmt of splitTopLevelStatements(strippedSql)) {
+    const revokeAllMatch = revokeAllSchemaTablesPattern.exec(stmt);
+    if (revokeAllMatch !== null) {
+      const privList = revokeAllMatch[1] ?? "";
+      const schema = revokeAllMatch[2]?.toLowerCase();
+      const roleList = revokeAllMatch[3] ?? "";
+      if (schema === undefined) continue;
+      const roles = new Set(
+        roleList
+          .split(",")
+          .map((raw) => raw.trim().toLowerCase())
+          .filter((role) => AUDITED_ROLE_SET.has(role)),
+      );
+      const actions = new Set<string>();
+      for (const rawPriv of splitTopLevelCommas(privList)) {
+        for (const act of expandTablePrivilegeActions(
+          rawPriv.trim().toLowerCase(),
+        )) {
+          actions.add(act);
+        }
+      }
+      for (const key of tableGrants) {
+        const [qualified, role, act] = key.split("|");
+        if (
+          qualified?.startsWith(`${schema}.`) &&
+          role !== undefined &&
+          roles.has(role) &&
+          act !== undefined &&
+          actions.has(act)
+        ) {
+          tableGrants.delete(key);
+        }
+      }
+      for (const key of columnGrants) {
+        const [qualified, role, act] = key.split("|");
+        if (
+          qualified?.startsWith(`${schema}.`) &&
+          role !== undefined &&
+          roles.has(role) &&
+          act !== undefined &&
+          actions.has(act)
+        ) {
+          columnGrants.delete(key);
+        }
+      }
+      continue;
+    }
+
+    const revokeMatch = revokeTablePattern.exec(stmt);
+    if (revokeMatch !== null) {
+      const privList = revokeMatch[1];
+      const schema = revokeMatch[2]?.toLowerCase();
+      const table = revokeMatch[3]?.toLowerCase();
+      const roleList = revokeMatch[4];
+      if (
+        privList === undefined ||
+        schema === undefined ||
+        table === undefined ||
+        roleList === undefined
+      ) {
+        continue;
+      }
+      const qualified = `${schema}.${table}`;
+      const roles = roleList
+        .split(",")
+        .map((raw) => raw.trim().toLowerCase())
+        .filter((role) => AUDITED_ROLE_SET.has(role));
+
+      for (const rawPriv of splitTopLevelCommas(privList)) {
+        const colMatch =
+          /^(select|insert|update|references)\s*\(([^)]+)\)$/i.exec(
+            rawPriv.trim(),
+          );
+        if (colMatch !== null) {
+          const action = colMatch[1]?.toLowerCase();
+          const cols = (colMatch[2] ?? "")
+            .split(",")
+            .map((col) => col.trim().toLowerCase())
+            .filter((col) => col !== "");
+          if (action === undefined) continue;
+          for (const role of roles) {
+            for (const col of cols) {
+              columnGrants.delete(`${qualified}|${role}|${action}|${col}`);
+            }
+          }
+          continue;
+        }
+        const expandedActions = expandTablePrivilegeActions(
+          rawPriv.trim().toLowerCase(),
+        );
+        for (const role of roles) {
+          for (const act of expandedActions) {
+            tableGrants.delete(`${qualified}|${role}|${act}`);
+            const prefix = `${qualified}|${role}|${act}|`;
+            for (const colKey of columnGrants) {
+              if (colKey.startsWith(prefix)) {
+                columnGrants.delete(colKey);
+              }
+            }
+          }
+        }
+      }
+      continue;
+    }
+
+    const grantMatch = grantTablePattern.exec(stmt);
+    if (grantMatch === null) continue;
+    const privList = grantMatch[1];
+    const schema = grantMatch[2]?.toLowerCase();
+    const table = grantMatch[3]?.toLowerCase();
+    const roleList = grantMatch[4];
     if (
       privList === undefined ||
       schema === undefined ||
@@ -696,51 +835,50 @@ function extractGrantSpecs(strippedSql: string): GrantSpecs {
           for (const col of cols) {
             columnGrants.add(`${qualified}|${role}|${action}|${col}`);
           }
-          if (POLICY_CHECKED_ROLES.has(role) && action !== "references") {
-            policyRequiredActions.add(`${qualified}|${role}|${action}`);
-          }
         }
         continue;
       }
 
-      const action = rawPriv.trim().toLowerCase();
-      const expandedActions =
-        action === "all" || action === "all privileges"
-          ? [
-              "select",
-              "insert",
-              "update",
-              "delete",
-              "truncate",
-              "references",
-              "trigger",
-            ]
-          : action === "select" ||
-              action === "insert" ||
-              action === "update" ||
-              action === "delete" ||
-              action === "truncate" ||
-              action === "references" ||
-              action === "trigger"
-            ? [action]
-            : [];
-
+      const expandedActions = expandTablePrivilegeActions(
+        rawPriv.trim().toLowerCase(),
+      );
       for (const role of roles) {
         for (const act of expandedActions) {
           tableGrants.add(`${qualified}|${role}|${act}`);
-          if (
-            POLICY_CHECKED_ROLES.has(role) &&
-            (act === "select" ||
-              act === "insert" ||
-              act === "update" ||
-              act === "delete")
-          ) {
-            policyRequiredActions.add(`${qualified}|${role}|${act}`);
-          }
         }
       }
     }
   }
+
+  const policyRequiredActions = new Set<string>();
+  for (const key of tableGrants) {
+    const [qualified, role, act] = key.split("|");
+    if (
+      qualified !== undefined &&
+      role !== undefined &&
+      act !== undefined &&
+      POLICY_CHECKED_ROLES.has(role) &&
+      (act === "select" ||
+        act === "insert" ||
+        act === "update" ||
+        act === "delete")
+    ) {
+      policyRequiredActions.add(`${qualified}|${role}|${act}`);
+    }
+  }
+  for (const key of columnGrants) {
+    const [qualified, role, act] = key.split("|");
+    if (
+      qualified !== undefined &&
+      role !== undefined &&
+      act !== undefined &&
+      POLICY_CHECKED_ROLES.has(role) &&
+      (act === "select" || act === "insert" || act === "update")
+    ) {
+      policyRequiredActions.add(`${qualified}|${role}|${act}`);
+    }
+  }
+
   return { tableGrants, columnGrants, policyRequiredActions };
 }
 
@@ -752,7 +890,7 @@ function normalizePgArgType(rawParam: string): string {
     .trim()
     .toLowerCase();
   const knownTypePattern =
-    /^(?:uuid|text|integer|int4|bigint|int8|boolean|bool|jsonb|timestamptz|timestamp\s+with\s+time\s+zone|timestamp\s+without\s+time\s+zone|double\s+precision|character\s+varying)(?:\[\])?$/;
+    /^(?:uuid|text|integer|int4|bigint|int8|boolean|bool|jsonb|tsvector|tsquery|timestamptz|timestamp\s+with\s+time\s+zone|timestamp\s+without\s+time\s+zone|double\s+precision|character\s+varying)(?:\[\])?$/;
   const typePart = knownTypePattern.test(withoutDefault)
     ? withoutDefault
     : withoutDefault.replace(/^[a-z_][a-z0-9_]*\s+/, "");
@@ -889,15 +1027,16 @@ export function extractFunctionSpecs(
       if (closeIdx === -1) continue;
       const body = normalizeSqlBody(rest.slice(0, closeIdx));
       const signature = `${schema}.${name}(${normalizeFunctionArgs(rawArgs)})`;
+      const existing = specs.get(signature);
       specs.set(signature, {
         signature,
         schema,
         name,
         securityDefiner: /\bsecurity\s+definer\b/i.test(header),
-        owner: "postgres",
+        owner: existing?.owner ?? "postgres",
         hasEmptySearchPath: /\bset\s+search_path\s*=\s*''/i.test(header),
         body,
-        executeRoles: new Set<string>(),
+        executeRoles: new Set<string>(existing?.executeRoles ?? []),
       });
       continue;
     }
@@ -1098,10 +1237,23 @@ export function extractPolicySpecs(
   strippedSql: string,
 ): ReadonlyMap<string, PolicySpec> {
   const specs = new Map<string, PolicySpec>();
+  const dropPattern =
+    /^drop\s+policy\s+(?:if\s+exists\s+)?([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)$/i;
   const headerPattern =
     /^create\s+policy\s+([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+(?:as\s+(permissive|restrictive)\s+)?(?:for\s+(all|select|insert|update|delete)\s+)?to\s+([a-z0-9_,\s]+?)(?=\s+using\s*\(|\s+with\s+check\s*\(|$)/i;
 
   for (const stmt of splitTopLevelStatements(strippedSql)) {
+    const dropMatch = dropPattern.exec(stmt);
+    if (dropMatch !== null) {
+      const name = dropMatch[1]?.toLowerCase();
+      const schema = dropMatch[2]?.toLowerCase();
+      const table = dropMatch[3]?.toLowerCase();
+      if (name !== undefined && schema !== undefined && table !== undefined) {
+        specs.delete(`${schema}.${table}.${name}`);
+      }
+      continue;
+    }
+
     const match = headerPattern.exec(stmt);
     if (match === null) continue;
     const name = match[1]?.toLowerCase();
@@ -1951,7 +2103,8 @@ async function checkLiveDatabase(
         live.security_definer &&
         live.owner !== "nech_auth_helper" &&
         live.owner !== "nech_audit_writer" &&
-        live.owner !== "nech_bootstrap_writer"
+        live.owner !== "nech_bootstrap_writer" &&
+        live.owner !== "nech_message_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2071,11 +2224,13 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_auth_helper'),
           ('nech_runtime', 'nech_audit_writer'),
           ('nech_runtime', 'nech_bootstrap_writer'),
+          ('nech_runtime', 'nech_message_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
           ('nech_worker_runtime', 'nech_audit_writer'),
-          ('nech_worker_runtime', 'nech_bootstrap_writer')
+          ('nech_worker_runtime', 'nech_bootstrap_writer'),
+          ('nech_worker_runtime', 'nech_message_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

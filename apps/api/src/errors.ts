@@ -2,6 +2,7 @@ import type { AuthFailure } from "@nech/auth";
 import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
 import type {
   LoadWorkspaceShellFailure,
+  MessageOperationFailure,
   PostMessageFailure,
   WorkspaceOperationFailure,
 } from "@nech/domain";
@@ -59,7 +60,10 @@ export function mapAuthFailureToApiError(error: AuthFailure): ApiErrorSpec {
 
 export function mapDomainFailureToApiError(
   error:
-    PostMessageFailure | LoadWorkspaceShellFailure | WorkspaceOperationFailure,
+    | PostMessageFailure
+    | MessageOperationFailure
+    | LoadWorkspaceShellFailure
+    | WorkspaceOperationFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -86,6 +90,13 @@ export function mapDomainFailureToApiError(
     case "ConversationUnavailable":
       return {
         code: "CONVERSATION_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "MessageUnavailable":
+      return {
+        code: "MESSAGE_UNAVAILABLE",
         message: redactSecrets(error.reason),
         httpStatus: 404,
         trpcCode: "NOT_FOUND",

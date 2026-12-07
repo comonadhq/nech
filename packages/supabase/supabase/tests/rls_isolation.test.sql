@@ -1,6 +1,6 @@
 begin;
 
-select plan(116);
+select plan(157);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  16,
-  '[control:pgtap-workspace-isolation] [control:b05-sql-rls] all 16 tables enable and force RLS'
+  18,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] all 18 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer')
+    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  7,
-  'all 7 restricted roles lack superuser, bypassrls, and inherit'
+  8,
+  'all 8 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -46,7 +46,7 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer')
+      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -59,10 +59,10 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
   ),
   0,
-  'every private SECURITY DEFINER function is owned by nech_auth_helper, nech_audit_writer, or nech_bootstrap_writer'
+  'every private SECURITY DEFINER function is owned by nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, or nech_message_writer'
 );
 
 select is(
@@ -181,7 +181,7 @@ select throws_ok(
 
 select throws_ok(
   $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
-    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000004', 2, 'bad-fk', 'h', '[]'::jsonb)$$,
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000004', 2, 'bad-fk', 'h', '[{"type":"text","text":"bad-fk"}]'::jsonb)$$,
   '23503',
   null,
   'workspace-qualified FK rejects cross-workspace message sender'
@@ -248,6 +248,11 @@ select is(
   'nech_runtime is not a member of nech_audit_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_message_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_message_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -266,6 +271,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_audit_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_audit_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_message_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_message_writer'
 );
 
 set local role nech_runtime;
@@ -942,6 +952,493 @@ select throws_ok(
   '23514',
   null,
   'dm_pair_key constraint rejects unsorted pair key'
+);
+
+select ok(
+  exists (
+    select 1
+      from pg_indexes
+     where schemaname = 'public'
+       and tablename = 'messages'
+       and indexname = 'messages_search_vector_live_gin_idx'
+       and indexdef ilike '%using gin%'
+       and indexdef ilike '%deleted_at is null%'
+  ),
+  'partial GIN search index exists on live public.messages'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select throws_ok(
+  $$select payload_hash from public.messages limit 1$$,
+  '42501',
+  null,
+  '[control:soft-delete-redaction-sql] nech_tenant cannot select payload_hash from messages'
+);
+select ok(
+  not has_function_privilege(
+    'nech_tenant',
+    'private.lookup_idempotent_message(uuid, uuid, text)',
+    'EXECUTE'
+  ),
+  'nech_tenant lacks execute privilege on private.lookup_idempotent_message'
+);
+select throws_ok(
+  $$select * from private.lookup_idempotent_message(
+    '10000000-0000-4000-8000-000000000001'::uuid,
+    '70000000-0000-4000-8000-000000000001'::uuid,
+    'seed-1'
+  )$$,
+  '42501',
+  null,
+  'nech_tenant cannot read payload_hash via lookup_idempotent_message'
+);
+select ok(
+  not has_column_privilege(
+    'nech_message_writer',
+    'public.messages',
+    'search_vector',
+    'UPDATE'
+  ),
+  'nech_message_writer lacks direct UPDATE privilege on messages.search_vector'
+);
+select ok(
+  not has_column_privilege(
+    'nech_message_writer',
+    'public.messages',
+    'search_vector_overflow',
+    'UPDATE'
+  ),
+  'nech_message_writer lacks direct UPDATE privilege on messages.search_vector_overflow'
+);
+select is(
+  util.are_valid_live_message_blocks('[{"a":1,"b":2}]'::jsonb),
+  false,
+  'are_valid_live_message_blocks rejects two-key object missing type and text'
+);
+select is(
+  util.are_valid_live_message_blocks('[{"type":"text","other":"x"}]'::jsonb),
+  false,
+  'are_valid_live_message_blocks rejects object missing text key'
+);
+select is(
+  util.are_valid_live_message_blocks('[{"other":"text","text":"hi"}]'::jsonb),
+  false,
+  'are_valid_live_message_blocks rejects object missing type key'
+);
+select throws_ok(
+  $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 99, 'direct-tenant-insert', 'h', '[{"type":"text","text":"forged"}]'::jsonb)$$,
+  '42501',
+  null,
+  '[control:message-sql-envelope] nech_tenant cannot directly insert into public.messages'
+);
+select throws_ok(
+  $$update public.conversations set last_sequence = 99 where id = '70000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_tenant cannot directly mutate conversations.last_sequence'
+);
+select throws_ok(
+  $$update public.conversation_members set last_read_sequence = 1
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and conversation_id = '70000000-0000-4000-8000-000000000001'
+      and participant_id = '20000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  '[control:unread-cursor-auth-sql] nech_tenant cannot directly mutate conversation_members.last_read_sequence'
+);
+select throws_ok(
+  $$insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id, read_at)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', now())$$,
+  '42501',
+  null,
+  '[control:inbox-sql-integrity] nech_tenant cannot directly insert into public.inbox_items'
+);
+select throws_ok(
+  $$update public.inbox_items set read_at = now() where workspace_id = '10000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_tenant cannot directly update public.inbox_items'
+);
+select throws_ok(
+  $$insert into public.message_mentions (workspace_id, conversation_id, message_id, mentioned_participant_id)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  '[control:mention-sql-integrity] nech_tenant cannot directly insert into public.message_mentions'
+);
+select throws_ok(
+  $$insert into public.message_revisions (workspace_id, conversation_id, message_id, revision_number, previous_blocks, edited_by_participant_id)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000001', 1, '[{"type":"text","text":"fake"}]'::jsonb, '20000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  '[control:revision-append-only] nech_tenant cannot directly insert into public.message_revisions'
+);
+select throws_ok(
+  $$insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, last_read_sequence)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000006', 'member', 5)$$,
+  '42501',
+  null,
+  'nech_tenant cannot insert conversation_members with non-zero last_read_sequence'
+);
+
+select is(
+  (
+    select outcome
+      from private.append_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        'pgtap-b06-root-1',
+        'pgtap-b06-root-hash-1',
+        '[{"type":"text","text":"Original root sentinel alpha"}]'::jsonb,
+        null::uuid,
+        false,
+        array['20000000-0000-4000-8000-000000000002'::uuid],
+        null::text,
+        null::uuid,
+        null::text
+      )
+  ),
+  'ok',
+  'append_message_in_tx succeeds with validated co-member mention'
+);
+select is(
+  (
+    select outcome
+      from private.append_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        'pgtap-b06-bad-mention',
+        'pgtap-b06-bad-mention-hash',
+        '[{"type":"text","text":"Invalid mention target"}]'::jsonb,
+        null::uuid,
+        false,
+        array['20000000-0000-4000-8000-000000000004'::uuid],
+        null::text,
+        null::uuid,
+        null::text
+      )
+  ),
+  'invalid_mention_target',
+  'append_message_in_tx rejects cross-workspace mention target'
+);
+select is(
+  (
+    select outcome
+      from private.append_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        'pgtap-b06-bad-broadcast',
+        'pgtap-b06-bad-broadcast-hash',
+        '[{"type":"text","text":"Top-level broadcast"}]'::jsonb,
+        null::uuid,
+        true,
+        '{}'::uuid[],
+        null::text,
+        null::uuid,
+        null::text
+      )
+  ),
+  'invalid_broadcast',
+  '[control:thread-single-level-sql] append_message_in_tx rejects broadcast on top-level message'
+);
+
+create temporary table pgtap_b06_ids (
+  root_id uuid not null,
+  reply_id uuid not null
+) on commit drop;
+
+insert into pgtap_b06_ids (root_id, reply_id)
+select
+  r.id,
+  (
+    select a.message_id
+      from private.append_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        'pgtap-b06-reply-1',
+        'pgtap-b06-reply-hash-1',
+        '[{"type":"text","text":"Single level broadcast reply"}]'::jsonb,
+        r.id,
+        true,
+        '{}'::uuid[],
+        null::text,
+        null::uuid,
+        null::text
+      ) a
+  )
+from (
+  select m.id
+    from public.messages m
+   where m.workspace_id = '10000000-0000-4000-8000-000000000001'
+     and m.conversation_id = '70000000-0000-4000-8000-000000000001'
+   order by m.sequence desc
+   limit 1
+) r;
+
+select ok(
+  (select reply_id is not null from pgtap_b06_ids),
+  'single-level broadcast reply succeeds in channel'
+);
+select is(
+  (
+    select a.outcome
+      from pgtap_b06_ids ids,
+      lateral private.append_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        'pgtap-b06-nested-reply',
+        'pgtap-b06-nested-hash',
+        '[{"type":"text","text":"Nested reply forbidden"}]'::jsonb,
+        ids.reply_id,
+        false,
+        '{}'::uuid[],
+        null::text,
+        null::uuid,
+        null::text
+      ) a
+  ),
+  'nested_thread_forbidden',
+  'nested reply to a thread reply is rejected'
+);
+select is(
+  (
+    select e.outcome || ':' || e.revision_count::text
+      from pgtap_b06_ids ids,
+      lateral private.edit_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        ids.root_id,
+        '[{"type":"text","text":"Edited root sentinel beta"}]'::jsonb,
+        false,
+        '{}'::uuid[],
+        0
+      ) e
+  ),
+  'ok:1',
+  'author edit increments revision_count and snapshots old blocks'
+);
+select is(
+  (
+    select (previous_blocks->0->>'text')
+      from public.message_revisions mr
+      join pgtap_b06_ids ids on ids.root_id = mr.message_id
+     where mr.revision_number = 1
+  ),
+  'Original root sentinel alpha',
+  'message_revisions captures exact old blocks via trigger'
+);
+select is(
+  (
+    select e.outcome || ':' || e.revision_count::text
+      from pgtap_b06_ids ids,
+      lateral private.edit_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        ids.root_id,
+        '[{"type":"text","text":"Edited root sentinel beta"}]'::jsonb,
+        false,
+        '{}'::uuid[],
+        1
+      ) e
+  ),
+  'ok:1',
+  'identical body edit creates no extra revision'
+);
+select is(
+  (
+    select e.outcome
+      from pgtap_b06_ids ids,
+      lateral private.edit_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        ids.root_id,
+        '[{"type":"text","text":"Stale edit attempt"}]'::jsonb,
+        false,
+        '{}'::uuid[],
+        0
+      ) e
+  ),
+  'stale_revision',
+  'stale expected_revision is rejected'
+);
+
+reset role;
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select e.outcome
+      from pgtap_b06_ids ids,
+      lateral private.edit_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        ids.root_id,
+        '[{"type":"text","text":"Non author edit"}]'::jsonb,
+        false,
+        '{}'::uuid[],
+        null::integer
+      ) e
+  ),
+  'forbidden_author',
+  '[control:message-edit-auth-sql] non-author cannot edit another participant message'
+);
+select is(
+  (
+    select d.outcome
+      from pgtap_b06_ids ids,
+      lateral private.delete_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        ids.root_id
+      ) d
+  ),
+  'forbidden_moderator',
+  '[control:soft-delete-auth-sql] regular non-author member cannot soft-delete another message'
+);
+select is(
+  (
+    select r.outcome
+      from private.mark_conversation_read_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        999999::bigint
+      ) r
+  ),
+  'invalid_sequence',
+  '[control:unread-cursor-sync-sql] mark_conversation_read_in_tx rejects target above last_sequence'
+);
+select is(
+  (
+    select r.outcome || ':' || r.unread_count::text
+      from private.mark_conversation_read_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        null::bigint
+      ) r
+  ),
+  'ok:0',
+  'mark_conversation_read_in_tx advances cursor and clears unread inbox items'
+);
+
+reset role;
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select d.outcome || ':' || d.already_deleted::text
+      from pgtap_b06_ids ids,
+      lateral private.delete_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        ids.root_id
+      ) d
+  ),
+  'ok:false',
+  'author soft-deletes own live message'
+);
+select is(
+  (
+    select d.outcome || ':' || d.already_deleted::text
+      from pgtap_b06_ids ids,
+      lateral private.delete_message_in_tx(
+        '70000000-0000-4000-8000-000000000001'::uuid,
+        ids.root_id
+      ) d
+  ),
+  'ok:true',
+  'repeat authorized soft-delete is idempotent'
+);
+select is(
+  (
+    select count(*)::integer
+      from public.message_revisions mr
+      join pgtap_b06_ids ids on ids.root_id = mr.message_id
+  ),
+  0,
+  'soft-deleted message revisions are hidden from nech_tenant'
+);
+select is(
+  (
+    select r.outcome
+      from private.mark_conversation_read_in_tx(
+        '70000000-0000-4000-8000-000000000004'::uuid,
+        0::bigint
+      ) r
+  ),
+  'ok',
+  'mark_conversation_read_in_tx works on archived channel'
+);
+select is(
+  (
+    select r.outcome
+      from private.mark_conversation_read_in_tx(
+        '70000000-0000-4000-8000-000000000005'::uuid,
+        0::bigint
+      ) r
+  ),
+  'ok',
+  'mark_conversation_read_in_tx works on DM with revoked peer'
+);
+
+reset role;
+select throws_ok(
+  $$update public.message_revisions set previous_blocks = '[{"type":"text","text":"tamper"}]'::jsonb$$,
+  '42501',
+  null,
+  'even superuser update on message_revisions is blocked'
+);
+select throws_ok(
+  $$delete from public.message_revisions$$,
+  '42501',
+  null,
+  'even superuser delete on message_revisions is blocked'
+);
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-000000000008', '10000000-0000-4000-8000-000000000001', 'human', 'member', '30000000-0000-4000-8000-000000000008', 'Hidden Deleted Author');
+insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, deleted_at, deleted_by_participant_id) values
+  ('80000000-0000-4000-8000-000000000099', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000008', 99, 'deleted-only-author', 'h-del', '[]'::jsonb, now(), '20000000-0000-4000-8000-000000000008');
+update public.conversations set last_sequence = 99 where id = '70000000-0000-4000-8000-000000000001';
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select is(
+  private.shares_conversation_with(
+    '10000000-0000-4000-8000-000000000001'::uuid,
+    '20000000-0000-4000-8000-000000000008'::uuid
+  ),
+  false,
+  '[control:external-author-privacy] deleted-only author does not satisfy shares_conversation_with for external contact'
+);
+reset role;
+
+insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000099', '20000000-0000-4000-8000-000000000003');
+select throws_ok(
+  $$
+    update public.conversation_members
+       set last_read_sequence = 99
+     where workspace_id = '10000000-0000-4000-8000-000000000001'
+       and conversation_id = '70000000-0000-4000-8000-000000000001'
+       and participant_id = '20000000-0000-4000-8000-000000000003';
+    set constraints conversation_members_verify_inbox_read_sync immediate;
+  $$,
+  '23514',
+  null,
+  'deferred trigger rejects advancing last_read_sequence with unread inbox_items behind cursor'
 );
 
 select * from finish();

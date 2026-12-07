@@ -99,6 +99,9 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
       outboxId: outboxId.value,
       inboxCount: 1,
       replayed: false,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
     };
 
     const stubScope = (
@@ -108,6 +111,12 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         Effect.fail(new Forbidden({ reason: "not used in send test" }));
       return {
         appendMessage: () => appendResult,
+        editMessage: notUsed,
+        deleteMessage: notUsed,
+        listThreadMessages: notUsed,
+        listMessageRevisions: notUsed,
+        searchMessages: notUsed,
+        markConversationRead: notUsed,
         loadWorkspaceShell: notUsed,
         issueWorkspaceInvite: notUsed,
         listWorkspaceInvites: notUsed,
@@ -181,6 +190,12 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
       const deny = () => Effect.fail(new Forbidden({ reason: "not a member" }));
       return {
         appendMessage: deny,
+        editMessage: deny,
+        deleteMessage: deny,
+        listThreadMessages: deny,
+        listMessageRevisions: deny,
+        searchMessages: deny,
+        markConversationRead: deny,
         loadWorkspaceShell: deny,
         issueWorkspaceInvite: deny,
         listWorkspaceInvites: deny,

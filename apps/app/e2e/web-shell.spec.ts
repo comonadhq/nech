@@ -100,6 +100,17 @@ async function assertZeroSevereAxeViolations(
   ).toEqual([]);
 }
 
+async function assertZeroAxeViolations(
+  page: Page,
+  label: string,
+): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations,
+    `full axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
+  ).toEqual([]);
+}
+
 async function maybeCaptureScreenshot(
   page: Page,
   fileName: string,
@@ -216,7 +227,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convGeneralId}::uuid, ${partAliceA}::uuid, 1, ${`seed-g1-${suffix}`}, 'h1', '[{"type":"text","text":"Welcome to Acme Alpha. All channels run under PostgreSQL RLS."}]'::jsonb),
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convGeneralId}::uuid, ${partAgentA}::uuid, 2, ${`seed-g2-${suffix}`}, 'h2', '[{"type":"text","text":"Connected over MCP and ready to review the M2 release checklist."}]'::jsonb),
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convEngId}::uuid, ${partAgentA}::uuid, 1, ${`seed-e1-${suffix}`}, 'h3', '[{"type":"text","text":"Playwright baseline and ui-sdk-test AST gate are queued for verification."}]'::jsonb),
-      (${randomUUID()}::uuid, ${wsBId}::uuid, ${convBId}::uuid, ${partBobB}::uuid, 1, ${`seed-b1-${suffix}`}, 'h4', ${JSON.stringify([{ type: "text", text: secretSentinelB }])}::jsonb)`;
+      (${randomUUID()}::uuid, ${wsBId}::uuid, ${convBId}::uuid, ${partBobB}::uuid, 1, ${`seed-b1-${suffix}`}, 'h4', ${JSON.stringify([{ type: "text", text: secretSentinelB }])}::text::jsonb)`;
 
     fixture = {
       aliceEmail,
@@ -1054,7 +1065,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await ownerPage
         .getByRole("button", { name: "New direct message" })
         .click();
-      await ownerPage.getByRole("button", { name: /Dave Teammate/i }).click();
+      await ownerPage
+        .getByRole("dialog")
+        .getByRole("button", { name: /Dave Teammate/i })
+        .click();
       await ownerPage.getByRole("button", { name: "Start DM" }).click();
       await expect(ownerPage).toHaveURL(
         new RegExp(`${WEB_ORIGIN}/w/${newWsSlug}/dm/[0-9a-f-]{36}`),
@@ -1242,6 +1256,1186 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       limit 1`;
     if (createdRow !== undefined) {
       createdUserIds.push(createdRow.id);
+    }
+  });
+
+  test("[control:web-b06-csrf] [control:web-b06-session] [control:web-b06-threads] [control:web-b06-edit-delete] [control:web-b06-search-unread] [control:web-b06-a11y] two-human B06 Threads, broadcast, Mentions, Edit & Revisions, Soft Delete, Scoped Search, Unread Cursors, CSRF, and 0 axe violations", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const rootToken = `b06root${suffix}`;
+    const editedToken = `b06edited${suffix}`;
+    const threadOnlyToken = `b06threadonly${suffix}`;
+    const broadcastToken = `b06broadcast${suffix}`;
+    const privateSecretToken = `b06privsecret${suffix}`;
+    const collabSlug = `b06-collab-${suffix}`;
+    const secretSlug = `b06-secret-${suffix}`;
+
+    const unauthEndpoints: readonly {
+      readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+      readonly url: string;
+      readonly body?: string;
+    }[] = [
+      {
+        method: "GET",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages/thread?conversationId=${fixture.convGeneralId}&threadRootMessageId=${randomUUID()}`,
+      },
+      {
+        method: "GET",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages/revisions?conversationId=${fixture.convGeneralId}&messageId=${randomUUID()}`,
+      },
+      {
+        method: "GET",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages/search?query=hello`,
+      },
+      {
+        method: "POST",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        body: JSON.stringify({ conversationId: fixture.convGeneralId }),
+      },
+    ];
+    for (const ep of unauthEndpoints) {
+      const res = await fetch(ep.url, {
+        method: ep.method,
+        ...(ep.method !== "GET"
+          ? {
+              headers: {
+                origin: WEB_ORIGIN,
+                "content-type": "application/json",
+              },
+            }
+          : {}),
+        ...(ep.body !== undefined ? { body: ep.body } : {}),
+      });
+      expect(res.status, `unauth ${ep.method} ${ep.url}`).toBe(401);
+      expect(res.headers.get("cache-control") ?? "").toContain("no-store");
+    }
+
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const bobPage = await bobContext.newPage();
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    let allowSimulated503Console = false;
+    for (const p of [alicePage, bobPage]) {
+      p.on("pageerror", (err) => pageErrors.push(err.message));
+      p.on("console", (msg) => {
+        if (msg.type() === "error") {
+          const text = msg.text();
+          if (allowSimulated503Console && text.includes("503")) return;
+          consoleErrors.push(text);
+        }
+      });
+    }
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
+      const aliceCookies = await aliceContext.cookies(WEB_ORIGIN);
+      const aliceCookieHeader = aliceCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+
+      const b06CsrfChecks: readonly {
+        readonly method: "PATCH" | "DELETE" | "POST";
+        readonly url: string;
+        readonly body?: string;
+      }[] = [
+        {
+          method: "PATCH",
+          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+          body: JSON.stringify({
+            conversationId: fixture.convGeneralId,
+            messageId: randomUUID(),
+            blocks: [{ type: "text", text: "CSRF edit blocked" }],
+          }),
+        },
+        {
+          method: "DELETE",
+          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages?conversationId=${fixture.convGeneralId}&messageId=${randomUUID()}`,
+        },
+        {
+          method: "POST",
+          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/conversations/read`,
+          body: JSON.stringify({ conversationId: fixture.convGeneralId }),
+        },
+      ];
+      for (const check of b06CsrfChecks) {
+        for (const badOrigin of ["https://evil.example", undefined]) {
+          const res = await fetch(check.url, {
+            method: check.method,
+            headers: {
+              cookie: aliceCookieHeader,
+              ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
+              ...(check.body !== undefined
+                ? { "content-type": "application/json" }
+                : {}),
+            },
+            ...(check.body !== undefined ? { body: check.body } : {}),
+          });
+          expect(res.status, `csrf ${check.method} ${check.url}`).toBe(403);
+        }
+      }
+
+      const deleteWithBodyRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages?conversationId=${fixture.convGeneralId}&messageId=${randomUUID()}`,
+        {
+          method: "DELETE",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ messageId: randomUUID() }),
+        },
+      );
+      expect(deleteWithBodyRes.status).toBe(400);
+
+      await alicePage.getByRole("button", { name: "Create channel" }).click();
+      await alicePage.getByLabel("Channel name").fill("B06 Collab");
+      await alicePage.getByLabel("Channel slug").fill(collabSlug);
+      await alicePage
+        .getByLabel("Purpose (optional)")
+        .fill("Threads, mentions, revisions, search, unread");
+      await alicePage
+        .getByRole("button", { name: "Create channel" })
+        .last()
+        .click();
+      await expect(alicePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
+      );
+
+      await alicePage.getByRole("button", { name: "Create channel" }).click();
+      await alicePage.getByLabel("Channel name").fill("B06 Secret");
+      await alicePage.getByLabel("Channel slug").fill(secretSlug);
+      await alicePage.getByRole("combobox", { name: "Visibility" }).click();
+      await alicePage.getByRole("option", { name: /Private/i }).click();
+      await alicePage
+        .getByRole("button", { name: "Create channel" })
+        .last()
+        .click();
+      await expect(alicePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${secretSlug}`,
+      );
+      await alicePage
+        .getByLabel(`Message #${secretSlug}`)
+        .fill(`Private founders note ${privateSecretToken}`);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(privateSecretToken)).toBeVisible();
+
+      await signInAs(
+        bobPage,
+        fixture.bobEmail,
+        fixture.bobPassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+      );
+      await expect(bobPage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
+      );
+      const browseCollab = bobPage
+        .locator("li")
+        .filter({ hasText: collabSlug });
+      await expect(browseCollab).toBeVisible();
+      await browseCollab.getByRole("button", { name: "Join" }).click();
+      await expect(bobPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
+      );
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
+      await expect(
+        alicePage.getByRole("heading", { name: `#${collabSlug}`, exact: true }),
+      ).toBeVisible();
+
+      const mainMentionPicker = alicePage.getByTestId("mention-picker");
+      await mainMentionPicker
+        .getByRole("button", { name: "@Bob Colleague" })
+        .click();
+      await alicePage
+        .getByLabel(`Message #${collabSlug}`)
+        .fill(`Launch plan ${rootToken} for @Bob`);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(rootToken)).toBeVisible();
+      await expect(
+        alicePage
+          .getByTestId("mention-chip")
+          .filter({ hasText: "@Bob Colleague" }),
+      ).toBeVisible();
+
+      const initialThreadReplyToken = `b06initreply${suffix}`;
+      await alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken })
+        .getByRole("button", { name: "Reply in thread" })
+        .click();
+      const aliceInitialDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(aliceInitialDrawer).toBeVisible();
+      await aliceInitialDrawer
+        .getByLabel("Reply in thread")
+        .fill(`Unseen thread reply ${initialThreadReplyToken}`);
+      await aliceInitialDrawer
+        .getByRole("button", { name: "Send reply" })
+        .click();
+      await expect(
+        aliceInitialDrawer.getByText(initialThreadReplyToken),
+      ).toBeVisible();
+      await aliceInitialDrawer
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      const markReadSequences: string[] = [];
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        async (route) => {
+          if (route.request().method() === "POST") {
+            const bodyJson: unknown = route.request().postDataJSON();
+            if (
+              typeof bodyJson === "object" &&
+              bodyJson !== null &&
+              "lastReadSequence" in bodyJson &&
+              typeof bodyJson.lastReadSequence === "string"
+            ) {
+              markReadSequences.push(bodyJson.lastReadSequence);
+            }
+          }
+          await route.continue();
+        },
+      );
+
+      await bobPage.reload();
+      await expect(bobPage.getByText(rootToken)).toBeVisible();
+      await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
+        "2 (@1)",
+      );
+      const markReadBtn = bobPage.getByTestId("mark-read-button");
+      await expect(markReadBtn).toBeVisible();
+      await markReadBtn.click();
+      await expect(markReadBtn).toHaveCount(0);
+      expect(markReadSequences[0]).toBe("1");
+      await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
+        "1",
+      );
+
+      await bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken })
+        .getByRole("button", { name: /1 reply/i })
+        .click();
+      await expect(
+        bobPage.getByTestId("thread-drawer").getByText(initialThreadReplyToken),
+      ).toBeVisible();
+      await expect(markReadBtn).toBeVisible();
+      await markReadBtn.click();
+      await expect(markReadBtn).toHaveCount(0);
+      expect(markReadSequences[1]).toBe("2");
+      await bobPage.unroute(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+      );
+      await bobPage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      await bobPage.reload();
+      await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
+
+      const secondRootToken = `b06root2${suffix}`;
+      await bobPage
+        .getByLabel(`Message #${collabSlug}`)
+        .fill(`Second root ${secondRootToken}`);
+      await bobPage.getByRole("button", { name: "Send message" }).click();
+      await expect(bobPage.getByText(secondRootToken)).toBeVisible();
+
+      const rootCardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken });
+      const secondRootCardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: secondRootToken });
+      await expect(
+        rootCardBob.getByRole("button", { name: "Edit" }),
+      ).toHaveCount(0);
+      await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
+
+      const threadDrawer = bobPage.getByTestId("thread-drawer");
+      await expect(threadDrawer).toBeVisible();
+      await assertZeroAxeViolations(
+        bobPage,
+        "B06 channel feed + thread drawer",
+      );
+
+      let releaseStaleReply: (() => void) | undefined;
+      let markStaleReplyRequested: (() => void) | undefined;
+      const staleReplyRequested = new Promise<void>((resolve) => {
+        markStaleReplyRequested = resolve;
+      });
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "POST") {
+            await route.continue();
+            return;
+          }
+          markStaleReplyRequested?.();
+          await new Promise<void>((resolve) => {
+            releaseStaleReply = resolve;
+          });
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ invalid: true }),
+          });
+        },
+        { times: 1 },
+      );
+
+      await threadDrawer
+        .getByLabel("Reply in thread")
+        .fill("Stale thread A reply");
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await staleReplyRequested;
+
+      await secondRootCardBob
+        .getByRole("button", { name: "Reply in thread" })
+        .click();
+      await expect(threadDrawer.getByText(secondRootToken)).toBeVisible();
+      releaseStaleReply?.();
+      await bobPage.waitForTimeout(200);
+      await expect(
+        threadDrawer.getByText(
+          "Received an invalid thread reply confirmation.",
+        ),
+      ).toHaveCount(0);
+
+      await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
+      await expect(threadDrawer.getByText(rootToken)).toBeVisible();
+
+      const reopenRetryKeys: string[] = [];
+      let dropReopenOnce = true;
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "POST") {
+            await route.continue();
+            return;
+          }
+          const bodyJson: unknown = route.request().postDataJSON();
+          if (
+            typeof bodyJson === "object" &&
+            bodyJson !== null &&
+            "idempotencyKey" in bodyJson &&
+            typeof bodyJson.idempotencyKey === "string"
+          ) {
+            reopenRetryKeys.push(bodyJson.idempotencyKey);
+          }
+          if (dropReopenOnce) {
+            dropReopenOnce = false;
+            await route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ invalid: true }),
+            });
+            return;
+          }
+          await route.continue();
+        },
+      );
+
+      await threadDrawer
+        .getByLabel("Reply in thread")
+        .fill(`Thread only note ${threadOnlyToken}`);
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(
+        threadDrawer.getByText(
+          "Received an invalid thread reply confirmation.",
+        ),
+      ).toBeVisible();
+
+      await threadDrawer.getByRole("button", { name: "Close thread" }).click();
+      await expect(threadDrawer).toHaveCount(0);
+      await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
+      await expect(threadDrawer).toBeVisible();
+      await expect(threadDrawer.getByLabel("Reply in thread")).toHaveValue(
+        `Thread only note ${threadOnlyToken}`,
+      );
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(threadDrawer.getByText(threadOnlyToken)).toBeVisible();
+      await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
+      expect(reopenRetryKeys.length).toBe(2);
+      expect(reopenRetryKeys[0]).toBe(reopenRetryKeys[1]);
+
+      const capturedReplyKeys: string[] = [];
+      let simulatePostDropOnce = true;
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "POST") {
+            await route.continue();
+            return;
+          }
+          const bodyJson: unknown = route.request().postDataJSON();
+          if (
+            typeof bodyJson === "object" &&
+            bodyJson !== null &&
+            "idempotencyKey" in bodyJson &&
+            typeof bodyJson.idempotencyKey === "string"
+          ) {
+            capturedReplyKeys.push(bodyJson.idempotencyKey);
+          }
+          if (simulatePostDropOnce) {
+            simulatePostDropOnce = false;
+            await route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ invalid: true }),
+            });
+            return;
+          }
+          await route.continue();
+        },
+      );
+
+      await threadDrawer
+        .getByLabel("Reply in thread")
+        .fill(`Channel broadcast update ${broadcastToken}`);
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(
+        threadDrawer.getByText(
+          "Received an invalid thread reply confirmation.",
+        ),
+      ).toBeVisible();
+      await threadDrawer.getByLabel("Also send to channel").click();
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(
+        threadDrawer.getByText(broadcastToken).first(),
+      ).toBeVisible();
+      await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
+      expect(capturedReplyKeys.length).toBe(2);
+      expect(capturedReplyKeys[0]).not.toBe(capturedReplyKeys[1]);
+
+      const mainFeedItems = bobPage.getByTestId("message-item");
+      await expect(
+        mainFeedItems.filter({ hasText: broadcastToken }),
+      ).toBeVisible();
+      await expect(
+        mainFeedItems.filter({ hasText: threadOnlyToken }),
+      ).toHaveCount(0);
+
+      await alicePage.reload();
+      const collabShellRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=${encodeURIComponent(collabSlug)}`,
+        { headers: { cookie: aliceCookieHeader, accept: "application/json" } },
+      );
+      expect(collabShellRes.status).toBe(200);
+      const collabShellRaw: unknown = await collabShellRes.json();
+      const collabConvId =
+        typeof collabShellRaw === "object" &&
+        collabShellRaw !== null &&
+        "activeChannel" in collabShellRaw &&
+        typeof collabShellRaw.activeChannel === "object" &&
+        collabShellRaw.activeChannel !== null &&
+        "conversationId" in collabShellRaw.activeChannel &&
+        typeof collabShellRaw.activeChannel.conversationId === "string"
+          ? collabShellRaw.activeChannel.conversationId
+          : undefined;
+      let rootMsgId: string | undefined;
+      if (
+        typeof collabShellRaw === "object" &&
+        collabShellRaw !== null &&
+        "messages" in collabShellRaw &&
+        Array.isArray(collabShellRaw.messages)
+      ) {
+        for (const item of collabShellRaw.messages) {
+          if (
+            typeof item === "object" &&
+            item !== null &&
+            "id" in item &&
+            typeof item.id === "string" &&
+            "blocks" in item &&
+            Array.isArray(item.blocks) &&
+            item.blocks.some(
+              (b: unknown) =>
+                typeof b === "object" &&
+                b !== null &&
+                "text" in b &&
+                typeof b.text === "string" &&
+                b.text.includes(rootToken),
+            )
+          ) {
+            rootMsgId = item.id;
+            break;
+          }
+        }
+      }
+      expect(collabConvId).toBeDefined();
+      expect(rootMsgId).toBeDefined();
+
+      const rootCardAlice = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken });
+      await rootCardAlice.getByRole("button", { name: "Edit" }).click();
+
+      const concurrentPatch = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "PATCH",
+          headers: {
+            origin: WEB_ORIGIN,
+            cookie: aliceCookieHeader,
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: collabConvId,
+            messageId: rootMsgId,
+            blocks: [
+              { type: "text", text: `Launch plan concurrent ${rootToken} v1` },
+            ],
+            expectedRevision: 0,
+          }),
+        },
+      );
+      expect(concurrentPatch.status).toBe(200);
+
+      const syncTriggerToken = `b06sync${suffix}`;
+      await alicePage
+        .getByLabel(`Message #${collabSlug}`)
+        .fill(`Sync ${syncTriggerToken}`);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(syncTriggerToken)).toBeVisible();
+
+      let capturedStaleExpectedRev: number | undefined;
+      await alicePage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "PATCH") {
+            await route.continue();
+            return;
+          }
+          const bodyJson: unknown = route.request().postDataJSON();
+          if (
+            typeof bodyJson === "object" &&
+            bodyJson !== null &&
+            "expectedRevision" in bodyJson &&
+            typeof bodyJson.expectedRevision === "number"
+          ) {
+            capturedStaleExpectedRev = bodyJson.expectedRevision;
+          }
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ invalid: true }),
+          });
+        },
+        { times: 1 },
+      );
+
+      await alicePage
+        .getByLabel("Edit message")
+        .fill(`Stale draft overwrite ${editedToken}`);
+      await alicePage.getByRole("button", { name: "Save changes" }).click();
+      await expect(
+        alicePage.getByText("Received an invalid edit response."),
+      ).toBeVisible();
+      expect(capturedStaleExpectedRev).toBe(0);
+
+      await alicePage.getByRole("button", { name: "Cancel" }).click();
+      const refreshedRootCardAlice = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: `concurrent ${rootToken} v1` });
+      await refreshedRootCardAlice
+        .getByRole("button", { name: "Edit" })
+        .click();
+      await alicePage
+        .getByLabel("Edit message")
+        .fill(`Launch plan revised ${editedToken}`);
+      await alicePage.getByRole("button", { name: "Save changes" }).click();
+      await expect(alicePage.getByLabel("Edit message")).toHaveCount(0);
+      await expect(alicePage.getByText(editedToken)).toBeVisible();
+      await expect(
+        alicePage
+          .getByTestId("message-item")
+          .filter({ hasText: editedToken })
+          .getByTestId("edited-badge"),
+      ).toBeVisible();
+
+      await bobPage.reload();
+      const editedCardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: editedToken });
+      await editedCardBob.getByRole("button", { name: "View history" }).click();
+      await expect(
+        bobPage.getByRole("heading", { name: "Edit history" }),
+      ).toBeVisible();
+      await expect(bobPage.getByTestId("revision-current")).toContainText(
+        editedToken,
+      );
+      await expect(bobPage.getByTestId("revision-item").first()).toContainText(
+        rootToken,
+      );
+      await assertZeroAxeViolations(bobPage, "B06 revision history dialog");
+      await bobPage.getByRole("button", { name: "Close" }).click();
+
+      await bobPage.getByTestId("open-search-button").click();
+      await expect(
+        bobPage.getByRole("heading", { name: "Search messages" }),
+      ).toBeVisible();
+      await bobPage.getByLabel("Search query").fill(editedToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-hit").first()).toContainText(
+        editedToken,
+      );
+      await assertZeroAxeViolations(bobPage, "B06 search dialog with hits");
+      await bobPage
+        .getByTestId("search-hit")
+        .first()
+        .getByRole("button", { name: "Open" })
+        .click();
+      await expect(
+        bobPage.getByTestId("thread-drawer").getByText(editedToken),
+      ).toBeVisible();
+      await bobPage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      await bobPage.getByTestId("open-search-button").click();
+      await bobPage.getByLabel("Search query").fill(rootToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-empty")).toBeVisible();
+
+      await bobPage.getByLabel("Search query").fill(privateSecretToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-empty")).toBeVisible();
+      await bobPage.getByRole("button", { name: "Close" }).click();
+
+      const editedCardAlice = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: editedToken });
+      await editedCardAlice.getByRole("button", { name: "Delete" }).click();
+      await editedCardAlice
+        .getByRole("button", { name: "Confirm delete" })
+        .click();
+      await expect(
+        alicePage.getByTestId("deleted-tombstone").first(),
+      ).toBeVisible();
+      await expect(alicePage.getByText(editedToken)).toHaveCount(0);
+
+      const tombstoneCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: "This message was deleted." })
+        .first();
+      await expect(
+        tombstoneCard.getByRole("button", { name: "Edit" }),
+      ).toHaveCount(0);
+      await expect(
+        tombstoneCard.getByRole("button", { name: "View history" }),
+      ).toHaveCount(0);
+      await tombstoneCard.getByRole("button", { name: /3 replies/i }).click();
+      const aliceThreadDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(
+        aliceThreadDrawer.getByText("The root message was deleted."),
+      ).toBeVisible();
+      await expect(aliceThreadDrawer.getByText(threadOnlyToken)).toBeVisible();
+      await expect(aliceThreadDrawer.getByText(broadcastToken)).toBeVisible();
+      await assertZeroAxeViolations(
+        alicePage,
+        "B06 deleted tombstone + surviving thread replies",
+      );
+
+      await bobPage.reload();
+      await bobPage.getByTestId("open-search-button").click();
+      await bobPage.getByLabel("Search query").fill(editedToken);
+      await bobPage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(bobPage.getByTestId("search-empty")).toBeVisible();
+      await bobPage.getByRole("button", { name: "Close" }).click();
+
+      await alicePage
+        .getByRole("button", { name: "New direct message" })
+        .click();
+      await alicePage
+        .getByRole("dialog")
+        .getByRole("button", { name: /Bob Colleague/i })
+        .click();
+      await alicePage.getByRole("button", { name: "Start DM" }).click();
+      await expect(alicePage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}/dm/[0-9a-f-]{36}`),
+      );
+      const dmRootText = `DM thread root ${suffix}`;
+      await alicePage.getByLabel(/Message Bob Colleague/i).fill(dmRootText);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(dmRootText)).toBeVisible();
+      const dmRootCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: dmRootText });
+      await dmRootCard.getByRole("button", { name: "Reply in thread" }).click();
+      const dmThreadDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(dmThreadDrawer).toBeVisible();
+      await expect(
+        dmThreadDrawer.getByLabel("Also send to channel"),
+      ).toHaveCount(0);
+      await assertZeroAxeViolations(alicePage, "B06 DM thread drawer");
+
+      const deepSlug = `b06-deep-${suffix}`;
+      const deepRootToken = `b06deeproot${suffix}`;
+      const deepReply1Token = `b06deeprep1${suffix}`;
+      const deepReply101Token = `b06deeprep101${suffix}`;
+      const deepConvId = randomUUID();
+      const deepRootId = randomUUID();
+      const deepAdmin = postgres(ADMIN_DB_URL, { max: 2, onnotice: () => {} });
+      try {
+        const partRows = await deepAdmin<{ id: string; user_id: string }[]>`
+          select id, user_id
+            from public.participants
+           where workspace_id = ${fixture.wsAId}::uuid
+             and user_id in (${fixture.aliceUserId}::uuid, ${fixture.bobUserId}::uuid)
+        `;
+        const alicePartId = partRows.find(
+          (row) => row.user_id === fixture.aliceUserId,
+        )?.id;
+        const bobPartId = partRows.find(
+          (row) => row.user_id === fixture.bobUserId,
+        )?.id;
+        expect(alicePartId).toBeDefined();
+        expect(bobPartId).toBeDefined();
+        if (alicePartId === undefined || bobPartId === undefined) return;
+
+        await deepAdmin`
+          insert into public.conversations (id, workspace_id, kind, last_sequence)
+          values (${deepConvId}::uuid, ${fixture.wsAId}::uuid, 'public_channel', 102)
+        `;
+        await deepAdmin`
+          insert into public.channels (conversation_id, workspace_id, slug, name, purpose)
+          values (${deepConvId}::uuid, ${fixture.wsAId}::uuid, ${deepSlug}, 'Deep Thread Room', 'Pagination and search verification')
+        `;
+        await deepAdmin`
+          insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+            (${fixture.wsAId}::uuid, ${deepConvId}::uuid, ${alicePartId}::uuid, 'owner'),
+            (${fixture.wsAId}::uuid, ${deepConvId}::uuid, ${bobPartId}::uuid, 'member')
+        `;
+        await deepAdmin`
+          insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+          values (
+            ${deepRootId}::uuid,
+            ${fixture.wsAId}::uuid,
+            ${deepConvId}::uuid,
+            ${alicePartId}::uuid,
+            1,
+            ${`deep-root-${suffix}`},
+            'deep-root-hash',
+            ${JSON.stringify([{ type: "text", text: `Deep thread root ${deepRootToken}` }])}::text::jsonb
+          )
+        `;
+        await deepAdmin`
+          insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id, broadcast_to_channel)
+          select
+            gen_random_uuid(),
+            ${fixture.wsAId}::uuid,
+            ${deepConvId}::uuid,
+            ${alicePartId}::uuid,
+            g + 1,
+            ${`deep-rep-${suffix}-`} || g::text,
+            'deep-rep-hash-' || g::text,
+            case
+              when g = 1 then ${JSON.stringify([{ type: "text", text: `Deep reply 1 ${deepReply1Token}` }])}::text::jsonb
+              when g = 101 then ${JSON.stringify([{ type: "text", text: `Deep reply 101 ${deepReply101Token}` }])}::text::jsonb
+              else jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Deep filler reply ' || g::text))
+            end,
+            ${deepRootId}::uuid,
+            false
+          from generate_series(1, 101) as g
+        `;
+      } finally {
+        await deepAdmin.end({ timeout: 5 });
+      }
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${deepSlug}`);
+      const deepRootCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: deepRootToken });
+      await expect(deepRootCard).toBeVisible();
+      await deepRootCard.getByRole("button", { name: /101 replies/i }).click();
+      const deepDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(deepDrawer.getByText(deepReply1Token)).toBeVisible();
+      const loadMoreBtn = deepDrawer.getByTestId("load-more-thread-replies");
+      await expect(loadMoreBtn).toBeVisible();
+
+      allowSimulated503Console = true;
+      await alicePage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages/thread*`,
+        async (route) => {
+          if (route.request().url().includes("afterSequence=")) {
+            await route.fulfill({
+              status: 503,
+              contentType: "application/json",
+              body: JSON.stringify({
+                error: {
+                  code: "STORAGE_UNAVAILABLE",
+                  message: "Transient thread pagination outage.",
+                },
+              }),
+            });
+            return;
+          }
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await loadMoreBtn.click();
+      await expect(
+        deepDrawer.getByText("Transient thread pagination outage."),
+      ).toBeVisible();
+      allowSimulated503Console = false;
+      await expect(deepDrawer.getByText(deepRootToken)).toBeVisible();
+      await expect(deepDrawer.getByText(deepReply1Token)).toBeVisible();
+      await expect(loadMoreBtn).toBeVisible();
+
+      await loadMoreBtn.click();
+      await expect(deepDrawer.getByText(deepReply101Token)).toBeVisible();
+      await expect(
+        deepDrawer.getByText("Transient thread pagination outage."),
+      ).toHaveCount(0);
+      await deepDrawer.getByRole("button", { name: "Close thread" }).click();
+
+      await alicePage.getByTestId("open-search-button").click();
+      await alicePage.getByLabel("Search query").fill(deepReply101Token);
+      await alicePage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(alicePage.getByTestId("search-hit").first()).toContainText(
+        deepReply101Token,
+      );
+      await alicePage
+        .getByTestId("search-hit")
+        .first()
+        .getByRole("button", { name: "Open" })
+        .click();
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
+      ).toBeVisible();
+      await alicePage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/general`);
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+      await alicePage.getByTestId("open-search-button").click();
+      await alicePage.getByLabel("Search query").fill(deepReply101Token);
+      await alicePage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(alicePage.getByTestId("search-hit").first()).toContainText(
+        deepReply101Token,
+      );
+      await alicePage
+        .getByTestId("search-hit")
+        .first()
+        .getByRole("button", { name: "Open" })
+        .click();
+      await expect(alicePage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${deepSlug}`),
+      );
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
+      ).toBeVisible();
+      await alicePage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      const deepRootEditedToken = `b06deepedited${suffix}`;
+      const mainDeepRootCard = alicePage.locator(
+        `[data-testid="message-item"][data-message-id="${deepRootId}"]`,
+      );
+      await mainDeepRootCard
+        .getByRole("button", { name: /101 replies/i })
+        .click();
+      const staleLoadMoreBtn = alicePage
+        .getByTestId("thread-drawer")
+        .getByTestId("load-more-thread-replies");
+      await expect(staleLoadMoreBtn).toBeVisible();
+
+      let releaseStaleLoadMore: (() => void) | undefined;
+      let markStaleLoadMoreCaptured: (() => void) | undefined;
+      const staleLoadMoreCaptured = new Promise<void>((resolve) => {
+        markStaleLoadMoreCaptured = resolve;
+      });
+      await alicePage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages/thread*`,
+        async (route) => {
+          if (route.request().url().includes("afterSequence=")) {
+            const staleResponse = await route.fetch();
+            const staleBody = await staleResponse.text();
+            markStaleLoadMoreCaptured?.();
+            await new Promise<void>((resolve) => {
+              releaseStaleLoadMore = resolve;
+            });
+            await route
+              .fulfill({
+                status: staleResponse.status(),
+                contentType: "application/json",
+                body: staleBody,
+              })
+              .catch(() => undefined);
+            return;
+          }
+          await route.continue();
+        },
+        { times: 1 },
+      );
+
+      await staleLoadMoreBtn.click();
+      await staleLoadMoreCaptured;
+
+      await mainDeepRootCard.getByRole("button", { name: "Edit" }).click();
+      await mainDeepRootCard
+        .getByLabel("Edit message")
+        .fill(`Deep root edited from feed ${deepRootEditedToken}`);
+      await mainDeepRootCard
+        .getByRole("button", { name: "Save changes" })
+        .click();
+      await expect(mainDeepRootCard.getByLabel("Edit message")).toHaveCount(0);
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepRootEditedToken),
+      ).toBeVisible();
+
+      releaseStaleLoadMore?.();
+      await alicePage.waitForTimeout(300);
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepRootEditedToken),
+      ).toBeVisible();
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
+      ).toBeVisible();
+
+      await mainDeepRootCard.getByRole("button", { name: "Delete" }).click();
+      await mainDeepRootCard
+        .getByRole("button", { name: "Confirm delete" })
+        .click();
+      await expect(
+        alicePage
+          .getByTestId("thread-drawer")
+          .getByText("The root message was deleted."),
+      ).toBeVisible();
+      await alicePage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      const staleReadSlug = `b06-stale-read-${suffix}`;
+      const staleCreateRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            name: "Stale Read Guard",
+            slug: staleReadSlug,
+            kind: "public_channel",
+          }),
+        },
+      );
+      expect(staleCreateRes.status).toBe(201);
+      const staleCreateRaw: unknown = await staleCreateRes.json();
+      const staleConvId =
+        typeof staleCreateRaw === "object" &&
+        staleCreateRaw !== null &&
+        "conversationId" in staleCreateRaw &&
+        typeof staleCreateRaw.conversationId === "string"
+          ? staleCreateRaw.conversationId
+          : "";
+      expect(staleConvId).not.toBe("");
+
+      const bobCookies = await bobContext.cookies(WEB_ORIGIN);
+      const bobCookieHeader = bobCookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+      const bobJoinStaleRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels/join`,
+        {
+          method: "POST",
+          headers: {
+            cookie: bobCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ conversationId: staleConvId }),
+        },
+      );
+      expect(bobJoinStaleRes.status).toBe(200);
+
+      const staleRoot1Token = `b06staleroot1${suffix}`;
+      const staleReply1Token = `b06stalereply1${suffix}`;
+      const staleRoot2UnseenToken = `b06staleroot2unseen${suffix}`;
+      const staleReply2Token = `b06stalereply2${suffix}`;
+
+      const staleRoot1Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-root1-${suffix}`,
+            blocks: [{ type: "text", text: `Root one ${staleRoot1Token}` }],
+          }),
+        },
+      );
+      expect(staleRoot1Res.status).toBe(201);
+      const staleRoot1Raw: unknown = await staleRoot1Res.json();
+      const staleRoot1Id =
+        typeof staleRoot1Raw === "object" &&
+        staleRoot1Raw !== null &&
+        "id" in staleRoot1Raw &&
+        typeof staleRoot1Raw.id === "string"
+          ? staleRoot1Raw.id
+          : "";
+      expect(staleRoot1Id).not.toBe("");
+
+      const staleReply1Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-reply1-${suffix}`,
+            threadRootMessageId: staleRoot1Id,
+            blocks: [{ type: "text", text: `Reply one ${staleReply1Token}` }],
+          }),
+        },
+      );
+      expect(staleReply1Res.status).toBe(201);
+
+      await bobPage.goto(`/w/${fixture.wsASlug}/channels/${staleReadSlug}`);
+      const staleRoot1CardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: staleRoot1Token });
+      await expect(staleRoot1CardBob).toBeVisible();
+      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
+        "Mark as read (2)",
+      );
+
+      const staleRoot2Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-root2-${suffix}`,
+            blocks: [
+              {
+                type: "text",
+                text: `Root two unseen ${staleRoot2UnseenToken}`,
+              },
+            ],
+          }),
+        },
+      );
+      expect(staleRoot2Res.status).toBe(201);
+
+      const staleReply2Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-reply2-${suffix}`,
+            threadRootMessageId: staleRoot1Id,
+            blocks: [{ type: "text", text: `Reply two ${staleReply2Token}` }],
+          }),
+        },
+      );
+      expect(staleReply2Res.status).toBe(201);
+
+      const staleMarkReadSeqs: string[] = [];
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        async (route) => {
+          if (route.request().method() === "POST") {
+            const bodyJson: unknown = route.request().postDataJSON();
+            if (
+              typeof bodyJson === "object" &&
+              bodyJson !== null &&
+              "lastReadSequence" in bodyJson &&
+              typeof bodyJson.lastReadSequence === "string"
+            ) {
+              staleMarkReadSeqs.push(bodyJson.lastReadSequence);
+            }
+          }
+          await route.continue();
+        },
+      );
+
+      await staleRoot1CardBob.getByRole("button", { name: /1 reply/i }).click();
+      await expect(
+        bobPage.getByTestId("thread-drawer").getByText(staleReply2Token),
+      ).toBeVisible();
+      await bobPage.getByTestId("mark-read-button").click();
+
+      await expect(bobPage.getByText(staleRoot2UnseenToken)).toBeVisible();
+      expect(staleMarkReadSeqs[0]).toBe("2");
+      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
+        "Mark as read (2)",
+      );
+
+      await bobPage.getByTestId("mark-read-button").click();
+      await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
+      expect(staleMarkReadSeqs[1]).toBe("4");
+      await bobPage.unroute(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+      );
+      await bobPage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+      await bobContext.close();
     }
   });
 });

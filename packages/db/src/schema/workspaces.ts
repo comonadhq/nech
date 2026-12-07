@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
+  customType,
   foreignKey,
   integer,
   jsonb,
@@ -12,6 +14,18 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+
+const tsvector = customType<{ data: string }>({
+  dataType() {
+    return "tsvector";
+  },
+});
+
+const tsvectorArray = customType<{ data: readonly string[] }>({
+  dataType() {
+    return "tsvector[]";
+  },
+});
 
 export const workspaces = pgTable(
   "workspaces",
@@ -198,6 +212,9 @@ export const conversationMembers = pgTable(
     role: text("role").default("member").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     removalReason: text("removal_reason"),
+    lastReadSequence: bigint("last_read_sequence", { mode: "bigint" })
+      .default(0n)
+      .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -236,6 +253,16 @@ export const messages = pgTable(
     postedAt: timestamp("posted_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    threadRootMessageId: uuid("thread_root_message_id"),
+    broadcastToChannel: boolean("broadcast_to_channel")
+      .default(false)
+      .notNull(),
+    revisionCount: integer("revision_count").default(0).notNull(),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByParticipantId: uuid("deleted_by_participant_id"),
+    searchVector: tsvector("search_vector").notNull(),
+    searchVectorOverflow: tsvectorArray("search_vector_overflow").notNull(),
   },
   (table) => [
     unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -263,6 +290,20 @@ export const messages = pgTable(
     foreignKey({
       name: "messages_workspace_sender_fkey",
       columns: [table.workspaceId, table.senderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "messages_thread_root_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.threadRootMessageId,
+      ],
+      foreignColumns: [table.workspaceId, table.conversationId, table.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "messages_deleted_by_fkey",
+      columns: [table.workspaceId, table.deletedByParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("restrict"),
   ],
@@ -492,6 +533,93 @@ export const channelInstructionVersions = pgTable(
   ],
 );
 
+export const messageMentions = pgTable(
+  "message_mentions",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    mentionedParticipantId: uuid("mentioned_participant_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.workspaceId,
+        table.messageId,
+        table.mentionedParticipantId,
+      ],
+    }),
+    foreignKey({
+      name: "message_mentions_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_mentions_member_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.mentionedParticipantId,
+      ],
+      foreignColumns: [
+        conversationMembers.workspaceId,
+        conversationMembers.conversationId,
+        conversationMembers.participantId,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "message_mentions_participant_fkey",
+      columns: [table.workspaceId, table.mentionedParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const messageRevisions = pgTable(
+  "message_revisions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    revisionNumber: integer("revision_number").notNull(),
+    previousBlocks: jsonb("previous_blocks").notNull(),
+    editedByParticipantId: uuid("edited_by_participant_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("message_revisions_workspace_conv_message_rev_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.messageId,
+      table.revisionNumber,
+    ),
+    foreignKey({
+      name: "message_revisions_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_revisions_editor_fkey",
+      columns: [table.workspaceId, table.editedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
 export const publicSchema = {
   workspaces,
   participants,
@@ -501,6 +629,8 @@ export const publicSchema = {
   channels,
   conversationMembers,
   messages,
+  messageMentions,
+  messageRevisions,
   inboxItems,
   outboxEvents,
   deliveries,
@@ -517,6 +647,8 @@ export type Conversation = typeof conversations.$inferSelect;
 export type Channel = typeof channels.$inferSelect;
 export type ConversationMember = typeof conversationMembers.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
+export type MessageMentionRow = typeof messageMentions.$inferSelect;
+export type MessageRevisionRow = typeof messageRevisions.$inferSelect;
 export type InboxItem = typeof inboxItems.$inferSelect;
 export type OutboxEvent = typeof outboxEvents.$inferSelect;
 export type DeliveryRow = typeof deliveries.$inferSelect;

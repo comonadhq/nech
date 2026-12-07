@@ -1,0 +1,496 @@
+{
+  "version": 1,
+  "change": "b06-s1",
+  "base": "2564f1cfd6b80cc69cd268da81938b3cc73ce7f8",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B06-PROOF-TRACE-01" },
+    { "path": "apps/api/**", "obligation": "B06-DOOR-PARITY-01" },
+    { "path": "apps/app/**", "obligation": "WEB-THREAD-FLOW-01" },
+    { "path": "docs/**", "obligation": "B06-SQL-RLS-01" },
+    {
+      "path": "formal/B06MessageLifecycle.*",
+      "obligation": "THREAD-SINGLE-LEVEL-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "MESSAGE-EDIT-AUTH-01"
+    },
+    { "path": "packages/auth/**", "obligation": "REVISION-APPEND-ONLY-01" },
+    { "path": "packages/contracts/**", "obligation": "B06-DOOR-PARITY-01" },
+    { "path": "packages/db/**", "obligation": "B06-WRITE-ATOMIC-01" },
+    {
+      "path": "packages/domain/**",
+      "obligation": "MESSAGE-BLOCK-VALIDATION-01"
+    },
+    { "path": "packages/runtime/**", "obligation": "B06-MCP-SCOPES-01" },
+    { "path": "packages/supabase/**", "obligation": "B06-SQL-RLS-01" },
+    { "path": "packages/ui/**", "obligation": "WEB-B06-ACCESSIBILITY-01" },
+    { "path": "tests/**", "obligation": "B06-PROOF-TRACE-01" },
+    { "path": "tooling/**", "obligation": "B06-SQL-RLS-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/db/src/messaging.ts",
+      "symbol": "PostedMessage"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "Mention",
+      "Message Revision",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Thread replies are strictly single-level against a live same-conversation root inside one monotonic conversation sequence",
+        "modelRef": "SingleLevelThreads"
+      },
+      {
+        "name": "Soft-deleted messages clear body blocks, search vectors, and active mentions while remaining immutable tombstones",
+        "modelRef": "DeletedRedaction"
+      },
+      {
+        "name": "Read cursors advance monotonically up to conversations.last_sequence and keep inbox_items.read_at synchronized behind the cursor",
+        "modelRef": "CursorBoundedAndSynced"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0005-credential-lookup-and-revoke-write-locking.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0007-api-sse-realtime-and-scoped-stream-tickets.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b06-s1-links.json",
+      "criteria": [
+        "B06-SQL-RLS-01",
+        "MESSAGE-SQL-ENVELOPE-01",
+        "B06-WRITE-REVOCATION-01",
+        "B06-WRITE-ATOMIC-01",
+        "B06-UPGRADE-01",
+        "B06-EXTERNAL-CONTACT-01",
+        "EXTERNAL-AUTHOR-PRIVACY-01",
+        "THREAD-SINGLE-LEVEL-01",
+        "THREAD-BROADCAST-01",
+        "THREAD-DELETE-RACE-01",
+        "MESSAGE-SEND-REPLAY-01",
+        "MENTION-VALIDATED-01",
+        "MENTION-BOUNDS-01",
+        "MENTION-EDIT-SYNC-01",
+        "MENTION-SQL-INTEGRITY-01",
+        "MESSAGE-EDIT-AUTH-01",
+        "MESSAGE-BLOCK-VALIDATION-01",
+        "REVISION-APPEND-ONLY-01",
+        "MESSAGE-EDIT-RACE-01",
+        "SOFT-DELETE-AUTH-01",
+        "SOFT-DELETE-RETRY-01",
+        "SOFT-DELETE-REDACTION-01",
+        "SEARCH-SCOPED-RLS-01",
+        "SEARCH-SENDER-FILTER-01",
+        "SEARCH-INDEX-LIFECYCLE-01",
+        "SEARCH-INPUT-BOUNDS-01",
+        "UNREAD-CURSOR-INPUT-01",
+        "UNREAD-MONOTONIC-01",
+        "UNREAD-CURSOR-AUTH-01",
+        "UNREAD-CURSOR-SYNC-01",
+        "INBOX-SQL-INTEGRITY-01",
+        "INBOX-RECIPIENT-FANOUT-01",
+        "UNREAD-COUNT-ACCURACY-01",
+        "B06-DOOR-PARITY-01",
+        "B06-GET-QUERY-01",
+        "B06-MCP-SCOPES-01",
+        "WEB-B06-CSRF-01",
+        "WEB-B06-SESSION-01",
+        "WEB-THREAD-FLOW-01",
+        "WEB-EDIT-DELETE-01",
+        "WEB-SEARCH-UNREAD-01",
+        "WEB-B06-ACCESSIBILITY-01",
+        "B06-PROOF-TRACE-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "MessageMutationFailure",
+      "observation": "PostgreSQL 18-table FORCE RLS rows, all-doors tRPC/REST/OpenAPI/MCP payloads, and two-human Playwright browser state with zero axe violations",
+      "rejection": "Unauthorized edits or deletes, nested thread replies, deleted roots, invalid mention targets, stale revision numbers, overshoot read cursors, and missing scopes fail cleanly with typed Result errors and zero secret leaks"
+    },
+    "objects": [
+      {
+        "name": "MessageToAppend",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "MessageToAppend"
+        }
+      },
+      {
+        "name": "PostedMessage",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "PostedMessage"
+        }
+      },
+      {
+        "name": "SendMessageResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "SendMessageResponse"
+        }
+      },
+      {
+        "name": "EditMessageInput",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "EditMessageInput"
+        }
+      },
+      {
+        "name": "EditedMessageRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "EditedMessageRecord"
+        }
+      },
+      {
+        "name": "EditMessageResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "EditMessageResponse"
+        }
+      },
+      {
+        "name": "DeleteMessageInput",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "DeleteMessageInput"
+        }
+      },
+      {
+        "name": "DeletedMessageRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "DeletedMessageRecord"
+        }
+      },
+      {
+        "name": "DeleteMessageResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "DeleteMessageResponse"
+        }
+      },
+      {
+        "name": "SearchMessagesQuery",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "SearchMessagesQuery"
+        }
+      },
+      {
+        "name": "SearchMessagesResultRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "SearchMessagesResultRecord"
+        }
+      },
+      {
+        "name": "SearchMessagesResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "SearchMessagesResponse"
+        }
+      },
+      {
+        "name": "MarkConversationReadInput",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "MarkConversationReadInput"
+        }
+      },
+      {
+        "name": "ReadCursorRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "ReadCursorRecord"
+        }
+      },
+      {
+        "name": "MarkConversationReadResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "MarkConversationReadResponse"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "appendMessageInTx",
+        "from": "MessageToAppend",
+        "to": "PostedMessage",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toSendMessageWireRecord",
+        "from": "PostedMessage",
+        "to": "SendMessageResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "toSendMessageWireRecord"
+        },
+        "effects": []
+      },
+      {
+        "name": "editMessageInTx",
+        "from": "EditMessageInput",
+        "to": "EditedMessageRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "editMessageInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toEditMessageWireRecord",
+        "from": "EditedMessageRecord",
+        "to": "EditMessageResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "toEditMessageWireRecord"
+        },
+        "effects": []
+      },
+      {
+        "name": "deleteMessageInTx",
+        "from": "DeleteMessageInput",
+        "to": "DeletedMessageRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "deleteMessageInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toDeleteMessageWireRecord",
+        "from": "DeletedMessageRecord",
+        "to": "DeleteMessageResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "toDeleteMessageWireRecord"
+        },
+        "effects": []
+      },
+      {
+        "name": "searchMessagesInTx",
+        "from": "SearchMessagesQuery",
+        "to": "SearchMessagesResultRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "searchMessagesInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toSearchMessagesWireRecord",
+        "from": "SearchMessagesResultRecord",
+        "to": "SearchMessagesResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "toSearchMessagesWireRecord"
+        },
+        "effects": []
+      },
+      {
+        "name": "markConversationReadInTx",
+        "from": "MarkConversationReadInput",
+        "to": "ReadCursorRecord",
+        "link": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "markConversationReadInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toMarkConversationReadWireRecord",
+        "from": "ReadCursorRecord",
+        "to": "MarkConversationReadResponse",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "toMarkConversationReadWireRecord"
+        },
+        "effects": []
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["appendMessageInTx", "toSendMessageWireRecord"],
+        "op": ">=>"
+      },
+      {
+        "arrows": ["editMessageInTx", "toEditMessageWireRecord"],
+        "op": ">=>"
+      },
+      {
+        "arrows": ["deleteMessageInTx", "toDeleteMessageWireRecord"],
+        "op": ">=>"
+      },
+      {
+        "arrows": ["searchMessagesInTx", "toSearchMessagesWireRecord"],
+        "op": ">=>"
+      },
+      {
+        "arrows": [
+          "markConversationReadInTx",
+          "toMarkConversationReadWireRecord"
+        ],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two message lifecycle executions are equal when they converge on identical message sequences, thread links, mention sets, append-only revision snapshots, tombstone redaction, search vectors, and synchronized read cursors under FORCE RLS",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:message-send-replay"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b06-edit-delete-revisions"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b06-threads-and-broadcast"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b06-sql-rls"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:b06-unread-cursors"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:b06-doors-and-scopes"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b06-messaging.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "NOLOGIN NOBYPASSRLS nech_message_writer SECURITY DEFINER write serialization with canonical lock ordering, nech_audit_writer AFTER UPDATE revision snapshotting, column-restricted messages SELECT excluding payload_hash and idempotency_key, partial GIN English tsvector search with querytree T-guard, deferred read-cursor inbox sync verification, and live-vs-deleted discriminated union encoding across Effect, contracts, REST/tRPC/MCP, and React",
+    "callersKnow": [
+      "Messages support single-level Threads with channel-only broadcast inside one monotonic conversation sequence and server-validated active co-member Mentions capped at 50 deduplicated targets",
+      "Authors edit live messages with optimistic revision locking and automatic append-only Message Revisions; authors, Workspace owners/admins, and Channel owners soft-delete messages idempotently while redacting body, search, mentions, and revisions",
+      "Scoped full-text search enforces FORCE RLS, updates live on edit, excludes soft-deleted messages, and returns empty hits for tokenless or negation-only queries",
+      "Explicit markRead advances last_read_sequence monotonically up to conversations.last_sequence (including DMs and archived Channels) while stamping inbox_items.read_at, and apps/app surfaces every B06 workflow with zero bare controls and zero axe violations"
+    ],
+    "deletionTest": "Removing nech_message_writer, the AFTER UPDATE revision trigger, column-restricted messages SELECT, partial GIN deletion clearing, or deferred cursor-inbox sync would re-open raw sequence/cursor forgery, mutable revisions, deleted-content leaks, or unread badge drift",
+    "alternatives": [
+      {
+        "name": "Keep raw INSERT/UPDATE grants on messages, message_mentions, inbox_items, and conversation_members for nech_tenant",
+        "rejectedBecause": "Permits forged last_sequence/last_read_sequence values, pre-marked inbox rows, trigger lock-order cycles, and blind recipient fan-out"
+      },
+      {
+        "name": "Represent deleted messages as live messages with empty blocks arrays or advance read cursors automatically on send",
+        "rejectedBecause": "Weakens type safety across contracts and UI, risks rendering empty message cards, and silently clears unread messages that a sender has not yet read"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "AppendTopLevel"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "AppendThreadReply"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "editMessageInTx"
+        },
+        "modelAction": "EditMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "deleteMessageInTx"
+        },
+        "modelAction": "DeleteMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "markConversationReadInTx"
+        },
+        "modelAction": "MarkRead"
+      }
+    ],
+    "omitted": [
+      "API SSE Realtime streaming and pg_notify fan-out belong to B07 (ADR 0007), offline outbox retry leases belong to M3, attachments belong to M4, semantic search belongs to M5, Agent Connect belongs to M6, and policy execution belongs to M7"
+    ]
+  },
+  "model": {
+    "module": "formal/B06MessageLifecycle.tla",
+    "config": "formal/B06MessageLifecycle.cfg",
+    "dependencies": [],
+    "bounds": [
+      "MaxSeq = 3 modeling monotonic top-level appends, single-level thread replies on live roots, bounded message edits with revision counters, idempotent soft deletes clearing mentions and searchability, and monotonic read cursors synced with inbox_items"
+    ],
+    "fairness": [
+      "Weak fairness on MarkReadToHead ensures unread messages behind headSeq are eventually marked read"
+    ],
+    "invariants": [
+      "TypeOK",
+      "SingleLevelThreads",
+      "DeletedRedaction",
+      "CursorBoundedAndSynced",
+      "RevisionsBounded"
+    ],
+    "properties": ["UnreadEventuallyCleared"]
+  },
+  "negative": {
+    "file": "formal/B06MessageLifecycle.tla",
+    "action": "AppendThreadReply",
+    "original": "/\\ msgParent[root] = 0",
+    "replacement": "/\\ msgParent[root] \\in 0..MaxSeq",
+    "defect": "Removing the single-level root guard allows nested replies to thread replies",
+    "expect": {
+      "kind": "invariant",
+      "name": "SingleLevelThreads"
+    }
+  },
+  "limits": [
+    "Verification runs against local PostgreSQL, local Supabase Auth, local apps/api, and built local next start rather than hosted Vercel or Fly.io deployments.",
+    "The finite TLA+ model bounds conversation sequences to MaxSeq = 3 and revision counts to 2 to exhaustively check thread depth, soft-delete redaction, and read-cursor synchronization rather than PostgreSQL MVCC internals."
+  ]
+}

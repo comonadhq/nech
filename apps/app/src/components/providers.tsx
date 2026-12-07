@@ -38,6 +38,29 @@ export function usePendingSend(workspaceSlug: string): {
   };
 }
 
+export function usePendingThreadReply(
+  workspaceSlug: string,
+  conversationId: string,
+  threadRootMessageId: string,
+): {
+  readonly pendingReply: PendingSubmission | null;
+  readonly setPendingReply: (pending: PendingSubmission | null) => void;
+  readonly clearAllPending: () => void;
+} {
+  const ctx = React.useContext(PendingSendContext);
+  const key = `thread:${workspaceSlug}:${conversationId}:${threadRootMessageId}`;
+  return {
+    pendingReply: ctx.getPending(key),
+    setPendingReply: React.useCallback(
+      (pending: PendingSubmission | null) => {
+        ctx.setPending(key, pending);
+      },
+      [ctx, key],
+    ),
+    clearAllPending: ctx.clearAll,
+  };
+}
+
 export function Providers({
   children,
 }: {

@@ -8,10 +8,16 @@ export {
   type WorkerUnitOfWorkService,
 } from "./delivery";
 export {
+  deleteMessage,
+  editMessage,
+  listMessageRevisions,
+  listThreadMessages,
   loadWorkspaceShell,
+  markConversationRead,
   MessagingService,
   MessagingServiceLive,
   ParticipantInvocation,
+  searchMessages,
   sendMessage,
   UnitOfWork,
   type ConversationScopeFailure,

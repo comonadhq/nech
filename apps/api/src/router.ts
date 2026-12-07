@@ -8,15 +8,21 @@ import {
   archiveChannelContract,
   createChannelContract,
   createDirectMessageContract,
+  deleteMessageContract,
+  editMessageContract,
   getChannelInstructionsContract,
   isRecord,
   issueWorkspaceInviteContract,
   joinChannelContract,
   leaveConversationContract,
+  listMessageRevisionsContract,
+  listThreadMessagesContract,
   listWorkspaceInvitesContract,
+  markConversationReadContract,
   publishChannelInstructionsContract,
   removeConversationMemberContract,
   revokeWorkspaceInviteContract,
+  searchMessagesContract,
   sendMessageContract,
   updateChannelContract,
   updateChannelMemberRoleContract,
@@ -152,7 +158,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/messages", status: 201 },
           mcp: {
             name: "messages_send",
-            description: "Append a message atomically to a Nech Conversation",
+            description:
+              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation",
           },
           scope: "messages:send",
           contract: {
@@ -165,6 +172,126 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runPostMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      edit: authorizedProcedure
+        .meta({
+          rest: { method: "PATCH", path: "/v1/messages", status: 200 },
+          mcp: {
+            name: "messages_edit",
+            description:
+              "Edit your own live Message body and optional mentions while snapshotting the prior revision",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: editMessageContract.inputJsonSchema,
+            outputJsonSchema: editMessageContract.outputJsonSchema,
+          },
+        })
+        .input(editMessageContract.inputStandardSchema)
+        .output(editMessageContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runEditMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      delete: authorizedProcedure
+        .meta({
+          rest: { method: "DELETE", path: "/v1/messages", status: 200 },
+          mcp: {
+            name: "messages_delete",
+            description:
+              "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: deleteMessageContract.inputJsonSchema,
+            outputJsonSchema: deleteMessageContract.outputJsonSchema,
+          },
+        })
+        .input(deleteMessageContract.inputStandardSchema)
+        .output(deleteMessageContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runDeleteMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listThread: authorizedProcedure
+        .meta({
+          rest: { method: "GET", path: "/v1/messages/thread", status: 200 },
+          mcp: {
+            name: "messages_list_thread",
+            description:
+              "Read a Thread root Message (or tombstone) and its ordered single-level replies",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: listThreadMessagesContract.inputJsonSchema,
+            outputJsonSchema: listThreadMessagesContract.outputJsonSchema,
+          },
+        })
+        .input(listThreadMessagesContract.inputStandardSchema)
+        .output(listThreadMessagesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListThreadMessages(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listRevisions: authorizedProcedure
+        .meta({
+          rest: { method: "GET", path: "/v1/messages/revisions", status: 200 },
+          mcp: {
+            name: "messages_list_revisions",
+            description:
+              "Read the append-only revision history of a live Message in an accessible Conversation",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: listMessageRevisionsContract.inputJsonSchema,
+            outputJsonSchema: listMessageRevisionsContract.outputJsonSchema,
+          },
+        })
+        .input(listMessageRevisionsContract.inputStandardSchema)
+        .output(listMessageRevisionsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListMessageRevisions(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      search: authorizedProcedure
+        .meta({
+          rest: { method: "GET", path: "/v1/messages/search", status: 200 },
+          mcp: {
+            name: "messages_search",
+            description:
+              "Search live Messages across accessible Conversations using scoped PostgreSQL full-text search",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: searchMessagesContract.inputJsonSchema,
+            outputJsonSchema: searchMessagesContract.outputJsonSchema,
+          },
+        })
+        .input(searchMessagesContract.inputStandardSchema)
+        .output(searchMessagesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSearchMessages(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),
@@ -602,6 +729,34 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runLeaveConversation(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      markRead: authorizedProcedure
+        .meta({
+          rest: {
+            method: "POST",
+            path: "/v1/conversations/read",
+            status: 200,
+          },
+          mcp: {
+            name: "conversations_mark_read",
+            description:
+              "Advance the caller's read cursor monotonically for an accessible Conversation and mark inbox items read",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: markConversationReadContract.inputJsonSchema,
+            outputJsonSchema: markConversationReadContract.outputJsonSchema,
+          },
+        })
+        .input(markConversationReadContract.inputStandardSchema)
+        .output(markConversationReadContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runMarkConversationRead(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

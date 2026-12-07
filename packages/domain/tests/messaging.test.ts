@@ -11,7 +11,11 @@ import { Effect, Exit, Schema } from "effect";
 import {
   applyMessagePosted,
   CreateWorkspaceInputSchema,
+  EditMessageInputSchema,
+  ListThreadMessagesInputSchema,
   parseCreateWorkspaceCommand,
+  parseEditMessageCommand,
+  parseListThreadMessagesQuery,
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
@@ -73,6 +77,51 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(blankKey)).toBe(true);
+
+    const fiftyUnique = Array.from({ length: 50 }, () => randomUUID());
+    const firstUnique = fiftyUnique[0];
+    expect(firstUnique).toBeDefined();
+    if (firstUnique === undefined) return;
+    const fiftyOneWithDup = [...fiftyUnique, firstUnique.toUpperCase()];
+    const dedupSendDecoded = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-50-dedup",
+          blocks: [{ type: "text", text: "Hello team" }],
+          mentionParticipantIds: fiftyOneWithDup,
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+    expect(dedupSendDecoded.mentionParticipantIds).toHaveLength(50);
+
+    const dedupEditDecoded = await Effect.runPromise(
+      Schema.decodeUnknownEffect(EditMessageInputSchema)(
+        {
+          conversationId,
+          messageId: randomUUID(),
+          blocks: [{ type: "text", text: "Edited team" }],
+          mentionParticipantIds: fiftyOneWithDup,
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseEditMessageCommand)),
+    );
+    expect(dedupEditDecoded.mentionParticipantIds).toHaveLength(50);
+
+    const fiftyOneUnique = [...fiftyUnique, randomUUID()];
+    const overCapSend = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-51-unique",
+          blocks: [{ type: "text", text: "Too many mentions" }],
+          mentionParticipantIds: fiftyOneUnique,
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(overCapSend)).toBe(true);
   });
 
   test("advances Conversation aggregate monotonically and encodes valid JSON wire responses", async () => {
@@ -98,6 +147,9 @@ describe("packages/domain messaging contracts and aggregate", () => {
       outboxId: outboxId.value,
       inboxCount: 2,
       replayed: false,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
     };
 
     const event = toMessagePosted(ws.value, sender.value, posted);
@@ -128,6 +180,9 @@ describe("packages/domain messaging contracts and aggregate", () => {
       postedAt: "2026-12-03T06:00:00.000Z",
       inboxCount: 2,
       replayed: false,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
     });
   });
 
@@ -191,5 +246,66 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(longSlugSchemaExit)).toBe(true);
+  });
+
+  test("rejects PostgreSQL bigint and int4 overflow values in thread cursor and edit revision inputs", async () => {
+    const conversationId = randomUUID();
+    const messageId = randomUUID();
+
+    const maxBigIntOk = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(ListThreadMessagesInputSchema)(
+        {
+          conversationId,
+          threadRootMessageId: messageId,
+          afterSequence: "9223372036854775807",
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseListThreadMessagesQuery)),
+    );
+    expect(Exit.isSuccess(maxBigIntOk)).toBe(true);
+
+    const overflowBigIntSchema = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(ListThreadMessagesInputSchema)(
+        {
+          conversationId,
+          threadRootMessageId: messageId,
+          afterSequence: "9223372036854775808",
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(overflowBigIntSchema)).toBe(true);
+
+    const overflowBigIntParser = await Effect.runPromiseExit(
+      parseListThreadMessagesQuery({
+        conversationId,
+        threadRootMessageId: messageId,
+        afterSequence: "9223372036854775808",
+      }),
+    );
+    expect(Exit.isFailure(overflowBigIntParser)).toBe(true);
+
+    const overflowInt4Schema = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(EditMessageInputSchema)(
+        {
+          conversationId,
+          messageId,
+          blocks: [{ type: "text", text: "Valid edit" }],
+          expectedRevision: 2_147_483_648,
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(overflowInt4Schema)).toBe(true);
+
+    const overflowInt4Parser = await Effect.runPromiseExit(
+      parseEditMessageCommand({
+        conversationId,
+        messageId,
+        blocks: [{ type: "text", text: "Valid edit" }],
+        expectedRevision: 2_147_483_648,
+      }),
+    );
+    expect(Exit.isFailure(overflowInt4Parser)).toBe(true);
   });
 });
