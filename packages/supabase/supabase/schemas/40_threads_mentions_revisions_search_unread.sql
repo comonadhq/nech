@@ -96,13 +96,12 @@ immutable
 set search_path = ''
 as $$
 declare
-  v_max_bytes constant integer := 200000;
-  v_buf text := '';
+  v_safe_bytes constant integer := 900000;
+  v_vec pg_catalog.tsvector := ''::pg_catalog.tsvector;
+  v_blk pg_catalog.tsvector;
+  v_stripped boolean := false;
   v_elem jsonb;
   v_text text;
-  v_rem integer;
-  v_cut integer;
-  v_chunk text;
 begin
   if p_blocks is null or pg_catalog.jsonb_typeof(p_blocks) <> 'array' then
     return ''::pg_catalog.tsvector;
@@ -124,37 +123,40 @@ begin
       continue;
     end if;
 
-    v_rem := v_max_bytes - pg_catalog.octet_length(v_buf);
-    if v_rem <= 0 then
-      exit;
+    v_blk := pg_catalog.to_tsvector('english', v_text);
+    if v_blk = ''::pg_catalog.tsvector then
+      continue;
     end if;
 
-    if v_buf <> '' then
-      if v_rem <= 1 then
-        exit;
-      end if;
-      v_buf := v_buf || ' ';
-      v_rem := v_rem - 1;
+    if v_stripped then
+      v_blk := pg_catalog.strip(v_blk);
     end if;
 
-    if pg_catalog.octet_length(v_text) <= v_rem then
-      v_buf := v_buf || v_text;
+    if v_vec = ''::pg_catalog.tsvector then
+      v_vec := v_blk;
+      continue;
+    end if;
+
+    if pg_catalog.pg_column_size(v_vec) + pg_catalog.pg_column_size(v_blk) >= v_safe_bytes
+       and not v_stripped then
+      v_vec := pg_catalog.strip(v_vec);
+      v_blk := pg_catalog.strip(v_blk);
+      v_stripped := true;
+    end if;
+
+    if pg_catalog.pg_column_size(v_vec) + pg_catalog.pg_column_size(v_blk) < v_safe_bytes then
+      v_vec := pg_catalog.tsvector_concat(v_vec, v_blk);
     else
-      v_chunk := pg_catalog.left(v_text, v_rem);
-      while pg_catalog.octet_length(v_chunk) > v_rem and pg_catalog.char_length(v_chunk) > 0 loop
-        v_cut := greatest(1, (pg_catalog.octet_length(v_chunk) - v_rem + 3) / 4);
-        v_chunk := pg_catalog.left(v_chunk, greatest(0, pg_catalog.char_length(v_chunk) - v_cut));
-      end loop;
-      v_buf := v_buf || v_chunk;
-      exit;
+      begin
+        v_vec := pg_catalog.tsvector_concat(v_vec, v_blk);
+      exception
+        when program_limit_exceeded then
+          exit;
+      end;
     end if;
   end loop;
 
-  if v_buf = '' then
-    return ''::pg_catalog.tsvector;
-  end if;
-
-  return pg_catalog.to_tsvector('english', v_buf);
+  return v_vec;
 end;
 $$;
 

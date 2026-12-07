@@ -850,9 +850,13 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       return tokens.join(" ");
     };
     const hugeSentinel = `hugeblk${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const hugeTailSentinel = `hugetail${randomUUID().replace(/-/g, "").slice(0, 8)}`;
     const hugeBlocks = Array.from({ length: 64 }, (_, idx) => ({
       type: "text" as const,
-      text: makeUniqueHugeBlock(idx, idx === 0 ? hugeSentinel : ""),
+      text: makeUniqueHugeBlock(
+        idx,
+        idx === 0 ? hugeSentinel : idx === 63 ? hugeTailSentinel : "",
+      ),
     }));
     const [firstHugeBlock, ...restHugeBlocks] = hugeBlocks;
     expect(firstHugeBlock).toBeDefined();
@@ -873,6 +877,55 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       if (hugeSearch.ok) {
         expect(hugeSearch.value.hits.map((h) => h.messageId)).toContain(
           hugeAppend.value.id,
+        );
+      }
+      const hugeTailSearch = await searchMessages(rlsDb, alice, {
+        query: hugeTailSentinel,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      expect(hugeTailSearch.ok).toBe(true);
+      if (hugeTailSearch.ok) {
+        expect(hugeTailSearch.value.hits.map((h) => h.messageId)).toContain(
+          hugeAppend.value.id,
+        );
+      }
+    }
+
+    const prefixBeacon = `prefixbeacon${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const tailBeacon = `tailbeacon${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const waterBlock = "water ".repeat(2666);
+    const repeatAppend = await appendMessage(rlsDb, alice, {
+      conversationId: generalAId,
+      idempotencyKey: must(parseIdempotencyKey(`repeat-fts-${randomUUID()}`)),
+      blocks: [
+        { type: "text", text: prefixBeacon },
+        ...Array.from({ length: 13 }, () => ({
+          type: "text" as const,
+          text: waterBlock,
+        })),
+        { type: "text", text: tailBeacon },
+      ],
+    });
+    expect(repeatAppend.ok).toBe(true);
+    if (repeatAppend.ok) {
+      const prefixSearch = await searchMessages(rlsDb, alice, {
+        query: prefixBeacon,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      const tailSearch = await searchMessages(rlsDb, alice, {
+        query: tailBeacon,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      expect(prefixSearch.ok && tailSearch.ok).toBe(true);
+      if (prefixSearch.ok && tailSearch.ok) {
+        expect(prefixSearch.value.hits.map((h) => h.messageId)).toContain(
+          repeatAppend.value.id,
+        );
+        expect(tailSearch.value.hits.map((h) => h.messageId)).toContain(
+          repeatAppend.value.id,
         );
       }
     }
