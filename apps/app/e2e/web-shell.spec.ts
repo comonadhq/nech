@@ -2157,6 +2157,32 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
       ).toBeVisible();
+
+      const deepRootEditedToken = `b06deepedited${suffix}`;
+      const mainDeepRootCard = alicePage.locator(
+        `[data-testid="message-item"][data-message-id="${deepRootId}"]`,
+      );
+      await mainDeepRootCard.getByRole("button", { name: "Edit" }).click();
+      await mainDeepRootCard
+        .getByLabel("Edit message")
+        .fill(`Deep root edited from feed ${deepRootEditedToken}`);
+      await mainDeepRootCard
+        .getByRole("button", { name: "Save changes" })
+        .click();
+      await expect(mainDeepRootCard.getByLabel("Edit message")).toHaveCount(0);
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepRootEditedToken),
+      ).toBeVisible();
+
+      await mainDeepRootCard.getByRole("button", { name: "Delete" }).click();
+      await mainDeepRootCard
+        .getByRole("button", { name: "Confirm delete" })
+        .click();
+      await expect(
+        alicePage
+          .getByTestId("thread-drawer")
+          .getByText("The root message was deleted."),
+      ).toBeVisible();
       await alicePage
         .getByTestId("thread-drawer")
         .getByRole("button", { name: "Close thread" })

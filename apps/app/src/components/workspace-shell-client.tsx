@@ -217,6 +217,7 @@ export function WorkspaceShellClient({
   >(null);
   const [activeThreadTargetMessageId, setActiveThreadTargetMessageId] =
     React.useState<string | null>(null);
+  const [threadRefreshTick, setThreadRefreshTick] = React.useState(0);
   const [loadedThreadMaxSeq, setLoadedThreadMaxSeq] = React.useState<
     string | null
   >(null);
@@ -300,6 +301,7 @@ export function WorkspaceShellClient({
   }, [activeConvId]);
 
   async function refreshShell(): Promise<void> {
+    setThreadRefreshTick((tick) => tick + 1);
     await queryClient.invalidateQueries({
       queryKey: ["workspace-shell", workspaceSlug],
     });
@@ -1201,6 +1203,7 @@ export function WorkspaceShellClient({
                   conversationId={activeConvId}
                   threadRootMessageId={activeThreadRootId}
                   targetMessageId={activeThreadTargetMessageId}
+                  refreshTick={threadRefreshTick}
                   isChannel={activeChannel !== null}
                   isArchived={activeIsArchived}
                   members={activeMemberOptions}

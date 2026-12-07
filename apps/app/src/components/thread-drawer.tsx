@@ -37,6 +37,7 @@ interface ThreadDrawerProps {
   readonly conversationId: string;
   readonly threadRootMessageId: string;
   readonly targetMessageId?: string | null;
+  readonly refreshTick?: number;
   readonly isChannel: boolean;
   readonly isArchived: boolean;
   readonly members: readonly ActiveMemberOption[];
@@ -52,6 +53,7 @@ export function ThreadDrawer({
   conversationId,
   threadRootMessageId,
   targetMessageId = null,
+  refreshTick = 0,
   isChannel,
   isArchived,
   members,
@@ -66,7 +68,6 @@ export function ThreadDrawer({
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
   const [thread, setThread] =
     React.useState<ListThreadMessagesResponseDto | null>(null);
-  const [reloadTick, setReloadTick] = React.useState(0);
   const drawerRef = React.useRef<HTMLElement | null>(null);
   const loadMoreAbortRef = React.useRef<AbortController | null>(null);
   const loadMoreSeqRef = React.useRef(0);
@@ -219,7 +220,7 @@ export function ThreadDrawer({
       active = false;
       controller.abort();
     };
-  }, [workspaceSlug, conversationId, threadRootMessageId, reloadTick]);
+  }, [workspaceSlug, conversationId, threadRootMessageId, refreshTick]);
 
   React.useEffect(() => {
     replySeqRef.current += 1;
@@ -475,7 +476,6 @@ export function ThreadDrawer({
   }, [onLoadedSequenceChange]);
 
   async function refreshBoth(): Promise<void> {
-    setReloadTick((tick) => tick + 1);
     await onMutated();
   }
 
