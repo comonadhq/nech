@@ -826,6 +826,23 @@ export function canViewerDeleteMessage(
 
 const MAX_MESSAGE_BLOCKS = 64;
 const MAX_TEXT_BLOCK_CODE_POINTS = 16000;
+const MAX_TOTAL_JOINED_CODE_POINTS =
+  MAX_MESSAGE_BLOCKS * MAX_TEXT_BLOCK_CODE_POINTS + (MAX_MESSAGE_BLOCKS - 1);
+
+function codePointLength(value: string): number {
+  let count = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+      const next = value.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        i += 1;
+      }
+    }
+    count += 1;
+  }
+  return count;
+}
 
 export type BuildMessageBlocksResult =
   | {
@@ -848,83 +865,98 @@ export function buildEditedMessageBlocks(
   if (trimmed === "") {
     return { ok: false, reason: "Message body cannot be empty." };
   }
-  const totalPoints = Array.from(trimmed);
-  if (totalPoints.length <= MAX_TEXT_BLOCK_CODE_POINTS) {
+  const totalLength = codePointLength(trimmed);
+  if (totalLength <= MAX_TEXT_BLOCK_CODE_POINTS) {
     return { ok: true, blocks: [{ type: "text", text: trimmed }] };
   }
-
-  const chunks: TextBlockDto[] = [];
-  let hasCurrent = false;
-  let current = "";
-  let currentLen = 0;
-
-  const pushCodePointChunks = (points: readonly string[]): void => {
-    for (
-      let offset = 0;
-      offset < points.length;
-      offset += MAX_TEXT_BLOCK_CODE_POINTS
-    ) {
-      chunks.push({
-        type: "text",
-        text: points
-          .slice(offset, offset + MAX_TEXT_BLOCK_CODE_POINTS)
-          .join(""),
-      });
-    }
-  };
-
-  const flushCurrent = (): void => {
-    if (hasCurrent && currentLen > 0) {
-      chunks.push({ type: "text", text: current });
-    }
-    hasCurrent = false;
-    current = "";
-    currentLen = 0;
-  };
-
-  for (const line of trimmed.split("\n")) {
-    const linePoints = Array.from(line);
-    if (!hasCurrent) {
-      if (linePoints.length > MAX_TEXT_BLOCK_CODE_POINTS) {
-        pushCodePointChunks(linePoints);
-      } else {
-        hasCurrent = true;
-        current = line;
-        currentLen = linePoints.length;
-      }
-      continue;
-    }
-
-    if (currentLen + 1 + linePoints.length <= MAX_TEXT_BLOCK_CODE_POINTS) {
-      current = `${current}\n${line}`;
-      currentLen += 1 + linePoints.length;
-      continue;
-    }
-
-    if (currentLen === 0) {
-      hasCurrent = false;
-      current = "";
-      currentLen = 0;
-      pushCodePointChunks(["\n", ...linePoints]);
-      continue;
-    }
-
-    flushCurrent();
-    if (linePoints.length > MAX_TEXT_BLOCK_CODE_POINTS) {
-      pushCodePointChunks(linePoints);
-    } else {
-      hasCurrent = true;
-      current = line;
-      currentLen = linePoints.length;
-    }
-  }
-  flushCurrent();
-
-  if (chunks.length > MAX_MESSAGE_BLOCKS) {
+  if (totalLength > MAX_TOTAL_JOINED_CODE_POINTS) {
     return {
       ok: false,
       reason: "Message exceeds the maximum allowed size.",
     };
+  }
+
+  const lines = trimmed.split("\n");
+  const lineCount = lines.length;
+  const prefix = new Int32Array(lineCount + 1);
+  for (let i = 0; i < lineCount; i += 1) {
+    const lineLen = codePointLength(lines[i] ?? "");
+    if (lineLen > MAX_TEXT_BLOCK_CODE_POINTS) {
+      return {
+        ok: false,
+        reason: "Each line must be 16,000 characters or fewer.",
+      };
+    }
+    prefix[i + 1] = (prefix[i] ?? 0) + lineLen + 1;
+  }
+
+  const prev = new Int32Array(lineCount + 1).fill(-1);
+  const dist = new Int32Array(lineCount + 1).fill(-1);
+  const queue = new Int32Array(lineCount + 1);
+  let head = 0;
+  let tail = 0;
+  dist[0] = 0;
+  queue[tail] = 0;
+  tail += 1;
+  let highWater = 1;
+
+  while (head < tail) {
+    const u = queue[head] ?? 0;
+    head += 1;
+    const nextDist = (dist[u] ?? 0) + 1;
+    const uPrefix = prefix[u] ?? 0;
+    const minTarget = uPrefix + 2;
+    const maxTarget = uPrefix + MAX_TEXT_BLOCK_CODE_POINTS + 1;
+
+    while (highWater <= lineCount && (prefix[highWater] ?? 0) < minTarget) {
+      highWater += 1;
+    }
+    while (highWater <= lineCount && (prefix[highWater] ?? 0) <= maxTarget) {
+      const v = highWater;
+      prev[v] = u;
+      dist[v] = nextDist;
+      if (v === lineCount) {
+        head = tail;
+        break;
+      }
+      queue[tail] = v;
+      tail += 1;
+      highWater += 1;
+    }
+  }
+
+  const blockCount = dist[lineCount] ?? -1;
+  if (blockCount === -1) {
+    return {
+      ok: false,
+      reason:
+        "Cannot preserve a single blank line between two 16,000-character lines. Shorten one line by one character or add another line break.",
+    };
+  }
+  if (blockCount > MAX_MESSAGE_BLOCKS) {
+    return {
+      ok: false,
+      reason: "Message exceeds the maximum allowed size.",
+    };
+  }
+
+  const boundaries: number[] = [];
+  let cursor = lineCount;
+  while (cursor > 0) {
+    boundaries.push(cursor);
+    const parent = prev[cursor] ?? -1;
+    if (parent < 0) {
+      return { ok: false, reason: "Message body cannot be empty." };
+    }
+    cursor = parent;
+  }
+  boundaries.reverse();
+
+  const chunks: TextBlockDto[] = [];
+  let start = 0;
+  for (const end of boundaries) {
+    chunks.push({ type: "text", text: lines.slice(start, end).join("\n") });
+    start = end;
   }
   const [first, ...rest] = chunks;
   if (first === undefined) {

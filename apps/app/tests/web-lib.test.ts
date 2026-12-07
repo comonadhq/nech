@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { TextBlockDto } from "@nech/contracts";
 import { NextRequest } from "next/server";
 import { DELETE as deleteMessageRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/route";
 import { GET as getRevisionsRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/revisions/route";
@@ -614,7 +615,34 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     expect(emptySearchSenderRes.status).toBe(400);
   });
 
-  test("buildEditedMessageBlocks preserves multi-block messages and splits long edits within 16,000-code-point blocks", () => {
+  test("buildEditedMessageBlocks keeps every accepted long edit lossless and rejects splits that would inject newlines", () => {
+    const assertLossless = (
+      input: string,
+      original?: readonly [TextBlockDto, ...TextBlockDto[]],
+    ): readonly [TextBlockDto, ...TextBlockDto[]] => {
+      const result = buildEditedMessageBlocks(input, original);
+      expect(result.ok).toBe(true);
+      if (!result.ok) {
+        throw new Error(`Expected lossless blocks, got: ${result.reason}`);
+      }
+      expect(result.blocks.length).toBeGreaterThanOrEqual(1);
+      expect(result.blocks.length).toBeLessThanOrEqual(64);
+      for (const blk of result.blocks) {
+        const len = Array.from(blk.text).length;
+        expect(len).toBeGreaterThan(0);
+        expect(len).toBeLessThanOrEqual(16000);
+      }
+      const expected =
+        original !== undefined &&
+        input === original.map((block) => block.text).join("\n")
+          ? input
+          : input.trim();
+      expect(result.blocks.map((block) => block.text).join("\n")).toBe(
+        expected,
+      );
+      return result.blocks;
+    };
+
     const b1 = "a".repeat(10000);
     const b2 = "b".repeat(10000);
     const original = [
@@ -622,77 +650,50 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       { type: "text" as const, text: b2 },
     ] as const;
 
-    const unchanged = buildEditedMessageBlocks(`${b1}\n${b2}`, original);
-    expect(unchanged).toEqual({ ok: true, blocks: original });
+    const unchanged = assertLossless(`${b1}\n${b2}`, original);
+    expect(unchanged).toEqual(original);
 
-    const editedTwoBlocks = buildEditedMessageBlocks(
-      `fix ${b1}\n${b2}`,
-      original,
-    );
-    expect(editedTwoBlocks.ok).toBe(true);
-    if (editedTwoBlocks.ok) {
-      expect(editedTwoBlocks.blocks).toHaveLength(2);
-      expect(editedTwoBlocks.blocks[0]?.text).toBe(`fix ${b1}`);
-      expect(editedTwoBlocks.blocks[1]?.text).toBe(b2);
-    }
+    const editedTwoBlocks = assertLossless(`fix ${b1}\n${b2}`, original);
+    expect(editedTwoBlocks).toHaveLength(2);
+    expect(editedTwoBlocks[0]?.text).toBe(`fix ${b1}`);
+    expect(editedTwoBlocks[1]?.text).toBe(b2);
 
     const sixtyFourJoined = Array.from(
       { length: 64 },
       (_, idx) => `${String(idx).padStart(2, "0")}${"x".repeat(15998)}`,
     ).join("\n");
-    const editedMax = buildEditedMessageBlocks(sixtyFourJoined);
-    expect(editedMax.ok).toBe(true);
-    if (editedMax.ok) {
-      expect(editedMax.blocks).toHaveLength(64);
-      for (const blk of editedMax.blocks) {
-        expect(Array.from(blk.text).length).toBeLessThanOrEqual(16000);
-        expect(Array.from(blk.text).length).toBeGreaterThan(0);
-      }
-    }
+    const editedMax = assertLossless(sixtyFourJoined);
+    expect(editedMax).toHaveLength(64);
 
-    const emojiLine = "🙂".repeat(20000);
-    const splitEmoji = buildEditedMessageBlocks(emojiLine);
-    expect(splitEmoji.ok).toBe(true);
-    if (splitEmoji.ok) {
-      expect(splitEmoji.blocks).toHaveLength(2);
-      expect(Array.from(splitEmoji.blocks[0].text)).toHaveLength(16000);
-      expect(Array.from(splitEmoji.blocks[1]?.text ?? "")).toHaveLength(4000);
-    }
+    const emojiMultiline = `${"🙂".repeat(16000)}\n${"🙂".repeat(4000)}`;
+    const splitEmoji = assertLossless(emojiMultiline);
+    expect(splitEmoji).toHaveLength(2);
+    expect(Array.from(splitEmoji[0].text)).toHaveLength(16000);
+    expect(Array.from(splitEmoji[1]?.text ?? "")).toHaveLength(4000);
 
-    const overCap = buildEditedMessageBlocks("z".repeat(64 * 16000 + 1));
+    const singleOversizedLine = buildEditedMessageBlocks("🙂".repeat(20000));
+    expect(singleOversizedLine.ok).toBe(false);
+
+    const overCap = buildEditedMessageBlocks(
+      Array.from({ length: 65 }, () => "z".repeat(16000)).join("\n"),
+    );
     expect(overCap.ok).toBe(false);
 
-    const blankLineEditedText = `b${"a".repeat(15999)}\n\ny`;
-    const blankLineBlocks = buildEditedMessageBlocks(blankLineEditedText);
-    expect(blankLineBlocks.ok).toBe(true);
-    if (blankLineBlocks.ok) {
-      expect(blankLineBlocks.blocks.map((b) => b.text).join("\n")).toBe(
-        blankLineEditedText,
-      );
-      for (const blk of blankLineBlocks.blocks) {
-        expect(Array.from(blk.text).length).toBeGreaterThan(0);
-        expect(Array.from(blk.text).length).toBeLessThanOrEqual(16000);
-      }
-    }
+    assertLossless(`b${"a".repeat(15999)}\n\ny`);
+    assertLossless(`b${"a".repeat(15999)}\n\n\ny`);
+    assertLossless(`b${"a".repeat(15999)}\n\n${"c".repeat(15999)}`);
+    assertLossless(`${"a".repeat(15999)}\n\n${"c".repeat(16000)}`);
+    assertLossless(`${"a".repeat(15998)}\nx\n\n${"c".repeat(16000)}`);
 
-    const multiBlankEditedText = `b${"a".repeat(15999)}\n\n\ny`;
-    const multiBlankBlocks = buildEditedMessageBlocks(multiBlankEditedText);
-    expect(multiBlankBlocks.ok).toBe(true);
-    if (multiBlankBlocks.ok) {
-      expect(multiBlankBlocks.blocks.map((b) => b.text).join("\n")).toBe(
-        multiBlankEditedText,
-      );
-    }
+    const twoBlanksBetweenFull = assertLossless(
+      `${"a".repeat(16000)}\n\n\n${"c".repeat(16000)}`,
+    );
+    expect(twoBlanksBetweenFull).toHaveLength(3);
+    expect(twoBlanksBetweenFull[1]?.text).toBe("\n");
 
-    const blankBeforeFull = `${"a".repeat(16000)}\n\n${"c".repeat(16000)}`;
-    const blankBeforeFullBlocks = buildEditedMessageBlocks(blankBeforeFull);
-    expect(blankBeforeFullBlocks.ok).toBe(true);
-    if (blankBeforeFullBlocks.ok) {
-      for (const blk of blankBeforeFullBlocks.blocks) {
-        expect(Array.from(blk.text).length).toBeGreaterThan(0);
-        expect(Array.from(blk.text).length).toBeLessThanOrEqual(16000);
-      }
-      expect(blankBeforeFullBlocks.blocks[1]?.text.startsWith("\n")).toBe(true);
-    }
+    const singleBlankBetweenFull = buildEditedMessageBlocks(
+      `b${"a".repeat(15999)}\n\n${"c".repeat(16000)}`,
+    );
+    expect(singleBlankBetweenFull.ok).toBe(false);
   });
 });

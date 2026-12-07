@@ -88,6 +88,38 @@ export function ThreadDrawer({
   loadedCountRef.current = thread?.replies.length ?? 0;
   const targetMessageIdRef = React.useRef<string | null>(targetMessageId);
   targetMessageIdRef.current = targetMessageId;
+  const refreshTickRef = React.useRef(refreshTick);
+  refreshTickRef.current = refreshTick;
+  const refreshWaitersRef = React.useRef<
+    Array<{ readonly targetTick: number; readonly resolve: () => void }>
+  >([]);
+
+  const resolveRefreshWaiters = React.useCallback(
+    (completedTick?: number): void => {
+      if (completedTick === undefined) {
+        const waiters = refreshWaitersRef.current.splice(0);
+        for (const waiter of waiters) {
+          waiter.resolve();
+        }
+        return;
+      }
+      const remaining: Array<{
+        readonly targetTick: number;
+        readonly resolve: () => void;
+      }> = [];
+      for (const waiter of refreshWaitersRef.current) {
+        if (waiter.targetTick <= completedTick) {
+          waiter.resolve();
+        } else {
+          remaining.push(waiter);
+        }
+      }
+      refreshWaitersRef.current = remaining;
+    },
+    [],
+  );
+
+  React.useEffect(() => () => resolveRefreshWaiters(), [resolveRefreshWaiters]);
 
   const { pendingReply, setPendingReply, clearAllPending } =
     usePendingThreadReply(workspaceSlug, conversationId, threadRootMessageId);
@@ -228,7 +260,10 @@ export function ThreadDrawer({
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError("Network error while loading thread.");
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          resolveRefreshWaiters(refreshTick);
+        }
       }
     })();
 
@@ -236,7 +271,13 @@ export function ThreadDrawer({
       active = false;
       controller.abort();
     };
-  }, [workspaceSlug, conversationId, threadRootMessageId, refreshTick]);
+  }, [
+    workspaceSlug,
+    conversationId,
+    threadRootMessageId,
+    refreshTick,
+    resolveRefreshWaiters,
+  ]);
 
   React.useEffect(() => {
     replySeqRef.current += 1;
@@ -498,7 +539,15 @@ export function ThreadDrawer({
   }, [onLoadedSequenceChange]);
 
   async function refreshBoth(): Promise<void> {
-    await onMutated();
+    const targetTick = refreshTickRef.current + 1;
+    const threadReloaded = new Promise<void>((resolve) => {
+      refreshWaitersRef.current.push({ targetTick, resolve });
+    });
+    const shellDone = onMutated().catch((err: unknown) => {
+      resolveRefreshWaiters(targetTick);
+      throw err;
+    });
+    await Promise.all([shellDone, threadReloaded]);
   }
 
   async function handleReplySubmit(

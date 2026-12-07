@@ -222,10 +222,13 @@ export function MessageCard({
         setActionError("Received an invalid edit response.");
         return;
       }
-      setIsEditing(false);
-      setEditOriginalBlocks(null);
-      setEditExpectedRevision(null);
-      await onMutated();
+      try {
+        await onMutated();
+      } finally {
+        setIsEditing(false);
+        setEditOriginalBlocks(null);
+        setEditExpectedRevision(null);
+      }
     } catch {
       setActionError("Network error while saving edit.");
     } finally {
@@ -266,8 +269,11 @@ export function MessageCard({
         setActionError("Received an invalid delete response.");
         return;
       }
-      setConfirmingDelete(false);
-      await onMutated();
+      try {
+        await onMutated();
+      } finally {
+        setConfirmingDelete(false);
+      }
     } catch {
       setActionError("Network error while deleting message.");
     } finally {
