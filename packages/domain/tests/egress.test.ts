@@ -25,11 +25,11 @@ describe("packages/domain pure outbound destination URL parser and bigint CIDR c
       expect(explicit443.value.port).toBe(443);
     }
 
-    const trailingDot = parseDestinationUrl("https://HOOKS.ACME.COM./cb");
-    expect(trailingDot.ok).toBe(true);
-    if (trailingDot.ok) {
-      expect(trailingDot.value.hostname).toBe("hooks.acme.com");
-      expect(trailingDot.value.canonicalUrl).toBe("https://hooks.acme.com/cb");
+    const uppercase = parseDestinationUrl("https://HOOKS.ACME.COM/cb");
+    expect(uppercase.ok).toBe(true);
+    if (uppercase.ok) {
+      expect(uppercase.value.hostname).toBe("hooks.acme.com");
+      expect(uppercase.value.canonicalUrl).toBe("https://hooks.acme.com/cb");
     }
 
     const idn = parseDestinationUrl("https://bücher.example-vendor.de/hook");
@@ -66,6 +66,7 @@ describe("packages/domain pure outbound destination URL parser and bigint CIDR c
       "https://intranet/cb",
       "https://hooks.acme.123/cb",
       "https://hooks..acme.com/cb",
+      "https://HOOKS.ACME.COM./cb",
       "https://hooks.acme.com../cb",
       "https://-bad.acme.com/cb",
       "https://bad-.acme.com/cb",

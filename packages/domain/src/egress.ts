@@ -131,7 +131,7 @@ export function parseDestinationUrl(
     return rejectSyntax("destination URL must not use an IP literal");
   }
 
-  const host = rawHost.endsWith(".") ? rawHost.slice(0, -1) : rawHost;
+  const host = rawHost;
   if (
     host.length === 0 ||
     host.length > MAX_HOSTNAME_LENGTH ||
