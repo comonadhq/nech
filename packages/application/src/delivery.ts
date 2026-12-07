@@ -142,6 +142,8 @@ export interface RunDeliverySweepOptions {
   readonly limit?: number | undefined;
   readonly concurrency?: number | undefined;
   readonly deadlineMs?: number | undefined;
+  readonly onTargetError?:
+    ((target: DueOutboxItem, error: DeliveryJobFailure) => void) | undefined;
 }
 
 const SKEW_RETRY_SLEEP_MS = 50;
@@ -395,14 +397,8 @@ export function runDeliverySweep(
           }
           const result = yield* executeDeliveryJob(target, { deadlineMs }).pipe(
             Effect.catch((error) => {
-              if (
-                error._tag === "OutboxUnavailable" ||
-                error._tag === "Forbidden" ||
-                error._tag === "InvalidInput"
-              ) {
-                return Effect.succeed<DeliveryJobResult | undefined>(undefined);
-              }
-              return Effect.fail(error);
+              options?.onTargetError?.(target, error);
+              return Effect.succeed<DeliveryJobResult | undefined>(undefined);
             }),
           );
           if (result === undefined) {

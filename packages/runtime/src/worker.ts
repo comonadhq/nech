@@ -476,9 +476,21 @@ export function createWorkerRuntime(
     runDeliverySweep: async (
       sweepOptions?: RunDeliverySweepOptions,
     ): Promise<Result<DeliverySweepResult, StorageUnavailable>> => {
+      const effectiveSweepOptions: RunDeliverySweepOptions = {
+        ...sweepOptions,
+        onTargetError:
+          sweepOptions?.onTargetError ??
+          (options.onWarning !== undefined
+            ? (target, error) => {
+                options.onWarning?.(
+                  `delivery sweep target ${target.outboxId} failed (${error._tag}): ${redactSecrets(error.reason)}`,
+                );
+              }
+            : undefined),
+      };
       const program = Effect.gen(function* () {
         const service = yield* DeliveryService;
-        return yield* service.sweep(sweepOptions);
+        return yield* service.sweep(effectiveSweepOptions);
       });
       const exit = await managed.runPromiseExit(program);
       if (Exit.isSuccess(exit)) {

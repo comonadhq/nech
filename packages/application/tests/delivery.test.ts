@@ -16,15 +16,18 @@ import {
   DeliveryEnvironment,
   executeDeliveryJob,
   OutboundWebhookSender,
+  runDeliverySweep,
   WorkerUnitOfWork,
   type ClaimedDeliveryWork,
   type CompleteDeliveryCommand,
   type CompleteDeliveryOutcome,
   type DeliveryEnvironmentService,
+  type DueOutboxItem,
   type ExpandOutboxOutcome,
   type OutboundWebhookSenderService,
   type WorkerUnitOfWorkService,
 } from "../src";
+import { StorageUnavailable, type DeliveryJobFailure } from "@nech/domain";
 
 function must<T>(
   res:
@@ -243,5 +246,117 @@ describe("packages/application delivery drain and sweep orchestration", () => {
       stoppedBy: "drained",
     });
     expect(retrySleeps).toEqual([15_000]);
+  });
+
+  test("isolates per-outbox StorageUnavailable failures during runDeliverySweep while still failing if listDueOutbox fails", async () => {
+    const ws1 = must(parseWorkspaceId(randomUUID()));
+    const obFail = must(parseOutboxId(randomUUID()));
+    const ws2 = must(parseWorkspaceId(randomUUID()));
+    const obOk = must(parseOutboxId(randomUUID()));
+    const delOk = must(parseDeliveryId(randomUUID()));
+    const connOk = must(parseConnectionId(randomUUID()));
+
+    let claimedOk = false;
+    const targetErrors: Array<{
+      readonly target: DueOutboxItem;
+      readonly error: DeliveryJobFailure;
+    }> = [];
+
+    const sweepUow: WorkerUnitOfWorkService = {
+      authorizeWorker: (w, o) => makeWorker(w, o),
+      expandOutbox: (principal) =>
+        principal.outboxId === obFail
+          ? Effect.fail(
+              new StorageUnavailable({ reason: "lock_timeout on poison row" }),
+            )
+          : Effect.succeed<ExpandOutboxOutcome>({
+              kind: "expanded",
+              targetCount: 1,
+            }),
+      claimAndLoadDelivery: () =>
+        Effect.sync((): ClaimedDeliveryWork => {
+          if (claimedOk) {
+            return { kind: "none", nextDueAt: null };
+          }
+          claimedOk = true;
+          return {
+            kind: "claimed",
+            deliveryId: delOk,
+            leaseToken: 1n,
+            attempt: 1,
+            connectionId: connOk,
+            destinationUrl: "https://hooks.example.test/ok",
+            targetActive: true,
+            envelopes: [],
+            rawBody: "{}",
+          };
+        }),
+      completeDelivery: () =>
+        Effect.succeed<CompleteDeliveryOutcome>({
+          kind: "ok",
+          status: "sent",
+          nextAttemptAt: null,
+        }),
+      listDueOutbox: () =>
+        Effect.succeed([
+          { workspaceId: ws1, outboxId: obFail },
+          { workspaceId: ws2, outboxId: obOk },
+        ]),
+    };
+
+    const layer = Layer.mergeAll(
+      Layer.succeed(WorkerUnitOfWork, sweepUow),
+      Layer.succeed(OutboundWebhookSender, {
+        send: () => Effect.succeed({ _tag: "HttpResponse", status: 200 }),
+      }),
+      Layer.succeed(DeliveryEnvironment, {
+        nowMs: () => 500_000,
+        random: () => 0,
+        sleep: () => Effect.void,
+        defaultCutoffMs: 35_000,
+      }),
+    );
+
+    const sweepResult = await Effect.runPromise(
+      runDeliverySweep({
+        onTargetError: (target, error) => {
+          targetErrors.push({ target, error });
+        },
+      }).pipe(Effect.provide(layer)),
+    );
+    expect(sweepResult).toEqual({
+      scanned: 2,
+      processed: 1,
+      sent: 1,
+      retrying: 0,
+      deadLettered: 0,
+      staleLease: 0,
+      stoppedBy: "drained",
+    });
+    expect(targetErrors).toHaveLength(1);
+    expect(targetErrors[0]?.target.outboxId).toBe(obFail);
+    expect(targetErrors[0]?.error._tag).toBe("StorageUnavailable");
+
+    const listFailLayer = Layer.mergeAll(
+      Layer.succeed(WorkerUnitOfWork, {
+        ...sweepUow,
+        listDueOutbox: () =>
+          Effect.fail(new StorageUnavailable({ reason: "db unavailable" })),
+      }),
+      Layer.succeed(OutboundWebhookSender, {
+        send: () => Effect.succeed({ _tag: "HttpResponse", status: 200 }),
+      }),
+      Layer.succeed(DeliveryEnvironment, {
+        nowMs: () => 500_000,
+        random: () => 0,
+        sleep: () => Effect.void,
+        defaultCutoffMs: 35_000,
+      }),
+    );
+
+    const listExit = await Effect.runPromiseExit(
+      runDeliverySweep().pipe(Effect.provide(listFailLayer)),
+    );
+    expect(listExit._tag).toBe("Failure");
   });
 });
