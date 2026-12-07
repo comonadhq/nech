@@ -1717,19 +1717,6 @@ export async function publishChannelInstructionsInTx(
   const locked = await lockCallerPrincipal(tx, principal);
   if (!locked.ok) return locked;
 
-  const memberLock = await tx.execute(
-    sql`select private.lock_active_membership(${principal.workspaceId}::uuid, ${input.conversationId}::uuid, ${principal.participantId}::uuid) as active`,
-  );
-  if (!isRecord(memberLock[0]) || memberLock[0].active !== true) {
-    return {
-      ok: false,
-      error: {
-        _tag: "Forbidden",
-        reason: "participant is not an active channel member",
-      },
-    };
-  }
-
   const adminRows = await tx.execute(
     sql`select private.is_workspace_admin() as is_admin`,
   );
@@ -1754,6 +1741,20 @@ export async function publishChannelInstructionsInTx(
       for update of c, ch`,
   );
   const channelRow = lockedChannel[0];
+
+  const memberLock = await tx.execute(
+    sql`select private.lock_active_membership(${principal.workspaceId}::uuid, ${input.conversationId}::uuid, ${principal.participantId}::uuid) as active`,
+  );
+  if (!isRecord(memberLock[0]) || memberLock[0].active !== true) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "participant is not an active channel member",
+      },
+    };
+  }
+
   if (!isRecord(channelRow)) {
     return {
       ok: false,

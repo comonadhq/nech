@@ -950,4 +950,93 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       expect(publishResult.error._tag).toBe("ConversationUnavailable");
     }
   });
+
+  test("serializes concurrent publishChannelInstructions and member removal without AB-BA deadlock", async () => {
+    const ownerUser = requireOk(parseUserId(randomUUID()));
+    const adminUser = requireOk(parseUserId(randomUUID()));
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUser,
+        slug: `inst-lock-${randomUUID().slice(0, 8)}`,
+        name: "Instruction Lock Order WS",
+        displayName: "Owner",
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUser, ws.workspaceId);
+    const inv = requireOk(
+      await issueWorkspaceInvite(runtimeDb, owner, {
+        role: "admin",
+        expiresInHours: 24,
+      }),
+    );
+    requireOk(
+      await redeemWorkspaceInvite(runtimeDb, {
+        userId: adminUser,
+        rawToken: inv.rawToken,
+        displayName: "Admin",
+      }),
+    );
+    const wsAdmin = await humanPrincipalFor(adminUser, ws.workspaceId);
+    const channel = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        createChannelInTx(tx, owner, {
+          slug: "inst-race",
+          name: "Instruction Race",
+          purpose: "Test instruction lock order",
+          kind: "public_channel",
+        }),
+      ),
+    );
+    requireOk(
+      await withRlsTransaction(runtimeDb, wsAdmin, (tx) =>
+        joinPublicChannelInTx(tx, wsAdmin, channel.conversationId),
+      ),
+    );
+
+    let markLocked: (() => void) | undefined;
+    let releaseRemoval: (() => void) | undefined;
+    const lockedReady = new Promise<void>((resolve) => {
+      markLocked = resolve;
+    });
+    const removalTask = withRlsTransaction(runtimeDb, owner, async (tx) => {
+      await tx.execute(
+        sql`select id
+          from public.conversations
+          where workspace_id = ${owner.workspaceId}::uuid
+            and id = ${channel.conversationId}::uuid
+          for update`,
+      );
+      markLocked?.();
+      await new Promise<void>((resolve) => {
+        releaseRemoval = resolve;
+      });
+      return removeConversationMemberInTx(tx, owner, {
+        conversationId: channel.conversationId,
+        participantId: wsAdmin.participantId,
+      });
+    });
+
+    await lockedReady;
+    const publishTask = withRlsTransaction(runtimeDb, wsAdmin, (tx) =>
+      publishChannelInstructionsInTx(tx, wsAdmin, {
+        conversationId: channel.conversationId,
+        body: "Must serialize with removal without deadlock",
+      }),
+    );
+    expect(await waitForLockWaiter(admin, "public.channels ch")).toBe(true);
+    releaseRemoval?.();
+
+    const [removalResult, publishResult] = await Promise.all([
+      removalTask,
+      publishTask,
+    ]);
+    expect(removalResult.ok).toBe(true);
+    expect(publishResult).toEqual({
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "participant is not an active channel member",
+      },
+    });
+  });
 });
