@@ -970,13 +970,211 @@ export interface WorkspaceShellResponseDto {
   };
 }
 
+export interface CreateConnectionInputDto {
+  readonly destinationUrl?: string | null;
+  readonly displayName?: string;
+  readonly participantId?: string;
+  readonly participantKind?: "agent" | "service";
+  readonly provider: string;
+  readonly transport: "mcp" | "webhook" | "rest" | "a2a";
+}
+
+export interface CreateConnectionResponseDto {
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly destinationUrl: string | null;
+  readonly participantDisplayName: string;
+  readonly participantId: string;
+  readonly participantKind: "agent" | "service";
+  readonly provider: string;
+  readonly status: "active" | "revoked";
+  readonly transport: "mcp" | "webhook" | "rest" | "a2a";
+  readonly workspaceId: string;
+}
+
+export interface ConnectionSummaryDto {
+  readonly activeInboundSecretCount: number;
+  readonly activeOutboundSecretCount: number;
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly destinationUrl: string | null;
+  readonly participantDisplayName: string;
+  readonly participantId: string;
+  readonly participantKind: "agent" | "service";
+  readonly provider: string;
+  readonly revokeReason: string | null;
+  readonly revokedAt: string | null;
+  readonly status: "active" | "revoked";
+  readonly transport: "mcp" | "webhook" | "rest" | "a2a";
+  readonly updatedAt: string;
+  readonly workspaceId: string;
+}
+
+export interface ListConnectionsResponseDto {
+  readonly connections: readonly ({
+    readonly activeInboundSecretCount: number;
+    readonly activeOutboundSecretCount: number;
+    readonly connectionId: string;
+    readonly createdAt: string;
+    readonly destinationUrl: string | null;
+    readonly participantDisplayName: string;
+    readonly participantId: string;
+    readonly participantKind: "agent" | "service";
+    readonly provider: string;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly status: "active" | "revoked";
+    readonly transport: "mcp" | "webhook" | "rest" | "a2a";
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  })[];
+}
+
+export interface UpdateConnectionInputDto {
+  readonly connectionId: string;
+  readonly destinationUrl: string | null;
+}
+
+export interface UpdateConnectionResponseDto {
+  readonly connectionId: string;
+  readonly destinationUrl: string | null;
+  readonly updatedAt: string;
+}
+
+export interface RevokeConnectionInputDto {
+  readonly connectionId: string;
+  readonly reason?: string;
+}
+
+export interface RevokeConnectionResponseDto {
+  readonly connectionId: string;
+  readonly revokedAt: string;
+}
+
+export interface IssueCredentialInputDto {
+  readonly connectionId: string;
+  readonly expiresAt?: string | null;
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+}
+
+export interface IssueCredentialResponseDto {
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly credentialId: string;
+  readonly expiresAt: string | null;
+  readonly participantId: string;
+  readonly rawToken: string;
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+  readonly tokenHint: string;
+  readonly tokenPrefix: string;
+}
+
+export interface ListConnectionCredentialsInputDto {
+  readonly connectionId: string;
+}
+
+export interface CredentialSummaryDto {
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly credentialId: string;
+  readonly expiresAt: string | null;
+  readonly participantId: string;
+  readonly revokeReason: string | null;
+  readonly revokedAt: string | null;
+  readonly rotatedAt: string | null;
+  readonly rotatedFromCredentialId: string | null;
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+  readonly tokenHint: string | null;
+  readonly tokenPrefix: string | null;
+  readonly workspaceId: string;
+}
+
+export interface ListConnectionCredentialsResponseDto {
+  readonly credentials: readonly ({
+    readonly connectionId: string;
+    readonly createdAt: string;
+    readonly credentialId: string;
+    readonly expiresAt: string | null;
+    readonly participantId: string;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly rotatedAt: string | null;
+    readonly rotatedFromCredentialId: string | null;
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+    readonly tokenHint: string | null;
+    readonly tokenPrefix: string | null;
+    readonly workspaceId: string;
+  })[];
+}
+
+export interface RotateCredentialInputDto {
+  readonly credentialId: string;
+  readonly overlapSeconds?: number;
+}
+
+export interface RotateCredentialResponseDto {
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly newCredentialId: string;
+  readonly oldCredentialId: string;
+  readonly oldExpiresAt: string | null;
+  readonly oldRevokedAt: string | null;
+  readonly participantId: string;
+  readonly rawToken: string;
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+  readonly tokenHint: string;
+  readonly tokenPrefix: string;
+}
+
+export interface RevokeCredentialInputDto {
+  readonly credentialId: string;
+  readonly reason?: string;
+}
+
+export interface RevokeCredentialResponseDto {
+  readonly credentialId: string;
+  readonly revokedAt: string;
+}
+
+export interface SetSigningSecretInputDto {
+  readonly connectionId: string;
+  readonly overlapSeconds?: number;
+  readonly purpose: "inbound_verify" | "outbound_sign";
+  readonly secret?: string;
+}
+
+export interface SetSigningSecretResponseDto {
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly keyId: string;
+  readonly previousNotAfter: string | null;
+  readonly previousSecretId: string | null;
+  readonly purpose: "inbound_verify" | "outbound_sign";
+  readonly secretId: string;
+  readonly signingSecret?: string;
+  readonly version: number;
+}
+
+export interface RevokeSigningSecretInputDto {
+  readonly secretId: string;
+}
+
+export interface RevokeSigningSecretResponseDto {
+  readonly revokedAt: string;
+  readonly secretId: string;
+}
+
 export const API_ERROR_CODES = [
   "INVALID_INPUT",
+  "DESTINATION_REJECTED",
   "UNAUTHENTICATED",
   "FORBIDDEN",
   "CONVERSATION_UNAVAILABLE",
   "MESSAGE_UNAVAILABLE",
   "INVITE_UNAVAILABLE",
+  "CONNECTION_UNAVAILABLE",
+  "CREDENTIAL_UNAVAILABLE",
+  "SECRET_UNAVAILABLE",
   "CONFLICT",
   "IDEMPOTENCY_CONFLICT",
   "RATE_LIMITED",

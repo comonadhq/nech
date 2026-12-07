@@ -9,6 +9,8 @@ import {
   ArchiveChannelInputSchema,
   ConversationMembershipResponseSchema,
   CreateChannelInputSchema,
+  CreateConnectionInputSchema,
+  CreateConnectionResponseSchema,
   CreateDirectMessageInputSchema,
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
@@ -20,6 +22,8 @@ import {
   GetChannelInstructionsResponseSchema,
   HumanWorkspacesResponseSchema,
   InvalidInput,
+  IssueCredentialInputSchema,
+  IssueCredentialResponseSchema,
   IssueStreamTicketInputSchema,
   IssueStreamTicketResponseSchema,
   IssueWorkspaceInviteInputSchema,
@@ -27,6 +31,10 @@ import {
   JoinChannelInputSchema,
   LeaveConversationInputSchema,
   LeaveConversationResponseSchema,
+  ListConnectionCredentialsInputSchema,
+  ListConnectionCredentialsResponseSchema,
+  ListConnectionsInputSchema,
+  ListConnectionsResponseSchema,
   ListMessageRevisionsInputSchema,
   ListMessageRevisionsResponseSchema,
   ListThreadMessagesInputSchema,
@@ -39,12 +47,15 @@ import {
   parseAddConversationMemberCommand,
   parseConversationTargetCommand,
   parseCreateChannelCommand,
+  parseCreateConnectionCommand,
   parseCreateDirectMessageCommand,
   parseCreateWorkspaceCommand,
   parseDeleteMessageCommand,
   parseEditMessageCommand,
+  parseIssueCredentialCommand,
   parseIssueStreamTicketCommand,
   parseIssueWorkspaceInviteCommand,
+  parseListConnectionCredentialsCommand,
   parseListMessageRevisionsQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
@@ -52,11 +63,17 @@ import {
   parsePublishChannelInstructionsCommand,
   parseRedeemWorkspaceInviteCommand,
   parseRemoveConversationMemberCommand,
+  parseRevokeConnectionCommand,
+  parseRevokeCredentialCommand,
+  parseRevokeSigningSecretCommand,
   parseRevokeWorkspaceInviteCommand,
+  parseRotateCredentialCommand,
   parseSearchMessagesQuery,
   parseSendMessageCommand,
+  parseSetSigningSecretCommand,
   parseUpdateChannelCommand,
   parseUpdateChannelMemberRoleCommand,
+  parseUpdateConnectionCommand,
   parseWorkspaceShellQuery,
   PreviewWorkspaceInviteInputSchema,
   PreviewWorkspaceInviteResponseSchema,
@@ -65,31 +82,53 @@ import {
   RedeemWorkspaceInviteInputSchema,
   RedeemWorkspaceInviteResponseSchema,
   RemoveConversationMemberInputSchema,
+  RevokeConnectionInputSchema,
+  RevokeConnectionResponseSchema,
+  RevokeCredentialInputSchema,
+  RevokeCredentialResponseSchema,
+  RevokeSigningSecretInputSchema,
+  RevokeSigningSecretResponseSchema,
   RevokeWorkspaceInviteInputSchema,
   RevokeWorkspaceInviteResponseSchema,
+  RotateCredentialInputSchema,
+  RotateCredentialResponseSchema,
   SearchMessagesInputSchema,
   SearchMessagesResponseSchema,
   SendMessageInputSchema,
   SendMessageResponseSchema,
+  SetSigningSecretInputSchema,
+  SetSigningSecretResponseSchema,
   toChannelInstructionsWireRecord,
   toChannelInstructionVersionWireRecord,
   toConversationMembershipWireRecord,
+  toCreatedConnectionWireRecord,
   toCreateWorkspaceWireRecord,
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
+  toIssuedCredentialWireRecord,
   toIssueStreamTicketWireRecord,
   toIssueWorkspaceInviteWireRecord,
+  toListConnectionCredentialsWireRecord,
+  toListConnectionsWireRecord,
   toListMessageRevisionsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
   toPreviewWorkspaceInviteWireRecord,
   toRedeemWorkspaceInviteWireRecord,
+  toRevokedConnectionWireRecord,
+  toRevokedCredentialWireRecord,
+  toRevokedSigningSecretWireRecord,
+  toRotatedCredentialWireRecord,
   toSearchMessagesWireRecord,
   toSendMessageWireRecord,
+  toSetSigningSecretWireRecord,
+  toUpdatedConnectionWireRecord,
   toWorkspaceInviteSummaryWireRecord,
   toWorkspaceShellWireRecord,
   UpdateChannelInputSchema,
   UpdateChannelMemberRoleInputSchema,
+  UpdateConnectionInputSchema,
+  UpdateConnectionResponseSchema,
   WorkspaceShellInputSchema,
   WorkspaceShellResponseSchema,
   type AddConversationMemberCommand,
@@ -97,22 +136,30 @@ import {
   type ArchiveChannelInput,
   type ChannelInstructionsSnapshot,
   type ChannelInstructionVersionSnapshot,
+  type ConnectionSummarySnapshot,
   type ConversationMembershipResponse,
   type ConversationMembershipSnapshot,
   type ConversationMessageSnapshot,
   type ConversationTargetCommand,
   type CreateChannelCommand,
   type CreateChannelInput,
+  type CreateConnectionCommand,
+  type CreateConnectionInput,
+  type CreateConnectionResponse,
+  type CreatedConnectionSnapshot,
   type CreateDirectMessageCommand,
   type CreateDirectMessageInput,
   type CreatedWorkspaceSnapshot,
   type CreateWorkspaceCommand,
   type CreateWorkspaceInput,
   type CreateWorkspaceResponse,
+  type CredentialSummarySnapshot,
   type DeletedMessageSnapshot,
   type DeleteMessageCommand,
   type DeleteMessageInput,
   type DeleteMessageResponse,
+  type DestinationPolicyOptions,
+  type DestinationRejected,
   type EditedMessageSnapshot,
   type EditMessageCommand,
   type EditMessageInput,
@@ -120,6 +167,10 @@ import {
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
   type HumanWorkspacesResponse,
+  type IssueCredentialCommand,
+  type IssueCredentialInput,
+  type IssueCredentialResponse,
+  type IssuedCredentialSnapshot,
   type IssuedStreamTicketSnapshot,
   type IssuedWorkspaceInviteSnapshot,
   type IssueStreamTicketCommand,
@@ -132,6 +183,11 @@ import {
   type LeaveConversationInput,
   type LeaveConversationResponse,
   type LeftConversationSnapshot,
+  type ListConnectionCredentialsCommand,
+  type ListConnectionCredentialsInput,
+  type ListConnectionCredentialsResponse,
+  type ListConnectionsInput,
+  type ListConnectionsResponse,
   type ListMessageRevisionsInput,
   type ListMessageRevisionsQuery,
   type ListMessageRevisionsResponse,
@@ -158,6 +214,30 @@ import {
   type RedeemWorkspaceInviteCommand,
   type RedeemWorkspaceInviteInput,
   type RedeemWorkspaceInviteResponse,
+  type RevokeConnectionCommand,
+  type RevokeConnectionInput,
+  type RevokeConnectionResponse,
+  type RevokeCredentialCommand,
+  type RevokeCredentialInput,
+  type RevokeCredentialResponse,
+  type RevokeSigningSecretCommand,
+  type RevokeSigningSecretInput,
+  type RevokeSigningSecretResponse,
+  type RevokedConnectionSnapshot,
+  type RevokedCredentialSnapshot,
+  type RevokedSigningSecretSnapshot,
+  type RotateCredentialCommand,
+  type RotateCredentialInput,
+  type RotateCredentialResponse,
+  type RotatedCredentialSnapshot,
+  type SetSigningSecretCommand,
+  type SetSigningSecretInput,
+  type SetSigningSecretResponse,
+  type SetSigningSecretSnapshot,
+  type UpdateConnectionCommand,
+  type UpdateConnectionInput,
+  type UpdateConnectionResponse,
+  type UpdatedConnectionSnapshot,
   type RemoveConversationMemberCommand,
   type RemoveConversationMemberInput,
   type RevokeWorkspaceInviteCommand,
@@ -669,6 +749,136 @@ export const issueStreamTicketContract: ContractBridge<
   {
     input: "IssueStreamTicketInput",
     output: "IssueStreamTicketResponse",
+  },
+);
+
+export const createConnectionContract: ContractBridge<
+  CreateConnectionInput,
+  CreateConnectionResponse
+> = createContractBridge(
+  "connections.create",
+  CreateConnectionInputSchema,
+  CreateConnectionResponseSchema,
+  {
+    input: "CreateConnectionInput",
+    output: "CreateConnectionResponse",
+  },
+);
+
+export const listConnectionsContract: ContractBridge<
+  ListConnectionsInput,
+  ListConnectionsResponse
+> = createContractBridge(
+  "connections.list",
+  ListConnectionsInputSchema,
+  ListConnectionsResponseSchema,
+  {
+    input: "ListConnectionsInput",
+    output: "ListConnectionsResponse",
+  },
+);
+
+export const updateConnectionContract: ContractBridge<
+  UpdateConnectionInput,
+  UpdateConnectionResponse
+> = createContractBridge(
+  "connections.update",
+  UpdateConnectionInputSchema,
+  UpdateConnectionResponseSchema,
+  {
+    input: "UpdateConnectionInput",
+    output: "UpdateConnectionResponse",
+  },
+);
+
+export const revokeConnectionContract: ContractBridge<
+  RevokeConnectionInput,
+  RevokeConnectionResponse
+> = createContractBridge(
+  "connections.revoke",
+  RevokeConnectionInputSchema,
+  RevokeConnectionResponseSchema,
+  {
+    input: "RevokeConnectionInput",
+    output: "RevokeConnectionResponse",
+  },
+);
+
+export const issueCredentialContract: ContractBridge<
+  IssueCredentialInput,
+  IssueCredentialResponse
+> = createContractBridge(
+  "connections.issueCredential",
+  IssueCredentialInputSchema,
+  IssueCredentialResponseSchema,
+  {
+    input: "IssueCredentialInput",
+    output: "IssueCredentialResponse",
+  },
+);
+
+export const listConnectionCredentialsContract: ContractBridge<
+  ListConnectionCredentialsInput,
+  ListConnectionCredentialsResponse
+> = createContractBridge(
+  "connections.listCredentials",
+  ListConnectionCredentialsInputSchema,
+  ListConnectionCredentialsResponseSchema,
+  {
+    input: "ListConnectionCredentialsInput",
+    output: "ListConnectionCredentialsResponse",
+  },
+);
+
+export const rotateCredentialContract: ContractBridge<
+  RotateCredentialInput,
+  RotateCredentialResponse
+> = createContractBridge(
+  "connections.rotateCredential",
+  RotateCredentialInputSchema,
+  RotateCredentialResponseSchema,
+  {
+    input: "RotateCredentialInput",
+    output: "RotateCredentialResponse",
+  },
+);
+
+export const revokeCredentialContract: ContractBridge<
+  RevokeCredentialInput,
+  RevokeCredentialResponse
+> = createContractBridge(
+  "connections.revokeCredential",
+  RevokeCredentialInputSchema,
+  RevokeCredentialResponseSchema,
+  {
+    input: "RevokeCredentialInput",
+    output: "RevokeCredentialResponse",
+  },
+);
+
+export const setSigningSecretContract: ContractBridge<
+  SetSigningSecretInput,
+  SetSigningSecretResponse
+> = createContractBridge(
+  "connections.setSigningSecret",
+  SetSigningSecretInputSchema,
+  SetSigningSecretResponseSchema,
+  {
+    input: "SetSigningSecretInput",
+    output: "SetSigningSecretResponse",
+  },
+);
+
+export const revokeSigningSecretContract: ContractBridge<
+  RevokeSigningSecretInput,
+  RevokeSigningSecretResponse
+> = createContractBridge(
+  "connections.revokeSigningSecret",
+  RevokeSigningSecretInputSchema,
+  RevokeSigningSecretResponseSchema,
+  {
+    input: "RevokeSigningSecretInput",
+    output: "RevokeSigningSecretResponse",
   },
 );
 
@@ -1193,6 +1403,254 @@ export function encodeIssuedStreamTicket(
   );
 }
 
+export function decodeCreateConnectionInput(
+  raw: unknown,
+  options?: DestinationPolicyOptions,
+): Effect.Effect<CreateConnectionCommand, InvalidInput | DestinationRejected> {
+  return createConnectionContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) => parseCreateConnectionCommand(input, options)),
+    );
+}
+
+export function encodeCreatedConnection(
+  snapshot: CreatedConnectionSnapshot,
+): Effect.Effect<CreateConnectionResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.createdAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "created connection contains invalid timestamp",
+      }),
+    );
+  }
+  return createConnectionContract.encodeOutput(
+    toCreatedConnectionWireRecord(snapshot),
+  );
+}
+
+export function encodeConnectionsList(
+  snapshots: readonly ConnectionSummarySnapshot[],
+): Effect.Effect<ListConnectionsResponse, OutputEncodingFailure> {
+  for (const item of snapshots) {
+    if (
+      !isValidDate(item.createdAt) ||
+      !isValidDate(item.updatedAt) ||
+      !isValidDate(item.revokedAt)
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "connection summary contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listConnectionsContract.encodeOutput(
+    toListConnectionsWireRecord(snapshots),
+  );
+}
+
+export function decodeUpdateConnectionInput(
+  raw: unknown,
+  options?: DestinationPolicyOptions,
+): Effect.Effect<UpdateConnectionCommand, InvalidInput | DestinationRejected> {
+  return updateConnectionContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) => parseUpdateConnectionCommand(input, options)),
+    );
+}
+
+export function encodeUpdatedConnection(
+  snapshot: UpdatedConnectionSnapshot,
+): Effect.Effect<UpdateConnectionResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.updatedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "updated connection contains invalid timestamp",
+      }),
+    );
+  }
+  return updateConnectionContract.encodeOutput(
+    toUpdatedConnectionWireRecord(snapshot),
+  );
+}
+
+export function decodeRevokeConnectionInput(
+  raw: unknown,
+): Effect.Effect<RevokeConnectionCommand, InvalidInput> {
+  return revokeConnectionContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRevokeConnectionCommand));
+}
+
+export function encodeRevokedConnection(
+  snapshot: RevokedConnectionSnapshot,
+): Effect.Effect<RevokeConnectionResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.revokedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "revoked connection contains invalid timestamp",
+      }),
+    );
+  }
+  return revokeConnectionContract.encodeOutput(
+    toRevokedConnectionWireRecord(snapshot),
+  );
+}
+
+export function decodeIssueCredentialInput(
+  raw: unknown,
+): Effect.Effect<IssueCredentialCommand, InvalidInput> {
+  return issueCredentialContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseIssueCredentialCommand));
+}
+
+export function encodeIssuedCredential(
+  snapshot: IssuedCredentialSnapshot,
+): Effect.Effect<IssueCredentialResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.createdAt) || !isValidDate(snapshot.expiresAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "issued credential contains invalid timestamp",
+      }),
+    );
+  }
+  return issueCredentialContract.encodeOutput(
+    toIssuedCredentialWireRecord(snapshot),
+  );
+}
+
+export function decodeListConnectionCredentialsInput(
+  raw: unknown,
+): Effect.Effect<ListConnectionCredentialsCommand, InvalidInput> {
+  return listConnectionCredentialsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListConnectionCredentialsCommand));
+}
+
+export function encodeConnectionCredentialsList(
+  snapshots: readonly CredentialSummarySnapshot[],
+): Effect.Effect<ListConnectionCredentialsResponse, OutputEncodingFailure> {
+  for (const item of snapshots) {
+    if (
+      !isValidDate(item.createdAt) ||
+      !isValidDate(item.rotatedAt) ||
+      !isValidDate(item.expiresAt) ||
+      !isValidDate(item.revokedAt)
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "credential summary contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listConnectionCredentialsContract.encodeOutput(
+    toListConnectionCredentialsWireRecord(snapshots),
+  );
+}
+
+export function decodeRotateCredentialInput(
+  raw: unknown,
+): Effect.Effect<RotateCredentialCommand, InvalidInput> {
+  return rotateCredentialContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRotateCredentialCommand));
+}
+
+export function encodeRotatedCredential(
+  snapshot: RotatedCredentialSnapshot,
+): Effect.Effect<RotateCredentialResponse, OutputEncodingFailure> {
+  if (
+    !isValidDate(snapshot.createdAt) ||
+    !isValidDate(snapshot.oldExpiresAt) ||
+    !isValidDate(snapshot.oldRevokedAt)
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "rotated credential contains invalid timestamp",
+      }),
+    );
+  }
+  return rotateCredentialContract.encodeOutput(
+    toRotatedCredentialWireRecord(snapshot),
+  );
+}
+
+export function decodeRevokeCredentialInput(
+  raw: unknown,
+): Effect.Effect<RevokeCredentialCommand, InvalidInput> {
+  return revokeCredentialContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRevokeCredentialCommand));
+}
+
+export function encodeRevokedCredential(
+  snapshot: RevokedCredentialSnapshot,
+): Effect.Effect<RevokeCredentialResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.revokedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "revoked credential contains invalid timestamp",
+      }),
+    );
+  }
+  return revokeCredentialContract.encodeOutput(
+    toRevokedCredentialWireRecord(snapshot),
+  );
+}
+
+export function decodeSetSigningSecretInput(
+  raw: unknown,
+): Effect.Effect<SetSigningSecretCommand, InvalidInput> {
+  return setSigningSecretContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseSetSigningSecretCommand));
+}
+
+export function encodeSetSigningSecret(
+  snapshot: SetSigningSecretSnapshot,
+): Effect.Effect<SetSigningSecretResponse, OutputEncodingFailure> {
+  if (
+    !isValidDate(snapshot.createdAt) ||
+    !isValidDate(snapshot.previousNotAfter)
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "signing secret contains invalid timestamp",
+      }),
+    );
+  }
+  return setSigningSecretContract.encodeOutput(
+    toSetSigningSecretWireRecord(snapshot),
+  );
+}
+
+export function decodeRevokeSigningSecretInput(
+  raw: unknown,
+): Effect.Effect<RevokeSigningSecretCommand, InvalidInput> {
+  return revokeSigningSecretContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRevokeSigningSecretCommand));
+}
+
+export function encodeRevokedSigningSecret(
+  snapshot: RevokedSigningSecretSnapshot,
+): Effect.Effect<RevokeSigningSecretResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.revokedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "revoked signing secret contains invalid timestamp",
+      }),
+    );
+  }
+  return revokeSigningSecretContract.encodeOutput(
+    toRevokedSigningSecretWireRecord(snapshot),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -1693,6 +2151,96 @@ export function renderContractsGeneratedSource(): string {
       "WorkspaceShellResponseDto",
       workspaceShellContract.outputJsonSchema,
     ),
+    renderNamedInterface(
+      "CreateConnectionInputDto",
+      createConnectionContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateConnectionResponseDto",
+      createConnectionContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ConnectionSummaryDto",
+      extractArrayItemSchema(
+        listConnectionsContract.outputJsonSchema,
+        "connections",
+      ),
+    ),
+    renderNamedInterface(
+      "ListConnectionsResponseDto",
+      listConnectionsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UpdateConnectionInputDto",
+      updateConnectionContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UpdateConnectionResponseDto",
+      updateConnectionContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeConnectionInputDto",
+      revokeConnectionContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeConnectionResponseDto",
+      revokeConnectionContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "IssueCredentialInputDto",
+      issueCredentialContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "IssueCredentialResponseDto",
+      issueCredentialContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListConnectionCredentialsInputDto",
+      listConnectionCredentialsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CredentialSummaryDto",
+      extractArrayItemSchema(
+        listConnectionCredentialsContract.outputJsonSchema,
+        "credentials",
+      ),
+    ),
+    renderNamedInterface(
+      "ListConnectionCredentialsResponseDto",
+      listConnectionCredentialsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RotateCredentialInputDto",
+      rotateCredentialContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RotateCredentialResponseDto",
+      rotateCredentialContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeCredentialInputDto",
+      revokeCredentialContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeCredentialResponseDto",
+      revokeCredentialContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SetSigningSecretInputDto",
+      setSigningSecretContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SetSigningSecretResponseDto",
+      setSigningSecretContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeSigningSecretInputDto",
+      revokeSigningSecretContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeSigningSecretResponseDto",
+      revokeSigningSecretContract.outputJsonSchema,
+    ),
   ];
 
   const jsonSchemaConsts: readonly string[] = [
@@ -1734,11 +2282,15 @@ export function renderContractsGeneratedSource(): string {
     ...declarations.flatMap((decl) => [decl, ""]),
     "export const API_ERROR_CODES = [",
     '  "INVALID_INPUT",',
+    '  "DESTINATION_REJECTED",',
     '  "UNAUTHENTICATED",',
     '  "FORBIDDEN",',
     '  "CONVERSATION_UNAVAILABLE",',
     '  "MESSAGE_UNAVAILABLE",',
     '  "INVITE_UNAVAILABLE",',
+    '  "CONNECTION_UNAVAILABLE",',
+    '  "CREDENTIAL_UNAVAILABLE",',
+    '  "SECRET_UNAVAILABLE",',
     '  "CONFLICT",',
     '  "IDEMPOTENCY_CONFLICT",',
     '  "RATE_LIMITED",',

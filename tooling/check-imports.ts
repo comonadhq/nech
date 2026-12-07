@@ -443,6 +443,129 @@ const NO_DIRECT_EFFECT_PACKAGES: readonly string[] = [
   "@nech/protocols",
 ];
 
+const SERVER_EGRESS_GUARDED_PACKAGES: readonly string[] = [
+  "@nech/auth",
+  "@nech/domain",
+  "@nech/application",
+  "@nech/db",
+  "@nech/protocols",
+  "@nech/runtime",
+  "@nech/api",
+  "@nech/worker",
+];
+
+const ALLOWED_PINNED_EGRESS_MODULE = "packages/runtime/src/egress.ts";
+
+const EGRESS_ONLY_NETWORK_SPECIFIERS: readonly string[] = [
+  "node:dns",
+  "dns",
+  "node:https",
+  "https",
+  "node:http",
+  "http",
+  "node:tls",
+  "tls",
+];
+
+function isEgressOnlyNetworkSpecifier(specifier: string): boolean {
+  return EGRESS_ONLY_NETWORK_SPECIFIERS.some(
+    (entry) => specifier === entry || specifier.startsWith(`${entry}/`),
+  );
+}
+
+function isUndiciSpecifier(specifier: string): boolean {
+  return specifier === "undici" || specifier.startsWith("undici/");
+}
+
+export function scanServerEgressBoundaryAst(
+  dir: string,
+  repoRoot: string,
+): readonly string[] {
+  const violations: string[] = [];
+  for (const file of listCodeFiles(dir)) {
+    const rel = (relative(repoRoot, file) || file).replace(/\\/g, "/");
+    const isPinnedEgressFile = rel === ALLOWED_PINNED_EGRESS_MODULE;
+    const content = readFileSync(file, "utf8");
+    const parsed = parseSync(rel, content);
+    if (parsed.errors.length > 0) {
+      const first = parsed.errors[0];
+      violations.push(
+        `${rel}: parse error (fail-closed): ${first?.message ?? "invalid syntax"}`,
+      );
+      continue;
+    }
+
+    const checkEgressImport = (specifier: string, kind: string): void => {
+      if (isUndiciSpecifier(specifier)) {
+        violations.push(
+          `${rel}: forbidden outbound client ${kind} "${specifier}" (use @nech/runtime pinned egress)`,
+        );
+        return;
+      }
+      if (!isPinnedEgressFile && isEgressOnlyNetworkSpecifier(specifier)) {
+        violations.push(
+          `${rel}: forbidden direct network ${kind} "${specifier}" outside ${ALLOWED_PINNED_EGRESS_MODULE}`,
+        );
+      }
+    };
+
+    walkAst(parsed.program, (node) => {
+      if (
+        (node.type === "ImportDeclaration" ||
+          node.type === "ExportNamedDeclaration" ||
+          node.type === "ExportAllDeclaration") &&
+        isRecord(node.source) &&
+        typeof node.source.value === "string"
+      ) {
+        checkEgressImport(node.source.value, "import");
+        return;
+      }
+      if (node.type === "ImportExpression") {
+        const specifier = readStaticString(node.source);
+        if (specifier !== undefined) {
+          checkEgressImport(specifier, "dynamic import");
+        }
+        return;
+      }
+      if (node.type === "CallExpression" && isRecord(node.callee)) {
+        if (
+          node.callee.type === "Identifier" &&
+          node.callee.name === "require" &&
+          Array.isArray(node.arguments) &&
+          node.arguments.length > 0
+        ) {
+          const specifier = readStaticString(node.arguments[0]);
+          if (specifier !== undefined) {
+            checkEgressImport(specifier, "require");
+          }
+          return;
+        }
+        if (node.callee.type === "Identifier" && node.callee.name === "fetch") {
+          violations.push(
+            `${rel}: forbidden bare fetch() call in server package (use @nech/runtime pinned egress)`,
+          );
+          return;
+        }
+        if (
+          node.callee.type === "MemberExpression" &&
+          isRecord(node.callee.object) &&
+          node.callee.object.type === "Identifier" &&
+          node.callee.object.name === "globalThis" &&
+          isRecord(node.callee.property) &&
+          ((node.callee.property.type === "Identifier" &&
+            node.callee.property.name === "fetch") ||
+            readStaticString(node.callee.property) === "fetch")
+        ) {
+          violations.push(
+            `${rel}: forbidden globalThis.fetch() call in server package (use @nech/runtime pinned egress)`,
+          );
+        }
+      }
+    });
+  }
+  return violations;
+}
+
 export async function checkImportBoundary(
   repoRoot: string = REPO_ROOT,
   options?: { readonly requireWebBuild?: boolean | undefined },
@@ -477,6 +600,14 @@ export async function checkImportBoundary(
       ...scanClientSourceTreeAst(join(manifest.dir, "src"), repoRoot, {
         forbidDbAndServer: false,
       }),
+    );
+  }
+
+  for (const serverPkg of SERVER_EGRESS_GUARDED_PACKAGES) {
+    const manifest = manifests.get(serverPkg);
+    if (manifest === undefined) continue;
+    violations.push(
+      ...scanServerEgressBoundaryAst(join(manifest.dir, "src"), repoRoot),
     );
   }
 

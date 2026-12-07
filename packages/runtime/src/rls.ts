@@ -1,9 +1,13 @@
 import {
+  ConnectionUnitOfWork,
   UnitOfWork,
   WorkspaceBootstrap,
   type BootstrapInvitePreviewFailure,
   type BootstrapInviteRedeemFailure,
   type BootstrapWorkspaceCreateFailure,
+  type ConnectionAdminScope,
+  type ConnectionScopeFailure,
+  type ConnectionUnitOfWorkService,
   type ConversationScopeFailure,
   type InviteScopeFailure,
   type IssuedStreamTicketTxResult,
@@ -13,23 +17,28 @@ import {
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
 } from "@nech/application";
-import type { ParticipantPrincipal, UserId } from "@nech/auth";
+import type { ParticipantPrincipal, SecretCipher, UserId } from "@nech/auth";
 import {
   addConversationMemberInTx,
   appendMessageInTx,
   archiveChannelInTx,
   createChannelInTx,
+  createConnectionInTx,
   createDirectMessageInTx,
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   editMessageInTx,
+  issueCredentialInTx,
   issueStreamTicketInTx,
   issueWorkspaceInviteInTx,
+  isWorkspaceAdminInTx,
   joinPublicChannelInTx,
   leaveConversationInTx,
   listChannelInstructionsInTx,
+  listConnectionCredentialsInTx,
   listMessageRevisionsInTx,
   listThreadMessagesInTx,
+  listWorkspaceConnectionsInTx,
   listWorkspaceInvitesInTx,
   loadWorkspaceShellInTx,
   markConversationReadInTx,
@@ -37,12 +46,19 @@ import {
   publishChannelInstructionsInTx,
   redeemWorkspaceInvite,
   removeConversationMemberInTx,
+  revokeConnectionInTx,
+  revokeConnectionSecretInTx,
+  revokeCredentialInTx,
   revokeWorkspaceInviteInTx,
+  rotateCredentialInTx,
   searchMessagesInTx,
+  setConnectionSecretInTx,
   updateChannelInTx,
   updateChannelMemberRoleInTx,
+  updateConnectionDestinationInTx,
   withRlsTransaction,
   type AppendFailure as DbAppendFailure,
+  type ConnectionAdminFailure as DbConnectionAdminFailure,
   type ConversationLifecycleFailure as DbConversationFailure,
   type InviteManageFailure as DbInviteManageFailure,
   type InviteRedeemFailure as DbInviteRedeemFailure,
@@ -57,13 +73,16 @@ import {
 } from "@nech/db";
 import {
   Conflict,
+  ConnectionUnavailable,
   ConversationUnavailable,
+  CredentialUnavailable,
   Forbidden,
   IdempotencyConflict,
   InvalidInput,
   InviteUnavailable,
   MessageUnavailable,
   RateLimited,
+  SecretUnavailable,
   StorageUnavailable,
   Unauthenticated,
   type AddConversationMemberCommand,
@@ -825,4 +844,277 @@ export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
 
 export function makeUnitOfWorkLayer(rlsDb: RlsDb): Layer.Layer<UnitOfWork> {
   return Layer.succeed(UnitOfWork, makeUnitOfWorkService(rlsDb));
+}
+
+function mapConnectionAdminFailure(
+  error: DbConnectionAdminFailure | StorageFailure,
+): ConnectionScopeFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "ParticipantUnavailable":
+      return new ConnectionUnavailable({ reason: error.reason });
+    case "ConnectionUnavailable":
+      return new ConnectionUnavailable({ reason: error.reason });
+    case "CredentialUnavailable":
+      return new CredentialUnavailable({ reason: error.reason });
+    case "SecretUnavailable":
+      return new SecretUnavailable({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "SecretCipherUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function createConnectionAdminScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+  secretCipher: SecretCipher | undefined,
+): ConnectionAdminScope {
+  return {
+    assertWorkspaceAdmin: () =>
+      runDbCall(
+        () => isWorkspaceAdminInTx(rlsTx),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ).pipe(
+        Effect.flatMap((isAdmin) =>
+          isAdmin
+            ? Effect.void
+            : Effect.fail(
+                new Forbidden({
+                  reason:
+                    "workspace admin authority required to manage connections",
+                }),
+              ),
+        ),
+      ),
+
+    createConnection: (command) =>
+      runDbCall(
+        () =>
+          createConnectionInTx(rlsTx, principal, {
+            participant: command.participant,
+            transport: command.transport,
+            provider: command.provider,
+            destinationUrl:
+              command.destination === null
+                ? null
+                : command.destination.canonicalUrl,
+            destinationHost:
+              command.destination === null
+                ? null
+                : command.destination.hostname,
+          }),
+        mapConnectionAdminFailure,
+      ),
+
+    listConnections: () =>
+      runDbCall(
+        () => listWorkspaceConnectionsInTx(rlsTx, principal),
+        mapConnectionAdminFailure,
+      ),
+
+    updateConnection: (command) =>
+      runDbCall(
+        () =>
+          updateConnectionDestinationInTx(rlsTx, principal, {
+            connectionId: command.connectionId,
+            destinationUrl:
+              command.destination === null
+                ? null
+                : command.destination.canonicalUrl,
+            destinationHost:
+              command.destination === null
+                ? null
+                : command.destination.hostname,
+          }),
+        mapConnectionAdminFailure,
+      ),
+
+    revokeConnection: (command) =>
+      runDbCall(
+        () =>
+          revokeConnectionInTx(rlsTx, principal, {
+            connectionId: command.connectionId,
+            reason: command.reason,
+          }),
+        mapConnectionAdminFailure,
+      ),
+
+    issueCredential: (command) =>
+      runDbCall(
+        () =>
+          issueCredentialInTx(rlsTx, principal, {
+            connectionId: command.connectionId,
+            scopes: command.scopes,
+            expiresAt: command.expiresAt,
+          }),
+        mapConnectionAdminFailure,
+      ),
+
+    listConnectionCredentials: (command) =>
+      runDbCall(
+        () =>
+          listConnectionCredentialsInTx(rlsTx, principal, command.connectionId),
+        mapConnectionAdminFailure,
+      ),
+
+    rotateCredential: (command) =>
+      runDbCall(
+        () =>
+          rotateCredentialInTx(rlsTx, principal, {
+            credentialId: command.credentialId,
+            overlapSeconds: command.overlapSeconds,
+          }),
+        mapConnectionAdminFailure,
+      ),
+
+    revokeCredential: (command) =>
+      runDbCall(
+        () =>
+          revokeCredentialInTx(rlsTx, principal, {
+            credentialId: command.credentialId,
+            reason: command.reason,
+          }),
+        mapConnectionAdminFailure,
+      ),
+
+    setSigningSecret: (command) => {
+      if (secretCipher === undefined) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "secret cipher is not configured",
+          }),
+        );
+      }
+      return runDbCall(
+        () =>
+          setConnectionSecretInTx(
+            rlsTx,
+            principal,
+            secretCipher,
+            command.purpose === "inbound_verify"
+              ? {
+                  connectionId: command.connectionId,
+                  purpose: "inbound_verify",
+                  secret: command.secret,
+                  overlapSeconds: command.overlapSeconds,
+                }
+              : {
+                  connectionId: command.connectionId,
+                  purpose: "outbound_sign",
+                  overlapSeconds: command.overlapSeconds,
+                },
+          ),
+        mapConnectionAdminFailure,
+      );
+    },
+
+    revokeSigningSecret: (command) =>
+      runDbCall(
+        () =>
+          revokeConnectionSecretInTx(rlsTx, principal, {
+            secretId: command.secretId,
+          }),
+        mapConnectionAdminFailure,
+      ),
+  };
+}
+
+export function makeConnectionUnitOfWorkService(
+  rlsDb: RlsDb,
+  secretCipher?: SecretCipher,
+): ConnectionUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (scope: ConnectionAdminScope) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const scope = createConnectionAdminScope(
+                rlsTx,
+                principal,
+                secretCipher,
+              );
+              const childFiber = runForkWith(run(scope));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(
+                Effect.fail(
+                  new StorageUnavailable({ reason: result.error.reason }),
+                ),
+              );
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeConnectionUnitOfWorkLayer(
+  rlsDb: RlsDb,
+  secretCipher?: SecretCipher,
+): Layer.Layer<ConnectionUnitOfWork> {
+  return Layer.succeed(
+    ConnectionUnitOfWork,
+    makeConnectionUnitOfWorkService(rlsDb, secretCipher),
+  );
 }

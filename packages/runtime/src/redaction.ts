@@ -10,17 +10,35 @@ export function isRecord(
 const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
-  /\b(?:nech|whsec|sk|rk|xai|chatgpt|grok|sentinel)_[A-Za-z0-9._-]{6,}\b/gi,
+  /\b(NECH_SECRET_KEYS)\s*[:=]\s*["']?([^\s"';}{]+)["']?/gi,
+  /([\w-]*(?:secret|token|password|passwd|api[_-]?key|authorization)[\w-]*)\s*[:=]\s*["']?([^\s"',;}{]+)["']?/gi,
+  /([?&](?:token|secret|key|api[_-]?key|sig|signature|cap|auth|access_token)=)([^&\s"'#]+)/gi,
+  /\bwhsec_[A-Za-z0-9+/]{6,}={0,2}/g,
+  /\b(?:nech|sk|rk|xai|chatgpt|grok|sentinel)_[A-Za-z0-9._-]{6,}\b/g,
   /\bv1,[A-Za-z0-9+/=]{16,}\b/g,
   /:\/\/([^:@/\s]+):([^@/\s]+)@/g,
-  /\b(secret|token|password|passwd|api[_-]?key|authorization)\s*[:=]\s*["']?([^\s"',;}{]+)["']?/gi,
 ];
 
 const SENSITIVE_KEY_PATTERN =
   /(?:authorization|token|secret|password|passwd|api[-_]?key|signature|cookie|credential)/i;
 
+const COMPOUND_SECRET_ASSIGNMENT_KEY =
+  /^[\w-]*(?:secret|token|password|passwd|api[_-]?key|authorization)[\w-]*$/i;
+
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function redactDestinationUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return `${parsed.protocol}//${parsed.host}/${REDACTED}`;
+    }
+  } catch {
+    return REDACTED;
+  }
+  return REDACTED;
 }
 
 export function redactSecrets(
@@ -50,10 +68,14 @@ export function redactSecrets(
         }
         if (
           typeof firstGroup === "string" &&
+          (firstGroup.startsWith("?") || firstGroup.startsWith("&"))
+        ) {
+          return `${firstGroup}${REDACTED}`;
+        }
+        if (
+          typeof firstGroup === "string" &&
           typeof secondGroup === "string" &&
-          /^(?:secret|token|password|passwd|api[_-]?key|authorization)$/i.test(
-            firstGroup,
-          )
+          COMPOUND_SECRET_ASSIGNMENT_KEY.test(firstGroup)
         ) {
           return `${firstGroup}=${REDACTED}`;
         }

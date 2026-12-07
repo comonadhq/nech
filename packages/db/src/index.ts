@@ -170,6 +170,7 @@ export {
   getWorkspaceConnectionInTx,
   issueCredential,
   issueCredentialInTx,
+  isWorkspaceAdminInTx,
   listConnectionCredentials,
   listConnectionCredentialsInTx,
   listWorkspaceConnections,

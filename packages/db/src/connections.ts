@@ -306,6 +306,29 @@ function requireHumanPrincipal(
   return { ok: true, value: undefined };
 }
 
+export async function isWorkspaceAdminInTx(
+  tx: RlsTx,
+): Promise<Result<boolean, StorageFailure>> {
+  try {
+    const rows = await tx.execute(
+      sql`select private.is_workspace_admin() as is_admin`,
+    );
+    const first = rows[0];
+    return {
+      ok: true,
+      value: isRecord(first) && first.is_admin === true,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
 async function assertWorkspaceAdminInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,

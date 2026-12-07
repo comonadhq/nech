@@ -1,0 +1,696 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import * as https from "node:https";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { TLSSocket } from "node:tls";
+import {
+  authenticateHumanJwt,
+  formatSigningSecret,
+  generateParticipantToken,
+  parseWorkspaceId,
+} from "@nech/auth";
+import {
+  createConnection,
+  createPgCredentialLookupStore,
+  createRlsDb,
+  getWorkspaceConnection,
+  type RlsDb,
+} from "@nech/db";
+import { parseDestinationUrl } from "@nech/domain";
+import { Effect, Exit } from "effect";
+import postgres from "postgres";
+import {
+  deliverToStoredDestination,
+  resolveDestination,
+  resolveEgressPolicyFromEnv,
+  sendPinned,
+} from "../src/egress";
+import {
+  REDACTED,
+  redactDestinationUrl,
+  redactSecrets,
+  redactUnknown,
+} from "../src/redaction";
+import {
+  ADMIN_URL,
+  createTestHumanJwtVerifier,
+  RUNTIME_URL,
+  signHumanTestJwt,
+} from "../../db/tests/test-env";
+
+interface CertBundle {
+  readonly dir: string;
+  readonly caCertPem: string;
+  readonly goodCertPem: string;
+  readonly goodKeyPem: string;
+  readonly wrongHostCertPem: string;
+  readonly wrongHostKeyPem: string;
+}
+
+function runOpenssl(args: readonly string[], cwd: string): void {
+  const proc = Bun.spawnSync(["openssl", ...args], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (proc.exitCode !== 0) {
+    throw new Error(
+      `openssl ${args.join(" ")} failed: ${proc.stderr.toString("utf8")}`,
+    );
+  }
+}
+
+function createLocalTlsCertBundle(): CertBundle {
+  const dir = mkdtempSync(join(tmpdir(), "nech-egress-tls-"));
+
+  runOpenssl(
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      "ca.key",
+      "-out",
+      "ca.crt",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=Nech Test Egress CA",
+    ],
+    dir,
+  );
+
+  const issueLeaf = (prefix: string, san: string): void => {
+    writeFileSync(
+      join(dir, `${prefix}.ext`),
+      `subjectAltName=${san}\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n`,
+      "utf8",
+    );
+    runOpenssl(
+      [
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        `${prefix}.key`,
+        "-out",
+        `${prefix}.csr`,
+        "-subj",
+        `/CN=${prefix}.test`,
+      ],
+      dir,
+    );
+    runOpenssl(
+      [
+        "x509",
+        "-req",
+        "-in",
+        `${prefix}.csr`,
+        "-CA",
+        "ca.crt",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-out",
+        `${prefix}.crt`,
+        "-days",
+        "1",
+        "-extfile",
+        `${prefix}.ext`,
+      ],
+      dir,
+    );
+  };
+
+  issueLeaf("good", "DNS:localhost");
+  issueLeaf("wrong", "DNS:wrong-host.acme.com");
+
+  return {
+    dir,
+    caCertPem: readFileSync(join(dir, "ca.crt"), "utf8"),
+    goodCertPem: readFileSync(join(dir, "good.crt"), "utf8"),
+    goodKeyPem: readFileSync(join(dir, "good.key"), "utf8"),
+    wrongHostCertPem: readFileSync(join(dir, "wrong.crt"), "utf8"),
+    wrongHostKeyPem: readFileSync(join(dir, "wrong.key"), "utf8"),
+  };
+}
+
+function startTlsServer(
+  cert: string,
+  key: string,
+): Promise<{
+  readonly server: https.Server;
+  readonly port: number;
+  readonly close: () => Promise<void>;
+}> {
+  return new Promise((resolvePromise, reject) => {
+    const server = https.createServer({ cert, key }, (req, res) => {
+      const urlPath = req.url ?? "/";
+      if (urlPath === "/ok") {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          const tlsSocket = req.socket as TLSSocket;
+          const payload = JSON.stringify({
+            host: req.headers.host ?? null,
+            sni: tlsSocket.servername ?? null,
+            body: Buffer.concat(chunks).toString("utf8"),
+          });
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(payload);
+        });
+        return;
+      }
+      if (urlPath === "/redirect") {
+        res.writeHead(302, {
+          location: "https://169.254.169.254/latest/meta-data/",
+        });
+        res.end("redirect");
+        return;
+      }
+      if (urlPath === "/too-large-header") {
+        const huge = Buffer.alloc(70_000, "x");
+        res.writeHead(200, {
+          "content-type": "text/plain",
+          "content-length": String(huge.length),
+        });
+        res.end(huge);
+        return;
+      }
+      if (urlPath === "/too-large-stream") {
+        res.writeHead(200, { "content-type": "text/plain" });
+        for (let i = 0; i < 10; i += 1) {
+          res.write(Buffer.alloc(8_192, "y"));
+        }
+        res.end();
+        return;
+      }
+      if (urlPath === "/slow") {
+        setTimeout(() => {
+          if (!res.destroyed) {
+            res.writeHead(200);
+            res.end("late");
+          }
+        }, 500);
+        return;
+      }
+      res.writeHead(404);
+      res.end("not found");
+    });
+
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        reject(new Error("failed to bind local TLS server"));
+        return;
+      }
+      resolvePromise({
+        server,
+        port: address.port,
+        close: () =>
+          new Promise<void>((closeDone) => {
+            server.close(() => closeDone());
+          }),
+      });
+    });
+  });
+}
+
+describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and secret redaction", () => {
+  let certs: CertBundle;
+  let goodServer: Awaited<ReturnType<typeof startTlsServer>>;
+  let wrongServer: Awaited<ReturnType<typeof startTlsServer>>;
+
+  beforeAll(async () => {
+    certs = createLocalTlsCertBundle();
+    goodServer = await startTlsServer(certs.goodCertPem, certs.goodKeyPem);
+    wrongServer = await startTlsServer(
+      certs.wrongHostCertPem,
+      certs.wrongHostKeyPem,
+    );
+  });
+
+  afterAll(async () => {
+    await goodServer.close();
+    await wrongServer.close();
+    rmSync(certs.dir, { recursive: true, force: true });
+  });
+
+  test("[control:b08-egress-dns] enforces <=16 DNS answers, all-IP checking, timeouts, and strict NODE_ENV=test loopback gating", async () => {
+    expect(resolveEgressPolicyFromEnv({})).toEqual({
+      ok: true,
+      value: { allowLoopback: false },
+    });
+    expect(
+      resolveEgressPolicyFromEnv({
+        NODE_ENV: "test",
+        NECH_EGRESS_ALLOW_LOOPBACK: "1",
+      }),
+    ).toEqual({ ok: true, value: { allowLoopback: true } });
+
+    expect(
+      resolveEgressPolicyFromEnv({ NECH_EGRESS_ALLOW_LOOPBACK: "1" }).ok,
+    ).toBe(false);
+    expect(
+      resolveEgressPolicyFromEnv({
+        NODE_ENV: "development",
+        NECH_EGRESS_ALLOW_LOOPBACK: "1",
+      }).ok,
+    ).toBe(false);
+    expect(
+      resolveEgressPolicyFromEnv({
+        NODE_ENV: "production",
+        NECH_EGRESS_ALLOW_LOOPBACK: "1",
+      }).ok,
+    ).toBe(false);
+
+    const pubDest = parseDestinationUrl("https://hooks.acme.com/v1/events");
+    expect(pubDest.ok).toBe(true);
+    if (!pubDest.ok) return;
+
+    const okSingle = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        lookup: async () => [
+          { address: "1.1.1.1", family: 4 },
+          { address: "2606:4700:4700::1111", family: 6 },
+        ],
+      }),
+    );
+    expect(Exit.isSuccess(okSingle)).toBe(true);
+    if (Exit.isSuccess(okSingle)) {
+      expect(okSingle.value.pinnedIp).toBe("1.1.1.1");
+      expect(okSingle.value.resolvedIps).toEqual([
+        "1.1.1.1",
+        "2606:4700:4700:0:0:0:0:1111",
+      ]);
+    }
+
+    const mixedPrivate = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        lookup: async () => [
+          { address: "1.1.1.1", family: 4 },
+          { address: "169.254.169.254", family: 4 },
+        ],
+      }),
+    );
+    expect(Exit.isFailure(mixedPrivate)).toBe(true);
+
+    const mixedPrivateV6 = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        lookup: async () => [
+          { address: "1.1.1.1", family: 4 },
+          { address: "fe80::1", family: 6 },
+        ],
+      }),
+    );
+    expect(Exit.isFailure(mixedPrivateV6)).toBe(true);
+
+    const tooManyIps = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        lookup: async () =>
+          Array.from({ length: 17 }, (_, i) => ({
+            address: `1.1.1.${i + 1}`,
+            family: 4,
+          })),
+      }),
+    );
+    expect(Exit.isFailure(tooManyIps)).toBe(true);
+
+    const emptyDns = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        lookup: async () => [],
+      }),
+    );
+    expect(Exit.isFailure(emptyDns)).toBe(true);
+
+    const slowDns = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        timeoutMs: 30,
+        lookup: () =>
+          new Promise((resolveLookup) => {
+            setTimeout(
+              () => resolveLookup([{ address: "1.1.1.1", family: 4 }]),
+              250,
+            );
+          }),
+      }),
+    );
+    expect(Exit.isFailure(slowDns)).toBe(true);
+
+    const nonLocalhostLoopback = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        allowLoopback: true,
+        lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+      }),
+    );
+    expect(Exit.isFailure(nonLocalhostLoopback)).toBe(true);
+  });
+
+  test("[control:outbound-destination-guard] [control:b08-egress-transport] [control:b08-egress-tls] [control:b08-egress-bounds] proves IP-pinned node:https, SNI/CA validation, proxy bypass immunity, redirect refusal, and 64 KiB cap on Bun and Node", async () => {
+    const prevHttpsProxy = process.env.HTTPS_PROXY;
+    const prevHttpProxy = process.env.HTTP_PROXY;
+    const prevTlsReject = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    process.env.HTTPS_PROXY = "http://127.0.0.1:1";
+    process.env.HTTP_PROXY = "http://127.0.0.1:1";
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+
+    try {
+      const okUrl = parseDestinationUrl(
+        `https://localhost:${goodServer.port}/ok`,
+        { allowLoopback: true },
+      );
+      expect(okUrl.ok).toBe(true);
+      if (!okUrl.ok) return;
+
+      const pinned = await Effect.runPromise(
+        resolveDestination(okUrl.value, {
+          allowLoopback: true,
+          lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+        }),
+      );
+      const okRes = await Effect.runPromise(
+        sendPinned(
+          pinned,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              host: "spoofed.evil.com",
+            },
+            body: '{"ping":true}',
+          },
+          { ca: certs.caCertPem },
+        ),
+      );
+      expect(okRes.status).toBe(200);
+      const echoed: unknown = JSON.parse(okRes.body.toString("utf8"));
+      expect(echoed).toEqual({
+        host: `localhost:${goodServer.port}`,
+        sni: "localhost",
+        body: '{"ping":true}',
+      });
+
+      const untrustedExit = await Effect.runPromiseExit(
+        sendPinned(pinned, { method: "GET" }),
+      );
+      expect(Exit.isFailure(untrustedExit)).toBe(true);
+
+      const wrongSniUrl = parseDestinationUrl(
+        `https://localhost:${wrongServer.port}/ok`,
+        { allowLoopback: true },
+      );
+      expect(wrongSniUrl.ok).toBe(true);
+      if (!wrongSniUrl.ok) return;
+      const wrongPinned = await Effect.runPromise(
+        resolveDestination(wrongSniUrl.value, {
+          allowLoopback: true,
+          lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+        }),
+      );
+      const wrongSniExit = await Effect.runPromiseExit(
+        sendPinned(wrongPinned, { method: "GET" }, { ca: certs.caCertPem }),
+      );
+      expect(Exit.isFailure(wrongSniExit)).toBe(true);
+
+      const redirectUrl = parseDestinationUrl(
+        `https://localhost:${goodServer.port}/redirect`,
+        { allowLoopback: true },
+      );
+      expect(redirectUrl.ok).toBe(true);
+      if (!redirectUrl.ok) return;
+      const redirectExit = await Effect.runPromiseExit(
+        resolveDestination(redirectUrl.value, {
+          allowLoopback: true,
+          lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+        }).pipe(
+          Effect.flatMap((p) =>
+            sendPinned(p, { method: "GET" }, { ca: certs.caCertPem }),
+          ),
+        ),
+      );
+      expect(Exit.isFailure(redirectExit)).toBe(true);
+      if (Exit.isFailure(redirectExit)) {
+        expect(String(redirectExit.cause)).toContain("RedirectRefused");
+      }
+
+      const tooLargeHeaderExit = await Effect.runPromiseExit(
+        deliverToStoredDestination(
+          `https://localhost:${goodServer.port}/too-large-header`,
+          { method: "GET" },
+          {
+            allowLoopback: true,
+            lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+            ca: certs.caCertPem,
+          },
+        ),
+      );
+      expect(Exit.isFailure(tooLargeHeaderExit)).toBe(true);
+      if (Exit.isFailure(tooLargeHeaderExit)) {
+        expect(String(tooLargeHeaderExit.cause)).toContain(
+          "ResponseBodyTooLarge",
+        );
+      }
+
+      const tooLargeStreamExit = await Effect.runPromiseExit(
+        deliverToStoredDestination(
+          `https://localhost:${goodServer.port}/too-large-stream`,
+          { method: "GET" },
+          {
+            allowLoopback: true,
+            lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+            ca: certs.caCertPem,
+          },
+        ),
+      );
+      expect(Exit.isFailure(tooLargeStreamExit)).toBe(true);
+      if (Exit.isFailure(tooLargeStreamExit)) {
+        expect(String(tooLargeStreamExit.cause)).toContain(
+          "ResponseBodyTooLarge",
+        );
+      }
+
+      const slowExit = await Effect.runPromiseExit(
+        deliverToStoredDestination(
+          `https://localhost:${goodServer.port}/slow`,
+          { method: "GET" },
+          {
+            allowLoopback: true,
+            lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+            ca: certs.caCertPem,
+            socketTimeoutMs: 60,
+            totalTimeoutMs: 1_000,
+          },
+        ),
+      );
+      expect(Exit.isFailure(slowExit)).toBe(true);
+      if (Exit.isFailure(slowExit)) {
+        expect(String(slowExit.cause)).toContain("EgressTimeout");
+      }
+
+      const nodeWorkDir = mkdtempSync(join(tmpdir(), "nech-egress-node-"));
+      try {
+        const egressEntry = resolve(import.meta.dir, "..", "src", "egress.ts");
+        const bundle = await Bun.build({
+          entrypoints: [egressEntry],
+          outdir: join(nodeWorkDir, "out"),
+          target: "node",
+          format: "esm",
+        });
+        expect(bundle.success).toBe(true);
+
+        const runnerPath = join(nodeWorkDir, "out", "verify-egress-node.mjs");
+        writeFileSync(
+          runnerPath,
+          [
+            'import { readFileSync } from "node:fs";',
+            'import { runPinnedDelivery } from "./egress.js";',
+            "const ca = readFileSync(process.env.TEST_CA_PATH ?? '', 'utf8');",
+            "const lookup = async () => [{ address: '127.0.0.1', family: 4 }];",
+            "const okRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/ok`, { method: 'POST', body: 'node-ok' }, { allowLoopback: true, lookup, ca });",
+            "const wrongRes = await runPinnedDelivery(`https://localhost:${process.env.WRONG_PORT}/ok`, { method: 'GET' }, { allowLoopback: true, lookup, ca });",
+            "const untrustedRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/ok`, { method: 'GET' }, { allowLoopback: true, lookup });",
+            "const redirectRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/redirect`, { method: 'GET' }, { allowLoopback: true, lookup, ca });",
+            "const capRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/too-large-stream`, { method: 'GET' }, { allowLoopback: true, lookup, ca });",
+            "console.log(JSON.stringify({",
+            "  nodeVersion: process.versions.node,",
+            "  okStatus: okRes.ok ? okRes.value.status : -1,",
+            "  okBody: okRes.ok ? JSON.parse(okRes.value.body.toString('utf8')) : null,",
+            "  wrongFailed: !wrongRes.ok,",
+            "  untrustedFailed: !untrustedRes.ok,",
+            "  redirectRefused: !redirectRes.ok && redirectRes.error._tag === 'RedirectRefused',",
+            "  bodyCapped: !capRes.ok && capRes.error._tag === 'ResponseBodyTooLarge',",
+            "}));",
+          ].join("\n"),
+          "utf8",
+        );
+
+        const nodeBin = process.env.NECH_TEST_NODE_BIN ?? "node";
+        const proc = Bun.spawn([nodeBin, runnerPath], {
+          env: {
+            ...process.env,
+            TEST_CA_PATH: join(certs.dir, "ca.crt"),
+            GOOD_PORT: String(goodServer.port),
+            WRONG_PORT: String(wrongServer.port),
+            HTTPS_PROXY: "http://127.0.0.1:1",
+            HTTP_PROXY: "http://127.0.0.1:1",
+            NODE_TLS_REJECT_UNAUTHORIZED: "0",
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [exitCode, stdoutText] = await Promise.all([
+          proc.exited,
+          new Response(proc.stdout).text(),
+        ]);
+        expect(exitCode).toBe(0);
+        const nodeResult: unknown = JSON.parse(stdoutText);
+        expect(nodeResult).toMatchObject({
+          okStatus: 200,
+          okBody: {
+            host: `localhost:${goodServer.port}`,
+            sni: "localhost",
+            body: "node-ok",
+          },
+          wrongFailed: true,
+          untrustedFailed: true,
+          redirectRefused: true,
+          bodyCapped: true,
+        });
+      } finally {
+        rmSync(nodeWorkDir, { recursive: true, force: true });
+      }
+    } finally {
+      if (prevHttpsProxy === undefined) delete process.env.HTTPS_PROXY;
+      else process.env.HTTPS_PROXY = prevHttpsProxy;
+      if (prevHttpProxy === undefined) delete process.env.HTTP_PROXY;
+      else process.env.HTTP_PROXY = prevHttpProxy;
+      if (prevTlsReject === undefined) {
+        delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+      } else {
+        process.env.NODE_TLS_REJECT_UNAUTHORIZED = prevTlsReject;
+      }
+    }
+  });
+
+  test("[control:b08-egress-entry] reads stored connection destination_url from PostgreSQL and delivers through resolveDestination and sendPinned", async () => {
+    const admin = postgres(ADMIN_URL, { max: 2, onnotice: () => {} });
+    const rlsDb: RlsDb = createRlsDb({ connectionString: RUNTIME_URL, max: 4 });
+    try {
+      const wsIdParsed = parseWorkspaceId(randomUUID());
+      expect(wsIdParsed.ok).toBe(true);
+      if (!wsIdParsed.ok) return;
+      const wsId = wsIdParsed.value;
+      const ownerUserId = randomUUID();
+      const ownerPartId = randomUUID();
+
+      await admin`
+        insert into public.workspaces (id, slug, name)
+        values (${wsId}::uuid, ${`b08-egress-${wsId.slice(0, 8)}`}, 'Egress Entry WS')
+      `;
+      await admin`
+        insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+        values (${ownerPartId}::uuid, ${wsId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Egress Owner')
+      `;
+
+      const auth = await authenticateHumanJwt(
+        createTestHumanJwtVerifier(),
+        createPgCredentialLookupStore(rlsDb),
+        signHumanTestJwt(ownerUserId),
+        wsId,
+      );
+      expect(auth.ok).toBe(true);
+      if (!auth.ok) return;
+
+      const destUrl = `https://localhost:${goodServer.port}/ok`;
+      const created = await createConnection(rlsDb, auth.value, {
+        participant: {
+          mode: "create",
+          displayName: "Stored Egress Target",
+          participantKind: "agent",
+        },
+        transport: "webhook",
+        provider: "chatgpt",
+        destinationUrl: destUrl,
+        destinationHost: "localhost",
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      const loaded = await getWorkspaceConnection(
+        rlsDb,
+        auth.value,
+        created.value.connectionId,
+      );
+      expect(loaded.ok).toBe(true);
+      if (!loaded.ok || loaded.value.destinationUrl === null) return;
+
+      const delivered = await Effect.runPromise(
+        deliverToStoredDestination(
+          loaded.value.destinationUrl,
+          { method: "POST", body: "stored-db-destination" },
+          {
+            allowLoopback: true,
+            lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+            ca: certs.caCertPem,
+          },
+        ),
+      );
+      expect(delivered.status).toBe(200);
+      expect(JSON.parse(delivered.body.toString("utf8"))).toEqual({
+        host: `localhost:${goodServer.port}`,
+        sni: "localhost",
+        body: "stored-db-destination",
+      });
+    } finally {
+      await rlsDb.close();
+      await admin.end({ timeout: 5 });
+    }
+  });
+
+  test("[control:b08-secret-exposure] redacts whsec_ base64 values, NECH_SECRET_KEYS rings, compound secret keys, nech_pat_ tokens, and capability URLs", () => {
+    const whsecWithSpecials = `whsec_${Buffer.from("0123456789abcdef+/??").toString("base64")}`;
+    const generatedWhsec = formatSigningSecret(randomBytes(32));
+    const k1 = randomBytes(32).toString("base64");
+    const k2 = randomBytes(32).toString("base64");
+    const pat = generateParticipantToken().rawToken;
+
+    const logLine = [
+      `env NECH_SECRET_KEYS=k1:${k1},k2:${k2}`,
+      `signing_secret=${whsecWithSpecials}`,
+      `raw=${generatedWhsec}`,
+      `token=${pat}`,
+      `url=https://hooks.acme.com/v1/hook?token=cap_tok_12345&cap=cap_secret_67890`,
+    ].join(" ");
+
+    const sanitized = redactSecrets(logLine);
+    expect(sanitized).not.toContain(k1);
+    expect(sanitized).not.toContain(k2);
+    expect(sanitized).not.toContain(whsecWithSpecials.slice(6));
+    expect(sanitized).not.toContain(generatedWhsec.slice(6));
+    expect(sanitized).not.toContain(pat);
+    expect(sanitized).not.toContain("cap_tok_12345");
+    expect(sanitized).not.toContain("cap_secret_67890");
+    expect(sanitized).not.toContain("==");
+
+    expect(
+      redactDestinationUrl(
+        "https://hooks.acme.com/secret-cap-path/abc?token=secret",
+      ),
+    ).toBe(`https://hooks.acme.com/${REDACTED}`);
+
+    const structured = redactUnknown({
+      signingSecret: generatedWhsec,
+      rawToken: pat,
+      nested: { note: `NECH_SECRET_KEYS=k1:${k1}` },
+    });
+    expect(JSON.stringify(structured)).not.toContain(k1);
+    expect(JSON.stringify(structured)).not.toContain(generatedWhsec);
+    expect(JSON.stringify(structured)).not.toContain(pat);
+  });
+});

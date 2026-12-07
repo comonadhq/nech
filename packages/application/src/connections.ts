@@ -1,0 +1,275 @@
+import type { ParticipantPrincipal } from "@nech/auth";
+import {
+  Forbidden,
+  type CanonicalDestinationUrl,
+  type Conflict,
+  type ConnectionSummarySnapshot,
+  type ConnectionUnavailable,
+  type CreateConnectionCommand,
+  type CreatedConnectionSnapshot,
+  type CredentialSummarySnapshot,
+  type CredentialUnavailable,
+  type DestinationRejected,
+  type InvalidInput,
+  type IssueCredentialCommand,
+  type IssuedCredentialSnapshot,
+  type ListConnectionCredentialsCommand,
+  type RevokeConnectionCommand,
+  type RevokeCredentialCommand,
+  type RevokeSigningSecretCommand,
+  type RevokedConnectionSnapshot,
+  type RevokedCredentialSnapshot,
+  type RevokedSigningSecretSnapshot,
+  type RotateCredentialCommand,
+  type RotatedCredentialSnapshot,
+  type SecretUnavailable,
+  type SetSigningSecretCommand,
+  type SetSigningSecretSnapshot,
+  type StorageUnavailable,
+  type Unauthenticated,
+  type UpdateConnectionCommand,
+  type UpdatedConnectionSnapshot,
+} from "@nech/domain";
+import { Context, Effect, Layer } from "effect";
+import { ParticipantInvocation } from "./messaging";
+
+export type ConnectionScopeFailure =
+  | Forbidden
+  | InvalidInput
+  | ConnectionUnavailable
+  | CredentialUnavailable
+  | SecretUnavailable
+  | Conflict
+  | StorageUnavailable;
+
+export interface DestinationResolverService {
+  readonly resolveDestination: (
+    destination: CanonicalDestinationUrl,
+  ) => Effect.Effect<void, DestinationRejected>;
+}
+
+export class DestinationResolver extends Context.Service<
+  DestinationResolver,
+  DestinationResolverService
+>()("@nech/application/DestinationResolver") {}
+
+export interface ConnectionAdminScope {
+  readonly assertWorkspaceAdmin: () => Effect.Effect<
+    void,
+    Forbidden | StorageUnavailable
+  >;
+  readonly createConnection: (
+    command: CreateConnectionCommand,
+  ) => Effect.Effect<CreatedConnectionSnapshot, ConnectionScopeFailure>;
+  readonly listConnections: () => Effect.Effect<
+    readonly ConnectionSummarySnapshot[],
+    ConnectionScopeFailure
+  >;
+  readonly updateConnection: (
+    command: UpdateConnectionCommand,
+  ) => Effect.Effect<UpdatedConnectionSnapshot, ConnectionScopeFailure>;
+  readonly revokeConnection: (
+    command: RevokeConnectionCommand,
+  ) => Effect.Effect<RevokedConnectionSnapshot, ConnectionScopeFailure>;
+  readonly issueCredential: (
+    command: IssueCredentialCommand,
+  ) => Effect.Effect<IssuedCredentialSnapshot, ConnectionScopeFailure>;
+  readonly listConnectionCredentials: (
+    command: ListConnectionCredentialsCommand,
+  ) => Effect.Effect<
+    readonly CredentialSummarySnapshot[],
+    ConnectionScopeFailure
+  >;
+  readonly rotateCredential: (
+    command: RotateCredentialCommand,
+  ) => Effect.Effect<RotatedCredentialSnapshot, ConnectionScopeFailure>;
+  readonly revokeCredential: (
+    command: RevokeCredentialCommand,
+  ) => Effect.Effect<RevokedCredentialSnapshot, ConnectionScopeFailure>;
+  readonly setSigningSecret: (
+    command: SetSigningSecretCommand,
+  ) => Effect.Effect<SetSigningSecretSnapshot, ConnectionScopeFailure>;
+  readonly revokeSigningSecret: (
+    command: RevokeSigningSecretCommand,
+  ) => Effect.Effect<RevokedSigningSecretSnapshot, ConnectionScopeFailure>;
+}
+
+export interface ConnectionUnitOfWorkService {
+  readonly transaction: <A, E, R>(
+    principal: ParticipantPrincipal,
+    run: (scope: ConnectionAdminScope) => Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | StorageUnavailable, R>;
+}
+
+export class ConnectionUnitOfWork extends Context.Service<
+  ConnectionUnitOfWork,
+  ConnectionUnitOfWorkService
+>()("@nech/application/ConnectionUnitOfWork") {}
+
+export interface ConnectionServiceShape {
+  readonly createConnection: (
+    command: CreateConnectionCommand,
+  ) => Effect.Effect<
+    CreatedConnectionSnapshot,
+    Unauthenticated | DestinationRejected | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly listConnections: () => Effect.Effect<
+    readonly ConnectionSummarySnapshot[],
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly updateConnection: (
+    command: UpdateConnectionCommand,
+  ) => Effect.Effect<
+    UpdatedConnectionSnapshot,
+    Unauthenticated | DestinationRejected | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly revokeConnection: (
+    command: RevokeConnectionCommand,
+  ) => Effect.Effect<
+    RevokedConnectionSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly issueCredential: (
+    command: IssueCredentialCommand,
+  ) => Effect.Effect<
+    IssuedCredentialSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly listConnectionCredentials: (
+    command: ListConnectionCredentialsCommand,
+  ) => Effect.Effect<
+    readonly CredentialSummarySnapshot[],
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly rotateCredential: (
+    command: RotateCredentialCommand,
+  ) => Effect.Effect<
+    RotatedCredentialSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly revokeCredential: (
+    command: RevokeCredentialCommand,
+  ) => Effect.Effect<
+    RevokedCredentialSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly setSigningSecret: (
+    command: SetSigningSecretCommand,
+  ) => Effect.Effect<
+    SetSigningSecretSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly revokeSigningSecret: (
+    command: RevokeSigningSecretCommand,
+  ) => Effect.Effect<
+    RevokedSigningSecretSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+}
+
+export class ConnectionService extends Context.Service<
+  ConnectionService,
+  ConnectionServiceShape
+>()("@nech/application/ConnectionService") {}
+
+function requireHumanAdminPrincipal(
+  principal: ParticipantPrincipal,
+): Effect.Effect<ParticipantPrincipal, Forbidden> {
+  if (principal.kind !== "human") {
+    return Effect.fail(
+      new Forbidden({
+        reason: "only workspace human owners or admins can manage connections",
+      }),
+    );
+  }
+  return Effect.succeed(principal);
+}
+
+export const ConnectionServiceLive: Layer.Layer<
+  ConnectionService,
+  never,
+  ConnectionUnitOfWork | DestinationResolver
+> = Layer.effect(
+  ConnectionService,
+  Effect.gen(function* () {
+    const unitOfWork = yield* ConnectionUnitOfWork;
+    const resolver = yield* DestinationResolver;
+
+    const runTx = <A, E>(
+      run: (scope: ConnectionAdminScope) => Effect.Effect<A, E>,
+    ): Effect.Effect<
+      A,
+      Unauthenticated | Forbidden | E | StorageUnavailable,
+      ParticipantInvocation
+    > =>
+      Effect.gen(function* () {
+        const invocation = yield* ParticipantInvocation;
+        const principal = yield* invocation.currentPrincipal;
+        yield* requireHumanAdminPrincipal(principal);
+        return yield* unitOfWork.transaction(principal, run);
+      });
+
+    const resolveIfPresent = (
+      principal: ParticipantPrincipal,
+      destination: CanonicalDestinationUrl | null,
+    ): Effect.Effect<
+      void,
+      Forbidden | DestinationRejected | StorageUnavailable
+    > =>
+      Effect.gen(function* () {
+        if (destination === null) return;
+        yield* unitOfWork.transaction(principal, (scope) =>
+          scope.assertWorkspaceAdmin(),
+        );
+        yield* resolver.resolveDestination(destination);
+      });
+
+    return {
+      createConnection: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          yield* requireHumanAdminPrincipal(principal);
+          yield* resolveIfPresent(principal, command.destination);
+          return yield* unitOfWork.transaction(principal, (scope) =>
+            scope.createConnection(command),
+          );
+        }),
+      listConnections: () => runTx((scope) => scope.listConnections()),
+      updateConnection: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          yield* requireHumanAdminPrincipal(principal);
+          yield* resolveIfPresent(principal, command.destination);
+          return yield* unitOfWork.transaction(principal, (scope) =>
+            scope.updateConnection(command),
+          );
+        }),
+      revokeConnection: (command) =>
+        runTx((scope) => scope.revokeConnection(command)),
+      issueCredential: (command) =>
+        runTx((scope) => scope.issueCredential(command)),
+      listConnectionCredentials: (command) =>
+        runTx((scope) => scope.listConnectionCredentials(command)),
+      rotateCredential: (command) =>
+        runTx((scope) => scope.rotateCredential(command)),
+      revokeCredential: (command) =>
+        runTx((scope) => scope.revokeCredential(command)),
+      setSigningSecret: (command) =>
+        runTx((scope) => scope.setSigningSecret(command)),
+      revokeSigningSecret: (command) =>
+        runTx((scope) => scope.revokeSigningSecret(command)),
+    };
+  }),
+);

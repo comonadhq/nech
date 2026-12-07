@@ -1,4 +1,15 @@
 export {
+  ConnectionService,
+  ConnectionServiceLive,
+  ConnectionUnitOfWork,
+  DestinationResolver,
+  type ConnectionAdminScope,
+  type ConnectionScopeFailure,
+  type ConnectionServiceShape,
+  type ConnectionUnitOfWorkService,
+  type DestinationResolverService,
+} from "./connections";
+export {
   DeliveryService,
   DeliveryServiceLive,
   executeDeliveryJob,
