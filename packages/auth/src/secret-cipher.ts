@@ -169,7 +169,7 @@ export function parseSecretKeyRing(
         ok: false,
         error: {
           _tag: "InvalidSecretKeyRing",
-          reason: `invalid key id "${keyId}" in NECH_SECRET_KEYS`,
+          reason: "NECH_SECRET_KEYS contains an invalid key id",
         },
       };
     }

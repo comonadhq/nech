@@ -662,6 +662,16 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         NECH_SECRET_ACTIVE_KEY_ID: "k0",
       }).ok,
     ).toBe(false);
+
+    const swapped = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `${k1}:k1,k2:${k2}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "k2",
+    });
+    expect(swapped.ok).toBe(false);
+    if (!swapped.ok) {
+      expect(swapped.error.reason).not.toContain(k1);
+      expect(swapped.error.reason).not.toContain(k2);
+    }
   });
 
   test("[control:b08-secret-envelope-fail] enforces AES-256-GCM 12B IV, 16B tag, and full AAD binding", () => {
