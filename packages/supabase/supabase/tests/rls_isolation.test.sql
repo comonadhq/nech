@@ -1,6 +1,6 @@
 begin;
 
-select plan(113);
+select plan(116);
 
 select is(
   (
@@ -781,6 +781,29 @@ select throws_ok(
   '23514',
   null,
   'standalone channels.instruction_version increment without matching history row is rejected'
+);
+select throws_ok(
+  $$insert into public.conversations (id, workspace_id, kind, last_sequence, created_by_participant_id)
+    values ('70000000-0000-4000-8000-000000000010', '10000000-0000-4000-8000-000000000001', 'public_channel', 5, '20000000-0000-4000-8000-000000000001')$$,
+  '42501',
+  null,
+  'nech_tenant cannot insert conversation with non-zero last_sequence'
+);
+insert into public.conversations (id, workspace_id, kind, last_sequence, created_by_participant_id)
+  values ('70000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000001', 'public_channel', 0, '20000000-0000-4000-8000-000000000001');
+select throws_ok(
+  $$insert into public.channels (conversation_id, workspace_id, slug, name, purpose, instruction_version)
+    values ('70000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000001', 'forged-version', 'Forged Version', 'Counter bypass attempt', 3)$$,
+  '42501',
+  null,
+  'nech_tenant cannot insert channel with non-zero instruction_version'
+);
+select throws_ok(
+  $$insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, redeemed_by_participant_id, redeemed_at, expires_at)
+    values ('10000000-0000-4000-8000-000000000001', 'forged_preredeemed_hash', 'member', '20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', now(), now() + interval '1 day')$$,
+  '42501',
+  null,
+  'nech_tenant cannot insert pre-redeemed workspace invite'
 );
 select throws_ok(
   $$update public.channel_instruction_versions set body = 'Tampered' where id = 'a0000000-0000-4000-8000-000000000001'$$,

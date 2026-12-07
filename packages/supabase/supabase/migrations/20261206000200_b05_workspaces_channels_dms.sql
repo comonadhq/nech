@@ -1654,7 +1654,11 @@ create policy participants_select_tenant on public.participants
 drop policy if exists conversations_insert_internal on public.conversations;
 create policy conversations_insert_internal on public.conversations
   for insert to nech_tenant
-  with check (private.can_create_conversation(workspace_id, kind, created_by_participant_id));
+  with check (
+    private.can_create_conversation(workspace_id, kind, created_by_participant_id)
+    and last_sequence = 0
+    and archived_at is null
+  );
 
 drop policy if exists conversations_update_archive_manager on public.conversations;
 create policy conversations_update_archive_manager on public.conversations
@@ -1677,7 +1681,10 @@ create policy conversations_update_archive_manager on public.conversations
 drop policy if exists channels_insert_creator on public.channels;
 create policy channels_insert_creator on public.channels
   for insert to nech_tenant
-  with check (private.can_create_channel_row(workspace_id, conversation_id));
+  with check (
+    private.can_create_channel_row(workspace_id, conversation_id)
+    and instruction_version = 0
+  );
 
 drop policy if exists channels_update_manager on public.channels;
 create policy channels_update_manager on public.channels
@@ -1706,7 +1713,11 @@ create policy conversation_members_select_self_or_manager on public.conversation
 drop policy if exists conversation_members_insert_authorized on public.conversation_members;
 create policy conversation_members_insert_authorized on public.conversation_members
   for insert to nech_tenant
-  with check (private.can_insert_conversation_member(workspace_id, conversation_id, participant_id, role));
+  with check (
+    private.can_insert_conversation_member(workspace_id, conversation_id, participant_id, role)
+    and revoked_at is null
+    and removal_reason is null
+  );
 
 drop policy if exists conversation_members_update_authorized on public.conversation_members;
 create policy conversation_members_update_authorized on public.conversation_members
@@ -1726,6 +1737,9 @@ create policy workspace_invites_insert_admin on public.workspace_invites
     workspace_id = private.current_workspace_id()
     and created_by_participant_id = private.current_participant_id()
     and private.can_issue_workspace_invite_role(role)
+    and redeemed_at is null
+    and redeemed_by_participant_id is null
+    and revoked_at is null
   );
 
 drop policy if exists workspace_invites_update_revoke_admin on public.workspace_invites;
