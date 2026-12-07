@@ -1,6 +1,12 @@
-import type { CredentialLookupStore, HumanJwtVerifier } from "@nech/auth";
+import {
+  createSecretCipher,
+  parseSecretKeyRing,
+  type CredentialLookupStore,
+  type HumanJwtVerifier,
+} from "@nech/auth";
 import {
   createPgCredentialLookupStore,
+  createPgWebhookBindingLookupStore,
   createRlsDb,
   validateRealtimeDirectUrl,
 } from "@nech/db";
@@ -13,6 +19,7 @@ import {
   createRlsProcessLayer,
   humanWorkspacesContract,
   isRecord,
+  resolveEgressPolicyFromEnv,
   type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
@@ -47,7 +54,7 @@ import {
   type AppRouter,
 } from "./router";
 import {
-  createEnvWebhookBindingRegistry,
+  createDbWebhookBindingRegistry,
   EMPTY_WEBHOOK_REGISTRY,
   handleProviderWebhook,
   type WebhookBindingRegistry,
@@ -181,6 +188,15 @@ function createSlidingWindowLimiter(config: WorkspaceCreateRateLimitConfig): {
 export function createApiApp(deps: ApiAppDeps): Hono {
   const router = deps.router ?? createAppRouter();
   const doors = listProjectedDoors(router);
+  const secretProcedurePaths = new Set(
+    doors
+      .filter(
+        (door) =>
+          door.meta.access === "workspace-admin" &&
+          door.meta.secretResponse === true,
+      )
+      .map((door) => door.procedurePath),
+  );
   const openApiDoc = buildOpenApiDocument(doors);
   const workspaceLimiter = createSlidingWindowLimiter(
     deps.workspaceCreateRateLimit ?? DEFAULT_WORKSPACE_CREATE_RATE_LIMIT,
@@ -500,9 +516,19 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   });
 
   app.all("/trpc/*", async (c) => {
+    const trpcPath = new URL(c.req.url).pathname
+      .replace(/^\/trpc\/?/, "")
+      .split(",")
+      .map((part) => part.trim());
+    const hasSecretProcedure = trpcPath.some((part) =>
+      secretProcedurePaths.has(part),
+    );
     const ctx = await resolveApiContext(c.req.raw, deps);
     if (!ctx.auth.authenticated) {
       c.header("Cache-Control", "no-store");
+      if (hasSecretProcedure) {
+        c.header("Referrer-Policy", "no-referrer");
+      }
       const dto = toApiErrorDto(ctx.auth.error);
       return c.json(
         {
@@ -527,6 +553,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     });
     const headers = new Headers(trpcRes.headers);
     headers.set("Cache-Control", "no-store");
+    if (hasSecretProcedure) {
+      headers.set("Referrer-Policy", "no-referrer");
+    }
     return new Response(trpcRes.body, {
       status: trpcRes.status,
       statusText: trpcRes.statusText,
@@ -537,6 +566,12 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   for (const door of doors) {
     app.on(door.meta.rest.method, door.meta.rest.path, async (c) => {
       c.header("Cache-Control", "no-store");
+      if (
+        door.meta.access === "workspace-admin" &&
+        door.meta.secretResponse === true
+      ) {
+        c.header("Referrer-Policy", "no-referrer");
+      }
       const ctx = await resolveApiContext(c.req.raw, deps);
       if (!ctx.auth.authenticated) {
         return c.json(
@@ -579,6 +614,20 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         }
         rawBody = parsedQuery.value;
       } else {
+        if (
+          door.meta.access === "workspace-admin" &&
+          new URL(c.req.url).searchParams.size > 0
+        ) {
+          return c.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message: `query parameters are not accepted on ${door.meta.rest.method} ${door.meta.rest.path}`,
+              },
+            },
+            400,
+          );
+        }
         try {
           rawBody = await c.req.json();
         } catch {
@@ -689,6 +738,14 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   if (!allowedOriginsResult.ok) {
     throw new Error(allowedOriginsResult.error);
   }
+  const keyRingResult = parseSecretKeyRing(env);
+  if (!keyRingResult.ok) {
+    throw new Error(keyRingResult.error.reason);
+  }
+  const egressPolicyResult = resolveEgressPolicyFromEnv(env);
+  if (!egressPolicyResult.ok) {
+    throw new Error(egressPolicyResult.error.reason);
+  }
 
   const issuer = env.SUPABASE_JWT_ISSUER ?? "http://127.0.0.1:55321/auth/v1";
   const audience = env.SUPABASE_JWT_AUDIENCE ?? "authenticated";
@@ -712,12 +769,31 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
             audience,
           });
 
+  const secretCipher = createSecretCipher(keyRingResult.value);
   const rlsDb = createRlsDb({ connectionString: databaseUrl });
-  const runtime = createProcessRuntime(createRlsProcessLayer(rlsDb));
+  const runtime = createProcessRuntime(
+    createRlsProcessLayer(rlsDb, {
+      secretCipher,
+      egressPolicy: egressPolicyResult.value,
+    }),
+    {
+      destinationPolicy: {
+        allowLoopback: egressPolicyResult.value.allowLoopback,
+      },
+    },
+  );
   const lookupStore = createPgCredentialLookupStore(rlsDb);
-  const webhookRegistry = createEnvWebhookBindingRegistry(
-    env.NECH_WEBHOOK_BINDINGS_JSON,
-    lookupStore,
+  const webhookBindingStore = createPgWebhookBindingLookupStore(rlsDb);
+  const webhookRegistry = createDbWebhookBindingRegistry(
+    webhookBindingStore,
+    secretCipher,
+    {
+      onDecryptError: ({ keyId, connectionId, secretId }) => {
+        console.error(
+          `webhook secret decryption failed (keyId=${keyId}, connectionId=${connectionId}, secretId=${secretId})`,
+        );
+      },
+    },
   );
   const realtimeBroker = createRealtimeBroker({
     rlsDb,

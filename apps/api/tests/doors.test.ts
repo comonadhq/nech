@@ -40,8 +40,10 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   const wsAId = randomUUID();
   const wsBId = randomUUID();
   const userAId = randomUUID();
+  const userMemberId = randomUUID();
   const userEmptyId = randomUUID();
   const partAHumanId = randomUUID();
+  const partAMemberId = randomUUID();
   const partAAgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
   const partASendOnlyId = randomUUID();
@@ -66,6 +68,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   let runtimeDb: RlsDb;
   let processRuntime: NechProcessRuntime;
   let humanJwt: string;
+  let memberHumanJwt: string;
   let emptyHumanJwt: string;
   let app: ReturnType<typeof createApiApp>;
 
@@ -85,6 +88,14 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       .setExpirationTime("1h")
       .sign(privateKey);
 
+    memberHumanJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "nech-test-es256" })
+      .setSubject(userMemberId)
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
     emptyHumanJwt = await new SignJWT({ role: "authenticated" })
       .setProtectedHeader({ alg: "ES256", kid: "nech-test-es256" })
       .setSubject(userEmptyId)
@@ -98,6 +109,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${wsBId}::uuid, ${`b03-door-b-${wsBId.slice(0, 8)}`}, 'Door Workspace B')`;
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
       (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
+      (${partAMemberId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userMemberId}::uuid, 'Member A'),
       (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
@@ -151,13 +163,14 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
+  test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] [control:b08-door-security] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
     const fixture: DoorParityFixture = {
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
       conversationId: convAId,
       otherConversationId: convBId,
       humanJwt,
+      memberHumanJwt,
       agentToken,
       readOnlyToken,
       sendOnlyToken,
@@ -172,6 +185,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
         sendOnlyToken,
         guestToken,
         humanJwt,
+        memberHumanJwt,
       ],
     };
 
@@ -181,8 +195,10 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasSendPath).toBe(true);
     expect(report.openApiHasShellGetPath).toBe(true);
     expect(report.openApiHasB05Paths).toBe(true);
+    expect(report.openApiHasB08Paths).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.mcpListsShellTool).toBe(true);
+    expect(report.mcpExcludesAdminTools).toBe(true);
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.cases.length).toBeGreaterThanOrEqual(18);

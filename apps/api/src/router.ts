@@ -7,25 +7,35 @@ import {
   addConversationMemberContract,
   archiveChannelContract,
   createChannelContract,
+  createConnectionContract,
   createDirectMessageContract,
   deleteMessageContract,
   editMessageContract,
   getChannelInstructionsContract,
   isRecord,
+  issueCredentialContract,
   issueWorkspaceInviteContract,
   joinChannelContract,
   leaveConversationContract,
+  listConnectionCredentialsContract,
+  listConnectionsContract,
   listMessageRevisionsContract,
   listThreadMessagesContract,
   listWorkspaceInvitesContract,
   markConversationReadContract,
   publishChannelInstructionsContract,
   removeConversationMemberContract,
+  revokeConnectionContract,
+  revokeCredentialContract,
+  revokeSigningSecretContract,
   revokeWorkspaceInviteContract,
+  rotateCredentialContract,
   searchMessagesContract,
   sendMessageContract,
+  setSigningSecretContract,
   updateChannelContract,
   updateChannelMemberRoleContract,
+  updateConnectionContract,
   workspaceShellContract,
   type JsonSchemaObject,
   type NechProcessRuntime,
@@ -63,15 +73,29 @@ export interface ProcedureMcpMeta {
   readonly description: string;
 }
 
-export interface ProcedureMeta {
+export interface ProcedureContractMeta {
+  readonly inputJsonSchema: JsonSchemaObject;
+  readonly outputJsonSchema: JsonSchemaObject;
+}
+
+export interface ParticipantProcedureMeta {
+  readonly access: "participant";
   readonly rest: ProcedureRestMeta;
   readonly mcp: ProcedureMcpMeta;
   readonly scope: ParticipantScope;
-  readonly contract: {
-    readonly inputJsonSchema: JsonSchemaObject;
-    readonly outputJsonSchema: JsonSchemaObject;
-  };
+  readonly contract: ProcedureContractMeta;
 }
+
+export interface WorkspaceAdminProcedureMeta {
+  readonly access: "workspace-admin";
+  readonly rest: ProcedureRestMeta;
+  readonly description: string;
+  readonly secretResponse?: true;
+  readonly contract: ProcedureContractMeta;
+}
+
+export type ProcedureMeta =
+  ParticipantProcedureMeta | WorkspaceAdminProcedureMeta;
 
 export type ApiAuthState =
   | {
@@ -115,13 +139,33 @@ function assertAuthorized(
   if (!ctx.auth.authenticated) {
     throw toTrpcError(ctx.auth.error);
   }
-  if (meta !== undefined && !ctx.auth.principal.scopes.includes(meta.scope)) {
-    throw toTrpcError({
-      code: "FORBIDDEN",
-      message: `missing ${meta.scope} scope`,
-      httpStatus: 403,
-      trpcCode: "FORBIDDEN",
-    });
+  if (meta !== undefined) {
+    switch (meta.access) {
+      case "participant":
+        if (!ctx.auth.principal.scopes.includes(meta.scope)) {
+          throw toTrpcError({
+            code: "FORBIDDEN",
+            message: `missing ${meta.scope} scope`,
+            httpStatus: 403,
+            trpcCode: "FORBIDDEN",
+          });
+        }
+        break;
+      case "workspace-admin":
+        if (ctx.auth.principal.kind !== "human") {
+          throw toTrpcError({
+            code: "FORBIDDEN",
+            message: "workspace owner or admin human session required",
+            httpStatus: 403,
+            trpcCode: "FORBIDDEN",
+          });
+        }
+        break;
+      default: {
+        const unhandled: never = meta;
+        return unhandled;
+      }
+    }
   }
   return ctx.auth.principal;
 }
@@ -155,6 +199,7 @@ export function createAppRouter() {
     messages: t.router({
       send: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "POST", path: "/v1/messages", status: 201 },
           mcp: {
             name: "messages_send",
@@ -179,6 +224,7 @@ export function createAppRouter() {
 
       edit: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "PATCH", path: "/v1/messages", status: 200 },
           mcp: {
             name: "messages_edit",
@@ -203,6 +249,7 @@ export function createAppRouter() {
 
       delete: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "DELETE", path: "/v1/messages", status: 200 },
           mcp: {
             name: "messages_delete",
@@ -227,6 +274,7 @@ export function createAppRouter() {
 
       listThread: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "GET", path: "/v1/messages/thread", status: 200 },
           mcp: {
             name: "messages_list_thread",
@@ -251,6 +299,7 @@ export function createAppRouter() {
 
       listRevisions: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "GET", path: "/v1/messages/revisions", status: 200 },
           mcp: {
             name: "messages_list_revisions",
@@ -275,6 +324,7 @@ export function createAppRouter() {
 
       search: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "GET", path: "/v1/messages/search", status: 200 },
           mcp: {
             name: "messages_search",
@@ -301,6 +351,7 @@ export function createAppRouter() {
     workspaces: t.router({
       shell: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "GET", path: "/v1/workspace-shell", status: 200 },
           mcp: {
             name: "workspaces_shell",
@@ -325,6 +376,7 @@ export function createAppRouter() {
 
       createInvite: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "POST",
             path: "/v1/workspace-invites",
@@ -353,6 +405,7 @@ export function createAppRouter() {
 
       listInvites: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "GET",
             path: "/v1/workspace-invites",
@@ -381,6 +434,7 @@ export function createAppRouter() {
 
       revokeInvite: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "DELETE",
             path: "/v1/workspace-invites",
@@ -410,6 +464,7 @@ export function createAppRouter() {
     channels: t.router({
       create: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "POST", path: "/v1/channels", status: 201 },
           mcp: {
             name: "channels_create",
@@ -433,6 +488,7 @@ export function createAppRouter() {
 
       update: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "PATCH", path: "/v1/channels", status: 200 },
           mcp: {
             name: "channels_update",
@@ -456,6 +512,7 @@ export function createAppRouter() {
 
       archive: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "DELETE", path: "/v1/channels", status: 200 },
           mcp: {
             name: "channels_archive",
@@ -480,6 +537,7 @@ export function createAppRouter() {
 
       join: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "POST", path: "/v1/channels/join", status: 200 },
           mcp: {
             name: "channels_join",
@@ -503,6 +561,7 @@ export function createAppRouter() {
 
       leave: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "POST", path: "/v1/channels/leave", status: 200 },
           mcp: {
             name: "channels_leave",
@@ -526,6 +585,7 @@ export function createAppRouter() {
 
       addMember: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "POST", path: "/v1/channel-members", status: 200 },
           mcp: {
             name: "channels_add_member",
@@ -549,6 +609,7 @@ export function createAppRouter() {
 
       removeMember: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "DELETE", path: "/v1/channel-members", status: 200 },
           mcp: {
             name: "channels_remove_member",
@@ -574,6 +635,7 @@ export function createAppRouter() {
 
       updateMemberRole: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "PATCH", path: "/v1/channel-members", status: 200 },
           mcp: {
             name: "channels_update_member_role",
@@ -597,6 +659,7 @@ export function createAppRouter() {
 
       instructions: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "GET",
             path: "/v1/channel-instructions",
@@ -625,6 +688,7 @@ export function createAppRouter() {
 
       publishInstructions: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "POST",
             path: "/v1/channel-instructions",
@@ -658,6 +722,7 @@ export function createAppRouter() {
     conversations: t.router({
       createDm: authorizedProcedure
         .meta({
+          access: "participant",
           rest: { method: "POST", path: "/v1/direct-messages", status: 200 },
           mcp: {
             name: "conversations_create_dm",
@@ -682,6 +747,7 @@ export function createAppRouter() {
 
       addMember: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "POST",
             path: "/v1/direct-message-members",
@@ -709,6 +775,7 @@ export function createAppRouter() {
 
       leave: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "POST",
             path: "/v1/direct-messages/leave",
@@ -736,6 +803,7 @@ export function createAppRouter() {
 
       markRead: authorizedProcedure
         .meta({
+          access: "participant",
           rest: {
             method: "POST",
             path: "/v1/conversations/read",
@@ -762,6 +830,249 @@ export function createAppRouter() {
           ),
         ),
     }),
+
+    connections: t.router({
+      create: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/connections", status: 201 },
+          description:
+            "Create a Connection bound to a new or existing agent or service Participant and validate any outbound destination URL",
+          contract: {
+            inputJsonSchema: createConnectionContract.inputJsonSchema,
+            outputJsonSchema: createConnectionContract.outputJsonSchema,
+          },
+        })
+        .input(createConnectionContract.inputStandardSchema)
+        .output(createConnectionContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateConnection(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/connections", status: 200 },
+          description:
+            "List Workspace Connections with outbound destination URLs and active signing secret counts",
+          contract: {
+            inputJsonSchema: listConnectionsContract.inputJsonSchema,
+            outputJsonSchema: listConnectionsContract.outputJsonSchema,
+          },
+        })
+        .input(listConnectionsContract.inputStandardSchema)
+        .output(listConnectionsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListConnections(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      update: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "PATCH", path: "/v1/connections", status: 200 },
+          description:
+            "Update or clear an active Connection outbound destination URL after egress policy validation",
+          contract: {
+            inputJsonSchema: updateConnectionContract.inputJsonSchema,
+            outputJsonSchema: updateConnectionContract.outputJsonSchema,
+          },
+        })
+        .input(updateConnectionContract.inputStandardSchema)
+        .output(updateConnectionContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUpdateConnection(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      revoke: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "DELETE", path: "/v1/connections", status: 200 },
+          description:
+            "Revoke a Workspace Connection idempotently to block all bearer, SSE, and webhook traffic for that Connection",
+          contract: {
+            inputJsonSchema: revokeConnectionContract.inputJsonSchema,
+            outputJsonSchema: revokeConnectionContract.outputJsonSchema,
+          },
+        })
+        .input(revokeConnectionContract.inputStandardSchema)
+        .output(revokeConnectionContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeConnection(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      issueCredential: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/connection-credentials",
+            status: 201,
+          },
+          description:
+            "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: issueCredentialContract.inputJsonSchema,
+            outputJsonSchema: issueCredentialContract.outputJsonSchema,
+          },
+        })
+        .input(issueCredentialContract.inputStandardSchema)
+        .output(issueCredentialContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runIssueCredential(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listCredentials: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "GET",
+            path: "/v1/connection-credentials",
+            status: 200,
+          },
+          description:
+            "List bearer credential metadata, token prefixes, hints, lineage, and expiry for a Connection without raw tokens or hidden webhook bindings",
+          contract: {
+            inputJsonSchema: listConnectionCredentialsContract.inputJsonSchema,
+            outputJsonSchema:
+              listConnectionCredentialsContract.outputJsonSchema,
+          },
+        })
+        .input(listConnectionCredentialsContract.inputStandardSchema)
+        .output(listConnectionCredentialsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListConnectionCredentials(
+              ctx.principal,
+              input,
+              {
+                signal: ctx.signal,
+              },
+            ),
+          ),
+        ),
+
+      rotateCredential: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/connection-credentials/rotate",
+            status: 201,
+          },
+          description:
+            "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: rotateCredentialContract.inputJsonSchema,
+            outputJsonSchema: rotateCredentialContract.outputJsonSchema,
+          },
+        })
+        .input(rotateCredentialContract.inputStandardSchema)
+        .output(rotateCredentialContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRotateCredential(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      revokeCredential: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "DELETE",
+            path: "/v1/connection-credentials",
+            status: 200,
+          },
+          description: "Revoke a Connection bearer credential idempotently",
+          contract: {
+            inputJsonSchema: revokeCredentialContract.inputJsonSchema,
+            outputJsonSchema: revokeCredentialContract.outputJsonSchema,
+          },
+        })
+        .input(revokeCredentialContract.inputStandardSchema)
+        .output(revokeCredentialContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeCredential(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      setSigningSecret: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/connection-signing-secrets",
+            status: 201,
+          },
+          description:
+            "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: setSigningSecretContract.inputJsonSchema,
+            outputJsonSchema: setSigningSecretContract.outputJsonSchema,
+          },
+        })
+        .input(setSigningSecretContract.inputStandardSchema)
+        .output(setSigningSecretContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetSigningSecret(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      revokeSigningSecret: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "DELETE",
+            path: "/v1/connection-signing-secrets",
+            status: 200,
+          },
+          description:
+            "Revoke a Connection signing secret idempotently and revoke the hidden webhook_binding credential when the last inbound secret revokes",
+          contract: {
+            inputJsonSchema: revokeSigningSecretContract.inputJsonSchema,
+            outputJsonSchema: revokeSigningSecretContract.outputJsonSchema,
+          },
+        })
+        .input(revokeSigningSecretContract.inputStandardSchema)
+        .output(revokeSigningSecretContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeSigningSecret(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
   });
 }
 
@@ -782,19 +1093,30 @@ function isParticipantScope(value: unknown): value is ParticipantScope {
 
 function isProcedureMeta(value: unknown): value is ProcedureMeta {
   if (!isRecord(value)) return false;
-  return (
+  const hasBase =
     isRecord(value.rest) &&
     isRestMethod(value.rest.method) &&
     typeof value.rest.path === "string" &&
     (value.rest.status === 200 || value.rest.status === 201) &&
-    isRecord(value.mcp) &&
-    typeof value.mcp.name === "string" &&
-    typeof value.mcp.description === "string" &&
-    isParticipantScope(value.scope) &&
     isRecord(value.contract) &&
     isRecord(value.contract.inputJsonSchema) &&
-    isRecord(value.contract.outputJsonSchema)
-  );
+    isRecord(value.contract.outputJsonSchema);
+  if (!hasBase) return false;
+  if (value.access === "participant") {
+    return (
+      isRecord(value.mcp) &&
+      typeof value.mcp.name === "string" &&
+      typeof value.mcp.description === "string" &&
+      isParticipantScope(value.scope)
+    );
+  }
+  if (value.access === "workspace-admin") {
+    return (
+      typeof value.description === "string" &&
+      (value.secretResponse === undefined || value.secretResponse === true)
+    );
+  }
+  return false;
 }
 
 function readProcedureMeta(rawProc: unknown): ProcedureMeta | undefined {
@@ -844,10 +1166,12 @@ export function listProjectedDoors(
       throw new Error(`duplicate projected REST route: ${restKey}`);
     }
     seenRestRoutes.add(restKey);
-    if (seenMcpNames.has(meta.mcp.name)) {
-      throw new Error(`duplicate projected MCP tool: ${meta.mcp.name}`);
+    if (meta.access === "participant") {
+      if (seenMcpNames.has(meta.mcp.name)) {
+        throw new Error(`duplicate projected MCP tool: ${meta.mcp.name}`);
+      }
+      seenMcpNames.add(meta.mcp.name);
     }
-    seenMcpNames.add(meta.mcp.name);
     doors.push({
       procedurePath,
       meta,

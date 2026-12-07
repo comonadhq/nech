@@ -2604,7 +2604,8 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
         (door) =>
           door.procedurePath.toLowerCase().includes("realtime") ||
           door.meta.rest.path.toLowerCase().includes("realtime") ||
-          door.meta.mcp.name.toLowerCase().includes("realtime"),
+          (door.meta.access === "participant" &&
+            door.meta.mcp.name.toLowerCase().includes("realtime")),
       ),
     ).toBe(false);
 
@@ -2638,5 +2639,227 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
           tool.name.toLowerCase().includes("realtime"),
       ),
     ).toBe(false);
+  });
+
+  test("[control:b08-sse-live-cutoff] clamps new and open machine SSE streams to shortened credentialExpiresAt without 30s drift, blocks post-cutoff frames, and closes immediately on re-rotation revoke", async () => {
+    const createConnRes = await app.fetch(
+      new Request("http://localhost/v1/connections", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${aliceJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          displayName: "SSE Cutoff Agent",
+          participantKind: "agent",
+          transport: "rest",
+          provider: "custom",
+        }),
+      }),
+    );
+    expect(createConnRes.status).toBe(201);
+    const createdConn = await readJsonObject(createConnRes);
+    const sseConnId = readStr(createdConn, "connectionId");
+    const ssePartId = readStr(createdConn, "participantId");
+    expect(sseConnId).toBeDefined();
+    expect(ssePartId).toBeDefined();
+    if (sseConnId === undefined || ssePartId === undefined) return;
+
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsAId}::uuid, ${generalAId}::uuid, ${ssePartId}::uuid, 'member')`;
+
+    const issueRes = await app.fetch(
+      new Request("http://localhost/v1/connection-credentials", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${aliceJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          connectionId: sseConnId,
+          scopes: ["messages:read"],
+        }),
+      }),
+    );
+    expect(issueRes.status).toBe(201);
+    const credA = await readJsonObject(issueRes);
+    const credAId = readStr(credA, "credentialId");
+    const tokenA = readStr(credA, "rawToken");
+    expect(credAId).toBeDefined();
+    expect(tokenA).toBeDefined();
+    if (credAId === undefined || tokenA === undefined) return;
+
+    // Case A: Open idle machine SSE stream (30s default heartbeat) is reclamped live when rotated to 1s overlap
+    const idleRes = await app.fetch(
+      new Request("http://localhost/v1/realtime/events", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${tokenA}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(idleRes.status).toBe(200);
+    const idleStream = collectSseStream(idleRes);
+    await idleStream.waitForEvent((evt) => evt.event === "ready");
+
+    const startedRotateMs = Date.now();
+    const rotateABRes = await app.fetch(
+      new Request("http://localhost/v1/connection-credentials/rotate", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${aliceJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          credentialId: credAId,
+          overlapSeconds: 1,
+        }),
+      }),
+    );
+    expect(rotateABRes.status).toBe(201);
+    const credB = await readJsonObject(rotateABRes);
+    const credBId = readStr(credB, "newCredentialId");
+    const tokenB = readStr(credB, "rawToken");
+    expect(credBId).toBeDefined();
+    expect(tokenB).toBeDefined();
+    if (credBId === undefined || tokenB === undefined) return;
+
+    await idleStream.waitForEvent((evt) => evt.event === "revoked", 6000);
+    await idleStream.waitForClose(4000);
+    expect(Date.now() - startedRotateMs).toBeLessThan(8000);
+
+    // Case B + C: Open stream on token B with 60s overlap, then re-rotate successor C -> B revoked immediately
+    const streamBRes = await app.fetch(
+      new Request("http://localhost/v1/realtime/events", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${tokenB}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(streamBRes.status).toBe(200);
+    const streamB = collectSseStream(streamBRes);
+    await streamB.waitForEvent((evt) => evt.event === "ready");
+
+    const rotateBCRes = await app.fetch(
+      new Request("http://localhost/v1/connection-credentials/rotate", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${aliceJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          credentialId: credBId,
+          overlapSeconds: 60,
+        }),
+      }),
+    );
+    expect(rotateBCRes.status).toBe(201);
+    const credC = await readJsonObject(rotateBCRes);
+    const credCId = readStr(credC, "newCredentialId");
+    const tokenC = readStr(credC, "rawToken");
+    expect(credCId).toBeDefined();
+    expect(tokenC).toBeDefined();
+    if (credCId === undefined || tokenC === undefined) return;
+
+    const rotateCDRes = await app.fetch(
+      new Request("http://localhost/v1/connection-credentials/rotate", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${aliceJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          credentialId: credCId,
+          overlapSeconds: 1,
+        }),
+      }),
+    );
+    expect(rotateCDRes.status).toBe(201);
+
+    await streamB.waitForEvent((evt) => evt.event === "revoked", 5000);
+    await streamB.waitForClose(4000);
+
+    // Case D: New stream opened on C during its 1s overlap clamps at open and emits no post-cutoff frames
+    const streamCRes = await app.fetch(
+      new Request("http://localhost/v1/realtime/events", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${tokenC}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    if (streamCRes.status === 200) {
+      const streamC = collectSseStream(streamCRes);
+      await streamC.waitForEvent((evt) => evt.event === "revoked", 5000);
+      await streamC.waitForClose(4000);
+      expect(
+        streamC.events.filter((evt) => evt.event === "message.created").length,
+      ).toBe(0);
+    } else {
+      expect(streamCRes.status).toBe(401);
+    }
+
+    // Case E: Delayed/missed notification recovery via heartbeat verify and zero protected frames after cutoff
+    const credD = await readJsonObject(rotateCDRes);
+    const credDId = readStr(credD, "newCredentialId");
+    const tokenD = readStr(credD, "rawToken");
+    expect(credDId).toBeDefined();
+    expect(tokenD).toBeDefined();
+    if (credDId === undefined || tokenD === undefined) return;
+
+    const missedNotifyBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      heartbeatMs: 120,
+      coalesceMs: 10,
+    });
+    missedNotifyBroker.setListenerReadyForTest(true);
+    try {
+      const missedRes = await missedNotifyBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${tokenD}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(missedRes.status).toBe(200);
+      const missedStream = collectSseStream(missedRes);
+      await missedStream.waitForEvent((evt) => evt.event === "ready");
+
+      await admin`update private.credentials
+        set expires_at = clock_timestamp() + interval '250 milliseconds'
+        where id = ${credDId}::uuid`;
+
+      await missedStream.waitForEvent((evt) => evt.event === "revoked", 4000);
+      await missedStream.waitForClose(4000);
+
+      missedNotifyBroker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsAId,
+          c: generalAId,
+          m: randomUUID(),
+          s: "999999",
+        }),
+      );
+      expect(
+        missedStream.events.filter((evt) => evt.event === "message.created")
+          .length,
+      ).toBe(0);
+    } finally {
+      await missedNotifyBroker.shutdown();
+    }
   });
 });

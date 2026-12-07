@@ -1,17 +1,17 @@
 import {
-  authenticateBearerToken,
+  authenticateWebhookBinding,
+  formatSigningSecret,
   parseConnectionId,
-  parseWorkspaceId,
   type ConnectionId,
-  type CredentialLookupStore,
+  type ConnectionSecretId,
   type ParticipantPrincipal,
   type Result,
+  type SecretCipher,
+  type WebhookBindingLookupStore,
   type WorkspaceId,
 } from "@nech/auth";
 import {
   DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS,
-  isValidWebhookSigningSecret,
-  MIN_WEBHOOK_SECRET_BYTES,
   verifyChatGptWebhook,
   verifyGrokWebhook,
   type VerifiedProviderWebhook,
@@ -20,17 +20,15 @@ import {
   type WebhookReplayStore,
   type WebhookVerificationError,
 } from "@nech/protocols";
-import {
-  isRecord,
-  redactSecrets,
-  type NechProcessRuntime,
-} from "@nech/runtime";
+import { redactSecrets, type NechProcessRuntime } from "@nech/runtime";
 import type { Context } from "hono";
 import {
   mapDomainFailureToApiError,
   toApiErrorDto,
   type ApiErrorSpec,
 } from "./errors";
+
+export const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
 
 export interface WebhookBinding {
   readonly provider: WebhookProvider;
@@ -40,14 +38,29 @@ export interface WebhookBinding {
   readonly principal: ParticipantPrincipal;
 }
 
+export type WebhookBindingLookupResult =
+  | {
+      readonly status: "found";
+      readonly candidates: readonly WebhookBinding[];
+    }
+  | { readonly status: "not_found" }
+  | { readonly status: "unavailable"; readonly reason: string };
+
 export interface WebhookBindingRegistry {
-  resolve(
-    provider: WebhookProvider,
+  resolveCandidates(
+    provider: WebhookProvider | undefined,
     connectionId: string,
-  ): Promise<WebhookBinding | undefined>;
-  resolveByConnectionId?(
-    connectionId: string,
-  ): Promise<WebhookBinding | undefined>;
+  ): Promise<WebhookBindingLookupResult>;
+}
+
+export interface WebhookDecryptErrorInfo {
+  readonly keyId: string;
+  readonly connectionId: ConnectionId;
+  readonly secretId: ConnectionSecretId;
+}
+
+export interface DbWebhookBindingRegistryOptions {
+  readonly onDecryptError?: (info: WebhookDecryptErrorInfo) => void;
 }
 
 export interface WebhookRouteDeps {
@@ -56,153 +69,154 @@ export interface WebhookRouteDeps {
   readonly replayStore: WebhookReplayStore;
   readonly now?: () => Date;
   readonly replayTtlSeconds?: number;
+  readonly maxBodyBytes?: number;
 }
 
 export const EMPTY_WEBHOOK_REGISTRY: WebhookBindingRegistry = {
-  async resolve() {
-    return undefined;
-  },
-  async resolveByConnectionId() {
-    return undefined;
+  async resolveCandidates() {
+    return { status: "not_found" };
   },
 };
 
-interface ConfiguredWebhookEntry {
-  readonly provider: WebhookProvider;
-  readonly connectionId: ConnectionId;
-  readonly workspaceId: WorkspaceId;
-  readonly signingSecret: string;
-  readonly bearerToken: string;
-}
-
-const CONFIGURED_WEBHOOK_ENTRY_KEYS: ReadonlySet<string> = new Set([
-  "provider",
-  "connectionId",
-  "workspaceId",
-  "signingSecret",
-  "bearerToken",
-]);
-
-export function createEnvWebhookBindingRegistry(
-  rawJson: string | undefined,
-  lookupStore: CredentialLookupStore,
-  now?: () => Date,
+export function createDbWebhookBindingRegistry(
+  store: WebhookBindingLookupStore,
+  cipher: SecretCipher,
+  options?: DbWebhookBindingRegistryOptions,
 ): WebhookBindingRegistry {
-  if (rawJson === undefined || rawJson.trim() === "") {
-    return EMPTY_WEBHOOK_REGISTRY;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch {
-    throw new Error("NECH_WEBHOOK_BINDINGS_JSON must be valid JSON");
-  }
-  if (!Array.isArray(parsed)) {
-    throw new Error("NECH_WEBHOOK_BINDINGS_JSON must be a JSON array");
-  }
-
-  const byConnection = new Map<string, ConfiguredWebhookEntry>();
-  for (const [index, entry] of parsed.entries()) {
-    if (!isRecord(entry)) {
-      throw new Error(`webhook binding at index ${index} must be an object`);
-    }
-    for (const key of Object.keys(entry)) {
-      if (!CONFIGURED_WEBHOOK_ENTRY_KEYS.has(key)) {
-        throw new Error(
-          `webhook binding at index ${index} has unexpected field ${key}`,
-        );
-      }
-    }
-    const provider = entry.provider;
-    if (provider !== "chatgpt" && provider !== "grok") {
-      throw new Error(
-        `webhook binding at index ${index} has unsupported provider`,
-      );
-    }
-    if (
-      typeof entry.connectionId !== "string" ||
-      typeof entry.workspaceId !== "string" ||
-      typeof entry.signingSecret !== "string" ||
-      typeof entry.bearerToken !== "string"
-    ) {
-      throw new Error(
-        `webhook binding at index ${index} is missing required string fields`,
-      );
-    }
-    const parsedConn = parseConnectionId(entry.connectionId);
-    const parsedWs = parseWorkspaceId(entry.workspaceId);
-    if (!parsedConn.ok || !parsedWs.ok) {
-      throw new Error(
-        `webhook binding at index ${index} has invalid UUID identifiers`,
-      );
-    }
-    if (!isValidWebhookSigningSecret(entry.signingSecret)) {
-      throw new Error(
-        `webhook binding at index ${index} signingSecret must be valid and at least ${MIN_WEBHOOK_SECRET_BYTES} bytes`,
-      );
-    }
-    if (entry.bearerToken.trim() === "") {
-      throw new Error(
-        `webhook binding at index ${index} bearerToken must not be empty`,
-      );
-    }
-    if (byConnection.has(parsedConn.value)) {
-      throw new Error(
-        `duplicate webhook binding for connection ${parsedConn.value}`,
-      );
-    }
-    byConnection.set(parsedConn.value, {
-      provider,
-      connectionId: parsedConn.value,
-      workspaceId: parsedWs.value,
-      signingSecret: entry.signingSecret,
-      bearerToken: entry.bearerToken,
-    });
-  }
-
-  async function authenticateEntry(
-    entry: ConfiguredWebhookEntry | undefined,
-  ): Promise<WebhookBinding | undefined> {
-    if (entry === undefined) return undefined;
-    const auth = await authenticateBearerToken(
-      lookupStore,
-      entry.bearerToken,
-      entry.workspaceId,
-      now,
-    );
-    if (
-      !auth.ok ||
-      auth.value.kind !== "machine" ||
-      auth.value.connectionId !== entry.connectionId
-    ) {
-      return undefined;
-    }
-    return {
-      provider: entry.provider,
-      connectionId: entry.connectionId,
-      workspaceId: entry.workspaceId,
-      signingSecret: entry.signingSecret,
-      principal: auth.value,
-    };
-  }
-
   return {
-    async resolve(provider, connectionId) {
+    async resolveCandidates(
+      provider: WebhookProvider | undefined,
+      connectionId: string,
+    ): Promise<WebhookBindingLookupResult> {
       const parsedConn = parseConnectionId(connectionId);
-      if (!parsedConn.ok) return undefined;
-      const entry = byConnection.get(parsedConn.value);
-      if (entry === undefined || entry.provider !== provider) {
-        return undefined;
+      if (!parsedConn.ok) {
+        return { status: "not_found" };
       }
-      return authenticateEntry(entry);
-    },
 
-    async resolveByConnectionId(connectionId) {
-      const parsedConn = parseConnectionId(connectionId);
-      if (!parsedConn.ok) return undefined;
-      return authenticateEntry(byConnection.get(parsedConn.value));
+      const authResult = await authenticateWebhookBinding(
+        store,
+        parsedConn.value,
+        provider,
+      );
+      if (!authResult.ok) {
+        if (authResult.error._tag === "AuthUnavailable") {
+          return {
+            status: "unavailable",
+            reason: "webhook binding lookup unavailable",
+          };
+        }
+        return { status: "not_found" };
+      }
+
+      if (authResult.value.length === 0) {
+        return { status: "not_found" };
+      }
+
+      const decrypted: WebhookBinding[] = [];
+      for (const candidate of authResult.value) {
+        if (provider !== undefined && candidate.provider !== provider) {
+          continue;
+        }
+        const opened = cipher.open(
+          {
+            keyId: candidate.keyId,
+            iv: candidate.iv,
+            ciphertext: candidate.ciphertext,
+            authTag: candidate.authTag,
+          },
+          {
+            workspaceId: candidate.workspaceId,
+            connectionId: candidate.connectionId,
+            purpose: "inbound_verify",
+            secretId: candidate.secretId,
+          },
+        );
+        if (!opened.ok) {
+          options?.onDecryptError?.({
+            keyId: opened.error.keyId,
+            connectionId: candidate.connectionId,
+            secretId: candidate.secretId,
+          });
+          continue;
+        }
+        decrypted.push({
+          provider: candidate.provider,
+          connectionId: candidate.connectionId,
+          workspaceId: candidate.workspaceId,
+          signingSecret: formatSigningSecret(opened.value),
+          principal: candidate.principal,
+        });
+      }
+
+      if (decrypted.length === 0) {
+        return {
+          status: "unavailable",
+          reason: "webhook signing secret unavailable",
+        };
+      }
+
+      return { status: "found", candidates: decrypted };
     },
   };
+}
+
+type BoundedBodyResult =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly kind: "too_large" | "aborted" };
+
+async function readBoundedUtf8Body(
+  request: Request,
+  maxBytes: number,
+): Promise<BoundedBodyResult> {
+  if (request.signal.aborted) {
+    return { ok: false, kind: "aborted" };
+  }
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null && /^\d+$/.test(declaredLength.trim())) {
+    const parsedLength = Number.parseInt(declaredLength.trim(), 10);
+    if (!Number.isSafeInteger(parsedLength) || parsedLength > maxBytes) {
+      return { ok: false, kind: "too_large" };
+    }
+  }
+  if (request.body === null) {
+    return { ok: true, text: "" };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  const onAbort = (): void => {
+    void reader.cancel().catch(() => undefined);
+  };
+  request.signal.addEventListener("abort", onAbort, { once: true });
+
+  try {
+    for (;;) {
+      if (request.signal.aborted) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, kind: "aborted" };
+      }
+      const step = await reader.read();
+      if (step.done) break;
+      const chunk = step.value;
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, kind: "too_large" };
+      }
+      chunks.push(chunk);
+    }
+    if (request.signal.aborted) {
+      return { ok: false, kind: "aborted" };
+    }
+    return { ok: true, text: Buffer.concat(chunks).toString("utf8") };
+  } catch {
+    await reader.cancel().catch(() => undefined);
+    return { ok: false, kind: "aborted" };
+  } finally {
+    request.signal.removeEventListener("abort", onAbort);
+  }
 }
 
 function verifyForProvider(
@@ -223,9 +237,9 @@ function verifyForProvider(
 
 function mapWebhookErrorToApiError(
   error: WebhookVerificationError,
-  signingSecret: string,
+  signingSecrets: readonly string[],
 ): ApiErrorSpec {
-  const safeReason = redactSecrets(error.reason, [signingSecret]);
+  const safeReason = redactSecrets(error.reason, signingSecrets);
   switch (error._tag) {
     case "MissingHeaders":
     case "InvalidTimestamp":
@@ -265,33 +279,48 @@ function mapWebhookErrorToApiError(
   }
 }
 
-async function resolveBinding(
-  registry: WebhookBindingRegistry,
-  provider: WebhookProvider | undefined,
-  connectionId: string,
-): Promise<WebhookBinding | undefined> {
-  if (provider !== undefined) {
-    const found = await registry.resolve(provider, connectionId);
-    return found !== undefined && found.provider === provider
-      ? found
-      : undefined;
-  }
-  if (registry.resolveByConnectionId !== undefined) {
-    return registry.resolveByConnectionId(connectionId);
-  }
-  const chatGpt = await registry.resolve("chatgpt", connectionId);
-  if (chatGpt !== undefined) return chatGpt;
-  return registry.resolve("grok", connectionId);
-}
-
 export async function handleProviderWebhook(
   c: Context,
   provider: WebhookProvider | undefined,
   connectionId: string,
   deps: WebhookRouteDeps,
 ): Promise<Response> {
-  const binding = await resolveBinding(deps.registry, provider, connectionId);
-  if (binding === undefined) {
+  c.header("Cache-Control", "no-store");
+  const maxBodyBytes = deps.maxBodyBytes ?? MAX_WEBHOOK_BODY_BYTES;
+
+  if (c.req.raw.signal.aborted) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_INPUT",
+          message: "webhook request aborted",
+        },
+      },
+      400,
+    );
+  }
+
+  const declaredLength = c.req.raw.headers.get("content-length");
+  if (declaredLength !== null && /^\d+$/.test(declaredLength.trim())) {
+    const parsedLength = Number.parseInt(declaredLength.trim(), 10);
+    if (!Number.isSafeInteger(parsedLength) || parsedLength > maxBodyBytes) {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: `webhook request body exceeds ${maxBodyBytes} bytes`,
+          },
+        },
+        413,
+      );
+    }
+  }
+
+  const resolved = await deps.registry.resolveCandidates(
+    provider,
+    connectionId,
+  );
+  if (resolved.status === "not_found") {
     return c.json(
       {
         error: {
@@ -302,36 +331,101 @@ export async function handleProviderWebhook(
       404,
     );
   }
+  if (resolved.status === "unavailable") {
+    return c.json(
+      {
+        error: {
+          code: "STORAGE_UNAVAILABLE",
+          message: resolved.reason,
+        },
+      },
+      503,
+    );
+  }
 
-  const rawBody = await c.req.text();
+  const bodyResult = await readBoundedUtf8Body(c.req.raw, maxBodyBytes);
+  if (!bodyResult.ok) {
+    if (bodyResult.kind === "too_large") {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: `webhook request body exceeds ${maxBodyBytes} bytes`,
+          },
+        },
+        413,
+      );
+    }
+    return c.json(
+      {
+        error: {
+          code: "INVALID_INPUT",
+          message: "unable to read webhook request body",
+        },
+      },
+      400,
+    );
+  }
+
+  const rawBody = bodyResult.text;
   const nowMs = (deps.now ?? (() => new Date()))().getTime();
-  const verifyParams: VerifyWebhookParams = {
-    headers: c.req.raw.headers,
-    rawBody,
-    target: {
-      provider: binding.provider,
-      connectionId: binding.connectionId,
-      workspaceId: binding.workspaceId,
-      signingSecret: binding.signingSecret,
-    },
-    nowMs,
+  const candidateSecrets = resolved.candidates.map(
+    (candidate) => candidate.signingSecret,
+  );
+
+  let matchedBinding: WebhookBinding | undefined;
+  let matchedVerified: VerifiedProviderWebhook | undefined;
+  let lastError: WebhookVerificationError = {
+    _tag: "InvalidSignature",
+    reason: "webhook signature verification failed",
   };
 
-  const verified = verifyForProvider(binding.provider, verifyParams);
-  if (!verified.ok) {
-    const spec = mapWebhookErrorToApiError(
-      verified.error,
-      binding.signingSecret,
-    );
+  for (const candidate of resolved.candidates) {
+    const verified = verifyForProvider(candidate.provider, {
+      headers: c.req.raw.headers,
+      rawBody,
+      target: {
+        provider: candidate.provider,
+        connectionId: candidate.connectionId,
+        workspaceId: candidate.workspaceId,
+        signingSecret: candidate.signingSecret,
+      },
+      nowMs,
+    });
+    if (verified.ok) {
+      matchedBinding = candidate;
+      matchedVerified = verified.value;
+      break;
+    }
+    lastError = verified.error;
+    if (verified.error._tag !== "InvalidSignature") {
+      break;
+    }
+  }
+
+  if (matchedBinding === undefined || matchedVerified === undefined) {
+    const spec = mapWebhookErrorToApiError(lastError, candidateSecrets);
     return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
   }
 
-  const scopeKey = `${binding.provider}:${binding.workspaceId}:${binding.connectionId}`;
+  if (c.req.raw.signal.aborted) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_INPUT",
+          message: "webhook request aborted",
+        },
+      },
+      400,
+    );
+  }
+
+  const scopeKey = `${matchedBinding.provider}:${matchedBinding.workspaceId}:${matchedBinding.connectionId}`;
   const replayTtlSeconds =
     deps.replayTtlSeconds ?? DEFAULT_WEBHOOK_REPLAY_TTL_SECONDS;
   const alreadyRecorded = await deps.replayStore.has(
     scopeKey,
-    verified.value.eventId,
+    matchedVerified.eventId,
     nowMs,
   );
   if (alreadyRecorded) {
@@ -347,14 +441,14 @@ export async function handleProviderWebhook(
   }
 
   const result = await deps.runtime.runPostMessage(
-    binding.principal,
-    verified.value.sendInput,
+    matchedBinding.principal,
+    matchedVerified.sendInput,
     {
       signal: c.req.raw.signal,
       webhookEvent: {
-        provider: binding.provider,
-        connectionId: binding.connectionId,
-        eventId: verified.value.eventId,
+        provider: matchedBinding.provider,
+        connectionId: matchedBinding.connectionId,
+        eventId: matchedVerified.eventId,
       },
     },
   );
@@ -362,7 +456,7 @@ export async function handleProviderWebhook(
   if (result.ok) {
     await deps.replayStore.claim(
       scopeKey,
-      verified.value.eventId,
+      matchedVerified.eventId,
       replayTtlSeconds,
       nowMs,
     );
@@ -383,7 +477,7 @@ export async function handleProviderWebhook(
   if (result.error._tag === "IdempotencyConflict") {
     await deps.replayStore.claim(
       scopeKey,
-      verified.value.eventId,
+      matchedVerified.eventId,
       replayTtlSeconds,
       nowMs,
     );
@@ -394,7 +488,7 @@ export async function handleProviderWebhook(
     {
       error: {
         code: spec.code,
-        message: redactSecrets(spec.message, [binding.signingSecret]),
+        message: redactSecrets(spec.message, candidateSecrets),
       },
     },
     spec.httpStatus,

@@ -1,6 +1,7 @@
 import type { AuthFailure } from "@nech/auth";
 import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
 import type {
+  ConnectionAdminDomainFailure,
   IssueStreamTicketFailure,
   LoadWorkspaceShellFailure,
   MessageOperationFailure,
@@ -65,13 +66,24 @@ export function mapDomainFailureToApiError(
     | MessageOperationFailure
     | LoadWorkspaceShellFailure
     | WorkspaceOperationFailure
-    | IssueStreamTicketFailure,
+    | IssueStreamTicketFailure
+    | ConnectionAdminDomainFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
       return {
         code: "INVALID_INPUT",
         message: redactSecrets(error.reason),
+        httpStatus: 400,
+        trpcCode: "BAD_REQUEST",
+      };
+    case "DestinationRejected":
+      return {
+        code: "DESTINATION_REJECTED",
+        message:
+          error.reason === "syntax"
+            ? "destination URL failed syntax validation"
+            : "destination address rejected by egress policy",
         httpStatus: 400,
         trpcCode: "BAD_REQUEST",
       };
@@ -106,6 +118,27 @@ export function mapDomainFailureToApiError(
     case "InviteUnavailable":
       return {
         code: "INVITE_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "ConnectionUnavailable":
+      return {
+        code: "CONNECTION_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "CredentialUnavailable":
+      return {
+        code: "CREDENTIAL_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "SecretUnavailable":
+      return {
+        code: "SECRET_UNAVAILABLE",
         message: redactSecrets(error.reason),
         httpStatus: 404,
         trpcCode: "NOT_FOUND",

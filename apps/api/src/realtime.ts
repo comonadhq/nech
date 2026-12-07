@@ -228,7 +228,8 @@ interface StreamSubscription {
   readonly participantId: ParticipantId;
   readonly principalKey: string;
   readonly scopedConversationId: ConversationId | null;
-  readonly streamExpiresAt: Date;
+  streamExpiresAt: Date;
+  closeOnExpiryAsRevoked: boolean;
   state: "buffering" | "open" | "revoked" | "closed";
   controller: ReadableStreamDefaultController<Uint8Array> | null;
   pendingNotifications: RealtimeNotification[];
@@ -485,8 +486,66 @@ export function createRealtimeBroker(
     closeStream(sub, formatSseFrame("revoked", { reason: "revoked" }));
   };
 
+  const expireStream = (sub: StreamSubscription): void => {
+    if (sub.closeOnExpiryAsRevoked) {
+      revokeStream(sub);
+      return;
+    }
+    closeStream(sub, "retry: 1000\n\n");
+  };
+
+  const armLifetimeTimer = (sub: StreamSubscription): void => {
+    if (sub.lifetimeTimer !== null) {
+      clearTimeout(sub.lifetimeTimer);
+      sub.lifetimeTimer = null;
+    }
+    if (sub.state !== "open") return;
+    const remainingMs = sub.streamExpiresAt.getTime() - nowFn().getTime();
+    if (remainingMs <= 0) {
+      expireStream(sub);
+      return;
+    }
+    sub.lifetimeTimer = setTimeout(() => {
+      if (sub.state === "open") {
+        expireStream(sub);
+      }
+    }, remainingMs);
+  };
+
+  const applyCredentialExpiry = (
+    sub: StreamSubscription,
+    credentialExpiresAt: Date | null,
+  ): boolean => {
+    if (credentialExpiresAt === null) {
+      return nowFn().getTime() < sub.streamExpiresAt.getTime();
+    }
+    if (credentialExpiresAt.getTime() < sub.streamExpiresAt.getTime()) {
+      sub.streamExpiresAt = credentialExpiresAt;
+      sub.closeOnExpiryAsRevoked = true;
+      if (sub.state === "open") {
+        armLifetimeTimer(sub);
+      }
+    } else if (
+      credentialExpiresAt.getTime() === sub.streamExpiresAt.getTime() &&
+      sub.principal.kind === "machine"
+    ) {
+      sub.closeOnExpiryAsRevoked = true;
+    }
+    if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
+      if (sub.state === "open") {
+        expireStream(sub);
+      }
+      return false;
+    }
+    return true;
+  };
+
   const drainOutboundQueue = (sub: StreamSubscription): void => {
     if (sub.state !== "open" || sub.pendingAuthCheck || sub.verifyInFlight) {
+      return;
+    }
+    if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
+      expireStream(sub);
       return;
     }
     const controller = sub.controller;
@@ -531,6 +590,10 @@ export function createRealtimeBroker(
     conversationId: ConversationId | null = null,
   ): void => {
     if (sub.state !== "open") return;
+    if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
+      expireStream(sub);
+      return;
+    }
     const ctrl = sub.controller;
     if (
       ctrl !== null &&
@@ -596,7 +659,7 @@ export function createRealtimeBroker(
     }
 
     if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
-      closeStream(sub, "retry: 1000\n\n");
+      expireStream(sub);
       return;
     }
 
@@ -650,6 +713,9 @@ export function createRealtimeBroker(
       }
       if (!verified.value.active) {
         revokeStream(sub);
+        return;
+      }
+      if (!applyCredentialExpiry(sub, verified.value.credentialExpiresAt)) {
         return;
       }
       if (
@@ -985,6 +1051,7 @@ export function createRealtimeBroker(
     let principal: ParticipantPrincipal;
     let effectiveConversationId: ConversationId | null;
     let streamExpiresAt: Date;
+    let closeOnExpiryAsRevoked = false;
 
     if (isStreamTicket(token)) {
       const consumed = await consumeStreamTicket(
@@ -1071,7 +1138,17 @@ export function createRealtimeBroker(
       }
       principal = auth.value;
       effectiveConversationId = parsedQueryConv.value;
-      streamExpiresAt = new Date(nowFn().getTime() + maxStreamLifetimeMs);
+      const maxExpiryMs = nowFn().getTime() + maxStreamLifetimeMs;
+      if (
+        auth.value.kind === "machine" &&
+        auth.value.credentialExpiresAt !== null &&
+        auth.value.credentialExpiresAt.getTime() <= maxExpiryMs
+      ) {
+        streamExpiresAt = auth.value.credentialExpiresAt;
+        closeOnExpiryAsRevoked = true;
+      } else {
+        streamExpiresAt = new Date(maxExpiryMs);
+      }
     }
 
     if (shuttingDown || !listenerReady) {
@@ -1118,6 +1195,7 @@ export function createRealtimeBroker(
       principalKey,
       scopedConversationId: effectiveConversationId,
       streamExpiresAt,
+      closeOnExpiryAsRevoked,
       state: "buffering",
       controller: null,
       pendingNotifications: [],
@@ -1167,6 +1245,7 @@ export function createRealtimeBroker(
         corsHeaders(),
       );
     }
+    applyCredentialExpiry(sub, initialVerify.value.credentialExpiresAt);
     if (
       effectiveConversationId !== null &&
       !initialVerify.value.allowed.has(effectiveConversationId)
@@ -1218,6 +1297,7 @@ export function createRealtimeBroker(
           corsHeaders(),
         );
       }
+      applyCredentialExpiry(sub, recheck.value.credentialExpiresAt);
     }
 
     if (
@@ -1266,15 +1346,10 @@ export function createRealtimeBroker(
             return;
           }
 
-          const lifetimeRemainingMs = Math.max(
-            1,
-            sub.streamExpiresAt.getTime() - nowFn().getTime(),
-          );
-          sub.lifetimeTimer = setTimeout(() => {
-            if (sub.state === "open") {
-              closeStream(sub, "retry: 1000\n\n");
-            }
-          }, lifetimeRemainingMs);
+          armLifetimeTimer(sub);
+          if (sub.state !== "open") {
+            return;
+          }
 
           sub.pingTimer = setInterval(() => {
             if (

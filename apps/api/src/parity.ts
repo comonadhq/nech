@@ -16,6 +16,7 @@ export interface DoorParityFixture {
   readonly conversationId: string;
   readonly otherConversationId: string;
   readonly humanJwt: string;
+  readonly memberHumanJwt?: string | undefined;
   readonly agentToken: string;
   readonly readOnlyToken: string;
   readonly sendOnlyToken?: string | undefined;
@@ -54,8 +55,10 @@ export interface DoorParityReport {
   readonly openApiHasB05Paths: boolean;
   readonly openApiHasB06Paths: boolean;
   readonly openApiHasB07Paths: boolean;
+  readonly openApiHasB08Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
+  readonly mcpExcludesAdminTools: boolean;
   readonly mcpScopeFiltered: boolean;
   readonly cases: readonly DoorCaseResult[];
   readonly leakedSentinels: readonly string[];
@@ -907,6 +910,124 @@ export async function runDoorParitySuite(
     realtimeEvents200 !== undefined &&
     isRecord(realtimeEvents200["text/event-stream"]);
 
+  const b08AdminOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post" | "patch" | "delete";
+    readonly operationId: string;
+    readonly secretResponse?: boolean;
+  }[] = [
+    {
+      path: "/v1/connections",
+      method: "post",
+      operationId: "connections.create",
+    },
+    {
+      path: "/v1/connections",
+      method: "get",
+      operationId: "connections.list",
+    },
+    {
+      path: "/v1/connections",
+      method: "patch",
+      operationId: "connections.update",
+    },
+    {
+      path: "/v1/connections",
+      method: "delete",
+      operationId: "connections.revoke",
+    },
+    {
+      path: "/v1/connection-credentials",
+      method: "post",
+      operationId: "connections.issueCredential",
+      secretResponse: true,
+    },
+    {
+      path: "/v1/connection-credentials",
+      method: "get",
+      operationId: "connections.listCredentials",
+    },
+    {
+      path: "/v1/connection-credentials/rotate",
+      method: "post",
+      operationId: "connections.rotateCredential",
+      secretResponse: true,
+    },
+    {
+      path: "/v1/connection-credentials",
+      method: "delete",
+      operationId: "connections.revokeCredential",
+    },
+    {
+      path: "/v1/connection-signing-secrets",
+      method: "post",
+      operationId: "connections.setSigningSecret",
+      secretResponse: true,
+    },
+    {
+      path: "/v1/connection-signing-secrets",
+      method: "delete",
+      operationId: "connections.revokeSigningSecret",
+    },
+  ];
+  const openApiHasHumanJwtAuth =
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.components) &&
+    isRecord(openApiDoc.components.securitySchemes) &&
+    isRecord(openApiDoc.components.securitySchemes.humanJwtAuth) &&
+    openApiDoc.components.securitySchemes.humanJwtAuth.type === "http" &&
+    openApiDoc.components.securitySchemes.humanJwtAuth.scheme === "bearer";
+  const openApiPaths =
+    isRecord(openApiDoc) && isRecord(openApiDoc.paths)
+      ? openApiDoc.paths
+      : undefined;
+  const openApiHasB08Paths =
+    openApiRes.ok &&
+    openApiHasHumanJwtAuth &&
+    openApiPaths !== undefined &&
+    b08AdminOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const hasHumanSecurity =
+        Array.isArray(op.security) &&
+        op.security.some(
+          (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+        );
+      const hasRoles =
+        Array.isArray(op["x-nech-roles"]) &&
+        op["x-nech-roles"].includes("owner") &&
+        op["x-nech-roles"].includes("admin");
+      const queryOnlyOk =
+        spec.method === "get" || spec.method === "delete"
+          ? !("requestBody" in op)
+          : "requestBody" in op;
+      const secretMetaOk =
+        spec.secretResponse === true
+          ? op["x-nech-secret-response"] === true
+          : !("x-nech-secret-response" in op);
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-access"] === "workspace-admin" &&
+        !("x-nech-mcp-tool" in op) &&
+        !("x-nech-scope" in op) &&
+        hasWorkspaceHeader &&
+        hasHumanSecurity &&
+        hasRoles &&
+        queryOnlyOk &&
+        secretMetaOk
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -962,12 +1083,82 @@ export async function runDoorParitySuite(
         tool.name.includes("realtime"),
     );
 
+  const humanMcpListRes = await app.fetch(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        ...buildAuthHeaders(fixture.humanJwt, fixture.workspaceId),
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {},
+      }),
+    }),
+  );
+  const humanMcpListText = await humanMcpListRes.text();
+  rawTexts.push(humanMcpListText);
+  const humanMcpListDoc = parseJsonSafely(humanMcpListText);
+  const adminToolProbes = [
+    "connections_create",
+    "connections.create",
+    "connections_list",
+    "connections_issue_credential",
+    "connections_set_signing_secret",
+  ];
+  const adminMcpDirectCallOutcomes = await Promise.all(
+    adminToolProbes.flatMap((toolName) => [
+      callGenericMcpDoor(
+        app,
+        toolName,
+        buildAuthHeaders(fixture.humanJwt, fixture.workspaceId),
+        {},
+      ),
+      callGenericMcpDoor(
+        app,
+        toolName,
+        buildAuthHeaders(fixture.agentToken, fixture.workspaceId),
+        {},
+      ),
+    ]),
+  );
+  for (const outcome of adminMcpDirectCallOutcomes) {
+    rawTexts.push(outcome.rawText);
+  }
+  const mcpExcludesAdminTools =
+    mcpListRes.ok &&
+    isRecord(mcpListDoc) &&
+    isRecord(mcpListDoc.result) &&
+    Array.isArray(mcpListDoc.result.tools) &&
+    !mcpListDoc.result.tools.some(
+      (tool) =>
+        isRecord(tool) &&
+        typeof tool.name === "string" &&
+        tool.name.toLowerCase().includes("connection"),
+    ) &&
+    humanMcpListRes.ok &&
+    isRecord(humanMcpListDoc) &&
+    isRecord(humanMcpListDoc.result) &&
+    Array.isArray(humanMcpListDoc.result.tools) &&
+    !humanMcpListDoc.result.tools.some(
+      (tool) =>
+        isRecord(tool) &&
+        typeof tool.name === "string" &&
+        tool.name.toLowerCase().includes("connection"),
+    ) &&
+    adminMcpDirectCallOutcomes.every(
+      (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",
+    );
+
   const projectedDoors = listProjectedDoors(createAppRouter());
   const projectedExcludesRealtime = projectedDoors.every(
     (door) =>
       !door.procedurePath.toLowerCase().includes("realtime") &&
       !door.meta.rest.path.toLowerCase().includes("realtime") &&
-      !door.meta.mcp.name.toLowerCase().includes("realtime"),
+      (door.meta.access !== "participant" ||
+        !door.meta.mcp.name.toLowerCase().includes("realtime")),
   );
   const trpcRealtimeTicketRes = await app.fetch(
     new Request("http://localhost/trpc/realtime.issueTicket", {
@@ -1957,6 +2148,126 @@ export async function runDoorParitySuite(
     );
   }
 
+  const ownerListConnectionsOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "connections.list",
+      humanHeaders,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/connections",
+      humanHeaders,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(app, "connections_list", humanHeaders, {}),
+  };
+  rawTexts.push(
+    ownerListConnectionsOutcomes.trpc.rawText,
+    ownerListConnectionsOutcomes.rest.rawText,
+    ownerListConnectionsOutcomes.mcp.rawText,
+  );
+  const ownerListConnectionsMatched =
+    ownerListConnectionsOutcomes.trpc.ok &&
+    ownerListConnectionsOutcomes.rest.ok &&
+    JSON.stringify(ownerListConnectionsOutcomes.trpc.body) ===
+      JSON.stringify(ownerListConnectionsOutcomes.rest.body) &&
+    !ownerListConnectionsOutcomes.mcp.ok &&
+    ownerListConnectionsOutcomes.mcp.code === "INVALID_INPUT";
+  cases.push({
+    name: "b08-connections-list-owner-rest-trpc-and-mcp-excluded",
+    matched: ownerListConnectionsMatched,
+    outcomes: ownerListConnectionsOutcomes,
+    detail: ownerListConnectionsMatched
+      ? "owner REST and tRPC matched on connections.list while MCP rejected connections_list"
+      : "mismatch on owner connections.list or MCP exclusion",
+  });
+
+  const machineListConnectionsOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "connections.list",
+      agentHeaders,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/connections",
+      agentHeaders,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(app, "connections_list", agentHeaders, {}),
+  };
+  rawTexts.push(
+    machineListConnectionsOutcomes.trpc.rawText,
+    machineListConnectionsOutcomes.rest.rawText,
+    machineListConnectionsOutcomes.mcp.rawText,
+  );
+  const machineListDeniedMatched =
+    !machineListConnectionsOutcomes.trpc.ok &&
+    machineListConnectionsOutcomes.trpc.code === "FORBIDDEN" &&
+    !machineListConnectionsOutcomes.rest.ok &&
+    machineListConnectionsOutcomes.rest.code === "FORBIDDEN" &&
+    !machineListConnectionsOutcomes.mcp.ok &&
+    machineListConnectionsOutcomes.mcp.code === "INVALID_INPUT";
+  cases.push({
+    name: "b08-connections-list-machine-denied",
+    matched: machineListDeniedMatched,
+    outcomes: machineListConnectionsOutcomes,
+    detail: machineListDeniedMatched
+      ? "machine bearer denied with FORBIDDEN on REST and tRPC and excluded from MCP"
+      : "machine bearer was not properly denied on connections.list",
+  });
+
+  if (fixture.memberHumanJwt !== undefined) {
+    const memberHeaders = buildAuthHeaders(
+      fixture.memberHumanJwt,
+      fixture.workspaceId,
+    );
+    const memberListConnectionsOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "connections.list",
+        memberHeaders,
+        {},
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/connections",
+        memberHeaders,
+        {},
+      ),
+      mcp: await callGenericMcpDoor(app, "connections_list", memberHeaders, {}),
+    };
+    rawTexts.push(
+      memberListConnectionsOutcomes.trpc.rawText,
+      memberListConnectionsOutcomes.rest.rawText,
+      memberListConnectionsOutcomes.mcp.rawText,
+    );
+    const memberListDeniedMatched =
+      !memberListConnectionsOutcomes.trpc.ok &&
+      memberListConnectionsOutcomes.trpc.code === "FORBIDDEN" &&
+      !memberListConnectionsOutcomes.rest.ok &&
+      memberListConnectionsOutcomes.rest.code === "FORBIDDEN" &&
+      !memberListConnectionsOutcomes.mcp.ok &&
+      memberListConnectionsOutcomes.mcp.code === "INVALID_INPUT";
+    cases.push({
+      name: "b08-connections-list-member-denied",
+      matched: memberListDeniedMatched,
+      outcomes: memberListConnectionsOutcomes,
+      detail: memberListDeniedMatched
+        ? "human member denied with FORBIDDEN on REST and tRPC and excluded from MCP"
+        : "human member was not properly denied on connections.list",
+    });
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -1964,9 +2275,11 @@ export async function runDoorParitySuite(
     openApiHasB05Paths &&
     openApiHasB06Paths &&
     openApiHasB07Paths &&
+    openApiHasB08Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
+    mcpExcludesAdminTools &&
     trpcExcludesRealtime &&
     mcpScopeFiltered &&
     leakedSentinels.length === 0 &&
@@ -1979,8 +2292,10 @@ export async function runDoorParitySuite(
     openApiHasB05Paths,
     openApiHasB06Paths,
     openApiHasB07Paths,
+    openApiHasB08Paths,
     mcpListsSendTool,
     mcpListsShellTool,
+    mcpExcludesAdminTools,
     mcpScopeFiltered,
     cases,
     leakedSentinels,
