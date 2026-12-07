@@ -159,10 +159,15 @@ function startTlsServer(
             typeof req.socket.servername === "string"
               ? req.socket.servername
               : null;
+          const contentLengthCount = req.rawHeaders.filter(
+            (entry, idx) =>
+              idx % 2 === 0 && entry.toLowerCase() === "content-length",
+          ).length;
           const payload = JSON.stringify({
             host: req.headers.host ?? null,
             sni,
             body: Buffer.concat(chunks).toString("utf8"),
+            ...(contentLengthCount > 1 ? { contentLengthCount } : {}),
           });
           res.writeHead(200, { "content-type": "application/json" });
           res.end(payload);
@@ -408,6 +413,7 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
             method: "POST",
             headers: {
               "content-type": "application/json",
+              "CONTENT-LENGTH": String(Buffer.byteLength('{"ping":true}')),
               host: "spoofed.evil.com",
             },
             body: '{"ping":true}',

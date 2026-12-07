@@ -240,8 +240,7 @@ function buildPinnedHeaders(
       : `${destination.hostname}:${destination.port}`;
   if (
     bodyBuffer !== undefined &&
-    !("content-length" in headers) &&
-    !("Content-Length" in headers)
+    !Object.keys(headers).some((key) => key.toLowerCase() === "content-length")
   ) {
     headers["Content-Length"] = String(bodyBuffer.length);
   }
