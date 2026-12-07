@@ -26,30 +26,25 @@ export const MAX_SEARCH_QUERY_CODE_POINTS = 256;
 export const MAX_BIGINT_SEQUENCE = 9_223_372_036_854_775_807n;
 export const MAX_INT4 = 2_147_483_647;
 
-const isWithinSignedBigIntSequence = (value: string): boolean =>
-  /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= MAX_BIGINT_SEQUENCE;
+const POSITIVE_INT64_PATTERN =
+  "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$";
+
+const NON_NEGATIVE_INT64_PATTERN = `^(?:0|${POSITIVE_INT64_PATTERN.slice(4)}`;
+
+const POSITIVE_INT64_REGEX = new RegExp(POSITIVE_INT64_PATTERN);
+const NON_NEGATIVE_INT64_REGEX = new RegExp(NON_NEGATIVE_INT64_PATTERN);
 
 export const UuidStringSchema = Schema.String.check(Schema.isUUID());
 
 export const SequenceStringSchema = Schema.String.check(
-  Schema.isPattern(/^[1-9][0-9]*$/, {
-    toJsonSchema: () => ({ pattern: "^[1-9][0-9]*$" }),
-  }),
-  Schema.makeFilter(isWithinSignedBigIntSequence, {
-    identifier: "MaxPositiveBigIntSequence",
-    description: "PostgreSQL signed 64-bit integer ceiling",
-    toJsonSchema: () => ({}),
+  Schema.isPattern(POSITIVE_INT64_REGEX, {
+    toJsonSchema: () => ({ pattern: POSITIVE_INT64_PATTERN }),
   }),
 );
 
 export const NonNegativeSequenceStringSchema = Schema.String.check(
-  Schema.isPattern(/^(0|[1-9][0-9]*)$/, {
-    toJsonSchema: () => ({ pattern: "^(0|[1-9][0-9]*)$" }),
-  }),
-  Schema.makeFilter(isWithinSignedBigIntSequence, {
-    identifier: "MaxNonNegativeBigIntSequence",
-    description: "PostgreSQL signed 64-bit integer ceiling",
-    toJsonSchema: () => ({}),
+  Schema.isPattern(NON_NEGATIVE_INT64_REGEX, {
+    toJsonSchema: () => ({ pattern: NON_NEGATIVE_INT64_PATTERN }),
   }),
 );
 
@@ -142,7 +137,6 @@ export const MentionParticipantIdsInputSchema = Schema.Array(
     (ids: readonly string[]) =>
       new Set(ids.map((id) => id.toLowerCase())).size <= MAX_MESSAGE_MENTIONS,
     {
-      identifier: "MaxUniqueMessageMentions",
       description: `at most ${MAX_MESSAGE_MENTIONS} deduplicated mention targets`,
       toJsonSchema: () => ({}),
     },

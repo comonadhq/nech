@@ -1287,4 +1287,99 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     );
     expect(readOnlyDeleteDenied.status).toBe(403);
   });
+
+  test("OpenAPI 3.1 and MCP published schemas contain no unresolved $ref and enforce int64 cursor ceilings", async () => {
+    const openApiRes = await app.fetch(
+      new Request("http://localhost/openapi.json"),
+    );
+    expect(openApiRes.status).toBe(200);
+    const openApiDoc: unknown = await openApiRes.json();
+    const serializedOpenApi = JSON.stringify(openApiDoc);
+    expect(serializedOpenApi).not.toContain('"$ref"');
+    expect(serializedOpenApi).not.toContain('"$defs"');
+
+    expect(isRecord(openApiDoc) && isRecord(openApiDoc.paths)).toBe(true);
+    if (!isRecord(openApiDoc) || !isRecord(openApiDoc.paths)) return;
+    const threadPath = openApiDoc.paths["/v1/messages/thread"];
+    expect(isRecord(threadPath) && isRecord(threadPath.get)).toBe(true);
+    if (!isRecord(threadPath) || !isRecord(threadPath.get)) return;
+    const params = threadPath.get.parameters;
+    expect(Array.isArray(params)).toBe(true);
+    if (!Array.isArray(params)) return;
+    const afterSeqParam = params.find(
+      (p) => isRecord(p) && p.name === "afterSequence",
+    );
+    expect(isRecord(afterSeqParam) && isRecord(afterSeqParam.schema)).toBe(
+      true,
+    );
+    if (!isRecord(afterSeqParam) || !isRecord(afterSeqParam.schema)) return;
+    const openApiPattern = afterSeqParam.schema.pattern;
+    expect(typeof openApiPattern).toBe("string");
+    if (typeof openApiPattern !== "string") return;
+    const openApiRe = new RegExp(openApiPattern);
+    expect(openApiRe.test("0")).toBe(true);
+    expect(openApiRe.test("9223372036854775807")).toBe(true);
+    expect(openApiRe.test("9223372036854775808")).toBe(false);
+
+    const mcpClient = new Client({
+      name: "nech-schema-audit-client",
+      version: "0.1.0",
+    });
+    const mcpTransport = new StreamableHTTPClientTransport(
+      new URL("http://localhost/mcp"),
+      {
+        requestInit: {
+          headers: {
+            authorization: `Bearer ${agentToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+        fetch: async (input, init) =>
+          app.fetch(new Request(String(input), init)),
+      },
+    );
+    await mcpClient.connect(mcpTransport);
+    try {
+      const { tools } = await mcpClient.listTools();
+      expect(JSON.stringify(tools)).not.toContain('"$ref"');
+      expect(JSON.stringify(tools)).not.toContain('"$defs"');
+
+      const threadTool = tools.find(
+        (tool) => tool.name === "messages_list_thread",
+      );
+      const readTool = tools.find(
+        (tool) => tool.name === "conversations_mark_read",
+      );
+      expect(threadTool).toBeDefined();
+      expect(readTool).toBeDefined();
+      if (threadTool === undefined || readTool === undefined) return;
+
+      const threadProps = threadTool.inputSchema.properties;
+      const readProps = readTool.inputSchema.properties;
+      expect(isRecord(threadProps) && isRecord(readProps)).toBe(true);
+      if (!isRecord(threadProps) || !isRecord(readProps)) return;
+
+      const mcpAfterSeq = threadProps.afterSequence;
+      const mcpLastRead = readProps.lastReadSequence;
+      expect(isRecord(mcpAfterSeq) && isRecord(mcpLastRead)).toBe(true);
+      if (!isRecord(mcpAfterSeq) || !isRecord(mcpLastRead)) return;
+      expect(typeof mcpAfterSeq.pattern).toBe("string");
+      expect(typeof mcpLastRead.pattern).toBe("string");
+      if (
+        typeof mcpAfterSeq.pattern !== "string" ||
+        typeof mcpLastRead.pattern !== "string"
+      ) {
+        return;
+      }
+
+      const afterRe = new RegExp(mcpAfterSeq.pattern);
+      const lastReadRe = new RegExp(mcpLastRead.pattern);
+      expect(afterRe.test("9223372036854775807")).toBe(true);
+      expect(afterRe.test("9223372036854775808")).toBe(false);
+      expect(lastReadRe.test("9223372036854775807")).toBe(true);
+      expect(lastReadRe.test("9223372036854775808")).toBe(false);
+    } finally {
+      await mcpClient.close();
+    }
+  });
 });
