@@ -210,6 +210,8 @@ as $$
 declare
   v_table text := tg_table_schema || '.' || tg_table_name;
   v_payload jsonb;
+  v_root_message_id uuid;
+  v_deleted_at timestamptz;
 begin
   if v_table = 'public.messages' then
     if tg_op = 'INSERT' then
@@ -247,6 +249,48 @@ begin
       else
         return null;
       end if;
+    else
+      return null;
+    end if;
+  elsif v_table = 'public.message_mentions' then
+    if tg_op = 'INSERT' then
+      select m.thread_root_message_id, m.deleted_at
+        into v_root_message_id, v_deleted_at
+        from public.messages m
+       where m.workspace_id = new.workspace_id
+         and m.conversation_id = new.conversation_id
+         and m.id = new.message_id;
+      if not found or v_deleted_at is not null then
+        return null;
+      end if;
+      v_payload := pg_catalog.jsonb_strip_nulls(
+        pg_catalog.jsonb_build_object(
+          't', 'message.updated',
+          'w', new.workspace_id,
+          'c', new.conversation_id,
+          'm', new.message_id,
+          'r', v_root_message_id
+        )
+      );
+    elsif tg_op = 'DELETE' then
+      select m.thread_root_message_id, m.deleted_at
+        into v_root_message_id, v_deleted_at
+        from public.messages m
+       where m.workspace_id = old.workspace_id
+         and m.conversation_id = old.conversation_id
+         and m.id = old.message_id;
+      if not found or v_deleted_at is not null then
+        return null;
+      end if;
+      v_payload := pg_catalog.jsonb_strip_nulls(
+        pg_catalog.jsonb_build_object(
+          't', 'message.updated',
+          'w', old.workspace_id,
+          'c', old.conversation_id,
+          'm', old.message_id,
+          'r', v_root_message_id
+        )
+      );
     else
       return null;
     end if;
@@ -501,6 +545,9 @@ grant select on table public.conversation_members to nech_ticket_writer;
 
 drop trigger if exists messages_notify_realtime on public.messages;
 create trigger messages_notify_realtime after insert or update of blocks, deleted_at on public.messages for each row execute function private.notify_realtime_row();
+
+drop trigger if exists message_mentions_notify_realtime on public.message_mentions;
+create trigger message_mentions_notify_realtime after insert or delete on public.message_mentions for each row execute function private.notify_realtime_row();
 
 drop trigger if exists conversation_members_notify_realtime_membership on public.conversation_members;
 create trigger conversation_members_notify_realtime_membership after insert or delete or update of revoked_at, role on public.conversation_members for each row execute function private.notify_realtime_row();

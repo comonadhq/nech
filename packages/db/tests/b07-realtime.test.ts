@@ -461,6 +461,36 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         (e) => e.t === "message.updated" && e.m === sent.value.id,
       );
 
+      parsedEvents.length = 0;
+      const mentionAdded = await editMessage(rlsDb, alice, {
+        conversationId: generalAId,
+        messageId: sent.value.id,
+        blocks: [{ type: "text", text: editedBody }],
+        mentionParticipantIds: [bobPartId],
+        expectedRevision: 1,
+      });
+      expect(mentionAdded.ok).toBe(true);
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "message.updated" && e.m === sent.value.id,
+        1000,
+      );
+
+      parsedEvents.length = 0;
+      const mentionRemoved = await editMessage(rlsDb, alice, {
+        conversationId: generalAId,
+        messageId: sent.value.id,
+        blocks: [{ type: "text", text: editedBody }],
+        mentionParticipantIds: [],
+        expectedRevision: 1,
+      });
+      expect(mentionRemoved.ok).toBe(true);
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "message.updated" && e.m === sent.value.id,
+        1000,
+      );
+
       const marked = await markConversationRead(rlsDb, bob, {
         conversationId: generalAId,
         lastReadSequence: sent.value.sequence,
