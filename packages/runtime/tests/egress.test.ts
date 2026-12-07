@@ -776,6 +776,13 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
     expect(sanitized).not.toContain("==");
 
     expect(
+      redactSecrets("sig v1,YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY= ok"),
+    ).toBe(`sig ${REDACTED} ok`);
+    expect(redactSecrets("pat nech_pat_abcdef123456- ok")).toBe(
+      `pat ${REDACTED} ok`,
+    );
+
+    expect(
       redactDestinationUrl(
         "https://hooks.acme.com/secret-cap-path/abc?token=secret",
       ),
