@@ -358,6 +358,7 @@ export function ThreadDrawer({
 
   async function handleLoadMoreReplies(): Promise<void> {
     if (
+      loading ||
       loadingMore ||
       thread === null ||
       !thread.hasMore ||
@@ -820,7 +821,7 @@ export function ThreadDrawer({
                     size="sm"
                     variant="secondary"
                     data-testid="load-more-thread-replies"
-                    disabled={loadingMore}
+                    disabled={loading || loadingMore}
                     onClick={() => void handleLoadMoreReplies()}
                   >
                     {loadingMore ? "Loading..." : "Load more replies"}

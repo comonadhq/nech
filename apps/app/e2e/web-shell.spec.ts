@@ -3459,6 +3459,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(sendPostRes.status()).toBe(201);
 
       await waitForHeldCount(1);
+      await expect(
+        drawer.getByTestId("load-more-thread-replies"),
+      ).toBeDisabled();
       const heldBeforeBob = heldCount;
 
       const bobPostRes = await fetch(
