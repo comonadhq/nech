@@ -491,8 +491,10 @@ export function startRealtimeStreamLoop(
 
   let stopped = false;
   let activeController: AbortController | null = null;
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let attempt = 0;
+  let consecutiveStream401 = 0;
 
   const setStatus = (status: RealtimeConnectionStatus): void => {
     if (!stopped) {
@@ -605,6 +607,16 @@ export function startRealtimeStreamLoop(
     if (!isCurrent()) return;
     if (!sseRes.ok || sseRes.body === null) {
       void sseRes.body?.cancel().catch(() => undefined);
+      if (!sseRes.ok && sseRes.status === 401) {
+        if (consecutiveStream401 < 1) {
+          consecutiveStream401 += 1;
+          scheduleReconnect(sseRes.headers.get("retry-after"));
+          return;
+        }
+        stopped = true;
+        options.onStatusChange?.("disconnected");
+        return;
+      }
       if (
         !sseRes.ok &&
         shouldStopRealtimeReconnect({
@@ -613,12 +625,8 @@ export function startRealtimeStreamLoop(
         })
       ) {
         stopped = true;
-        if (sseRes.status === 401) {
-          options.onUnauthorized?.();
-        } else {
-          options.onStatusChange?.("revoked");
-          options.onRevoked?.();
-        }
+        options.onStatusChange?.("revoked");
+        options.onRevoked?.();
         return;
       }
       scheduleReconnect(sseRes.headers.get("retry-after"));
@@ -627,6 +635,7 @@ export function startRealtimeStreamLoop(
 
     const parser = createSseParser();
     const reader = sseRes.body.getReader();
+    activeReader = reader;
     let sawRevoked = false;
 
     const handleFrames = (frames: readonly RawSseFrame[]): void => {
@@ -636,6 +645,7 @@ export function startRealtimeStreamLoop(
         if (parsed === undefined) continue;
         if (parsed.type === "ready") {
           attempt = 0;
+          consecutiveStream401 = 0;
           setStatus("connected");
         }
         if (parsed.type === "revoked") {
@@ -668,6 +678,9 @@ export function startRealtimeStreamLoop(
       scheduleReconnect(null);
       return;
     } finally {
+      if (activeReader === reader) {
+        activeReader = null;
+      }
       if (sawRevoked || !isCurrent()) {
         await reader.cancel().catch(() => undefined);
       }
@@ -687,6 +700,9 @@ export function startRealtimeStreamLoop(
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
+      const reader = activeReader;
+      activeReader = null;
+      void reader?.cancel().catch(() => undefined);
       const ctrl = activeController;
       activeController = null;
       ctrl?.abort();

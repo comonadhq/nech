@@ -1193,5 +1193,264 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     await Bun.sleep(50);
     expect(abortObserved).toBe(true);
     expect(cancelEvents).toBe(0);
+
+    let expiredTktCalls = 0;
+    let expiredStreamCalls = 0;
+    let expiredUnauthCalls = 0;
+    const expiredEvents: RealtimeEvent[] = [];
+    const expiredTktLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          expiredTktCalls += 1;
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        expiredStreamCalls += 1;
+        if (expiredStreamCalls === 1) {
+          return new Response(
+            JSON.stringify({
+              error: { code: "UNAUTHENTICATED", message: "ticket expired" },
+            }),
+            { status: 401 },
+          );
+        }
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                'event: ready\ndata: {"workspaceId":"11111111-1111-4111-8111-111111111111","participantId":"p1","conversationId":null}\n\n',
+              ),
+            );
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      onEvent: (evt) => expiredEvents.push(evt),
+      onUnauthorized: () => {
+        expiredUnauthCalls += 1;
+      },
+    });
+    await Bun.sleep(60);
+    expiredTktLoop.stop();
+    expect(expiredUnauthCalls).toBe(0);
+    expect(expiredTktCalls).toBe(2);
+    expect(expiredStreamCalls).toBe(2);
+    expect(expiredEvents.some((e) => e.type === "ready")).toBe(true);
+
+    let repeat401StreamCalls = 0;
+    let repeat401Unauth = 0;
+    const repeat401Statuses: RealtimeConnectionStatus[] = [];
+    const repeat401Loop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        repeat401StreamCalls += 1;
+        return new Response("{}", { status: 401 });
+      },
+      onEvent: () => undefined,
+      onStatusChange: (s) => repeat401Statuses.push(s),
+      onUnauthorized: () => {
+        repeat401Unauth += 1;
+      },
+    });
+    await Bun.sleep(60);
+    repeat401Loop.stop();
+    expect(repeat401StreamCalls).toBe(2);
+    expect(repeat401Unauth).toBe(0);
+    expect(repeat401Statuses[repeat401Statuses.length - 1]).toBe(
+      "disconnected",
+    );
+
+    let tkt401Calls = 0;
+    let tkt401Unauth = 0;
+    const tkt401Loop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async () => {
+        tkt401Calls += 1;
+        return new Response("{}", { status: 401 });
+      },
+      onEvent: () => undefined,
+      onUnauthorized: () => {
+        tkt401Unauth += 1;
+      },
+    });
+    await Bun.sleep(40);
+    tkt401Loop.stop();
+    expect(tkt401Calls).toBe(1);
+    expect(tkt401Unauth).toBe(1);
+
+    for (const status of [403, 404] as const) {
+      let calls = 0;
+      let revoked = 0;
+      const loop = startRealtimeStreamLoop({
+        ticketUrl: "/api/workspaces/acme/realtime/ticket",
+        computeDelayMs: () => 5,
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response("{}", { status });
+        },
+        onEvent: () => undefined,
+        onRevoked: () => {
+          revoked += 1;
+        },
+      });
+      await Bun.sleep(35);
+      loop.stop();
+      expect(calls).toBe(1);
+      expect(revoked).toBe(1);
+    }
+
+    let shutStreamCalls = 0;
+    const shutEvents: RealtimeEvent[] = [];
+    const shutLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        shutStreamCalls += 1;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                'event: ready\ndata: {"workspaceId":"11111111-1111-4111-8111-111111111111","participantId":"p1","conversationId":null}\n\n',
+              ),
+            );
+            if (shutStreamCalls === 1) {
+              controller.enqueue(
+                enc.encode('event: shutdown\ndata: {"reason":"shutdown"}\n\n'),
+              );
+              controller.close();
+            }
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      onEvent: (evt) => shutEvents.push(evt),
+    });
+    await Bun.sleep(60);
+    shutLoop.stop();
+    expect(shutStreamCalls).toBe(2);
+    expect(shutEvents.filter((e) => e.type === "ready")).toHaveLength(2);
+    expect(shutEvents.some((e) => e.type === "shutdown")).toBe(true);
+
+    let activeStreamCancelled = false;
+    let activeStreamAborted = false;
+    const activeReady = Promise.withResolvers<void>();
+    const activeLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        init?.signal?.addEventListener("abort", () => {
+          activeStreamAborted = true;
+        });
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                'event: ready\ndata: {"workspaceId":"11111111-1111-4111-8111-111111111111","participantId":"p1","conversationId":null}\n\n',
+              ),
+            );
+          },
+          cancel() {
+            activeStreamCancelled = true;
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      onEvent: (evt) => {
+        if (evt.type === "ready") activeReady.resolve();
+      },
+    });
+    await activeReady.promise;
+    activeLoop.stop();
+    await Bun.sleep(25);
+    expect(activeStreamAborted).toBe(true);
+    expect(activeStreamCancelled).toBe(true);
+
+    let timerCalls = 0;
+    const timerLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 50,
+      fetchImpl: async () => {
+        timerCalls += 1;
+        return new Response("{}", { status: 503 });
+      },
+      onEvent: () => undefined,
+    });
+    await Bun.sleep(15);
+    expect(timerCalls).toBe(1);
+    timerLoop.stop();
+    await Bun.sleep(80);
+    expect(timerCalls).toBe(1);
   });
 });
