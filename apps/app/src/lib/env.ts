@@ -41,12 +41,15 @@ function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
-function isHttpsWebOrigin(rawWebOrigin: string | undefined): boolean {
+function isExplicitLoopbackHttpOrigin(
+  rawWebOrigin: string | undefined,
+): boolean {
   if (rawWebOrigin === undefined || rawWebOrigin.trim() === "") return false;
   try {
-    return new URL(rawWebOrigin.trim()).protocol === "https:";
+    const parsed = new URL(rawWebOrigin.trim());
+    return parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname);
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -80,7 +83,7 @@ export function resolvePublicApiUrl(
     const allowLocalHttp =
       parsed.protocol === "http:" &&
       isLoopbackHostname(parsed.hostname) &&
-      !isHttpsWebOrigin(env.NECH_WEB_ORIGIN);
+      isExplicitLoopbackHttpOrigin(env.NECH_WEB_ORIGIN);
     if (parsed.protocol !== "https:" && !allowLocalHttp) {
       return {
         ok: false,
