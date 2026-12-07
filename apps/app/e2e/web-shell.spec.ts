@@ -1559,12 +1559,54 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
       await expect(threadDrawer.getByText(threadOnlyToken)).toBeVisible();
 
+      const capturedReplyKeys: string[] = [];
+      let simulatePostDropOnce = true;
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "POST") {
+            await route.continue();
+            return;
+          }
+          const bodyJson: unknown = route.request().postDataJSON();
+          if (
+            typeof bodyJson === "object" &&
+            bodyJson !== null &&
+            "idempotencyKey" in bodyJson &&
+            typeof bodyJson.idempotencyKey === "string"
+          ) {
+            capturedReplyKeys.push(bodyJson.idempotencyKey);
+          }
+          if (simulatePostDropOnce) {
+            simulatePostDropOnce = false;
+            await route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ invalid: true }),
+            });
+            return;
+          }
+          await route.continue();
+        },
+      );
+
       await threadDrawer
         .getByLabel("Reply in thread")
         .fill(`Channel broadcast update ${broadcastToken}`);
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(
+        threadDrawer.getByText(
+          "Received an invalid thread reply confirmation.",
+        ),
+      ).toBeVisible();
       await threadDrawer.getByLabel("Also send to channel").click();
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
-      await expect(threadDrawer.getByText(broadcastToken)).toBeVisible();
+      await expect(
+        threadDrawer.getByText(broadcastToken).first(),
+      ).toBeVisible();
+      await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
+      expect(capturedReplyKeys.length).toBe(2);
+      expect(capturedReplyKeys[0]).not.toBe(capturedReplyKeys[1]);
 
       const mainFeedItems = bobPage.getByTestId("message-item");
       await expect(

@@ -339,7 +339,10 @@ export function ThreadDrawer({
               members={members}
               selectedIds={mentionIds}
               disabled={!canReply || sending}
-              onChange={setMentionIds}
+              onChange={(nextIds) => {
+                setMentionIds(nextIds);
+                setPendingKey(null);
+              }}
               label="Mention in reply"
             />
             {isChannel ? (
@@ -348,7 +351,10 @@ export function ThreadDrawer({
                   id="thread-broadcast-checkbox"
                   checked={broadcast}
                   disabled={!canReply || sending}
-                  onCheckedChange={(checked) => setBroadcast(checked === true)}
+                  onCheckedChange={(checked) => {
+                    setBroadcast(checked === true);
+                    setPendingKey(null);
+                  }}
                 />
                 <Label
                   htmlFor="thread-broadcast-checkbox"
