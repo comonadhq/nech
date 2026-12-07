@@ -316,11 +316,8 @@ export async function handleProviderWebhook(
     }
   }
 
-  const resolved = await deps.registry.resolveCandidates(
-    provider,
-    connectionId,
-  );
-  if (resolved.status === "not_found") {
+  const parsedConnId = parseConnectionId(connectionId);
+  if (!parsedConnId.ok) {
     return c.json(
       {
         error: {
@@ -329,17 +326,6 @@ export async function handleProviderWebhook(
         },
       },
       404,
-    );
-  }
-  if (resolved.status === "unavailable") {
-    return c.json(
-      {
-        error: {
-          code: "STORAGE_UNAVAILABLE",
-          message: resolved.reason,
-        },
-      },
-      503,
     );
   }
 
@@ -364,6 +350,33 @@ export async function handleProviderWebhook(
         },
       },
       400,
+    );
+  }
+
+  const resolved = await deps.registry.resolveCandidates(
+    provider,
+    parsedConnId.value,
+  );
+  if (resolved.status === "not_found") {
+    return c.json(
+      {
+        error: {
+          code: "FORBIDDEN",
+          message: "unknown webhook connection",
+        },
+      },
+      404,
+    );
+  }
+  if (resolved.status === "unavailable") {
+    return c.json(
+      {
+        error: {
+          code: "STORAGE_UNAVAILABLE",
+          message: resolved.reason,
+        },
+      },
+      503,
     );
   }
 

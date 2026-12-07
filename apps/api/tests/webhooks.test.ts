@@ -1285,6 +1285,94 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       }),
     );
     expect(outageRes.status).toBe(503);
+
+    const stallConnId = randomUUID();
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider)
+      values (${stallConnId}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, 'webhook', 'chatgpt')`;
+    const stallSecretV1 = "whsec_c3RhbGxfdXBsb2FkX3NlY3JldF92MV8xMjM0NTY3OA==";
+    const stallSecretV2 = "whsec_c3RhbGxfdXBsb2FkX3NlY3JldF92Ml84NzY1NDMyMQ==";
+    const setStall1 = await processRuntime.runSetSigningSecret(ownerPrincipal, {
+      connectionId: stallConnId,
+      purpose: "inbound_verify",
+      secret: stallSecretV1,
+    });
+    const setStall2 = await processRuntime.runSetSigningSecret(ownerPrincipal, {
+      connectionId: stallConnId,
+      purpose: "inbound_verify",
+      secret: stallSecretV2,
+      overlapSeconds: 3600,
+    });
+    expect(setStall1.ok).toBe(true);
+    expect(setStall2.ok).toBe(true);
+    if (!setStall1.ok || !setStall2.ok) return;
+
+    const stallEventId = `evt_stall_revoke_${randomUUID()}`;
+    const stallBody = JSON.stringify({
+      eventId: stallEventId,
+      eventType: "mcp.message.created",
+      connectionId: stallConnId,
+      workspaceId: wsAId,
+      conversationId: convAId,
+      text: "Must not verify against secret revoked during body upload",
+    });
+    const stallBytes = new TextEncoder().encode(stallBody);
+    const midpoint = Math.floor(stallBytes.length / 2);
+
+    let releaseBody: (() => void) | undefined;
+    let markBodyStarted: (() => void) | undefined;
+    const bodyStarted = new Promise<void>((resolve) => {
+      markBodyStarted = resolve;
+    });
+    const bodyGate = new Promise<void>((resolve) => {
+      releaseBody = resolve;
+    });
+    const stalledStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(stallBytes.slice(0, midpoint));
+        markBodyStarted?.();
+        await bodyGate;
+        controller.enqueue(stallBytes.slice(midpoint));
+        controller.close();
+      },
+    });
+
+    const stalledReqPromise = app.fetch(
+      new Request(`http://localhost/webhooks/chatgpt/${stallConnId}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "webhook-id": stallEventId,
+          "webhook-timestamp": String(nowSec),
+          "webhook-signature": signStandardWebhook(
+            stallSecretV1,
+            stallEventId,
+            nowSec,
+            stallBody,
+          ),
+        },
+        body: stalledStream,
+      }),
+    );
+
+    await bodyStarted;
+    const revokedV1 = await processRuntime.runRevokeSigningSecret(
+      ownerPrincipal,
+      { secretId: setStall1.value.secretId },
+    );
+    expect(revokedV1.ok).toBe(true);
+    releaseBody?.();
+
+    const stalledRes = await stalledReqPromise;
+    expect(stalledRes.status).toBe(401);
+    const parsedStallConn = parseConnectionId(stallConnId);
+    expect(parsedStallConn.ok).toBe(true);
+    if (!parsedStallConn.ok) return;
+    const [stallRow] = await admin<{ count: string }[]>`
+      select count(*)::text as count
+      from public.messages
+      where workspace_id = ${wsAId}::uuid
+        and idempotency_key = ${deriveWebhookIdempotencyKey("chatgpt", parsedStallConn.value, stallEventId)}`;
+    expect(stallRow?.count).toBe("0");
   });
 
   test("[control:probe-roundtrip] probe:providers verifies ChatGPT MCP Events and Grok Bot contracts with 0 leaked sentinels", async () => {
