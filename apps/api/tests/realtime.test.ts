@@ -1525,6 +1525,134 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       await Promise.all([c2.cancel(), c3.cancel()]);
       expect(capBroker.getStats().activeStreams).toBe(0);
 
+      let semInFlight = 0;
+      let semObservedPeak = 0;
+      let semCallCount = 0;
+      const semGate1 = Promise.withResolvers<void>();
+      const semGate2 = Promise.withResolvers<void>();
+      const semFirstEntered = Promise.withResolvers<void>();
+      const semBroker = createRealtimeBroker({
+        rlsDb,
+        lookupStore,
+        allowedOrigins: [ALLOWED_ORIGIN],
+        maxConcurrentVerifies: 1,
+        coalesceMs: 1,
+        verifyAccess: async (db, principal, convIds) => {
+          semCallCount += 1;
+          const callNo = semCallCount;
+          semInFlight += 1;
+          if (semInFlight > semObservedPeak) {
+            semObservedPeak = semInFlight;
+          }
+          try {
+            const res = await verifyRealtimeAccess(db, principal, convIds);
+            if (callNo === 4) {
+              semFirstEntered.resolve();
+              await semGate1.promise;
+            } else if (callNo >= 5) {
+              await semGate2.promise;
+            }
+            return res;
+          } finally {
+            semInFlight -= 1;
+          }
+        },
+      });
+      semBroker.setListenerReadyForTest(true);
+      const semAbortA = new AbortController();
+      const semAbortB = new AbortController();
+      const semAbortC = new AbortController();
+      try {
+        const srA = await semBroker.handleStreamRequest(
+          new Request("http://localhost/v1/realtime/events", {
+            method: "GET",
+            headers: {
+              authorization: `Bearer ${readAgentToken}`,
+              "x-nech-workspace-id": wsAId,
+            },
+            signal: semAbortA.signal,
+          }),
+        );
+        const srB = await semBroker.handleStreamRequest(
+          new Request("http://localhost/v1/realtime/events", {
+            method: "GET",
+            headers: {
+              authorization: `Bearer ${guestToken}`,
+              "x-nech-workspace-id": wsAId,
+            },
+            signal: semAbortB.signal,
+          }),
+        );
+        const tktC = await issueTicket(aliceJwt, wsAId, {});
+        const srC = await semBroker.handleStreamRequest(
+          new Request("http://localhost/v1/realtime/events", {
+            method: "GET",
+            headers: {
+              authorization: `Bearer ${String(tktC.body.ticket)}`,
+              "x-nech-workspace-id": wsAId,
+            },
+            signal: semAbortC.signal,
+          }),
+        );
+        expect(srA.status).toBe(200);
+        expect(srB.status).toBe(200);
+        expect(srC.status).toBe(200);
+        const scA = collectSseStream(srA);
+        const scB = collectSseStream(srB);
+        const scC = collectSseStream(srC);
+        await Promise.all([
+          scA.waitForEvent((e) => e.event === "ready"),
+          scB.waitForEvent((e) => e.event === "ready"),
+          scC.waitForEvent((e) => e.event === "ready"),
+        ]);
+
+        semBroker.injectNotification(
+          JSON.stringify({
+            t: "auth.participant",
+            w: wsAId,
+            p: readAgentPartId,
+          }),
+        );
+        await semFirstEntered.promise;
+
+        semBroker.injectNotification(
+          JSON.stringify({
+            t: "auth.participant",
+            w: wsAId,
+            p: guestPartId,
+          }),
+        );
+
+        const bargeDone = semGate1.promise
+          .then(() => undefined)
+          .then(() => {
+            semBroker.injectNotification(
+              JSON.stringify({
+                t: "auth.participant",
+                w: wsAId,
+                p: alicePartId,
+              }),
+            );
+          });
+        semGate1.resolve();
+        await bargeDone;
+        await Bun.sleep(20);
+        semGate2.resolve();
+        await Bun.sleep(40);
+
+        expect(semObservedPeak).toBe(1);
+        expect(semBroker.getStats().peakConcurrentVerifies).toBe(1);
+
+        semAbortA.abort();
+        semAbortB.abort();
+        semAbortC.abort();
+        await Promise.all([scA.cancel(), scB.cancel(), scC.cancel()]);
+      } finally {
+        semGate1.resolve();
+        semGate2.resolve();
+        semBroker.shutdown();
+      }
+
       const timeoutCalls: {
         readonly path: string;
         readonly seconds: number;

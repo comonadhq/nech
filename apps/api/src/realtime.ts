@@ -150,16 +150,15 @@ function createSemaphore(maxConcurrent: number): {
     await new Promise<void>((resolve) => {
       waiters.push(resolve);
     });
-    active += 1;
-    if (active > peak) peak = active;
   };
 
   const release = (): void => {
-    active -= 1;
     const next = waiters.shift();
     if (next !== undefined) {
       next();
+      return;
     }
+    active -= 1;
   };
 
   return {
