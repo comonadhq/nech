@@ -79,8 +79,8 @@ Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M1.
 Blocks.
 - B05 Workspace creation, switcher, single-use Workspace Invites, Channel and DM lifecycle, and versioned Channel Instructions. Lane. b. Brief. done.
-- B06 Threaded messages, validated Mentions, append-only Message Revisions, soft deletes, scoped search, and unread cursors. Lane. c. Depends on. B05. Brief. B06.md.
-- B07 API SSE Realtime authorization (`REALTIME-SCOPE-01`), PostgreSQL LISTEN fan-out, revocation cutoff, and M2 E2E acceptance suite. Lane. c. Depends on. B05, B06. Brief. stub.
+- B06 Threaded messages, validated Mentions, append-only Message Revisions, soft deletes, scoped search, and unread cursors. Lane. c. Depends on. B05. Brief. done.
+- B07 API SSE Realtime authorization (`REALTIME-SCOPE-01`), PostgreSQL LISTEN fan-out, revocation cutoff, and M2 E2E acceptance suite. Lane. c. Depends on. B05, B06. Brief. B07.md.
 
 ### M3 Connectivity, outbox delivery, and offline polling work reliably
 
