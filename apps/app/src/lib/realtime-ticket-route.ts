@@ -19,6 +19,7 @@ import { isRecord } from "./shared";
 
 const TICKET_RATE_LIMIT_MAX = 30;
 const TICKET_RATE_LIMIT_WINDOW_MS = 60_000;
+const TICKET_RATE_LIMIT_MAX_KEYS = 10_000;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EXTRA_SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -37,14 +38,26 @@ export interface TicketRateLimiter {
 export function createTicketRateLimiter(
   maxRequests: number = TICKET_RATE_LIMIT_MAX,
   windowMs: number = TICKET_RATE_LIMIT_WINDOW_MS,
+  maxKeys: number = TICKET_RATE_LIMIT_MAX_KEYS,
 ): TicketRateLimiter {
   const hitsByKey = new Map<string, number[]>();
+
+  const pruneExpired = (cutoff: number): void => {
+    for (const [k, timestamps] of hitsByKey) {
+      const last = timestamps[timestamps.length - 1];
+      if (last === undefined || last <= cutoff) {
+        hitsByKey.delete(k);
+      }
+    }
+  };
+
   return {
     check(key: string, nowMs: number) {
       const cutoff = nowMs - windowMs;
       const existing = hitsByKey.get(key) ?? [];
       const recent = existing.filter((ts) => ts > cutoff);
       if (recent.length >= maxRequests) {
+        hitsByKey.delete(key);
         hitsByKey.set(key, recent);
         const oldest = recent[0] ?? nowMs;
         const retryAfterSeconds = Math.max(
@@ -53,7 +66,16 @@ export function createTicketRateLimiter(
         );
         return { allowed: false, retryAfterSeconds };
       }
+      if (!hitsByKey.has(key) && hitsByKey.size >= maxKeys) {
+        pruneExpired(cutoff);
+        while (hitsByKey.size >= maxKeys) {
+          const oldestKey = hitsByKey.keys().next().value;
+          if (oldestKey === undefined) break;
+          hitsByKey.delete(oldestKey);
+        }
+      }
       recent.push(nowMs);
+      hitsByKey.delete(key);
       hitsByKey.set(key, recent);
       return { allowed: true };
     },
@@ -129,7 +151,17 @@ export async function handleRealtimeTicketPost(
     );
   }
 
-  const rawText = await request.text();
+  let rawText: string;
+  try {
+    rawText = await request.text();
+  } catch {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "unable to read request body",
+      EXTRA_SECURITY_HEADERS,
+    );
+  }
   const parsedBody = parseTicketBody(rawText);
   if (!parsedBody.ok) {
     return jsonError(

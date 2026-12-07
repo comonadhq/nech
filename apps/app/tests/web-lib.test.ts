@@ -853,6 +853,41 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     );
     expect(csrfDenied.status).toBe(403);
     expect(csrfDenied.headers.get("cache-control")).toContain("no-store");
+    expect(csrfDenied.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const missingOriginReq = new NextRequest(
+      "http://localhost:3700/api/workspaces/acme-hq/realtime/ticket",
+      {
+        method: "POST",
+        headers: {
+          host: "localhost:3700",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      },
+    );
+    const missingOriginDenied = await handleRealtimeTicketPost(
+      missingOriginReq,
+      "acme-hq",
+    );
+    expect(missingOriginDenied.status).toBe(403);
+    expect(missingOriginDenied.headers.get("referrer-policy")).toBe(
+      "no-referrer",
+    );
+
+    const malformedJson = await handleRealtimeTicketPost(
+      makeReq({ body: "{not-json" }),
+      "acme-hq",
+    );
+    expect(malformedJson.status).toBe(400);
+    expect(malformedJson.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const badConvUuid = await handleRealtimeTicketPost(
+      makeReq({ body: JSON.stringify({ conversationId: "not-a-uuid" }) }),
+      "acme-hq",
+    );
+    expect(badConvUuid.status).toBe(400);
+    expect(badConvUuid.headers.get("referrer-policy")).toBe("no-referrer");
 
     const queryDenied = await handleRealtimeTicketPost(
       makeReq({
@@ -961,8 +996,35 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       }),
     });
     expect(apiDown.status).toBe(503);
+    expect(apiDown.headers.get("referrer-policy")).toBe("no-referrer");
     const downBody: unknown = await apiDown.json();
     expect(isRecord(downBody) && isRecord(downBody.error)).toBe(true);
+
+    for (const [upstreamStatus, code] of [
+      [403, "FORBIDDEN"],
+      [404, "CONVERSATION_UNAVAILABLE"],
+    ] as const) {
+      const upstreamErr = await handleRealtimeTicketPost(makeReq(), "acme-hq", {
+        ...deps,
+        rateLimiter: createTicketRateLimiter(10, 60_000),
+        issueTicket: async () => ({
+          ok: false,
+          status: upstreamStatus,
+          code,
+          message: "denied",
+        }),
+      });
+      expect(upstreamErr.status).toBe(upstreamStatus);
+      expect(upstreamErr.headers.get("cache-control")).toContain("no-store");
+      expect(upstreamErr.headers.get("referrer-policy")).toBe("no-referrer");
+    }
+
+    const boundedLimiter = createTicketRateLimiter(1, 60_000, 2);
+    expect(boundedLimiter.check("k1", 1000).allowed).toBe(true);
+    expect(boundedLimiter.check("k1", 1001).allowed).toBe(false);
+    expect(boundedLimiter.check("k2", 1002).allowed).toBe(true);
+    expect(boundedLimiter.check("k3", 1003).allowed).toBe(true);
+    expect(boundedLimiter.check("k1", 1004).allowed).toBe(true);
   });
 
   test("[control:web-realtime-parser] [control:web-realtime-parser-boundary] parses split multi-byte UTF-8, split CRLF/CR/LF, multiline data, ping comments, and oversized frames safely", () => {
