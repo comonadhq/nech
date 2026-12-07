@@ -632,13 +632,15 @@ export async function verifyRealtimeAccess(
         };
       }
 
+      const idArrayLiteral = `{${uniqueIds.join(",")}}`;
       const memberRows = await tx.execute(
-        sql`select cid::text as conversation_id
-        from unnest(array[${sql.join(
-          uniqueIds.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}]) as cid
-        where private.is_conversation_member(${principal.workspaceId}::uuid, cid)`,
+        sql`select cm.conversation_id::text as conversation_id
+        from public.conversation_members cm
+        where cm.workspace_id = ${principal.workspaceId}::uuid
+          and cm.participant_id = ${principal.participantId}::uuid
+          and cm.revoked_at is null
+          and cm.conversation_id = any(${idArrayLiteral}::uuid[])
+          and private.is_conversation_member(${principal.workspaceId}::uuid, cm.conversation_id)`,
       );
       const allowed = new Set<ConversationId>();
       for (const row of memberRows) {

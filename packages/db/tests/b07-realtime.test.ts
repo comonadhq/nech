@@ -1075,6 +1075,25 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       expect(readAgentAccess.value.allowed.has(generalAId)).toBe(true);
       expect(readAgentAccess.value.allowed.has(privateAId)).toBe(false);
     }
+
+    const hugeBatch: ConversationId[] = [generalAId, privateAId];
+    for (let i = 0; i < 66_000; i += 1) {
+      hugeBatch.push(
+        must(
+          parseConversationId(
+            `00000000-0000-4000-8000-${i.toString(16).padStart(12, "0")}`,
+          ),
+        ),
+      );
+    }
+    const hugeAccess = await verifyRealtimeAccess(rlsDb, alice, hugeBatch);
+    expect(hugeAccess.ok).toBe(true);
+    if (hugeAccess.ok) {
+      expect(hugeAccess.value.active).toBe(true);
+      expect(hugeAccess.value.allowed.size).toBe(2);
+      expect(hugeAccess.value.allowed.has(generalAId)).toBe(true);
+      expect(hugeAccess.value.allowed.has(privateAId)).toBe(true);
+    }
   });
 
   test("[control:b07-upgrade] forward migration upgrades a live B06 database cleanly with 19 FORCE RLS tables and TRUNCATE revoke_all trigger", async () => {
