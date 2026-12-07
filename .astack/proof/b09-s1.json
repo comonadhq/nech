@@ -1,0 +1,392 @@
+{
+  "version": 1,
+  "change": "b09-s1",
+  "base": "03be6772ec0dd97acd001bf8a14f1bb8d50cb147",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B09-PROOF-EXECUTION-01" },
+    { "path": "NOTICE.md", "obligation": "B09-WORKER-KEYRING-01" },
+    { "path": "apps/api/**", "obligation": "B09-DELIVERY-DOORS-01" },
+    { "path": "apps/app/**", "obligation": "B09-THREAD-DRAIN-01" },
+    { "path": "apps/worker/**", "obligation": "OUTBOX-RECOVERY-01" },
+    { "path": "bun.lock", "obligation": "B09-WORKER-KEYRING-01" },
+    { "path": "docs/**", "obligation": "B09-SQL-ROLES-01" },
+    {
+      "path": "formal/B09OutboxDeliveryInbox.*",
+      "obligation": "B09-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B09-WORKER-DEADLINE-01"
+    },
+    { "path": "packages/auth/**", "obligation": "B09-DELIVERY-DOORS-01" },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B09-INBOX-DOOR-PARITY-01"
+    },
+    { "path": "packages/db/**", "obligation": "OUTBOX-RECOVERY-01" },
+    { "path": "packages/domain/**", "obligation": "B09-RETRY-CLASSIFIER-01" },
+    {
+      "path": "packages/protocols/**",
+      "obligation": "B09-OUTBOUND-SIGNING-01"
+    },
+    { "path": "packages/runtime/**", "obligation": "B09-EGRESS-DNS-SPLIT-01" },
+    { "path": "packages/supabase/**", "obligation": "B09-SQL-ROLES-01" },
+    { "path": "tests/**", "obligation": "B09-PROOF-EXECUTION-01" },
+    { "path": "tooling/**", "obligation": "B09-SQL-ROLES-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/db/src/delivery.ts",
+      "symbol": "DeliverySummary"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Delivery",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Leased outbox deliveries fence stale workers with monotonic lease_token CAS so expired completions never mutate state or duplicate immutable attempt rows",
+        "modelRef": "StaleFenceRejected"
+      },
+      {
+        "name": "Every delivery attempt row in private.delivery_attempts uses a distinct (workspace_id, delivery_id, lease_token) key across lease takeovers, retries, claim-time dead-letters, and admin redrives",
+        "modelRef": "NoDuplicateAttemptRow"
+      },
+      {
+        "name": "Outbox expansion covers every active non-sender connection with a destination URL, caps retries at 8 attempts and 24h TTL, never starts a new claim after revocation, and keeps outbox aggregate status synchronized with child deliveries",
+        "modelRef": "OutboxMatchesDeliveries"
+      },
+      {
+        "name": "Workspace inbox_cursor allocation commits in order under tail pg_advisory_xact_lock so concurrent appends and cursor polls skip zero accessible rows",
+        "modelRef": "MonotonicInboxCursor"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0005-credential-lookup-and-revoke-write-locking.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0008-encrypted-connection-secrets-and-pinned-egress.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b09-s1-links.json",
+      "criteria": [
+        "B09-SQL-ROLES-01",
+        "B09-WORKER-SCOPE-01",
+        "B09-ATTEMPT-IMMUTABILITY-01",
+        "B09-UPGRADE-CUTOVER-01",
+        "B09-LOCK-ORDER-01",
+        "OUTBOX-RECOVERY-01",
+        "B09-EXPAND-01",
+        "B09-OUTBOX-AGGREGATE-01",
+        "B09-FENCING-CAS-01",
+        "B09-ATTEMPT-LIMITS-01",
+        "B09-REVOCATION-WINDOW-01",
+        "B09-WORKER-DEADLINE-01",
+        "B09-SWEEP-01",
+        "B09-ENQUEUE-01",
+        "B09-EGRESS-DNS-SPLIT-01",
+        "B09-RETRY-CLASSIFIER-01",
+        "B09-OUTBOUND-SIGNING-01",
+        "B09-PAYLOAD-01",
+        "B09-WORKER-REDACTION-01",
+        "B09-WORKER-KEYRING-01",
+        "B09-DELIVERY-LIST-CURSOR-01",
+        "B09-DELIVERY-DOORS-01",
+        "B09-REDRIVE-SELECTION-01",
+        "B09-REDRIVE-AUDIT-01",
+        "INBOX-CURSOR-01",
+        "B09-INBOX-ORDER-01",
+        "B09-INBOX-PAGING-01",
+        "B09-INBOX-DOOR-PARITY-01",
+        "B09-INBOX-PRIVACY-01",
+        "B09-INBOX-DELETIONS-01",
+        "B09-THREAD-DRAIN-01",
+        "B09-THREAD-IDENTITY-01",
+        "B09-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "DeliveryAdminFailure | MessageQueryFailure | StorageFailure",
+      "observation": "PostgreSQL 21-table FORCE RLS rows across 12 restricted roles, deadlock-free lock and inbox cursor barrier races, live dual-signed local-TLS worker drain and sweep on Node 22, REST/tRPC/OpenAPI/MCP parity doors with strict boolean query parsing, and 10-spec built Playwright web E2E with 5/5 abort-drain repeat stability",
+      "rejection": "Stale lease completions, cross-outbox or direct worker mutations, revoked or expired targets, invalid query booleans, non-admin callers on deliveries doors, MCP calls to deliveries doors, and corrupt or unreadable worker key rings fail closed with typed errors and zero secret leaks"
+    },
+    "objects": [
+      {
+        "name": "DeliverySummary",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "DeliverySummary"
+        }
+      },
+      {
+        "name": "ClaimDeliveryResult",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "ClaimDeliveryResult"
+        }
+      },
+      {
+        "name": "CompleteDeliveryInput",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "CompleteDeliveryInput"
+        }
+      },
+      {
+        "name": "CompleteDeliveryResult",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "CompleteDeliveryResult"
+        }
+      },
+      {
+        "name": "RedriveDeliveriesInput",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "RedriveDeliveriesInput"
+        }
+      },
+      {
+        "name": "RedriveDeliveriesResult",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "RedriveDeliveriesResult"
+        }
+      },
+      {
+        "name": "SignedWebhookSendRequest",
+        "link": {
+          "path": "packages/runtime/src/delivery-sender.ts",
+          "symbol": "SignedWebhookSendRequest"
+        }
+      },
+      {
+        "name": "DeliveryAttemptOutcome",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "DeliveryAttemptOutcome"
+        }
+      },
+      {
+        "name": "AttemptVerdict",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "AttemptVerdict"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "claimDelivery",
+        "from": "DeliverySummary",
+        "to": "ClaimDeliveryResult",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "claimDelivery"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "sendSignedWebhook",
+        "from": "SignedWebhookSendRequest",
+        "to": "DeliveryAttemptOutcome",
+        "link": {
+          "path": "packages/runtime/src/delivery-sender.ts",
+          "symbol": "sendSignedWebhook"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "classifyAttemptOutcome",
+        "from": "DeliveryAttemptOutcome",
+        "to": "AttemptVerdict",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "classifyAttemptOutcome"
+        },
+        "effects": []
+      },
+      {
+        "name": "completeDelivery",
+        "from": "CompleteDeliveryInput",
+        "to": "CompleteDeliveryResult",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "completeDelivery"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "redriveDeliveries",
+        "from": "RedriveDeliveriesInput",
+        "to": "RedriveDeliveriesResult",
+        "link": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "redriveDeliveries"
+        },
+        "effects": ["network"]
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["sendSignedWebhook", "classifyAttemptOutcome"],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two delivery or inbox executions are equal when they converge on identical monotonic lease_token fencing, identical immutable private.delivery_attempts rows, identical redrive audit records, identical dual-key signed pinned HTTPS requests, and gap-free workspace inbox_cursor ordering",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b09-fencing-cas"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b09-redrive-selection"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b09-lock-order"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b09-sql-roles"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:b09-outbound-signing"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:b09-inbox-order"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b09-delivery.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "NOLOGIN NOBYPASSRLS nech_delivery_writer SECURITY DEFINER outbox expansion, fenced lease claim, payload read, CAS completion, and audited admin redrive RPCs over 21 FORCE RLS tables and 12 restricted roles, immutable private.delivery_attempts, revoked legacy nech_worker table and column writes, tail pg_advisory_xact_lock(9090, hashtext(ws)) inbox cursor serialization, Node 22 fail-closed key-ring delivery drain and 1-minute sweeper, dual-key Standard Webhooks signing over pinned node:https, and thread-identity-bound drawer drain state",
+    "callersKnow": [
+      "Trigger.dev Node 22 workers drain due deliveries inside a 35s cutoff under 60s maxDuration using 90s leases fenced by monotonic lease_token CAS, retrying transient failures with 15s to 15m jitter up to 8 attempts and 24h TTL while dead-lettering terminal failures immediately",
+      "Outbound webhook payloads rebuild per attempt via assembleConversationMessages preserving exact 64-bit sequences, sign all active outbound_sign keys with stable webhook-id dlv_<deliveryId>, and deliver exclusively through IP-pinned node:https with EgressDnsError separated from SSRF DestinationRejected",
+      "Workspace human owners and admins list deliveries with stable keyset pagination and explicitly redrive 1 row or up to 50 rows per active connection via flat REST and tRPC doors excluded from /mcp, preserving attempt history and writing delivery.redriven audit rows",
+      "Participants with messages:read poll ordered multi-conversation inbox items after bigint inboxCursor via GET /v1/inbox, tRPC inbox.poll, and MCP inbox_poll with strict true/false boolean query parsing, tombstones ahead of cursor, and zero skipped rows under concurrent appends"
+    ],
+    "deletionTest": "Removing monotonic lease_token CAS, claim-time token bumps, nech_delivery_writer privilege narrowing, tail workspace advisory locking on inbox_cursor, EgressDnsError separation, or thread-identity-bound drawer drain counters would re-open stale completion corruption, duplicate attempt PK violations, direct worker table writes, skipped inbox cursors, terminal misclassification of DNS blips, or lost/cross-thread drawer drains",
+    "alternatives": [
+      {
+        "name": "Expand nech_connection_writer or keep mutable JSONB attempt logs on public.deliveries",
+        "rejectedBecause": "Couples worker delivery grants with bearer credential minting and allows mutating or truncating delivery attempt history"
+      },
+      {
+        "name": "Unserialized identity inbox_cursor or a separate mutation-feed table",
+        "rejectedBecause": "Allows out-of-order transaction commits to hide rows permanently behind a client's afterCursor or duplicates inbox authorization"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "expandOutbox"
+        },
+        "modelAction": "Expand"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "claimDelivery"
+        },
+        "modelAction": "ClaimLease"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "completeDelivery"
+        },
+        "modelAction": "Complete"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "redriveDeliveries"
+        },
+        "modelAction": "Redrive"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "pollInbox"
+        },
+        "modelAction": "Poll"
+      }
+    ],
+    "omitted": [
+      "MCP OAuth 2.1 PKCE and web Connections or Delivery UI (B10), cloud KMS integration (M8), and dropping the unused legacy outbox_events.attempts column are out of scope for B09"
+    ]
+  },
+  "model": {
+    "module": "formal/B09OutboxDeliveryInbox.tla",
+    "config": "formal/B09OutboxDeliveryInbox.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Targets = {t1, t2}, Workers = {w1, w2}, Appenders = {a1, a2}, MaxAttempts = 2, MaxRedrive = 1 modeling two-phase serialized inbox cursor allocation and polling followed by outbox expansion, fenced lease claims, lease expiry takeovers, claim-time dead-letters, stale worker completions, target revocation, TTL expiry, and bounded explicit redrive"
+    ],
+    "fairness": [
+      "Weak fairness on Expand, ClaimDeadLetter, Expire, Complete, Allocate, Finish, and Poll plus strong fairness on ClaimLease guarantee every inbox append is polled and every outbox eventually reaches delivered or dead_letter"
+    ],
+    "invariants": [
+      "TypeOK",
+      "StaleFenceRejected",
+      "NoDuplicateAttemptRow",
+      "SingleActiveLease",
+      "BoundedAttemptsOrTtl",
+      "NoDeliveryAfterRevoke",
+      "ExpandedCoversActive",
+      "MonotonicInboxCursor",
+      "OutboxMatchesDeliveries"
+    ],
+    "properties": [
+      "ExplicitRedriveOnly",
+      "CursorNeverRegresses",
+      "EventualTerminalOrDelivered"
+    ]
+  },
+  "negative": {
+    "file": "formal/B09OutboxDeliveryInbox.tla",
+    "action": "Complete",
+    "original": "ok == wToken[w] = token[t] /\\ dstatus[t] = \"leased\"",
+    "replacement": "ok == dstatus[t] = \"leased\"",
+    "defect": "Removing the monotonic lease_token CAS guard in Complete allows a stale worker whose lease expired and was taken over to apply its late completion, violating StaleFenceRejected",
+    "expect": {
+      "kind": "invariant",
+      "name": "StaleFenceRejected"
+    }
+  },
+  "limits": [
+    "The TLA+ model abstracts away PostgreSQL multi-table row-lock ordering (participants, outbox_events, deliveries, connections) and the bounded in-flight HTTP send window after revoke; lock-order deadlock freedom and post-revoke cutoff bounds are proved directly by PostgreSQL barrier tests and pgTAP.",
+    "Local verification uses ephemeral AES-256 keys, local PostgreSQL, local TLS receivers on Bun 1.4.5 and Node 22.20.0, and built local next start rather than hosted Trigger.dev cloud workers or cloud KMS."
+  ]
+}

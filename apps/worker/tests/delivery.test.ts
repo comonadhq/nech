@@ -354,7 +354,7 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
     }
   });
 
-  test("[control:outbox-recovery] [control:b09-outbound-signing] [control:b09-payload] [control:b09-sweep] [control:b09-worker-deadline] [control:b09-enqueue] delivers dual-signed TLS webhooks with bigint sequences, rebuilds tombstones on retry, recovers crashed leases via sweep, and notifies post-commit", async () => {
+  test("[control:outbox-recovery] [control:b09-outbound-signing-worker] [control:b09-payload-worker] [control:b09-sweep] [control:b09-worker-deadline] [control:b09-enqueue] delivers dual-signed TLS webhooks with bigint sequences, rebuilds tombstones on retry, recovers crashed leases via sweep, and notifies post-commit", async () => {
     receivedRequests = [];
     responsePlan = [];
 

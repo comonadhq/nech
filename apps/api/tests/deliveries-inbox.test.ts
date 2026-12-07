@@ -237,7 +237,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     "x-nech-workspace-id": wsBId,
   });
 
-  test("[control:b09-inbox-door-parity] [control:b09-inbox-privacy] [control:b09-inbox-deletions] [control:b09-enqueue] inbox.poll enforces strict boolean query parsing, tombstones, external-contact privacy, and post-commit enqueue redaction", async () => {
+  test("[control:b09-inbox-door-parity] [control:b09-inbox-privacy-api] [control:b09-inbox-deletions-api] [control:b09-enqueue-api] inbox.poll enforces strict boolean query parsing, tombstones, external-contact privacy, and post-commit enqueue redaction", async () => {
     const startNotifyCount = notifications.length;
     const leakedSecret = "whsec_c2VjcmV0X25vdGlmeV9sZWFrXzEyMzQ1Njc4OTA=";
     failNextNotifyWith = `trigger sdk error with ${leakedSecret}`;
@@ -472,7 +472,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     ).toEqual(guestBody);
   });
 
-  test("[control:b09-delivery-list-cursor] [control:b09-delivery-doors] [control:b09-redrive-selection] [control:b09-redrive-audit] deliveries.list and deliveries.redrive enforce keyset cursor pagination, concurrent single redrive race, batch redrive, audit, and admin boundaries", async () => {
+  test("[control:b09-delivery-list-cursor] [control:b09-delivery-doors] [control:b09-redrive-selection-api] [control:b09-redrive-audit-api] deliveries.list and deliveries.redrive enforce keyset cursor pagination, concurrent single redrive race, batch redrive, audit, and admin boundaries", async () => {
     const tiedAt = "2026-12-08T12:00:00.000Z";
     const msgAId = randomUUID();
     const msgBId = randomUUID();

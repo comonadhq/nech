@@ -3230,7 +3230,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     }
   });
 
-  test("[control:b09-thread-drain] thread drawer keeps drain intent when a concurrent realtime refresh aborts page 1", async ({
+  test("[control:b09-thread-drain-abort] thread drawer keeps drain intent when a concurrent realtime refresh aborts page 1", async ({
     browser,
   }) => {
     const suffix = randomUUID().slice(0, 8);
