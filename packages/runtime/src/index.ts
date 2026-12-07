@@ -175,6 +175,8 @@ export {
   ParticipantInvocation,
   type CreateProcessRuntimeOptions,
   type CreateRlsProcessLayerOptions,
+  type DeliveryEnqueueNotification,
+  type DeliveryNotifier,
   type NechProcessRuntime,
   type ParticipantInvocationService,
   type ProcessRuntimeServices,
@@ -189,6 +191,7 @@ export {
   decodeDeliveryJob,
   makeWorkerUnitOfWorkLayer,
   makeWorkerUnitOfWorkService,
+  type CreateWorkerRuntimeOptions,
   type WorkerProcessRuntime,
   type WorkerProcessServices,
 } from "./worker";

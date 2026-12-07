@@ -242,10 +242,13 @@ export type DeliveryStopReason = "drained" | "deadline" | "busy";
 export interface DeliveryJobResult {
   readonly workspaceId: string;
   readonly outboxId: string;
-  readonly messageId: string;
-  readonly conversationId: string;
-  readonly sequence: string;
-  readonly status: string;
+  readonly targets: number;
+  readonly attempted: number;
+  readonly sent: number;
+  readonly retrying: number;
+  readonly deadLettered: number;
+  readonly staleLease: number;
+  readonly stoppedBy: DeliveryStopReason;
 }
 
 export interface DeliverySweepResult {

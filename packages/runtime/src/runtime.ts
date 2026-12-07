@@ -16,10 +16,12 @@ import {
 } from "@nech/application";
 import {
   isVerifiedPrincipal,
+  type OutboxId,
   type ParticipantPrincipal,
   type Result,
   type SecretCipher,
   type UserId,
+  type WorkspaceId,
 } from "@nech/auth";
 import type { RlsDb } from "@nech/db";
 import {
@@ -141,6 +143,7 @@ import {
   type DnsLookupFn,
   type EgressPolicy,
 } from "./egress";
+import { redactSecrets } from "./redaction";
 import {
   makeConnectionUnitOfWorkLayer,
   makeUnitOfWorkLayer,
@@ -519,8 +522,20 @@ function exitToResult<A, E>(
   };
 }
 
+export interface DeliveryEnqueueNotification {
+  readonly workspaceId: WorkspaceId;
+  readonly outboxId: OutboxId;
+  readonly idempotencyKey: string;
+}
+
+export type DeliveryNotifier = (
+  notification: DeliveryEnqueueNotification,
+) => Promise<void>;
+
 export interface CreateProcessRuntimeOptions {
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
+  readonly deliveryNotifier?: DeliveryNotifier | undefined;
+  readonly onDeliveryNotifyError?: ((reason: string) => void) | undefined;
 }
 
 export function createProcessRuntime(
@@ -529,6 +544,8 @@ export function createProcessRuntime(
 ): NechProcessRuntime {
   const managed = ManagedRuntime.make(layer);
   const destinationPolicy = runtimeOptions?.destinationPolicy;
+  const deliveryNotifier = runtimeOptions?.deliveryNotifier;
+  const onDeliveryNotifyError = runtimeOptions?.onDeliveryNotifyError;
 
   const runEffect = async <A, E>(
     effect: Effect.Effect<A, E, ProcessRuntimeServices>,
@@ -614,6 +631,32 @@ export function createProcessRuntime(
             const messaging = yield* MessagingService;
             return yield* messaging.send(sendCommand);
           });
+        }),
+        Effect.tap((posted) => {
+          if (deliveryNotifier === undefined || posted.outboxId === undefined) {
+            return Effect.void;
+          }
+          const outboxId = posted.outboxId;
+          return Effect.forkDetach(
+            Effect.tryPromise({
+              try: () =>
+                deliveryNotifier({
+                  workspaceId: principal.workspaceId,
+                  outboxId,
+                  idempotencyKey: `outbox:${outboxId}`,
+                }),
+              catch: (error) =>
+                redactSecrets(
+                  error instanceof Error ? error.message : String(error),
+                ),
+            }).pipe(
+              Effect.catch((redacted) =>
+                Effect.sync(() => {
+                  onDeliveryNotifyError?.(redacted);
+                }),
+              ),
+            ),
+          ).pipe(Effect.asVoid);
         }),
         Effect.flatMap(encodePosted),
       );

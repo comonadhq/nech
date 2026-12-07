@@ -19,10 +19,16 @@ import {
   createRlsProcessLayer,
   humanWorkspacesContract,
   isRecord,
+  redactSecrets,
   resolveEgressPolicyFromEnv,
+  type DeliveryNotifier,
   type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
+import {
+  configure as configureTriggerSdk,
+  tasks as triggerTasks,
+} from "@trigger.dev/sdk";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
 import {
@@ -783,6 +789,24 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
 
   const secretCipher = createSecretCipher(keyRingResult.value);
   const rlsDb = createRlsDb({ connectionString: databaseUrl });
+  const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
+  let deliveryNotifier: DeliveryNotifier | undefined;
+  if (triggerSecretKey !== undefined && triggerSecretKey !== "") {
+    configureTriggerSdk({ secretKey: triggerSecretKey });
+    deliveryNotifier = async (notification) => {
+      await triggerTasks.trigger(
+        "deliver-message",
+        {
+          workspaceId: notification.workspaceId,
+          outboxId: notification.outboxId,
+        },
+        {
+          idempotencyKey: notification.idempotencyKey,
+          idempotencyKeyTTL: "1h",
+        },
+      );
+    };
+  }
   const runtime = createProcessRuntime(
     createRlsProcessLayer(rlsDb, {
       secretCipher,
@@ -791,6 +815,12 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     {
       destinationPolicy: {
         allowLoopback: egressPolicyResult.value.allowLoopback,
+      },
+      deliveryNotifier,
+      onDeliveryNotifyError: (reason) => {
+        console.error(
+          `delivery enqueue notification failed: ${redactSecrets(reason, triggerSecretKey ? [triggerSecretKey] : [])}`,
+        );
       },
     },
   );

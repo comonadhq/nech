@@ -16,6 +16,7 @@
     "@nech/domain": "workspace:*",
     "@nech/protocols": "workspace:*",
     "@nech/runtime": "workspace:*",
+    "@trigger.dev/sdk": "catalog:",
     "@trpc/server": "catalog:",
     "hono": "catalog:",
     "jose": "catalog:"

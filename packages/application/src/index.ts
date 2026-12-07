@@ -10,12 +10,25 @@ export {
   type DestinationResolverService,
 } from "./connections";
 export {
+  DeliveryEnvironment,
   DeliveryService,
   DeliveryServiceLive,
   executeDeliveryJob,
+  OutboundWebhookSender,
+  runDeliverySweep,
   WorkerUnitOfWork,
+  type ClaimedDeliveryWork,
+  type CompleteDeliveryCommand,
+  type CompleteDeliveryOutcome,
+  type DeliveryEnvelopeSnapshot,
+  type DeliveryEnvironmentService,
   type DeliveryServiceShape,
-  type ScopedOutboxRecord,
+  type DueOutboxItem,
+  type ExecuteDeliveryOptions,
+  type ExpandOutboxOutcome,
+  type OutboundWebhookSenderService,
+  type OutboundWebhookSendInput,
+  type RunDeliverySweepOptions,
   type WorkerUnitOfWorkService,
 } from "./delivery";
 export {
