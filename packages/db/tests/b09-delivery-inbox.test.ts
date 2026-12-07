@@ -1565,4 +1565,99 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       expect(unreadOnlyPage.value.items.length).toBe(3);
     }
   });
+
+  test("enforces 5s statement_timeout and 2s lock_timeout on worker transactions and pre-tenant worker queries", async () => {
+    const convId = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${convId}::uuid, ${wsId}::uuid, 'public_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name)
+      values (${convId}::uuid, ${wsId}::uuid, 'timeout-room', 'Timeout Room')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner')`;
+
+    const post = await appendMessage(rlsDb, owner, {
+      conversationId: convId,
+      idempotencyKey: must(parseIdempotencyKey(`timeout-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "timeout probe" }],
+    });
+    if (!post.ok || post.value.outboxId === undefined) {
+      throw new Error("timeout probe append failed");
+    }
+    const obId = post.value.outboxId;
+    const worker = await authWorker(wsId, obId);
+
+    const timeouts = await withRlsTransaction<
+      { readonly statementTimeout: string; readonly lockTimeout: string },
+      { readonly _tag: "StorageUnavailable"; readonly reason: string }
+    >(workerDb, worker, async (tx) => {
+      const rows = await tx.execute(
+        sql`select current_setting('statement_timeout') as st, current_setting('lock_timeout') as lt`,
+      );
+      const first = rows[0];
+      if (
+        typeof first !== "object" ||
+        first === null ||
+        typeof first.st !== "string" ||
+        typeof first.lt !== "string"
+      ) {
+        return {
+          ok: false,
+          error: { _tag: "StorageUnavailable", reason: "no row" },
+        };
+      }
+      return {
+        ok: true,
+        value: { statementTimeout: first.st, lockTimeout: first.lt },
+      };
+    });
+    expect(timeouts).toEqual({
+      ok: true,
+      value: { statementTimeout: "5s", lockTimeout: "2s" },
+    });
+
+    let lockedReady: (() => void) | undefined;
+    let releaseLock: (() => void) | undefined;
+    const lockAcquired = new Promise<void>((resolve) => {
+      lockedReady = resolve;
+    });
+    const lockDone = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    const safetyTimer = setTimeout(() => {
+      releaseLock?.();
+    }, 3_500);
+
+    const lockHolder = admin
+      .begin(async (tx) => {
+        await tx`lock table public.outbox_events in access exclusive mode`;
+        lockedReady?.();
+        await lockDone;
+      })
+      .catch(() => undefined);
+
+    try {
+      await lockAcquired;
+      const [dueRes, lookupRes] = await Promise.all([
+        listDueOutboxForWorker(workerDb, 10),
+        workerLookup.lookupOutboxForWorker(wsId, obId),
+      ]);
+      expect(dueRes.ok).toBe(false);
+      if (!dueRes.ok) {
+        expect(dueRes.error.reason).toMatch(/lock timeout/i);
+      }
+      expect(lookupRes.ok).toBe(false);
+      if (!lookupRes.ok) {
+        expect(lookupRes.error._tag).toBe("AuthUnavailable");
+        expect(lookupRes.error.reason).toMatch(/lock timeout/i);
+      }
+    } finally {
+      clearTimeout(safetyTimer);
+      releaseLock?.();
+      await lockHolder;
+    }
+  });
 });

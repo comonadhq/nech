@@ -748,12 +748,15 @@ export function createPgCredentialLookupStore(
         };
       }
       try {
-        const rows = await internal.db.execute(
-          sql`select
-            workspace_id,
-            outbox_id
-          from private.lookup_outbox_for_worker(${workspaceId}::uuid, ${outboxId}::uuid)`,
-        );
+        const rows = await internal.client.begin(async (tx) => {
+          await tx`set local statement_timeout = '5s'`;
+          await tx`set local lock_timeout = '2s'`;
+          return tx`
+            select
+              workspace_id,
+              outbox_id
+            from private.lookup_outbox_for_worker(${workspaceId}::uuid, ${outboxId}::uuid)`;
+        });
         const first = rows[0];
         if (first === undefined) return { ok: true, value: undefined };
         if (!isRecord(first)) {

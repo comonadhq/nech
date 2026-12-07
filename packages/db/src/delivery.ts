@@ -420,9 +420,13 @@ export async function listDueOutboxForWorker(
     return storageError("unrecognized database handle rejected at boundary");
   }
   try {
-    const rows = await client`
-      select workspace_id, outbox_id
-      from private.list_due_outbox_for_worker(${limit}::integer)`;
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select workspace_id, outbox_id
+        from private.list_due_outbox_for_worker(${limit}::integer)`;
+    });
     const targets: DueOutboxTarget[] = [];
     for (const row of rows) {
       if (!isRecord(row)) {
