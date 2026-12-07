@@ -1,6 +1,6 @@
 begin;
 
-select plan(180);
+select plan(209);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  19,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] all 19 tables enable and force RLS'
+  20,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] all 20 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  10,
-  'all 10 restricted roles lack superuser, bypassrls, and inherit'
+  11,
+  'all 11 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -53,10 +53,20 @@ select is(
 
 select is(
   (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_connection_writer'
+  ),
+  false,
+  'nech_connection_writer cannot log in directly'
+);
+
+select is(
+  (
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
+      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -69,10 +79,10 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
   ),
   0,
-  'every private SECURITY DEFINER function is owned by nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, or nech_ticket_writer'
+  'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
 );
 
 select is(
@@ -137,8 +147,8 @@ insert into public.contacts (id, workspace_id, participant_id, external_identifi
   ('50000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000003', 'guest@external.test', array['messages:send', 'messages:read']);
 
 insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
-  ('60000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001', null, 'machine', 'pgtap_agent_hash', array['messages:send', 'messages:read']),
-  ('60000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000003', null, '50000000-0000-4000-8000-000000000001', 'external-contact', 'pgtap_guest_hash', array['messages:send', 'messages:read']);
+  ('60000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001', null, 'machine', '1111111111111111111111111111111111111111111111111111111111111111', array['messages:send', 'messages:read']),
+  ('60000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000003', null, '50000000-0000-4000-8000-000000000001', 'external-contact', '2222222222222222222222222222222222222222222222222222222222222222', array['messages:send', 'messages:read']);
 
 insert into public.conversations (id, workspace_id, kind, last_sequence) values
   ('70000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'public_channel', 1),
@@ -268,6 +278,11 @@ select is(
   'nech_runtime is not a member of nech_ticket_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_connection_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_connection_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -296,6 +311,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_ticket_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_ticket_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_connection_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_connection_writer'
 );
 
 set local role nech_runtime;
@@ -336,7 +356,7 @@ select throws_ok(
   'unbound nech_worker_runtime fails SELECT on outbox_events'
 );
 select throws_ok(
-  $$select * from private.lookup_credential('pgtap_agent_hash')$$,
+  $$select * from private.lookup_credential('1111111111111111111111111111111111111111111111111111111111111111')$$,
   '42501',
   null,
   'nech_worker_runtime cannot execute lookup_credential'
@@ -619,7 +639,7 @@ reset role;
 
 update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-000000000001';
 set local role nech_runtime;
-select is((select count(*)::integer from private.lookup_credential('pgtap_agent_hash')), 0, 'lookup_credential excludes revoked credentials');
+select is((select count(*)::integer from private.lookup_credential('1111111111111111111111111111111111111111111111111111111111111111')), 0, 'lookup_credential excludes revoked credentials');
 select is((select count(*)::integer from private.list_human_workspaces('30000000-0000-4000-8000-000000000001')), 0, 'list_human_workspaces excludes revoked human participants');
 reset role;
 
@@ -683,7 +703,7 @@ reset role;
 update public.contacts set scopes = array['messages:read'] where id = '50000000-0000-4000-8000-000000000001';
 set local role nech_runtime;
 select is(
-  (select scopes from private.lookup_credential('pgtap_guest_hash')),
+  (select scopes from private.lookup_credential('2222222222222222222222222222222222222222222222222222222222222222')),
   array['messages:read']::text[],
   'lookup_credential intersects external contact scopes with credential scopes'
 );
@@ -1691,6 +1711,285 @@ select cmp_ok(
   300,
   '[control:realtime-payload-bounds-sql] largest realtime pg_notify payload stays within 300 octets'
 );
+
+update public.participants
+   set revoked_at = null
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '20000000-0000-4000-8000-000000000001';
+
+update public.conversation_members
+   set revoked_at = null
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and conversation_id = '70000000-0000-4000-8000-000000000001'
+   and participant_id = '20000000-0000-4000-8000-000000000001';
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'private'
+      and table_name = 'connection_secrets'
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
+  ),
+  0,
+  '[control:b08-sql-rls] only nech_connection_writer holds privileges on private.connection_secrets'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_connection_writer'
+      and (table_schema, table_name) not in (
+        ('public', 'participants'),
+        ('public', 'connections'),
+        ('private', 'credentials'),
+        ('private', 'connection_secrets')
+      )
+  ),
+  0,
+  'nech_connection_writer holds zero privileges outside participants, connections, credentials, and connection_secrets'
+);
+
+select is(
+  has_table_privilege('nech_tenant', 'public.connections', 'SELECT'),
+  false,
+  'nech_tenant lacks table-wide SELECT on public.connections'
+);
+
+select is(
+  has_column_privilege('nech_tenant', 'public.connections', 'destination_url', 'SELECT'),
+  false,
+  'nech_tenant lacks column SELECT on public.connections.destination_url'
+);
+
+select is(
+  has_table_privilege('nech_tenant', 'public.conversation_members', 'SELECT'),
+  false,
+  '[control:b08-cursor-auth-sql] nech_tenant lacks table-wide SELECT on public.conversation_members'
+);
+
+select is(
+  has_column_privilege('nech_tenant', 'public.conversation_members', 'last_read_sequence', 'SELECT'),
+  false,
+  'nech_tenant lacks column SELECT on public.conversation_members.last_read_sequence'
+);
+
+select is(
+  has_column_privilege('nech_tenant', 'public.conversation_members', 'updated_at', 'SELECT'),
+  false,
+  'nech_tenant lacks column SELECT on public.conversation_members.updated_at'
+);
+
+update public.conversation_members
+   set last_read_sequence = 1
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and conversation_id = '70000000-0000-4000-8000-000000000001'
+   and participant_id = '20000000-0000-4000-8000-000000000001';
+
+update public.conversation_members
+   set last_read_sequence = 0
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and conversation_id = '70000000-0000-4000-8000-000000000001'
+   and participant_id = '20000000-0000-4000-8000-000000000002';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select throws_ok(
+  $$select destination_url from public.connections$$,
+  '42501',
+  null,
+  'nech_tenant direct SELECT on public.connections.destination_url fails with 42501'
+);
+
+select throws_ok(
+  $$select last_read_sequence from public.conversation_members$$,
+  '42501',
+  null,
+  'nech_tenant direct SELECT on public.conversation_members.last_read_sequence fails with 42501'
+);
+
+select throws_ok(
+  $$select updated_at from public.conversation_members$$,
+  '42501',
+  null,
+  'nech_tenant direct SELECT on public.conversation_members.updated_at fails with 42501'
+);
+
+select is(
+  (
+    select count(*)::text || ':' || coalesce(max(last_read_sequence)::text, 'none')
+    from private.list_own_read_cursors()
+  ),
+  '1:0',
+  'private.list_own_read_cursors returns only machine agent own cursor'
+);
+
+reset role;
+update private.credentials
+   set scopes = array['messages:send']::text[]
+ where id = '60000000-0000-4000-8000-000000000001';
+set local role nech_tenant;
+
+select is(
+  (select count(*)::integer from private.list_own_read_cursors()),
+  0,
+  'private.list_own_read_cursors returns 0 rows when principal lacks messages:read scope'
+);
+
+select throws_ok(
+  $$select * from private.lookup_webhook_binding('40000000-0000-4000-8000-000000000001'::uuid, 'chatgpt')$$,
+  '42501',
+  null,
+  '[control:b08-rpc-privileges] nech_tenant cannot execute private.lookup_webhook_binding'
+);
+
+select throws_ok(
+  $$select private.record_connection_audit('10000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, 'connection.created', 'connection', '40000000-0000-4000-8000-000000000001'::uuid, '{}'::jsonb)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute private.record_connection_audit'
+);
+
+reset role;
+update private.credentials
+   set scopes = array['messages:send', 'messages:read']::text[]
+ where id = '60000000-0000-4000-8000-000000000001';
+
+set local role nech_runtime;
+select throws_ok(
+  $$select * from private.create_connection_in_tx(null::uuid, 'Bot', 'agent', 'webhook', 'chatgpt', null, null)$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute private.create_connection_in_tx'
+);
+select throws_ok(
+  $$select * from private.list_own_read_cursors()$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute private.list_own_read_cursors'
+);
+reset role;
+
+set local role nech_worker_runtime;
+select throws_ok(
+  $$select * from private.lookup_webhook_binding('40000000-0000-4000-8000-000000000001'::uuid, 'chatgpt')$$,
+  '42501',
+  null,
+  'nech_worker_runtime cannot execute private.lookup_webhook_binding'
+);
+reset role;
+
+select throws_ok(
+  $$insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes)
+    values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001', 'machine', 'not-64-hex', array['messages:read'])$$,
+  '23514',
+  null,
+  'private.credentials enforces 64-hex token_hash format constraint'
+);
+
+select throws_ok(
+  $$update public.connections set status = 'revoked', revoked_at = null where id = '40000000-0000-4000-8000-000000000001'$$,
+  '23514',
+  null,
+  'public.connections enforces status/revoked_at parity check constraint'
+);
+
+select throws_ok(
+  $$insert into private.connection_secrets (workspace_id, connection_id, credential_id, purpose, version, key_id, iv, ciphertext, auth_tag)
+    values ('10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', null, 'outbound_sign', 1, 'k1', decode('001122', 'hex'), decode(repeat('ab', 32), 'hex'), decode(repeat('cd', 16), 'hex'))$$,
+  '23514',
+  null,
+  'private.connection_secrets enforces 12-byte IV check constraint'
+);
+
+select throws_ok(
+  $$insert into private.connection_secrets (workspace_id, connection_id, credential_id, purpose, version, key_id, iv, ciphertext, auth_tag)
+    values ('10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', null, 'inbound_verify', 1, 'k1', decode(repeat('aa', 12), 'hex'), decode(repeat('ab', 32), 'hex'), decode(repeat('cd', 16), 'hex'))$$,
+  '23514',
+  null,
+  'private.connection_secrets enforces purpose/credential_id coupling constraint'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome
+    from private.set_connection_secret_in_tx(
+      '40000000-0000-4000-8000-000000000001'::uuid,
+      'inbound_verify',
+      '88000000-0000-4000-8000-000000000001'::uuid,
+      'k1',
+      decode(repeat('aa', 12), 'hex'),
+      decode(repeat('ab', 32), 'hex'),
+      decode(repeat('cd', 16), 'hex'),
+      86400,
+      repeat('e', 64)
+    )
+  ),
+  'ok',
+  'set_connection_secret_in_tx creates hidden webhook_binding credential'
+);
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.participant_id', '', true);
+select set_config('nech.principal_kind', '', true);
+select set_config('nech.user_id', '', true);
+set local role nech_runtime;
+
+select is(
+  (select count(*)::integer from private.lookup_credential(repeat('e', 64))),
+  0,
+  'lookup_credential excludes webhook_binding credentials'
+);
+
+select is(
+  (select count(*)::integer from private.lookup_webhook_binding('40000000-0000-4000-8000-000000000001'::uuid, 'chatgpt')),
+  1,
+  'lookup_webhook_binding returns bound active secret for nech_runtime'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.revoke_connection_in_tx('40000000-0000-4000-8000-000000000001'::uuid, 'pgtap revoke')),
+  'ok',
+  'revoke_connection_in_tx succeeds for workspace owner'
+);
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.participant_id', '', true);
+select set_config('nech.principal_kind', '', true);
+select set_config('nech.user_id', '', true);
+set local role nech_runtime;
+
+select is(
+  (select count(*)::integer from private.lookup_webhook_binding('40000000-0000-4000-8000-000000000001'::uuid, 'chatgpt')),
+  0,
+  'lookup_webhook_binding returns 0 rows after connection revoke'
+);
+reset role;
 
 select * from finish();
 

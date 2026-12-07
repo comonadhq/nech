@@ -335,7 +335,7 @@ export function parseStoredLiveBlocks(
   return { ok: true, value: [first, ...rest] };
 }
 
-function parseBigIntString(value: unknown): Result<bigint, string> {
+export function parseBigIntString(value: unknown): Result<bigint, string> {
   if (typeof value === "bigint") {
     return { ok: true, value };
   }

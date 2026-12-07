@@ -2,6 +2,7 @@ import {
   isVerifiedPrincipal,
   toRlsBinding,
   type AuthFailure,
+  type ConnectionId,
   type CredentialLookupRow,
   type CredentialLookupStore,
   type HumanLookupRow,
@@ -11,6 +12,8 @@ import {
   type Result,
   type StreamTicketConsumeRow,
   type UserId,
+  type WebhookBindingCandidateRow,
+  type WebhookBindingLookupStore,
   type WorkerOutboxLookupRow,
   type WorkspaceId,
 } from "@nech/auth";
@@ -119,6 +122,19 @@ function parseBackendPid(value: unknown): number {
 
 function readNullableString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export function parseBytea(value: unknown): Result<Buffer, string> {
+  if (Buffer.isBuffer(value)) {
+    return { ok: true, value };
+  }
+  if (value instanceof Uint8Array) {
+    return { ok: true, value: Buffer.from(value) };
+  }
+  if (typeof value === "string" && /^\\x(?:[0-9a-f]{2})*$/i.test(value)) {
+    return { ok: true, value: Buffer.from(value.slice(2), "hex") };
+  }
+  return { ok: false, error: "unexpected bytea column value" };
 }
 
 export function parseOptionalDate(value: unknown): Result<Date | null, string> {
@@ -846,6 +862,104 @@ export function createPgCredentialLookupStore(
             streamExpiresAt: streamExpiresAt.value,
           },
         };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
+        };
+      }
+    },
+  };
+}
+
+export function createPgWebhookBindingLookupStore(
+  rlsDb: RlsDb,
+): WebhookBindingLookupStore {
+  return {
+    async lookupWebhookBinding(
+      connectionId: ConnectionId,
+      provider?: "chatgpt" | "grok",
+    ): Promise<Result<readonly WebhookBindingCandidateRow[], AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
+      try {
+        const rows = await internal.db.execute(
+          sql`select
+            workspace_id,
+            participant_id,
+            connection_id,
+            provider,
+            credential_id,
+            secret_id,
+            key_id,
+            iv,
+            ciphertext,
+            auth_tag
+          from private.lookup_webhook_binding(${connectionId}::uuid, ${provider ?? null})`,
+        );
+        const candidates: WebhookBindingCandidateRow[] = [];
+        for (const row of rows) {
+          if (!isRecord(row)) {
+            return {
+              ok: false,
+              error: {
+                _tag: "AuthUnavailable",
+                reason: "malformed webhook binding lookup result",
+              },
+            };
+          }
+          const workspaceId = row.workspace_id;
+          const participantId = row.participant_id;
+          const foundConnectionId = row.connection_id;
+          const foundProvider = row.provider;
+          const credentialId = row.credential_id;
+          const secretId = row.secret_id;
+          const keyId = row.key_id;
+          const iv = parseBytea(row.iv);
+          const ciphertext = parseBytea(row.ciphertext);
+          const authTag = parseBytea(row.auth_tag);
+          if (
+            typeof workspaceId !== "string" ||
+            typeof participantId !== "string" ||
+            typeof foundConnectionId !== "string" ||
+            typeof foundProvider !== "string" ||
+            typeof credentialId !== "string" ||
+            typeof secretId !== "string" ||
+            typeof keyId !== "string" ||
+            !iv.ok ||
+            !ciphertext.ok ||
+            !authTag.ok
+          ) {
+            return {
+              ok: false,
+              error: {
+                _tag: "AuthUnavailable",
+                reason: "unexpected webhook binding column types",
+              },
+            };
+          }
+          candidates.push({
+            workspaceId,
+            participantId,
+            connectionId: foundConnectionId,
+            provider: foundProvider,
+            credentialId,
+            secretId,
+            keyId,
+            iv: iv.value,
+            ciphertext: ciphertext.value,
+            authTag: authTag.value,
+          });
+        }
+        return { ok: true, value: candidates };
       } catch (error) {
         return {
           ok: false,

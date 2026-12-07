@@ -32,7 +32,13 @@ const RESTRICTED_ROLES = [
   "nech_bootstrap_writer",
   "nech_message_writer",
   "nech_ticket_writer",
+  "nech_connection_writer",
 ] as const;
+
+const LOGIN_RESTRICTED_ROLES = new Set<string>([
+  "nech_runtime",
+  "nech_worker_runtime",
+]);
 
 const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_tenant",
@@ -43,6 +49,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_bootstrap_writer",
   "nech_message_writer",
   "nech_ticket_writer",
+  "nech_connection_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -59,6 +66,7 @@ const AUDITED_ROLES = [
   "nech_bootstrap_writer",
   "nech_message_writer",
   "nech_ticket_writer",
+  "nech_connection_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -893,7 +901,7 @@ function normalizePgArgType(rawParam: string): string {
     .trim()
     .toLowerCase();
   const knownTypePattern =
-    /^(?:uuid|text|integer|int4|bigint|int8|boolean|bool|jsonb|tsvector|tsquery|timestamptz|timestamp\s+with\s+time\s+zone|timestamp\s+without\s+time\s+zone|double\s+precision|character\s+varying)(?:\[\])?$/;
+    /^(?:uuid|text|bytea|integer|int4|bigint|int8|boolean|bool|jsonb|tsvector|tsquery|timestamptz|timestamp\s+with\s+time\s+zone|timestamp\s+without\s+time\s+zone|double\s+precision|character\s+varying)(?:\[\])?$/;
   const typePart = knownTypePattern.test(withoutDefault)
     ? withoutDefault
     : withoutDefault.replace(/^[a-z_][a-z0-9_]*\s+/, "");
@@ -2108,7 +2116,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_audit_writer" &&
         live.owner !== "nech_bootstrap_writer" &&
         live.owner !== "nech_message_writer" &&
-        live.owner !== "nech_ticket_writer"
+        live.owner !== "nech_ticket_writer" &&
+        live.owner !== "nech_connection_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2197,8 +2206,9 @@ async function checkLiveDatabase(
         rolsuper: boolean;
         rolbypassrls: boolean;
         rolinherit: boolean;
+        rolcanlogin: boolean;
       }[]
-    >`select rolname, rolsuper, rolbypassrls, rolinherit
+    >`select rolname, rolsuper, rolbypassrls, rolinherit, rolcanlogin
       from pg_roles
       where rolname = any(${[...RESTRICTED_ROLES]}::text[])`;
 
@@ -2211,6 +2221,11 @@ async function checkLiveDatabase(
       if (role.rolsuper || role.rolbypassrls || role.rolinherit) {
         errors.push(
           `restricted role ${role.rolname} has forbidden privilege flags`,
+        );
+      }
+      if (!LOGIN_RESTRICTED_ROLES.has(role.rolname) && role.rolcanlogin) {
+        errors.push(
+          `non-login restricted role ${role.rolname} must have rolcanlogin = false`,
         );
       }
     }
@@ -2230,13 +2245,15 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_bootstrap_writer'),
           ('nech_runtime', 'nech_message_writer'),
           ('nech_runtime', 'nech_ticket_writer'),
+          ('nech_runtime', 'nech_connection_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
           ('nech_worker_runtime', 'nech_audit_writer'),
           ('nech_worker_runtime', 'nech_bootstrap_writer'),
           ('nech_worker_runtime', 'nech_message_writer'),
-          ('nech_worker_runtime', 'nech_ticket_writer')
+          ('nech_worker_runtime', 'nech_ticket_writer'),
+          ('nech_worker_runtime', 'nech_connection_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {
