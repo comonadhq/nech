@@ -1246,6 +1246,7 @@ declare
   v_skipped integer := 0;
   v_has_more boolean := false;
   v_outbox_ids uuid[] := '{}'::uuid[];
+  v_redriven_outbox_ids uuid[] := '{}'::uuid[];
   v_locked_outbox_id uuid;
   v_redriven_items jsonb := '[]'::jsonb;
   v_redriven_ids uuid[] := '{}'::uuid[];
@@ -1559,6 +1560,9 @@ begin
          and d.id = v_row.id;
 
       v_redriven_ids := pg_catalog.array_append(v_redriven_ids, v_row.id);
+      if not (v_row.outbox_id = any(v_redriven_outbox_ids)) then
+        v_redriven_outbox_ids := pg_catalog.array_append(v_redriven_outbox_ids, v_row.outbox_id);
+      end if;
       v_redriven_items := v_redriven_items || pg_catalog.jsonb_build_array(
         pg_catalog.jsonb_build_object(
           'deliveryId', v_row.id,
@@ -1573,7 +1577,7 @@ begin
   end loop;
 
   if coalesce(pg_catalog.array_length(v_redriven_ids, 1), 0) > 0 then
-    foreach v_locked_outbox_id in array v_outbox_ids
+    foreach v_locked_outbox_id in array v_redriven_outbox_ids
     loop
       perform private.refresh_outbox_status(v_workspace_id, v_locked_outbox_id);
     end loop;
@@ -1593,6 +1597,25 @@ begin
       )
     );
   end if;
+
+  select exists (
+    select 1
+      from public.deliveries d
+      join public.outbox_events oe
+        on oe.workspace_id = d.workspace_id
+       and oe.id = d.outbox_id
+     where d.workspace_id = v_workspace_id
+       and d.connection_id = p_connection_id
+       and d.status = 'dead_letter'
+       and exists (
+         select 1
+           from public.conversation_members cm
+          where cm.workspace_id = v_workspace_id
+            and cm.conversation_id = oe.conversation_id
+            and cm.participant_id = d.recipient_participant_id
+            and cm.revoked_at is null
+       )
+  ) into v_has_more;
 
   return query select 'ok'::text, p_connection_id, v_redriven_items, v_skipped, v_has_more;
 end;

@@ -846,6 +846,99 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       expect(unknownConn.error._tag).toBe("ConnectionUnavailable");
     }
     expect(outboxes.length).toBe(3);
+
+    const raceBatchAgent = await seedAgentConnection({
+      displayName: "Batch Race Agent",
+      transport: "webhook",
+      destinationUrl: "https://batch-race.example.test/hook",
+      joinConversations: [convA],
+      withOutboundSecret: false,
+    });
+    const raceOutboxes: OutboxId[] = [];
+    for (let idx = 0; idx < 2; idx += 1) {
+      const p = await appendMessage(rlsDb, owner, {
+        conversationId: convA,
+        idempotencyKey: must(
+          parseIdempotencyKey(`batch-race-${String(idx)}-${randomUUID()}`),
+        ),
+        blocks: [{ type: "text", text: `batch race msg ${String(idx)}` }],
+      });
+      if (!p.ok || p.value.outboxId === undefined) {
+        throw new Error("appendMessage failed");
+      }
+      const w = await authWorker(wsId, p.value.outboxId);
+      expect((await expandOutbox(workerDb, w, p.value.outboxId)).ok).toBe(true);
+      await admin`
+        update public.deliveries
+           set status = 'dead_letter',
+               attempt = 1,
+               lease_token = 1,
+               dead_letter_reason = 'HTTP_4XX',
+               last_failure_code = 'HTTP_4XX'
+         where workspace_id = ${wsId}::uuid
+           and outbox_id = ${p.value.outboxId}::uuid
+           and connection_id = ${raceBatchAgent.connectionId}::uuid
+      `;
+      await admin`
+        update public.outbox_events
+           set status = 'dead_letter',
+               updated_at = '2026-01-01T00:00:00Z'::timestamptz
+         where workspace_id = ${wsId}::uuid
+           and id = ${p.value.outboxId}::uuid
+      `;
+      raceOutboxes.push(p.value.outboxId);
+    }
+    const raceOb1 = raceOutboxes[0];
+    const raceOb2 = raceOutboxes[1];
+    if (raceOb1 === undefined || raceOb2 === undefined) {
+      throw new Error("missing race outboxes");
+    }
+
+    const beforeOutbox = await admin<readonly { updated_at: Date }[]>`
+      select updated_at from public.outbox_events
+       where workspace_id = ${wsId}::uuid and id = ${raceOb1}::uuid
+    `;
+    const beforeUpdatedAt = beforeOutbox[0]?.updated_at.toISOString();
+    expect(beforeUpdatedAt).toBeDefined();
+
+    let pendingRedrive: ReturnType<typeof redriveDeliveries> | undefined;
+    await admin.begin(async (lockTx) => {
+      await lockTx`
+        select id from public.outbox_events
+         where workspace_id = ${wsId}::uuid
+           and id in (${raceOb1}::uuid, ${raceOb2}::uuid)
+         order by id asc
+         for no key update
+      `;
+      pendingRedrive = redriveDeliveries(rlsDb, owner, {
+        mode: "batch",
+        connectionId: raceBatchAgent.connectionId,
+        limit: 1,
+      });
+      await Bun.sleep(60);
+      await lockTx`
+        update public.deliveries
+           set status = 'pending',
+               dead_letter_reason = null
+         where workspace_id = ${wsId}::uuid
+           and connection_id = ${raceBatchAgent.connectionId}::uuid
+           and outbox_id in (${raceOb1}::uuid, ${raceOb2}::uuid)
+      `;
+    });
+    if (pendingRedrive === undefined) {
+      throw new Error("missing pendingRedrive");
+    }
+    const raceRedriveRes = await pendingRedrive;
+    expect(raceRedriveRes.ok).toBe(true);
+    if (raceRedriveRes.ok) {
+      expect(raceRedriveRes.value.redriven).toEqual([]);
+      expect(raceRedriveRes.value.hasMore).toBe(false);
+    }
+    const untouchedOutbox = await admin<readonly { updated_at: Date }[]>`
+      select updated_at from public.outbox_events
+       where workspace_id = ${wsId}::uuid and id = ${raceOb1}::uuid
+    `;
+    expect(untouchedOutbox[0]?.updated_at.toISOString()).toBe(beforeUpdatedAt);
   });
 
   test("[control:b09-lock-order] serializes caller demotion against redrive and runs concurrent revoke, append, claim, and redrive with 0 deadlocks", async () => {
