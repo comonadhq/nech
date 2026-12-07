@@ -4,11 +4,11 @@ tier: programme
 status: active
 home: repo
 tracker: none
-delegate: off
+delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-06
+reviewed: 2026-12-07
 terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Handoff, Artefact, External Contact, Invitation, Approval]
 ---
 
@@ -78,8 +78,8 @@ Demo. Authorised participants exchange threaded messages, mentions, group DMs, a
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M1.
 Blocks.
-- B05 Workspace creation, switcher, single-use Workspace Invites, Channel and DM lifecycle, and versioned Channel Instructions. Lane. b. Brief. B05.md.
-- B06 Threaded messages, validated Mentions, append-only Message Revisions, soft deletes, scoped search, and unread cursors. Lane. c. Depends on. B05. Brief. stub.
+- B05 Workspace creation, switcher, single-use Workspace Invites, Channel and DM lifecycle, and versioned Channel Instructions. Lane. b. Brief. done.
+- B06 Threaded messages, validated Mentions, append-only Message Revisions, soft deletes, scoped search, and unread cursors. Lane. c. Depends on. B05. Brief. B06.md.
 - B07 API SSE Realtime authorization (`REALTIME-SCOPE-01`), PostgreSQL LISTEN fan-out, revocation cutoff, and M2 E2E acceptance suite. Lane. c. Depends on. B05, B06. Brief. stub.
 
 ### M3 Connectivity, outbox delivery, and offline polling work reliably
