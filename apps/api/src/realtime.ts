@@ -280,11 +280,12 @@ function buildCorsResponseHeaders(
 }
 
 function jsonErrorResponse(
-  status: 400 | 401 | 403 | 429 | 503,
+  status: 400 | 401 | 403 | 405 | 429 | 503,
   code:
     | "INVALID_INPUT"
     | "UNAUTHENTICATED"
     | "FORBIDDEN"
+    | "METHOD_NOT_ALLOWED"
     | "RATE_LIMITED"
     | "STORAGE_UNAVAILABLE",
   message: string,
@@ -883,6 +884,21 @@ export function createRealtimeBroker(
     }
     const corsHeaders = (): Headers =>
       buildCorsResponseHeaders(origin, allowedOrigins);
+
+    if (request.method !== "GET") {
+      const headers = corsHeaders();
+      headers.set("Allow", "GET, OPTIONS");
+      if (request.method === "HEAD") {
+        headers.set("Cache-Control", "no-store");
+        return new Response(null, { status: 405, headers });
+      }
+      return jsonErrorResponse(
+        405,
+        "METHOD_NOT_ALLOWED",
+        "realtime stream accepts GET only",
+        headers,
+      );
+    }
 
     const token = parseBearerHeader(request.headers.get("authorization"));
     if (token === undefined) {

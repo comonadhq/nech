@@ -471,6 +471,23 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     if (origin !== null && fallbackAllowedOrigins.has(origin)) {
       headers.set("Access-Control-Allow-Origin", origin);
     }
+    if (c.req.method !== "GET") {
+      headers.delete("Retry-After");
+      headers.set("Allow", "GET, OPTIONS");
+      if (c.req.method === "HEAD") {
+        headers.delete("Content-Type");
+        return new Response(null, { status: 405, headers });
+      }
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: "METHOD_NOT_ALLOWED",
+            message: "realtime stream accepts GET only",
+          },
+        }),
+        { status: 405, headers },
+      );
+    }
     return new Response(
       JSON.stringify({
         error: {

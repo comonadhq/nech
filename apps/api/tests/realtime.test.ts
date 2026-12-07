@@ -744,6 +744,18 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       conversationId: generalAId,
     });
     expect(omittedFilterTicket.status).toBe(201);
+    const headRes = await app.fetch(
+      new Request("http://localhost/v1/realtime/events", {
+        method: "HEAD",
+        headers: {
+          authorization: `Bearer ${String(omittedFilterTicket.body.ticket)}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(headRes.status).toBe(405);
+    expect(headRes.headers.get("allow")).toBe("GET, OPTIONS");
+
     const abort = new AbortController();
     const omittedRes = await app.fetch(
       new Request("http://localhost/v1/realtime/events", {
