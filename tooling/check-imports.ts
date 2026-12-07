@@ -520,9 +520,24 @@ export function scanServerEgressBoundaryAst(
         checkEgressImport(node.source.value, "import");
         return;
       }
+      if (
+        node.type === "TSImportEqualsDeclaration" &&
+        isRecord(node.moduleReference) &&
+        node.moduleReference.type === "TSExternalModuleReference"
+      ) {
+        const specifier = readStaticString(node.moduleReference.expression);
+        if (specifier !== undefined) {
+          checkEgressImport(specifier, "import-equals");
+        }
+        return;
+      }
       if (node.type === "ImportExpression") {
         const specifier = readStaticString(node.source);
-        if (specifier !== undefined) {
+        if (specifier === undefined) {
+          violations.push(
+            `${rel}: non-literal dynamic import() is forbidden in server packages`,
+          );
+        } else {
           checkEgressImport(specifier, "dynamic import");
         }
         return;
@@ -535,7 +550,11 @@ export function scanServerEgressBoundaryAst(
           node.arguments.length > 0
         ) {
           const specifier = readStaticString(node.arguments[0]);
-          if (specifier !== undefined) {
+          if (specifier === undefined) {
+            violations.push(
+              `${rel}: non-literal require() is forbidden in server packages`,
+            );
+          } else {
             checkEgressImport(specifier, "require");
           }
           return;

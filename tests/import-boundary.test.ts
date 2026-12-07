@@ -168,11 +168,14 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
           'import dns from "node:dns";',
           'import tls from "node:tls";',
           'import { request } from "undici";',
-          "export async function leaky(app: { fetch: (r: Request) => Promise<Response> }) {",
+          'import httpsEq = require("node:https");',
+          "export async function leaky(app: { fetch: (r: Request) => Promise<Response> }, mod: string) {",
           '  await app.fetch(new Request("http://localhost/health"));',
           '  await fetch("https://169.254.169.254/latest/meta-data");',
           '  await globalThis.fetch("https://127.0.0.1/");',
-          "  return [https, dns, tls, request];",
+          "  await import(mod);",
+          "  const dyn = require(mod);",
+          "  return [https, dns, tls, request, httpsEq, dyn];",
           "}",
         ].join("\n"),
         "utf8",
@@ -197,11 +200,18 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       expect(apiViolations.some((v) => v.includes('"node:dns"'))).toBe(true);
       expect(apiViolations.some((v) => v.includes('"node:tls"'))).toBe(true);
       expect(apiViolations.some((v) => v.includes('"undici"'))).toBe(true);
+      expect(apiViolations.some((v) => v.includes("import-equals"))).toBe(true);
+      expect(
+        apiViolations.some((v) => v.includes("non-literal dynamic import()")),
+      ).toBe(true);
+      expect(
+        apiViolations.some((v) => v.includes("non-literal require()")),
+      ).toBe(true);
       expect(apiViolations.some((v) => v.includes("bare fetch()"))).toBe(true);
       expect(apiViolations.some((v) => v.includes("globalThis.fetch()"))).toBe(
         true,
       );
-      expect(apiViolations).toHaveLength(6);
+      expect(apiViolations).toHaveLength(9);
 
       const runtimeViolations = scanServerEgressBoundaryAst(
         join(dir, "packages", "runtime", "src"),
