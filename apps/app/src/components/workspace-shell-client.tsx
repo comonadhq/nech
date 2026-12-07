@@ -122,12 +122,14 @@ export function WorkspaceShellClient({
   const targetChannelSlug =
     routeKind === "channel" ? (initialView.activeChannel?.slug ?? null) : null;
   const targetConversationId =
-    routeKind === "dm" ? activeConversationIdOf(initialView) : null;
+    routeKind === "dm" || routeKind === "channel"
+      ? activeConversationIdOf(initialView)
+      : null;
   const queryTargetKey =
     routeKind === "dm"
       ? `dm:${targetConversationId ?? "none"}`
       : routeKind === "channel"
-        ? `ch:${targetChannelSlug ?? "none"}`
+        ? `ch:${targetConversationId ?? targetChannelSlug ?? "none"}`
         : "empty";
 
   const [signingOut, setSigningOut] = React.useState(false);
@@ -140,7 +142,10 @@ export function WorkspaceShellClient({
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/shell`,
         window.location.origin,
       );
-      if (routeKind === "dm" && targetConversationId !== null) {
+      if (
+        (routeKind === "dm" || routeKind === "channel") &&
+        targetConversationId !== null
+      ) {
         url.searchParams.set("conversationId", targetConversationId);
         url.searchParams.set("strict", "1");
       } else if (routeKind === "channel" && targetChannelSlug !== null) {
@@ -188,6 +193,7 @@ export function WorkspaceShellClient({
       : null;
 
   const activeConvId = activeConversationIdOf(view);
+  const activeChannelSlug = activeChannel?.slug ?? null;
   const activeLabel =
     activeChannel !== null
       ? `#${activeChannel.slug}`
@@ -213,6 +219,33 @@ export function WorkspaceShellClient({
   const [selectedMentionIds, setSelectedMentionIds] = React.useState<
     readonly string[]
   >([]);
+
+  React.useEffect(() => {
+    if (
+      routeKind !== "channel" ||
+      activeChannelSlug === null ||
+      targetChannelSlug === null ||
+      activeChannelSlug === targetChannelSlug
+    ) {
+      return;
+    }
+    const expectedPath = `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`;
+    if (draftText === "") {
+      router.replace(expectedPath);
+    } else if (
+      typeof window !== "undefined" &&
+      window.location.pathname !== expectedPath
+    ) {
+      window.history.replaceState(window.history.state, "", expectedPath);
+    }
+  }, [
+    routeKind,
+    workspaceSlug,
+    targetChannelSlug,
+    activeChannelSlug,
+    draftText,
+    router,
+  ]);
   const [activeThreadRootId, setActiveThreadRootId] = React.useState<
     string | null
   >(null);
@@ -330,6 +363,14 @@ export function WorkspaceShellClient({
       });
     },
     onRefreshRouter: () => {
+      if (
+        routeKind === "channel" &&
+        activeChannelSlug !== null &&
+        targetChannelSlug !== null &&
+        activeChannelSlug !== targetChannelSlug
+      ) {
+        return;
+      }
       router.refresh();
     },
     onRefreshThread: () => {

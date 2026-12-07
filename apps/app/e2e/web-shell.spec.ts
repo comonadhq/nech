@@ -2528,11 +2528,25 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     });
 
     try {
-      await signInAs(alicePage, fixture.aliceEmail, fixture.alicePassword);
-      await signInAs(evePage, eveEmail, evePassword);
-
-      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${liveChannelSlug}`);
-      await evePage.goto(`/w/${fixture.wsASlug}/channels/${liveChannelSlug}`);
+      const liveChannelPath = `/w/${fixture.wsASlug}/channels/${liveChannelSlug}`;
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(liveChannelPath)}`,
+      );
+      await expect(alicePage).toHaveURL(`${WEB_ORIGIN}${liveChannelPath}`, {
+        timeout: 10_000,
+      });
+      await signInAs(
+        evePage,
+        eveEmail,
+        evePassword,
+        `/login?next=${encodeURIComponent(liveChannelPath)}`,
+      );
+      await expect(evePage).toHaveURL(`${WEB_ORIGIN}${liveChannelPath}`, {
+        timeout: 10_000,
+      });
 
       await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
         "data-realtime-state",
@@ -2742,6 +2756,36 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       expect(await evePage.content()).not.toContain(privateLeakSentinel);
 
+      const renamedSlug = `b07-renamed-${suffix}`;
+      const renameRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
+        {
+          method: "PATCH",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: liveChannelConvId,
+            slug: renamedSlug,
+            name: "B07 Live Renamed",
+          }),
+        },
+      );
+      expect(renameRes.status).toBe(200);
+      await expect(evePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${renamedSlug}`,
+        { timeout: 10_000 },
+      );
+      const renamedComposerLabel = `Message #${renamedSlug}`;
+      await expect(evePage.getByLabel(renamedComposerLabel)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(
+        evePage.getByText("Unable to refresh conversation"),
+      ).toHaveCount(0);
+
       const ticketsBeforeRevoke = eveTicketRequests.length;
       const sseBeforeRevoke = eveSseRequests.length;
 
@@ -2759,7 +2803,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(evePage.getByTestId("realtime-revoked-alert")).toBeVisible();
 
       const postRevokeSecret = `POST_REVOKE_SECRET_${suffix}`;
-      await alicePage.getByLabel(composerLabel).fill(postRevokeSecret);
+      await alicePage.getByLabel(renamedComposerLabel).fill(postRevokeSecret);
       await alicePage.getByRole("button", { name: "Send message" }).click();
       await expect(alicePage.getByText(postRevokeSecret)).toBeVisible({
         timeout: 10_000,
@@ -2769,6 +2813,24 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(eveTicketRequests.length).toBe(ticketsBeforeRevoke);
       expect(eveSseRequests.length).toBe(sseBeforeRevoke);
       await expect(evePage.getByText(postRevokeSecret)).toHaveCount(0);
+
+      const archiveRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels?conversationId=${encodeURIComponent(liveChannelConvId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+          },
+        },
+      );
+      expect(archiveRes.status).toBe(200);
+      await expect(alicePage.getByText("This channel is archived")).toBeVisible(
+        {
+          timeout: 10_000,
+        },
+      );
+      await expect(alicePage.getByLabel(renamedComposerLabel)).toBeDisabled();
 
       await alicePage.getByRole("button", { name: "Sign out" }).click();
       await expect(alicePage).toHaveURL(`${WEB_ORIGIN}/login`, {
