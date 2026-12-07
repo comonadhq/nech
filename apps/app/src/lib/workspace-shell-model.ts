@@ -765,20 +765,6 @@ export function activeConversationIdOf(
   return view.activeChannel?.conversationId ?? null;
 }
 
-export function maxLoadedSequenceOf(
-  messages: readonly WorkspaceShellMessageDto[],
-): string | null {
-  let highest: bigint | null = null;
-  for (const message of messages) {
-    if (!/^[1-9][0-9]*$/.test(message.sequence)) continue;
-    const seq = BigInt(message.sequence);
-    if (highest === null || seq > highest) {
-      highest = seq;
-    }
-  }
-  return highest === null ? null : highest.toString();
-}
-
 export function canViewerDeleteMessage(
   view: WorkspaceShellView,
   message: WorkspaceShellMessageDto,
