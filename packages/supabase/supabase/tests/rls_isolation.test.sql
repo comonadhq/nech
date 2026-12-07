@@ -1,6 +1,6 @@
 begin;
 
-select plan(238);
+select plan(239);
 
 select is(
   (
@@ -2298,6 +2298,16 @@ select is(
   (select outcome from private.redrive_deliveries_in_tx('95000000-0000-4000-8000-000000000001'::uuid, null, null)),
   'forbidden',
   'redrive_deliveries_in_tx refuses non-admin human member'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000099', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.redrive_deliveries_in_tx('95000000-0000-4000-8000-000000000001'::uuid, null, null)),
+  'forbidden',
+  'redrive_deliveries_in_tx refuses human admin participant with mismatched nech.user_id'
 );
 reset role;
 

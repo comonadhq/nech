@@ -1253,7 +1253,8 @@ declare
 begin
   if private.current_principal_kind() is distinct from 'human'
      or v_workspace_id is null
-     or v_caller_id is null then
+     or v_caller_id is null
+     or not private.is_workspace_admin() then
     return query select 'forbidden'::text, null::uuid, '[]'::jsonb, 0, false;
     return;
   end if;
@@ -1276,7 +1277,8 @@ begin
      and p.revoked_at is null
    for share;
 
-  if coalesce(v_caller_ok, false) is false then
+  if coalesce(v_caller_ok, false) is false
+     or not private.is_workspace_admin() then
     return query select 'forbidden'::text, null::uuid, '[]'::jsonb, 0, false;
     return;
   end if;
