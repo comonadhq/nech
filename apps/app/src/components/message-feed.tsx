@@ -137,14 +137,25 @@ export function MessageCard({
   const [isEditing, setIsEditing] = React.useState(false);
   const [editText, setEditText] = React.useState("");
   const [editMentions, setEditMentions] = React.useState<readonly string[]>([]);
+  const [editExpectedRevision, setEditExpectedRevision] = React.useState<
+    number | null
+  >(null);
   const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setIsEditing(false);
+    setEditExpectedRevision(null);
+    setConfirmingDelete(false);
+    setActionError(null);
+  }, [message.id]);
 
   function startEdit(): void {
     if (message.status !== "live") return;
     setEditText(message.blocks.map((block) => block.text).join("\n"));
     setEditMentions(message.mentions.map((mention) => mention.participantId));
+    setEditExpectedRevision(message.revisionCount);
     setActionError(null);
     setConfirmingDelete(false);
     setIsEditing(true);
@@ -176,7 +187,7 @@ export function MessageCard({
             messageId: message.id,
             blocks: [{ type: "text", text: trimmed }],
             mentionParticipantIds: editMentions,
-            expectedRevision: message.revisionCount,
+            expectedRevision: editExpectedRevision ?? message.revisionCount,
           }),
         },
       );
@@ -199,6 +210,7 @@ export function MessageCard({
         return;
       }
       setIsEditing(false);
+      setEditExpectedRevision(null);
       await onMutated();
     } catch {
       setActionError("Network error while saving edit.");
@@ -339,6 +351,7 @@ export function MessageCard({
                   disabled={busy}
                   onClick={() => {
                     setIsEditing(false);
+                    setEditExpectedRevision(null);
                     setActionError(null);
                   }}
                 >

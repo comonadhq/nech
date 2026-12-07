@@ -1617,10 +1617,130 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       ).toHaveCount(0);
 
       await alicePage.reload();
+      const collabShellRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=${encodeURIComponent(collabSlug)}`,
+        { headers: { cookie: aliceCookieHeader, accept: "application/json" } },
+      );
+      expect(collabShellRes.status).toBe(200);
+      const collabShellRaw: unknown = await collabShellRes.json();
+      const collabConvId =
+        typeof collabShellRaw === "object" &&
+        collabShellRaw !== null &&
+        "activeChannel" in collabShellRaw &&
+        typeof collabShellRaw.activeChannel === "object" &&
+        collabShellRaw.activeChannel !== null &&
+        "conversationId" in collabShellRaw.activeChannel &&
+        typeof collabShellRaw.activeChannel.conversationId === "string"
+          ? collabShellRaw.activeChannel.conversationId
+          : undefined;
+      let rootMsgId: string | undefined;
+      if (
+        typeof collabShellRaw === "object" &&
+        collabShellRaw !== null &&
+        "messages" in collabShellRaw &&
+        Array.isArray(collabShellRaw.messages)
+      ) {
+        for (const item of collabShellRaw.messages) {
+          if (
+            typeof item === "object" &&
+            item !== null &&
+            "id" in item &&
+            typeof item.id === "string" &&
+            "blocks" in item &&
+            Array.isArray(item.blocks) &&
+            item.blocks.some(
+              (b: unknown) =>
+                typeof b === "object" &&
+                b !== null &&
+                "text" in b &&
+                typeof b.text === "string" &&
+                b.text.includes(rootToken),
+            )
+          ) {
+            rootMsgId = item.id;
+            break;
+          }
+        }
+      }
+      expect(collabConvId).toBeDefined();
+      expect(rootMsgId).toBeDefined();
+
       const rootCardAlice = alicePage
         .getByTestId("message-item")
         .filter({ hasText: rootToken });
       await rootCardAlice.getByRole("button", { name: "Edit" }).click();
+
+      const concurrentPatch = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "PATCH",
+          headers: {
+            origin: WEB_ORIGIN,
+            cookie: aliceCookieHeader,
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: collabConvId,
+            messageId: rootMsgId,
+            blocks: [
+              { type: "text", text: `Launch plan concurrent ${rootToken} v1` },
+            ],
+            expectedRevision: 0,
+          }),
+        },
+      );
+      expect(concurrentPatch.status).toBe(200);
+
+      const syncTriggerToken = `b06sync${suffix}`;
+      await alicePage
+        .getByLabel(`Message #${collabSlug}`)
+        .fill(`Sync ${syncTriggerToken}`);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(syncTriggerToken)).toBeVisible();
+
+      let capturedStaleExpectedRev: number | undefined;
+      await alicePage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "PATCH") {
+            await route.continue();
+            return;
+          }
+          const bodyJson: unknown = route.request().postDataJSON();
+          if (
+            typeof bodyJson === "object" &&
+            bodyJson !== null &&
+            "expectedRevision" in bodyJson &&
+            typeof bodyJson.expectedRevision === "number"
+          ) {
+            capturedStaleExpectedRev = bodyJson.expectedRevision;
+          }
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ invalid: true }),
+          });
+        },
+        { times: 1 },
+      );
+
+      await alicePage
+        .getByLabel("Edit message")
+        .fill(`Stale draft overwrite ${editedToken}`);
+      await alicePage.getByRole("button", { name: "Save changes" }).click();
+      await expect(
+        alicePage.getByText("Received an invalid edit response."),
+      ).toBeVisible();
+      expect(capturedStaleExpectedRev).toBe(0);
+
+      await alicePage.getByRole("button", { name: "Cancel" }).click();
+      const refreshedRootCardAlice = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: `concurrent ${rootToken} v1` });
+      await refreshedRootCardAlice
+        .getByRole("button", { name: "Edit" })
+        .click();
       await alicePage
         .getByLabel("Edit message")
         .fill(`Launch plan revised ${editedToken}`);
