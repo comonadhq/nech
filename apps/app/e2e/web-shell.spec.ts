@@ -2241,6 +2241,196 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("button", { name: "Close thread" })
         .click();
 
+      const staleReadSlug = `b06-stale-read-${suffix}`;
+      const staleCreateRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            name: "Stale Read Guard",
+            slug: staleReadSlug,
+            kind: "public_channel",
+          }),
+        },
+      );
+      expect(staleCreateRes.status).toBe(201);
+      const staleCreateRaw: unknown = await staleCreateRes.json();
+      const staleConvId =
+        typeof staleCreateRaw === "object" &&
+        staleCreateRaw !== null &&
+        "conversationId" in staleCreateRaw &&
+        typeof staleCreateRaw.conversationId === "string"
+          ? staleCreateRaw.conversationId
+          : "";
+      expect(staleConvId).not.toBe("");
+
+      const bobCookies = await bobContext.cookies(WEB_ORIGIN);
+      const bobCookieHeader = bobCookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+      const bobJoinStaleRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels/join`,
+        {
+          method: "POST",
+          headers: {
+            cookie: bobCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ conversationId: staleConvId }),
+        },
+      );
+      expect(bobJoinStaleRes.status).toBe(200);
+
+      const staleRoot1Token = `b06staleroot1${suffix}`;
+      const staleReply1Token = `b06stalereply1${suffix}`;
+      const staleRoot2UnseenToken = `b06staleroot2unseen${suffix}`;
+      const staleReply2Token = `b06stalereply2${suffix}`;
+
+      const staleRoot1Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-root1-${suffix}`,
+            blocks: [{ type: "text", text: `Root one ${staleRoot1Token}` }],
+          }),
+        },
+      );
+      expect(staleRoot1Res.status).toBe(201);
+      const staleRoot1Raw: unknown = await staleRoot1Res.json();
+      const staleRoot1Id =
+        typeof staleRoot1Raw === "object" &&
+        staleRoot1Raw !== null &&
+        "id" in staleRoot1Raw &&
+        typeof staleRoot1Raw.id === "string"
+          ? staleRoot1Raw.id
+          : "";
+      expect(staleRoot1Id).not.toBe("");
+
+      const staleReply1Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-reply1-${suffix}`,
+            threadRootMessageId: staleRoot1Id,
+            blocks: [{ type: "text", text: `Reply one ${staleReply1Token}` }],
+          }),
+        },
+      );
+      expect(staleReply1Res.status).toBe(201);
+
+      await bobPage.goto(`/w/${fixture.wsASlug}/channels/${staleReadSlug}`);
+      const staleRoot1CardBob = bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: staleRoot1Token });
+      await expect(staleRoot1CardBob).toBeVisible();
+      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
+        "Mark as read (2)",
+      );
+
+      const staleRoot2Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-root2-${suffix}`,
+            blocks: [
+              {
+                type: "text",
+                text: `Root two unseen ${staleRoot2UnseenToken}`,
+              },
+            ],
+          }),
+        },
+      );
+      expect(staleRoot2Res.status).toBe(201);
+
+      const staleReply2Res = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: staleConvId,
+            idempotencyKey: `stale-reply2-${suffix}`,
+            threadRootMessageId: staleRoot1Id,
+            blocks: [{ type: "text", text: `Reply two ${staleReply2Token}` }],
+          }),
+        },
+      );
+      expect(staleReply2Res.status).toBe(201);
+
+      const staleMarkReadSeqs: string[] = [];
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        async (route) => {
+          if (route.request().method() === "POST") {
+            const bodyJson: unknown = route.request().postDataJSON();
+            if (
+              typeof bodyJson === "object" &&
+              bodyJson !== null &&
+              "lastReadSequence" in bodyJson &&
+              typeof bodyJson.lastReadSequence === "string"
+            ) {
+              staleMarkReadSeqs.push(bodyJson.lastReadSequence);
+            }
+          }
+          await route.continue();
+        },
+      );
+
+      await staleRoot1CardBob.getByRole("button", { name: /1 reply/i }).click();
+      await expect(
+        bobPage.getByTestId("thread-drawer").getByText(staleReply2Token),
+      ).toBeVisible();
+      await bobPage.getByTestId("mark-read-button").click();
+
+      await expect(bobPage.getByText(staleRoot2UnseenToken)).toBeVisible();
+      expect(staleMarkReadSeqs[0]).toBe("2");
+      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
+        "Mark as read (2)",
+      );
+
+      await bobPage.getByTestId("mark-read-button").click();
+      await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
+      expect(staleMarkReadSeqs[1]).toBe("4");
+      await bobPage.unroute(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+      );
+      await bobPage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {

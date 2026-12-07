@@ -21,7 +21,6 @@ import { readApiError } from "../lib/shared";
 import {
   parseListThreadMessagesResponse,
   parseSendMessageResponse,
-  resolveLoadedReadSequence,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import {
@@ -53,7 +52,7 @@ interface ThreadDrawerProps {
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
-  readonly onLoadedSequenceChange?: (maxSequence: string | null) => void;
+  readonly onLoadedSequencesChange?: (sequences: readonly string[]) => void;
 }
 
 export function ThreadDrawer({
@@ -69,7 +68,7 @@ export function ThreadDrawer({
   onClose,
   onOpenRevisions,
   onMutated,
-  onLoadedSequenceChange,
+  onLoadedSequencesChange,
 }: ThreadDrawerProps): React.JSX.Element {
   const [loading, setLoading] = React.useState(true);
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -522,21 +521,22 @@ export function ThreadDrawer({
   }, [targetMessageId, thread]);
 
   React.useEffect(() => {
-    if (onLoadedSequenceChange === undefined) return;
+    if (onLoadedSequencesChange === undefined) return;
     if (thread === null) {
-      onLoadedSequenceChange(null);
+      onLoadedSequencesChange([]);
       return;
     }
-    onLoadedSequenceChange(
-      resolveLoadedReadSequence([thread.root, ...thread.replies]),
-    );
-  }, [thread, onLoadedSequenceChange]);
+    onLoadedSequencesChange([
+      thread.root.sequence,
+      ...thread.replies.map((reply) => reply.sequence),
+    ]);
+  }, [thread, onLoadedSequencesChange]);
 
   React.useEffect(() => {
     return () => {
-      onLoadedSequenceChange?.(null);
+      onLoadedSequencesChange?.([]);
     };
-  }, [onLoadedSequenceChange]);
+  }, [onLoadedSequencesChange]);
 
   async function refreshBoth(): Promise<void> {
     const targetTick = refreshTickRef.current + 1;

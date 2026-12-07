@@ -218,9 +218,9 @@ export function WorkspaceShellClient({
   const [activeThreadTargetMessageId, setActiveThreadTargetMessageId] =
     React.useState<string | null>(null);
   const [threadRefreshTick, setThreadRefreshTick] = React.useState(0);
-  const [loadedThreadMaxSeq, setLoadedThreadMaxSeq] = React.useState<
-    string | null
-  >(null);
+  const [loadedThreadSequences, setLoadedThreadSequences] = React.useState<
+    readonly string[]
+  >([]);
   const [revisionsMessageId, setRevisionsMessageId] = React.useState<
     string | null
   >(null);
@@ -256,9 +256,16 @@ export function WorkspaceShellClient({
       : activeDm !== null
         ? activeDm.lastReadSequence
         : "0";
+  const activeLastSequence =
+    activeChannel !== null
+      ? activeChannel.lastSequence
+      : activeDm !== null
+        ? activeDm.lastSequence
+        : null;
   const activeLoadedHeadSequence = resolveLoadedReadSequence(
     view.messages,
-    loadedThreadMaxSeq,
+    loadedThreadSequences,
+    activeLastSequence,
   );
   const canMarkLoadedRead =
     activeUnreadCount > 0 &&
@@ -278,7 +285,7 @@ export function WorkspaceShellClient({
     markReadAbortRef.current?.abort();
     setActiveThreadRootId(null);
     setActiveThreadTargetMessageId(null);
-    setLoadedThreadMaxSeq(null);
+    setLoadedThreadSequences([]);
     setRevisionsMessageId(null);
     setSelectedMentionIds([]);
     setMarkingRead(false);
@@ -1210,9 +1217,9 @@ export function WorkspaceShellClient({
                   onClose={() => {
                     setActiveThreadRootId(null);
                     setActiveThreadTargetMessageId(null);
-                    setLoadedThreadMaxSeq(null);
+                    setLoadedThreadSequences([]);
                   }}
-                  onLoadedSequenceChange={setLoadedThreadMaxSeq}
+                  onLoadedSequencesChange={setLoadedThreadSequences}
                   onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
                   onMutated={refreshShell}
                 />

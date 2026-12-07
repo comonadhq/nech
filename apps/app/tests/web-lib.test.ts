@@ -32,6 +32,7 @@ import {
   composeShellMessage,
   parseConversationMessage,
   parseWorkspaceShellView,
+  resolveLoadedReadSequence,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
 
@@ -695,5 +696,48 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       `b${"a".repeat(15999)}\n\n${"c".repeat(16000)}`,
     );
     expect(singleBlankBetweenFull.ok).toBe(false);
+  });
+
+  test("resolveLoadedReadSequence caps loaded thread sequences at the loaded feed snapshot", () => {
+    const feedMsg = (sequence: string) => ({
+      status: "live" as const,
+      id: `88888888-8888-4888-8888-${sequence.padStart(12, "0")}`,
+      conversationId: "33333333-3333-4333-8333-333333333333",
+      senderParticipantId: "22222222-2222-4222-8222-222222222222",
+      senderDisplayName: "Alice",
+      sequence,
+      postedAt: "2026-12-07T07:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [{ type: "text" as const, text: `msg ${sequence}` }] as const,
+      mentions: [],
+    });
+
+    expect(resolveLoadedReadSequence([feedMsg("1")], [], "2")).toBe("1");
+    expect(resolveLoadedReadSequence([feedMsg("1")], ["1", "2"], "2")).toBe(
+      "2",
+    );
+    expect(
+      resolveLoadedReadSequence([feedMsg("1")], ["1", "2", "4"], "2"),
+    ).toBe("2");
+    expect(resolveLoadedReadSequence([feedMsg("1")], ["1", "4"], "2")).toBe(
+      "1",
+    );
+    expect(
+      resolveLoadedReadSequence(
+        [feedMsg("1"), feedMsg("3")],
+        ["1", "2", "4"],
+        "4",
+      ),
+    ).toBe("4");
+    expect(resolveLoadedReadSequence([], ["1", "2"], "2")).toBeNull();
+    expect(resolveLoadedReadSequence([feedMsg("1")], ["1", "2"], null)).toBe(
+      "1",
+    );
   });
 });

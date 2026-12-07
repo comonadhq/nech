@@ -781,7 +781,8 @@ export function activeConversationIdOf(
 
 export function resolveLoadedReadSequence(
   messages: readonly WorkspaceShellMessageDto[],
-  loadedThreadMaxSequence?: string | null,
+  loadedThreadSequences: readonly string[] = [],
+  feedSnapshotLastSequence?: string | null,
 ): string | null {
   let highest: bigint | null = null;
   for (const message of messages) {
@@ -791,17 +792,30 @@ export function resolveLoadedReadSequence(
       highest = seq;
     }
   }
+  if (highest === null) {
+    return null;
+  }
+
+  let feedSnapshotCeiling = highest;
   if (
-    loadedThreadMaxSequence !== undefined &&
-    loadedThreadMaxSequence !== null &&
-    /^[1-9][0-9]*$/.test(loadedThreadMaxSequence)
+    feedSnapshotLastSequence !== undefined &&
+    feedSnapshotLastSequence !== null &&
+    /^[1-9][0-9]*$/.test(feedSnapshotLastSequence)
   ) {
-    const threadSeq = BigInt(loadedThreadMaxSequence);
-    if (highest === null || threadSeq > highest) {
+    const snapshotSeq = BigInt(feedSnapshotLastSequence);
+    if (snapshotSeq > feedSnapshotCeiling) {
+      feedSnapshotCeiling = snapshotSeq;
+    }
+  }
+
+  for (const rawSeq of loadedThreadSequences) {
+    if (!/^[1-9][0-9]*$/.test(rawSeq)) continue;
+    const threadSeq = BigInt(rawSeq);
+    if (threadSeq <= feedSnapshotCeiling && threadSeq > highest) {
       highest = threadSeq;
     }
   }
-  return highest === null ? null : highest.toString();
+  return highest.toString();
 }
 
 export function canViewerDeleteMessage(
