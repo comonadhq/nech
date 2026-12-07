@@ -37,6 +37,7 @@ export {
   type CredentialLookupRow,
   type CredentialLookupStore,
   type ExternalContactPrincipal,
+  type GeneratedStreamTicket,
   type Hs256JwtVerifierConfig,
   type HumanJwtVerifier,
   type HumanLookupRow,

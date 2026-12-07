@@ -125,7 +125,7 @@
   "category": {
     "carrier": {
       "kind": "promise-result",
-      "error": "RealtimeTicketFailure",
+      "error": "RealtimeTicketFailure | AuthFailure | StorageFailure",
       "observation": "PostgreSQL 19-table FORCE RLS rows, direct LISTEN/NOTIFY IDs-only payloads, live API SSE authorization and revocation cutoff, and two-human Playwright live browser state with zero axe violations",
       "rejection": "Replayed, expired, cross-workspace, broadened, or non-SSE-door stream tickets, raw human JWTs on SSE, disallowed CORS origins, missing read scopes, non-member conversations, and revoked principals fail closed with typed Result errors and zero secret or post-revocation leaks"
     },
@@ -135,6 +135,13 @@
         "link": {
           "path": "packages/db/src/realtime.ts",
           "symbol": "IssueStreamTicketInput"
+        }
+      },
+      {
+        "name": "GeneratedStreamTicket",
+        "link": {
+          "path": "packages/auth/src/principal.ts",
+          "symbol": "GeneratedStreamTicket"
         }
       },
       {
@@ -203,7 +210,7 @@
       },
       {
         "name": "consumeStreamTicket",
-        "from": "IssuedStreamTicket",
+        "from": "GeneratedStreamTicket",
         "to": "StreamPrincipal",
         "link": {
           "path": "packages/db/src/realtime.ts",
@@ -224,11 +231,7 @@
     ],
     "composites": [
       {
-        "arrows": [
-          "issueStreamTicketInTx",
-          "consumeStreamTicket",
-          "verifyRealtimeAccess"
-        ],
+        "arrows": ["consumeStreamTicket", "verifyRealtimeAccess"],
         "op": ">=>"
       }
     ],
@@ -313,7 +316,7 @@
           "path": "apps/api/src/realtime.ts",
           "symbol": "createRealtimeBroker"
         },
-        "modelAction": "DeliverDomainEvent"
+        "modelAction": "FinishFlushDeliver"
       },
       {
         "concrete": {
@@ -332,7 +335,7 @@
     "config": "formal/B07RealtimeAuthorization.cfg",
     "dependencies": [],
     "bounds": [
-      "Convs = {1, 2} modeling single-use stream ticket issuance, expiry, atomic consume, subscribe-before-verify buffering, scoped and workspace-wide per-event authorization, owner-only read-cursor delivery, principal/scope/membership revocation, and immediate cutoff dropping queued domain frames"
+      "Convs = {1, 2} modeling single-use stream ticket issuance, expiry, atomic consume, replay denial, subscribe-before-verify buffering, async in-flight flush verification snapshots vs mid-flight revocation (pendingAuthCheck), owner-only read-cursor handling across both isSelf values, and immediate cutoff dropping queued domain frames"
     ],
     "fairness": [
       "Weak fairness on CutOffRevokedStream ensures any open stream that loses principal activity, read scope, or scoped conversation membership eventually transitions to revoked with queued frames cleared"
@@ -348,10 +351,10 @@
   },
   "negative": {
     "file": "formal/B07RealtimeAuthorization.tla",
-    "action": "DeliverDomainEvent",
-    "original": "/\\ isMember[c]",
-    "replacement": "/\\ c \\in Convs",
-    "defect": "Removing the per-event membership check allows domain events for non-member conversations to be delivered",
+    "action": "FinishFlushDeliver",
+    "original": "/\\ ~pendingAuthCheck",
+    "replacement": "/\\ verifySnapshotAuth",
+    "defect": "Omitting the post-verify pendingAuthCheck re-check allows a stale pre-revocation verification snapshot to deliver a domain frame after mid-flight revocation",
     "expect": {
       "kind": "invariant",
       "name": "NoUnauthorizedDelivery"

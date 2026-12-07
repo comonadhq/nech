@@ -456,10 +456,12 @@ export function isStreamTicket(rawToken: string): boolean {
   return rawToken.trim().startsWith(STREAM_TICKET_PREFIX);
 }
 
-export function generateStreamTicket(): {
+export interface GeneratedStreamTicket {
   readonly rawToken: string;
   readonly tokenHash: string;
-} {
+}
+
+export function generateStreamTicket(): GeneratedStreamTicket {
   const rawToken = `${STREAM_TICKET_PREFIX}${randomBytes(32).toString("base64url")}`;
   return { rawToken, tokenHash: hashBearerToken(rawToken) };
 }
