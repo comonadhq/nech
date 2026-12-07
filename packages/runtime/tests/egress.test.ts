@@ -934,6 +934,13 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
     );
     expect(upperTokens).toBe(`${REDACTED} ${REDACTED} ${REDACTED}`);
 
+    const triggerKeys = redactSecrets(
+      "trigger failed with tr_dev_abc123456789 and tr_prod_XYZ987654321 and tr_stg_0123456789 and tr_test_abcdef0123",
+    );
+    expect(triggerKeys).toBe(
+      `trigger failed with ${REDACTED} and ${REDACTED} and ${REDACTED} and ${REDACTED}`,
+    );
+
     const circular: Record<string, unknown> = {
       ok: "visible",
       secret: "hidden_cycle_secret",
