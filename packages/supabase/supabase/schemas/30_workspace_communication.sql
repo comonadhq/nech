@@ -891,6 +891,32 @@ as $$
   limit 1
 $$;
 
+create or replace function private.guard_channel_instruction_insert()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user <> 'nech_tenant' then
+    return new;
+  end if;
+
+  perform 1
+    from public.conversations c
+   where c.workspace_id = new.workspace_id
+     and c.id = new.conversation_id
+     and c.kind in ('public_channel', 'private_channel')
+     and c.archived_at is null
+   for share;
+
+  if not found then
+    raise exception 'cannot publish instructions to archived or non-channel conversation' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
 create or replace function private.guard_conversation_update()
 returns trigger
 language plpgsql
@@ -1501,6 +1527,7 @@ revoke all on function private.read_conversation_guard_info(uuid, uuid) from pub
 revoke all on function private.lock_target_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.read_participant_guard_info(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.count_active_channel_owners(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
+revoke all on function private.guard_channel_instruction_insert() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_conversation_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_channel_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_conversation_member_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
@@ -1539,6 +1566,9 @@ create trigger workspace_invites_set_updated_at before update on public.workspac
 
 drop trigger if exists workspace_invites_record_audit on public.workspace_invites;
 create trigger workspace_invites_record_audit after insert on public.workspace_invites for each row execute function private.record_workspace_invite_audit();
+
+drop trigger if exists channel_instruction_versions_guard_insert on public.channel_instruction_versions;
+create trigger channel_instruction_versions_guard_insert before insert on public.channel_instruction_versions for each row execute function private.guard_channel_instruction_insert();
 
 drop trigger if exists channel_instruction_versions_prevent_mutation on public.channel_instruction_versions;
 create trigger channel_instruction_versions_prevent_mutation before update or delete on public.channel_instruction_versions for each row execute function private.prevent_channel_instruction_mutation();

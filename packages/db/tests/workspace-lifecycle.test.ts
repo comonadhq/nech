@@ -1039,4 +1039,92 @@ describe("packages/db B05 workspace, invite, channel, DM, and instruction lifecy
       },
     });
   });
+
+  test("serializes direct RLS channel_instruction_versions insert against concurrent channel archive", async () => {
+    const ownerUser = requireOk(parseUserId(randomUUID()));
+    const ws = requireOk(
+      await createWorkspaceWithGeneral(runtimeDb, {
+        userId: ownerUser,
+        slug: `rls-inst-${randomUUID().slice(0, 8)}`,
+        name: "Direct RLS Instruction Race WS",
+        displayName: "Owner",
+      }),
+    );
+    const owner = await humanPrincipalFor(ownerUser, ws.workspaceId);
+    const channel = requireOk(
+      await withRlsTransaction(runtimeDb, owner, (tx) =>
+        createChannelInTx(tx, owner, {
+          slug: "rls-inst-race",
+          name: "RLS Inst Race",
+          purpose: "Test direct RLS insert lock",
+          kind: "public_channel",
+        }),
+      ),
+    );
+
+    let archiveRan: (() => void) | undefined;
+    let releaseArchive: (() => void) | undefined;
+    const archiveReady = new Promise<void>((resolve) => {
+      archiveRan = resolve;
+    });
+    const archiveTask = withRlsTransaction(runtimeDb, owner, async (tx) => {
+      const archived = await archiveChannelInTx(
+        tx,
+        owner,
+        channel.conversationId,
+      );
+      archiveRan?.();
+      await new Promise<void>((resolve) => {
+        releaseArchive = resolve;
+      });
+      return archived;
+    });
+
+    await archiveReady;
+    let directInsertCompletedWhileArchiveOpen = false;
+    const directInsertTask = withRlsTransaction<true, string>(
+      runtimeDb,
+      owner,
+      async (tx) => {
+        try {
+          await tx.execute(
+            sql`insert into public.channel_instruction_versions
+              (workspace_id, conversation_id, version, body, author_participant_id)
+              values (
+                ${owner.workspaceId}::uuid,
+                ${channel.conversationId}::uuid,
+                1,
+                'Direct RLS insert racing archive',
+                ${owner.participantId}::uuid
+              )`,
+          );
+          return { ok: true, value: true };
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
+      },
+    ).then((result) => {
+      directInsertCompletedWhileArchiveOpen = true;
+      return result;
+    });
+
+    const waitedOnLock = await waitForLockWaiter(
+      admin,
+      "channel_instruction_versions",
+    );
+    const completedBeforeCommit = directInsertCompletedWhileArchiveOpen;
+    releaseArchive?.();
+
+    const [archiveResult, directInsertResult] = await Promise.all([
+      archiveTask,
+      directInsertTask,
+    ]);
+    expect(archiveResult.ok).toBe(true);
+    expect(waitedOnLock).toBe(true);
+    expect(completedBeforeCommit).toBe(false);
+    expect(directInsertResult.ok).toBe(false);
+  });
 });
