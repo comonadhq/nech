@@ -47,16 +47,17 @@ begin
       return false;
     end if;
 
-    if pg_catalog.jsonb_typeof(v_elem->'type') <> 'string' or v_elem->>'type' <> 'text' then
+    if pg_catalog.jsonb_typeof(v_elem->'type') is distinct from 'string'
+       or (v_elem->>'type') is distinct from 'text' then
       return false;
     end if;
 
-    if pg_catalog.jsonb_typeof(v_elem->'text') <> 'string' then
+    if pg_catalog.jsonb_typeof(v_elem->'text') is distinct from 'string' then
       return false;
     end if;
 
     v_text := v_elem->>'text';
-    if pg_catalog.char_length(v_text) < 1 or pg_catalog.char_length(v_text) > 16000 then
+    if v_text is null or pg_catalog.char_length(v_text) < 1 or pg_catalog.char_length(v_text) > 16000 then
       return false;
     end if;
   end loop;

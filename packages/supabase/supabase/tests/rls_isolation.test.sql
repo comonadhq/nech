@@ -1,6 +1,6 @@
 begin;
 
-select plan(153);
+select plan(156);
 
 select is(
   (
@@ -1008,6 +1008,21 @@ select ok(
     'UPDATE'
   ),
   'nech_message_writer lacks direct UPDATE privilege on messages.search_vector'
+);
+select is(
+  util.are_valid_live_message_blocks('[{"a":1,"b":2}]'::jsonb),
+  false,
+  'are_valid_live_message_blocks rejects two-key object missing type and text'
+);
+select is(
+  util.are_valid_live_message_blocks('[{"type":"text","other":"x"}]'::jsonb),
+  false,
+  'are_valid_live_message_blocks rejects object missing text key'
+);
+select is(
+  util.are_valid_live_message_blocks('[{"other":"text","text":"hi"}]'::jsonb),
+  false,
+  'are_valid_live_message_blocks rejects object missing type key'
 );
 select throws_ok(
   $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
