@@ -135,6 +135,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         getChannelInstructions: notUsed,
         publishChannelInstructions: notUsed,
         createDirectMessage: notUsed,
+        issueStreamTicket: notUsed,
       };
     };
 
@@ -214,6 +215,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         getChannelInstructions: deny,
         publishChannelInstructions: deny,
         createDirectMessage: deny,
+        issueStreamTicket: deny,
       };
     };
 

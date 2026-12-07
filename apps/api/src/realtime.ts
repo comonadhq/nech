@@ -1,0 +1,1320 @@
+import { randomUUID } from "node:crypto";
+import {
+  authenticateBearerToken,
+  isStreamTicket,
+  parseConversationId,
+  parseWorkspaceId,
+  type ConversationId,
+  type CredentialLookupStore,
+  type ParticipantId,
+  type ParticipantPrincipal,
+  type Result,
+  type WorkspaceId,
+} from "@nech/auth";
+import {
+  consumeStreamTicket,
+  createRealtimeListener,
+  parseRealtimeNotification,
+  verifyRealtimeAccess,
+  type RealtimeListenerHandle,
+  type RealtimeNotification,
+  type RlsDb,
+  type StorageFailure,
+  type VerifiedRealtimeAccess,
+} from "@nech/db";
+import { mapAuthFailureToApiError, toApiErrorDto } from "./errors";
+import { parseBearerHeader } from "./auth";
+
+export const DEFAULT_REALTIME_ALLOWED_ORIGINS: readonly string[] = [
+  "http://localhost:3700",
+];
+export const MAX_LAST_EVENT_ID_LENGTH = 128;
+const DEFAULT_MAX_STREAMS_PER_PRINCIPAL = 5;
+const DEFAULT_MAX_STREAMS_PER_INSTANCE = 1000;
+const DEFAULT_MAX_QUEUE_FRAMES = 256;
+const DEFAULT_COALESCE_MS = 200;
+const DEFAULT_HEARTBEAT_MS = 30_000;
+const DEFAULT_PING_MS = 15_000;
+const DEFAULT_STALL_TIMEOUT_MS = 60_000;
+const DEFAULT_MAX_STREAM_LIFETIME_MS = 15 * 60_000;
+const DEFAULT_MAX_CONCURRENT_VERIFIES = 5;
+const CORS_ALLOWED_HEADERS =
+  "authorization, x-nech-workspace-id, last-event-id, cache-control";
+const CORS_MAX_AGE_SECONDS = "600";
+
+const textEncoder = new TextEncoder();
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function stripControlChars(value: string): string {
+  let out = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code > 0x1f && code !== 0x7f) {
+      out += value[i] ?? "";
+    }
+  }
+  return out;
+}
+
+export function parseRealtimeAllowedOrigins(
+  raw: string | undefined,
+): Result<readonly string[], string> {
+  if (raw === undefined || raw.trim() === "") {
+    return { ok: true, value: DEFAULT_REALTIME_ALLOWED_ORIGINS };
+  }
+  const entries = raw.split(",").map((entry) => entry.trim());
+  const origins = new Set<string>();
+  for (const entry of entries) {
+    if (entry === "" || entry === "*") {
+      return {
+        ok: false,
+        error:
+          "NECH_REALTIME_ALLOWED_ORIGINS must list exact http(s) origins without wildcards",
+      };
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      return {
+        ok: false,
+        error: `invalid origin in NECH_REALTIME_ALLOWED_ORIGINS: "${entry}"`,
+      };
+    }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      parsed.origin !== entry
+    ) {
+      return {
+        ok: false,
+        error: `origin in NECH_REALTIME_ALLOWED_ORIGINS must have no path or trailing slash: "${entry}"`,
+      };
+    }
+    origins.add(parsed.origin);
+  }
+  if (origins.size === 0) {
+    return {
+      ok: false,
+      error: "NECH_REALTIME_ALLOWED_ORIGINS must include at least one origin",
+    };
+  }
+  return { ok: true, value: [...origins] };
+}
+
+export function validateLastEventId(
+  raw: string | null | undefined,
+): Result<string | null, string> {
+  if (raw === null || raw === undefined) {
+    return { ok: true, value: null };
+  }
+  if (raw.length > MAX_LAST_EVENT_ID_LENGTH) {
+    return { ok: false, error: "invalid Last-Event-ID header" };
+  }
+  if (hasControlChar(raw)) {
+    return { ok: false, error: "invalid Last-Event-ID header" };
+  }
+  return { ok: true, value: raw };
+}
+
+export function formatSseFrame(
+  eventName: string,
+  payload: Readonly<Record<string, unknown>>,
+): string {
+  const safeEvent = stripControlChars(eventName);
+  return `event: ${safeEvent}\ndata: ${JSON.stringify(payload)}\n\n`;
+}
+
+function createSemaphore(maxConcurrent: number): {
+  readonly run: <T>(task: () => Promise<T>) => Promise<T>;
+  readonly getPeak: () => number;
+} {
+  let active = 0;
+  let peak = 0;
+  const waiters: (() => void)[] = [];
+
+  const acquire = async (): Promise<void> => {
+    if (active < maxConcurrent) {
+      active += 1;
+      if (active > peak) peak = active;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      waiters.push(resolve);
+    });
+    active += 1;
+    if (active > peak) peak = active;
+  };
+
+  const release = (): void => {
+    active -= 1;
+    const next = waiters.shift();
+    if (next !== undefined) {
+      next();
+    }
+  };
+
+  return {
+    async run<T>(task: () => Promise<T>): Promise<T> {
+      await acquire();
+      try {
+        return await task();
+      } finally {
+        release();
+      }
+    },
+    getPeak: () => peak,
+  };
+}
+
+export interface RealtimeBrokerStats {
+  readonly activeStreams: number;
+  readonly listenerReady: boolean;
+  readonly shuttingDown: boolean;
+  readonly peakConcurrentVerifies: number;
+}
+
+export interface RealtimeBrokerConfig {
+  readonly rlsDb: RlsDb;
+  readonly lookupStore: CredentialLookupStore;
+  readonly directDatabaseUrl?: string | undefined;
+  readonly allowedOrigins?: readonly string[] | undefined;
+  readonly maxStreamsPerPrincipal?: number | undefined;
+  readonly maxStreamsPerInstance?: number | undefined;
+  readonly maxQueueFrames?: number | undefined;
+  readonly coalesceMs?: number | undefined;
+  readonly heartbeatMs?: number | undefined;
+  readonly pingMs?: number | undefined;
+  readonly stallTimeoutMs?: number | undefined;
+  readonly maxStreamLifetimeMs?: number | undefined;
+  readonly maxConcurrentVerifies?: number | undefined;
+  readonly verifyAccess?:
+    | ((
+        rlsDb: RlsDb,
+        principal: ParticipantPrincipal,
+        conversationIds: readonly ConversationId[],
+      ) => Promise<Result<VerifiedRealtimeAccess, StorageFailure>>)
+    | undefined;
+  readonly now?: (() => Date) | undefined;
+}
+
+export interface RealtimeBroker {
+  readonly start: () => Promise<Result<void, StorageFailure>>;
+  readonly shutdown: () => Promise<void>;
+  readonly isListenerReady: () => boolean;
+  readonly setListenerReadyForTest: (ready: boolean) => void;
+  readonly injectNotification: (rawPayload: string) => void;
+  readonly getStats: () => RealtimeBrokerStats;
+  readonly handleOptions: (request: Request) => Response;
+  readonly handleStreamRequest: (request: Request) => Promise<Response>;
+}
+
+interface StreamSubscription {
+  readonly id: string;
+  readonly principal: ParticipantPrincipal;
+  readonly workspaceId: WorkspaceId;
+  readonly participantId: ParticipantId;
+  readonly principalKey: string;
+  readonly scopedConversationId: ConversationId | null;
+  readonly streamExpiresAt: Date;
+  state: "buffering" | "open" | "revoked" | "closed";
+  controller: ReadableStreamDefaultController<Uint8Array> | null;
+  pendingNotifications: RealtimeNotification[];
+  pendingAuthCheck: boolean;
+  needsResync: boolean;
+  outboundQueue: string[];
+  resyncPending: boolean;
+  lastDrainAt: number;
+  flushInFlight: boolean;
+  flushAgain: boolean;
+  coalesceTimer: ReturnType<typeof setTimeout> | null;
+  heartbeatTimer: ReturnType<typeof setInterval> | null;
+  pingTimer: ReturnType<typeof setInterval> | null;
+  lifetimeTimer: ReturnType<typeof setTimeout> | null;
+  stallTimer: ReturnType<typeof setInterval> | null;
+  abortCleanup: (() => void) | null;
+}
+
+function buildCorsResponseHeaders(
+  origin: string | null,
+  allowedOrigins: ReadonlySet<string>,
+  extra?: Readonly<Record<string, string>>,
+): Headers {
+  const headers = new Headers(extra);
+  headers.set("Vary", "Origin");
+  if (origin !== null && allowedOrigins.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+  }
+  return headers;
+}
+
+function jsonErrorResponse(
+  status: 400 | 401 | 403 | 429 | 503,
+  code:
+    | "INVALID_INPUT"
+    | "UNAUTHENTICATED"
+    | "FORBIDDEN"
+    | "RATE_LIMITED"
+    | "STORAGE_UNAVAILABLE",
+  message: string,
+  headers: Headers,
+): Response {
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
+  return new Response(JSON.stringify({ error: { code, message } }), {
+    status,
+    headers,
+  });
+}
+
+function parseStreamQueryConversationId(
+  url: URL,
+): Result<ConversationId | null, string> {
+  let conversationIdRaw: string | null = null;
+  for (const [key, value] of url.searchParams.entries()) {
+    if (key !== "conversationId") {
+      return { ok: false, error: "unsupported query parameter" };
+    }
+    if (conversationIdRaw !== null) {
+      return { ok: false, error: "duplicate conversationId query parameter" };
+    }
+    conversationIdRaw = value;
+  }
+  if (conversationIdRaw === null) {
+    return { ok: true, value: null };
+  }
+  const parsed = parseConversationId(conversationIdRaw);
+  if (!parsed.ok) {
+    return { ok: false, error: "invalid conversationId query parameter" };
+  }
+  return { ok: true, value: parsed.value };
+}
+
+function isAuthNotificationForStream(
+  sub: StreamSubscription,
+  event: RealtimeNotification,
+): boolean {
+  switch (event.t) {
+    case "revoke_all":
+      return true;
+    case "auth.participant":
+      return event.w === sub.workspaceId && event.p === sub.participantId;
+    case "auth.connection":
+      return (
+        event.w === sub.workspaceId &&
+        (event.p === sub.participantId ||
+          (sub.principal.kind === "machine" &&
+            sub.principal.connectionId === event.k))
+      );
+    case "auth.contact":
+      return (
+        event.w === sub.workspaceId &&
+        (event.p === sub.participantId ||
+          (sub.principal.kind === "external-contact" &&
+            sub.principal.contactId === event.k))
+      );
+    case "auth.credential":
+      return (
+        event.w === sub.workspaceId &&
+        (event.p === sub.participantId ||
+          (sub.principal.kind !== "human" &&
+            sub.principal.credentialId === event.k))
+      );
+    default:
+      return false;
+  }
+}
+
+export function createRealtimeBroker(
+  config: RealtimeBrokerConfig,
+): RealtimeBroker {
+  const allowedOrigins = new Set(
+    config.allowedOrigins ?? DEFAULT_REALTIME_ALLOWED_ORIGINS,
+  );
+  const maxStreamsPerPrincipal =
+    config.maxStreamsPerPrincipal ?? DEFAULT_MAX_STREAMS_PER_PRINCIPAL;
+  const maxStreamsPerInstance =
+    config.maxStreamsPerInstance ?? DEFAULT_MAX_STREAMS_PER_INSTANCE;
+  const maxQueueFrames = config.maxQueueFrames ?? DEFAULT_MAX_QUEUE_FRAMES;
+  const coalesceMs = config.coalesceMs ?? DEFAULT_COALESCE_MS;
+  const heartbeatMs = config.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
+  const pingMs = config.pingMs ?? DEFAULT_PING_MS;
+  const stallTimeoutMs = config.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
+  const maxStreamLifetimeMs =
+    config.maxStreamLifetimeMs ?? DEFAULT_MAX_STREAM_LIFETIME_MS;
+  const maxConcurrentVerifies =
+    config.maxConcurrentVerifies ?? DEFAULT_MAX_CONCURRENT_VERIFIES;
+  const verifyFn = config.verifyAccess ?? verifyRealtimeAccess;
+  const nowFn = config.now ?? (() => new Date());
+
+  const verifySemaphore = createSemaphore(maxConcurrentVerifies);
+  const activeStreams = new Map<string, StreamSubscription>();
+  const streamsByWorkspace = new Map<WorkspaceId, Set<StreamSubscription>>();
+  const streamsByPrincipal = new Map<string, Set<StreamSubscription>>();
+
+  let listenerHandle: RealtimeListenerHandle | null = null;
+  let listenerReady = false;
+  let shuttingDown = false;
+
+  const registerStream = (sub: StreamSubscription): void => {
+    activeStreams.set(sub.id, sub);
+    let wsSet = streamsByWorkspace.get(sub.workspaceId);
+    if (wsSet === undefined) {
+      wsSet = new Set();
+      streamsByWorkspace.set(sub.workspaceId, wsSet);
+    }
+    wsSet.add(sub);
+
+    let pSet = streamsByPrincipal.get(sub.principalKey);
+    if (pSet === undefined) {
+      pSet = new Set();
+      streamsByPrincipal.set(sub.principalKey, pSet);
+    }
+    pSet.add(sub);
+  };
+
+  const clearStreamTimers = (sub: StreamSubscription): void => {
+    if (sub.coalesceTimer !== null) {
+      clearTimeout(sub.coalesceTimer);
+      sub.coalesceTimer = null;
+    }
+    if (sub.heartbeatTimer !== null) {
+      clearInterval(sub.heartbeatTimer);
+      sub.heartbeatTimer = null;
+    }
+    if (sub.pingTimer !== null) {
+      clearInterval(sub.pingTimer);
+      sub.pingTimer = null;
+    }
+    if (sub.lifetimeTimer !== null) {
+      clearTimeout(sub.lifetimeTimer);
+      sub.lifetimeTimer = null;
+    }
+    if (sub.stallTimer !== null) {
+      clearInterval(sub.stallTimer);
+      sub.stallTimer = null;
+    }
+    if (sub.abortCleanup !== null) {
+      sub.abortCleanup();
+      sub.abortCleanup = null;
+    }
+  };
+
+  const unregisterStream = (sub: StreamSubscription): void => {
+    clearStreamTimers(sub);
+    activeStreams.delete(sub.id);
+    const wsSet = streamsByWorkspace.get(sub.workspaceId);
+    if (wsSet !== undefined) {
+      wsSet.delete(sub);
+      if (wsSet.size === 0) {
+        streamsByWorkspace.delete(sub.workspaceId);
+      }
+    }
+    const pSet = streamsByPrincipal.get(sub.principalKey);
+    if (pSet !== undefined) {
+      pSet.delete(sub);
+      if (pSet.size === 0) {
+        streamsByPrincipal.delete(sub.principalKey);
+      }
+    }
+  };
+
+  const closeStream = (
+    sub: StreamSubscription,
+    terminalFrame?: string,
+  ): void => {
+    if (sub.state === "closed") return;
+    sub.state = "closed";
+    sub.pendingNotifications.length = 0;
+    sub.outboundQueue.length = 0;
+    sub.resyncPending = false;
+    const ctrl = sub.controller;
+    sub.controller = null;
+    unregisterStream(sub);
+    if (ctrl !== null) {
+      try {
+        if (terminalFrame !== undefined) {
+          ctrl.enqueue(textEncoder.encode(terminalFrame));
+        }
+      } catch {
+        void 0;
+      }
+      try {
+        ctrl.close();
+      } catch {
+        void 0;
+      }
+    }
+  };
+
+  const revokeStream = (sub: StreamSubscription): void => {
+    if (sub.state === "revoked" || sub.state === "closed") return;
+    sub.state = "revoked";
+    closeStream(sub, formatSseFrame("revoked", { reason: "revoked" }));
+  };
+
+  const enqueueFrame = (sub: StreamSubscription, frame: string): void => {
+    if (sub.state !== "open") return;
+    const ctrl = sub.controller;
+    if (
+      ctrl !== null &&
+      (ctrl.desiredSize ?? 0) > 0 &&
+      sub.outboundQueue.length === 0 &&
+      !sub.resyncPending
+    ) {
+      try {
+        ctrl.enqueue(textEncoder.encode(frame));
+        sub.lastDrainAt = nowFn().getTime();
+        return;
+      } catch {
+        closeStream(sub);
+        return;
+      }
+    }
+    if (sub.resyncPending) {
+      return;
+    }
+    if (sub.outboundQueue.length >= maxQueueFrames) {
+      sub.outboundQueue.length = 0;
+      sub.resyncPending = true;
+      return;
+    }
+    sub.outboundQueue.push(frame);
+  };
+
+  const flushPending = async (sub: StreamSubscription): Promise<void> => {
+    if (sub.state !== "open") return;
+    if (sub.flushInFlight) {
+      sub.flushAgain = true;
+      return;
+    }
+    if (sub.coalesceTimer !== null) {
+      clearTimeout(sub.coalesceTimer);
+      sub.coalesceTimer = null;
+    }
+    const batch = sub.pendingNotifications.splice(0);
+    const needsAuthCheck = sub.pendingAuthCheck;
+    sub.pendingAuthCheck = false;
+    const resyncNeeded = sub.needsResync;
+    sub.needsResync = false;
+
+    if (batch.length === 0 && !needsAuthCheck && !resyncNeeded) {
+      return;
+    }
+
+    if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
+      closeStream(sub, "retry: 1000\n\n");
+      return;
+    }
+
+    sub.flushInFlight = true;
+    try {
+      const convSet = new Set<ConversationId>();
+      if (sub.scopedConversationId !== null) {
+        convSet.add(sub.scopedConversationId);
+      }
+      for (const evt of batch) {
+        if ("c" in evt) {
+          convSet.add(evt.c);
+        }
+      }
+
+      const verified = await verifySemaphore.run(() =>
+        verifyFn(config.rlsDb, sub.principal, [...convSet]),
+      );
+
+      if (sub.state !== "open") {
+        return;
+      }
+      if (!verified.ok) {
+        closeStream(sub);
+        return;
+      }
+      if (!verified.value.active) {
+        revokeStream(sub);
+        return;
+      }
+      if (
+        sub.scopedConversationId !== null &&
+        !verified.value.allowed.has(sub.scopedConversationId)
+      ) {
+        revokeStream(sub);
+        return;
+      }
+
+      if (resyncNeeded) {
+        enqueueFrame(
+          sub,
+          formatSseFrame("resync", { reason: "listener_reconnected" }),
+        );
+      }
+
+      for (const evt of batch) {
+        if (sub.state !== "open") return;
+        switch (evt.t) {
+          case "message.created":
+            if (verified.value.allowed.has(evt.c)) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("message.created", {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  messageId: evt.m,
+                  ...(evt.r !== undefined
+                    ? { threadRootMessageId: evt.r }
+                    : {}),
+                  sequence: evt.s,
+                }),
+              );
+            }
+            break;
+          case "message.updated":
+          case "message.deleted":
+            if (verified.value.allowed.has(evt.c)) {
+              enqueueFrame(
+                sub,
+                formatSseFrame(evt.t, {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  messageId: evt.m,
+                  ...(evt.r !== undefined
+                    ? { threadRootMessageId: evt.r }
+                    : {}),
+                }),
+              );
+            }
+            break;
+          case "read_cursor.updated":
+            if (
+              evt.p === sub.participantId &&
+              verified.value.allowed.has(evt.c)
+            ) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("read_cursor.updated", {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  participantId: evt.p,
+                }),
+              );
+            }
+            break;
+          case "membership.changed":
+            if (verified.value.allowed.has(evt.c)) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("membership.changed", {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  participantId: evt.p,
+                }),
+              );
+            } else if (
+              evt.p === sub.participantId &&
+              sub.scopedConversationId === null
+            ) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("resync", { reason: "membership_changed" }),
+              );
+            }
+            break;
+          case "conversation.updated":
+          case "channel.updated":
+            if (verified.value.allowed.has(evt.c)) {
+              enqueueFrame(
+                sub,
+                formatSseFrame(evt.t, {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                }),
+              );
+            }
+            break;
+          case "auth.participant":
+          case "auth.connection":
+          case "auth.contact":
+          case "auth.credential":
+          case "revoke_all":
+            break;
+          default: {
+            const unhandled: never = evt;
+            return unhandled;
+          }
+        }
+      }
+    } catch {
+      closeStream(sub);
+    } finally {
+      sub.flushInFlight = false;
+      if (sub.flushAgain && sub.state === "open") {
+        sub.flushAgain = false;
+        void flushPending(sub);
+      }
+    }
+  };
+
+  const scheduleCoalescedFlush = (sub: StreamSubscription): void => {
+    if (sub.state !== "open") return;
+    if (sub.coalesceTimer !== null) return;
+    sub.coalesceTimer = setTimeout(() => {
+      sub.coalesceTimer = null;
+      void flushPending(sub);
+    }, coalesceMs);
+  };
+
+  const triggerImmediateFlush = (sub: StreamSubscription): void => {
+    if (sub.state === "buffering") {
+      sub.pendingAuthCheck = true;
+      return;
+    }
+    if (sub.state !== "open") return;
+    if (sub.coalesceTimer !== null) {
+      clearTimeout(sub.coalesceTimer);
+      sub.coalesceTimer = null;
+    }
+    void flushPending(sub);
+  };
+
+  const handleNotification = (rawPayload: string): void => {
+    if (shuttingDown) return;
+    const parsed = parseRealtimeNotification(rawPayload);
+    if (!parsed.ok) {
+      return;
+    }
+    const event = parsed.value;
+    if (event.t === "revoke_all") {
+      for (const sub of activeStreams.values()) {
+        sub.pendingAuthCheck = true;
+        triggerImmediateFlush(sub);
+      }
+      return;
+    }
+
+    const wsSubs = streamsByWorkspace.get(event.w);
+    if (wsSubs === undefined || wsSubs.size === 0) return;
+
+    if (
+      event.t === "auth.participant" ||
+      event.t === "auth.connection" ||
+      event.t === "auth.contact" ||
+      event.t === "auth.credential"
+    ) {
+      for (const sub of wsSubs) {
+        if (isAuthNotificationForStream(sub, event)) {
+          sub.pendingAuthCheck = true;
+          triggerImmediateFlush(sub);
+        }
+      }
+      return;
+    }
+
+    if (event.t === "read_cursor.updated") {
+      for (const sub of wsSubs) {
+        if (
+          sub.participantId === event.p &&
+          (sub.scopedConversationId === null ||
+            sub.scopedConversationId === event.c)
+        ) {
+          sub.pendingNotifications.push(event);
+          scheduleCoalescedFlush(sub);
+        }
+      }
+      return;
+    }
+
+    for (const sub of wsSubs) {
+      if (
+        sub.scopedConversationId !== null &&
+        sub.scopedConversationId !== event.c
+      ) {
+        continue;
+      }
+      sub.pendingNotifications.push(event);
+      if (
+        event.t === "membership.changed" &&
+        event.p === sub.participantId &&
+        sub.scopedConversationId === event.c
+      ) {
+        sub.pendingAuthCheck = true;
+        triggerImmediateFlush(sub);
+      } else {
+        scheduleCoalescedFlush(sub);
+      }
+    }
+  };
+
+  const handleOptions = (request: Request): Response => {
+    const origin = request.headers.get("origin");
+    if (origin !== null && !allowedOrigins.has(origin)) {
+      const headers = new Headers({ Vary: "Origin" });
+      return jsonErrorResponse(403, "FORBIDDEN", "origin not allowed", headers);
+    }
+    const headers = buildCorsResponseHeaders(origin, allowedOrigins);
+    if (origin !== null && allowedOrigins.has(origin)) {
+      headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+      headers.set("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS);
+      headers.set("Access-Control-Max-Age", CORS_MAX_AGE_SECONDS);
+    }
+    return new Response(null, { status: 204, headers });
+  };
+
+  const handleStreamRequest = async (request: Request): Promise<Response> => {
+    const origin = request.headers.get("origin");
+    if (origin !== null && !allowedOrigins.has(origin)) {
+      const headers = new Headers({ Vary: "Origin" });
+      return jsonErrorResponse(403, "FORBIDDEN", "origin not allowed", headers);
+    }
+    const corsHeaders = (): Headers =>
+      buildCorsResponseHeaders(origin, allowedOrigins);
+
+    const token = parseBearerHeader(request.headers.get("authorization"));
+    if (token === undefined) {
+      return jsonErrorResponse(
+        401,
+        "UNAUTHENTICATED",
+        "missing or malformed bearer authorization",
+        corsHeaders(),
+      );
+    }
+    if (token.split(".").length === 3) {
+      return jsonErrorResponse(
+        401,
+        "UNAUTHENTICATED",
+        "human JWTs are not accepted on SSE streams; request a stream ticket via POST /v1/realtime/tickets",
+        corsHeaders(),
+      );
+    }
+
+    const rawWorkspaceId = request.headers.get("x-nech-workspace-id");
+    if (rawWorkspaceId === null || rawWorkspaceId.trim() === "") {
+      return jsonErrorResponse(
+        401,
+        "UNAUTHENTICATED",
+        "missing x-nech-workspace-id header",
+        corsHeaders(),
+      );
+    }
+    const parsedWorkspace = parseWorkspaceId(rawWorkspaceId);
+    if (!parsedWorkspace.ok) {
+      return jsonErrorResponse(
+        401,
+        "UNAUTHENTICATED",
+        "invalid x-nech-workspace-id header",
+        corsHeaders(),
+      );
+    }
+
+    const url = new URL(request.url);
+    const parsedQueryConv = parseStreamQueryConversationId(url);
+    if (!parsedQueryConv.ok) {
+      return jsonErrorResponse(
+        400,
+        "INVALID_INPUT",
+        parsedQueryConv.error,
+        corsHeaders(),
+      );
+    }
+
+    const checkedLastEventId = validateLastEventId(
+      request.headers.get("last-event-id"),
+    );
+    if (!checkedLastEventId.ok) {
+      return jsonErrorResponse(
+        400,
+        "INVALID_INPUT",
+        checkedLastEventId.error,
+        corsHeaders(),
+      );
+    }
+
+    if (shuttingDown || !listenerReady) {
+      const headers = corsHeaders();
+      headers.set("Retry-After", "2");
+      return jsonErrorResponse(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "realtime listener temporarily unavailable",
+        headers,
+      );
+    }
+
+    if (activeStreams.size >= maxStreamsPerInstance) {
+      const headers = corsHeaders();
+      headers.set("Retry-After", "5");
+      return jsonErrorResponse(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "realtime stream capacity reached",
+        headers,
+      );
+    }
+
+    let principal: ParticipantPrincipal;
+    let effectiveConversationId: ConversationId | null;
+    let streamExpiresAt: Date;
+
+    if (isStreamTicket(token)) {
+      const consumed = await consumeStreamTicket(
+        config.lookupStore,
+        token,
+        parsedWorkspace.value,
+        nowFn,
+      );
+      if (!consumed.ok) {
+        const spec = mapAuthFailureToApiError(consumed.error);
+        const dto = toApiErrorDto(spec);
+        const headers = corsHeaders();
+        if (spec.httpStatus === 503) {
+          headers.set("Retry-After", "2");
+        }
+        return new Response(JSON.stringify({ error: dto }), {
+          status: spec.httpStatus,
+          headers: (() => {
+            headers.set("Content-Type", "application/json; charset=utf-8");
+            headers.set("Cache-Control", "no-store");
+            return headers;
+          })(),
+        });
+      }
+      const nowMs = nowFn().getTime();
+      if (consumed.value.streamExpiresAt.getTime() <= nowMs) {
+        return jsonErrorResponse(
+          401,
+          "UNAUTHENTICATED",
+          "stream ticket lifetime expired",
+          corsHeaders(),
+        );
+      }
+      const boundConvId = consumed.value.conversationId;
+      if (boundConvId !== null) {
+        if (
+          parsedQueryConv.value !== null &&
+          parsedQueryConv.value !== boundConvId
+        ) {
+          return jsonErrorResponse(
+            403,
+            "FORBIDDEN",
+            "conversationId does not match stream ticket scope",
+            corsHeaders(),
+          );
+        }
+        effectiveConversationId = boundConvId;
+      } else {
+        effectiveConversationId = parsedQueryConv.value;
+      }
+      principal = consumed.value.principal;
+      streamExpiresAt = new Date(
+        Math.min(
+          consumed.value.streamExpiresAt.getTime(),
+          nowMs + maxStreamLifetimeMs,
+        ),
+      );
+    } else {
+      const auth = await authenticateBearerToken(
+        config.lookupStore,
+        token,
+        parsedWorkspace.value,
+        nowFn,
+      );
+      if (!auth.ok) {
+        const spec = mapAuthFailureToApiError(auth.error);
+        const dto = toApiErrorDto(spec);
+        const headers = corsHeaders();
+        headers.set("Content-Type", "application/json; charset=utf-8");
+        headers.set("Cache-Control", "no-store");
+        if (spec.httpStatus === 503) {
+          headers.set("Retry-After", "2");
+        }
+        return new Response(JSON.stringify({ error: dto }), {
+          status: spec.httpStatus,
+          headers,
+        });
+      }
+      if (!auth.value.scopes.includes("messages:read")) {
+        return jsonErrorResponse(
+          403,
+          "FORBIDDEN",
+          "missing messages:read scope",
+          corsHeaders(),
+        );
+      }
+      principal = auth.value;
+      effectiveConversationId = parsedQueryConv.value;
+      streamExpiresAt = new Date(nowFn().getTime() + maxStreamLifetimeMs);
+    }
+
+    if (shuttingDown || !listenerReady) {
+      const headers = corsHeaders();
+      headers.set("Retry-After", "2");
+      return jsonErrorResponse(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "realtime listener temporarily unavailable",
+        headers,
+      );
+    }
+
+    if (activeStreams.size >= maxStreamsPerInstance) {
+      const headers = corsHeaders();
+      headers.set("Retry-After", "5");
+      return jsonErrorResponse(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "realtime stream capacity reached",
+        headers,
+      );
+    }
+
+    const principalKey = `${principal.workspaceId}:${principal.participantId}`;
+    const existingForPrincipal =
+      streamsByPrincipal.get(principalKey)?.size ?? 0;
+    if (existingForPrincipal >= maxStreamsPerPrincipal) {
+      const headers = corsHeaders();
+      headers.set("Retry-After", "5");
+      return jsonErrorResponse(
+        429,
+        "RATE_LIMITED",
+        "maximum concurrent realtime streams reached for principal",
+        headers,
+      );
+    }
+
+    const sub: StreamSubscription = {
+      id: randomUUID(),
+      principal,
+      workspaceId: principal.workspaceId,
+      participantId: principal.participantId,
+      principalKey,
+      scopedConversationId: effectiveConversationId,
+      streamExpiresAt,
+      state: "buffering",
+      controller: null,
+      pendingNotifications: [],
+      pendingAuthCheck: false,
+      needsResync: false,
+      outboundQueue: [],
+      resyncPending: false,
+      lastDrainAt: nowFn().getTime(),
+      flushInFlight: false,
+      flushAgain: false,
+      coalesceTimer: null,
+      heartbeatTimer: null,
+      pingTimer: null,
+      lifetimeTimer: null,
+      stallTimer: null,
+      abortCleanup: null,
+    };
+
+    registerStream(sub);
+
+    const initialVerify = await verifySemaphore.run(() =>
+      verifyFn(
+        config.rlsDb,
+        principal,
+        effectiveConversationId !== null ? [effectiveConversationId] : [],
+      ),
+    );
+
+    if (!initialVerify.ok) {
+      unregisterStream(sub);
+      const headers = corsHeaders();
+      headers.set("Retry-After", "2");
+      return jsonErrorResponse(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "storage temporarily unavailable",
+        headers,
+      );
+    }
+    if (!initialVerify.value.active) {
+      unregisterStream(sub);
+      return jsonErrorResponse(
+        403,
+        "FORBIDDEN",
+        "principal is inactive or lacks messages:read scope",
+        corsHeaders(),
+      );
+    }
+    if (
+      effectiveConversationId !== null &&
+      !initialVerify.value.allowed.has(effectiveConversationId)
+    ) {
+      unregisterStream(sub);
+      return jsonErrorResponse(
+        403,
+        "FORBIDDEN",
+        "participant is not an active conversation member",
+        corsHeaders(),
+      );
+    }
+    if (
+      request.signal.aborted ||
+      shuttingDown ||
+      !listenerReady ||
+      sub.state !== "buffering"
+    ) {
+      unregisterStream(sub);
+      const headers = corsHeaders();
+      headers.set("Retry-After", "2");
+      return jsonErrorResponse(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "realtime stream closed before open",
+        headers,
+      );
+    }
+
+    if (sub.pendingAuthCheck) {
+      sub.pendingAuthCheck = false;
+      const recheck = await verifySemaphore.run(() =>
+        verifyFn(
+          config.rlsDb,
+          principal,
+          effectiveConversationId !== null ? [effectiveConversationId] : [],
+        ),
+      );
+      if (
+        !recheck.ok ||
+        !recheck.value.active ||
+        (effectiveConversationId !== null &&
+          !recheck.value.allowed.has(effectiveConversationId))
+      ) {
+        unregisterStream(sub);
+        if (!recheck.ok) {
+          const headers = corsHeaders();
+          headers.set("Retry-After", "2");
+          return jsonErrorResponse(
+            503,
+            "STORAGE_UNAVAILABLE",
+            "storage temporarily unavailable",
+            headers,
+          );
+        }
+        return jsonErrorResponse(
+          403,
+          "FORBIDDEN",
+          "principal access revoked during stream open",
+          corsHeaders(),
+        );
+      }
+    }
+
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          sub.controller = controller;
+          sub.state = "open";
+          sub.lastDrainAt = nowFn().getTime();
+
+          const onAbort = (): void => {
+            closeStream(sub);
+          };
+          request.signal.addEventListener("abort", onAbort, { once: true });
+          sub.abortCleanup = () => {
+            request.signal.removeEventListener("abort", onAbort);
+          };
+
+          const lifetimeRemainingMs = Math.max(
+            1,
+            sub.streamExpiresAt.getTime() - nowFn().getTime(),
+          );
+          sub.lifetimeTimer = setTimeout(() => {
+            if (sub.state === "open") {
+              closeStream(sub, "retry: 1000\n\n");
+            }
+          }, lifetimeRemainingMs);
+
+          sub.pingTimer = setInterval(() => {
+            if (
+              sub.state === "open" &&
+              sub.outboundQueue.length === 0 &&
+              !sub.resyncPending
+            ) {
+              enqueueFrame(sub, ": ping\n\n");
+            }
+          }, pingMs);
+
+          sub.heartbeatTimer = setInterval(() => {
+            if (sub.state === "open") {
+              sub.pendingAuthCheck = true;
+              triggerImmediateFlush(sub);
+            }
+          }, heartbeatMs);
+
+          const stallCheckIntervalMs = Math.min(
+            1000,
+            Math.max(25, Math.floor(stallTimeoutMs / 4)),
+          );
+          sub.stallTimer = setInterval(() => {
+            if (sub.state !== "open") return;
+            if (
+              (sub.outboundQueue.length > 0 || sub.resyncPending) &&
+              nowFn().getTime() - sub.lastDrainAt >= stallTimeoutMs
+            ) {
+              closeStream(sub);
+            }
+          }, stallCheckIntervalMs);
+
+          enqueueFrame(
+            sub,
+            formatSseFrame("ready", {
+              workspaceId: sub.workspaceId,
+              participantId: sub.participantId,
+              conversationId: sub.scopedConversationId,
+            }),
+          );
+          enqueueFrame(sub, formatSseFrame("resync", { reason: "connected" }));
+
+          if (
+            sub.pendingNotifications.length > 0 ||
+            sub.pendingAuthCheck ||
+            sub.needsResync
+          ) {
+            void flushPending(sub);
+          }
+        },
+        pull(controller) {
+          if (sub.state !== "open") return;
+          sub.lastDrainAt = nowFn().getTime();
+          if (sub.resyncPending) {
+            sub.resyncPending = false;
+            try {
+              controller.enqueue(
+                textEncoder.encode(
+                  formatSseFrame("resync", { reason: "queue_overflow" }),
+                ),
+              );
+            } catch {
+              closeStream(sub);
+            }
+            return;
+          }
+          while (
+            (controller.desiredSize ?? 0) > 0 &&
+            sub.outboundQueue.length > 0
+          ) {
+            const next = sub.outboundQueue.shift();
+            if (next === undefined) break;
+            try {
+              controller.enqueue(textEncoder.encode(next));
+            } catch {
+              closeStream(sub);
+              return;
+            }
+          }
+        },
+        cancel() {
+          closeStream(sub);
+        },
+      },
+      new CountQueuingStrategy({ highWaterMark: 1 }),
+    );
+
+    const sseHeaders = buildCorsResponseHeaders(origin, allowedOrigins, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: sseHeaders,
+    });
+  };
+
+  return {
+    async start(): Promise<Result<void, StorageFailure>> {
+      if (shuttingDown) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "realtime broker is shutting down",
+          },
+        };
+      }
+      if (listenerHandle !== null) {
+        return { ok: true, value: undefined };
+      }
+      if (
+        config.directDatabaseUrl === undefined ||
+        config.directDatabaseUrl.trim() === ""
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "directDatabaseUrl is required to start realtime listener",
+          },
+        };
+      }
+      const started = await createRealtimeListener({
+        connectionString: config.directDatabaseUrl,
+        onNotification: handleNotification,
+        onListen: ({ reconnect }) => {
+          if (shuttingDown) return;
+          listenerReady = true;
+          if (reconnect) {
+            for (const sub of activeStreams.values()) {
+              sub.needsResync = true;
+              sub.pendingAuthCheck = true;
+              triggerImmediateFlush(sub);
+            }
+          }
+        },
+        onClose: () => {
+          listenerReady = false;
+        },
+      });
+      if (!started.ok) {
+        listenerReady = false;
+        return started;
+      }
+      listenerHandle = started.value;
+      listenerReady = true;
+      return { ok: true, value: undefined };
+    },
+
+    async shutdown(): Promise<void> {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      listenerReady = false;
+      const shutdownFrame = formatSseFrame("shutdown", { reason: "shutdown" });
+      for (const sub of Array.from(activeStreams.values())) {
+        closeStream(sub, shutdownFrame);
+      }
+      const handle = listenerHandle;
+      listenerHandle = null;
+      if (handle !== null) {
+        await handle.close();
+      }
+    },
+
+    isListenerReady: () => listenerReady && !shuttingDown,
+
+    setListenerReadyForTest: (ready: boolean) => {
+      listenerReady = ready;
+    },
+
+    injectNotification: handleNotification,
+
+    getStats: (): RealtimeBrokerStats => ({
+      activeStreams: activeStreams.size,
+      listenerReady: listenerReady && !shuttingDown,
+      shuttingDown,
+      peakConcurrentVerifies: verifySemaphore.getPeak(),
+    }),
+
+    handleOptions,
+    handleStreamRequest,
+  };
+}

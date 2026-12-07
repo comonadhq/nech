@@ -2,6 +2,7 @@ import {
   createWorkspaceContract,
   humanWorkspacesContract,
   isRecord,
+  issueStreamTicketContract,
   previewWorkspaceInviteContract,
   redeemWorkspaceInviteContract,
   type JsonSchemaObject,
@@ -173,6 +174,108 @@ export function buildOpenApiDocument(
           "404": { description: "Invite unavailable" },
           "409": { description: "Already an active member" },
           "503": { description: "Storage unavailable" },
+        },
+      },
+    },
+    "/v1/realtime/tickets": {
+      post: {
+        operationId: "realtime.issueTicket",
+        description:
+          "Issue a short-lived single-use read-only SSE stream ticket for an authenticated human participant",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "x-nech-workspace-id",
+            in: "header",
+            required: true,
+            description: "Target Workspace UUID for tenant authorization",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+        ],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: issueStreamTicketContract.inputJsonSchema,
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Stream ticket issued",
+            content: {
+              "application/json": {
+                schema: issueStreamTicketContract.outputJsonSchema,
+              },
+            },
+          },
+          "400": { description: "Invalid input" },
+          "401": { description: "Unauthenticated" },
+          "403": { description: "Forbidden" },
+          "404": { description: "Conversation unavailable" },
+          "503": { description: "Storage unavailable" },
+        },
+      },
+    },
+    "/v1/realtime/events": {
+      get: {
+        operationId: "realtime.events",
+        description:
+          "Subscribe to IDs-only Server-Sent Events authorized under live nech_tenant RLS",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "x-nech-workspace-id",
+            in: "header",
+            required: true,
+            description: "Target Workspace UUID for tenant authorization",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+          {
+            name: "last-event-id",
+            in: "header",
+            required: false,
+            description:
+              "Optional opaque cursor header (maximum 128 characters)",
+            schema: {
+              type: "string",
+              maxLength: 128,
+            },
+          },
+          {
+            name: "conversationId",
+            in: "query",
+            required: false,
+            description:
+              "Optional Conversation UUID filter; must match ticket scope when a scoped ticket is used",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "IDs-only Server-Sent Events stream",
+            content: {
+              "text/event-stream": {
+                schema: { type: "string" },
+              },
+            },
+          },
+          "400": { description: "Invalid query or header input" },
+          "401": { description: "Unauthenticated or raw human JWT rejected" },
+          "403": { description: "Forbidden or disallowed CORS origin" },
+          "429": { description: "Per-principal stream limit reached" },
+          "503": {
+            description: "Realtime listener unavailable or capacity reached",
+          },
         },
       },
     },

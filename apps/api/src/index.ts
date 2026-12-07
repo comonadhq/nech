@@ -3,6 +3,7 @@ export {
   authenticateHumanBootstrapRequest,
   createJoseJwtVerifier,
   discoverHumanWorkspacesRequest,
+  parseBearerHeader,
   type JoseJwtVerifierConfig,
   type RequestAuthDeps,
 } from "./auth";
@@ -19,15 +20,28 @@ export {
 export {
   createApiApp,
   createApiServerFromEnv,
+  createBunApiFetchHandler,
   DEFAULT_API_PORT,
   parseApiPort,
   type ApiAppDeps,
   type ApiServerEnv,
   type ApiServerHandle,
+  type BunServerTimeoutTarget,
   type WorkspaceCreateRateLimitConfig,
 } from "./main";
 export { handleStatelessMcpRequest } from "./mcp";
 export { buildOpenApiDocument, type OpenApiDocument } from "./openapi";
+export {
+  createRealtimeBroker,
+  DEFAULT_REALTIME_ALLOWED_ORIGINS,
+  formatSseFrame,
+  MAX_LAST_EVENT_ID_LENGTH,
+  parseRealtimeAllowedOrigins,
+  validateLastEventId,
+  type RealtimeBroker,
+  type RealtimeBrokerConfig,
+  type RealtimeBrokerStats,
+} from "./realtime";
 export {
   runDoorParitySuite,
   type DoorCaseResult,

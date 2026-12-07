@@ -22,11 +22,20 @@ export {
   UnitOfWork,
   type ConversationScopeFailure,
   type InviteScopeFailure,
+  type IssuedStreamTicketTxResult,
+  type IssueStreamTicketTxInput,
   type MessageTransactionScope,
   type MessagingServiceShape,
   type ParticipantInvocationService,
+  type RealtimeTicketTxFailure,
   type UnitOfWorkService,
 } from "./messaging";
+export {
+  RealtimeService,
+  RealtimeServiceLive,
+  type RealtimeServiceShape,
+  type RealtimeTicketScopeFailure,
+} from "./realtime";
 export {
   WorkspaceBootstrap,
   WorkspaceService,

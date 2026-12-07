@@ -52,6 +52,7 @@ export interface DoorParityReport {
   readonly openApiHasShellGetPath: boolean;
   readonly openApiHasB05Paths: boolean;
   readonly openApiHasB06Paths: boolean;
+  readonly openApiHasB07Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpScopeFiltered: boolean;
@@ -880,6 +881,31 @@ export async function runDoorParitySuite(
     isRecord(openApiDoc.paths["/v1/conversations/read"]) &&
     isRecord(openApiDoc.paths["/v1/conversations/read"].post);
 
+  const realtimeEventsGetOp =
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.paths) &&
+    isRecord(openApiDoc.paths["/v1/realtime/events"]) &&
+    isRecord(openApiDoc.paths["/v1/realtime/events"].get)
+      ? openApiDoc.paths["/v1/realtime/events"].get
+      : undefined;
+  const realtimeEvents200 =
+    realtimeEventsGetOp !== undefined &&
+    isRecord(realtimeEventsGetOp.responses) &&
+    isRecord(realtimeEventsGetOp.responses["200"]) &&
+    isRecord(realtimeEventsGetOp.responses["200"].content)
+      ? realtimeEventsGetOp.responses["200"].content
+      : undefined;
+  const openApiHasB07Paths =
+    openApiRes.ok &&
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.paths) &&
+    isRecord(openApiDoc.paths["/v1/realtime/tickets"]) &&
+    isRecord(openApiDoc.paths["/v1/realtime/tickets"].post) &&
+    realtimeEventsGetOp !== undefined &&
+    !("requestBody" in realtimeEventsGetOp) &&
+    realtimeEvents200 !== undefined &&
+    isRecord(realtimeEvents200["text/event-stream"]);
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -922,6 +948,35 @@ export async function runDoorParitySuite(
         isRecord(tool.inputSchema) &&
         tool.inputSchema.additionalProperties === false,
     );
+
+  const mcpExcludesRealtimeTools =
+    mcpListRes.ok &&
+    isRecord(mcpListDoc) &&
+    isRecord(mcpListDoc.result) &&
+    Array.isArray(mcpListDoc.result.tools) &&
+    !mcpListDoc.result.tools.some(
+      (tool) =>
+        isRecord(tool) &&
+        typeof tool.name === "string" &&
+        tool.name.includes("realtime"),
+    );
+
+  const trpcRealtimeTicketRes = await app.fetch(
+    new Request("http://localhost/trpc/realtime.issueTicket", {
+      method: "POST",
+      headers: buildAuthHeaders(fixture.humanJwt, fixture.workspaceId),
+      body: JSON.stringify({}),
+    }),
+  );
+  const trpcRealtimeEventsRes = await app.fetch(
+    new Request("http://localhost/trpc/realtime.events", {
+      method: "GET",
+      headers: buildAuthHeaders(fixture.agentToken, fixture.workspaceId),
+    }),
+  );
+  const trpcExcludesRealtime =
+    trpcRealtimeTicketRes.status === 404 &&
+    trpcRealtimeEventsRes.status === 404;
 
   const humanHeaders = buildAuthHeaders(fixture.humanJwt, fixture.workspaceId);
   const humanKey = `parity-human-${randomUUID()}`;
@@ -1899,8 +1954,11 @@ export async function runDoorParitySuite(
     openApiHasShellGetPath &&
     openApiHasB05Paths &&
     openApiHasB06Paths &&
+    openApiHasB07Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
+    mcpExcludesRealtimeTools &&
+    trpcExcludesRealtime &&
     mcpScopeFiltered &&
     leakedSentinels.length === 0 &&
     cases.every((item) => item.matched);
@@ -1911,6 +1969,7 @@ export async function runDoorParitySuite(
     openApiHasShellGetPath,
     openApiHasB05Paths,
     openApiHasB06Paths,
+    openApiHasB07Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpScopeFiltered,
