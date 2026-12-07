@@ -97,6 +97,7 @@ set search_path = ''
 as $$
 declare
   v_safe_bytes constant integer := 900000;
+  v_full_text text;
   v_vec pg_catalog.tsvector := ''::pg_catalog.tsvector;
   v_blk pg_catalog.tsvector;
   v_stripped boolean := false;
@@ -106,6 +107,18 @@ begin
   if p_blocks is null or pg_catalog.jsonb_typeof(p_blocks) <> 'array' then
     return ''::pg_catalog.tsvector;
   end if;
+
+  v_full_text := util.extract_message_blocks_text(p_blocks);
+  if v_full_text = '' then
+    return ''::pg_catalog.tsvector;
+  end if;
+
+  begin
+    return pg_catalog.to_tsvector('english', v_full_text);
+  exception
+    when program_limit_exceeded then
+      null;
+  end;
 
   for v_elem in
     select elem

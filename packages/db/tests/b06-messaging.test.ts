@@ -930,6 +930,38 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       }
     }
 
+    const stopWordToken = `stopphr${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const stopSepMsg = await appendMessage(rlsDb, alice, {
+      conversationId: generalAId,
+      idempotencyKey: must(parseIdempotencyKey(`stop-sep-${randomUUID()}`)),
+      blocks: [
+        { type: "text", text: `${stopWordToken}red the` },
+        { type: "text", text: `${stopWordToken}blue` },
+      ],
+    });
+    const adjacentMsg = await appendMessage(rlsDb, alice, {
+      conversationId: generalAId,
+      idempotencyKey: must(parseIdempotencyKey(`stop-adj-${randomUUID()}`)),
+      blocks: [
+        { type: "text", text: `${stopWordToken}red` },
+        { type: "text", text: `${stopWordToken}blue` },
+      ],
+    });
+    expect(stopSepMsg.ok && adjacentMsg.ok).toBe(true);
+    if (stopSepMsg.ok && adjacentMsg.ok) {
+      const phraseSearch = await searchMessages(rlsDb, alice, {
+        query: `"${stopWordToken}red ${stopWordToken}blue"`,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      expect(phraseSearch.ok).toBe(true);
+      if (phraseSearch.ok) {
+        const hitIds = phraseSearch.value.hits.map((h) => h.messageId);
+        expect(hitIds).toContain(adjacentMsg.value.id);
+        expect(hitIds).not.toContain(stopSepMsg.value.id);
+      }
+    }
+
     const emojiSentinel = `emojifts${randomUUID().replace(/-/g, "").slice(0, 8)}`;
     const emojiEditSentinel = `emojiedit${randomUUID().replace(/-/g, "").slice(0, 8)}`;
     const emojiTail = "🙂".repeat(16000);
