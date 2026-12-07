@@ -89,6 +89,75 @@ as $$
   )
 $$;
 
+create or replace function util.build_message_search_vector(p_blocks jsonb)
+returns pg_catalog.tsvector
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_max_bytes constant integer := 200000;
+  v_buf text := '';
+  v_elem jsonb;
+  v_text text;
+  v_rem integer;
+  v_cut integer;
+  v_chunk text;
+begin
+  if p_blocks is null or pg_catalog.jsonb_typeof(p_blocks) <> 'array' then
+    return ''::pg_catalog.tsvector;
+  end if;
+
+  for v_elem in
+    select elem
+      from pg_catalog.jsonb_array_elements(p_blocks) with ordinality as items(elem, ord)
+     order by ord
+  loop
+    if pg_catalog.jsonb_typeof(v_elem) <> 'object'
+       or (v_elem->>'type') is distinct from 'text'
+       or pg_catalog.jsonb_typeof(v_elem->'text') is distinct from 'string' then
+      continue;
+    end if;
+
+    v_text := v_elem->>'text';
+    if v_text is null or v_text = '' then
+      continue;
+    end if;
+
+    v_rem := v_max_bytes - pg_catalog.octet_length(v_buf);
+    if v_rem <= 0 then
+      exit;
+    end if;
+
+    if v_buf <> '' then
+      if v_rem <= 1 then
+        exit;
+      end if;
+      v_buf := v_buf || ' ';
+      v_rem := v_rem - 1;
+    end if;
+
+    if pg_catalog.octet_length(v_text) <= v_rem then
+      v_buf := v_buf || v_text;
+    else
+      v_chunk := pg_catalog.left(v_text, v_rem);
+      while pg_catalog.octet_length(v_chunk) > v_rem and pg_catalog.char_length(v_chunk) > 0 loop
+        v_cut := pg_catalog.greatest(1, (pg_catalog.octet_length(v_chunk) - v_rem + 3) / 4);
+        v_chunk := pg_catalog.left(v_chunk, pg_catalog.greatest(0, pg_catalog.char_length(v_chunk) - v_cut));
+      end loop;
+      v_buf := v_buf || v_chunk;
+      exit;
+    end if;
+  end loop;
+
+  if v_buf = '' then
+    return ''::pg_catalog.tsvector;
+  end if;
+
+  return pg_catalog.to_tsvector('english', v_buf);
+end;
+$$;
+
 create or replace function util.maintain_message_search_vector()
 returns trigger
 language plpgsql
@@ -98,7 +167,7 @@ begin
   if new.deleted_at is not null then
     new.search_vector := ''::pg_catalog.tsvector;
   else
-    new.search_vector := pg_catalog.to_tsvector('english', util.extract_message_blocks_text(new.blocks));
+    new.search_vector := util.build_message_search_vector(new.blocks);
   end if;
   return new;
 end;
@@ -153,7 +222,7 @@ alter table public.messages
   );
 
 update public.messages
-   set search_vector = pg_catalog.to_tsvector('english', util.extract_message_blocks_text(blocks))
+   set search_vector = util.build_message_search_vector(blocks)
  where deleted_at is null;
 
 create index if not exists messages_workspace_conv_thread_seq_idx
@@ -1921,6 +1990,7 @@ revoke create on schema private from nech_auth_helper, nech_audit_writer, nech_m
 
 revoke all on function util.are_valid_live_message_blocks(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_bootstrap_writer;
 revoke all on function util.extract_message_blocks_text(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
+revoke all on function util.build_message_search_vector(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function util.maintain_message_search_vector() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer;
 
 revoke all on function private.shares_conversation_with(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer, nech_message_writer;
@@ -1940,6 +2010,7 @@ revoke all on function private.mark_conversation_read_in_tx(uuid, bigint) from p
 
 grant execute on function util.are_valid_live_message_blocks(jsonb) to nech_tenant, nech_auth_helper, nech_audit_writer, nech_message_writer;
 grant execute on function util.extract_message_blocks_text(jsonb) to nech_tenant, nech_auth_helper, nech_message_writer;
+grant execute on function util.build_message_search_vector(jsonb) to nech_tenant, nech_auth_helper, nech_message_writer;
 grant execute on function private.read_uuid_claim(text) to nech_message_writer;
 grant execute on function private.current_workspace_id() to nech_message_writer;
 grant execute on function private.current_participant_id() to nech_message_writer;

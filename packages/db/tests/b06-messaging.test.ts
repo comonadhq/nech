@@ -755,6 +755,47 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
     if (!sendOnlySearch.ok) {
       expect(sendOnlySearch.error._tag).toBe("Forbidden");
     }
+
+    const makeUniqueHugeBlock = (idx: number, prefix: string): string => {
+      const tokens: string[] = [];
+      if (prefix !== "") tokens.push(prefix);
+      let len = prefix === "" ? 0 : prefix.length;
+      for (let j = 0; ; j += 1) {
+        const tok = `tok${idx}x${j}`;
+        const nextLen = len === 0 ? tok.length : len + 1 + tok.length;
+        if (nextLen > 15971) break;
+        tokens.push(tok);
+        len = nextLen;
+      }
+      return tokens.join(" ");
+    };
+    const hugeSentinel = `hugeblk${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const hugeBlocks = Array.from({ length: 64 }, (_, idx) => ({
+      type: "text" as const,
+      text: makeUniqueHugeBlock(idx, idx === 0 ? hugeSentinel : ""),
+    }));
+    const [firstHugeBlock, ...restHugeBlocks] = hugeBlocks;
+    expect(firstHugeBlock).toBeDefined();
+    if (firstHugeBlock === undefined) return;
+    const hugeAppend = await appendMessage(rlsDb, alice, {
+      conversationId: generalAId,
+      idempotencyKey: must(parseIdempotencyKey(`huge-fts-${randomUUID()}`)),
+      blocks: [firstHugeBlock, ...restHugeBlocks],
+    });
+    expect(hugeAppend.ok).toBe(true);
+    if (hugeAppend.ok) {
+      const hugeSearch = await searchMessages(rlsDb, alice, {
+        query: hugeSentinel,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      expect(hugeSearch.ok).toBe(true);
+      if (hugeSearch.ok) {
+        expect(hugeSearch.value.hits.map((h) => h.messageId)).toContain(
+          hugeAppend.value.id,
+        );
+      }
+    }
   });
 
   test("[control:b06-unread-cursors] [control:inbox-recipient-fanout] monotonic unread cursors, sender non-advancement, inbox sync, delete accuracy, archived read, and concurrent markRead", async () => {
@@ -1217,13 +1258,29 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       const uPartId = randomUUID();
       const uConvId = randomUUID();
       const uMsgId = randomUUID();
+      const uHugeMsgId = randomUUID();
+      const uHugeBlocks = JSON.stringify(
+        Array.from({ length: 64 }, (_, idx) => {
+          const tokens: string[] = idx === 0 ? ["upgradehugeidx"] : [];
+          let len = idx === 0 ? "upgradehugeidx".length : 0;
+          for (let j = 0; ; j += 1) {
+            const tok = `upgtok${idx}x${j}`;
+            const nextLen = len === 0 ? tok.length : len + 1 + tok.length;
+            if (nextLen > 15971) break;
+            tokens.push(tok);
+            len = nextLen;
+          }
+          return { type: "text", text: tokens.join(" ") };
+        }),
+      );
       await upgSql`insert into public.workspaces (id, slug, name) values (${uWsId}::uuid, 'upg-ws', 'Upgrade WS')`;
       await upgSql`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values (${uPartId}::uuid, ${uWsId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Upg Owner')`;
-      await upgSql`insert into public.conversations (id, workspace_id, kind, last_sequence) values (${uConvId}::uuid, ${uWsId}::uuid, 'public_channel', 1)`;
+      await upgSql`insert into public.conversations (id, workspace_id, kind, last_sequence) values (${uConvId}::uuid, ${uWsId}::uuid, 'public_channel', 2)`;
       await upgSql`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 'owner')`;
       await upgSql`
-        insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
-        values (${uMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 1, 'pre-b06-1', 'hash-pre-b06', '[{"type":"text","text":"Legacy pre-B06 searchability verification"}]'::jsonb)
+        insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values
+          (${uMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 1, 'pre-b06-1', 'hash-pre-b06', '[{"type":"text","text":"Legacy pre-B06 searchability verification"}]'::jsonb),
+          (${uHugeMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 2, 'pre-b06-huge', 'hash-pre-b06-huge', ${uHugeBlocks}::text::jsonb)
       `;
 
       await upgSql.unsafe(
@@ -1242,6 +1299,13 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
          where id = ${uMsgId}::uuid
       `;
       expect(backfilled[0]?.matched).toBe(true);
+
+      const backfilledHuge = await upgSql<{ matched: boolean }[]>`
+        select (search_vector @@ websearch_to_tsquery('english', 'upgradehugeidx')) as matched
+          from public.messages
+         where id = ${uHugeMsgId}::uuid
+      `;
+      expect(backfilledHuge[0]?.matched).toBe(true);
     } finally {
       await upgSql.end({ timeout: 5 });
       await admin.unsafe(
