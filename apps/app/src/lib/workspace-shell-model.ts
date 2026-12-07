@@ -824,6 +824,98 @@ export function canViewerDeleteMessage(
   return false;
 }
 
+const MAX_MESSAGE_BLOCKS = 64;
+const MAX_TEXT_BLOCK_CODE_POINTS = 16000;
+
+export type BuildMessageBlocksResult =
+  | {
+      readonly ok: true;
+      readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+    }
+  | { readonly ok: false; readonly reason: string };
+
+export function buildEditedMessageBlocks(
+  rawText: string,
+  originalBlocks?: readonly [TextBlockDto, ...TextBlockDto[]],
+): BuildMessageBlocksResult {
+  if (
+    originalBlocks !== undefined &&
+    rawText === originalBlocks.map((block) => block.text).join("\n")
+  ) {
+    return { ok: true, blocks: originalBlocks };
+  }
+  const trimmed = rawText.trim();
+  if (trimmed === "") {
+    return { ok: false, reason: "Message body cannot be empty." };
+  }
+  const totalPoints = Array.from(trimmed);
+  if (totalPoints.length <= MAX_TEXT_BLOCK_CODE_POINTS) {
+    return { ok: true, blocks: [{ type: "text", text: trimmed }] };
+  }
+
+  const chunks: TextBlockDto[] = [];
+  let current = "";
+  let currentLen = 0;
+
+  const flushCurrent = (): void => {
+    if (currentLen > 0) {
+      chunks.push({ type: "text", text: current });
+      current = "";
+      currentLen = 0;
+    }
+  };
+
+  for (const line of trimmed.split("\n")) {
+    const linePoints = Array.from(line);
+    if (linePoints.length > MAX_TEXT_BLOCK_CODE_POINTS) {
+      flushCurrent();
+      for (
+        let offset = 0;
+        offset < linePoints.length;
+        offset += MAX_TEXT_BLOCK_CODE_POINTS
+      ) {
+        chunks.push({
+          type: "text",
+          text: linePoints
+            .slice(offset, offset + MAX_TEXT_BLOCK_CODE_POINTS)
+            .join(""),
+        });
+      }
+      continue;
+    }
+    if (currentLen === 0) {
+      if (linePoints.length === 0) continue;
+      current = line;
+      currentLen = linePoints.length;
+    } else if (
+      currentLen + 1 + linePoints.length <=
+      MAX_TEXT_BLOCK_CODE_POINTS
+    ) {
+      current = `${current}\n${line}`;
+      currentLen += 1 + linePoints.length;
+    } else {
+      flushCurrent();
+      if (linePoints.length > 0) {
+        current = line;
+        currentLen = linePoints.length;
+      }
+    }
+  }
+  flushCurrent();
+
+  if (chunks.length > MAX_MESSAGE_BLOCKS) {
+    return {
+      ok: false,
+      reason: "Message exceeds the maximum allowed size.",
+    };
+  }
+  const [first, ...rest] = chunks;
+  if (first === undefined) {
+    return { ok: false, reason: "Message body cannot be empty." };
+  }
+  return { ok: true, blocks: [first, ...rest] };
+}
+
 export type ComposeMessageResult =
   | { readonly ok: true; readonly input: SendMessageInputDto }
   | { readonly ok: false; readonly reason: string };

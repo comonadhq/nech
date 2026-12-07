@@ -26,6 +26,7 @@ import {
   type CookieToSet,
 } from "../src/lib/shared";
 import {
+  buildEditedMessageBlocks,
   canViewerDeleteMessage,
   composeShellMessage,
   parseConversationMessage,
@@ -611,5 +612,54 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       ctx,
     );
     expect(emptySearchSenderRes.status).toBe(400);
+  });
+
+  test("buildEditedMessageBlocks preserves multi-block messages and splits long edits within 16,000-code-point blocks", () => {
+    const b1 = "a".repeat(10000);
+    const b2 = "b".repeat(10000);
+    const original = [
+      { type: "text" as const, text: b1 },
+      { type: "text" as const, text: b2 },
+    ] as const;
+
+    const unchanged = buildEditedMessageBlocks(`${b1}\n${b2}`, original);
+    expect(unchanged).toEqual({ ok: true, blocks: original });
+
+    const editedTwoBlocks = buildEditedMessageBlocks(
+      `fix ${b1}\n${b2}`,
+      original,
+    );
+    expect(editedTwoBlocks.ok).toBe(true);
+    if (editedTwoBlocks.ok) {
+      expect(editedTwoBlocks.blocks).toHaveLength(2);
+      expect(editedTwoBlocks.blocks[0]?.text).toBe(`fix ${b1}`);
+      expect(editedTwoBlocks.blocks[1]?.text).toBe(b2);
+    }
+
+    const sixtyFourJoined = Array.from(
+      { length: 64 },
+      (_, idx) => `${String(idx).padStart(2, "0")}${"x".repeat(15998)}`,
+    ).join("\n");
+    const editedMax = buildEditedMessageBlocks(sixtyFourJoined);
+    expect(editedMax.ok).toBe(true);
+    if (editedMax.ok) {
+      expect(editedMax.blocks).toHaveLength(64);
+      for (const blk of editedMax.blocks) {
+        expect(Array.from(blk.text).length).toBeLessThanOrEqual(16000);
+        expect(Array.from(blk.text).length).toBeGreaterThan(0);
+      }
+    }
+
+    const emojiLine = "🙂".repeat(20000);
+    const splitEmoji = buildEditedMessageBlocks(emojiLine);
+    expect(splitEmoji.ok).toBe(true);
+    if (splitEmoji.ok) {
+      expect(splitEmoji.blocks).toHaveLength(2);
+      expect(Array.from(splitEmoji.blocks[0].text)).toHaveLength(16000);
+      expect(Array.from(splitEmoji.blocks[1]?.text ?? "")).toHaveLength(4000);
+    }
+
+    const overCap = buildEditedMessageBlocks("z".repeat(64 * 16000 + 1));
+    expect(overCap.ok).toBe(false);
   });
 });

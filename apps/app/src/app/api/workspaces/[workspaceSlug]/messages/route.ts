@@ -26,18 +26,23 @@ interface RouteParams {
 function parseNonEmptyBlocks(
   raw: unknown,
 ): readonly [TextBlockDto, ...TextBlockDto[]] | undefined {
-  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 64) {
+    return undefined;
+  }
   const blocks: TextBlockDto[] = [];
   for (const item of raw) {
     if (
       !isRecord(item) ||
       item.type !== "text" ||
       typeof item.text !== "string" ||
-      item.text.trim() === ""
+      item.text.length === 0
     ) {
       return undefined;
     }
     blocks.push({ type: "text", text: item.text });
+  }
+  if (!blocks.some((block) => block.text.trim() !== "")) {
+    return undefined;
   }
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];

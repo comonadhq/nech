@@ -21,6 +21,7 @@ import {
 import * as React from "react";
 import { readApiError } from "../lib/shared";
 import {
+  buildEditedMessageBlocks,
   canViewerDeleteMessage,
   parseDeleteMessageResponse,
   parseEditMessageResponse,
@@ -137,6 +138,13 @@ export function MessageCard({
   const [isEditing, setIsEditing] = React.useState(false);
   const [editText, setEditText] = React.useState("");
   const [editMentions, setEditMentions] = React.useState<readonly string[]>([]);
+  const [editOriginalBlocks, setEditOriginalBlocks] = React.useState<
+    | readonly [
+        { readonly type: "text"; readonly text: string },
+        ...{ readonly type: "text"; readonly text: string }[],
+      ]
+    | null
+  >(null);
   const [editExpectedRevision, setEditExpectedRevision] = React.useState<
     number | null
   >(null);
@@ -146,6 +154,7 @@ export function MessageCard({
 
   React.useEffect(() => {
     setIsEditing(false);
+    setEditOriginalBlocks(null);
     setEditExpectedRevision(null);
     setConfirmingDelete(false);
     setActionError(null);
@@ -155,6 +164,7 @@ export function MessageCard({
     if (message.status !== "live") return;
     setEditText(message.blocks.map((block) => block.text).join("\n"));
     setEditMentions(message.mentions.map((mention) => mention.participantId));
+    setEditOriginalBlocks(message.blocks);
     setEditExpectedRevision(message.revisionCount);
     setActionError(null);
     setConfirmingDelete(false);
@@ -166,9 +176,12 @@ export function MessageCard({
   ): Promise<void> {
     event.preventDefault();
     if (message.status !== "live" || busy) return;
-    const trimmed = editText.trim();
-    if (trimmed === "") {
-      setActionError("Message body cannot be empty.");
+    const builtBlocks = buildEditedMessageBlocks(
+      editText,
+      editOriginalBlocks ?? undefined,
+    );
+    if (!builtBlocks.ok) {
+      setActionError(builtBlocks.reason);
       return;
     }
     setBusy(true);
@@ -185,7 +198,7 @@ export function MessageCard({
           body: JSON.stringify({
             conversationId: message.conversationId,
             messageId: message.id,
-            blocks: [{ type: "text", text: trimmed }],
+            blocks: builtBlocks.blocks,
             mentionParticipantIds: editMentions,
             expectedRevision: editExpectedRevision ?? message.revisionCount,
           }),
@@ -210,6 +223,7 @@ export function MessageCard({
         return;
       }
       setIsEditing(false);
+      setEditOriginalBlocks(null);
       setEditExpectedRevision(null);
       await onMutated();
     } catch {
