@@ -13,6 +13,21 @@ grant nech_delivery_writer to postgres with inherit true, set true;
 grant usage on schema public to nech_delivery_writer;
 grant usage on schema private to nech_delivery_writer;
 
+do $$
+begin
+  if not exists (
+    select 1
+      from information_schema.columns
+     where table_schema = 'public'
+       and table_name = 'deliveries'
+       and column_name = 'connection_id'
+  ) and exists (select 1 from public.deliveries) then
+    raise exception 'B09 cutover requires empty public.deliveries; drain or archive legacy rows before applying'
+      using errcode = '55000';
+  end if;
+end
+$$;
+
 alter table public.deliveries
   drop constraint if exists deliveries_status_check,
   drop constraint if exists deliveries_attempt_check,

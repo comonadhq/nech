@@ -1229,6 +1229,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       }
 
       const upgWs = randomUUID();
+      const upgOwnerUser = randomUUID();
       const upgOwner = randomUUID();
       const upgAgent = randomUUID();
       const upgConn = randomUUID();
@@ -1240,7 +1241,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       await tempAdmin`insert into public.workspaces (id, slug, name) values (${upgWs}::uuid, 'b08-legacy', 'Legacy B08')`;
       await tempAdmin`
         insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
-          (${upgOwner}::uuid, ${upgWs}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Legacy Owner'),
+          (${upgOwner}::uuid, ${upgWs}::uuid, 'human', 'owner', ${upgOwnerUser}::uuid, 'Legacy Owner'),
           (${upgAgent}::uuid, ${upgWs}::uuid, 'agent', 'member', null, 'Legacy Agent')`;
       await tempAdmin`
         insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url)
@@ -1286,19 +1287,48 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const maxLegacy = BigInt(legacyCursors[1]?.cursor ?? "0");
       expect(maxLegacy > BigInt(legacyCursors[0]?.cursor ?? "0")).toBe(true);
 
-      const postMsg = randomUUID();
-      await tempAdmin`
-        insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
-        values (${postMsg}::uuid, ${upgWs}::uuid, ${upgConv}::uuid, ${upgOwner}::uuid, 3, 'k3', 'h3', '[{"type":"text","text":"post upgrade"}]'::jsonb)`;
-      const inserted = await tempAdmin<{ readonly cursor: string }[]>`
-        insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id)
-        values (${upgWs}::uuid, ${upgConv}::uuid, ${postMsg}::uuid, ${upgAgent}::uuid)
-        returning inbox_cursor::text as cursor`;
-      expect(BigInt(inserted[0]?.cursor ?? "0") > maxLegacy).toBe(true);
+      const tempRuntimeUrl = new URL(RUNTIME_URL);
+      tempRuntimeUrl.pathname = `/${tempDbName}`;
+      const tempRlsDb = createRlsDb({
+        connectionString: tempRuntimeUrl.toString(),
+        max: 2,
+      });
+      try {
+        const tempLookup = createPgCredentialLookupStore(tempRlsDb);
+        const upgJwt = await signHumanTestJwt(upgOwnerUser);
+        const upgAuth = await authenticateHumanJwt(
+          jwtVerifier,
+          tempLookup,
+          upgJwt,
+          must(parseWorkspaceId(upgWs)),
+        );
+        expect(upgAuth.ok).toBe(true);
+        if (!upgAuth.ok) return;
+        const appendedAfterUpgrade = await appendMessage(
+          tempRlsDb,
+          upgAuth.value,
+          {
+            conversationId: must(parseConversationId(upgConv)),
+            idempotencyKey: must(parseIdempotencyKey("post-upgrade-k3")),
+            blocks: [{ type: "text", text: "post upgrade via nech_tenant" }],
+          },
+        );
+        expect(appendedAfterUpgrade.ok).toBe(true);
+        if (!appendedAfterUpgrade.ok) return;
+        const postCursors = await tempAdmin<{ readonly cursor: string }[]>`
+          select inbox_cursor::text as cursor
+          from public.inbox_items
+          where workspace_id = ${upgWs}::uuid
+            and message_id = ${appendedAfterUpgrade.value.id}::uuid`;
+        expect(postCursors.length).toBe(1);
+        expect(BigInt(postCursors[0]?.cursor ?? "0") > maxLegacy).toBe(true);
+      } finally {
+        await tempRlsDb.close();
+      }
 
       const dueAfterUpgrade = await tempAdmin<{ readonly outbox_id: string }[]>`
         select outbox_id from private.list_due_outbox_for_worker(10)`;
-      expect(dueAfterUpgrade.map((row) => row.outbox_id)).toEqual([upgOutbox]);
+      expect(dueAfterUpgrade.map((row) => row.outbox_id)).toContain(upgOutbox);
 
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
