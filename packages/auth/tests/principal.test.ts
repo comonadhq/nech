@@ -3,11 +3,15 @@ import { describe, expect, test } from "bun:test";
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
+  authenticateStreamTicket,
   authorizeWorkerOutbox,
   createHs256JwtVerifier,
+  generateStreamTicket,
   hashBearerToken,
+  isStreamTicket,
   isVerifiedPrincipal,
   listWorkspacesForHumanJwt,
+  parseConversationId,
   parseOutboxId,
   parseParticipantId,
   parseWorkspaceId,
@@ -16,6 +20,7 @@ import {
   type CredentialLookupStore,
   type HumanLookupRow,
   type HumanWorkspaceLookupRow,
+  type StreamTicketConsumeRow,
   type WorkerOutboxLookupRow,
 } from "../src/principal";
 
@@ -54,6 +59,7 @@ function createFakeStore(options: {
   readonly human?: HumanLookupRow;
   readonly humanWorkspaces?: readonly HumanWorkspaceLookupRow[];
   readonly outbox?: WorkerOutboxLookupRow;
+  readonly tickets?: Map<string, StreamTicketConsumeRow>;
 }): CredentialLookupStore {
   return {
     async lookupCredentialByHash(tokenHash) {
@@ -67,6 +73,14 @@ function createFakeStore(options: {
     },
     async lookupOutboxForWorker() {
       return { ok: true, value: options.outbox };
+    },
+    async consumeStreamTicket(tokenHash, workspaceId) {
+      const ticket = options.tickets?.get(tokenHash);
+      if (ticket === undefined || ticket.workspaceId !== workspaceId) {
+        return { ok: true, value: undefined };
+      }
+      options.tickets?.delete(tokenHash);
+      return { ok: true, value: ticket };
     },
   };
 }
@@ -406,5 +420,85 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
       ok: false,
       error: 'invalid Workspace UUID "not-a-uuid"',
     });
+  });
+
+  test("[control:realtime-ticket-prefix-auth] rejects nech_rt_ stream tickets on authenticateBearerToken and consumes valid tickets once", async () => {
+    const wsA = parseWorkspaceId(WORKSPACE_A);
+    const wsB = parseWorkspaceId(WORKSPACE_B);
+    const convA = parseConversationId("99999999-9999-4999-8999-999999999999");
+    expect(wsA.ok && wsB.ok && convA.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok || !convA.ok) return;
+
+    const generated = generateStreamTicket();
+    expect(isStreamTicket(generated.rawToken)).toBe(true);
+    expect(isStreamTicket("nech_tok_not_a_ticket")).toBe(false);
+
+    let credentialLookups = 0;
+    const now = new Date("2026-12-07T12:00:00Z");
+    const ticketMap = new Map<string, StreamTicketConsumeRow>([
+      [
+        generated.tokenHash,
+        {
+          workspaceId: WORKSPACE_A,
+          participantId: PARTICIPANT_A,
+          userId: USER_A,
+          conversationId: convA.value,
+          streamExpiresAt: new Date("2026-12-07T12:15:00Z"),
+        },
+      ],
+    ]);
+    const baseStore = createFakeStore({ tickets: ticketMap });
+    const store: CredentialLookupStore = {
+      ...baseStore,
+      async lookupCredentialByHash(tokenHash) {
+        credentialLookups += 1;
+        return baseStore.lookupCredentialByHash(tokenHash);
+      },
+    };
+
+    const nonSseRejected = await authenticateBearerToken(
+      store,
+      generated.rawToken,
+      wsA.value,
+      () => now,
+    );
+    expect(nonSseRejected.ok).toBe(false);
+    if (!nonSseRejected.ok) {
+      expect(nonSseRejected.error._tag).toBe("Unauthenticated");
+    }
+    expect(credentialLookups).toBe(0);
+
+    const wrongWorkspace = await authenticateStreamTicket(
+      store,
+      generated.rawToken,
+      wsB.value,
+      () => now,
+    );
+    expect(wrongWorkspace.ok).toBe(false);
+    expect(ticketMap.has(generated.tokenHash)).toBe(true);
+
+    const firstUse = await authenticateStreamTicket(
+      store,
+      generated.rawToken,
+      wsA.value,
+      () => now,
+    );
+    expect(firstUse.ok).toBe(true);
+    if (firstUse.ok) {
+      expect(isVerifiedPrincipal(firstUse.value.principal)).toBe(true);
+      expect(firstUse.value.principal.scopes).toEqual(["messages:read"]);
+      expect(firstUse.value.conversationId).toBe(convA.value);
+    }
+
+    const replay = await authenticateStreamTicket(
+      store,
+      generated.rawToken,
+      wsA.value,
+      () => now,
+    );
+    expect(replay.ok).toBe(false);
+    if (!replay.ok) {
+      expect(replay.error._tag).toBe("Unauthenticated");
+    }
   });
 });

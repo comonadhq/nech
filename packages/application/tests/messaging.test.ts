@@ -62,6 +62,9 @@ async function makeVerifiedMachinePrincipal(): Promise<ParticipantPrincipal> {
     async lookupOutboxForWorker() {
       return { ok: true, value: undefined };
     },
+    async consumeStreamTicket() {
+      return { ok: true, value: undefined };
+    },
   };
 
   const ws = parseWorkspaceId(workspaceId);

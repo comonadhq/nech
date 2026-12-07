@@ -90,9 +90,9 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
   const credBAgentId = randomUUID();
   const convAId = randomUUID();
   const convBId = randomUUID();
-  const agentAToken = `nech_rt_agent_a_${randomUUID()}`;
-  const contactAToken = `nech_rt_contact_a_${randomUUID()}`;
-  const agentBToken = `nech_rt_agent_b_${randomUUID()}`;
+  const agentAToken = `nech_runtime_agent_a_${randomUUID()}`;
+  const contactAToken = `nech_runtime_contact_a_${randomUUID()}`;
+  const agentBToken = `nech_runtime_agent_b_${randomUUID()}`;
 
   let runtimeDb: RlsDb;
   let processRuntime: NechProcessRuntime;

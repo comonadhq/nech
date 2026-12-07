@@ -138,7 +138,13 @@ export function createJoseJwtVerifier(
             error: { _tag: "Unauthenticated", reason: "jwt invalid sub" },
           };
         }
-        return { ok: true, value: { userId: parsedUser.value } };
+        return {
+          ok: true,
+          value: {
+            userId: parsedUser.value,
+            expiresAt: new Date(verified.payload.exp * 1000),
+          },
+        };
       } catch (error) {
         const code = readErrorCode(error);
         if (code !== undefined && JOSE_UNAUTHENTICATED_CODES.has(code)) {

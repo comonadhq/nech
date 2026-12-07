@@ -1,6 +1,6 @@
 begin;
 
-select plan(157);
+select plan(175);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  18,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] all 18 tables enable and force RLS'
+  19,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] all 19 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
+    where rolname in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  8,
-  'all 8 restricted roles lack superuser, bypassrls, and inherit'
+  9,
+  'all 9 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -46,7 +46,7 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
+      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -59,10 +59,10 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
   ),
   0,
-  'every private SECURITY DEFINER function is owned by nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, or nech_message_writer'
+  'every private SECURITY DEFINER function is owned by nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, or nech_ticket_writer'
 );
 
 select is(
@@ -253,6 +253,11 @@ select is(
   'nech_runtime is not a member of nech_message_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_ticket_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_ticket_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -276,6 +281,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_message_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_message_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_ticket_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_ticket_writer'
 );
 
 set local role nech_runtime;
@@ -1439,6 +1449,202 @@ select throws_ok(
   '23514',
   null,
   'deferred trigger rejects advancing last_read_sequence with unread inbox_items behind cursor'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'private'
+      and table_name = 'stream_tickets'
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
+  ),
+  0,
+  '[control:b07-sql-rls] only nech_ticket_writer holds privileges on private.stream_tickets'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_ticket_writer'
+      and (table_schema, table_name) in (
+        ('private', 'credentials'),
+        ('public', 'messages'),
+        ('public', 'message_revisions'),
+        ('public', 'audit_events')
+      )
+  ),
+  0,
+  'nech_ticket_writer holds zero privileges on credentials, messages, revisions, and audit_events'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from (
+      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer']) as role_name
+    ) r
+    where (
+      (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE')))
+      or (r.role_name <> 'public' and (has_function_privilege(r.role_name, 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege(r.role_name, 'private.notify_realtime_truncate()', 'EXECUTE')))
+    )
+  ),
+  0,
+  'realtime trigger functions revoke EXECUTE from all 13 audited roles'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.issue_stream_ticket('not-hex', null::uuid, null::timestamptz)),
+  'invalid_input',
+  'issue_stream_ticket rejects malformed token hash'
+);
+
+select is(
+  (select outcome from private.issue_stream_ticket(repeat('a', 64), '70000000-0000-4000-8000-000000000003'::uuid, null::timestamptz)),
+  'conversation_unavailable',
+  'issue_stream_ticket rejects conversation outside participant membership'
+);
+
+select is(
+  (
+    select outcome || ':' || ((expires_at <= clock_timestamp() + interval '61 seconds') and (stream_expires_at <= clock_timestamp() + interval '15 minutes 1 second'))::text
+    from private.issue_stream_ticket(repeat('1', 64), '70000000-0000-4000-8000-000000000001'::uuid, clock_timestamp() + interval '30 minutes')
+  ),
+  'ok:true',
+  'issue_stream_ticket succeeds for active human and caps TTL at 60s and stream lifetime at 15m'
+);
+
+select throws_ok(
+  $$select * from private.consume_stream_ticket(repeat('1', 64), '10000000-0000-4000-8000-000000000001'::uuid)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute consume_stream_ticket'
+);
+
+reset role;
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.issue_stream_ticket(repeat('2', 64), null::uuid, null::timestamptz)),
+  'forbidden',
+  'issue_stream_ticket rejects machine principal'
+);
+
+reset role;
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.issue_stream_ticket(repeat('3', 64), null::uuid, null::timestamptz)),
+  'forbidden',
+  'issue_stream_ticket rejects external-contact principal'
+);
+
+reset role;
+set local role nech_runtime;
+
+select throws_ok(
+  $$select * from private.stream_tickets$$,
+  '42501',
+  null,
+  'nech_runtime cannot directly read private.stream_tickets'
+);
+
+select is(
+  (select count(*)::integer from private.consume_stream_ticket(repeat('1', 64), '10000000-0000-4000-8000-000000000002'::uuid)),
+  0,
+  'consume_stream_ticket returns 0 rows on wrong workspace without consuming ticket'
+);
+
+select is(
+  (select count(*)::integer from private.consume_stream_ticket(repeat('1', 64), '10000000-0000-4000-8000-000000000001'::uuid)),
+  1,
+  'consume_stream_ticket atomically consumes valid ticket once'
+);
+
+select is(
+  (select count(*)::integer from private.consume_stream_ticket(repeat('1', 64), '10000000-0000-4000-8000-000000000001'::uuid)),
+  0,
+  'consume_stream_ticket rejects replayed ticket'
+);
+
+reset role;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+select private.issue_stream_ticket(repeat('4', 64), '70000000-0000-4000-8000-000000000001'::uuid, null::timestamptz);
+select private.issue_stream_ticket(repeat('5', 64), null::uuid, null::timestamptz);
+reset role;
+
+update public.conversation_members
+   set revoked_at = clock_timestamp()
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and conversation_id = '70000000-0000-4000-8000-000000000001'
+   and participant_id = '20000000-0000-4000-8000-000000000001';
+
+set local role nech_runtime;
+select is(
+  (select count(*)::integer from private.consume_stream_ticket(repeat('4', 64), '10000000-0000-4000-8000-000000000001'::uuid)),
+  0,
+  'consume_stream_ticket rejects ticket after scoped conversation membership revocation'
+);
+reset role;
+
+update public.participants
+   set revoked_at = clock_timestamp()
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '20000000-0000-4000-8000-000000000001';
+
+set local role nech_runtime;
+select is(
+  (select count(*)::integer from private.consume_stream_ticket(repeat('5', 64), '10000000-0000-4000-8000-000000000001'::uuid)),
+  0,
+  'consume_stream_ticket rejects ticket after participant revocation'
+);
+reset role;
+
+select cmp_ok(
+  octet_length(
+    jsonb_strip_nulls(
+      jsonb_build_object(
+        't', 'message.created',
+        'w', '10000000-0000-4000-8000-000000000001'::uuid,
+        'c', '70000000-0000-4000-8000-000000000001'::uuid,
+        'm', '80000000-0000-4000-8000-000000000001'::uuid,
+        'r', '80000000-0000-4000-8000-000000000002'::uuid,
+        's', '9223372036854775807'
+      )
+    )::text
+  ),
+  '<=',
+  300,
+  '[control:realtime-payload-bounds] largest realtime pg_notify payload stays within 300 octets'
 );
 
 select * from finish();
