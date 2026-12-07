@@ -891,6 +891,30 @@ as $$
   limit 1
 $$;
 
+create or replace function private.verify_channel_instruction_version_written()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.instruction_version is not distinct from old.instruction_version then
+    return null;
+  end if;
+
+  if not exists (
+    select 1
+      from public.channel_instruction_versions civ
+     where civ.workspace_id = new.workspace_id
+       and civ.conversation_id = new.conversation_id
+       and civ.version = new.instruction_version
+  ) then
+    raise exception 'channels.instruction_version increment requires matching channel_instruction_versions row' using errcode = '23514';
+  end if;
+
+  return null;
+end;
+$$;
+
 create or replace function private.guard_channel_instruction_insert()
 returns trigger
 language plpgsql
@@ -1537,6 +1561,7 @@ revoke all on function private.read_conversation_guard_info(uuid, uuid) from pub
 revoke all on function private.lock_target_participant(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.read_participant_guard_info(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.count_active_channel_owners(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
+revoke all on function private.verify_channel_instruction_version_written() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_channel_instruction_insert() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_conversation_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.guard_channel_update() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
@@ -1591,6 +1616,9 @@ create trigger conversations_guard_update before update on public.conversations 
 
 drop trigger if exists channels_guard_update on public.channels;
 create trigger channels_guard_update before update on public.channels for each row execute function private.guard_channel_update();
+
+drop trigger if exists channels_require_instruction_version_row on public.channels;
+create constraint trigger channels_require_instruction_version_row after update of instruction_version on public.channels deferrable initially deferred for each row execute function private.verify_channel_instruction_version_written();
 
 drop trigger if exists conversation_members_guard_update on public.conversation_members;
 create trigger conversation_members_guard_update before update on public.conversation_members for each row execute function private.guard_conversation_member_update();

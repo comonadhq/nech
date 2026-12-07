@@ -1,6 +1,6 @@
 begin;
 
-select plan(112);
+select plan(113);
 
 select is(
   (
@@ -771,6 +771,16 @@ select lives_ok(
   $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
     values ('a0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 1, 'Cite primary sources.', '20000000-0000-4000-8000-000000000001')$$,
   '[control:channel-instructions-immutable] active human owner inserts channel instruction version 1 after allocating version'
+);
+select throws_ok(
+  $$update public.channels
+       set instruction_version = instruction_version + 1
+     where workspace_id = '10000000-0000-4000-8000-000000000001'
+       and conversation_id = '70000000-0000-4000-8000-000000000001';
+    set constraints all immediate$$,
+  '23514',
+  null,
+  'standalone channels.instruction_version increment without matching history row is rejected'
 );
 select throws_ok(
   $$update public.channel_instruction_versions set body = 'Tampered' where id = 'a0000000-0000-4000-8000-000000000001'$$,

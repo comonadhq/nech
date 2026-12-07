@@ -981,7 +981,7 @@ export function extractTriggerSpecs(
 ): ReadonlyMap<string, TriggerSpec> {
   const specs = new Map<string, TriggerSpec>();
   const triggerPattern =
-    /^create\s+trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
+    /^create\s+(?:constraint\s+)?trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
 
   for (const stmt of splitTopLevelStatements(strippedSql)) {
     const match = triggerPattern.exec(stmt);
