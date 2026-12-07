@@ -6,7 +6,10 @@ import {
   type BootstrapWorkspaceCreateFailure,
   type ConversationScopeFailure,
   type InviteScopeFailure,
+  type IssuedStreamTicketTxResult,
+  type IssueStreamTicketTxInput,
   type MessageTransactionScope,
+  type RealtimeTicketTxFailure,
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
 } from "@nech/application";
@@ -20,6 +23,7 @@ import {
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   editMessageInTx,
+  issueStreamTicketInTx,
   issueWorkspaceInviteInTx,
   joinPublicChannelInTx,
   leaveConversationInTx,
@@ -44,6 +48,7 @@ import {
   type InviteRedeemFailure as DbInviteRedeemFailure,
   type MessageMutationFailure as DbMessageMutationFailure,
   type MessageQueryFailure as DbMessageQueryFailure,
+  type RealtimeTicketFailure as DbRealtimeTicketFailure,
   type RlsDb,
   type RlsTx,
   type StorageFailure,
@@ -60,6 +65,7 @@ import {
   MessageUnavailable,
   RateLimited,
   StorageUnavailable,
+  Unauthenticated,
   type AddConversationMemberCommand,
   type AppendFailure,
   type ChannelInstructionsSnapshot,
@@ -260,6 +266,27 @@ function mapInviteRedeemFailure(
       return new Conflict({ reason: error.reason });
     case "Forbidden":
       return new Forbidden({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapRealtimeTicketFailure(
+  error: DbRealtimeTicketFailure | StorageFailure,
+): RealtimeTicketTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Unauthenticated":
+      return new Unauthenticated({ reason: error.reason });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
     case "StorageUnavailable":
       return new StorageUnavailable({ reason: error.reason });
     default: {
@@ -636,6 +663,14 @@ function createMessageTransactionScope(
             participantIds: command.participantIds,
           }),
         mapConversationFailure,
+      ),
+
+    issueStreamTicket: (
+      input: IssueStreamTicketTxInput,
+    ): Effect.Effect<IssuedStreamTicketTxResult, RealtimeTicketTxFailure> =>
+      runDbCall(
+        () => issueStreamTicketInTx(rlsTx, input),
+        mapRealtimeTicketFailure,
       ),
   };
 }

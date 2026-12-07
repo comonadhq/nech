@@ -29,6 +29,8 @@ export {
   type GetChannelInstructionsResponseDto,
   type HumanWorkspaceMembershipDto,
   type HumanWorkspacesResponseDto,
+  type IssueStreamTicketInputDto,
+  type IssueStreamTicketResponseDto,
   type IssueWorkspaceInviteInputDto,
   type IssueWorkspaceInviteResponseDto,
   type JoinChannelInputDto,

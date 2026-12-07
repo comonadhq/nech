@@ -1,4 +1,9 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import type { Result } from "./result";
 
 declare const idBrand: unique symbol;
@@ -166,6 +171,7 @@ interface ParticipantAuthority extends VerifiedWorkspace {
 export interface HumanPrincipal extends ParticipantAuthority {
   readonly kind: "human";
   readonly userId: UserId;
+  readonly jwtExpiresAt?: Date;
 }
 
 export interface MachinePrincipal extends ParticipantAuthority {
@@ -237,6 +243,20 @@ export interface WorkerOutboxLookupRow {
   readonly outboxId: string;
 }
 
+export interface StreamTicketConsumeRow {
+  readonly workspaceId: string;
+  readonly participantId: string;
+  readonly userId: string;
+  readonly conversationId: string | null;
+  readonly streamExpiresAt: Date;
+}
+
+export interface StreamPrincipal {
+  readonly principal: HumanPrincipal;
+  readonly conversationId: ConversationId | null;
+  readonly streamExpiresAt: Date;
+}
+
 export interface CredentialLookupStore {
   lookupCredentialByHash(
     tokenHash: string,
@@ -252,10 +272,15 @@ export interface CredentialLookupStore {
     workspaceId: WorkspaceId,
     outboxId: OutboxId,
   ): Promise<Result<WorkerOutboxLookupRow | undefined, AuthFailure>>;
+  consumeStreamTicket(
+    tokenHash: string,
+    workspaceId: WorkspaceId,
+  ): Promise<Result<StreamTicketConsumeRow | undefined, AuthFailure>>;
 }
 
 export interface VerifiedHumanJwtClaims {
   readonly userId: UserId;
+  readonly expiresAt?: Date;
 }
 
 export interface HumanJwtVerifier {
@@ -405,7 +430,13 @@ export function createHs256JwtVerifier(
           error: { _tag: "Unauthenticated", reason: "jwt invalid sub" },
         };
       }
-      return { ok: true, value: { userId: parsedUser.value } };
+      return {
+        ok: true,
+        value: {
+          userId: parsedUser.value,
+          expiresAt: new Date(payload.exp * 1000),
+        },
+      };
     },
   };
 }
@@ -416,6 +447,23 @@ export function isVerifiedPrincipal(value: Principal): boolean {
     value[verifiedAuthority] === true &&
     Object.isFrozen(value)
   );
+}
+
+export const STREAM_TICKET_PREFIX = "nech_rt_";
+const STREAM_TICKET_PATTERN = /^nech_rt_[A-Za-z0-9_-]{32,128}$/;
+
+export function isStreamTicket(rawToken: string): boolean {
+  return rawToken.trim().startsWith(STREAM_TICKET_PREFIX);
+}
+
+export interface GeneratedStreamTicket {
+  readonly rawToken: string;
+  readonly tokenHash: string;
+}
+
+export function generateStreamTicket(): GeneratedStreamTicket {
+  const rawToken = `${STREAM_TICKET_PREFIX}${randomBytes(32).toString("base64url")}`;
+  return { rawToken, tokenHash: hashBearerToken(rawToken) };
 }
 
 export function hashBearerToken(rawToken: string): string {
@@ -466,6 +514,9 @@ export async function authenticateHumanJwt(
       participantId: parsedParticipant.value,
       userId: parsedUser.value,
       scopes: Object.freeze([...PARTICIPANT_SCOPES]),
+      ...(verified.value.expiresAt !== undefined
+        ? { jwtExpiresAt: verified.value.expiresAt }
+        : {}),
     }),
   };
 }
@@ -530,6 +581,15 @@ export async function authenticateBearerToken(
     return {
       ok: false,
       error: { _tag: "Unauthenticated", reason: "empty bearer token" },
+    };
+  }
+  if (isStreamTicket(trimmed)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "stream ticket cannot authenticate non-realtime requests",
+      },
     };
   }
   const lookup = await store.lookupCredentialByHash(hashBearerToken(trimmed));
@@ -641,6 +701,90 @@ export async function authenticateBearerToken(
       return unhandled;
     }
   }
+}
+
+export async function authenticateStreamTicket(
+  store: CredentialLookupStore,
+  rawToken: string,
+  expectedWorkspaceId: WorkspaceId,
+  now: () => Date = () => new Date(),
+): Promise<Result<StreamPrincipal, AuthFailure>> {
+  const trimmed = rawToken.trim();
+  if (!STREAM_TICKET_PATTERN.test(trimmed)) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "invalid stream ticket" },
+    };
+  }
+  const consumed = await store.consumeStreamTicket(
+    hashBearerToken(trimmed),
+    expectedWorkspaceId,
+  );
+  if (!consumed.ok) return consumed;
+  const row = consumed.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "stream ticket invalid, expired, or already consumed",
+      },
+    };
+  }
+  if (row.streamExpiresAt.getTime() <= now().getTime()) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "stream lifetime expired" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedParticipant = parseParticipantId(row.participantId);
+  const parsedUser = parseUserId(row.userId);
+  if (!parsedWorkspace.ok || !parsedParticipant.ok || !parsedUser.ok) {
+    return {
+      ok: false,
+      error: { _tag: "AuthUnavailable", reason: "corrupt stream ticket row" },
+    };
+  }
+  if (parsedWorkspace.value !== expectedWorkspaceId) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "stream ticket workspace mismatch" },
+    };
+  }
+  let parsedConversation: ConversationId | null = null;
+  if (row.conversationId !== null) {
+    const conv = parseConversationId(row.conversationId);
+    if (!conv.ok) {
+      return {
+        ok: false,
+        error: {
+          _tag: "AuthUnavailable",
+          reason: "corrupt stream ticket conversation",
+        },
+      };
+    }
+    parsedConversation = conv.value;
+  }
+
+  const principal = sealPrincipal({
+    [verifiedAuthority]: true as const,
+    kind: "human" as const,
+    workspaceId: parsedWorkspace.value,
+    participantId: parsedParticipant.value,
+    userId: parsedUser.value,
+    scopes: Object.freeze(["messages:read"] as const),
+    jwtExpiresAt: row.streamExpiresAt,
+  });
+
+  return {
+    ok: true,
+    value: Object.freeze({
+      principal,
+      conversationId: parsedConversation,
+      streamExpiresAt: row.streamExpiresAt,
+    }),
+  };
 }
 
 export async function authorizeWorkerOutbox(

@@ -1,6 +1,7 @@
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
+  isStreamTicket,
   listWorkspacesForHumanJwt,
   parseUserId,
   parseWorkspaceId,
@@ -138,7 +139,13 @@ export function createJoseJwtVerifier(
             error: { _tag: "Unauthenticated", reason: "jwt invalid sub" },
           };
         }
-        return { ok: true, value: { userId: parsedUser.value } };
+        return {
+          ok: true,
+          value: {
+            userId: parsedUser.value,
+            expiresAt: new Date(verified.payload.exp * 1000),
+          },
+        };
       } catch (error) {
         const code = readErrorCode(error);
         if (code !== undefined && JOSE_UNAUTHENTICATED_CODES.has(code)) {
@@ -165,7 +172,9 @@ export interface RequestAuthDeps {
   readonly now?: () => Date;
 }
 
-function parseBearerHeader(headerValue: string | null): string | undefined {
+export function parseBearerHeader(
+  headerValue: string | null,
+): string | undefined {
   if (headerValue === null) return undefined;
   const match = /^Bearer\s+(\S+)$/i.exec(headerValue.trim());
   return match?.[1];
@@ -182,6 +191,15 @@ export async function authenticateHumanBootstrapRequest(
       error: {
         _tag: "Unauthenticated",
         reason: "missing or malformed bearer authorization",
+      },
+    };
+  }
+  if (isStreamTicket(token)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "stream tickets are valid only on GET /v1/realtime/events",
       },
     };
   }
@@ -209,6 +227,15 @@ export async function discoverHumanWorkspacesRequest(
       error: {
         _tag: "Unauthenticated",
         reason: "missing or malformed bearer authorization",
+      },
+    };
+  }
+  if (isStreamTicket(token)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "stream tickets are valid only on GET /v1/realtime/events",
       },
     };
   }
@@ -241,6 +268,15 @@ export async function authenticateHttpRequest(
       error: {
         _tag: "Unauthenticated",
         reason: "missing or malformed bearer authorization",
+      },
+    };
+  }
+  if (isStreamTicket(token)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "stream tickets are valid only on GET /v1/realtime/events",
       },
     };
   }

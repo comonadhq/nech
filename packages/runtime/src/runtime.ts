@@ -2,6 +2,8 @@ import {
   MessagingService,
   MessagingServiceLive,
   ParticipantInvocation,
+  RealtimeService,
+  RealtimeServiceLive,
   UnitOfWork,
   WorkspaceBootstrap,
   WorkspaceService,
@@ -27,6 +29,8 @@ import {
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
   type InviteRedeemDomainFailure,
+  type IssueStreamTicketFailure,
+  type IssueStreamTicketResponse,
   type IssueWorkspaceInviteResponse,
   type LeaveConversationResponse,
   type ListMessageRevisionsResponse,
@@ -57,6 +61,7 @@ import {
   decodeDeleteMessageInput,
   decodeEditMessageInput,
   decodeGetChannelInstructionsInput,
+  decodeIssueStreamTicketInput,
   decodeIssueWorkspaceInviteInput,
   decodeJoinChannelInput,
   decodeLeaveConversationInput,
@@ -78,6 +83,7 @@ import {
   encodeCreatedWorkspace,
   encodeDeletedMessage,
   encodeEditedMessage,
+  encodeIssuedStreamTicket,
   encodeIssuedWorkspaceInvite,
   encodeLeftConversation,
   encodeListMessageRevisions,
@@ -123,7 +129,11 @@ export const currentPrincipal: Effect.Effect<
 });
 
 export type ProcessRuntimeServices =
-  UnitOfWork | WorkspaceBootstrap | MessagingService | WorkspaceService;
+  | UnitOfWork
+  | WorkspaceBootstrap
+  | MessagingService
+  | WorkspaceService
+  | RealtimeService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -151,9 +161,10 @@ export function createProcessLayer(
   unitOfWorkLayer: Layer.Layer<UnitOfWork>,
   bootstrapLayer: Layer.Layer<WorkspaceBootstrap> = unavailableBootstrapLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
-  const tenantServices = Layer.merge(
+  const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
     WorkspaceServiceLive,
+    RealtimeServiceLive,
   );
   return Layer.merge(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
@@ -347,6 +358,11 @@ export interface NechProcessRuntime {
   ) => Promise<
     Result<ConversationMembershipResponse, ConversationLifecycleDomainFailure>
   >;
+  readonly runIssueStreamTicket: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<IssueStreamTicketResponse, IssueStreamTicketFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -887,6 +903,24 @@ export function createProcessRuntime(
         principal,
         program,
         "direct message creation interrupted or failed",
+        options,
+      );
+    },
+
+    runIssueStreamTicket: (principal, rawInput, options) => {
+      const program = decodeIssueStreamTicketInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const realtime = yield* RealtimeService;
+            return yield* realtime.issueStreamTicket(command);
+          }),
+        ),
+        Effect.flatMap(encodeIssuedStreamTicket),
+      );
+      return runTenant(
+        principal,
+        program,
+        "stream ticket issuance interrupted or failed",
         options,
       );
     },

@@ -594,6 +594,17 @@ export interface CreateDirectMessageInputDto {
   readonly participantIds: readonly (string)[];
 }
 
+export interface IssueStreamTicketInputDto {
+  readonly conversationId?: string | null;
+}
+
+export interface IssueStreamTicketResponseDto {
+  readonly conversationId: string | null;
+  readonly expiresAt: string;
+  readonly streamExpiresAt: string;
+  readonly ticket: string;
+}
+
 export interface WorkspaceShellInputDto {
   readonly channelSlug?: string;
   readonly conversationId?: string;

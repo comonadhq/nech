@@ -139,3 +139,22 @@ export {
   type WorkspaceShellQuery,
   type WorkspaceShellRecord,
 } from "./workspace-shell";
+export {
+  consumeStreamTicket,
+  createRealtimeListener,
+  issueStreamTicketInTx,
+  MAX_REALTIME_NOTIFICATION_BYTES,
+  parseRealtimeNotification,
+  readNotificationQueueUsage,
+  REALTIME_CHANNEL,
+  validateRealtimeDirectUrl,
+  verifyRealtimeAccess,
+  type IssuedStreamTicket,
+  type IssueStreamTicketInput,
+  type RealtimeDirectUrlInput,
+  type RealtimeListenerConfig,
+  type RealtimeListenerHandle,
+  type RealtimeNotification,
+  type RealtimeTicketFailure,
+  type VerifiedRealtimeAccess,
+} from "./realtime";

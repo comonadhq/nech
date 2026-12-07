@@ -84,6 +84,7 @@ export async function resolveWorkspaceRouteContext(
       readonly ok: true;
       readonly accessToken: string;
       readonly workspaceId: string;
+      readonly participantId: string;
     }
   | { readonly ok: false; readonly response: NextResponse }
 > {
@@ -135,6 +136,7 @@ export async function resolveWorkspaceRouteContext(
     ok: true,
     accessToken: session.accessToken,
     workspaceId: membership.workspaceId,
+    participantId: membership.participantId,
   };
 }
 

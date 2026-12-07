@@ -24,6 +24,8 @@ The client then opens the `apps/api` `SSE` stream with that ticket in the `Autho
 Machine and external-contact principals connect to the same `SSE` endpoint with their scoped bearer credentials under `messages:read`.
 `apps/api` verifies active membership and scope through `nech_tenant` RLS before each event and terminates streams at once on revocation notifications.
 
+> Note 2026-12-07: Stream tickets use the distinct `nech_rt_` prefix (rejected fail-closed on every non-SSE door), a fixed 60-second SQL TTL, optional immutable `conversationId` binding, and human-only issuance through `POST /v1/realtime/tickets`; raw human JWTs are rejected on `GET /v1/realtime/events`, and every human stream enforces a maximum lifetime of `least(15 minutes, source JWT exp)` with fresh-ticket reconnect. Production startup fails closed when `DATABASE_DIRECT_URL` is missing or points to transaction-pooler port `6543`, and the server performs no `Last-Event-ID` event replay (clients resync through existing HTTP reads after `event: resync`). D1 still applies.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Conversation, Message

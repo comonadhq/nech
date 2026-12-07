@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { TextBlockDto } from "@nech/contracts";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { DELETE as deleteMessageRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/route";
 import { GET as getRevisionsRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/revisions/route";
 import { GET as getSearchRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/search/route";
 import { GET as getThreadRoute } from "../src/app/api/workspaces/[workspaceSlug]/messages/thread/route";
 import { listWorkspaces, loadShell } from "../src/lib/api-client";
-import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
+import {
+  buildRealtimeStreamUrl,
+  DEFAULT_WEB_ORIGIN,
+  resolvePublicApiUrl,
+} from "../src/lib/env";
 import {
   buildClearPendingInviteCookieOptions,
   buildPendingInviteCookieOptions,
@@ -17,11 +21,27 @@ import {
   toRetrySendInput,
 } from "../src/lib/pending-send";
 import {
+  computeRealtimeReconnectDelayMs,
+  createSseParser,
+  parseBrowserRealtimeTicketPayload,
+  parseRealtimeEventFrame,
+  parseRetryAfterMs,
+  shouldStopRealtimeReconnect,
+  startRealtimeStreamLoop,
+  type RealtimeConnectionStatus,
+  type RealtimeEvent,
+} from "../src/lib/realtime-client";
+import {
+  createTicketRateLimiter,
+  handleRealtimeTicketPost,
+} from "../src/lib/realtime-ticket-route";
+import {
   DEFAULT_AUTH_RETURN_PATH,
   sanitizeReturnUrl,
 } from "../src/lib/return-url";
 import {
   hardenSessionCookieOptions,
+  isRecord,
   isRetryableAuthError,
   mergeCookies,
   type CookieToSet,
@@ -739,5 +759,766 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     expect(resolveLoadedReadSequence([feedMsg("1")], ["1", "2"], null)).toBe(
       "1",
     );
+  });
+
+  test("[control:web-realtime-url] resolvePublicApiUrl enforces HTTPS in production, rejects credentials, and ignores NEXT_PUBLIC vars", () => {
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NEXT_PUBLIC_API_URL: "https://wrong.example",
+      }).ok,
+    ).toBe(false);
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NECH_PUBLIC_API_URL: "http://api.nech.example",
+      }).ok,
+    ).toBe(false);
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NECH_PUBLIC_API_URL: "http://127.0.0.1:3701",
+      }).ok,
+    ).toBe(false);
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "https://app.nech.example",
+        NECH_PUBLIC_API_URL: "http://127.0.0.1:3701",
+      }).ok,
+    ).toBe(false);
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "http://localhost:3700",
+        NECH_PUBLIC_API_URL: "http://127.0.0.1:3701",
+      }),
+    ).toEqual({ ok: true, origin: "http://127.0.0.1:3701" });
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NECH_PUBLIC_API_URL: "https://user:pass@api.nech.example",
+      }).ok,
+    ).toBe(false);
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NECH_PUBLIC_API_URL: "https://api.nech.example/ignored/path",
+        NECH_API_URL: "http://internal:3701",
+      }),
+    ).toEqual({ ok: true, origin: "https://api.nech.example" });
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "development",
+      }),
+    ).toEqual({ ok: true, origin: "http://127.0.0.1:3701" });
+    expect(
+      buildRealtimeStreamUrl(
+        "https://api.nech.example",
+        "33333333-3333-4333-8333-333333333333",
+      ),
+    ).toBe(
+      "https://api.nech.example/v1/realtime/events?conversationId=33333333-3333-4333-8333-333333333333",
+    );
+  });
+
+  test("[control:web-realtime-ticket] [control:web-realtime-ticket-errors] enforces CSRF, HttpOnly session, no-store, rate limit 429, error mapping, and zero JWT leaks", async () => {
+    const jwtSentinel =
+      "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxMjMifQ.secret_sig_999";
+    const sampleTicket =
+      "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef";
+    const wsId = "11111111-1111-4111-8111-111111111111";
+    const partId = "22222222-2222-4222-8222-222222222222";
+    const makeReq = (init?: {
+      readonly origin?: string;
+      readonly body?: string;
+      readonly query?: string;
+    }) =>
+      new NextRequest(
+        `http://localhost:3700/api/workspaces/acme-hq/realtime/ticket${init?.query ?? ""}`,
+        {
+          method: "POST",
+          headers: {
+            origin: init?.origin ?? DEFAULT_WEB_ORIGIN,
+            host: "localhost:3700",
+            "content-type": "application/json",
+          },
+          body: init?.body ?? "{}",
+        },
+      );
+
+    const csrfDenied = await handleRealtimeTicketPost(
+      makeReq({ origin: "https://evil.example" }),
+      "acme-hq",
+    );
+    expect(csrfDenied.status).toBe(403);
+    expect(csrfDenied.headers.get("cache-control")).toContain("no-store");
+    expect(csrfDenied.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const missingOriginReq = new NextRequest(
+      "http://localhost:3700/api/workspaces/acme-hq/realtime/ticket",
+      {
+        method: "POST",
+        headers: {
+          host: "localhost:3700",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      },
+    );
+    const missingOriginDenied = await handleRealtimeTicketPost(
+      missingOriginReq,
+      "acme-hq",
+    );
+    expect(missingOriginDenied.status).toBe(403);
+    expect(missingOriginDenied.headers.get("referrer-policy")).toBe(
+      "no-referrer",
+    );
+
+    const malformedJson = await handleRealtimeTicketPost(
+      makeReq({ body: "{not-json" }),
+      "acme-hq",
+    );
+    expect(malformedJson.status).toBe(400);
+    expect(malformedJson.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const badConvUuid = await handleRealtimeTicketPost(
+      makeReq({ body: JSON.stringify({ conversationId: "not-a-uuid" }) }),
+      "acme-hq",
+    );
+    expect(badConvUuid.status).toBe(400);
+    expect(badConvUuid.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const queryDenied = await handleRealtimeTicketPost(
+      makeReq({
+        query: "?conversationId=33333333-3333-4333-8333-333333333333",
+      }),
+      "acme-hq",
+    );
+    expect(queryDenied.status).toBe(400);
+
+    const unknownField = await handleRealtimeTicketPost(
+      makeReq({ body: JSON.stringify({ extra: 1 }) }),
+      "acme-hq",
+    );
+    expect(unknownField.status).toBe(400);
+
+    const unconfiguredUrl = await handleRealtimeTicketPost(
+      makeReq(),
+      "acme-hq",
+      {
+        resolvePublicUrl: () => ({
+          ok: false,
+          reason: "public API URL must use https in production",
+        }),
+      },
+    );
+    expect(unconfiguredUrl.status).toBe(503);
+
+    const unauth = await handleRealtimeTicketPost(makeReq(), "acme-hq", {
+      resolvePublicUrl: () => ({ ok: true, origin: "http://127.0.0.1:3701" }),
+      resolveContext: async () => ({
+        ok: false,
+        response: NextResponse.json(
+          {
+            error: {
+              code: "UNAUTHENTICATED",
+              message: "authentication required",
+            },
+          },
+          {
+            status: 401,
+            headers: { "cache-control": "no-store" },
+          },
+        ),
+      }),
+    });
+    expect(unauth.status).toBe(401);
+
+    const limiter = createTicketRateLimiter(2, 60_000);
+    const deps = {
+      resolvePublicUrl: () =>
+        ({ ok: true, origin: "http://127.0.0.1:3701" }) as const,
+      resolveContext: async () =>
+        ({
+          ok: true,
+          accessToken: jwtSentinel,
+          workspaceId: wsId,
+          participantId: partId,
+        }) as const,
+      issueTicket: async () =>
+        ({
+          ok: true,
+          status: 201,
+          data: {
+            ticket: sampleTicket,
+            expiresAt: "2026-12-07T13:01:00.000Z",
+            streamExpiresAt: "2026-12-07T13:15:00.000Z",
+            conversationId: null,
+          },
+        }) as const,
+      rateLimiter: limiter,
+      now: () => 1_700_000_000_000,
+    };
+
+    const ok1 = await handleRealtimeTicketPost(makeReq(), "acme-hq", deps);
+    expect(ok1.status).toBe(201);
+    expect(ok1.headers.get("cache-control")).toContain("no-store");
+    expect(ok1.headers.get("referrer-policy")).toBe("no-referrer");
+    const ok1Text = await ok1.text();
+    expect(ok1Text).not.toContain(jwtSentinel);
+    const ok1Parsed = parseBrowserRealtimeTicketPayload(JSON.parse(ok1Text));
+    expect(ok1Parsed).toEqual({
+      ticket: sampleTicket,
+      streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+      workspaceId: wsId,
+      expiresAt: "2026-12-07T13:01:00.000Z",
+      streamExpiresAt: "2026-12-07T13:15:00.000Z",
+      conversationId: null,
+    });
+
+    const ok2 = await handleRealtimeTicketPost(makeReq(), "acme-hq", deps);
+    expect(ok2.status).toBe(201);
+
+    const limited = await handleRealtimeTicketPost(makeReq(), "acme-hq", deps);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(limited.headers.get("cache-control")).toContain("no-store");
+
+    const apiDown = await handleRealtimeTicketPost(makeReq(), "acme-hq", {
+      ...deps,
+      rateLimiter: createTicketRateLimiter(10, 60_000),
+      issueTicket: async () => ({
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "service unavailable",
+      }),
+    });
+    expect(apiDown.status).toBe(503);
+    expect(apiDown.headers.get("referrer-policy")).toBe("no-referrer");
+    const downBody: unknown = await apiDown.json();
+    expect(isRecord(downBody) && isRecord(downBody.error)).toBe(true);
+
+    for (const [upstreamStatus, code] of [
+      [403, "FORBIDDEN"],
+      [404, "CONVERSATION_UNAVAILABLE"],
+    ] as const) {
+      const upstreamErr = await handleRealtimeTicketPost(makeReq(), "acme-hq", {
+        ...deps,
+        rateLimiter: createTicketRateLimiter(10, 60_000),
+        issueTicket: async () => ({
+          ok: false,
+          status: upstreamStatus,
+          code,
+          message: "denied",
+        }),
+      });
+      expect(upstreamErr.status).toBe(upstreamStatus);
+      expect(upstreamErr.headers.get("cache-control")).toContain("no-store");
+      expect(upstreamErr.headers.get("referrer-policy")).toBe("no-referrer");
+    }
+
+    const boundedLimiter = createTicketRateLimiter(1, 60_000, 2);
+    expect(boundedLimiter.check("k1", 1000).allowed).toBe(true);
+    expect(boundedLimiter.check("k1", 1001).allowed).toBe(false);
+    expect(boundedLimiter.check("k2", 1002).allowed).toBe(true);
+    expect(boundedLimiter.check("k3", 1003).allowed).toBe(true);
+    expect(boundedLimiter.check("k1", 1004).allowed).toBe(true);
+  });
+
+  test("[control:web-realtime-parser] [control:web-realtime-parser-boundary] parses split multi-byte UTF-8, split CRLF/CR/LF, multiline data, ping comments, and oversized frames safely", () => {
+    const parser = createSseParser(256);
+    const enc = new TextEncoder();
+    const rawStream =
+      ": ping\r\n\r\n" +
+      'event: ready\r\ndata: {"workspaceId":"w1","participantId":"p1","conversationId":null}\r\n\r\n' +
+      'event: message.created\rdata: {"workspaceId":"w1",\rdata: "conversationId":"c1","messageId":"m🎉日","sequence":"4"}\r\r' +
+      'id: bad\0id\nretry: 1500\nevent: revoked\ndata: {"reason":"revoked"}\n\n';
+    const fullBytes = enc.encode(rawStream);
+    const frames = [];
+    for (let i = 0; i < fullBytes.length; i += 1) {
+      frames.push(...parser.feed(fullBytes.subarray(i, i + 1)));
+    }
+    frames.push(...parser.flush());
+
+    expect(frames).toHaveLength(3);
+    const [f0, f1, f2] = frames;
+    if (f0 === undefined || f1 === undefined || f2 === undefined) {
+      throw new Error("expected 3 parsed SSE frames");
+    }
+    expect(parseRealtimeEventFrame(f0)).toEqual({
+      type: "ready",
+      workspaceId: "w1",
+      participantId: "p1",
+      conversationId: null,
+    });
+    expect(parseRealtimeEventFrame(f1)).toEqual({
+      type: "message.created",
+      workspaceId: "w1",
+      conversationId: "c1",
+      messageId: "m🎉日",
+      sequence: "4",
+    });
+    expect(f2.id).toBeUndefined();
+    expect(f2.retryMs).toBe(1500);
+    expect(parseRealtimeEventFrame(f2)).toEqual({
+      type: "revoked",
+      reason: "revoked",
+    });
+
+    const tinyParser = createSseParser(48);
+    const overflowed = tinyParser.feed(
+      enc.encode(
+        `event: resync\ndata: {"reason":"${"x".repeat(80)}"}\n\nevent: resync\ndata: {"reason":"ok"}\n\n`,
+      ),
+    );
+    expect(overflowed).toHaveLength(1);
+    const firstOverflow = overflowed[0];
+    if (firstOverflow === undefined) {
+      throw new Error("expected recovery frame after oversized frame");
+    }
+    expect(parseRealtimeEventFrame(firstOverflow)).toEqual({
+      type: "resync",
+      reason: "ok",
+    });
+
+    const exactMultipleParser = createSseParser(48);
+    const exactLine = `data: ${"a".repeat(43)}`;
+    expect(exactLine.length).toBe(49);
+    const leakedTail = exactMultipleParser.feed(
+      enc.encode(
+        `event: resync\n${exactLine}\ndata: {"reason":"leaked"}\n\nevent: resync\ndata: {"reason":"clean"}\n\n`,
+      ),
+    );
+    expect(leakedTail).toHaveLength(1);
+    expect(
+      leakedTail[0] !== undefined
+        ? parseRealtimeEventFrame(leakedTail[0])
+        : undefined,
+    ).toEqual({ type: "resync", reason: "clean" });
+
+    const emptyDataParser = createSseParser(48);
+    const manyEmptyLines = `event: resync\n${"data:\n".repeat(20)}data: {"reason":"too-many"}\n\nevent: resync\ndata: {"reason":"after-empty"}\n\n`;
+    const emptyRes = emptyDataParser.feed(enc.encode(manyEmptyLines));
+    expect(emptyRes).toHaveLength(1);
+    expect(
+      emptyRes[0] !== undefined
+        ? parseRealtimeEventFrame(emptyRes[0])
+        : undefined,
+    ).toEqual({ type: "resync", reason: "after-empty" });
+
+    const eofParser = createSseParser(256);
+    const partialFrames = [
+      ...eofParser.feed(enc.encode('event: resync\ndata: {"reason":"trunc')),
+      ...eofParser.flush(),
+    ];
+    expect(partialFrames).toHaveLength(0);
+
+    const retryOnlyParser = createSseParser(256);
+    expect(retryOnlyParser.feed(enc.encode("retry: 2500\n\n"))).toHaveLength(0);
+    expect(retryOnlyParser.getRetryMs()).toBe(2500);
+    expect(
+      computeRealtimeReconnectDelayMs(0, {
+        serverRetryMs: 2500,
+        random: () => 0,
+      }),
+    ).toBe(2500);
+  });
+
+  test("[control:web-realtime-scope-cancel] [control:web-realtime-retry-stop] enforces full-jitter backoff, Retry-After, terminal stop on 401/403/revoked, and abort on scope cancel", async () => {
+    expect(parseRetryAfterMs("7")).toBe(7000);
+    expect(parseRetryAfterMs("0")).toBe(1000);
+    expect(parseRetryAfterMs("invalid")).toBeNull();
+    const delayMin = computeRealtimeReconnectDelayMs(4, { random: () => 0 });
+    const delayMax = computeRealtimeReconnectDelayMs(10, { random: () => 1 });
+    expect(delayMin).toBe(1000);
+    expect(delayMax).toBe(30_000);
+    expect(
+      computeRealtimeReconnectDelayMs(0, {
+        retryAfterHeader: "12",
+        random: () => 0,
+      }),
+    ).toBe(12_000);
+
+    expect(
+      shouldStopRealtimeReconnect({ kind: "ticket_http", status: 401 }),
+    ).toBe(true);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "ticket_http", status: 403 }),
+    ).toBe(true);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "ticket_http", status: 404 }),
+    ).toBe(true);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "ticket_http", status: 429 }),
+    ).toBe(false);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "stream_http", status: 401 }),
+    ).toBe(true);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "stream_http", status: 403 }),
+    ).toBe(true);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "stream_http", status: 503 }),
+    ).toBe(false);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "event", event: "revoked" }),
+    ).toBe(true);
+    expect(
+      shouldStopRealtimeReconnect({ kind: "event", event: "shutdown" }),
+    ).toBe(false);
+
+    const enc = new TextEncoder();
+    let ticketCalls = 0;
+    let streamCalls = 0;
+    let revokedCount = 0;
+    const seenEvents: RealtimeEvent[] = [];
+    const seenStatuses: RealtimeConnectionStatus[] = [];
+
+    const revokedLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 10,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          ticketCalls += 1;
+          if (ticketCalls === 1) {
+            return new Response(
+              JSON.stringify({
+                error: { code: "RATE_LIMITED", message: "slow down" },
+              }),
+              {
+                status: 429,
+                headers: { "retry-after": "1" },
+              },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        streamCalls += 1;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                'event: ready\ndata: {"workspaceId":"11111111-1111-4111-8111-111111111111","participantId":"p1","conversationId":null}\n\n' +
+                  'event: revoked\ndata: {"reason":"revoked"}\n\n',
+              ),
+            );
+            controller.close();
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      onEvent: (evt) => seenEvents.push(evt),
+      onStatusChange: (status) => seenStatuses.push(status),
+      onRevoked: () => {
+        revokedCount += 1;
+      },
+    });
+
+    await Bun.sleep(120);
+    expect(ticketCalls).toBe(2);
+    expect(streamCalls).toBe(1);
+    expect(revokedCount).toBe(1);
+    expect(seenEvents.some((e) => e.type === "revoked")).toBe(true);
+    expect(seenStatuses[seenStatuses.length - 1]).toBe("revoked");
+    revokedLoop.stop();
+
+    let abortObserved = false;
+    let cancelEvents = 0;
+    const cancelLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 10,
+      fetchImpl: async (_input, init) => {
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            abortObserved = true;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        });
+      },
+      onEvent: () => {
+        cancelEvents += 1;
+      },
+    });
+    await Bun.sleep(15);
+    cancelLoop.stop();
+    await Bun.sleep(50);
+    expect(abortObserved).toBe(true);
+    expect(cancelEvents).toBe(0);
+
+    let expiredTktCalls = 0;
+    let expiredStreamCalls = 0;
+    let expiredUnauthCalls = 0;
+    const expiredEvents: RealtimeEvent[] = [];
+    const expiredTktLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          expiredTktCalls += 1;
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        expiredStreamCalls += 1;
+        if (expiredStreamCalls === 1) {
+          return new Response(
+            JSON.stringify({
+              error: { code: "UNAUTHENTICATED", message: "ticket expired" },
+            }),
+            { status: 401 },
+          );
+        }
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                'event: ready\ndata: {"workspaceId":"11111111-1111-4111-8111-111111111111","participantId":"p1","conversationId":null}\n\n',
+              ),
+            );
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      onEvent: (evt) => expiredEvents.push(evt),
+      onUnauthorized: () => {
+        expiredUnauthCalls += 1;
+      },
+    });
+    await Bun.sleep(60);
+    expiredTktLoop.stop();
+    expect(expiredUnauthCalls).toBe(0);
+    expect(expiredTktCalls).toBe(2);
+    expect(expiredStreamCalls).toBe(2);
+    expect(expiredEvents.some((e) => e.type === "ready")).toBe(true);
+
+    let repeat401StreamCalls = 0;
+    let repeat401Unauth = 0;
+    const repeat401Statuses: RealtimeConnectionStatus[] = [];
+    const repeat401Loop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        repeat401StreamCalls += 1;
+        return new Response("{}", { status: 401 });
+      },
+      onEvent: () => undefined,
+      onStatusChange: (s) => repeat401Statuses.push(s),
+      onUnauthorized: () => {
+        repeat401Unauth += 1;
+      },
+    });
+    await Bun.sleep(60);
+    repeat401Loop.stop();
+    expect(repeat401StreamCalls).toBe(2);
+    expect(repeat401Unauth).toBe(0);
+    expect(repeat401Statuses[repeat401Statuses.length - 1]).toBe(
+      "disconnected",
+    );
+
+    let tkt401Calls = 0;
+    let tkt401Unauth = 0;
+    const tkt401Loop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async () => {
+        tkt401Calls += 1;
+        return new Response("{}", { status: 401 });
+      },
+      onEvent: () => undefined,
+      onUnauthorized: () => {
+        tkt401Unauth += 1;
+      },
+    });
+    await Bun.sleep(40);
+    tkt401Loop.stop();
+    expect(tkt401Calls).toBe(1);
+    expect(tkt401Unauth).toBe(1);
+
+    for (const status of [403, 404] as const) {
+      let calls = 0;
+      let revoked = 0;
+      const loop = startRealtimeStreamLoop({
+        ticketUrl: "/api/workspaces/acme/realtime/ticket",
+        computeDelayMs: () => 5,
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response("{}", { status });
+        },
+        onEvent: () => undefined,
+        onRevoked: () => {
+          revoked += 1;
+        },
+      });
+      await Bun.sleep(35);
+      loop.stop();
+      expect(calls).toBe(1);
+      expect(revoked).toBe(1);
+    }
+
+    let shutStreamCalls = 0;
+    const shutEvents: RealtimeEvent[] = [];
+    const shutLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        shutStreamCalls += 1;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                'event: ready\ndata: {"workspaceId":"11111111-1111-4111-8111-111111111111","participantId":"p1","conversationId":null}\n\n',
+              ),
+            );
+            if (shutStreamCalls === 1) {
+              controller.enqueue(
+                enc.encode('event: shutdown\ndata: {"reason":"shutdown"}\n\n'),
+              );
+              controller.close();
+            }
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      onEvent: (evt) => shutEvents.push(evt),
+    });
+    await Bun.sleep(60);
+    shutLoop.stop();
+    expect(shutStreamCalls).toBe(2);
+    expect(shutEvents.filter((e) => e.type === "ready")).toHaveLength(2);
+    expect(shutEvents.some((e) => e.type === "shutdown")).toBe(true);
+
+    let activeStreamCancelled = false;
+    let activeStreamAborted = false;
+    const activeReady = Promise.withResolvers<void>();
+    const activeLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 5,
+      fetchImpl: async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.endsWith("/realtime/ticket")) {
+          return new Response(
+            JSON.stringify({
+              ticket:
+                "nech_rt_0123456789abcdef0123456789abcdef0123456789abcdef",
+              streamUrl: "http://127.0.0.1:3701/v1/realtime/events",
+              workspaceId: "11111111-1111-4111-8111-111111111111",
+              expiresAt: "2026-12-07T13:01:00.000Z",
+            }),
+            { status: 201 },
+          );
+        }
+        init?.signal?.addEventListener("abort", () => {
+          activeStreamAborted = true;
+        });
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                'event: ready\ndata: {"workspaceId":"11111111-1111-4111-8111-111111111111","participantId":"p1","conversationId":null}\n\n',
+              ),
+            );
+          },
+          cancel() {
+            activeStreamCancelled = true;
+          },
+        });
+        return new Response(body, { status: 200 });
+      },
+      onEvent: (evt) => {
+        if (evt.type === "ready") activeReady.resolve();
+      },
+    });
+    await activeReady.promise;
+    activeLoop.stop();
+    await Bun.sleep(25);
+    expect(activeStreamAborted).toBe(true);
+    expect(activeStreamCancelled).toBe(true);
+
+    let timerCalls = 0;
+    const timerLoop = startRealtimeStreamLoop({
+      ticketUrl: "/api/workspaces/acme/realtime/ticket",
+      computeDelayMs: () => 50,
+      fetchImpl: async () => {
+        timerCalls += 1;
+        return new Response("{}", { status: 503 });
+      },
+      onEvent: () => undefined,
+    });
+    await Bun.sleep(15);
+    expect(timerCalls).toBe(1);
+    timerLoop.stop();
+    await Bun.sleep(80);
+    expect(timerCalls).toBe(1);
   });
 });

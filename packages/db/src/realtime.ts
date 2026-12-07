@@ -1,0 +1,866 @@
+import {
+  authenticateStreamTicket,
+  parseConnectionId,
+  parseContactId,
+  parseConversationId,
+  parseCredentialId,
+  parseMessageId,
+  parseParticipantId,
+  parseWorkspaceId,
+  type AuthFailure,
+  type ConnectionId,
+  type ContactId,
+  type ConversationId,
+  type CredentialId,
+  type CredentialLookupStore,
+  type MessageId,
+  type ParticipantId,
+  type ParticipantPrincipal,
+  type Result,
+  type StreamPrincipal,
+  type WorkspaceId,
+} from "@nech/auth";
+import { sql } from "drizzle-orm";
+import postgres from "postgres";
+import {
+  getInternalRlsClient,
+  isRecord,
+  parseOptionalDate,
+  withRlsTransaction,
+  type RlsDb,
+  type RlsTx,
+  type StorageFailure,
+} from "./rls";
+
+export const REALTIME_CHANNEL = "nech_realtime";
+export const MAX_REALTIME_NOTIFICATION_BYTES = 300;
+const MAX_BIGINT_SEQUENCE = 9_223_372_036_854_775_807n;
+const POSITIVE_SEQUENCE_PATTERN = /^[1-9][0-9]{0,18}$/;
+
+export type RealtimeNotification =
+  | {
+      readonly t: "message.created";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly m: MessageId;
+      readonly r?: MessageId;
+      readonly s: string;
+    }
+  | {
+      readonly t: "message.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly m: MessageId;
+      readonly r?: MessageId;
+    }
+  | {
+      readonly t: "message.deleted";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly m: MessageId;
+      readonly r?: MessageId;
+    }
+  | {
+      readonly t: "membership.changed";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly p: ParticipantId;
+    }
+  | {
+      readonly t: "read_cursor.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly p: ParticipantId;
+    }
+  | {
+      readonly t: "conversation.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+    }
+  | {
+      readonly t: "channel.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+    }
+  | {
+      readonly t: "auth.participant";
+      readonly w: WorkspaceId;
+      readonly p: ParticipantId;
+    }
+  | {
+      readonly t: "auth.connection";
+      readonly w: WorkspaceId;
+      readonly p: ParticipantId;
+      readonly k: ConnectionId;
+    }
+  | {
+      readonly t: "auth.contact";
+      readonly w: WorkspaceId;
+      readonly p: ParticipantId;
+      readonly k: ContactId;
+    }
+  | {
+      readonly t: "auth.credential";
+      readonly w: WorkspaceId;
+      readonly p: ParticipantId;
+      readonly k: CredentialId;
+    }
+  | { readonly t: "revoke_all" };
+
+export interface IssueStreamTicketInput {
+  readonly tokenHash: string;
+  readonly conversationId: ConversationId | null;
+  readonly streamExpiresAt: Date | null;
+}
+
+export interface IssuedStreamTicket {
+  readonly expiresAt: Date;
+  readonly streamExpiresAt: Date;
+}
+
+export type RealtimeTicketFailure =
+  | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "Unauthenticated"; readonly reason: string }
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
+  | StorageFailure;
+
+export interface VerifiedRealtimeAccess {
+  readonly active: boolean;
+  readonly allowed: ReadonlySet<ConversationId>;
+}
+
+export interface RealtimeListenerConfig {
+  readonly connectionString: string;
+  readonly onNotification: (rawPayload: string) => void;
+  readonly onListen?: (info: { readonly reconnect: boolean }) => void;
+  readonly onClose?: () => void;
+}
+
+export interface RealtimeListenerHandle {
+  close(): Promise<void>;
+}
+
+export interface RealtimeDirectUrlInput {
+  readonly directUrl?: string | undefined;
+  readonly pooledUrl?: string | undefined;
+  readonly nodeEnv?: string | undefined;
+}
+
+function hasOnlyKeys(
+  record: Readonly<Record<string, unknown>>,
+  allowed: ReadonlySet<string>,
+): boolean {
+  for (const key of Object.keys(record)) {
+    if (!allowed.has(key)) return false;
+  }
+  return true;
+}
+
+function readStringField(
+  record: Readonly<Record<string, unknown>>,
+  key: string,
+): string | undefined {
+  const value = record[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function isValidPositiveSequence(raw: string): boolean {
+  if (!POSITIVE_SEQUENCE_PATTERN.test(raw)) return false;
+  return BigInt(raw) <= MAX_BIGINT_SEQUENCE;
+}
+
+export function parseRealtimeNotification(
+  raw: string,
+): Result<RealtimeNotification, string> {
+  if (Buffer.byteLength(raw, "utf8") > MAX_REALTIME_NOTIFICATION_BYTES) {
+    return { ok: false, error: "realtime notification exceeds 300 octets" };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: "realtime notification is not valid JSON" };
+  }
+  if (!isRecord(parsed)) {
+    return { ok: false, error: "realtime notification must be a JSON object" };
+  }
+  const kind = readStringField(parsed, "t");
+  if (kind === undefined) {
+    return { ok: false, error: "realtime notification missing event type" };
+  }
+
+  switch (kind) {
+    case "revoke_all": {
+      if (!hasOnlyKeys(parsed, new Set(["t"]))) {
+        return { ok: false, error: "unexpected fields on revoke_all event" };
+      }
+      return { ok: true, value: { t: "revoke_all" } };
+    }
+    case "message.created": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "m", "r", "s"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on message.created event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      const m = readStringField(parsed, "m");
+      const s = readStringField(parsed, "s");
+      if (
+        w === undefined ||
+        c === undefined ||
+        m === undefined ||
+        s === undefined ||
+        !isValidPositiveSequence(s)
+      ) {
+        return { ok: false, error: "invalid fields on message.created event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      const parsedM = parseMessageId(m);
+      if (!parsedW.ok || !parsedC.ok || !parsedM.ok) {
+        return { ok: false, error: "invalid UUIDs on message.created event" };
+      }
+      let parsedRoot: MessageId | undefined;
+      if (parsed.r !== undefined) {
+        const r = readStringField(parsed, "r");
+        if (r === undefined) {
+          return { ok: false, error: "invalid root id on message.created" };
+        }
+        const checkedRoot = parseMessageId(r);
+        if (!checkedRoot.ok) {
+          return { ok: false, error: "invalid root UUID on message.created" };
+        }
+        parsedRoot = checkedRoot.value;
+      }
+      return {
+        ok: true,
+        value: {
+          t: "message.created",
+          w: parsedW.value,
+          c: parsedC.value,
+          m: parsedM.value,
+          ...(parsedRoot !== undefined ? { r: parsedRoot } : {}),
+          s,
+        },
+      };
+    }
+    case "message.updated":
+    case "message.deleted": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "m", "r"]))) {
+        return { ok: false, error: `unexpected fields on ${kind} event` };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      const m = readStringField(parsed, "m");
+      if (w === undefined || c === undefined || m === undefined) {
+        return { ok: false, error: `invalid fields on ${kind} event` };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      const parsedM = parseMessageId(m);
+      if (!parsedW.ok || !parsedC.ok || !parsedM.ok) {
+        return { ok: false, error: `invalid UUIDs on ${kind} event` };
+      }
+      let parsedRoot: MessageId | undefined;
+      if (parsed.r !== undefined) {
+        const r = readStringField(parsed, "r");
+        if (r === undefined) {
+          return { ok: false, error: `invalid root id on ${kind}` };
+        }
+        const checkedRoot = parseMessageId(r);
+        if (!checkedRoot.ok) {
+          return { ok: false, error: `invalid root UUID on ${kind}` };
+        }
+        parsedRoot = checkedRoot.value;
+      }
+      return {
+        ok: true,
+        value: {
+          t: kind,
+          w: parsedW.value,
+          c: parsedC.value,
+          m: parsedM.value,
+          ...(parsedRoot !== undefined ? { r: parsedRoot } : {}),
+        },
+      };
+    }
+    case "membership.changed":
+    case "read_cursor.updated": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "p"]))) {
+        return { ok: false, error: `unexpected fields on ${kind} event` };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      const p = readStringField(parsed, "p");
+      if (w === undefined || c === undefined || p === undefined) {
+        return { ok: false, error: `invalid fields on ${kind} event` };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      const parsedP = parseParticipantId(p);
+      if (!parsedW.ok || !parsedC.ok || !parsedP.ok) {
+        return { ok: false, error: `invalid UUIDs on ${kind} event` };
+      }
+      return {
+        ok: true,
+        value: {
+          t: kind,
+          w: parsedW.value,
+          c: parsedC.value,
+          p: parsedP.value,
+        },
+      };
+    }
+    case "conversation.updated":
+    case "channel.updated": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c"]))) {
+        return { ok: false, error: `unexpected fields on ${kind} event` };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      if (w === undefined || c === undefined) {
+        return { ok: false, error: `invalid fields on ${kind} event` };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      if (!parsedW.ok || !parsedC.ok) {
+        return { ok: false, error: `invalid UUIDs on ${kind} event` };
+      }
+      return {
+        ok: true,
+        value: {
+          t: kind,
+          w: parsedW.value,
+          c: parsedC.value,
+        },
+      };
+    }
+    case "auth.participant": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "p"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on auth.participant event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const p = readStringField(parsed, "p");
+      if (w === undefined || p === undefined) {
+        return { ok: false, error: "invalid fields on auth.participant event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedP = parseParticipantId(p);
+      if (!parsedW.ok || !parsedP.ok) {
+        return { ok: false, error: "invalid UUIDs on auth.participant event" };
+      }
+      return {
+        ok: true,
+        value: {
+          t: "auth.participant",
+          w: parsedW.value,
+          p: parsedP.value,
+        },
+      };
+    }
+    case "auth.connection": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "p", "k"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on auth.connection event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const p = readStringField(parsed, "p");
+      const k = readStringField(parsed, "k");
+      if (w === undefined || p === undefined || k === undefined) {
+        return { ok: false, error: "invalid fields on auth.connection event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedP = parseParticipantId(p);
+      const parsedK = parseConnectionId(k);
+      if (!parsedW.ok || !parsedP.ok || !parsedK.ok) {
+        return { ok: false, error: "invalid UUIDs on auth.connection event" };
+      }
+      return {
+        ok: true,
+        value: {
+          t: "auth.connection",
+          w: parsedW.value,
+          p: parsedP.value,
+          k: parsedK.value,
+        },
+      };
+    }
+    case "auth.contact": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "p", "k"]))) {
+        return { ok: false, error: "unexpected fields on auth.contact event" };
+      }
+      const w = readStringField(parsed, "w");
+      const p = readStringField(parsed, "p");
+      const k = readStringField(parsed, "k");
+      if (w === undefined || p === undefined || k === undefined) {
+        return { ok: false, error: "invalid fields on auth.contact event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedP = parseParticipantId(p);
+      const parsedK = parseContactId(k);
+      if (!parsedW.ok || !parsedP.ok || !parsedK.ok) {
+        return { ok: false, error: "invalid UUIDs on auth.contact event" };
+      }
+      return {
+        ok: true,
+        value: {
+          t: "auth.contact",
+          w: parsedW.value,
+          p: parsedP.value,
+          k: parsedK.value,
+        },
+      };
+    }
+    case "auth.credential": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "p", "k"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on auth.credential event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const p = readStringField(parsed, "p");
+      const k = readStringField(parsed, "k");
+      if (w === undefined || p === undefined || k === undefined) {
+        return { ok: false, error: "invalid fields on auth.credential event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedP = parseParticipantId(p);
+      const parsedK = parseCredentialId(k);
+      if (!parsedW.ok || !parsedP.ok || !parsedK.ok) {
+        return { ok: false, error: "invalid UUIDs on auth.credential event" };
+      }
+      return {
+        ok: true,
+        value: {
+          t: "auth.credential",
+          w: parsedW.value,
+          p: parsedP.value,
+          k: parsedK.value,
+        },
+      };
+    }
+    default:
+      return {
+        ok: false,
+        error: `unknown realtime notification event type "${kind}"`,
+      };
+  }
+}
+
+export function validateRealtimeDirectUrl(
+  input: RealtimeDirectUrlInput,
+): Result<string, string> {
+  const isProduction = input.nodeEnv === "production";
+  const direct = input.directUrl?.trim() ?? "";
+  const pooled = input.pooledUrl?.trim() ?? "";
+  const chosen = direct !== "" ? direct : isProduction ? "" : pooled;
+  if (chosen === "") {
+    return {
+      ok: false,
+      error: isProduction
+        ? "DATABASE_DIRECT_URL is required in production for PostgreSQL LISTEN"
+        : "database connection string is required for PostgreSQL LISTEN",
+    };
+  }
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(chosen);
+  } catch {
+    return { ok: false, error: "invalid PostgreSQL LISTEN connection URL" };
+  }
+  if (
+    parsedUrl.protocol !== "postgres:" &&
+    parsedUrl.protocol !== "postgresql:"
+  ) {
+    return {
+      ok: false,
+      error: "PostgreSQL LISTEN connection URL must use postgres protocol",
+    };
+  }
+  if (parsedUrl.port === "6543") {
+    return {
+      ok: false,
+      error:
+        "PostgreSQL LISTEN cannot use transaction-pooler port 6543; configure direct port 5432 or 55322",
+    };
+  }
+  return { ok: true, value: chosen };
+}
+
+export async function issueStreamTicketInTx(
+  tx: RlsTx,
+  input: IssueStreamTicketInput,
+): Promise<Result<IssuedStreamTicket, RealtimeTicketFailure>> {
+  const rows = await tx.execute(
+    sql`select outcome, expires_at, stream_expires_at
+      from private.issue_stream_ticket(
+        ${input.tokenHash},
+        ${input.conversationId}::uuid,
+        ${input.streamExpiresAt ? input.streamExpiresAt.toISOString() : null}::timestamptz
+      )`,
+  );
+  const first = rows[0];
+  if (!isRecord(first) || typeof first.outcome !== "string") {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "issue_stream_ticket returned no outcome",
+      },
+    };
+  }
+  switch (first.outcome) {
+    case "ok": {
+      const expiresAt = parseOptionalDate(first.expires_at);
+      const streamExpiresAt = parseOptionalDate(first.stream_expires_at);
+      if (
+        !expiresAt.ok ||
+        expiresAt.value === null ||
+        !streamExpiresAt.ok ||
+        streamExpiresAt.value === null
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt stream ticket timestamps",
+          },
+        };
+      }
+      return {
+        ok: true,
+        value: {
+          expiresAt: expiresAt.value,
+          streamExpiresAt: streamExpiresAt.value,
+        },
+      };
+    }
+    case "invalid_input":
+      return {
+        ok: false,
+        error: { _tag: "InvalidInput", reason: "invalid stream ticket input" },
+      };
+    case "expired":
+      return {
+        ok: false,
+        error: {
+          _tag: "Unauthenticated",
+          reason: "caller credential has expired",
+        },
+      };
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "human participant with messages:read is required",
+        },
+      };
+    case "conversation_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "conversation is not accessible to this participant",
+        },
+      };
+    default:
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `unexpected issue_stream_ticket outcome "${first.outcome}"`,
+        },
+      };
+  }
+}
+
+export async function consumeStreamTicket(
+  store: CredentialLookupStore,
+  rawToken: string,
+  workspaceId: WorkspaceId,
+  now: () => Date = () => new Date(),
+): Promise<Result<StreamPrincipal, AuthFailure>> {
+  return authenticateStreamTicket(store, rawToken, workspaceId, now);
+}
+
+export async function verifyRealtimeAccess(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  conversationIds: readonly ConversationId[],
+): Promise<Result<VerifiedRealtimeAccess, StorageFailure>> {
+  const uniqueIds = [...new Set(conversationIds)];
+  return withRlsTransaction<VerifiedRealtimeAccess, StorageFailure>(
+    rlsDb,
+    principal,
+    async (tx) => {
+      const statusRows = await tx.execute(
+        sql`select
+        private.is_active_principal() as active,
+        private.has_scope('messages:read') as can_read`,
+      );
+      const status = statusRows[0];
+      if (
+        !isRecord(status) ||
+        status.active !== true ||
+        status.can_read !== true
+      ) {
+        return {
+          ok: true,
+          value: {
+            active: false,
+            allowed: new Set<ConversationId>(),
+          },
+        };
+      }
+      if (uniqueIds.length === 0) {
+        return {
+          ok: true,
+          value: {
+            active: true,
+            allowed: new Set<ConversationId>(),
+          },
+        };
+      }
+
+      const idArrayLiteral = `{${uniqueIds.join(",")}}`;
+      const memberRows = await tx.execute(
+        sql`select cm.conversation_id::text as conversation_id
+        from public.conversation_members cm
+        where cm.workspace_id = ${principal.workspaceId}::uuid
+          and cm.participant_id = ${principal.participantId}::uuid
+          and cm.revoked_at is null
+          and cm.conversation_id = any(${idArrayLiteral}::uuid[])
+          and private.is_conversation_member(${principal.workspaceId}::uuid, cm.conversation_id)`,
+      );
+      const allowed = new Set<ConversationId>();
+      for (const row of memberRows) {
+        if (!isRecord(row) || typeof row.conversation_id !== "string") continue;
+        const parsed = parseConversationId(row.conversation_id);
+        if (parsed.ok) {
+          allowed.add(parsed.value);
+        }
+      }
+      return {
+        ok: true,
+        value: {
+          active: true,
+          allowed,
+        },
+      };
+    },
+  );
+}
+
+export async function readNotificationQueueUsage(
+  rlsDb: RlsDb,
+): Promise<Result<number, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "unrecognized database handle",
+      },
+    };
+  }
+  try {
+    const rows = await client<{ usage: number | string }[]>`
+      select pg_catalog.pg_notification_queue_usage()::float8 as usage
+    `;
+    const first = rows[0];
+    const parsed =
+      first === undefined
+        ? Number.NaN
+        : typeof first.usage === "number"
+          ? first.usage
+          : Number.parseFloat(first.usage);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "invalid pg_notification_queue_usage result",
+        },
+      };
+    }
+    return { ok: true, value: parsed };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
+export async function createRealtimeListener(
+  config: RealtimeListenerConfig,
+): Promise<Result<RealtimeListenerHandle, StorageFailure>> {
+  let closed = false;
+  let starting = true;
+  let isConnected = false;
+  let listenCount = 0;
+  let reconnectAttempts = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnecting = false;
+  let needsReconnect = false;
+  let connectionEpoch = 0;
+
+  const scheduleReconnect = (): void => {
+    if (closed || starting || reconnecting || reconnectTimer !== null) return;
+    const delayMs = Math.min(100 * 2 ** reconnectAttempts, 5000);
+    reconnectAttempts += 1;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      void runReconnect();
+    }, delayMs);
+  };
+
+  const runReconnect = async (): Promise<void> => {
+    if (closed || reconnecting) return;
+    reconnecting = true;
+    needsReconnect = false;
+    let succeeded = false;
+    try {
+      const roleRows = await client<{ current_user: string }[]>`
+        select current_user::text as current_user
+      `;
+      if (closed) return;
+      if (roleRows[0]?.current_user !== "nech_runtime") {
+        throw new Error(
+          `realtime listener must run as nech_runtime, got "${String(roleRows[0]?.current_user)}"`,
+        );
+      }
+      const epochBeforeListen = connectionEpoch;
+      await client.unsafe(`listen "${REALTIME_CHANNEL}"`);
+      if (closed) return;
+      if (connectionEpoch !== epochBeforeListen) {
+        needsReconnect = true;
+        return;
+      }
+      isConnected = true;
+      reconnectAttempts = 0;
+      listenCount += 1;
+      succeeded = true;
+      config.onListen?.({ reconnect: listenCount > 1 });
+    } catch {
+      succeeded = false;
+    } finally {
+      reconnecting = false;
+      if (!closed && (!succeeded || needsReconnect || !isConnected)) {
+        needsReconnect = false;
+        scheduleReconnect();
+      }
+    }
+  };
+
+  const client = postgres(config.connectionString, {
+    max: 1,
+    prepare: false,
+    idle_timeout: 0,
+    max_lifetime: null,
+    fetch_types: false,
+    onnotice: false,
+    onnotify: (channel, payload) => {
+      if (!closed && channel === REALTIME_CHANNEL) {
+        config.onNotification(payload);
+      }
+    },
+    onclose: () => {
+      if (closed) return;
+      connectionEpoch += 1;
+      if (isConnected) {
+        isConnected = false;
+        config.onClose?.();
+      }
+      if (starting) return;
+      if (reconnecting) {
+        needsReconnect = true;
+        return;
+      }
+      scheduleReconnect();
+    },
+  });
+
+  try {
+    const roleRows = await client<{ current_user: string }[]>`
+      select current_user::text as current_user
+    `;
+    const currentUser = roleRows[0]?.current_user;
+    if (currentUser !== "nech_runtime") {
+      closed = true;
+      starting = false;
+      await client.end({ timeout: 5 });
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `realtime listener must run as nech_runtime, got "${String(currentUser)}"`,
+        },
+      };
+    }
+
+    const epochBeforeListen = connectionEpoch;
+    await client.unsafe(`listen "${REALTIME_CHANNEL}"`);
+    if (connectionEpoch !== epochBeforeListen) {
+      throw new Error(
+        "realtime listener connection closed during startup LISTEN",
+      );
+    }
+    starting = false;
+    isConnected = true;
+    listenCount = 1;
+    config.onListen?.({ reconnect: false });
+
+    return {
+      ok: true,
+      value: {
+        async close(): Promise<void> {
+          if (closed) return;
+          closed = true;
+          if (reconnectTimer !== null) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+          if (isConnected) {
+            isConnected = false;
+            try {
+              await client.unsafe(`unlisten "${REALTIME_CHANNEL}"`);
+            } catch {
+              void 0;
+            }
+          }
+          await client.end({ timeout: 5 });
+        },
+      },
+    };
+  } catch (error) {
+    closed = true;
+    starting = false;
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    await client.end({ timeout: 5 }).catch(() => undefined);
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}

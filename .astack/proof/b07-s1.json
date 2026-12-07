@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "change": "b07-s1",
+  "base": "5f0299295bd2c194ef59d30b6447a9dcccc09bac",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B07-PROOF-TRACE-01" },
+    { "path": "apps/api/**", "obligation": "REALTIME-SCOPE-01" },
+    { "path": "apps/app/**", "obligation": "WEB-REALTIME-FLOW-01" },
+    { "path": "docs/**", "obligation": "B07-SQL-RLS-01" },
+    {
+      "path": "formal/B07RealtimeAuthorization.*",
+      "obligation": "REALTIME-SCOPE-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "REALTIME-TICKET-LIFECYCLE-01"
+    },
+    { "path": "packages/auth/**", "obligation": "REALTIME-TICKET-PREFIX-01" },
+    { "path": "packages/contracts/**", "obligation": "REALTIME-DOORS-01" },
+    { "path": "packages/db/**", "obligation": "REALTIME-LISTEN-RECONNECT-01" },
+    {
+      "path": "packages/domain/**",
+      "obligation": "REALTIME-REQUEST-SHAPE-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "REALTIME-TICKET-LIFECYCLE-01"
+    },
+    { "path": "packages/supabase/**", "obligation": "B07-SQL-RLS-01" },
+    { "path": "tests/**", "obligation": "B07-PROOF-TRACE-01" },
+    { "path": "tooling/**", "obligation": "B07-SQL-RLS-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/db/src/realtime.ts",
+      "symbol": "IssuedStreamTicket"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Channel Instruction",
+      "Message",
+      "Thread",
+      "Mention",
+      "Message Revision",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Every stream ticket is SHA-256 hashed, scoped to one active human participant, workspace, and optional conversationId, expires within 60 seconds, and consumes atomically at most once",
+        "modelRef": "TicketSingleUse"
+      },
+      {
+        "name": "Every delivered domain SSE frame is IDs-only and passes live nech_tenant RLS for active principal, messages:read scope, and conversation membership",
+        "modelRef": "NoUnauthorizedDelivery"
+      },
+      {
+        "name": "Read-cursor notifications route strictly to the owning participant without sequence numbers, and revocation drops queued domain frames before sending terminal event: revoked",
+        "modelRef": "NoPostRevocationDelivery"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0005-credential-lookup-and-revoke-write-locking.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0007-api-sse-realtime-and-scoped-stream-tickets.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b07-s1-links.json",
+      "criteria": [
+        "B07-SQL-RLS-01",
+        "B07-UPGRADE-01",
+        "REALTIME-NOTIFY-MATRIX-01",
+        "REALTIME-PAYLOAD-BOUNDS-01",
+        "REALTIME-NOTIFY-VALIDATION-01",
+        "REALTIME-REQUEST-SHAPE-01",
+        "REALTIME-CONVERSATION-BINDING-01",
+        "REALTIME-TICKET-LIFECYCLE-01",
+        "REALTIME-TICKET-PREFIX-01",
+        "REALTIME-REQUEST-BOUNDARY-01",
+        "REALTIME-RAW-JWT-DENY-01",
+        "REALTIME-SCOPE-01",
+        "REALTIME-CURSOR-PRIVACY-01",
+        "REALTIME-CONNECT-RACE-01",
+        "REALTIME-ADMIN-REVOKE-01",
+        "REALTIME-EXPIRY-HEARTBEAT-01",
+        "REALTIME-MAX-LIFETIME-01",
+        "REALTIME-LISTENER-HEALTH-01",
+        "REALTIME-LISTEN-RECONNECT-01",
+        "REALTIME-POOLER-GUARD-01",
+        "REALTIME-LIMITS-01",
+        "REALTIME-STREAM-CLEANUP-01",
+        "REALTIME-SSE-FRAMING-01",
+        "REALTIME-CORS-01",
+        "REALTIME-CORS-PREFLIGHT-01",
+        "REALTIME-SHUTDOWN-01",
+        "REALTIME-DOORS-01",
+        "WEB-REALTIME-TICKET-01",
+        "WEB-REALTIME-TICKET-ERRORS-01",
+        "WEB-REALTIME-URL-01",
+        "WEB-REALTIME-PARSER-01",
+        "WEB-REALTIME-PARSER-BOUNDARY-01",
+        "WEB-REALTIME-SCOPE-CANCEL-01",
+        "WEB-REALTIME-RETRY-STOP-01",
+        "WEB-REALTIME-FLOW-01",
+        "WEB-REALTIME-DRAFT-01",
+        "WEB-REALTIME-REVOKE-01",
+        "B07-PROOF-TRACE-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "RealtimeTicketFailure | AuthFailure | StorageFailure",
+      "observation": "PostgreSQL 19-table FORCE RLS rows, direct LISTEN/NOTIFY IDs-only payloads, live API SSE authorization and revocation cutoff, and two-human Playwright live browser state with zero axe violations",
+      "rejection": "Replayed, expired, cross-workspace, broadened, or non-SSE-door stream tickets, raw human JWTs on SSE, disallowed CORS origins, missing read scopes, non-member conversations, and revoked principals fail closed with typed Result errors and zero secret or post-revocation leaks"
+    },
+    "objects": [
+      {
+        "name": "IssueStreamTicketInput",
+        "link": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "IssueStreamTicketInput"
+        }
+      },
+      {
+        "name": "GeneratedStreamTicket",
+        "link": {
+          "path": "packages/auth/src/principal.ts",
+          "symbol": "GeneratedStreamTicket"
+        }
+      },
+      {
+        "name": "IssuedStreamTicket",
+        "link": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "IssuedStreamTicket"
+        }
+      },
+      {
+        "name": "IssuedStreamTicketSnapshot",
+        "link": {
+          "path": "packages/domain/src/realtime.ts",
+          "symbol": "IssuedStreamTicketSnapshot"
+        }
+      },
+      {
+        "name": "IssueStreamTicketResponse",
+        "link": {
+          "path": "packages/domain/src/realtime.ts",
+          "symbol": "IssueStreamTicketResponse"
+        }
+      },
+      {
+        "name": "StreamPrincipal",
+        "link": {
+          "path": "packages/auth/src/principal.ts",
+          "symbol": "StreamPrincipal"
+        }
+      },
+      {
+        "name": "VerifiedRealtimeAccess",
+        "link": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "VerifiedRealtimeAccess"
+        }
+      },
+      {
+        "name": "RealtimeNotification",
+        "link": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "RealtimeNotification"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "issueStreamTicketInTx",
+        "from": "IssueStreamTicketInput",
+        "to": "IssuedStreamTicket",
+        "link": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "issueStreamTicketInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toIssueStreamTicketWireRecord",
+        "from": "IssuedStreamTicketSnapshot",
+        "to": "IssueStreamTicketResponse",
+        "link": {
+          "path": "packages/domain/src/realtime.ts",
+          "symbol": "toIssueStreamTicketWireRecord"
+        },
+        "effects": []
+      },
+      {
+        "name": "consumeStreamTicket",
+        "from": "GeneratedStreamTicket",
+        "to": "StreamPrincipal",
+        "link": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "consumeStreamTicket"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "verifyRealtimeAccess",
+        "from": "StreamPrincipal",
+        "to": "VerifiedRealtimeAccess",
+        "link": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "verifyRealtimeAccess"
+        },
+        "effects": ["network"]
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["consumeStreamTicket", "verifyRealtimeAccess"],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two realtime authorization executions are equal when they converge on identical single-use ticket consumption, identical nech_tenant RLS access decisions, identical IDs-only SSE frame visibility, and immediate revocation cutoff with zero post-revocation domain frames",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:realtime-ticket-lifecycle"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:realtime-scope-api"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:realtime-connect-race"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b07-sql-rls"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:realtime-admin-revoke"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:realtime-conversation-binding"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b07-realtime.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "NOLOGIN NOBYPASSRLS nech_ticket_writer SECURITY DEFINER stream ticket issuance and atomic consumption over 19th FORCE RLS table private.stream_tickets, SECURITY INVOKER AFTER row and TRUNCATE triggers emitting <=300-octet IDs-only JSON on nech_realtime, dedicated direct non-pooler PostgreSQL LISTEN with reconnect, subscribe-before-verify broker coalescing under a bounded DB semaphore, exact-origin CORS, and browser fetch() chunk-safe UTF-8 SSE streaming",
+    "callersKnow": [
+      "Human participants mint 60-second single-use nech_rt_ stream tickets via POST /v1/realtime/tickets or same-origin BFF POST /api/workspaces/[workspaceSlug]/realtime/ticket while raw human JWTs and query tickets are rejected on GET /v1/realtime/events",
+      "Every delivered SSE domain frame is IDs-only and authorized against live nech_tenant RLS; read_cursor.updated routes strictly to its owning participant with no sequence number",
+      "Auth, scope, membership, and TRUNCATE revocations drop queued domain frames, emit terminal event: revoked, and close immediately; 30-second heartbeats and least(15 minutes, source JWT exp) bound long-lived streams",
+      "apps/app streams directly from apps/api over exact-origin CORS, coalesces refreshes with 250ms debounce preserving active drafts, and stops retrying permanently on 401, 403, or revoked"
+    ],
+    "deletionTest": "Removing nech_ticket_writer, subscribe-before-verify ordering, per-event nech_tenant RLS verification, read-cursor owner filtering, or direct non-pooler LISTEN enforcement would re-open ticket replay, missed mid-open commits, cross-tenant leaks, cursor leaks, or transaction-pooler LISTEN failure",
+    "alternatives": [
+      {
+        "name": "Enable Supabase Realtime or proxy SSE streams through Next.js Route Handlers",
+        "rejectedBecause": "Bypasses Nech API authorization and revocation cutoff or exhausts serverless route concurrency limits"
+      },
+      {
+        "name": "Accept raw human JWTs or query-string tickets on GET /v1/realtime/events",
+        "rejectedBecause": "Exposes long-lived session tokens to long-lived stream headers or server/proxy URL logs"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "issueStreamTicketInTx"
+        },
+        "modelAction": "IssueTicket"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "consumeStreamTicket"
+        },
+        "modelAction": "ConsumeTicketAndSubscribe"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "verifyRealtimeAccess"
+        },
+        "modelAction": "CompleteInitialVerify"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/realtime.ts",
+          "symbol": "createRealtimeBroker"
+        },
+        "modelAction": "FinishFlushDeliver"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/realtime.ts",
+          "symbol": "createRealtimeBroker"
+        },
+        "modelAction": "CutOffRevokedStream"
+      }
+    ],
+    "omitted": [
+      "Presence, typing indicators, server-side Last-Event-ID replay logs, non-member channel discovery streams, M3 outbox retry leases, and M8 cloud deployment are out of scope for B07"
+    ]
+  },
+  "model": {
+    "module": "formal/B07RealtimeAuthorization.tla",
+    "config": "formal/B07RealtimeAuthorization.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Convs = {1, 2} modeling single-use stream ticket issuance, expiry, atomic consume, replay denial, subscribe-before-verify buffering, async in-flight flush verification snapshots vs mid-flight revocation (pendingAuthCheck), owner-only read-cursor handling across both isSelf values, and immediate cutoff dropping queued domain frames"
+    ],
+    "fairness": [
+      "Weak fairness on CutOffRevokedStream ensures any open stream that loses principal activity, read scope, or scoped conversation membership eventually transitions to revoked with queued frames cleared"
+    ],
+    "invariants": [
+      "TypeOK",
+      "TicketSingleUse",
+      "NoUnauthorizedDelivery",
+      "NoCrossParticipantCursor",
+      "NoPostRevocationDelivery"
+    ],
+    "properties": ["RevocationEventuallyCutsOff"]
+  },
+  "negative": {
+    "file": "formal/B07RealtimeAuthorization.tla",
+    "action": "FinishFlushDeliver",
+    "original": "/\\ ~pendingAuthCheck",
+    "replacement": "/\\ verifySnapshotAuth",
+    "defect": "Omitting the post-verify pendingAuthCheck re-check allows a stale pre-revocation verification snapshot to deliver a domain frame after mid-flight revocation",
+    "expect": {
+      "kind": "invariant",
+      "name": "NoUnauthorizedDelivery"
+    }
+  },
+  "limits": [
+    "Verification runs against local PostgreSQL, local Supabase Auth, local apps/api, and built local next start rather than hosted Vercel or Fly.io deployments.",
+    "The finite TLA+ model bounds conversations to Convs = {1, 2} and queued domain frames to 0..2 to exhaustively check single-use ticket consumption, per-event authorization, read-cursor privacy, and post-revocation cutoff rather than OS TCP socket buffering."
+  ]
+}

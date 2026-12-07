@@ -13,6 +13,8 @@ import {
   type EditMessageResponseDto,
   type GetChannelInstructionsResponseDto,
   type HumanWorkspacesResponseDto,
+  type IssueStreamTicketInputDto,
+  type IssueStreamTicketResponseDto,
   type IssueWorkspaceInviteInputDto,
   type IssueWorkspaceInviteResponseDto,
   type LeaveConversationResponseDto,
@@ -422,6 +424,27 @@ function parsePublishInstructionsResponse(
   const instruction = parseInstructionVersion(raw.instruction);
   if (instruction === undefined) return undefined;
   return { instruction };
+}
+
+function parseIssueStreamTicketResponse(
+  raw: unknown,
+): IssueStreamTicketResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.ticket !== "string" ||
+    !raw.ticket.startsWith("nech_rt_") ||
+    typeof raw.expiresAt !== "string" ||
+    typeof raw.streamExpiresAt !== "string" ||
+    (raw.conversationId !== null && typeof raw.conversationId !== "string")
+  ) {
+    return undefined;
+  }
+  return {
+    ticket: raw.ticket,
+    expiresAt: raw.expiresAt,
+    streamExpiresAt: raw.streamExpiresAt,
+    conversationId: raw.conversationId,
+  };
 }
 
 export async function listWorkspaces(
@@ -932,6 +955,24 @@ export async function leaveDirectMessage(
     body: { conversationId },
     parse: parseLeaveConversationResponse,
     malformedMessage: "malformed leave direct message response",
+    signal: options?.signal,
+  });
+}
+
+export async function issueRealtimeTicket(
+  accessToken: string,
+  workspaceId: string,
+  input: IssueStreamTicketInputDto = {},
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<IssueStreamTicketResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/realtime/tickets",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseIssueStreamTicketResponse,
+    malformedMessage: "malformed realtime stream ticket response",
     signal: options?.signal,
   });
 }

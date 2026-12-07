@@ -202,11 +202,27 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B06 spec-links matrix and ChangeProof reference existing files and non-empty criteria", () => {
-    const linksPath = join(REPO_ROOT, ".astack", "b06-s1-links.json");
-    const proofPath = join(REPO_ROOT, ".astack", "proof", "b06-s1.json");
+  test("[control:spec-trace-valid] B07 spec-links matrix and ChangeProof reference existing files, all plan criteria, and real exported symbols", () => {
+    const linksPath = join(REPO_ROOT, ".astack", "b07-s1-links.json");
+    const proofPath = join(REPO_ROOT, ".astack", "proof", "b07-s1.json");
+    const planPath = join(
+      REPO_ROOT,
+      "docs",
+      "plans",
+      "nech-release-one",
+      "B07.md",
+    );
     expect(existsSync(linksPath)).toBe(true);
     expect(existsSync(proofPath)).toBe(true);
+    expect(existsSync(planPath)).toBe(true);
+
+    const planText = readFileSync(planPath, "utf8");
+    const planCriteria = new Set<string>(
+      [...planText.matchAll(/\[criterion:([A-Z0-9-]+)\]/g)].map(
+        (m) => m[1] ?? "",
+      ),
+    );
+    expect(planCriteria.size).toBe(38);
 
     const linksRaw: unknown = JSON.parse(readFileSync(linksPath, "utf8"));
     const proofRaw: unknown = JSON.parse(readFileSync(proofPath, "utf8"));
@@ -219,7 +235,7 @@ describe("PR CI workflow security and pin invariants", () => {
         Array.isArray(linksRaw.tests) &&
         "links" in linksRaw &&
         Array.isArray(linksRaw.links) &&
-        linksRaw.links.length >= 43,
+        linksRaw.links.length >= 38,
     ).toBe(true);
     if (
       typeof linksRaw === "object" &&
@@ -227,7 +243,9 @@ describe("PR CI workflow security and pin invariants", () => {
       "specs" in linksRaw &&
       Array.isArray(linksRaw.specs) &&
       "tests" in linksRaw &&
-      Array.isArray(linksRaw.tests)
+      Array.isArray(linksRaw.tests) &&
+      "links" in linksRaw &&
+      Array.isArray(linksRaw.links)
     ) {
       for (const file of [...linksRaw.specs, ...linksRaw.tests]) {
         expect(typeof file).toBe("string");
@@ -235,12 +253,49 @@ describe("PR CI workflow security and pin invariants", () => {
           expect(existsSync(join(REPO_ROOT, file))).toBe(true);
         }
       }
+      const testCorpus = linksRaw.tests
+        .filter((f): f is string => typeof f === "string")
+        .map((f) => readFileSync(join(REPO_ROOT, f), "utf8"))
+        .join("\n");
+      const linkedCriteria = new Set<string>();
+      for (const link of linksRaw.links) {
+        if (
+          typeof link === "object" &&
+          link !== null &&
+          "criterion" in link &&
+          typeof link.criterion === "string" &&
+          "controls" in link &&
+          Array.isArray(link.controls)
+        ) {
+          linkedCriteria.add(link.criterion);
+          for (const controlId of link.controls) {
+            expect(typeof controlId).toBe("string");
+            if (typeof controlId === "string") {
+              expect(testCorpus).toContain(`[${"control"}:${controlId}]`);
+            }
+          }
+        }
+      }
+      for (const criterion of planCriteria) {
+        expect(linkedCriteria.has(criterion)).toBe(true);
+      }
     }
     expect(
       typeof proofRaw === "object" &&
         proofRaw !== null &&
         "change" in proofRaw &&
-        proofRaw.change === "b06-s1" &&
+        proofRaw.change === "b07-s1" &&
+        "domain" in proofRaw &&
+        typeof proofRaw.domain === "object" &&
+        proofRaw.domain !== null &&
+        "context" in proofRaw.domain &&
+        proofRaw.domain.context === "Nech" &&
+        "controls" in proofRaw.domain &&
+        typeof proofRaw.domain.controls === "object" &&
+        proofRaw.domain.controls !== null &&
+        "criteria" in proofRaw.domain.controls &&
+        Array.isArray(proofRaw.domain.controls.criteria) &&
+        proofRaw.domain.controls.criteria.length === planCriteria.size &&
         "model" in proofRaw &&
         typeof proofRaw.model === "object" &&
         proofRaw.model !== null &&
@@ -248,5 +303,39 @@ describe("PR CI workflow security and pin invariants", () => {
         typeof proofRaw.model.module === "string" &&
         existsSync(join(REPO_ROOT, proofRaw.model.module)),
     ).toBe(true);
+
+    if (
+      typeof proofRaw === "object" &&
+      proofRaw !== null &&
+      "category" in proofRaw &&
+      typeof proofRaw.category === "object" &&
+      proofRaw.category !== null
+    ) {
+      const objects =
+        "objects" in proofRaw.category &&
+        Array.isArray(proofRaw.category.objects)
+          ? proofRaw.category.objects
+          : [];
+      const arrows =
+        "arrows" in proofRaw.category && Array.isArray(proofRaw.category.arrows)
+          ? proofRaw.category.arrows
+          : [];
+      for (const item of [...objects, ...arrows]) {
+        if (
+          typeof item === "object" &&
+          item !== null &&
+          "link" in item &&
+          typeof item.link === "object" &&
+          item.link !== null &&
+          "path" in item.link &&
+          typeof item.link.path === "string" &&
+          "symbol" in item.link &&
+          typeof item.link.symbol === "string"
+        ) {
+          const source = readFileSync(join(REPO_ROOT, item.link.path), "utf8");
+          expect(source).toContain(item.link.symbol);
+        }
+      }
+    }
   });
 });

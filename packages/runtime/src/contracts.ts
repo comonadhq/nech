@@ -20,6 +20,8 @@ import {
   GetChannelInstructionsResponseSchema,
   HumanWorkspacesResponseSchema,
   InvalidInput,
+  IssueStreamTicketInputSchema,
+  IssueStreamTicketResponseSchema,
   IssueWorkspaceInviteInputSchema,
   IssueWorkspaceInviteResponseSchema,
   JoinChannelInputSchema,
@@ -41,6 +43,7 @@ import {
   parseCreateWorkspaceCommand,
   parseDeleteMessageCommand,
   parseEditMessageCommand,
+  parseIssueStreamTicketCommand,
   parseIssueWorkspaceInviteCommand,
   parseListMessageRevisionsQuery,
   parseListThreadMessagesQuery,
@@ -74,6 +77,7 @@ import {
   toCreateWorkspaceWireRecord,
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
+  toIssueStreamTicketWireRecord,
   toIssueWorkspaceInviteWireRecord,
   toListMessageRevisionsWireRecord,
   toListThreadMessagesWireRecord,
@@ -116,7 +120,11 @@ import {
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
   type HumanWorkspacesResponse,
+  type IssuedStreamTicketSnapshot,
   type IssuedWorkspaceInviteSnapshot,
+  type IssueStreamTicketCommand,
+  type IssueStreamTicketInput,
+  type IssueStreamTicketResponse,
   type IssueWorkspaceInviteCommand,
   type IssueWorkspaceInviteInput,
   type IssueWorkspaceInviteResponse,
@@ -651,6 +659,19 @@ export const createDirectMessageContract: ContractBridge<
   },
 );
 
+export const issueStreamTicketContract: ContractBridge<
+  IssueStreamTicketInput,
+  IssueStreamTicketResponse
+> = createContractBridge(
+  "realtime.issueTicket",
+  IssueStreamTicketInputSchema,
+  IssueStreamTicketResponseSchema,
+  {
+    input: "IssueStreamTicketInput",
+    output: "IssueStreamTicketResponse",
+  },
+);
+
 function isValidDate(date: Date | null): boolean {
   return date === null || !Number.isNaN(date.getTime());
 }
@@ -1146,6 +1167,32 @@ export function decodeCreateDirectMessageInput(
     .pipe(Effect.flatMap(parseCreateDirectMessageCommand));
 }
 
+export function decodeIssueStreamTicketInput(
+  raw: unknown,
+): Effect.Effect<IssueStreamTicketCommand, InvalidInput> {
+  return issueStreamTicketContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseIssueStreamTicketCommand));
+}
+
+export function encodeIssuedStreamTicket(
+  snapshot: IssuedStreamTicketSnapshot,
+): Effect.Effect<IssueStreamTicketResponse, OutputEncodingFailure> {
+  if (
+    !isValidDate(snapshot.expiresAt) ||
+    !isValidDate(snapshot.streamExpiresAt)
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "stream ticket contains invalid timestamp",
+      }),
+    );
+  }
+  return issueStreamTicketContract.encodeOutput(
+    toIssueStreamTicketWireRecord(snapshot),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -1568,6 +1615,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "CreateDirectMessageInputDto",
       createDirectMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "IssueStreamTicketInputDto",
+      issueStreamTicketContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "IssueStreamTicketResponseDto",
+      issueStreamTicketContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "WorkspaceShellInputDto",

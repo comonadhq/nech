@@ -1,6 +1,7 @@
 import type { AuthFailure } from "@nech/auth";
 import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
 import type {
+  IssueStreamTicketFailure,
   LoadWorkspaceShellFailure,
   MessageOperationFailure,
   PostMessageFailure,
@@ -63,7 +64,8 @@ export function mapDomainFailureToApiError(
     | PostMessageFailure
     | MessageOperationFailure
     | LoadWorkspaceShellFailure
-    | WorkspaceOperationFailure,
+    | WorkspaceOperationFailure
+    | IssueStreamTicketFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":

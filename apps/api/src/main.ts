@@ -1,5 +1,9 @@
 import type { CredentialLookupStore, HumanJwtVerifier } from "@nech/auth";
-import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  validateRealtimeDirectUrl,
+} from "@nech/db";
 import {
   createInMemoryReplayStore,
   type WebhookReplayStore,
@@ -28,6 +32,13 @@ import {
 } from "./errors";
 import { handleStatelessMcpRequest } from "./mcp";
 import { buildOpenApiDocument } from "./openapi";
+import {
+  createRealtimeBroker,
+  DEFAULT_REALTIME_ALLOWED_ORIGINS,
+  handleRealtimeOptionsRequest,
+  parseRealtimeAllowedOrigins,
+  type RealtimeBroker,
+} from "./realtime";
 import {
   createAppRouter,
   listProjectedDoors,
@@ -77,6 +88,8 @@ export interface ApiAppDeps {
   readonly webhookReplayStore?: WebhookReplayStore;
   readonly workspaceCreateRateLimit?: WorkspaceCreateRateLimitConfig;
   readonly maxOwnedWorkspaces?: number;
+  readonly realtimeBroker?: RealtimeBroker;
+  readonly realtimeAllowedOrigins?: readonly string[];
 }
 
 async function resolveApiContext(
@@ -342,6 +355,150 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     return c.json(redeemed.value, 200);
   });
 
+  app.post("/v1/realtime/tickets", async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    const auth = await authenticateHttpRequest(c.req.raw.headers, {
+      lookupStore: deps.lookupStore,
+      jwtVerifier: deps.jwtVerifier,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    });
+    if (!auth.ok) {
+      const spec = mapAuthFailureToApiError(auth.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+    if (auth.value.kind !== "human") {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "stream tickets are issued only for human participants",
+          },
+        },
+        403,
+      );
+    }
+
+    const requestUrl = new URL(c.req.url);
+    if (requestUrl.searchParams.size > 0) {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message:
+              "query parameters are not accepted on POST /v1/realtime/tickets",
+          },
+        },
+        400,
+      );
+    }
+
+    let bodyText: string;
+    try {
+      bodyText = await c.req.text();
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: "unable to read request body",
+          },
+        },
+        400,
+      );
+    }
+    let rawBody: unknown;
+    if (bodyText.trim() === "") {
+      rawBody = {};
+    } else {
+      try {
+        rawBody = JSON.parse(bodyText);
+      } catch {
+        return c.json(
+          {
+            error: {
+              code: "INVALID_INPUT",
+              message: "malformed JSON request body",
+            },
+          },
+          400,
+        );
+      }
+    }
+
+    const issued = await deps.runtime.runIssueStreamTicket(
+      auth.value,
+      rawBody,
+      { signal: c.req.raw.signal },
+    );
+    if (!issued.ok) {
+      const spec = mapDomainFailureToApiError(issued.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+    return c.json(issued.value, 201);
+  });
+
+  const fallbackAllowedOrigins = new Set(
+    deps.realtimeAllowedOrigins ?? DEFAULT_REALTIME_ALLOWED_ORIGINS,
+  );
+  app.options("/v1/realtime/events", (c) => {
+    if (deps.realtimeBroker !== undefined) {
+      return deps.realtimeBroker.handleOptions(c.req.raw);
+    }
+    return handleRealtimeOptionsRequest(c.req.raw, fallbackAllowedOrigins);
+  });
+
+  app.get("/v1/realtime/events", async (c) => {
+    if (deps.realtimeBroker !== undefined) {
+      return deps.realtimeBroker.handleStreamRequest(c.req.raw);
+    }
+    const origin = c.req.raw.headers.get("origin");
+    const headers = new Headers({
+      Vary: "Origin",
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Retry-After": "2",
+    });
+    if (origin !== null && !fallbackAllowedOrigins.has(origin)) {
+      headers.delete("Retry-After");
+      return new Response(
+        JSON.stringify({
+          error: { code: "FORBIDDEN", message: "origin not allowed" },
+        }),
+        { status: 403, headers },
+      );
+    }
+    if (origin !== null && fallbackAllowedOrigins.has(origin)) {
+      headers.set("Access-Control-Allow-Origin", origin);
+    }
+    if (c.req.method !== "GET") {
+      headers.delete("Retry-After");
+      headers.set("Allow", "GET, OPTIONS");
+      if (c.req.method === "HEAD") {
+        headers.delete("Content-Type");
+        return new Response(null, { status: 405, headers });
+      }
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: "METHOD_NOT_ALLOWED",
+            message: "realtime stream accepts GET only",
+          },
+        }),
+        { status: 405, headers },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        error: {
+          code: "STORAGE_UNAVAILABLE",
+          message: "realtime listener unavailable",
+        },
+      }),
+      { status: 503, headers },
+    );
+  });
+
   app.all("/trpc/*", async (c) => {
     const ctx = await resolveApiContext(c.req.raw, deps);
     if (!ctx.auth.authenticated) {
@@ -483,9 +640,33 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
 export type ApiServerEnv = Readonly<Record<string, string | undefined>>;
 
+export interface BunServerTimeoutTarget {
+  timeout(request: Request, seconds: number): void;
+}
+
+export function createBunApiFetchHandler(app: Hono) {
+  return (
+    request: Request,
+    server: BunServerTimeoutTarget,
+  ): Response | Promise<Response> => {
+    if (request.method === "GET") {
+      try {
+        if (new URL(request.url).pathname === "/v1/realtime/events") {
+          server.timeout(request, 0);
+        }
+      } catch {
+        void 0;
+      }
+    }
+    return app.fetch(request);
+  };
+}
+
 export interface ApiServerHandle {
   readonly app: Hono;
   readonly port: number;
+  readonly realtimeBroker: RealtimeBroker;
+  readonly startRealtime: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -494,6 +675,21 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   if (databaseUrl === undefined || databaseUrl.trim() === "") {
     throw new Error("DATABASE_URL is required for apps/api (nech_runtime)");
   }
+  const directUrlResult = validateRealtimeDirectUrl({
+    directUrl: env.DATABASE_DIRECT_URL,
+    pooledUrl: databaseUrl,
+    nodeEnv: env.NODE_ENV,
+  });
+  if (!directUrlResult.ok) {
+    throw new Error(directUrlResult.error);
+  }
+  const allowedOriginsResult = parseRealtimeAllowedOrigins(
+    env.NECH_REALTIME_ALLOWED_ORIGINS,
+  );
+  if (!allowedOriginsResult.ok) {
+    throw new Error(allowedOriginsResult.error);
+  }
+
   const issuer = env.SUPABASE_JWT_ISSUER ?? "http://127.0.0.1:55321/auth/v1";
   const audience = env.SUPABASE_JWT_AUDIENCE ?? "authenticated";
   const jwksUrl = env.SUPABASE_JWKS_URL;
@@ -523,18 +719,34 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     env.NECH_WEBHOOK_BINDINGS_JSON,
     lookupStore,
   );
+  const realtimeBroker = createRealtimeBroker({
+    rlsDb,
+    lookupStore,
+    directDatabaseUrl: directUrlResult.value,
+    allowedOrigins: allowedOriginsResult.value,
+  });
   const app = createApiApp({
     runtime,
     lookupStore,
     jwtVerifier,
     webhookRegistry,
+    realtimeBroker,
+    realtimeAllowedOrigins: allowedOriginsResult.value,
   });
   const port = parseApiPort(env.PORT);
 
   return {
     app,
     port,
+    realtimeBroker,
+    startRealtime: async () => {
+      const started = await realtimeBroker.start();
+      if (!started.ok) {
+        throw new Error(started.error.reason);
+      }
+    },
     close: async () => {
+      await realtimeBroker.shutdown();
       await runtime.dispose();
       await rlsDb.close();
     },
@@ -542,10 +754,28 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
 }
 
 if (import.meta.main) {
-  const { app, port } = createApiServerFromEnv(process.env);
+  const handle = createApiServerFromEnv(process.env);
+  await handle.startRealtime();
   const server = Bun.serve({
-    port,
-    fetch: app.fetch,
+    port: handle.port,
+    fetch: createBunApiFetchHandler(handle.app),
+  });
+  let stopping = false;
+  const shutdown = async (): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    const stopGraceful = server.stop(false);
+    await handle.realtimeBroker.shutdown();
+    await Promise.race([stopGraceful, Bun.sleep(2000)]);
+    await server.stop(true);
+    await handle.close();
+    process.exit(0);
+  };
+  process.on("SIGINT", () => {
+    void shutdown();
+  });
+  process.on("SIGTERM", () => {
+    void shutdown();
   });
   console.log(`Nech API listening on http://127.0.0.1:${server.port}`);
 }

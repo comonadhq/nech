@@ -1,4 +1,4 @@
-import type { ParticipantPrincipal } from "@nech/auth";
+import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
 import type {
   AddConversationMemberCommand,
   AppendFailure,
@@ -56,6 +56,24 @@ export type ConversationScopeFailure =
   | Conflict
   | InvalidInput
   | StorageUnavailable;
+
+export type RealtimeTicketTxFailure =
+  | InvalidInput
+  | Unauthenticated
+  | Forbidden
+  | ConversationUnavailable
+  | StorageUnavailable;
+
+export interface IssueStreamTicketTxInput {
+  readonly tokenHash: string;
+  readonly conversationId: ConversationId | null;
+  readonly streamExpiresAt: Date | null;
+}
+
+export interface IssuedStreamTicketTxResult {
+  readonly expiresAt: Date;
+  readonly streamExpiresAt: Date;
+}
 
 export interface ParticipantInvocationService {
   readonly currentPrincipal: Effect.Effect<
@@ -158,6 +176,9 @@ export interface MessageTransactionScope {
   readonly createDirectMessage: (
     command: CreateDirectMessageCommand,
   ) => Effect.Effect<ConversationMembershipSnapshot, ConversationScopeFailure>;
+  readonly issueStreamTicket: (
+    input: IssueStreamTicketTxInput,
+  ) => Effect.Effect<IssuedStreamTicketTxResult, RealtimeTicketTxFailure>;
 }
 
 export interface UnitOfWorkService {

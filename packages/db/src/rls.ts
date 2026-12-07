@@ -9,6 +9,7 @@ import {
   type OutboxId,
   type Principal,
   type Result,
+  type StreamTicketConsumeRow,
   type UserId,
   type WorkerOutboxLookupRow,
   type WorkspaceId,
@@ -762,6 +763,87 @@ export function createPgCredentialLookupStore(
           value: {
             workspaceId: wsId,
             outboxId: foundOutboxId,
+          },
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
+        };
+      }
+    },
+
+    async consumeStreamTicket(
+      tokenHash: string,
+      workspaceId: WorkspaceId,
+    ): Promise<Result<StreamTicketConsumeRow | undefined, AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
+      try {
+        const rows = await internal.db.execute(
+          sql`select
+            workspace_id,
+            participant_id,
+            user_id,
+            conversation_id,
+            stream_expires_at
+          from private.consume_stream_ticket(${tokenHash}, ${workspaceId}::uuid)`,
+        );
+        const first = rows[0];
+        if (first === undefined) return { ok: true, value: undefined };
+        if (!isRecord(first)) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "malformed stream ticket lookup result",
+            },
+          };
+        }
+        const wsId = first.workspace_id;
+        const participantId = first.participant_id;
+        const userId = first.user_id;
+        const conversationId = first.conversation_id;
+        if (
+          typeof wsId !== "string" ||
+          typeof participantId !== "string" ||
+          typeof userId !== "string" ||
+          (conversationId !== null && typeof conversationId !== "string")
+        ) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "unexpected stream ticket column types",
+            },
+          };
+        }
+        const streamExpiresAt = parseOptionalDate(first.stream_expires_at);
+        if (!streamExpiresAt.ok || streamExpiresAt.value === null) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "corrupt stream ticket expiry timestamp",
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            workspaceId: wsId,
+            participantId,
+            userId,
+            conversationId,
+            streamExpiresAt: streamExpiresAt.value,
           },
         };
       } catch (error) {

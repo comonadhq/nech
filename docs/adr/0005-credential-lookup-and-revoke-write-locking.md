@@ -18,6 +18,8 @@ A narrow `SECURITY DEFINER` PostgreSQL function owned by a dedicated auth-helper
 > Note 2026-12-06: Pre-tenant human writes (`create_workspace_for_human` and `redeem_workspace_invite`) use a dedicated NOLOGIN `nech_bootstrap_writer` owner role instead of adding `public`-table write grants to `nech_auth_helper` (whose only write remains `private.webhook_replays` per `ADR 0006 D1`). D1 still applies.
 >
 > Note 2026-12-07: Message mutations (`append_message_in_tx`, `edit_message_in_tx`, `delete_message_in_tx`, and `mark_conversation_read_in_tx`) run inside the Effect `UnitOfWork` through a dedicated NOLOGIN `NOBYPASSRLS` `nech_message_writer` role with `FORCE RLS`, revoking raw message, mention, inbox, outbox, sequence, and read-cursor writes from `nech_tenant`. These functions acquire row locks in strict order (`credential` -> `connection` or `contact` -> sorted `participants` -> `conversation` -> `channel` -> sorted `conversation_members` -> sorted `messages` -> dependent rows) before mutating rows, and an `AFTER UPDATE` trigger owned by `nech_audit_writer` snapshots `OLD.blocks` into `message_revisions`. D1 still applies.
+>
+> Note 2026-12-07: Single-use `SSE` stream tickets (`private.stream_tickets`) use a dedicated NOLOGIN `NOBYPASSRLS` `nech_ticket_writer` role with `FORCE RLS` so `nech_auth_helper` keeps its narrow scope (`private.credentials` reads and `private.webhook_replays` writes only). `private.stream_tickets` sits at the leaf of the lock order after dependent rows (foreign-key `FOR KEY SHARE` only, never `FOR SHARE` or `FOR UPDATE` on upstream tables), and `SECURITY INVOKER` `AFTER` notification triggers emit IDs-only `pg_notify` events on commit without taking row locks. D1 still applies.
 
 ## Domain and effects
 
