@@ -688,6 +688,51 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       ]);
     }
 
+    const searchByAlice = await searchMessages(rlsDb, guest, {
+      query: updatedSentinel,
+      senderParticipantId: alicePartId,
+      limit: 20,
+    });
+    const searchByBob = await searchMessages(rlsDb, guest, {
+      query: updatedSentinel,
+      senderParticipantId: bobPartId,
+      limit: 20,
+    });
+    const searchByOutsider = await searchMessages(rlsDb, guest, {
+      query: updatedSentinel,
+      senderParticipantId: outsiderPartId,
+      limit: 20,
+    });
+    expect(searchByAlice.ok && searchByBob.ok && searchByOutsider.ok).toBe(
+      true,
+    );
+    if (searchByAlice.ok && searchByBob.ok && searchByOutsider.ok) {
+      expect(searchByAlice.value.hits.map((h) => h.messageId)).toEqual([
+        pubMsg.value.id,
+      ]);
+      expect(searchByBob.value.hits).toEqual([]);
+      expect(searchByOutsider.value.hits).toEqual([]);
+    }
+
+    const exact256Query = `${"🚀".repeat(10)}${"a".repeat(246)}`;
+    expect(Array.from(exact256Query).length).toBe(256);
+    const search256 = await searchMessages(rlsDb, alice, {
+      query: exact256Query,
+      limit: 20,
+    });
+    expect(search256.ok).toBe(true);
+
+    const over257Query = `${"🚀".repeat(10)}${"a".repeat(247)}`;
+    expect(Array.from(over257Query).length).toBe(257);
+    const search257 = await searchMessages(rlsDb, alice, {
+      query: over257Query,
+      limit: 20,
+    });
+    expect(search257.ok).toBe(false);
+    if (!search257.ok) {
+      expect(search257.error._tag).toBe("InvalidInput");
+    }
+
     const punctSearch = await searchMessages(rlsDb, alice, {
       query: "!!! ??? ---",
       limit: 20,

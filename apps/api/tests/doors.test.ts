@@ -1142,6 +1142,76 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
         guestSharedJson.hits.length === 1,
     ).toBe(true);
 
+    const senderMatchSearch = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}&senderParticipantId=${encodeURIComponent(partAHumanId)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(senderMatchSearch.status).toBe(200);
+    const senderMatchJson: unknown = await senderMatchSearch.json();
+    expect(
+      isRecord(senderMatchJson) &&
+        Array.isArray(senderMatchJson.hits) &&
+        senderMatchJson.hits.length === 1,
+    ).toBe(true);
+
+    const senderOtherSearch = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(sharedTerm)}&senderParticipantId=${encodeURIComponent(partAGuestId)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${guestToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(senderOtherSearch.status).toBe(200);
+    const senderOtherJson: unknown = await senderOtherSearch.json();
+    expect(
+      isRecord(senderOtherJson) &&
+        Array.isArray(senderOtherJson.hits) &&
+        senderOtherJson.hits.length === 0,
+    ).toBe(true);
+
+    const maxBoundQuery = `${"🚀".repeat(10)}${"z".repeat(246)}`;
+    const maxBoundRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(maxBoundQuery)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(maxBoundRes.status).toBe(200);
+
+    const overBoundQuery = `${"🚀".repeat(10)}${"z".repeat(247)}`;
+    const overBoundRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/messages/search?query=${encodeURIComponent(overBoundQuery)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(overBoundRes.status).toBe(400);
+
     const dupSearchParam = await app.fetch(
       new Request(
         `http://localhost/v1/messages/search?query=${sharedTerm}&query=other`,

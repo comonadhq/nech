@@ -1681,12 +1681,12 @@ export async function searchMessagesInTx(
 
   const trimmedQuery = query.query.trim();
   const queryCodePoints = Array.from(trimmedQuery).length;
-  if (queryCodePoints < 1 || queryCodePoints > 200) {
+  if (queryCodePoints < 1 || queryCodePoints > 256) {
     return {
       ok: false,
       error: {
         _tag: "InvalidInput",
-        reason: "search query must be between 1 and 200 characters",
+        reason: "search query must be between 1 and 256 characters",
       },
     };
   }
