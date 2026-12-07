@@ -30,19 +30,30 @@ export async function GET(
   }
 
   let limit: number | undefined;
-  if (limitParam !== null && limitParam.trim() !== "") {
-    if (!/^\d+$/.test(limitParam.trim())) {
+  if (limitParam !== null) {
+    if (!/^\d+$/.test(limitParam)) {
       return jsonError(
         400,
         "INVALID_INPUT",
         "limit must be a positive integer",
       );
     }
-    const parsed = Number.parseInt(limitParam.trim(), 10);
+    const parsed = Number.parseInt(limitParam, 10);
     if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 50) {
       return jsonError(400, "INVALID_INPUT", "limit must be between 1 and 50");
     }
     limit = parsed;
+  }
+
+  if (conversationId !== null && conversationId.trim() === "") {
+    return jsonError(400, "INVALID_INPUT", "conversationId must not be empty");
+  }
+  if (senderParticipantId !== null && senderParticipantId.trim() === "") {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "senderParticipantId must not be empty",
+    );
   }
 
   const { workspaceSlug } = await context.params;
@@ -55,10 +66,10 @@ export async function GET(
       ctx.workspaceId,
       {
         query: query.trim(),
-        ...(conversationId !== null && conversationId.trim() !== ""
+        ...(conversationId !== null
           ? { conversationId: conversationId.trim() }
           : {}),
-        ...(senderParticipantId !== null && senderParticipantId.trim() !== ""
+        ...(senderParticipantId !== null
           ? { senderParticipantId: senderParticipantId.trim() }
           : {}),
         ...(limit !== undefined ? { limit } : {}),

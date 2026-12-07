@@ -12,8 +12,10 @@ import {
   applyMessagePosted,
   CreateWorkspaceInputSchema,
   EditMessageInputSchema,
+  ListThreadMessagesInputSchema,
   parseCreateWorkspaceCommand,
   parseEditMessageCommand,
+  parseListThreadMessagesQuery,
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
@@ -244,5 +246,66 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(longSlugSchemaExit)).toBe(true);
+  });
+
+  test("rejects PostgreSQL bigint and int4 overflow values in thread cursor and edit revision inputs", async () => {
+    const conversationId = randomUUID();
+    const messageId = randomUUID();
+
+    const maxBigIntOk = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(ListThreadMessagesInputSchema)(
+        {
+          conversationId,
+          threadRootMessageId: messageId,
+          afterSequence: "9223372036854775807",
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseListThreadMessagesQuery)),
+    );
+    expect(Exit.isSuccess(maxBigIntOk)).toBe(true);
+
+    const overflowBigIntSchema = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(ListThreadMessagesInputSchema)(
+        {
+          conversationId,
+          threadRootMessageId: messageId,
+          afterSequence: "9223372036854775808",
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(overflowBigIntSchema)).toBe(true);
+
+    const overflowBigIntParser = await Effect.runPromiseExit(
+      parseListThreadMessagesQuery({
+        conversationId,
+        threadRootMessageId: messageId,
+        afterSequence: "9223372036854775808",
+      }),
+    );
+    expect(Exit.isFailure(overflowBigIntParser)).toBe(true);
+
+    const overflowInt4Schema = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(EditMessageInputSchema)(
+        {
+          conversationId,
+          messageId,
+          blocks: [{ type: "text", text: "Valid edit" }],
+          expectedRevision: 2_147_483_648,
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(overflowInt4Schema)).toBe(true);
+
+    const overflowInt4Parser = await Effect.runPromiseExit(
+      parseEditMessageCommand({
+        conversationId,
+        messageId,
+        blocks: [{ type: "text", text: "Valid edit" }],
+        expectedRevision: 2_147_483_648,
+      }),
+    );
+    expect(Exit.isFailure(overflowInt4Parser)).toBe(true);
   });
 });

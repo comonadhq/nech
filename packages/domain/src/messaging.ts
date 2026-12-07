@@ -23,6 +23,11 @@ export const MAX_THREAD_REPLY_LIMIT = 100;
 export const DEFAULT_SEARCH_LIMIT = 20;
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_QUERY_CODE_POINTS = 256;
+export const MAX_BIGINT_SEQUENCE = 9_223_372_036_854_775_807n;
+export const MAX_INT4 = 2_147_483_647;
+
+const isWithinSignedBigIntSequence = (value: string): boolean =>
+  /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= MAX_BIGINT_SEQUENCE;
 
 export const UuidStringSchema = Schema.String.check(Schema.isUUID());
 
@@ -30,11 +35,21 @@ export const SequenceStringSchema = Schema.String.check(
   Schema.isPattern(/^[1-9][0-9]*$/, {
     toJsonSchema: () => ({ pattern: "^[1-9][0-9]*$" }),
   }),
+  Schema.makeFilter(isWithinSignedBigIntSequence, {
+    identifier: "MaxPositiveBigIntSequence",
+    description: "PostgreSQL signed 64-bit integer ceiling",
+    toJsonSchema: () => ({}),
+  }),
 );
 
 export const NonNegativeSequenceStringSchema = Schema.String.check(
   Schema.isPattern(/^(0|[1-9][0-9]*)$/, {
     toJsonSchema: () => ({ pattern: "^(0|[1-9][0-9]*)$" }),
+  }),
+  Schema.makeFilter(isWithinSignedBigIntSequence, {
+    identifier: "MaxNonNegativeBigIntSequence",
+    description: "PostgreSQL signed 64-bit integer ceiling",
+    toJsonSchema: () => ({}),
   }),
 );
 
@@ -44,7 +59,10 @@ export const IsoUtcTimestampSchema = Schema.String.check(
   }),
 );
 
-const NonNegativeIntSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const NonNegativeIntSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_INT4),
+);
 
 const NonBlankDisplayNameSchema = Schema.String.check(
   Schema.isMinCodePoints(1),
@@ -775,9 +793,10 @@ export function parseEditMessageCommand(
   if (
     input.expectedRevision !== undefined &&
     (!Number.isSafeInteger(input.expectedRevision) ||
-      input.expectedRevision < 0)
+      input.expectedRevision < 0 ||
+      input.expectedRevision > MAX_INT4)
   ) {
-    issues.push("expectedRevision must be a non-negative integer");
+    issues.push("expectedRevision must be a non-negative 32-bit integer");
   }
   if (
     !parsedConv.ok ||
@@ -868,7 +887,16 @@ export function parseListThreadMessagesQuery(
         }),
       );
     }
-    afterSequence = BigInt(input.afterSequence);
+    const seqVal = BigInt(input.afterSequence);
+    if (seqVal < 0n || seqVal > MAX_BIGINT_SEQUENCE) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: "afterSequence is out of valid range",
+          issues: ["afterSequence is out of valid range"],
+        }),
+      );
+    }
+    afterSequence = seqVal;
   }
   return Effect.succeed({
     _tag: "ListThreadMessagesQuery",
@@ -957,8 +985,6 @@ export function parseSearchMessagesQuery(
     limit,
   });
 }
-
-const MAX_BIGINT_SEQUENCE = 9_223_372_036_854_775_807n;
 
 export function parseMarkConversationReadCommand(
   input: MarkConversationReadInput,

@@ -1087,6 +1087,13 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
 } as const;
 
 export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
+  "$defs": {
+    "MaxPositiveBigIntSequence": {
+      "description": "PostgreSQL signed 64-bit integer ceiling",
+      "pattern": "^[1-9][0-9]*$",
+      "type": "string"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -1104,7 +1111,7 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "type": "string"
     },
     "inboxCount": {
-      "maximum": 9007199254740991,
+      "maximum": 2147483647,
       "minimum": 0,
       "type": "integer"
     },
@@ -1125,8 +1132,7 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "type": "boolean"
     },
     "sequence": {
-      "pattern": "^[1-9][0-9]*$",
-      "type": "string"
+      "$ref": "#/$defs/MaxPositiveBigIntSequence"
     },
     "threadRootMessageId": {
       "anyOf": [
@@ -1182,6 +1188,18 @@ export const WORKSPACE_SHELL_INPUT_JSON_SCHEMA = {
 } as const;
 
 export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
+  "$defs": {
+    "MaxNonNegativeBigIntSequence": {
+      "description": "PostgreSQL signed 64-bit integer ceiling",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "type": "string"
+    },
+    "MaxPositiveBigIntSequence": {
+      "description": "PostgreSQL signed 64-bit integer ceiling",
+      "pattern": "^[1-9][0-9]*$",
+      "type": "string"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -1219,12 +1237,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "type": "string"
             },
             "lastReadSequence": {
-              "pattern": "^(0|[1-9][0-9]*)$",
-              "type": "string"
+              "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
             },
             "lastSequence": {
-              "pattern": "^(0|[1-9][0-9]*)$",
-              "type": "string"
+              "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
             },
             "name": {
               "maxLength": 120,
@@ -1319,12 +1335,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "type": "string"
                 },
                 "lastReadSequence": {
-                  "pattern": "^(0|[1-9][0-9]*)$",
-                  "type": "string"
+                  "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
                 },
                 "lastSequence": {
-                  "pattern": "^(0|[1-9][0-9]*)$",
-                  "type": "string"
+                  "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
                 },
                 "name": {
                   "maxLength": 120,
@@ -1592,12 +1606,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "type": "string"
                 },
                 "lastReadSequence": {
-                  "pattern": "^(0|[1-9][0-9]*)$",
-                  "type": "string"
+                  "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
                 },
                 "lastSequence": {
-                  "pattern": "^(0|[1-9][0-9]*)$",
-                  "type": "string"
+                  "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
                 },
                 "participants": {
                   "items": {
@@ -1760,12 +1772,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "lastReadSequence": {
-            "pattern": "^(0|[1-9][0-9]*)$",
-            "type": "string"
+            "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
           },
           "lastSequence": {
-            "pattern": "^(0|[1-9][0-9]*)$",
-            "type": "string"
+            "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
           },
           "name": {
             "maxLength": 120,
@@ -1837,12 +1847,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "type": "string"
           },
           "lastReadSequence": {
-            "pattern": "^(0|[1-9][0-9]*)$",
-            "type": "string"
+            "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
           },
           "lastSequence": {
-            "pattern": "^(0|[1-9][0-9]*)$",
-            "type": "string"
+            "$ref": "#/$defs/MaxNonNegativeBigIntSequence"
           },
           "participants": {
             "items": {
@@ -2069,12 +2077,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "type": "string"
               },
               "replyCount": {
-                "maximum": 9007199254740991,
+                "maximum": 2147483647,
                 "minimum": 0,
                 "type": "integer"
               },
               "revisionCount": {
-                "maximum": 9007199254740991,
+                "maximum": 2147483647,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -2090,8 +2098,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "type": "string"
               },
               "sequence": {
-                "pattern": "^[1-9][0-9]*$",
-                "type": "string"
+                "$ref": "#/$defs/MaxPositiveBigIntSequence"
               },
               "status": {
                 "enum": [
@@ -2187,12 +2194,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "type": "string"
               },
               "replyCount": {
-                "maximum": 9007199254740991,
+                "maximum": 2147483647,
                 "minimum": 0,
                 "type": "integer"
               },
               "revisionCount": {
-                "maximum": 9007199254740991,
+                "maximum": 2147483647,
                 "minimum": 0,
                 "type": "integer"
               },
@@ -2208,8 +2215,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "type": "string"
               },
               "sequence": {
-                "pattern": "^[1-9][0-9]*$",
-                "type": "string"
+                "$ref": "#/$defs/MaxPositiveBigIntSequence"
               },
               "status": {
                 "enum": [

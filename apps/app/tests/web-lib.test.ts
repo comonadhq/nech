@@ -563,5 +563,53 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       ctx,
     );
     expect(dupDeleteRes.status).toBe(400);
+
+    const emptyAfterSeqRes = await getThreadRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/thread?conversationId=${convId}&threadRootMessageId=${msgId}&afterSequence=`,
+      ),
+      ctx,
+    );
+    expect(emptyAfterSeqRes.status).toBe(400);
+
+    const overflowAfterSeqRes = await getThreadRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/thread?conversationId=${convId}&threadRootMessageId=${msgId}&afterSequence=9223372036854775808`,
+      ),
+      ctx,
+    );
+    expect(overflowAfterSeqRes.status).toBe(400);
+
+    const emptyThreadLimitRes = await getThreadRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/thread?conversationId=${convId}&threadRootMessageId=${msgId}&limit=`,
+      ),
+      ctx,
+    );
+    expect(emptyThreadLimitRes.status).toBe(400);
+
+    const emptySearchLimitRes = await getSearchRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/search?query=alpha&limit=`,
+      ),
+      ctx,
+    );
+    expect(emptySearchLimitRes.status).toBe(400);
+
+    const emptySearchConvRes = await getSearchRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/search?query=alpha&conversationId=`,
+      ),
+      ctx,
+    );
+    expect(emptySearchConvRes.status).toBe(400);
+
+    const emptySearchSenderRes = await getSearchRoute(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme-hq/messages/search?query=alpha&senderParticipantId=`,
+      ),
+      ctx,
+    );
+    expect(emptySearchSenderRes.status).toBe(400);
   });
 });

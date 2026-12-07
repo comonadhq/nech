@@ -112,7 +112,8 @@ function parseEditBody(raw: unknown): EditMessageInputDto | undefined {
     raw.expectedRevision !== undefined &&
     (typeof raw.expectedRevision !== "number" ||
       !Number.isSafeInteger(raw.expectedRevision) ||
-      raw.expectedRevision < 0)
+      raw.expectedRevision < 0 ||
+      raw.expectedRevision > 2_147_483_647)
   ) {
     return undefined;
   }
