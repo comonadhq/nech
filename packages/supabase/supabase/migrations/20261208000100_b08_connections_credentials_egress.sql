@@ -650,7 +650,7 @@ as $$
 declare
   v_workspace_id uuid := private.current_workspace_id();
   v_caller_id uuid := private.current_participant_id();
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_trimmed_reason text := case when p_reason is null then null else pg_catalog.btrim(p_reason) end;
   v_caller_ok boolean;
   v_conn public.connections%rowtype;
@@ -700,6 +700,8 @@ begin
     return query select 'ok'::text, v_conn.id, v_conn.revoked_at;
     return;
   end if;
+
+  v_now := pg_catalog.clock_timestamp();
 
   update public.connections c
      set status = 'revoked',
@@ -762,7 +764,7 @@ as $$
 declare
   v_workspace_id uuid := private.current_workspace_id();
   v_caller_id uuid := private.current_participant_id();
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_conn public.connections%rowtype;
   v_caller_ok boolean;
   v_agent_ok boolean;
@@ -786,7 +788,7 @@ begin
      or p_scopes is null
      or pg_catalog.cardinality(p_scopes) < 1
      or pg_catalog.cardinality(p_scopes) > 4
-     or (p_expires_at is not null and p_expires_at <= v_now) then
+     or (p_expires_at is not null and p_expires_at <= pg_catalog.clock_timestamp()) then
     return query select 'invalid_input'::text, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text[], null::timestamptz, null::timestamptz;
     return;
   end if;
@@ -858,6 +860,12 @@ begin
      or v_conn.revoked_at is not null
      or coalesce(v_agent_ok, false) is false then
     return query select 'connection_unavailable'::text, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text[], null::timestamptz, null::timestamptz;
+    return;
+  end if;
+
+  v_now := pg_catalog.clock_timestamp();
+  if p_expires_at is not null and p_expires_at <= v_now then
+    return query select 'invalid_input'::text, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text[], null::timestamptz, null::timestamptz;
     return;
   end if;
 
@@ -1241,7 +1249,7 @@ as $$
 declare
   v_workspace_id uuid := private.current_workspace_id();
   v_caller_id uuid := private.current_participant_id();
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_trimmed_reason text := case when p_reason is null then null else pg_catalog.btrim(p_reason) end;
   v_cred private.credentials%rowtype;
   v_caller_ok boolean;
@@ -1302,6 +1310,8 @@ begin
     return query select 'ok'::text, v_cred.id, v_cred.revoked_at;
     return;
   end if;
+
+  v_now := pg_catalog.clock_timestamp();
 
   update private.credentials c
      set revoked_at = v_now,
@@ -1644,7 +1654,7 @@ as $$
 declare
   v_workspace_id uuid := private.current_workspace_id();
   v_caller_id uuid := private.current_participant_id();
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_lookup_conn_id uuid;
   v_lookup_cred_id uuid;
   v_caller_ok boolean;
@@ -1728,6 +1738,8 @@ begin
     return query select 'ok'::text, v_secret.id, v_secret.revoked_at;
     return;
   end if;
+
+  v_now := pg_catalog.clock_timestamp();
 
   update private.connection_secrets s
      set revoked_at = v_now
@@ -1877,7 +1889,7 @@ as $$
 declare
   v_workspace_id uuid := private.current_workspace_id();
   v_caller_id uuid := private.current_participant_id();
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_lookup_conn_id uuid;
   v_caller_ok boolean;
   v_secret private.connection_secrets%rowtype;
@@ -1943,6 +1955,8 @@ begin
    where s.workspace_id = v_workspace_id
      and s.id = p_secret_id
      for no key update;
+
+  v_now := pg_catalog.clock_timestamp();
 
   if v_secret.id is null
      or v_secret.revoked_at is not null

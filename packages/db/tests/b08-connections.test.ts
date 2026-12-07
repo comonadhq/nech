@@ -865,6 +865,70 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
       expect(outSign.value.signingSecret).toBeDefined();
       expect(outSign.value.signingSecret?.startsWith("whsec_")).toBe(true);
     }
+
+    const lockWaitConn = await createConnection(rlsDb, ownerA, {
+      participant: {
+        mode: "create",
+        displayName: "ClockWait Secret Bot",
+        participantKind: "service",
+      },
+      transport: "webhook",
+      provider: "chatgpt",
+      destinationUrl: null,
+      destinationHost: null,
+    });
+    expect(lockWaitConn.ok).toBe(true);
+    if (!lockWaitConn.ok) return;
+
+    const lwS1 = await setConnectionSecret(rlsDb, ownerA, cipher, {
+      connectionId: lockWaitConn.value.connectionId,
+      purpose: "inbound_verify",
+      secret: "lock-wait-inbound-secret-v1-aaaa",
+      overlapSeconds: 3600,
+    });
+    expect(lwS1.ok).toBe(true);
+    const lwS2 = await setConnectionSecret(rlsDb, ownerA, cipher, {
+      connectionId: lockWaitConn.value.connectionId,
+      purpose: "inbound_verify",
+      secret: "lock-wait-inbound-secret-v2-bbbb",
+      overlapSeconds: 3600,
+    });
+    expect(lwS2.ok).toBe(true);
+    if (!lwS1.ok || !lwS2.ok) return;
+
+    await admin`update private.connection_secrets
+      set not_after = clock_timestamp() + interval '250 milliseconds'
+      where id = ${lwS1.value.secretId}::uuid`;
+
+    let releaseLock: (() => void) | undefined;
+    let markLockHeld: (() => void) | undefined;
+    const lockHeld = new Promise<void>((resolve) => {
+      markLockHeld = resolve;
+    });
+    const waitLockRelease = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    const blocker = admin.begin(async (sqlTx) => {
+      await sqlTx`select 1 from public.connections where id = ${lockWaitConn.value.connectionId}::uuid for no key update`;
+      markLockHeld?.();
+      await waitLockRelease;
+    });
+
+    await lockHeld;
+    const revokePromise = revokeConnectionSecret(rlsDb, ownerA, {
+      secretId: lwS2.value.secretId,
+    });
+    await Bun.sleep(450);
+    releaseLock?.();
+    const [revokeOutcome] = await Promise.all([revokePromise, blocker]);
+    expect(revokeOutcome.ok).toBe(true);
+
+    const [bindingAfterWait] = await admin<{ revoked_at: Date | null }[]>`
+      select revoked_at from private.credentials
+      where connection_id = ${lockWaitConn.value.connectionId}::uuid
+        and usage = 'webhook_binding'`;
+    expect(bindingAfterWait?.revoked_at).not.toBeNull();
   });
 
   test("[control:b08-cursor-consistency] loads per-caller read cursors through list_own_read_cursors without co-member leakage or stale zero fallback", async () => {
