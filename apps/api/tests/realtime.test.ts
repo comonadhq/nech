@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { hashBearerToken } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
@@ -1296,6 +1298,323 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       await truncCol.waitForClose();
     } finally {
       await fastBroker.shutdown();
+    }
+
+    const racePartId = randomUUID();
+    const raceConnId = randomUUID();
+    const raceCredId = randomUUID();
+    const raceToken = `nech_race_agent_${randomUUID()}`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name) values
+      (${racePartId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'RaceAgent')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, provider, transport, status) values
+      (${raceConnId}::uuid, ${wsAId}::uuid, ${racePartId}::uuid, 'chatgpt', 'mcp', 'active')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${raceCredId}::uuid, ${wsAId}::uuid, ${racePartId}::uuid, ${raceConnId}::uuid, 'machine', ${hashBearerToken(raceToken)}, array['messages:read']::text[])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${generalAId}::uuid, ${racePartId}::uuid, 'member')`;
+
+    let raceVerifyCount = 0;
+    const flushVerifyEntered = Promise.withResolvers<void>();
+    const releaseStaleVerify = Promise.withResolvers<void>();
+    const raceBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      coalesceMs: 1,
+      verifyAccess: async (db, principal, convIds) => {
+        raceVerifyCount += 1;
+        const callNo = raceVerifyCount;
+        const result = await verifyRealtimeAccess(db, principal, convIds);
+        if (callNo === 2) {
+          flushVerifyEntered.resolve();
+          await releaseStaleVerify.promise;
+        }
+        return result;
+      },
+    });
+    raceBroker.setListenerReadyForTest(true);
+    try {
+      const raceRes = await raceBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${raceToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(raceRes.status).toBe(200);
+      const raceCol = collectSseStream(raceRes);
+      await raceCol.waitForEvent((e) => e.event === "ready");
+
+      const leakMsgId = randomUUID();
+      raceBroker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsAId,
+          c: generalAId,
+          m: leakMsgId,
+          s: "999",
+        }),
+      );
+      await flushVerifyEntered.promise;
+
+      await admin`update public.participants set revoked_at = clock_timestamp() where id = ${racePartId}::uuid`;
+      raceBroker.injectNotification(
+        JSON.stringify({
+          t: "auth.participant",
+          w: wsAId,
+          p: racePartId,
+        }),
+      );
+      releaseStaleVerify.resolve();
+
+      await raceCol.waitForEvent((e) => e.event === "revoked");
+      await raceCol.waitForClose();
+      expect(raceCol.events.some((e) => e.event === "message.created")).toBe(
+        false,
+      );
+    } finally {
+      releaseStaleVerify.resolve();
+      await raceBroker.shutdown();
+    }
+
+    const memPartId = randomUUID();
+    const memConnId = randomUUID();
+    const memCredId = randomUUID();
+    const memToken = `nech_mem_race_${randomUUID()}`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name) values
+      (${memPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'MemRaceAgent')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, provider, transport, status) values
+      (${memConnId}::uuid, ${wsAId}::uuid, ${memPartId}::uuid, 'chatgpt', 'mcp', 'active')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${memCredId}::uuid, ${wsAId}::uuid, ${memPartId}::uuid, ${memConnId}::uuid, 'machine', ${hashBearerToken(memToken)}, array['messages:read']::text[])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${generalAId}::uuid, ${memPartId}::uuid, 'member')`;
+
+    let memVerifyCount = 0;
+    const memVerifyEntered = Promise.withResolvers<void>();
+    const memReleaseVerify = Promise.withResolvers<void>();
+    const memBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      coalesceMs: 1,
+      verifyAccess: async (db, principal, convIds) => {
+        memVerifyCount += 1;
+        const callNo = memVerifyCount;
+        const result = await verifyRealtimeAccess(db, principal, convIds);
+        if (callNo === 2) {
+          memVerifyEntered.resolve();
+          await memReleaseVerify.promise;
+        }
+        return result;
+      },
+    });
+    memBroker.setListenerReadyForTest(true);
+    const memAbort = new AbortController();
+    try {
+      const memRes = await memBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${memToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+          signal: memAbort.signal,
+        }),
+      );
+      expect(memRes.status).toBe(200);
+      const memCol = collectSseStream(memRes);
+      await memCol.waitForEvent((e) => e.event === "ready");
+      memBroker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsAId,
+          c: generalAId,
+          m: randomUUID(),
+          s: "1001",
+        }),
+      );
+      await memVerifyEntered.promise;
+      await admin`update public.conversation_members set revoked_at = clock_timestamp() where workspace_id = ${wsAId}::uuid and conversation_id = ${generalAId}::uuid and participant_id = ${memPartId}::uuid`;
+      memBroker.injectNotification(
+        JSON.stringify({
+          t: "membership.changed",
+          w: wsAId,
+          c: generalAId,
+          p: memPartId,
+        }),
+      );
+      memReleaseVerify.resolve();
+      await memCol.waitForEvent(
+        (e) =>
+          e.event === "resync" &&
+          readStr(e.json, "reason") === "membership_changed",
+      );
+      expect(memCol.events.some((e) => e.event === "message.created")).toBe(
+        false,
+      );
+      memAbort.abort();
+      await memCol.cancel();
+    } finally {
+      memReleaseVerify.resolve();
+      await memBroker.shutdown();
+    }
+
+    const credRevPartId = randomUUID();
+    const credRevConnId = randomUUID();
+    const credRevId = randomUUID();
+    const credRevToken = `nech_cred_rev_${randomUUID()}`;
+    const credScopePartId = randomUUID();
+    const credScopeConnId = randomUUID();
+    const credScopeId = randomUUID();
+    const credScopeToken = `nech_cred_scope_${randomUUID()}`;
+    const contactRevPartId = randomUUID();
+    const contactRevRowId = randomUUID();
+    const contactRevCredId = randomUUID();
+    const contactRevToken = `nech_contact_rev_${randomUUID()}`;
+    const partRevId = randomUUID();
+    const partRevConnId = randomUUID();
+    const partRevCredId = randomUUID();
+    const partRevToken = `nech_part_rev_${randomUUID()}`;
+
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name) values
+      (${credRevPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'CredRev'),
+      (${credScopePartId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'CredScope'),
+      (${contactRevPartId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', 'ContactRev'),
+      (${partRevId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'PartRev')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, provider, transport, status) values
+      (${credRevConnId}::uuid, ${wsAId}::uuid, ${credRevPartId}::uuid, 'chatgpt', 'mcp', 'active'),
+      (${credScopeConnId}::uuid, ${wsAId}::uuid, ${credScopePartId}::uuid, 'chatgpt', 'mcp', 'active'),
+      (${partRevConnId}::uuid, ${wsAId}::uuid, ${partRevId}::uuid, 'chatgpt', 'mcp', 'active')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${contactRevRowId}::uuid, ${wsAId}::uuid, ${contactRevPartId}::uuid, ${`crev-${contactRevRowId.slice(0, 8)}@example.test`}, array['messages:read']::text[])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+      (${credRevId}::uuid, ${wsAId}::uuid, ${credRevPartId}::uuid, ${credRevConnId}::uuid, null, 'machine', ${hashBearerToken(credRevToken)}, array['messages:read']::text[]),
+      (${credScopeId}::uuid, ${wsAId}::uuid, ${credScopePartId}::uuid, ${credScopeConnId}::uuid, null, 'machine', ${hashBearerToken(credScopeToken)}, array['messages:read']::text[]),
+      (${contactRevCredId}::uuid, ${wsAId}::uuid, ${contactRevPartId}::uuid, null, ${contactRevRowId}::uuid, 'external-contact', ${hashBearerToken(contactRevToken)}, array['messages:read']::text[]),
+      (${partRevCredId}::uuid, ${wsAId}::uuid, ${partRevId}::uuid, ${partRevConnId}::uuid, null, 'machine', ${hashBearerToken(partRevToken)}, array['messages:read']::text[])`;
+
+    const openLive = async (token: string): Promise<SseStreamCollector> => {
+      const res = await app.fetch(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(res.status).toBe(200);
+      const col = collectSseStream(res);
+      await col.waitForEvent((e) => e.event === "ready");
+      return col;
+    };
+
+    const [credRevCol, credScopeCol, contactRevCol, partRevCol] =
+      await Promise.all([
+        openLive(credRevToken),
+        openLive(credScopeToken),
+        openLive(contactRevToken),
+        openLive(partRevToken),
+      ]);
+
+    await admin`update private.credentials set revoked_at = clock_timestamp() where id = ${credRevId}::uuid`;
+    await credRevCol.waitForEvent((e) => e.event === "revoked");
+    await credRevCol.waitForClose();
+
+    await admin`update private.credentials set scopes = array['messages:send']::text[] where id = ${credScopeId}::uuid`;
+    await credScopeCol.waitForEvent((e) => e.event === "revoked");
+    await credScopeCol.waitForClose();
+
+    await admin`update public.contacts set revoked_at = clock_timestamp() where id = ${contactRevRowId}::uuid`;
+    await contactRevCol.waitForEvent((e) => e.event === "revoked");
+    await contactRevCol.waitForClose();
+
+    await admin`update public.participants set revoked_at = clock_timestamp() where id = ${partRevId}::uuid`;
+    await partRevCol.waitForEvent((e) => e.event === "revoked");
+    await partRevCol.waitForClose();
+
+    const truncDbName = `nech_api_trunc_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+    await admin.unsafe(`create database ${truncDbName}`);
+    const truncAdminUrl = ADMIN_URL.replace(/\/postgres$/, `/${truncDbName}`);
+    const truncRuntimeUrl = RUNTIME_URL.replace(
+      /\/postgres$/,
+      `/${truncDbName}`,
+    );
+    const truncAdmin = postgres(truncAdminUrl, { max: 2, onnotice: () => {} });
+    const truncRlsDb = createRlsDb({ connectionString: truncRuntimeUrl });
+    const truncStore = createPgCredentialLookupStore(truncRlsDb);
+    const truncLiveBroker = createRealtimeBroker({
+      rlsDb: truncRlsDb,
+      lookupStore: truncStore,
+      directDatabaseUrl: truncRuntimeUrl,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      coalesceMs: 10,
+    });
+    try {
+      await truncAdmin.unsafe("create schema if not exists extensions");
+      const migrationsDir = join(
+        import.meta.dir,
+        "..",
+        "..",
+        "..",
+        "packages",
+        "supabase",
+        "supabase",
+        "migrations",
+      );
+      for (const file of [
+        "20261202000100_m1_foundation.sql",
+        "20261203000100_b03_webhook_replays.sql",
+        "20261206000100_b04_human_workspace_lookup.sql",
+        "20261206000200_b05_workspaces_channels_dms.sql",
+        "20261207000100_b06_threads_mentions_revisions_search_unread.sql",
+        "20261207000200_b07_realtime_tickets_and_notifications.sql",
+      ]) {
+        await truncAdmin.unsafe(
+          readFileSync(join(migrationsDir, file), "utf8"),
+        );
+      }
+      const tWsId = randomUUID();
+      const tPartId = randomUUID();
+      const tConnId = randomUUID();
+      const tCredId = randomUUID();
+      const tToken = `nech_live_trunc_${randomUUID()}`;
+      await truncAdmin`insert into public.workspaces (id, slug, name) values (${tWsId}::uuid, 'live-trunc', 'Live Trunc')`;
+      await truncAdmin`insert into public.participants (id, workspace_id, kind, role, display_name) values (${tPartId}::uuid, ${tWsId}::uuid, 'agent', 'member', 'LiveTrunc')`;
+      await truncAdmin`insert into public.connections (id, workspace_id, participant_id, provider, transport, status) values (${tConnId}::uuid, ${tWsId}::uuid, ${tPartId}::uuid, 'chatgpt', 'mcp', 'active')`;
+      await truncAdmin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values (${tCredId}::uuid, ${tWsId}::uuid, ${tPartId}::uuid, ${tConnId}::uuid, 'machine', ${hashBearerToken(tToken)}, array['messages:read']::text[])`;
+
+      const started = await truncLiveBroker.start();
+      expect(started.ok).toBe(true);
+      const tRes = await truncLiveBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${tToken}`,
+            "x-nech-workspace-id": tWsId,
+          },
+        }),
+      );
+      expect(tRes.status).toBe(200);
+      const tCol = collectSseStream(tRes);
+      await tCol.waitForEvent((e) => e.event === "ready");
+      await truncAdmin`truncate table private.credentials`;
+      await tCol.waitForEvent((e) => e.event === "revoked");
+      await tCol.waitForClose();
+    } finally {
+      await truncLiveBroker.shutdown();
+      await truncRlsDb.close();
+      await truncAdmin.end({ timeout: 5 });
+      await admin`
+        select pg_terminate_backend(pid)
+          from pg_stat_activity
+         where datname = ${truncDbName}
+           and pid <> pg_backend_pid()
+      `;
+      await admin.unsafe(`drop database if exists ${truncDbName}`);
     }
   });
 

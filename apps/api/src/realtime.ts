@@ -533,6 +533,25 @@ export function createRealtimeBroker(
       if (sub.state !== "open") {
         return;
       }
+      if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
+        closeStream(sub, "retry: 1000\n\n");
+        return;
+      }
+      if (sub.pendingAuthCheck) {
+        if (resyncNeeded) {
+          sub.needsResync = true;
+        }
+        if (batch.length > 0) {
+          if (batch.length + sub.pendingNotifications.length > maxQueueFrames) {
+            sub.pendingNotifications.length = 0;
+            sub.needsResync = true;
+          } else {
+            sub.pendingNotifications.unshift(...batch);
+          }
+        }
+        sub.flushAgain = true;
+        return;
+      }
       if (!verified.ok) {
         closeStream(sub);
         return;
@@ -738,11 +757,7 @@ export function createRealtimeBroker(
         continue;
       }
       sub.pendingNotifications.push(event);
-      if (
-        event.t === "membership.changed" &&
-        event.p === sub.participantId &&
-        sub.scopedConversationId === event.c
-      ) {
+      if (event.t === "membership.changed" && event.p === sub.participantId) {
         sub.pendingAuthCheck = true;
         triggerImmediateFlush(sub);
       } else {
