@@ -962,6 +962,81 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       }
     }
 
+    const hanFirstBeacon = `hanfirst${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const hanLastBeacon = `hanlast${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const makeHanBlock = (
+      blockIdx: number,
+      prefix: string,
+      suffix: string,
+    ): string => {
+      const words: string[] = [];
+      if (prefix !== "") words.push(prefix);
+      for (let t = 0; t < 2655; t += 1) {
+        const n = blockIdx * 2655 + t;
+        const c1 = String.fromCodePoint(0x4e00 + Math.floor(n / 200));
+        const c2 = String.fromCodePoint(0x5600 + (n % 200));
+        words.push(`${c1}${c2}xyz`);
+      }
+      if (suffix !== "") words.push(suffix);
+      return words.join(" ");
+    };
+    const hanBlocks = Array.from({ length: 64 }, (_, idx) => ({
+      type: "text" as const,
+      text: makeHanBlock(
+        idx,
+        idx === 0 ? hanFirstBeacon : "",
+        idx === 63 ? hanLastBeacon : "",
+      ),
+    }));
+    const [firstHanBlock, ...restHanBlocks] = hanBlocks;
+    expect(firstHanBlock).toBeDefined();
+    if (firstHanBlock === undefined) return;
+    const hanAppend = await appendMessage(rlsDb, alice, {
+      conversationId: generalAId,
+      idempotencyKey: must(parseIdempotencyKey(`han-fts-${randomUUID()}`)),
+      blocks: [firstHanBlock, ...restHanBlocks],
+    });
+    expect(hanAppend.ok).toBe(true);
+    if (hanAppend.ok) {
+      const hanFirstRes = await searchMessages(rlsDb, alice, {
+        query: hanFirstBeacon,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      const hanLastRes = await searchMessages(rlsDb, alice, {
+        query: hanLastBeacon,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      const hanBothRes = await searchMessages(rlsDb, alice, {
+        query: `${hanFirstBeacon} ${hanLastBeacon}`,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      const hanNegRes = await searchMessages(rlsDb, alice, {
+        query: `${hanFirstBeacon} -${hanLastBeacon}`,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      expect(
+        hanFirstRes.ok && hanLastRes.ok && hanBothRes.ok && hanNegRes.ok,
+      ).toBe(true);
+      if (hanFirstRes.ok && hanLastRes.ok && hanBothRes.ok && hanNegRes.ok) {
+        expect(hanFirstRes.value.hits.map((h) => h.messageId)).toContain(
+          hanAppend.value.id,
+        );
+        expect(hanLastRes.value.hits.map((h) => h.messageId)).toContain(
+          hanAppend.value.id,
+        );
+        expect(hanBothRes.value.hits.map((h) => h.messageId)).toContain(
+          hanAppend.value.id,
+        );
+        expect(hanNegRes.value.hits.map((h) => h.messageId)).not.toContain(
+          hanAppend.value.id,
+        );
+      }
+    }
+
     const emojiSentinel = `emojifts${randomUUID().replace(/-/g, "").slice(0, 8)}`;
     const emojiEditSentinel = `emojiedit${randomUUID().replace(/-/g, "").slice(0, 8)}`;
     const emojiTail = "🙂".repeat(16000);
@@ -1467,6 +1542,20 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       const uMsgId = randomUUID();
       const uHugeMsgId = randomUUID();
       const uEmojiMsgId = randomUUID();
+      const uHanMsgId = randomUUID();
+      const uHanBlocks = JSON.stringify(
+        Array.from({ length: 64 }, (_, idx) => {
+          const words: string[] = idx === 0 ? ["upghanfirst"] : [];
+          for (let t = 0; t < 2655; t += 1) {
+            const n = idx * 2655 + t;
+            words.push(
+              `${String.fromCodePoint(0x4e00 + Math.floor(n / 200))}${String.fromCodePoint(0x5600 + (n % 200))}xyz`,
+            );
+          }
+          if (idx === 63) words.push("upghanlast");
+          return { type: "text", text: words.join(" ") };
+        }),
+      );
       const uEmojiBlocks = JSON.stringify([
         {
           type: "text",
@@ -1492,13 +1581,14 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       );
       await upgSql`insert into public.workspaces (id, slug, name) values (${uWsId}::uuid, 'upg-ws', 'Upgrade WS')`;
       await upgSql`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values (${uPartId}::uuid, ${uWsId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Upg Owner')`;
-      await upgSql`insert into public.conversations (id, workspace_id, kind, last_sequence) values (${uConvId}::uuid, ${uWsId}::uuid, 'public_channel', 3)`;
+      await upgSql`insert into public.conversations (id, workspace_id, kind, last_sequence) values (${uConvId}::uuid, ${uWsId}::uuid, 'public_channel', 4)`;
       await upgSql`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 'owner')`;
       await upgSql`
         insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values
           (${uMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 1, 'pre-b06-1', 'hash-pre-b06', '[{"type":"text","text":"Legacy pre-B06 searchability verification"}]'::jsonb),
           (${uHugeMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 2, 'pre-b06-huge', 'hash-pre-b06-huge', ${uHugeBlocks}::text::jsonb),
-          (${uEmojiMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 3, 'pre-b06-emoji', 'hash-pre-b06-emoji', ${uEmojiBlocks}::text::jsonb)
+          (${uEmojiMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 3, 'pre-b06-emoji', 'hash-pre-b06-emoji', ${uEmojiBlocks}::text::jsonb),
+          (${uHanMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 4, 'pre-b06-han', 'hash-pre-b06-han', ${uHanBlocks}::text::jsonb)
       `;
 
       await upgSql.unsafe(
@@ -1531,6 +1621,20 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
          where id = ${uEmojiMsgId}::uuid
       `;
       expect(backfilledEmoji[0]?.matched).toBe(true);
+
+      const backfilledHan = await upgSql<
+        { first_ok: boolean; last_ok: boolean }[]
+      >`
+        select
+          (util.project_message_search_overflow(search_vector, search_vector_overflow, websearch_to_tsquery('english', 'upghanfirst'))
+             @@ websearch_to_tsquery('english', 'upghanfirst')) as first_ok,
+          (util.project_message_search_overflow(search_vector, search_vector_overflow, websearch_to_tsquery('english', 'upghanlast'))
+             @@ websearch_to_tsquery('english', 'upghanlast')) as last_ok
+          from public.messages
+         where id = ${uHanMsgId}::uuid
+      `;
+      expect(backfilledHan[0]?.first_ok).toBe(true);
+      expect(backfilledHan[0]?.last_ok).toBe(true);
     } finally {
       await upgSql.end({ timeout: 5 });
       await admin.unsafe(

@@ -1770,7 +1770,16 @@ export async function searchMessagesInTx(
   const conditions = [
     eq(messages.workspaceId, principal.workspaceId),
     isNull(messages.deletedAt),
-    sql`${messages.searchVector} @@ pg_catalog.websearch_to_tsquery('english', ${trimmedQuery})`,
+    sql`(
+      (pg_catalog.cardinality(${messages.searchVectorOverflow}) = 0
+        and ${messages.searchVector} @@ pg_catalog.websearch_to_tsquery('english', ${trimmedQuery}))
+      or (pg_catalog.cardinality(${messages.searchVectorOverflow}) > 0
+        and util.project_message_search_overflow(
+          ${messages.searchVector},
+          ${messages.searchVectorOverflow},
+          pg_catalog.websearch_to_tsquery('english', ${trimmedQuery})
+        ) @@ pg_catalog.websearch_to_tsquery('english', ${trimmedQuery}))
+    )`,
   ];
   if (query.conversationId !== undefined) {
     conditions.push(eq(messages.conversationId, query.conversationId));
@@ -1822,7 +1831,18 @@ export async function searchMessagesInTx(
     .where(and(...conditions))
     .orderBy(
       desc(
-        sql`pg_catalog.ts_rank_cd(${messages.searchVector}, pg_catalog.websearch_to_tsquery('english', ${trimmedQuery}))`,
+        sql`pg_catalog.ts_rank_cd(
+          case
+            when pg_catalog.cardinality(${messages.searchVectorOverflow}) = 0
+              then ${messages.searchVector}
+            else util.project_message_search_overflow(
+              ${messages.searchVector},
+              ${messages.searchVectorOverflow},
+              pg_catalog.websearch_to_tsquery('english', ${trimmedQuery})
+            )
+          end,
+          pg_catalog.websearch_to_tsquery('english', ${trimmedQuery})
+        )`,
       ),
       desc(messages.postedAt),
       desc(messages.sequence),

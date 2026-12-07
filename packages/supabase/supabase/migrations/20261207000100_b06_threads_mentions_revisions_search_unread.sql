@@ -89,32 +89,32 @@ as $$
   )
 $$;
 
-create or replace function util.build_message_search_vector(p_blocks jsonb)
-returns pg_catalog.tsvector
+create or replace function util.build_message_search_vectors(p_blocks jsonb)
+returns pg_catalog.tsvector[]
 language plpgsql
 immutable
 set search_path = ''
 as $$
 declare
-  v_safe_bytes constant integer := 900000;
+  v_chunk_bytes constant integer := 160000;
   v_full_text text;
-  v_vec pg_catalog.tsvector := ''::pg_catalog.tsvector;
-  v_blk pg_catalog.tsvector;
-  v_stripped boolean := false;
+  v_chunks pg_catalog.tsvector[] := '{}'::pg_catalog.tsvector[];
+  v_group text := '';
+  v_prev_text text := null;
   v_elem jsonb;
   v_text text;
 begin
   if p_blocks is null or pg_catalog.jsonb_typeof(p_blocks) <> 'array' then
-    return ''::pg_catalog.tsvector;
+    return array[''::pg_catalog.tsvector];
   end if;
 
   v_full_text := util.extract_message_blocks_text(p_blocks);
   if v_full_text = '' then
-    return ''::pg_catalog.tsvector;
+    return array[''::pg_catalog.tsvector];
   end if;
 
   begin
-    return pg_catalog.to_tsvector('english', v_full_text);
+    return array[pg_catalog.to_tsvector('english', v_full_text)];
   exception
     when program_limit_exceeded then
       null;
@@ -136,40 +136,135 @@ begin
       continue;
     end if;
 
-    v_blk := pg_catalog.to_tsvector('english', v_text);
-    if v_blk = ''::pg_catalog.tsvector then
-      continue;
-    end if;
-
-    if v_stripped then
-      v_blk := pg_catalog.strip(v_blk);
-    end if;
-
-    if v_vec = ''::pg_catalog.tsvector then
-      v_vec := v_blk;
-      continue;
-    end if;
-
-    if pg_catalog.pg_column_size(v_vec) + pg_catalog.pg_column_size(v_blk) >= v_safe_bytes
-       and not v_stripped then
-      v_vec := pg_catalog.strip(v_vec);
-      v_blk := pg_catalog.strip(v_blk);
-      v_stripped := true;
-    end if;
-
-    if pg_catalog.pg_column_size(v_vec) + pg_catalog.pg_column_size(v_blk) < v_safe_bytes then
-      v_vec := pg_catalog.tsvector_concat(v_vec, v_blk);
+    if v_group <> '' and pg_catalog.octet_length(v_group) + 1 + pg_catalog.octet_length(v_text) > v_chunk_bytes then
+      v_chunks := pg_catalog.array_append(v_chunks, pg_catalog.to_tsvector('english', v_group));
+      if v_prev_text is not null and pg_catalog.octet_length(v_prev_text) + 1 + pg_catalog.octet_length(v_text) <= v_chunk_bytes then
+        v_group := v_prev_text || ' ' || v_text;
+      else
+        v_group := v_text;
+      end if;
+    elsif v_group = '' then
+      v_group := v_text;
     else
-      begin
-        v_vec := pg_catalog.tsvector_concat(v_vec, v_blk);
-      exception
-        when program_limit_exceeded then
-          exit;
-      end;
+      v_group := v_group || ' ' || v_text;
+    end if;
+
+    v_prev_text := v_text;
+  end loop;
+
+  if v_group <> '' then
+    v_chunks := pg_catalog.array_append(v_chunks, pg_catalog.to_tsvector('english', v_group));
+  end if;
+
+  if pg_catalog.cardinality(v_chunks) = 0 then
+    return array[''::pg_catalog.tsvector];
+  end if;
+
+  return v_chunks;
+end;
+$$;
+
+create or replace function util.project_message_search_overflow(
+  p_head tsvector,
+  p_overflow tsvector[],
+  p_query tsquery
+)
+returns pg_catalog.tsvector
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_lexemes text[];
+  v_all pg_catalog.tsvector[];
+  v_chunk pg_catalog.tsvector;
+  v_matched text[];
+  v_part pg_catalog.tsvector;
+  v_projected pg_catalog.tsvector := ''::pg_catalog.tsvector;
+  v_has_phrase boolean;
+  v_gap_vec pg_catalog.tsvector;
+  v_gap_tok text := '__nech_chunk_gap__';
+begin
+  if p_query is null then
+    return ''::pg_catalog.tsvector;
+  end if;
+
+  select pg_catalog.array_agg(distinct pg_catalog.replace(pg_catalog.replace(m[1], '''''', ''''), '\\', '\'))
+    into v_lexemes
+    from pg_catalog.regexp_matches(p_query::text, '''((?:[^''\\]|\\.|'''')*)''', 'g') as m;
+
+  if v_lexemes is null or pg_catalog.cardinality(v_lexemes) = 0 then
+    return ''::pg_catalog.tsvector;
+  end if;
+
+  v_all := pg_catalog.array_prepend(coalesce(p_head, ''::pg_catalog.tsvector), coalesce(p_overflow, '{}'::pg_catalog.tsvector[]));
+  v_has_phrase := pg_catalog.strpos(p_query::text, '<') > 0;
+
+  if not v_has_phrase then
+    select pg_catalog.array_agg(distinct u.lexeme)
+      into v_matched
+      from pg_catalog.unnest(v_all) as c(vec),
+           pg_catalog.unnest(c.vec) as u
+     where u.lexeme = any(v_lexemes);
+
+    if v_matched is null or pg_catalog.cardinality(v_matched) = 0 then
+      return ''::pg_catalog.tsvector;
+    end if;
+    return pg_catalog.array_to_tsvector(v_matched);
+  end if;
+
+  while v_gap_tok = any(v_lexemes) loop
+    v_gap_tok := v_gap_tok || '_x';
+  end loop;
+  v_gap_vec := ('''' || v_gap_tok || ''':256')::pg_catalog.tsvector;
+
+  foreach v_chunk in array v_all loop
+    with matched as (
+      select u.lexeme, u.positions
+        from pg_catalog.unnest(v_chunk) as u
+       where u.lexeme = any(v_lexemes)
+    ),
+    bounds as (
+      select coalesce(min(p) - 1, 0) as shift
+        from matched, pg_catalog.unnest(positions) as p
+    )
+    select coalesce(
+      pg_catalog.string_agg(
+        '''' || pg_catalog.replace(pg_catalog.replace(m.lexeme, '\', '\\'), '''', '''''') || ''''
+          || case
+               when m.positions is not null and pg_catalog.cardinality(m.positions) > 0
+                 then ':' || (
+                   select pg_catalog.string_agg((p - b.shift)::text, ',')
+                     from pg_catalog.unnest(m.positions) as p
+                 )
+               else ''
+             end,
+        ' '
+      )::pg_catalog.tsvector,
+      ''::pg_catalog.tsvector
+    )
+      into v_part
+      from matched m
+      cross join bounds b;
+
+    if v_part = ''::pg_catalog.tsvector then
+      continue;
+    end if;
+
+    if v_projected = ''::pg_catalog.tsvector then
+      v_projected := v_part;
+    else
+      v_projected := pg_catalog.ts_delete(
+        pg_catalog.tsvector_concat(
+          pg_catalog.tsvector_concat(v_projected, v_gap_vec),
+          v_part
+        ),
+        v_gap_tok
+      );
     end if;
   end loop;
 
-  return v_vec;
+  return v_projected;
 end;
 $$;
 
@@ -178,11 +273,20 @@ returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  v_chunks pg_catalog.tsvector[];
 begin
   if new.deleted_at is not null then
     new.search_vector := ''::pg_catalog.tsvector;
+    new.search_vector_overflow := '{}'::pg_catalog.tsvector[];
   else
-    new.search_vector := util.build_message_search_vector(new.blocks);
+    v_chunks := util.build_message_search_vectors(new.blocks);
+    new.search_vector := coalesce(v_chunks[1], ''::pg_catalog.tsvector);
+    if pg_catalog.cardinality(v_chunks) > 1 then
+      new.search_vector_overflow := v_chunks[2:pg_catalog.cardinality(v_chunks)];
+    else
+      new.search_vector_overflow := '{}'::pg_catalog.tsvector[];
+    end if;
   end if;
   return new;
 end;
@@ -195,7 +299,8 @@ alter table public.messages
   add column if not exists edited_at timestamptz,
   add column if not exists deleted_at timestamptz,
   add column if not exists deleted_by_participant_id uuid,
-  add column if not exists search_vector tsvector not null default ''::tsvector;
+  add column if not exists search_vector tsvector not null default ''::tsvector,
+  add column if not exists search_vector_overflow tsvector[] not null default '{}'::tsvector[];
 
 alter table public.messages
   add constraint messages_thread_root_fkey
@@ -236,9 +341,19 @@ alter table public.messages
     or (deleted_at is not null and blocks = '[]'::jsonb)
   );
 
-update public.messages
-   set search_vector = util.build_message_search_vector(blocks)
- where deleted_at is null;
+update public.messages m
+   set search_vector = coalesce(v.chunks[1], ''::pg_catalog.tsvector),
+       search_vector_overflow = case
+         when pg_catalog.cardinality(v.chunks) > 1
+           then v.chunks[2:pg_catalog.cardinality(v.chunks)]
+         else '{}'::pg_catalog.tsvector[]
+       end
+  from (
+    select id, util.build_message_search_vectors(blocks) as chunks
+      from public.messages
+     where deleted_at is null
+  ) v
+ where m.id = v.id;
 
 create index if not exists messages_workspace_conv_thread_seq_idx
   on public.messages (workspace_id, conversation_id, thread_root_message_id, sequence);
@@ -246,6 +361,10 @@ create index if not exists messages_workspace_conv_thread_seq_idx
 create index if not exists messages_search_vector_live_gin_idx
   on public.messages using gin (search_vector)
   where deleted_at is null;
+
+create index if not exists messages_search_overflow_live_idx
+  on public.messages (workspace_id, conversation_id)
+  where deleted_at is null and pg_catalog.cardinality(search_vector_overflow) > 0;
 
 alter table public.conversation_members
   add column if not exists last_read_sequence bigint not null default 0;
@@ -2005,7 +2124,8 @@ revoke create on schema private from nech_auth_helper, nech_audit_writer, nech_m
 
 revoke all on function util.are_valid_live_message_blocks(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_bootstrap_writer;
 revoke all on function util.extract_message_blocks_text(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
-revoke all on function util.build_message_search_vector(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
+revoke all on function util.build_message_search_vectors(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
+revoke all on function util.project_message_search_overflow(tsvector, tsvector[], tsquery) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function util.maintain_message_search_vector() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer;
 
 revoke all on function private.shares_conversation_with(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer, nech_message_writer;
@@ -2025,7 +2145,8 @@ revoke all on function private.mark_conversation_read_in_tx(uuid, bigint) from p
 
 grant execute on function util.are_valid_live_message_blocks(jsonb) to nech_tenant, nech_auth_helper, nech_audit_writer, nech_message_writer;
 grant execute on function util.extract_message_blocks_text(jsonb) to nech_tenant, nech_auth_helper, nech_message_writer;
-grant execute on function util.build_message_search_vector(jsonb) to nech_tenant, nech_auth_helper, nech_message_writer;
+grant execute on function util.build_message_search_vectors(jsonb) to nech_tenant, nech_auth_helper, nech_message_writer;
+grant execute on function util.project_message_search_overflow(tsvector, tsvector[], tsquery) to nech_tenant, nech_auth_helper, nech_message_writer;
 grant execute on function private.read_uuid_claim(text) to nech_message_writer;
 grant execute on function private.current_workspace_id() to nech_message_writer;
 grant execute on function private.current_participant_id() to nech_message_writer;
@@ -2231,7 +2352,7 @@ revoke select, insert on table public.messages from nech_tenant;
 revoke insert on table public.inbox_items from nech_tenant;
 revoke insert on table public.outbox_events from nech_tenant;
 
-grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, blocks, posted_at, thread_root_message_id, broadcast_to_channel, revision_count, edited_at, deleted_at, deleted_by_participant_id, search_vector) on table public.messages to nech_tenant;
+grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, blocks, posted_at, thread_root_message_id, broadcast_to_channel, revision_count, edited_at, deleted_at, deleted_by_participant_id, search_vector, search_vector_overflow) on table public.messages to nech_tenant;
 grant select on table public.message_mentions to nech_tenant;
 grant select on table public.message_revisions to nech_tenant;
 

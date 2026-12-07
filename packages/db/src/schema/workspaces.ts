@@ -21,6 +21,12 @@ const tsvector = customType<{ data: string }>({
   },
 });
 
+const tsvectorArray = customType<{ data: readonly string[] }>({
+  dataType() {
+    return "tsvector[]";
+  },
+});
+
 export const workspaces = pgTable(
   "workspaces",
   {
@@ -256,6 +262,7 @@ export const messages = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedByParticipantId: uuid("deleted_by_participant_id"),
     searchVector: tsvector("search_vector").notNull(),
+    searchVectorOverflow: tsvectorArray("search_vector_overflow").notNull(),
   },
   (table) => [
     unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),

@@ -1,6 +1,6 @@
 begin;
 
-select plan(156);
+select plan(157);
 
 select is(
   (
@@ -1008,6 +1008,15 @@ select ok(
     'UPDATE'
   ),
   'nech_message_writer lacks direct UPDATE privilege on messages.search_vector'
+);
+select ok(
+  not has_column_privilege(
+    'nech_message_writer',
+    'public.messages',
+    'search_vector_overflow',
+    'UPDATE'
+  ),
+  'nech_message_writer lacks direct UPDATE privilege on messages.search_vector_overflow'
 );
 select is(
   util.are_valid_live_message_blocks('[{"a":1,"b":2}]'::jsonb),

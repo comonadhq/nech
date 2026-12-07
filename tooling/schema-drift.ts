@@ -890,7 +890,7 @@ function normalizePgArgType(rawParam: string): string {
     .trim()
     .toLowerCase();
   const knownTypePattern =
-    /^(?:uuid|text|integer|int4|bigint|int8|boolean|bool|jsonb|tsvector|timestamptz|timestamp\s+with\s+time\s+zone|timestamp\s+without\s+time\s+zone|double\s+precision|character\s+varying)(?:\[\])?$/;
+    /^(?:uuid|text|integer|int4|bigint|int8|boolean|bool|jsonb|tsvector|tsquery|timestamptz|timestamp\s+with\s+time\s+zone|timestamp\s+without\s+time\s+zone|double\s+precision|character\s+varying)(?:\[\])?$/;
   const typePart = knownTypePattern.test(withoutDefault)
     ? withoutDefault
     : withoutDefault.replace(/^[a-z_][a-z0-9_]*\s+/, "");
