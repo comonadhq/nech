@@ -16,6 +16,7 @@ import { readApiError } from "../lib/shared";
 import {
   parseListThreadMessagesResponse,
   parseSendMessageResponse,
+  resolveLoadedReadSequence,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import {
@@ -35,6 +36,7 @@ interface ThreadDrawerProps {
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
+  readonly onLoadedSequenceChange?: (maxSequence: string | null) => void;
 }
 
 export function ThreadDrawer({
@@ -48,6 +50,7 @@ export function ThreadDrawer({
   onClose,
   onOpenRevisions,
   onMutated,
+  onLoadedSequenceChange,
 }: ThreadDrawerProps): React.JSX.Element {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -138,6 +141,23 @@ export function ThreadDrawer({
       replyAbortRef.current?.abort();
     };
   }, [workspaceSlug, conversationId, threadRootMessageId]);
+
+  React.useEffect(() => {
+    if (onLoadedSequenceChange === undefined) return;
+    if (thread === null) {
+      onLoadedSequenceChange(null);
+      return;
+    }
+    onLoadedSequenceChange(
+      resolveLoadedReadSequence([thread.root, ...thread.replies]),
+    );
+  }, [thread, onLoadedSequenceChange]);
+
+  React.useEffect(() => {
+    return () => {
+      onLoadedSequenceChange?.(null);
+    };
+  }, [onLoadedSequenceChange]);
 
   async function refreshBoth(): Promise<void> {
     setReloadTick((tick) => tick + 1);

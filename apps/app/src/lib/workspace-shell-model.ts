@@ -765,6 +765,31 @@ export function activeConversationIdOf(
   return view.activeChannel?.conversationId ?? null;
 }
 
+export function resolveLoadedReadSequence(
+  messages: readonly WorkspaceShellMessageDto[],
+  loadedThreadMaxSequence?: string | null,
+): string | null {
+  let highest: bigint | null = null;
+  for (const message of messages) {
+    if (!/^[1-9][0-9]*$/.test(message.sequence)) continue;
+    const seq = BigInt(message.sequence);
+    if (highest === null || seq > highest) {
+      highest = seq;
+    }
+  }
+  if (
+    loadedThreadMaxSequence !== undefined &&
+    loadedThreadMaxSequence !== null &&
+    /^[1-9][0-9]*$/.test(loadedThreadMaxSequence)
+  ) {
+    const threadSeq = BigInt(loadedThreadMaxSequence);
+    if (highest === null || threadSeq > highest) {
+      highest = threadSeq;
+    }
+  }
+  return highest === null ? null : highest.toString();
+}
+
 export function canViewerDeleteMessage(
   view: WorkspaceShellView,
   message: WorkspaceShellMessageDto,

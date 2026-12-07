@@ -59,6 +59,7 @@ import {
   parseMarkConversationReadResponse,
   parseSendMessageResponse,
   parseWorkspaceShellView,
+  resolveLoadedReadSequence,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import {
@@ -214,6 +215,9 @@ export function WorkspaceShellClient({
   const [activeThreadRootId, setActiveThreadRootId] = React.useState<
     string | null
   >(null);
+  const [loadedThreadMaxSeq, setLoadedThreadMaxSeq] = React.useState<
+    string | null
+  >(null);
   const [revisionsMessageId, setRevisionsMessageId] = React.useState<
     string | null
   >(null);
@@ -243,12 +247,22 @@ export function WorkspaceShellClient({
       : activeDm !== null
         ? activeDm.unreadCount
         : 0;
-  const activeLoadedHeadSequence =
+  const activeLastReadSequence =
     activeChannel !== null
-      ? activeChannel.lastSequence
+      ? activeChannel.lastReadSequence
       : activeDm !== null
-        ? activeDm.lastSequence
-        : null;
+        ? activeDm.lastReadSequence
+        : "0";
+  const activeLoadedHeadSequence = resolveLoadedReadSequence(
+    view.messages,
+    loadedThreadMaxSeq,
+  );
+  const canMarkLoadedRead =
+    activeUnreadCount > 0 &&
+    activeConvId !== null &&
+    activeLoadedHeadSequence !== null &&
+    /^(0|[1-9][0-9]*)$/.test(activeLastReadSequence) &&
+    BigInt(activeLoadedHeadSequence) > BigInt(activeLastReadSequence);
 
   React.useEffect(() => {
     if (activeChannel === null && activeTab === "instructions") {
@@ -260,6 +274,7 @@ export function WorkspaceShellClient({
     markReadSeqRef.current += 1;
     markReadAbortRef.current?.abort();
     setActiveThreadRootId(null);
+    setLoadedThreadMaxSeq(null);
     setRevisionsMessageId(null);
     setSelectedMentionIds([]);
     setMarkingRead(false);
@@ -892,7 +907,7 @@ export function WorkspaceShellClient({
               activeConversationLabel={activeLabel}
               onSelectHit={handleSelectSearchHit}
             />
-            {activeUnreadCount > 0 && activeConvId !== null ? (
+            {canMarkLoadedRead ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -1176,7 +1191,11 @@ export function WorkspaceShellClient({
                   isChannel={activeChannel !== null}
                   isArchived={activeIsArchived}
                   members={activeMemberOptions}
-                  onClose={() => setActiveThreadRootId(null)}
+                  onClose={() => {
+                    setActiveThreadRootId(null);
+                    setLoadedThreadMaxSeq(null);
+                  }}
+                  onLoadedSequenceChange={setLoadedThreadMaxSeq}
                   onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
                   onMutated={refreshShell}
                 />

@@ -1465,15 +1465,79 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           .filter({ hasText: "@Bob Colleague" }),
       ).toBeVisible();
 
+      const initialThreadReplyToken = `b06initreply${suffix}`;
+      await alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken })
+        .getByRole("button", { name: "Reply in thread" })
+        .click();
+      const aliceInitialDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(aliceInitialDrawer).toBeVisible();
+      await aliceInitialDrawer
+        .getByLabel("Reply in thread")
+        .fill(`Unseen thread reply ${initialThreadReplyToken}`);
+      await aliceInitialDrawer
+        .getByRole("button", { name: "Send reply" })
+        .click();
+      await expect(
+        aliceInitialDrawer.getByText(initialThreadReplyToken),
+      ).toBeVisible();
+      await aliceInitialDrawer
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      const markReadSequences: string[] = [];
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        async (route) => {
+          if (route.request().method() === "POST") {
+            const bodyJson: unknown = route.request().postDataJSON();
+            if (
+              typeof bodyJson === "object" &&
+              bodyJson !== null &&
+              "lastReadSequence" in bodyJson &&
+              typeof bodyJson.lastReadSequence === "string"
+            ) {
+              markReadSequences.push(bodyJson.lastReadSequence);
+            }
+          }
+          await route.continue();
+        },
+      );
+
       await bobPage.reload();
       await expect(bobPage.getByText(rootToken)).toBeVisible();
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
-        "1 (@1)",
+        "2 (@1)",
       );
       const markReadBtn = bobPage.getByTestId("mark-read-button");
       await expect(markReadBtn).toBeVisible();
       await markReadBtn.click();
       await expect(markReadBtn).toHaveCount(0);
+      expect(markReadSequences[0]).toBe("1");
+      await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
+        "1",
+      );
+
+      await bobPage
+        .getByTestId("message-item")
+        .filter({ hasText: rootToken })
+        .getByRole("button", { name: /1 reply/i })
+        .click();
+      await expect(
+        bobPage.getByTestId("thread-drawer").getByText(initialThreadReplyToken),
+      ).toBeVisible();
+      await expect(markReadBtn).toBeVisible();
+      await markReadBtn.click();
+      await expect(markReadBtn).toHaveCount(0);
+      expect(markReadSequences[1]).toBe("2");
+      await bobPage.unroute(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+      );
+      await bobPage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
 
       await bobPage.reload();
       await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
@@ -1494,9 +1558,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         rootCardBob.getByRole("button", { name: "Edit" }),
       ).toHaveCount(0);
-      await rootCardBob
-        .getByRole("button", { name: "Reply in thread" })
-        .click();
+      await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
 
       const threadDrawer = bobPage.getByTestId("thread-drawer");
       await expect(threadDrawer).toBeVisible();
@@ -1548,9 +1610,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         ),
       ).toHaveCount(0);
 
-      await rootCardBob
-        .getByRole("button", { name: "Reply in thread" })
-        .click();
+      await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
       await expect(threadDrawer.getByText(rootToken)).toBeVisible();
 
       await threadDrawer
@@ -1818,7 +1878,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         tombstoneCard.getByRole("button", { name: "View history" }),
       ).toHaveCount(0);
-      await tombstoneCard.getByRole("button", { name: /2 replies/i }).click();
+      await tombstoneCard.getByRole("button", { name: /3 replies/i }).click();
       const aliceThreadDrawer = alicePage.getByTestId("thread-drawer");
       await expect(
         aliceThreadDrawer.getByText("The root message was deleted."),
