@@ -11,7 +11,9 @@ import { Effect, Exit, Schema } from "effect";
 import {
   applyMessagePosted,
   CreateWorkspaceInputSchema,
+  EditMessageInputSchema,
   parseCreateWorkspaceCommand,
+  parseEditMessageCommand,
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
@@ -73,6 +75,52 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(blankKey)).toBe(true);
+
+    const fiftyUnique = Array.from({ length: 50 }, () => randomUUID());
+    const firstUnique = fiftyUnique[0];
+    if (firstUnique === undefined) {
+      throw new Error("expected first mention UUID");
+    }
+    const fiftyOneWithDup = [...fiftyUnique, firstUnique.toUpperCase()];
+    const dedupSendDecoded = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-50-dedup",
+          blocks: [{ type: "text", text: "Hello team" }],
+          mentionParticipantIds: fiftyOneWithDup,
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+    expect(dedupSendDecoded.mentionParticipantIds).toHaveLength(50);
+
+    const dedupEditDecoded = await Effect.runPromise(
+      Schema.decodeUnknownEffect(EditMessageInputSchema)(
+        {
+          conversationId,
+          messageId: randomUUID(),
+          blocks: [{ type: "text", text: "Edited team" }],
+          mentionParticipantIds: fiftyOneWithDup,
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseEditMessageCommand)),
+    );
+    expect(dedupEditDecoded.mentionParticipantIds).toHaveLength(50);
+
+    const fiftyOneUnique = [...fiftyUnique, randomUUID()];
+    const overCapSend = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-51-unique",
+          blocks: [{ type: "text", text: "Too many mentions" }],
+          mentionParticipantIds: fiftyOneUnique,
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(overCapSend)).toBe(true);
   });
 
   test("advances Conversation aggregate monotonically and encodes valid JSON wire responses", async () => {

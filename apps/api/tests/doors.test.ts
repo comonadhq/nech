@@ -1055,15 +1055,19 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
           conversationId: convAId,
           idempotencyKey: `b06-shared-${randomUUID()}`,
           blocks: [{ type: "text", text: `Shared update ${sharedTerm}` }],
-          mentionParticipantIds: [partAGuestId],
+          mentionParticipantIds: Array.from({ length: 51 }, () => partAGuestId),
         }),
       }),
     );
     expect(sharedPost.status).toBe(201);
     const sharedBody: unknown = await sharedPost.json();
-    expect(isRecord(sharedBody) && typeof sharedBody.id === "string").toBe(
-      true,
-    );
+    expect(
+      isRecord(sharedBody) &&
+        typeof sharedBody.id === "string" &&
+        Array.isArray(sharedBody.mentionParticipantIds) &&
+        sharedBody.mentionParticipantIds.length === 1 &&
+        sharedBody.mentionParticipantIds[0] === partAGuestId,
+    ).toBe(true);
     if (!isRecord(sharedBody) || typeof sharedBody.id !== "string") return;
     const sharedMsgId = sharedBody.id;
 

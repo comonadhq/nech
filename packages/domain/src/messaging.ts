@@ -15,6 +15,7 @@ import {
 import { Data, Effect, Schema } from "effect";
 
 export const MAX_MESSAGE_MENTIONS = 50;
+export const MAX_RAW_MESSAGE_MENTIONS = 200;
 export const MAX_MESSAGE_BLOCKS = 64;
 export const MAX_TEXT_BLOCK_CODE_POINTS = 16000;
 export const DEFAULT_THREAD_REPLY_LIMIT = 50;
@@ -115,6 +116,21 @@ export const ConversationMessageSchema = Schema.Union([
   DeletedConversationMessageSchema,
 ]);
 
+export const MentionParticipantIdsInputSchema = Schema.Array(
+  UuidStringSchema,
+).check(
+  Schema.isMaxLength(MAX_RAW_MESSAGE_MENTIONS),
+  Schema.makeFilter(
+    (ids: readonly string[]) =>
+      new Set(ids.map((id) => id.toLowerCase())).size <= MAX_MESSAGE_MENTIONS,
+    {
+      identifier: "MaxUniqueMessageMentions",
+      description: `at most ${MAX_MESSAGE_MENTIONS} deduplicated mention targets`,
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
+
 export const SendMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
@@ -127,11 +143,7 @@ export const SendMessageInputSchema = Schema.Struct({
   blocks: LiveBlocksSchema,
   threadRootMessageId: Schema.optionalKey(UuidStringSchema),
   broadcastToChannel: Schema.optionalKey(Schema.Boolean),
-  mentionParticipantIds: Schema.optionalKey(
-    Schema.Array(UuidStringSchema).check(
-      Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
-    ),
-  ),
+  mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
 });
 
 export const SendMessageResponseSchema = Schema.Struct({
@@ -152,11 +164,7 @@ export const EditMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   messageId: UuidStringSchema,
   blocks: LiveBlocksSchema,
-  mentionParticipantIds: Schema.optionalKey(
-    Schema.Array(UuidStringSchema).check(
-      Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
-    ),
-  ),
+  mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
   expectedRevision: Schema.optionalKey(NonNegativeIntSchema),
 });
 
