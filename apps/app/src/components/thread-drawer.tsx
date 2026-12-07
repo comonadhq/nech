@@ -31,6 +31,15 @@ import {
 } from "./message-feed";
 import { usePendingThreadReply } from "./providers";
 
+function preferNewerThreadRoot(
+  prev: ListThreadMessagesResponseDto["root"],
+  next: ListThreadMessagesResponseDto["root"],
+): ListThreadMessagesResponseDto["root"] {
+  if (prev.status === "deleted") return prev;
+  if (next.status === "deleted") return next;
+  return prev.revisionCount > next.revisionCount ? prev : next;
+}
+
 interface ThreadDrawerProps {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
@@ -71,6 +80,7 @@ export function ThreadDrawer({
   const drawerRef = React.useRef<HTMLElement | null>(null);
   const loadMoreAbortRef = React.useRef<AbortController | null>(null);
   const loadMoreSeqRef = React.useRef(0);
+  const loadingMoreRef = React.useRef(false);
   const drainToTailRef = React.useRef(false);
   const threadRef = React.useRef<ListThreadMessagesResponseDto | null>(null);
   threadRef.current = thread;
@@ -101,6 +111,11 @@ export function ThreadDrawer({
   const replySeqRef = React.useRef(0);
 
   React.useEffect(() => {
+    const wasLoadingMore = loadingMoreRef.current;
+    loadMoreSeqRef.current += 1;
+    loadMoreAbortRef.current?.abort();
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     const controller = new AbortController();
     let active = true;
     setLoading(true);
@@ -108,7 +123,8 @@ export function ThreadDrawer({
     setLoadMoreError(null);
     const shouldDrainToTail = drainToTailRef.current;
     drainToTailRef.current = false;
-    const targetLoadedCount = Math.max(100, loadedCountRef.current);
+    const targetLoadedCount =
+      Math.max(100, loadedCountRef.current) + (wasLoadingMore ? 100 : 0);
     const wantedTargetId = targetMessageIdRef.current;
 
     async function fetchPage(
@@ -188,7 +204,7 @@ export function ThreadDrawer({
           const nextPage = await fetchPage(nextAfterSequence);
           if (!active) return;
           if (nextPage === null) break;
-          latestRoot = nextPage.root;
+          latestRoot = preferNewerThreadRoot(latestRoot, nextPage.root);
           for (const reply of nextPage.replies) {
             if (!seen.has(reply.id)) {
               seen.add(reply.id);
@@ -227,6 +243,7 @@ export function ThreadDrawer({
     replyAbortRef.current?.abort();
     loadMoreSeqRef.current += 1;
     loadMoreAbortRef.current?.abort();
+    loadingMoreRef.current = false;
     drainToTailRef.current = false;
     const restored = pendingReplyRef.current;
     setThread(null);
@@ -258,6 +275,7 @@ export function ThreadDrawer({
     const controller = new AbortController();
     loadMoreAbortRef.current = controller;
     const reqSeq = ++loadMoreSeqRef.current;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     setLoadMoreError(null);
     try {
@@ -307,7 +325,7 @@ export function ThreadDrawer({
           }
         }
         return {
-          root: parsed.root,
+          root: preferNewerThreadRoot(prev.root, parsed.root),
           replies: nextReplies,
           hasMore: parsed.hasMore,
           nextAfterSequence: parsed.nextAfterSequence,
@@ -320,6 +338,7 @@ export function ThreadDrawer({
       }
     } finally {
       if (loadMoreSeqRef.current === reqSeq) {
+        loadingMoreRef.current = false;
         setLoadingMore(false);
       }
     }
@@ -400,7 +419,7 @@ export function ThreadDrawer({
             setLoadMoreError("Received an invalid thread response.");
             return;
           }
-          latestRoot = parsed.root;
+          latestRoot = preferNewerThreadRoot(latestRoot, parsed.root);
           for (const reply of parsed.replies) {
             if (!seen.has(reply.id)) {
               seen.add(reply.id);
@@ -409,12 +428,15 @@ export function ThreadDrawer({
           }
           hasMore = parsed.hasMore;
           nextAfterSequence = parsed.nextAfterSequence;
-          setThread({
-            root: latestRoot,
+          setThread((prev) => ({
+            root:
+              prev === null
+                ? latestRoot
+                : preferNewerThreadRoot(prev.root, latestRoot),
             replies: [...merged],
             hasMore,
             nextAfterSequence,
-          });
+          }));
           if (nextAfterSequence === prevCursor) break;
         }
       } catch (err: unknown) {

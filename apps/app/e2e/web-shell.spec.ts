@@ -2157,11 +2157,55 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
       ).toBeVisible();
+      await alicePage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
 
       const deepRootEditedToken = `b06deepedited${suffix}`;
       const mainDeepRootCard = alicePage.locator(
         `[data-testid="message-item"][data-message-id="${deepRootId}"]`,
       );
+      await mainDeepRootCard
+        .getByRole("button", { name: /101 replies/i })
+        .click();
+      const staleLoadMoreBtn = alicePage
+        .getByTestId("thread-drawer")
+        .getByTestId("load-more-thread-replies");
+      await expect(staleLoadMoreBtn).toBeVisible();
+
+      let releaseStaleLoadMore: (() => void) | undefined;
+      let markStaleLoadMoreCaptured: (() => void) | undefined;
+      const staleLoadMoreCaptured = new Promise<void>((resolve) => {
+        markStaleLoadMoreCaptured = resolve;
+      });
+      await alicePage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages/thread*`,
+        async (route) => {
+          if (route.request().url().includes("afterSequence=")) {
+            const staleResponse = await route.fetch();
+            const staleBody = await staleResponse.text();
+            markStaleLoadMoreCaptured?.();
+            await new Promise<void>((resolve) => {
+              releaseStaleLoadMore = resolve;
+            });
+            await route
+              .fulfill({
+                status: staleResponse.status(),
+                contentType: "application/json",
+                body: staleBody,
+              })
+              .catch(() => undefined);
+            return;
+          }
+          await route.continue();
+        },
+        { times: 1 },
+      );
+
+      await staleLoadMoreBtn.click();
+      await staleLoadMoreCaptured;
+
       await mainDeepRootCard.getByRole("button", { name: "Edit" }).click();
       await mainDeepRootCard
         .getByLabel("Edit message")
@@ -2172,6 +2216,15 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(mainDeepRootCard.getByLabel("Edit message")).toHaveCount(0);
       await expect(
         alicePage.getByTestId("thread-drawer").getByText(deepRootEditedToken),
+      ).toBeVisible();
+
+      releaseStaleLoadMore?.();
+      await alicePage.waitForTimeout(300);
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepRootEditedToken),
+      ).toBeVisible();
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
       ).toBeVisible();
 
       await mainDeepRootCard.getByRole("button", { name: "Delete" }).click();
