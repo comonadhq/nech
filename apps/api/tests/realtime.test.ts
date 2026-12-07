@@ -1060,14 +1060,8 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
   });
 
   test("[control:realtime-connect-race] subscribes before initial verify to buffer mid-open commits and fails closed on DB error", async () => {
-    let releaseInitialVerify!: () => void;
-    const initialVerifyReached = new Promise<void>((resolve) => {
-      releaseInitialVerify = resolve;
-    });
-    let resumeVerify!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      resumeVerify = resolve;
-    });
+    const initialVerifyReached = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
     let verifyCalls = 0;
     let failNextVerify = false;
 
@@ -1079,8 +1073,8 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       verifyAccess: async (db, principal, convIds) => {
         verifyCalls += 1;
         if (verifyCalls === 1) {
-          releaseInitialVerify();
-          await gate;
+          initialVerifyReached.resolve();
+          await gate.promise;
         }
         if (failNextVerify) {
           return {
@@ -1106,7 +1100,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
         }),
       );
 
-      await initialVerifyReached;
+      await initialVerifyReached.promise;
       const bufferedMsgId = randomUUID();
       raceBroker.injectNotification(
         JSON.stringify({
@@ -1117,7 +1111,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
           s: "99",
         }),
       );
-      resumeVerify();
+      gate.resolve();
 
       const res = await openPromise;
       expect(res.status).toBe(200);
