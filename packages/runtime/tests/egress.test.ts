@@ -802,5 +802,49 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
     expect(JSON.stringify(structured)).not.toContain(k1);
     expect(JSON.stringify(structured)).not.toContain(generatedWhsec);
     expect(JSON.stringify(structured)).not.toContain(pat);
+
+    const redosStart = performance.now();
+    const redosOut = redactSecrets("secret-".repeat(800));
+    const redosElapsedMs = performance.now() - redosStart;
+    expect(redosOut).toBe("secret-".repeat(800));
+    expect(redosElapsedMs).toBeLessThan(100);
+
+    const jsonSecretLog = JSON.stringify({
+      NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
+      secret: "json_raw_secret_98765",
+      nested: { note: `NECH_SECRET_KEYS=k1:${k1}` },
+    });
+    const redactedJson = redactSecrets(jsonSecretLog);
+    expect(redactedJson).not.toContain(k1);
+    expect(redactedJson).not.toContain(k2);
+    expect(redactedJson).not.toContain("json_raw_secret_98765");
+
+    const basicCred = Buffer.from("alice:super_secret_pw").toString("base64");
+    const redactedBasic = redactSecrets(
+      `Authorization: Basic ${basicCred} and raw Basic ${basicCred}`,
+    );
+    expect(redactedBasic).not.toContain(basicCred);
+
+    const capUrlLog =
+      "delivery failed for https://hooks.slack.com/services/T0001/B0002/cap_path_secret_xyz99 and https://onlytok@hooks.acme.com/cb";
+    const redactedCapUrl = redactSecrets(capUrlLog);
+    expect(redactedCapUrl).not.toContain("cap_path_secret_xyz99");
+    expect(redactedCapUrl).not.toContain("onlytok");
+    expect(redactedCapUrl).toContain("https://hooks.slack.com/[REDACTED]");
+    expect(redactedCapUrl).toContain("https://hooks.acme.com/[REDACTED]");
+
+    const upperTokens = redactSecrets(
+      `WHSEC_${Buffer.from("upper_secret_value_1234").toString("base64")} NECH_PAT_ABCDEF12345678 Sk_live_AbCdEf123456`,
+    );
+    expect(upperTokens).toBe(`${REDACTED} ${REDACTED} ${REDACTED}`);
+
+    const circular: Record<string, unknown> = {
+      ok: "visible",
+      secret: "hidden_cycle_secret",
+    };
+    circular.self = circular;
+    const redactedCycle = redactUnknown(circular);
+    expect(JSON.stringify(redactedCycle)).not.toContain("hidden_cycle_secret");
+    expect(JSON.stringify(redactedCycle)).toContain("[CIRCULAR]");
   });
 });
