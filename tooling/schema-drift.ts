@@ -2268,6 +2268,67 @@ async function checkLiveDatabase(
   return errors;
 }
 
+interface CachedStaticSchemaAnalysis {
+  readonly schemaSql: string;
+  readonly migrationSql: string;
+  readonly drizzleTables: Readonly<Record<string, PgTable>>;
+  readonly sqlTables: readonly TableSpec[];
+  readonly drizzleTableCount: number;
+  readonly staticErrors: readonly string[];
+  readonly expectedGrants: GrantSpecs;
+  readonly expectedPolicySpecs: ReadonlyMap<string, PolicySpec>;
+  readonly expectedFunctionSpecs: ReadonlyMap<string, FunctionSpec>;
+  readonly expectedTriggerSpecs: ReadonlyMap<string, TriggerSpec>;
+}
+
+let cachedStaticAnalysis: CachedStaticSchemaAnalysis | undefined;
+
+function analyzeStaticSchema(
+  schemaSql: string,
+  migrationSql: string,
+  drizzleTables: Readonly<Record<string, PgTable>>,
+): CachedStaticSchemaAnalysis {
+  if (
+    cachedStaticAnalysis !== undefined &&
+    cachedStaticAnalysis.schemaSql === schemaSql &&
+    cachedStaticAnalysis.migrationSql === migrationSql &&
+    cachedStaticAnalysis.drizzleTables === drizzleTables
+  ) {
+    return cachedStaticAnalysis;
+  }
+
+  const staticErrors: string[] = [];
+  const normalizeBody = (text: string): string =>
+    normalizeSqlOutsideStrings(stripSqlComments(text), { lowercase: false });
+  if (normalizeBody(schemaSql) !== normalizeBody(migrationSql)) {
+    staticErrors.push(
+      "hand-written migrations under packages/supabase/supabase/migrations drifted from declarative schemas/*.sql",
+    );
+  }
+
+  const sqlTables = parseSqlTables(schemaSql);
+  const drizzleMap = extractDrizzleTables(drizzleTables);
+
+  staticErrors.push(...checkSqlSecurityInvariants(schemaSql, sqlTables));
+  staticErrors.push(...compareTables(sqlTables, drizzleMap));
+
+  const strippedSchema = stripSqlComments(schemaSql);
+  const analysis: CachedStaticSchemaAnalysis = {
+    schemaSql,
+    migrationSql,
+    drizzleTables,
+    sqlTables,
+    drizzleTableCount: drizzleMap.size,
+    staticErrors,
+    expectedGrants: extractGrantSpecs(strippedSchema),
+    expectedPolicySpecs: extractPolicySpecs(strippedSchema),
+    expectedFunctionSpecs: extractFunctionSpecs(strippedSchema),
+    expectedTriggerSpecs: extractTriggerSpecs(strippedSchema),
+  };
+  cachedStaticAnalysis = analysis;
+  return analysis;
+}
+
 export async function checkSchemaDrift(
   options: SchemaDriftOptions = {},
 ): Promise<Result<SchemaDriftSummary, readonly string[]>> {
@@ -2284,40 +2345,23 @@ export async function checkSchemaDrift(
     return { ok: false, error: [migrationSqlResult.error] };
   }
 
-  const errors: string[] = [];
-  const normalizeBody = (text: string): string =>
-    normalizeSqlOutsideStrings(stripSqlComments(text), { lowercase: false });
-  if (
-    normalizeBody(schemaSqlResult.value) !==
-    normalizeBody(migrationSqlResult.value)
-  ) {
-    errors.push(
-      "hand-written migrations under packages/supabase/supabase/migrations drifted from declarative schemas/*.sql",
-    );
-  }
-
-  const sqlTables = parseSqlTables(schemaSqlResult.value);
-  const drizzleMap = extractDrizzleTables(drizzleTables);
-
-  errors.push(...checkSqlSecurityInvariants(schemaSqlResult.value, sqlTables));
-  errors.push(...compareTables(sqlTables, drizzleMap));
-
-  const strippedSchema = stripSqlComments(schemaSqlResult.value);
-  const expectedGrants = extractGrantSpecs(strippedSchema);
-  const expectedPolicySpecs = extractPolicySpecs(strippedSchema);
-  const expectedFunctionSpecs = extractFunctionSpecs(strippedSchema);
-  const expectedTriggerSpecs = extractTriggerSpecs(strippedSchema);
+  const analysis = analyzeStaticSchema(
+    schemaSqlResult.value,
+    migrationSqlResult.value,
+    drizzleTables,
+  );
+  const errors = [...analysis.staticErrors];
 
   let liveChecked = false;
   if (options.liveConnectionString !== undefined) {
     liveChecked = true;
     const liveErrors = await checkLiveDatabase(
       options.liveConnectionString,
-      sqlTables,
-      expectedGrants,
-      expectedPolicySpecs,
-      expectedFunctionSpecs,
-      expectedTriggerSpecs,
+      analysis.sqlTables,
+      analysis.expectedGrants,
+      analysis.expectedPolicySpecs,
+      analysis.expectedFunctionSpecs,
+      analysis.expectedTriggerSpecs,
     );
     errors.push(...liveErrors);
   }
@@ -2328,8 +2372,8 @@ export async function checkSchemaDrift(
   return {
     ok: true,
     value: {
-      sqlTables: sqlTables.length,
-      drizzleTables: drizzleMap.size,
+      sqlTables: analysis.sqlTables.length,
+      drizzleTables: analysis.drizzleTableCount,
       liveChecked,
     },
   };
