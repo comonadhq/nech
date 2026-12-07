@@ -1,6 +1,6 @@
 begin;
 
-select plan(150);
+select plan(153);
 
 select is(
   (
@@ -981,6 +981,33 @@ select throws_ok(
   '42501',
   null,
   '[control:soft-delete-redaction-sql] nech_tenant cannot select payload_hash from messages'
+);
+select ok(
+  not has_function_privilege(
+    'nech_tenant',
+    'private.lookup_idempotent_message(uuid, uuid, text)',
+    'EXECUTE'
+  ),
+  'nech_tenant lacks execute privilege on private.lookup_idempotent_message'
+);
+select throws_ok(
+  $$select * from private.lookup_idempotent_message(
+    '10000000-0000-4000-8000-000000000001'::uuid,
+    '70000000-0000-4000-8000-000000000001'::uuid,
+    'seed-1'
+  )$$,
+  '42501',
+  null,
+  'nech_tenant cannot read payload_hash via lookup_idempotent_message'
+);
+select ok(
+  not has_column_privilege(
+    'nech_message_writer',
+    'public.messages',
+    'search_vector',
+    'UPDATE'
+  ),
+  'nech_message_writer lacks direct UPDATE privilege on messages.search_vector'
 );
 select throws_ok(
   $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)

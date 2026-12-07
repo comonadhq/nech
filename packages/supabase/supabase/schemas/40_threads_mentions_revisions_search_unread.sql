@@ -1902,6 +1902,7 @@ revoke all on function private.guard_inbox_item_update() from public, anon, auth
 revoke all on function private.verify_read_cursor_inbox_sync() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer, nech_message_writer;
 revoke all on function private.prevent_message_revision_mutation() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_bootstrap_writer, nech_message_writer;
 revoke all on function private.record_message_mutation_audit() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_bootstrap_writer, nech_message_writer;
+revoke all on function private.lookup_idempotent_message(uuid, uuid, text) from nech_tenant;
 revoke all on function private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.edit_message_in_tx(uuid, uuid, jsonb, boolean, uuid[], integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
 revoke all on function private.delete_message_in_tx(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer;
@@ -2121,7 +2122,7 @@ grant select, update (revoked_at) on table public.participants to nech_message_w
 grant select on table public.contacts to nech_message_writer;
 grant select, update (last_sequence, updated_at) on table public.conversations to nech_message_writer;
 grant select, update (last_read_sequence, updated_at) on table public.conversation_members to nech_message_writer;
-grant select, insert, update (blocks, revision_count, edited_at, deleted_at, deleted_by_participant_id, search_vector) on table public.messages to nech_message_writer;
+grant select, insert, update (blocks, revision_count, edited_at, deleted_at, deleted_by_participant_id) on table public.messages to nech_message_writer;
 grant select, insert, delete on table public.message_mentions to nech_message_writer;
 grant select, insert, update (read_at) on table public.inbox_items to nech_message_writer;
 grant insert on table public.outbox_events to nech_message_writer;
