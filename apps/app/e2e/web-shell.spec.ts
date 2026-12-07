@@ -1317,10 +1317,15 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const bobPage = await bobContext.newPage();
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
+    let allowSimulated503Console = false;
     for (const p of [alicePage, bobPage]) {
       p.on("pageerror", (err) => pageErrors.push(err.message));
       p.on("console", (msg) => {
-        if (msg.type() === "error") consoleErrors.push(msg.text());
+        if (msg.type() === "error") {
+          const text = msg.text();
+          if (allowSimulated503Console && text.includes("503")) return;
+          consoleErrors.push(text);
+        }
       });
     }
 
@@ -1986,6 +1991,127 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         dmThreadDrawer.getByLabel("Also send to channel"),
       ).toHaveCount(0);
       await assertZeroAxeViolations(alicePage, "B06 DM thread drawer");
+
+      const deepSlug = `b06-deep-${suffix}`;
+      const deepRootToken = `b06deeproot${suffix}`;
+      const deepReply1Token = `b06deeprep1${suffix}`;
+      const deepReply101Token = `b06deeprep101${suffix}`;
+      const deepConvId = randomUUID();
+      const deepRootId = randomUUID();
+      const deepAdmin = postgres(ADMIN_DB_URL, { max: 2, onnotice: () => {} });
+      try {
+        const partRows = await deepAdmin<{ id: string; user_id: string }[]>`
+          select id, user_id
+            from public.participants
+           where workspace_id = ${fixture.wsAId}::uuid
+             and user_id in (${fixture.aliceUserId}::uuid, ${fixture.bobUserId}::uuid)
+        `;
+        const alicePartId = partRows.find(
+          (row) => row.user_id === fixture.aliceUserId,
+        )?.id;
+        const bobPartId = partRows.find(
+          (row) => row.user_id === fixture.bobUserId,
+        )?.id;
+        expect(alicePartId).toBeDefined();
+        expect(bobPartId).toBeDefined();
+        if (alicePartId === undefined || bobPartId === undefined) return;
+
+        await deepAdmin`
+          insert into public.conversations (id, workspace_id, kind, last_sequence)
+          values (${deepConvId}::uuid, ${fixture.wsAId}::uuid, 'public_channel', 102)
+        `;
+        await deepAdmin`
+          insert into public.channels (conversation_id, workspace_id, slug, name, purpose)
+          values (${deepConvId}::uuid, ${fixture.wsAId}::uuid, ${deepSlug}, 'Deep Thread Room', 'Pagination and search verification')
+        `;
+        await deepAdmin`
+          insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+            (${fixture.wsAId}::uuid, ${deepConvId}::uuid, ${alicePartId}::uuid, 'owner'),
+            (${fixture.wsAId}::uuid, ${deepConvId}::uuid, ${bobPartId}::uuid, 'member')
+        `;
+        await deepAdmin`
+          insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+          values (
+            ${deepRootId}::uuid,
+            ${fixture.wsAId}::uuid,
+            ${deepConvId}::uuid,
+            ${alicePartId}::uuid,
+            1,
+            ${`deep-root-${suffix}`},
+            'deep-root-hash',
+            ${JSON.stringify([{ type: "text", text: `Deep thread root ${deepRootToken}` }])}::text::jsonb
+          )
+        `;
+        await deepAdmin`
+          insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id, broadcast_to_channel)
+          select
+            gen_random_uuid(),
+            ${fixture.wsAId}::uuid,
+            ${deepConvId}::uuid,
+            ${alicePartId}::uuid,
+            g + 1,
+            ${`deep-rep-${suffix}-`} || g::text,
+            'deep-rep-hash-' || g::text,
+            case
+              when g = 1 then ${JSON.stringify([{ type: "text", text: `Deep reply 1 ${deepReply1Token}` }])}::text::jsonb
+              when g = 101 then ${JSON.stringify([{ type: "text", text: `Deep reply 101 ${deepReply101Token}` }])}::text::jsonb
+              else jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Deep filler reply ' || g::text))
+            end,
+            ${deepRootId}::uuid,
+            false
+          from generate_series(1, 101) as g
+        `;
+      } finally {
+        await deepAdmin.end({ timeout: 5 });
+      }
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${deepSlug}`);
+      const deepRootCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: deepRootToken });
+      await expect(deepRootCard).toBeVisible();
+      await deepRootCard.getByRole("button", { name: /101 replies/i }).click();
+      const deepDrawer = alicePage.getByTestId("thread-drawer");
+      await expect(deepDrawer.getByText(deepReply1Token)).toBeVisible();
+      const loadMoreBtn = deepDrawer.getByTestId("load-more-thread-replies");
+      await expect(loadMoreBtn).toBeVisible();
+
+      allowSimulated503Console = true;
+      await alicePage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages/thread*`,
+        async (route) => {
+          if (route.request().url().includes("afterSequence=")) {
+            await route.fulfill({
+              status: 503,
+              contentType: "application/json",
+              body: JSON.stringify({
+                error: {
+                  code: "STORAGE_UNAVAILABLE",
+                  message: "Transient thread pagination outage.",
+                },
+              }),
+            });
+            return;
+          }
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await loadMoreBtn.click();
+      await expect(
+        deepDrawer.getByText("Transient thread pagination outage."),
+      ).toBeVisible();
+      allowSimulated503Console = false;
+      await expect(deepDrawer.getByText(deepRootToken)).toBeVisible();
+      await expect(deepDrawer.getByText(deepReply1Token)).toBeVisible();
+      await expect(loadMoreBtn).toBeVisible();
+
+      await loadMoreBtn.click();
+      await expect(deepDrawer.getByText(deepReply101Token)).toBeVisible();
+      await expect(
+        deepDrawer.getByText("Transient thread pagination outage."),
+      ).toHaveCount(0);
+      await deepDrawer.getByRole("button", { name: "Close thread" }).click();
 
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);

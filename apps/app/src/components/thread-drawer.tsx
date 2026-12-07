@@ -61,6 +61,7 @@ export function ThreadDrawer({
   const [loading, setLoading] = React.useState(true);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
   const [thread, setThread] =
     React.useState<ListThreadMessagesResponseDto | null>(null);
   const [reloadTick, setReloadTick] = React.useState(0);
@@ -96,6 +97,7 @@ export function ThreadDrawer({
     let active = true;
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     const shouldDrainToTail = drainToTailRef.current;
     drainToTailRef.current = false;
     const targetLoadedCount = Math.max(100, loadedCountRef.current);
@@ -203,6 +205,7 @@ export function ThreadDrawer({
     const restored = pendingReplyRef.current;
     setThread(null);
     setLoadingMore(false);
+    setLoadMoreError(null);
     setReplyText(restored?.text ?? "");
     setBroadcast(restored?.broadcastToChannel === true);
     setMentionIds(restored?.mentionParticipantIds ?? []);
@@ -230,7 +233,7 @@ export function ThreadDrawer({
     loadMoreAbortRef.current = controller;
     const reqSeq = ++loadMoreSeqRef.current;
     setLoadingMore(true);
-    setError(null);
+    setLoadMoreError(null);
     try {
       const url = new URL(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/thread`,
@@ -259,12 +262,12 @@ export function ThreadDrawer({
       }
       if (loadMoreSeqRef.current !== reqSeq) return;
       if (!response.ok) {
-        setError(readApiError(payload, "Unable to load more replies."));
+        setLoadMoreError(readApiError(payload, "Unable to load more replies."));
         return;
       }
       const parsed = parseListThreadMessagesResponse(payload);
       if (parsed === undefined) {
-        setError("Received an invalid thread response.");
+        setLoadMoreError("Received an invalid thread response.");
         return;
       }
       setThread((prev) => {
@@ -287,7 +290,7 @@ export function ThreadDrawer({
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       if (loadMoreSeqRef.current === reqSeq) {
-        setError("Network error while loading more replies.");
+        setLoadMoreError("Network error while loading more replies.");
       }
     } finally {
       if (loadMoreSeqRef.current === reqSeq) {
@@ -449,12 +452,17 @@ export function ThreadDrawer({
       <ScrollArea className="flex-1 px-4 py-4">
         {loading && thread === null ? (
           <p className="text-sm text-ink-muted">Loading thread...</p>
-        ) : error !== null ? (
+        ) : thread === null && error !== null ? (
           <Alert tone="danger">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : thread !== null ? (
           <div className="space-y-4">
+            {error !== null ? (
+              <Alert tone="danger">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
             <ol aria-label="Thread root message" className="space-y-2">
               <MessageCard
                 workspaceSlug={workspaceSlug}
@@ -491,6 +499,15 @@ export function ThreadDrawer({
                   ))}
                 </ol>
               )}
+              {loadMoreError !== null ? (
+                <Alert
+                  tone="danger"
+                  data-testid="thread-load-more-error"
+                  className="mt-3"
+                >
+                  <AlertDescription>{loadMoreError}</AlertDescription>
+                </Alert>
+              ) : null}
               {thread.hasMore && thread.nextAfterSequence !== null ? (
                 <div className="mt-3 flex justify-center">
                   <Button
