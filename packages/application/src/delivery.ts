@@ -10,6 +10,8 @@ import {
   classifyAttemptOutcome,
   computeRetryDelayMs,
   DELIVERY_CLAIM_CUTOFF_MS,
+  DELIVERY_COMPLETE_RESERVE_MS,
+  DELIVERY_TASK_MAX_DURATION_SECONDS,
   Forbidden,
   OutboxUnavailable,
   type AttemptVerdict,
@@ -109,6 +111,7 @@ export interface OutboundWebhookSendInput {
   readonly destinationUrl: string;
   readonly envelopes: readonly DeliveryEnvelopeSnapshot[];
   readonly rawBody: string;
+  readonly timeoutMs?: number | undefined;
 }
 
 export interface OutboundWebhookSenderService {
@@ -136,6 +139,7 @@ export class DeliveryEnvironment extends Context.Service<
 
 export interface ExecuteDeliveryOptions {
   readonly deadlineMs?: number | undefined;
+  readonly hardDeadlineMs?: number | undefined;
   readonly sleepForRetry?: boolean | undefined;
 }
 
@@ -143,6 +147,7 @@ export interface RunDeliverySweepOptions {
   readonly limit?: number | undefined;
   readonly concurrency?: number | undefined;
   readonly deadlineMs?: number | undefined;
+  readonly hardDeadlineMs?: number | undefined;
   readonly onTargetError?:
     ((target: DueOutboxItem, error: DeliveryJobFailure) => void) | undefined;
 }
@@ -168,9 +173,15 @@ export function executeDeliveryJob(
     const workerUow = yield* WorkerUnitOfWork;
     const sender = yield* OutboundWebhookSender;
     const env = yield* DeliveryEnvironment;
+    const runStartedMs = env.nowMs();
     const deadlineMs =
       options?.deadlineMs ??
-      env.nowMs() + resolveDefaultCutoffMs(env.defaultCutoffMs);
+      runStartedMs + resolveDefaultCutoffMs(env.defaultCutoffMs);
+    const sendDeadlineMs =
+      options?.hardDeadlineMs ??
+      runStartedMs +
+        DELIVERY_TASK_MAX_DURATION_SECONDS * 1_000 -
+        DELIVERY_COMPLETE_RESERVE_MS;
     const sleepForRetry = options?.sleepForRetry ?? true;
 
     const principal = yield* workerUow.authorizeWorker(
@@ -282,18 +293,23 @@ export function executeDeliveryJob(
         case "claimed": {
           consecutiveSkewNones = 0;
           attempted += 1;
-          const startedAt = new Date(env.nowMs());
+          const startedAtMs = env.nowMs();
+          const startedAt = new Date(startedAtMs);
+          const remainingSendMs = sendDeadlineMs - startedAtMs;
           const outcome: DeliveryAttemptOutcome =
             !claimed.targetActive || claimed.destinationUrl === null
               ? { _tag: "TargetRevoked" }
-              : yield* sender.send({
-                  workspaceId: command.workspaceId,
-                  connectionId: claimed.connectionId,
-                  deliveryId: claimed.deliveryId,
-                  destinationUrl: claimed.destinationUrl,
-                  envelopes: claimed.envelopes,
-                  rawBody: claimed.rawBody,
-                });
+              : remainingSendMs <= 0
+                ? { _tag: "Timeout", phase: "total" }
+                : yield* sender.send({
+                    workspaceId: command.workspaceId,
+                    connectionId: claimed.connectionId,
+                    deliveryId: claimed.deliveryId,
+                    destinationUrl: claimed.destinationUrl,
+                    envelopes: claimed.envelopes,
+                    rawBody: claimed.rawBody,
+                    timeoutMs: remainingSendMs,
+                  });
 
           const verdict = classifyAttemptOutcome(outcome);
           const retryDelayMs =
@@ -377,9 +393,15 @@ export function runDeliverySweep(
     const env = yield* DeliveryEnvironment;
     const limit = options?.limit ?? 100;
     const concurrency = Math.max(1, options?.concurrency ?? 4);
+    const runStartedMs = env.nowMs();
     const deadlineMs =
       options?.deadlineMs ??
-      env.nowMs() + resolveDefaultCutoffMs(env.defaultCutoffMs);
+      runStartedMs + resolveDefaultCutoffMs(env.defaultCutoffMs);
+    const sendDeadlineMs =
+      options?.hardDeadlineMs ??
+      runStartedMs +
+        DELIVERY_TASK_MAX_DURATION_SECONDS * 1_000 -
+        DELIVERY_COMPLETE_RESERVE_MS;
 
     const due = yield* workerUow.listDueOutbox(limit);
     let processed = 0;
@@ -399,6 +421,7 @@ export function runDeliverySweep(
           }
           const result = yield* executeDeliveryJob(target, {
             deadlineMs,
+            hardDeadlineMs: sendDeadlineMs,
             sleepForRetry: false,
           }).pipe(
             Effect.catch((error) => {

@@ -331,5 +331,66 @@ describe("packages/runtime outbound webhook sender", () => {
         }),
       ),
     ).toEqual({ _tag: "RedirectRefused", status: 301 });
+
+    let budgetClock = 1_760_002_000_000;
+    const exhaustedAfterDnsSender = makeOutboundWebhookSender({
+      cipher,
+      sign: testSigner,
+      nowMs: () => budgetClock,
+      egressOptions: {
+        allowLoopback: true,
+        ca: caPem,
+        lookup: async () => {
+          budgetClock += 1_500;
+          return [{ address: "127.0.0.1", family: 4 }];
+        },
+      },
+    });
+    const budgetExhausted = await Effect.runPromise(
+      exhaustedAfterDnsSender.send({
+        workspaceId: wsId,
+        connectionId: connId,
+        deliveryId,
+        destinationUrl,
+        envelopes: [{ secretId: s1, version: 2, ...sealed1.value }],
+        rawBody: body,
+        timeoutMs: 1_000,
+      }),
+    );
+    expect(budgetExhausted).toEqual({ _tag: "Timeout", phase: "total" });
+
+    const observedEgressOptions: Array<{
+      readonly timeoutMs?: number | undefined;
+      readonly socketTimeoutMs?: number | undefined;
+      readonly totalTimeoutMs?: number | undefined;
+    }> = [];
+    const clampedSender = makeOutboundWebhookSender({
+      cipher,
+      sign: testSigner,
+      deliver: (_url, _req, opts) =>
+        Effect.sync(() => {
+          observedEgressOptions.push({
+            timeoutMs: opts?.timeoutMs,
+            socketTimeoutMs: opts?.socketTimeoutMs,
+            totalTimeoutMs: opts?.totalTimeoutMs,
+          });
+          return { status: 200, headers: {}, body: Buffer.from("ok") };
+        }),
+    });
+    const clampedRes = await Effect.runPromise(
+      clampedSender.send({
+        workspaceId: wsId,
+        connectionId: connId,
+        deliveryId,
+        destinationUrl,
+        envelopes: [{ secretId: s1, version: 2, ...sealed1.value }],
+        rawBody: body,
+        timeoutMs: 1_200,
+      }),
+    );
+    expect(clampedRes).toEqual({ _tag: "HttpResponse", status: 200 });
+    expect(observedEgressOptions).toEqual([
+      { timeoutMs: 1_200, socketTimeoutMs: 1_200, totalTimeoutMs: 1_200 },
+    ]);
   });
 });

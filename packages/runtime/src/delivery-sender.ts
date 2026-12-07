@@ -11,12 +11,19 @@ import {
 } from "@nech/db";
 import {
   MessageAppendedWebhookSchema,
+  parseDestinationUrl,
   toMessageAppendedWebhookPayload,
   type DeliveryAttemptOutcome,
 } from "@nech/domain";
 import { Effect, Schema } from "effect";
 import {
+  DEFAULT_DNS_TIMEOUT_MS,
+  DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
+  DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
   deliverToStoredDestination,
+  EgressTimeout,
+  resolveDestination,
+  sendPinned,
   type EgressFailure,
   type PinnedHttpRequest,
   type PinnedHttpResponse,
@@ -61,6 +68,7 @@ export interface SignedWebhookSendRequest {
   readonly destinationUrl: string;
   readonly envelopes: readonly OutboundSignEnvelopeRecord[];
   readonly rawBody: string;
+  readonly timeoutMs?: number | undefined;
 }
 
 export interface OutboundWebhookSenderAdapter {
@@ -225,21 +233,105 @@ export function sendSignedWebhook(
       });
     }
 
-    const transport = deps.deliver ?? deliverToStoredDestination;
-    return transport(
-      request.destinationUrl,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "webhook-id": signedHeaders["webhook-id"],
-          "webhook-timestamp": signedHeaders["webhook-timestamp"],
-          "webhook-signature": signedHeaders["webhook-signature"],
-        },
-        body: request.rawBody,
+    const httpRequest: PinnedHttpRequest = {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": signedHeaders["webhook-id"],
+        "webhook-timestamp": signedHeaders["webhook-timestamp"],
+        "webhook-signature": signedHeaders["webhook-signature"],
       },
-      deps.egressOptions,
-    ).pipe(
+      body: request.rawBody,
+    };
+
+    const rawBudgetMs = request.timeoutMs;
+    if (
+      rawBudgetMs !== undefined &&
+      (!Number.isFinite(rawBudgetMs) || rawBudgetMs <= 0)
+    ) {
+      return Effect.succeed<DeliveryAttemptOutcome>({
+        _tag: "Timeout",
+        phase: "total",
+      });
+    }
+
+    const runDelivery: Effect.Effect<PinnedHttpResponse, EgressFailure> =
+      (() => {
+        if (deps.deliver !== undefined) {
+          const clampedOptions =
+            rawBudgetMs === undefined
+              ? deps.egressOptions
+              : {
+                  ...deps.egressOptions,
+                  timeoutMs: Math.min(
+                    deps.egressOptions?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS,
+                    rawBudgetMs,
+                  ),
+                  socketTimeoutMs: Math.min(
+                    deps.egressOptions?.socketTimeoutMs ??
+                      DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
+                    rawBudgetMs,
+                  ),
+                  totalTimeoutMs: Math.min(
+                    deps.egressOptions?.totalTimeoutMs ??
+                      DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
+                    rawBudgetMs,
+                  ),
+                };
+          return deps.deliver(
+            request.destinationUrl,
+            httpRequest,
+            clampedOptions,
+          );
+        }
+
+        if (rawBudgetMs === undefined) {
+          return deliverToStoredDestination(
+            request.destinationUrl,
+            httpRequest,
+            deps.egressOptions,
+          );
+        }
+
+        const readNow = deps.nowMs ?? (() => Date.now());
+        const budgetEndMs = readNow() + rawBudgetMs;
+        const parsed = parseDestinationUrl(request.destinationUrl, {
+          allowLoopback: deps.egressOptions?.allowLoopback,
+        });
+        if (!parsed.ok) {
+          return Effect.fail(parsed.error);
+        }
+        const dnsTimeoutMs = Math.min(
+          deps.egressOptions?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS,
+          rawBudgetMs,
+        );
+        return resolveDestination(parsed.value, {
+          ...deps.egressOptions,
+          timeoutMs: dnsTimeoutMs,
+        }).pipe(
+          Effect.flatMap((pinned) => {
+            const remainingForHttp = Math.floor(budgetEndMs - readNow());
+            if (remainingForHttp <= 0) {
+              return Effect.fail(new EgressTimeout({ phase: "total" }));
+            }
+            return sendPinned(pinned, httpRequest, {
+              ...deps.egressOptions,
+              socketTimeoutMs: Math.min(
+                deps.egressOptions?.socketTimeoutMs ??
+                  DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
+                remainingForHttp,
+              ),
+              totalTimeoutMs: Math.min(
+                deps.egressOptions?.totalTimeoutMs ??
+                  DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
+                remainingForHttp,
+              ),
+            });
+          }),
+        );
+      })();
+
+    return runDelivery.pipe(
       Effect.map((response): DeliveryAttemptOutcome => ({
         _tag: "HttpResponse",
         status: response.status,

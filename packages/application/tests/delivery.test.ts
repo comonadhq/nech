@@ -456,4 +456,160 @@ describe("packages/application delivery drain and sweep orchestration", () => {
       true,
     );
   });
+
+  test("clamps per-attempt send budget after slow claim/payload load so completion persists before the 60s task limit", async () => {
+    const wsId = must(parseWorkspaceId(randomUUID()));
+    const obId = must(parseOutboxId(randomUUID()));
+    const del1 = must(parseDeliveryId(randomUUID()));
+    const del2 = must(parseDeliveryId(randomUUID()));
+    const connId = must(parseConnectionId(randomUUID()));
+
+    let now = 0;
+    let expandCalls = 0;
+    let claimCalls = 0;
+    const observedTimeouts: Array<number | undefined> = [];
+    const completedAt: number[] = [];
+
+    const slowClaimUow: WorkerUnitOfWorkService = {
+      authorizeWorker: (w, o) => makeWorker(w, o),
+      expandOutbox: () =>
+        Effect.sync((): ExpandOutboxOutcome => {
+          expandCalls += 1;
+          now = 34_999;
+          return { kind: "expanded", targetCount: 1 };
+        }),
+      claimAndLoadDelivery: () =>
+        Effect.sync((): ClaimedDeliveryWork => {
+          claimCalls += 1;
+          if (claimCalls === 1) {
+            now += 9_800;
+            return {
+              kind: "claimed",
+              deliveryId: del1,
+              leaseToken: 1n,
+              attempt: 1,
+              connectionId: connId,
+              destinationUrl: "https://hooks.example.test/slow",
+              targetActive: true,
+              envelopes: [],
+              rawBody: "{}",
+            };
+          }
+          return { kind: "none", nextDueAt: null };
+        }),
+      completeDelivery: () =>
+        Effect.sync((): CompleteDeliveryOutcome => {
+          now += 5_000;
+          completedAt.push(now);
+          return {
+            kind: "ok",
+            status: "pending",
+            nextAttemptAt: new Date(now + 15_000),
+          };
+        }),
+      listDueOutbox: () => Effect.succeed([]),
+    };
+
+    const slowSender: OutboundWebhookSenderService = {
+      send: (input) =>
+        Effect.sync(() => {
+          observedTimeouts.push(input.timeoutMs);
+          now += input.timeoutMs ?? 17_000;
+          return { _tag: "Timeout", phase: "total" };
+        }),
+    };
+
+    const layer1 = Layer.mergeAll(
+      Layer.succeed(WorkerUnitOfWork, slowClaimUow),
+      Layer.succeed(OutboundWebhookSender, slowSender),
+      Layer.succeed(DeliveryEnvironment, {
+        nowMs: () => now,
+        random: () => 0,
+        sleep: () => Effect.void,
+        defaultCutoffMs: 35_000,
+      }),
+    );
+
+    const res1 = await Effect.runPromise(
+      executeDeliveryJob({ workspaceId: wsId, outboxId: obId }).pipe(
+        Effect.provide(layer1),
+      ),
+    );
+    expect(expandCalls).toBe(1);
+    expect(res1.retrying).toBe(1);
+    expect(observedTimeouts[0]).toBeDefined();
+    expect(observedTimeouts[0] ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+      8_201,
+    );
+    expect(completedAt[0] ?? Number.POSITIVE_INFINITY).toBeLessThan(60_000);
+
+    let now2 = 0;
+    let sendCalls2 = 0;
+    const completedVerdicts2: string[] = [];
+    const layer2 = Layer.mergeAll(
+      Layer.succeed(WorkerUnitOfWork, {
+        ...slowClaimUow,
+        expandOutbox: () =>
+          Effect.sync((): ExpandOutboxOutcome => {
+            now2 = 34_999;
+            return { kind: "expanded", targetCount: 1 };
+          }),
+        claimAndLoadDelivery: () =>
+          Effect.sync((): ClaimedDeliveryWork => {
+            if (completedVerdicts2.length > 0) {
+              return { kind: "none", nextDueAt: null };
+            }
+            now2 += 18_501;
+            return {
+              kind: "claimed",
+              deliveryId: del2,
+              leaseToken: 1n,
+              attempt: 1,
+              connectionId: connId,
+              destinationUrl: "https://hooks.example.test/exhausted",
+              targetActive: true,
+              envelopes: [],
+              rawBody: "{}",
+            };
+          }),
+        completeDelivery: (_p, input) =>
+          Effect.sync((): CompleteDeliveryOutcome => {
+            completedVerdicts2.push(
+              input.verdict.kind === "transient"
+                ? input.verdict.code
+                : input.verdict.kind,
+            );
+            now2 += 5_000;
+            return {
+              kind: "ok",
+              status: "pending",
+              nextAttemptAt: new Date(now2 + 15_000),
+            };
+          }),
+      }),
+      Layer.succeed(OutboundWebhookSender, {
+        send: () =>
+          Effect.sync(() => {
+            sendCalls2 += 1;
+            return { _tag: "HttpResponse", status: 200 };
+          }),
+      }),
+      Layer.succeed(DeliveryEnvironment, {
+        nowMs: () => now2,
+        random: () => 0,
+        sleep: () => Effect.void,
+        defaultCutoffMs: 35_000,
+      }),
+    );
+
+    const res2 = await Effect.runPromise(
+      executeDeliveryJob({ workspaceId: wsId, outboxId: obId }).pipe(
+        Effect.provide(layer2),
+      ),
+    );
+    expect(res2.retrying).toBe(1);
+    expect(sendCalls2).toBe(0);
+    expect(completedVerdicts2).toEqual(["TIMEOUT"]);
+    expect(now2).toBeLessThan(60_000);
+  });
 });
