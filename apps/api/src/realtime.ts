@@ -216,6 +216,11 @@ export interface RealtimeBroker {
   readonly handleStreamRequest: (request: Request) => Promise<Response>;
 }
 
+interface OutboundSseFrame {
+  readonly frame: string;
+  readonly conversationId: ConversationId | null;
+}
+
 interface StreamSubscription {
   readonly id: string;
   readonly principal: ParticipantPrincipal;
@@ -228,8 +233,9 @@ interface StreamSubscription {
   controller: ReadableStreamDefaultController<Uint8Array> | null;
   pendingNotifications: RealtimeNotification[];
   pendingAuthCheck: boolean;
+  verifyInFlight: boolean;
   pendingResyncReason: "listener_reconnected" | "queue_overflow" | null;
-  outboundQueue: string[];
+  outboundQueue: OutboundSseFrame[];
   resyncPending: boolean;
   lastDrainAt: number;
   flushInFlight: boolean;
@@ -478,11 +484,57 @@ export function createRealtimeBroker(
     closeStream(sub, formatSseFrame("revoked", { reason: "revoked" }));
   };
 
-  const enqueueFrame = (sub: StreamSubscription, frame: string): void => {
+  const drainOutboundQueue = (sub: StreamSubscription): void => {
+    if (sub.state !== "open" || sub.pendingAuthCheck || sub.verifyInFlight) {
+      return;
+    }
+    const controller = sub.controller;
+    if (controller === null || (controller.desiredSize ?? 0) <= 0) {
+      return;
+    }
+    sub.lastDrainAt = nowFn().getTime();
+    if (sub.resyncPending) {
+      sub.resyncPending = false;
+      try {
+        controller.enqueue(
+          textEncoder.encode(
+            formatSseFrame("resync", { reason: "queue_overflow" }),
+          ),
+        );
+      } catch {
+        closeStream(sub);
+      }
+      return;
+    }
+    while (
+      sub.state === "open" &&
+      !sub.pendingAuthCheck &&
+      !sub.verifyInFlight &&
+      (controller.desiredSize ?? 0) > 0 &&
+      sub.outboundQueue.length > 0
+    ) {
+      const next = sub.outboundQueue.shift();
+      if (next === undefined) break;
+      try {
+        controller.enqueue(textEncoder.encode(next.frame));
+      } catch {
+        closeStream(sub);
+        return;
+      }
+    }
+  };
+
+  const enqueueFrame = (
+    sub: StreamSubscription,
+    frame: string,
+    conversationId: ConversationId | null = null,
+  ): void => {
     if (sub.state !== "open") return;
     const ctrl = sub.controller;
     if (
       ctrl !== null &&
+      !sub.pendingAuthCheck &&
+      !sub.verifyInFlight &&
       (ctrl.desiredSize ?? 0) > 0 &&
       sub.outboundQueue.length === 0 &&
       !sub.resyncPending
@@ -504,7 +556,7 @@ export function createRealtimeBroker(
       sub.resyncPending = true;
       return;
     }
-    sub.outboundQueue.push(frame);
+    sub.outboundQueue.push({ frame, conversationId });
   };
 
   const pushPendingNotification = (
@@ -548,6 +600,7 @@ export function createRealtimeBroker(
     }
 
     sub.flushInFlight = true;
+    sub.verifyInFlight = true;
     try {
       const convSet = new Set<ConversationId>();
       if (sub.scopedConversationId !== null) {
@@ -556,6 +609,11 @@ export function createRealtimeBroker(
       for (const evt of batch) {
         if ("c" in evt) {
           convSet.add(evt.c);
+        }
+      }
+      for (const queued of sub.outboundQueue) {
+        if (queued.conversationId !== null) {
+          convSet.add(queued.conversationId);
         }
       }
 
@@ -601,6 +659,16 @@ export function createRealtimeBroker(
         return;
       }
 
+      if (sub.outboundQueue.length > 0) {
+        sub.outboundQueue = sub.outboundQueue.filter(
+          (item) =>
+            item.conversationId === null ||
+            verified.value.allowed.has(item.conversationId),
+        );
+      }
+      sub.verifyInFlight = false;
+      drainOutboundQueue(sub);
+
       if (resyncReason !== null) {
         enqueueFrame(sub, formatSseFrame("resync", { reason: resyncReason }));
       }
@@ -621,6 +689,7 @@ export function createRealtimeBroker(
                     : {}),
                   sequence: evt.s,
                 }),
+                evt.c,
               );
             }
             break;
@@ -637,6 +706,7 @@ export function createRealtimeBroker(
                     ? { threadRootMessageId: evt.r }
                     : {}),
                 }),
+                evt.c,
               );
             }
             break;
@@ -652,6 +722,7 @@ export function createRealtimeBroker(
                   conversationId: evt.c,
                   participantId: evt.p,
                 }),
+                evt.c,
               );
             }
             break;
@@ -664,6 +735,7 @@ export function createRealtimeBroker(
                   conversationId: evt.c,
                   participantId: evt.p,
                 }),
+                evt.c,
               );
             } else if (
               evt.p === sub.participantId &&
@@ -684,6 +756,7 @@ export function createRealtimeBroker(
                   workspaceId: evt.w,
                   conversationId: evt.c,
                 }),
+                evt.c,
               );
             }
             break;
@@ -702,10 +775,13 @@ export function createRealtimeBroker(
     } catch {
       closeStream(sub);
     } finally {
+      sub.verifyInFlight = false;
       sub.flushInFlight = false;
       if (sub.flushAgain && sub.state === "open") {
         sub.flushAgain = false;
         void flushPending(sub);
+      } else {
+        drainOutboundQueue(sub);
       }
     }
   };
@@ -1030,6 +1106,7 @@ export function createRealtimeBroker(
       controller: null,
       pendingNotifications: [],
       pendingAuthCheck: false,
+      verifyInFlight: false,
       pendingResyncReason: null,
       outboundQueue: [],
       resyncPending: false,
@@ -1232,35 +1309,8 @@ export function createRealtimeBroker(
             void flushPending(sub);
           }
         },
-        pull(controller) {
-          if (sub.state !== "open") return;
-          sub.lastDrainAt = nowFn().getTime();
-          if (sub.resyncPending) {
-            sub.resyncPending = false;
-            try {
-              controller.enqueue(
-                textEncoder.encode(
-                  formatSseFrame("resync", { reason: "queue_overflow" }),
-                ),
-              );
-            } catch {
-              closeStream(sub);
-            }
-            return;
-          }
-          while (
-            (controller.desiredSize ?? 0) > 0 &&
-            sub.outboundQueue.length > 0
-          ) {
-            const next = sub.outboundQueue.shift();
-            if (next === undefined) break;
-            try {
-              controller.enqueue(textEncoder.encode(next));
-            } catch {
-              closeStream(sub);
-              return;
-            }
-          }
+        pull() {
+          drainOutboundQueue(sub);
         },
         cancel() {
           closeStream(sub);

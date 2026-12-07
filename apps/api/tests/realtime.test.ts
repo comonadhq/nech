@@ -1656,6 +1656,114 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       await memBroker.shutdown();
     }
 
+    const bpMemPartId = randomUUID();
+    const bpMemConnId = randomUUID();
+    const bpMemCredId = randomUUID();
+    const bpMemToken = `nech_bp_mem_${randomUUID()}`;
+    const bpRevPartId = randomUUID();
+    const bpRevConnId = randomUUID();
+    const bpRevCredId = randomUUID();
+    const bpRevToken = `nech_bp_rev_${randomUUID()}`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name) values
+      (${bpMemPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'BpMemAgent'),
+      (${bpRevPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', 'BpRevAgent')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, provider, transport, status) values
+      (${bpMemConnId}::uuid, ${wsAId}::uuid, ${bpMemPartId}::uuid, 'chatgpt', 'mcp', 'active'),
+      (${bpRevConnId}::uuid, ${wsAId}::uuid, ${bpRevPartId}::uuid, 'chatgpt', 'mcp', 'active')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${bpMemCredId}::uuid, ${wsAId}::uuid, ${bpMemPartId}::uuid, ${bpMemConnId}::uuid, 'machine', ${hashBearerToken(bpMemToken)}, array['messages:read']::text[]),
+      (${bpRevCredId}::uuid, ${wsAId}::uuid, ${bpRevPartId}::uuid, ${bpRevConnId}::uuid, 'machine', ${hashBearerToken(bpRevToken)}, array['messages:read']::text[])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${generalAId}::uuid, ${bpMemPartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${bpRevPartId}::uuid, 'member')`;
+
+    const bpBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      coalesceMs: 10,
+      stallTimeoutMs: 5000,
+    });
+    bpBroker.setListenerReadyForTest(true);
+    const bpMemAbort = new AbortController();
+    try {
+      const bpMemRes = await bpBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${bpMemToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+          signal: bpMemAbort.signal,
+        }),
+      );
+      expect(bpMemRes.status).toBe(200);
+      const bpRevRes = await bpBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${bpRevToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(bpRevRes.status).toBe(200);
+
+      for (let i = 0; i < 5; i += 1) {
+        bpBroker.injectNotification(
+          JSON.stringify({
+            t: "message.created",
+            w: wsAId,
+            c: generalAId,
+            m: randomUUID(),
+            s: String(2000 + i),
+          }),
+        );
+      }
+      await Bun.sleep(60);
+
+      await admin`update public.conversation_members set revoked_at = clock_timestamp() where workspace_id = ${wsAId}::uuid and conversation_id = ${generalAId}::uuid and participant_id = ${bpMemPartId}::uuid`;
+      bpBroker.injectNotification(
+        JSON.stringify({
+          t: "membership.changed",
+          w: wsAId,
+          c: generalAId,
+          p: bpMemPartId,
+        }),
+      );
+      await Bun.sleep(60);
+
+      const bpMemCol = collectSseStream(bpMemRes);
+      await bpMemCol.waitForEvent(
+        (e) =>
+          e.event === "resync" &&
+          readStr(e.json, "reason") === "membership_changed",
+      );
+      expect(
+        bpMemCol.events.filter((e) => e.event === "message.created"),
+      ).toHaveLength(0);
+      bpMemAbort.abort();
+      await bpMemCol.cancel();
+
+      await admin`update public.participants set revoked_at = clock_timestamp() where id = ${bpRevPartId}::uuid`;
+      bpBroker.injectNotification(
+        JSON.stringify({
+          t: "auth.participant",
+          w: wsAId,
+          p: bpRevPartId,
+        }),
+      );
+      const bpRevCol = collectSseStream(bpRevRes);
+      await bpRevCol.waitForEvent((e) => e.event === "revoked");
+      await bpRevCol.waitForClose();
+      expect(
+        bpRevCol.events.filter((e) => e.event === "message.created"),
+      ).toHaveLength(0);
+    } finally {
+      bpMemAbort.abort();
+      await bpBroker.shutdown();
+    }
+
     const credRevPartId = randomUUID();
     const credRevConnId = randomUUID();
     const credRevId = randomUUID();
