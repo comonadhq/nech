@@ -75,6 +75,7 @@ import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { usePendingSend } from "./providers";
 import { SearchDialog } from "./search-dialog";
 import { ThreadDrawer } from "./thread-drawer";
+import { useWorkspaceRealtime } from "./use-workspace-realtime";
 import {
   ChannelSettingsDialog,
   CreateChannelDialog,
@@ -224,6 +225,7 @@ export function WorkspaceShellClient({
   const [revisionsMessageId, setRevisionsMessageId] = React.useState<
     string | null
   >(null);
+  const [revisionsRefreshTick, setRevisionsRefreshTick] = React.useState(0);
   const [markingRead, setMarkingRead] = React.useState(false);
   const [markReadError, setMarkReadError] = React.useState<string | null>(null);
   const markReadAbortRef = React.useRef<AbortController | null>(null);
@@ -309,11 +311,44 @@ export function WorkspaceShellClient({
 
   async function refreshShell(): Promise<void> {
     setThreadRefreshTick((tick) => tick + 1);
+    setRevisionsRefreshTick((tick) => tick + 1);
     await queryClient.invalidateQueries({
       queryKey: ["workspace-shell", workspaceSlug],
     });
     router.refresh();
   }
+
+  const realtime = useWorkspaceRealtime({
+    workspaceSlug,
+    enabled: !signingOut,
+    activeConversationId: activeConvId,
+    activeThreadRootId,
+    revisionsMessageId,
+    onRefreshShell: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["workspace-shell", workspaceSlug],
+      });
+    },
+    onRefreshRouter: () => {
+      router.refresh();
+    },
+    onRefreshThread: () => {
+      setThreadRefreshTick((tick) => tick + 1);
+    },
+    onRefreshRevisions: () => {
+      setRevisionsRefreshTick((tick) => tick + 1);
+    },
+    onRevoked: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["workspace-shell", workspaceSlug],
+      });
+    },
+    onUnauthorized: () => {
+      clearAllPending();
+      queryClient.clear();
+      window.location.assign("/login");
+    },
+  });
 
   async function handleMarkActiveRead(): Promise<void> {
     if (
@@ -545,6 +580,7 @@ export function WorkspaceShellClient({
   }
 
   async function handleSignOut(): Promise<void> {
+    realtime.abortNow();
     setSigningOut(true);
     try {
       await queryClient.cancelQueries();
@@ -865,18 +901,35 @@ export function WorkspaceShellClient({
                 </p>
               </div>
             </div>
-            <Button
-              type="button"
-              variant="sidebar"
-              size="sm"
-              aria-label="Sign out"
-              onClick={() => void handleSignOut()}
-              disabled={signingOut}
-              className="w-auto px-2"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">Sign out</span>
-            </Button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Badge
+                tone="sidebar"
+                data-testid="realtime-status"
+                data-realtime-state={realtime.status}
+              >
+                {realtime.status === "connected"
+                  ? "Live"
+                  : realtime.status === "revoked"
+                    ? "Revoked"
+                    : realtime.status === "reconnecting"
+                      ? "Reconnecting"
+                      : realtime.status === "connecting"
+                        ? "Connecting"
+                        : "Offline"}
+              </Badge>
+              <Button
+                type="button"
+                variant="sidebar"
+                size="sm"
+                aria-label="Sign out"
+                onClick={() => void handleSignOut()}
+                disabled={signingOut}
+                className="w-auto px-2"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">Sign out</span>
+              </Button>
+            </div>
           </div>
         </div>
       </ShellSidebar>
@@ -1299,6 +1352,7 @@ export function WorkspaceShellClient({
             workspaceSlug={workspaceSlug}
             conversationId={activeConvId}
             messageId={revisionsMessageId}
+            refreshTick={revisionsRefreshTick}
             onClose={() => setRevisionsMessageId(null)}
           />
         ) : null}

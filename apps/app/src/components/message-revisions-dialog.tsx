@@ -21,6 +21,7 @@ interface MessageRevisionsDialogProps {
   readonly workspaceSlug: string;
   readonly conversationId: string;
   readonly messageId: string | null;
+  readonly refreshTick?: number | undefined;
   readonly onClose: () => void;
 }
 
@@ -42,15 +43,18 @@ export function MessageRevisionsDialog({
   workspaceSlug,
   conversationId,
   messageId,
+  refreshTick = 0,
   onClose,
 }: MessageRevisionsDialogProps): React.JSX.Element {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [data, setData] =
     React.useState<ListMessageRevisionsResponseDto | null>(null);
+  const loadedMessageIdRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     if (messageId === null) {
+      loadedMessageIdRef.current = null;
       setData(null);
       setError(null);
       setLoading(false);
@@ -59,9 +63,12 @@ export function MessageRevisionsDialog({
 
     const controller = new AbortController();
     let active = true;
-    setLoading(true);
+    const isSameMessage = loadedMessageIdRef.current === messageId;
+    if (!isSameMessage) {
+      setLoading(true);
+      setData(null);
+    }
     setError(null);
-    setData(null);
 
     const url = new URL(
       `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/revisions`,
@@ -98,6 +105,7 @@ export function MessageRevisionsDialog({
           setError("Received an invalid revision history payload.");
           return;
         }
+        loadedMessageIdRef.current = messageId;
         setData(parsed);
       })
       .catch((err: unknown) => {
@@ -113,7 +121,7 @@ export function MessageRevisionsDialog({
       active = false;
       controller.abort();
     };
-  }, [workspaceSlug, conversationId, messageId]);
+  }, [workspaceSlug, conversationId, messageId, refreshTick]);
 
   return (
     <Dialog

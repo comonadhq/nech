@@ -2,6 +2,10 @@ export const DEFAULT_WEB_ORIGIN = "http://localhost:3700";
 export const DEFAULT_API_BASE_URL = "http://127.0.0.1:3701";
 export const DEFAULT_SUPABASE_URL = "http://127.0.0.1:55321";
 
+export type PublicApiUrlResult =
+  | { readonly ok: true; readonly origin: string }
+  | { readonly ok: false; readonly reason: string };
+
 export function getSupabaseUrl(): string {
   const raw =
     process.env.NEXT_PUBLIC_SUPABASE_URL ??
@@ -26,4 +30,57 @@ export function getSupabaseAnonKey(): string {
 export function getApiBaseUrl(): string {
   const raw = process.env.NECH_API_URL ?? DEFAULT_API_BASE_URL;
   return new URL(raw).origin;
+}
+
+export function resolvePublicApiUrl(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): PublicApiUrlResult {
+  const isProduction = env.NODE_ENV === "production";
+  const configured = (env.NECH_PUBLIC_API_URL ?? env.NECH_API_URL ?? "").trim();
+  const raw =
+    configured !== "" ? configured : isProduction ? "" : DEFAULT_API_BASE_URL;
+  if (raw === "") {
+    return {
+      ok: false,
+      reason:
+        "NECH_PUBLIC_API_URL or NECH_API_URL must be configured in production",
+    };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return { ok: false, reason: "invalid public API URL" };
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    return {
+      ok: false,
+      reason: "public API URL must not embed credentials",
+    };
+  }
+  if (isProduction) {
+    if (parsed.protocol !== "https:") {
+      return {
+        ok: false,
+        reason: "public API URL must use https in production",
+      };
+    }
+  } else if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return {
+      ok: false,
+      reason: "public API URL must use http or https",
+    };
+  }
+  return { ok: true, origin: parsed.origin };
+}
+
+export function buildRealtimeStreamUrl(
+  publicApiOrigin: string,
+  conversationId?: string | null,
+): string {
+  const url = new URL("/v1/realtime/events", publicApiOrigin);
+  if (conversationId !== undefined && conversationId !== null) {
+    url.searchParams.set("conversationId", conversationId);
+  }
+  return url.toString();
 }
