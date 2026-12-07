@@ -194,6 +194,11 @@ export function WorkspaceShellClient({
 
   const activeConvId = activeConversationIdOf(view);
   const activeChannelSlug = activeChannel?.slug ?? null;
+  const isStaleChannelRoute =
+    routeKind === "channel" &&
+    activeChannelSlug !== null &&
+    targetChannelSlug !== null &&
+    activeChannelSlug !== targetChannelSlug;
   const activeLabel =
     activeChannel !== null
       ? `#${activeChannel.slug}`
@@ -350,7 +355,9 @@ export function WorkspaceShellClient({
     await queryClient.invalidateQueries({
       queryKey: ["workspace-shell", workspaceSlug],
     });
-    router.refresh();
+    if (!isStaleChannelRoute) {
+      router.refresh();
+    }
   }
 
   const realtime = useWorkspaceRealtime({
@@ -365,12 +372,7 @@ export function WorkspaceShellClient({
       });
     },
     onRefreshRouter: () => {
-      if (
-        routeKind === "channel" &&
-        activeChannelSlug !== null &&
-        targetChannelSlug !== null &&
-        activeChannelSlug !== targetChannelSlug
-      ) {
+      if (isStaleChannelRoute) {
         return;
       }
       router.refresh();
@@ -1046,7 +1048,7 @@ export function WorkspaceShellClient({
                   void queryClient.invalidateQueries({
                     queryKey: ["workspace-shell", workspaceSlug],
                   });
-                  if (nextSlug !== activeChannel.slug) {
+                  if (nextSlug !== activeChannel.slug || isStaleChannelRoute) {
                     router.push(
                       `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(nextSlug)}`,
                     );

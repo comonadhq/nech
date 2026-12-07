@@ -2778,6 +2778,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
       );
 
+      const eveRenameDraft = `Eve rename draft ${suffix}`;
+      await evePage.getByLabel(composerLabel).fill(eveRenameDraft);
+
       const renamedSlug = `b07-renamed-${suffix}`;
       const renameRes = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
@@ -2804,6 +2807,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(evePage.getByLabel(renamedComposerLabel)).toBeVisible({
         timeout: 10_000,
       });
+      await expect(evePage.getByLabel(renamedComposerLabel)).toHaveValue(
+        eveRenameDraft,
+      );
       await expect(
         evePage.getByText("Unable to refresh conversation"),
       ).toHaveCount(0);
@@ -2820,6 +2826,25 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(alicePage.getByLabel(renamedComposerLabel)).toBeVisible({
         timeout: 10_000,
       });
+
+      const postRenameUnread = `Post rename unread ${suffix}`;
+      await alicePage.getByLabel(renamedComposerLabel).fill(postRenameUnread);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(evePage.getByText(postRenameUnread)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(evePage.getByTestId("mark-read-button")).toBeVisible({
+        timeout: 10_000,
+      });
+      await evePage.getByTestId("mark-read-button").click();
+      await expect(evePage.getByTestId("mark-read-button")).toHaveCount(0, {
+        timeout: 10_000,
+      });
+      await expect(evePage.getByLabel(renamedComposerLabel)).toHaveValue(
+        eveRenameDraft,
+      );
+      await expect(evePage.getByText("Not found")).toHaveCount(0);
+
       await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
         "data-realtime-state",
         "connected",
