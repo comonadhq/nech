@@ -303,11 +303,8 @@ export function sendPinned(
   return Effect.callback<PinnedHttpResponse, EgressFailure>((resume) => {
     let settled = false;
     let timeoutPhase: "socket" | "total" | undefined;
+    let req: ReturnType<typeof https.request> | undefined;
     const abortController = new AbortController();
-    const totalTimer = setTimeout(() => {
-      timeoutPhase = "total";
-      abortController.abort();
-    }, totalTimeoutMs);
 
     const finish = (
       effect: Effect.Effect<PinnedHttpResponse, EgressFailure>,
@@ -318,7 +315,13 @@ export function sendPinned(
       resume(effect);
     };
 
-    let req: ReturnType<typeof https.request> | undefined;
+    const totalTimer = setTimeout(() => {
+      timeoutPhase = "total";
+      req?.destroy();
+      abortController.abort();
+      finish(Effect.fail(new EgressTimeout({ phase: "total" })));
+    }, totalTimeoutMs);
+
     try {
       const caOption: string | Buffer | (string | Buffer)[] | undefined =
         options?.ca === undefined
@@ -399,6 +402,21 @@ export function sendPinned(
               headers: flattenResponseHeaders(res.headers),
               body: Buffer.concat(chunks),
             }),
+          );
+        });
+
+        res.on("close", () => {
+          if (settled || res.complete) return;
+          if (timeoutPhase !== undefined) {
+            finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
+            return;
+          }
+          finish(
+            Effect.fail(
+              new EgressTransportError({
+                reason: "response stream closed before completion",
+              }),
+            ),
           );
         });
 

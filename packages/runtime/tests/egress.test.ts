@@ -202,6 +202,30 @@ function startTlsServer(
         }, 500);
         return;
       }
+      if (urlPath === "/truncate") {
+        res.writeHead(200, {
+          "content-type": "text/plain",
+          "transfer-encoding": "chunked",
+        });
+        res.write("partial");
+        setTimeout(() => {
+          req.socket.end();
+        }, 20);
+        return;
+      }
+      if (urlPath === "/trickle") {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.write("a");
+        const timer = setInterval(() => {
+          if (res.destroyed) {
+            clearInterval(timer);
+            return;
+          }
+          res.write("b");
+        }, 40);
+        res.on("close", () => clearInterval(timer));
+        return;
+      }
       res.writeHead(404);
       res.end("not found");
     });
@@ -496,6 +520,70 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
         expect(String(slowExit.cause)).toContain("EgressTimeout");
       }
 
+      const truncDest = parseDestinationUrl(
+        `https://localhost:${goodServer.port}/truncate`,
+        { allowLoopback: true },
+      );
+      expect(truncDest.ok).toBe(true);
+      if (!truncDest.ok) return;
+      const truncPinned = await Effect.runPromise(
+        resolveDestination(truncDest.value, {
+          allowLoopback: true,
+          lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+        }),
+      );
+      const truncExit = await Promise.race([
+        Effect.runPromiseExit(
+          sendPinned(
+            truncPinned,
+            { method: "GET" },
+            { ca: certs.caCertPem, socketTimeoutMs: 500, totalTimeoutMs: 1000 },
+          ),
+        ),
+        Bun.sleep(1500).then(() => "hung" as const),
+      ]);
+      expect(truncExit).not.toBe("hung");
+      if (truncExit !== "hung") {
+        expect(Exit.isFailure(truncExit)).toBe(true);
+        if (Exit.isFailure(truncExit)) {
+          expect(String(truncExit.cause)).toContain("EgressTransportError");
+        }
+      }
+
+      const trickleDest = parseDestinationUrl(
+        `https://localhost:${goodServer.port}/trickle`,
+        { allowLoopback: true },
+      );
+      expect(trickleDest.ok).toBe(true);
+      if (!trickleDest.ok) return;
+      const tricklePinned = await Effect.runPromise(
+        resolveDestination(trickleDest.value, {
+          allowLoopback: true,
+          lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+        }),
+      );
+      const trickleExit = await Promise.race([
+        Effect.runPromiseExit(
+          sendPinned(
+            tricklePinned,
+            { method: "GET" },
+            {
+              ca: certs.caCertPem,
+              socketTimeoutMs: 5000,
+              totalTimeoutMs: 120,
+            },
+          ),
+        ),
+        Bun.sleep(1000).then(() => "hung" as const),
+      ]);
+      expect(trickleExit).not.toBe("hung");
+      if (trickleExit !== "hung") {
+        expect(Exit.isFailure(trickleExit)).toBe(true);
+        if (Exit.isFailure(trickleExit)) {
+          expect(String(trickleExit.cause)).toContain("EgressTimeout");
+        }
+      }
+
       const nodeWorkDir = mkdtempSync(join(tmpdir(), "nech-egress-node-"));
       try {
         const egressEntry = resolve(import.meta.dir, "..", "src", "egress.ts");
@@ -520,6 +608,8 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
             "const untrustedRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/ok`, { method: 'GET' }, { allowLoopback: true, lookup });",
             "const redirectRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/redirect`, { method: 'GET' }, { allowLoopback: true, lookup, ca });",
             "const capRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/too-large-stream`, { method: 'GET' }, { allowLoopback: true, lookup, ca });",
+            "const truncRes = await Promise.race([runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/truncate`, { method: 'GET' }, { allowLoopback: true, lookup, ca, socketTimeoutMs: 500, totalTimeoutMs: 1000 }), new Promise((r) => setTimeout(() => r({ ok: false, error: { _tag: 'HUNG' } }), 1500).unref())]);",
+            "const trickleRes = await Promise.race([runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/trickle`, { method: 'GET' }, { allowLoopback: true, lookup, ca, socketTimeoutMs: 5000, totalTimeoutMs: 120 }), new Promise((r) => setTimeout(() => r({ ok: false, error: { _tag: 'HUNG' } }), 1000).unref())]);",
             "console.log(JSON.stringify({",
             "  nodeVersion: process.versions.node,",
             "  okStatus: okRes.ok ? okRes.value.status : -1,",
@@ -528,6 +618,8 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
             "  untrustedFailed: !untrustedRes.ok,",
             "  redirectRefused: !redirectRes.ok && redirectRes.error._tag === 'RedirectRefused',",
             "  bodyCapped: !capRes.ok && capRes.error._tag === 'ResponseBodyTooLarge',",
+            "  truncFailed: !truncRes.ok && truncRes.error._tag === 'EgressTransportError',",
+            "  trickleTimedOut: !trickleRes.ok && trickleRes.error._tag === 'EgressTimeout',",
             "}));",
           ].join("\n"),
           "utf8",
@@ -564,6 +656,8 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
           untrustedFailed: true,
           redirectRefused: true,
           bodyCapped: true,
+          truncFailed: true,
+          trickleTimedOut: true,
         });
       } finally {
         rmSync(nodeWorkDir, { recursive: true, force: true });
