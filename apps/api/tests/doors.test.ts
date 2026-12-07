@@ -999,7 +999,26 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(slugSchemaText).toContain('"minLength":2');
     expect(slugSchemaText).toContain('"maxLength":63');
     expect(slugSchemaText).toContain('"pattern"');
-    expect(slugSchemaText).toContain('"api"');
-    expect(slugSchemaText).toContain('"webhooks"');
+    const allOf =
+      isRecord(slugSchema) && Array.isArray(slugSchema.allOf)
+        ? slugSchema.allOf
+        : [];
+    const notEntry = allOf.find((item) => isRecord(item) && isRecord(item.not));
+    const notPattern =
+      isRecord(notEntry) &&
+      isRecord(notEntry.not) &&
+      typeof notEntry.not.pattern === "string"
+        ? notEntry.not.pattern
+        : undefined;
+    expect(notPattern).toBeDefined();
+    if (notPattern !== undefined) {
+      const reservedRe = new RegExp(notPattern);
+      expect(reservedRe.test("api")).toBe(true);
+      expect(reservedRe.test("ADMIN")).toBe(true);
+      expect(reservedRe.test(" admin ")).toBe(true);
+      expect(reservedRe.test("  Webhooks  ")).toBe(true);
+      expect(reservedRe.test("admin-team")).toBe(false);
+      expect(reservedRe.test("  API-Create-1234  ")).toBe(false);
+    }
   });
 });

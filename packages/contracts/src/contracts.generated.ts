@@ -1666,25 +1666,7 @@ export const CREATE_WORKSPACE_INPUT_JSON_SCHEMA = {
       "allOf": [
         {
           "not": {
-            "enum": [
-              "admin",
-              "api",
-              "auth",
-              "health",
-              "invite",
-              "invites",
-              "login",
-              "logout",
-              "mcp",
-              "new",
-              "onboarding",
-              "openapi",
-              "settings",
-              "signup",
-              "trpc",
-              "v1",
-              "webhooks"
-            ]
+            "pattern": "^\\s*(?:[aA][dD][mM][iI][nN]|[aA][pP][iI]|[aA][uU][tT][hH]|[hH][eE][aA][lL][tT][hH]|[iI][nN][vV][iI][tT][eE]|[iI][nN][vV][iI][tT][eE][sS]|[lL][oO][gG][iI][nN]|[lL][oO][gG][oO][uU][tT]|[mM][cC][pP]|[nN][eE][wW]|[oO][nN][bB][oO][aA][rR][dD][iI][nN][gG]|[oO][pP][eE][nN][aA][pP][iI]|[sS][eE][tT][tT][iI][nN][gG][sS]|[sS][iI][gG][nN][uU][pP]|[tT][rR][pP][cC]|[vV]1|[wW][eE][bB][hH][oO][oO][kK][sS])\\s*$"
           }
         }
       ],

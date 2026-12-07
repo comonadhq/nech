@@ -55,6 +55,25 @@ const RESERVED_WORKSPACE_SLUG_LIST: readonly string[] = [
   ...RESERVED_WORKSPACE_SLUGS,
 ].sort();
 
+function buildCaseInsensitiveReservedSlugPattern(
+  slugs: readonly string[],
+): string {
+  const branches = slugs.map((slug) =>
+    Array.from(slug)
+      .map((char) =>
+        /[a-z]/i.test(char)
+          ? `[${char.toLowerCase()}${char.toUpperCase()}]`
+          : char,
+      )
+      .join(""),
+  );
+  return `^\\s*(?:${branches.join("|")})\\s*$`;
+}
+
+const RESERVED_WORKSPACE_SLUG_PATTERN = buildCaseInsensitiveReservedSlugPattern(
+  RESERVED_WORKSPACE_SLUG_LIST,
+);
+
 const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const WORKSPACE_SLUG_INPUT_PATTERN = /^\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\s*$/;
 const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -84,7 +103,7 @@ export const WorkspaceSlugInputSchema = Schema.String.check(
     (value) => !RESERVED_WORKSPACE_SLUGS.has(value.trim().toLowerCase()),
     {
       toJsonSchema: () => ({
-        not: { enum: RESERVED_WORKSPACE_SLUG_LIST },
+        not: { pattern: RESERVED_WORKSPACE_SLUG_PATTERN },
       }),
     },
   ),
