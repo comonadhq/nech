@@ -1613,11 +1613,59 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
       await expect(threadDrawer.getByText(rootToken)).toBeVisible();
 
+      const reopenRetryKeys: string[] = [];
+      let dropReopenOnce = true;
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/messages`,
+        async (route) => {
+          if (route.request().method() !== "POST") {
+            await route.continue();
+            return;
+          }
+          const bodyJson: unknown = route.request().postDataJSON();
+          if (
+            typeof bodyJson === "object" &&
+            bodyJson !== null &&
+            "idempotencyKey" in bodyJson &&
+            typeof bodyJson.idempotencyKey === "string"
+          ) {
+            reopenRetryKeys.push(bodyJson.idempotencyKey);
+          }
+          if (dropReopenOnce) {
+            dropReopenOnce = false;
+            await route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ invalid: true }),
+            });
+            return;
+          }
+          await route.continue();
+        },
+      );
+
       await threadDrawer
         .getByLabel("Reply in thread")
         .fill(`Thread only note ${threadOnlyToken}`);
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(
+        threadDrawer.getByText(
+          "Received an invalid thread reply confirmation.",
+        ),
+      ).toBeVisible();
+
+      await threadDrawer.getByRole("button", { name: "Close thread" }).click();
+      await expect(threadDrawer).toHaveCount(0);
+      await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
+      await expect(threadDrawer).toBeVisible();
+      await expect(threadDrawer.getByLabel("Reply in thread")).toHaveValue(
+        `Thread only note ${threadOnlyToken}`,
+      );
+      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
       await expect(threadDrawer.getByText(threadOnlyToken)).toBeVisible();
+      await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
+      expect(reopenRetryKeys.length).toBe(2);
+      expect(reopenRetryKeys[0]).toBe(reopenRetryKeys[1]);
 
       const capturedReplyKeys: string[] = [];
       let simulatePostDropOnce = true;
@@ -1805,6 +1853,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel("Edit message")
         .fill(`Launch plan revised ${editedToken}`);
       await alicePage.getByRole("button", { name: "Save changes" }).click();
+      await expect(alicePage.getByLabel("Edit message")).toHaveCount(0);
       await expect(alicePage.getByText(editedToken)).toBeVisible();
       await expect(
         alicePage

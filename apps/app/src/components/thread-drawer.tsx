@@ -12,6 +12,11 @@ import {
 } from "@nech/ui";
 import { Send, X } from "lucide-react";
 import * as React from "react";
+import {
+  createPendingSubmission,
+  toRetrySendInput,
+  type PendingSubmission,
+} from "../lib/pending-send";
 import { readApiError } from "../lib/shared";
 import {
   parseListThreadMessagesResponse,
@@ -24,6 +29,7 @@ import {
   MessageCard,
   type ActiveMemberOption,
 } from "./message-feed";
+import { usePendingThreadReply } from "./providers";
 
 interface ThreadDrawerProps {
   readonly workspaceSlug: string;
@@ -58,12 +64,24 @@ export function ThreadDrawer({
     React.useState<ListThreadMessagesResponseDto | null>(null);
   const [reloadTick, setReloadTick] = React.useState(0);
 
-  const [replyText, setReplyText] = React.useState("");
-  const [broadcast, setBroadcast] = React.useState(false);
-  const [mentionIds, setMentionIds] = React.useState<readonly string[]>([]);
-  const [pendingKey, setPendingKey] = React.useState<string | null>(null);
+  const { pendingReply, setPendingReply, clearAllPending } =
+    usePendingThreadReply(workspaceSlug, conversationId, threadRootMessageId);
+  const pendingReplyRef = React.useRef<PendingSubmission | null>(pendingReply);
+  pendingReplyRef.current = pendingReply;
+
+  const [replyText, setReplyText] = React.useState(
+    () => pendingReply?.text ?? "",
+  );
+  const [broadcast, setBroadcast] = React.useState(
+    () => pendingReply?.broadcastToChannel === true,
+  );
+  const [mentionIds, setMentionIds] = React.useState<readonly string[]>(
+    () => pendingReply?.mentionParticipantIds ?? [],
+  );
   const [sending, setSending] = React.useState(false);
-  const [sendError, setSendError] = React.useState<string | null>(null);
+  const [sendError, setSendError] = React.useState<string | null>(
+    () => pendingReply?.errorMessage ?? null,
+  );
   const replyAbortRef = React.useRef<AbortController | null>(null);
   const replySeqRef = React.useRef(0);
 
@@ -129,13 +147,13 @@ export function ThreadDrawer({
   React.useEffect(() => {
     replySeqRef.current += 1;
     replyAbortRef.current?.abort();
+    const restored = pendingReplyRef.current;
     setThread(null);
-    setReplyText("");
-    setBroadcast(false);
-    setMentionIds([]);
-    setPendingKey(null);
+    setReplyText(restored?.text ?? "");
+    setBroadcast(restored?.broadcastToChannel === true);
+    setMentionIds(restored?.mentionParticipantIds ?? []);
     setSending(false);
-    setSendError(null);
+    setSendError(restored?.errorMessage ?? null);
     return () => {
       replySeqRef.current += 1;
       replyAbortRef.current?.abort();
@@ -174,8 +192,30 @@ export function ThreadDrawer({
       setSendError("Enter a reply before sending.");
       return;
     }
-    const idempotencyKey = pendingKey ?? crypto.randomUUID();
-    setPendingKey(idempotencyKey);
+    const normalizedMentions = [...mentionIds];
+    const effectiveBroadcast = isChannel && broadcast;
+    const matchesPending =
+      pendingReply !== null &&
+      pendingReply.text === trimmed &&
+      (pendingReply.broadcastToChannel === true) === effectiveBroadcast &&
+      JSON.stringify(pendingReply.mentionParticipantIds ?? []) ===
+        JSON.stringify(normalizedMentions);
+    const idempotencyKey = matchesPending
+      ? pendingReply.idempotencyKey
+      : crypto.randomUUID();
+    const submission = createPendingSubmission({
+      idempotencyKey,
+      conversationId,
+      channelSlug: view.activeChannel?.slug ?? "thread",
+      channelName: view.activeChannel?.name ?? "Thread",
+      text: trimmed,
+      threadRootMessageId,
+      ...(effectiveBroadcast ? { broadcastToChannel: true } : {}),
+      ...(normalizedMentions.length > 0
+        ? { mentionParticipantIds: normalizedMentions }
+        : {}),
+    });
+    setPendingReply(submission);
     replyAbortRef.current?.abort();
     const controller = new AbortController();
     replyAbortRef.current = controller;
@@ -193,20 +233,12 @@ export function ThreadDrawer({
             accept: "application/json",
           },
           signal: controller.signal,
-          body: JSON.stringify({
-            conversationId,
-            idempotencyKey,
-            blocks: [{ type: "text", text: trimmed }],
-            threadRootMessageId,
-            ...(isChannel && broadcast ? { broadcastToChannel: true } : {}),
-            ...(mentionIds.length > 0
-              ? { mentionParticipantIds: mentionIds }
-              : {}),
-          }),
+          body: JSON.stringify(toRetrySendInput(submission)),
         },
       );
       if (replySeqRef.current !== reqSeq) return;
       if (response.status === 401) {
+        clearAllPending();
         window.location.assign("/login");
         return;
       }
@@ -218,22 +250,28 @@ export function ThreadDrawer({
       }
       if (replySeqRef.current !== reqSeq) return;
       if (!response.ok) {
-        setSendError(readApiError(payload, "Unable to post thread reply."));
+        const message = readApiError(payload, "Unable to post thread reply.");
+        setPendingReply({ ...submission, errorMessage: message });
+        setSendError(message);
         return;
       }
       if (parseSendMessageResponse(payload) === undefined) {
-        setSendError("Received an invalid thread reply confirmation.");
+        const message = "Received an invalid thread reply confirmation.";
+        setPendingReply({ ...submission, errorMessage: message });
+        setSendError(message);
         return;
       }
+      setPendingReply(null);
       setReplyText("");
       setBroadcast(false);
       setMentionIds([]);
-      setPendingKey(null);
       await refreshBoth();
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       if (replySeqRef.current === reqSeq) {
-        setSendError("Network error while posting thread reply.");
+        const message = "Network error while posting thread reply.";
+        setPendingReply({ ...submission, errorMessage: message });
+        setSendError(message);
       }
     } finally {
       if (replySeqRef.current === reqSeq) {
@@ -351,7 +389,7 @@ export function ThreadDrawer({
               value={replyText}
               onChange={(e) => {
                 setReplyText(e.target.value);
-                setPendingKey(null);
+                setPendingReply(null);
               }}
               disabled={!canReply || sending}
             />
@@ -361,7 +399,7 @@ export function ThreadDrawer({
               disabled={!canReply || sending}
               onChange={(nextIds) => {
                 setMentionIds(nextIds);
-                setPendingKey(null);
+                setPendingReply(null);
               }}
               label="Mention in reply"
             />
@@ -373,7 +411,7 @@ export function ThreadDrawer({
                   disabled={!canReply || sending}
                   onCheckedChange={(checked) => {
                     setBroadcast(checked === true);
-                    setPendingKey(null);
+                    setPendingReply(null);
                   }}
                 />
                 <Label
