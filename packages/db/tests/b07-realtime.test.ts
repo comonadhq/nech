@@ -634,6 +634,7 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
           e.t === "membership.changed" && e.c === rtConvId && e.p === bobPartId,
       );
 
+      parsedEvents.length = 0;
       const promoted = await withRlsTransaction(rlsDb, alice, (tx) =>
         updateChannelMemberRoleInTx(tx, alice, {
           conversationId: rtConvId,
@@ -642,7 +643,13 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         }),
       );
       expect(promoted.ok).toBe(true);
+      await waitForNotification(
+        parsedEvents,
+        (e) =>
+          e.t === "membership.changed" && e.c === rtConvId && e.p === bobPartId,
+      );
 
+      parsedEvents.length = 0;
       const instrRes = await withRlsTransaction(rlsDb, alice, (tx) =>
         publishChannelInstructionsInTx(tx, alice, {
           conversationId: rtConvId,
@@ -650,6 +657,12 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         }),
       );
       expect(instrRes.ok).toBe(true);
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "channel.updated" && e.c === rtConvId,
+      );
+
+      parsedEvents.length = 0;
       const renamed = await withRlsTransaction(rlsDb, alice, (tx) =>
         updateChannelInTx(tx, alice, {
           conversationId: rtConvId,
@@ -657,7 +670,12 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         }),
       );
       expect(renamed.ok).toBe(true);
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "channel.updated" && e.c === rtConvId,
+      );
 
+      parsedEvents.length = 0;
       const removed = await withRlsTransaction(rlsDb, alice, (tx) =>
         removeConversationMemberInTx(tx, alice, {
           conversationId: rtConvId,
@@ -665,7 +683,13 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         }),
       );
       expect(removed.ok).toBe(true);
+      await waitForNotification(
+        parsedEvents,
+        (e) =>
+          e.t === "membership.changed" && e.c === rtConvId && e.p === bobPartId,
+      );
 
+      parsedEvents.length = 0;
       const archived = await withRlsTransaction(rlsDb, alice, (tx) =>
         archiveChannelInTx(tx, alice, rtConvId),
       );
@@ -698,25 +722,119 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         values (${tempCredId}::uuid, ${wsAId}::uuid, ${tempPartId}::uuid, ${tempConnId}::uuid, 'machine', ${hashBearerToken(`nech_temp_${randomUUID()}`)}, array['messages:read']::text[])
       `;
 
+      parsedEvents.length = 0;
       await admin`update private.credentials set scopes = array['messages:send']::text[] where id = ${tempCredId}::uuid`;
       await waitForNotification(
         parsedEvents,
         (e) => e.t === "auth.credential" && e.k === tempCredId,
       );
+      parsedEvents.length = 0;
+      await admin`update private.credentials set expires_at = clock_timestamp() + interval '5 minutes' where id = ${tempCredId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.credential" && e.k === tempCredId,
+      );
+      parsedEvents.length = 0;
+      await admin`update private.credentials set revoked_at = clock_timestamp() where id = ${tempCredId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.credential" && e.k === tempCredId,
+      );
+      parsedEvents.length = 0;
+      await admin`delete from private.credentials where id = ${tempCredId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.credential" && e.k === tempCredId,
+      );
+
+      parsedEvents.length = 0;
       await admin`update public.connections set status = 'revoked', revoked_at = clock_timestamp() where id = ${tempConnId}::uuid`;
       await waitForNotification(
         parsedEvents,
         (e) => e.t === "auth.connection" && e.k === tempConnId,
       );
+      parsedEvents.length = 0;
+      await admin`delete from public.connections where id = ${tempConnId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.connection" && e.k === tempConnId,
+      );
+
+      parsedEvents.length = 0;
       await admin`update public.contacts set scopes = array[]::text[] where id = ${tempContactId}::uuid`;
       await waitForNotification(
         parsedEvents,
         (e) => e.t === "auth.contact" && e.k === tempContactId,
       );
+      parsedEvents.length = 0;
+      await admin`update public.contacts set revoked_at = clock_timestamp() where id = ${tempContactId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.contact" && e.k === tempContactId,
+      );
+      parsedEvents.length = 0;
+      await admin`delete from public.contacts where id = ${tempContactId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.contact" && e.k === tempContactId,
+      );
+
+      parsedEvents.length = 0;
+      await admin`update public.participants set role = 'admin' where id = ${tempPartId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.participant" && e.p === tempPartId,
+      );
+      parsedEvents.length = 0;
       await admin`update public.participants set revoked_at = clock_timestamp() where id = ${tempPartId}::uuid`;
       await waitForNotification(
         parsedEvents,
         (e) => e.t === "auth.participant" && e.p === tempPartId,
+      );
+      parsedEvents.length = 0;
+      await admin`delete from public.participants where id = ${tempPartId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "auth.participant" && e.p === tempPartId,
+      );
+
+      parsedEvents.length = 0;
+      await admin`
+        delete from public.conversation_members
+         where workspace_id = ${wsAId}::uuid
+           and conversation_id = ${rtConvId}::uuid
+           and participant_id = ${bobPartId}::uuid
+      `;
+      await waitForNotification(
+        parsedEvents,
+        (e) =>
+          e.t === "membership.changed" && e.c === rtConvId && e.p === bobPartId,
+      );
+
+      const delChanRes = await withRlsTransaction(rlsDb, alice, (tx) =>
+        createChannelInTx(tx, alice, {
+          slug: `rt-del-${randomUUID().slice(0, 6)}`,
+          name: "RT Delete Channel",
+          purpose: "Delete trigger verification",
+          kind: "private_channel",
+        }),
+      );
+      expect(delChanRes.ok).toBe(true);
+      if (!delChanRes.ok) return;
+      const delConvId = delChanRes.value.conversationId;
+
+      parsedEvents.length = 0;
+      await admin`delete from public.channels where workspace_id = ${wsAId}::uuid and conversation_id = ${delConvId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "channel.updated" && e.c === delConvId,
+      );
+
+      parsedEvents.length = 0;
+      await admin`delete from public.conversations where workspace_id = ${wsAId}::uuid and id = ${delConvId}::uuid`;
+      await waitForNotification(
+        parsedEvents,
+        (e) => e.t === "conversation.updated" && e.c === delConvId,
       );
 
       for (const raw of rawPayloads) {
@@ -933,8 +1051,17 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       expect(upgListener.ok).toBe(true);
       if (upgListener.ok) {
         try {
-          await upgAdmin`truncate table private.credentials`;
-          await waitForNotification(upgEvents, (e) => e.t === "revoke_all");
+          for (const stmt of [
+            "truncate table private.credentials",
+            "truncate table public.contacts cascade",
+            "truncate table public.connections cascade",
+            "truncate table public.conversation_members cascade",
+            "truncate table public.participants cascade",
+          ]) {
+            upgEvents.length = 0;
+            await upgAdmin.unsafe(stmt);
+            await waitForNotification(upgEvents, (e) => e.t === "revoke_all");
+          }
         } finally {
           await upgListener.value.close();
         }
