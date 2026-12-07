@@ -359,4 +359,101 @@ describe("packages/application delivery drain and sweep orchestration", () => {
     );
     expect(listExit._tag).toBe("Failure");
   });
+
+  test("skips in-run retry sleeps during multi-tenant runDeliverySweep so failing outboxes do not starve sibling tenants", async () => {
+    const targets: DueOutboxItem[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      targets.push({
+        workspaceId: must(parseWorkspaceId(randomUUID())),
+        outboxId: must(parseOutboxId(randomUUID())),
+      });
+    }
+    const failingOutboxes = new Set(targets.slice(0, 4).map((t) => t.outboxId));
+    const healthyOutbox = targets[4]?.outboxId;
+    const claimedOnce = new Set<string>();
+    const sleeps: number[] = [];
+    let now = 800_000;
+
+    const uow: WorkerUnitOfWorkService = {
+      authorizeWorker: (w, o) => makeWorker(w, o),
+      expandOutbox: () =>
+        Effect.succeed<ExpandOutboxOutcome>({
+          kind: "expanded",
+          targetCount: 1,
+        }),
+      claimAndLoadDelivery: (principal) =>
+        Effect.sync((): ClaimedDeliveryWork => {
+          if (!claimedOnce.has(principal.outboxId)) {
+            claimedOnce.add(principal.outboxId);
+            return {
+              kind: "claimed",
+              deliveryId: must(parseDeliveryId(randomUUID())),
+              leaseToken: 1n,
+              attempt: 1,
+              connectionId: must(parseConnectionId(randomUUID())),
+              destinationUrl: failingOutboxes.has(principal.outboxId)
+                ? "https://hooks.example.test/flaky"
+                : "https://hooks.example.test/healthy",
+              targetActive: true,
+              envelopes: [],
+              rawBody: "{}",
+            };
+          }
+          if (failingOutboxes.has(principal.outboxId)) {
+            return { kind: "none", nextDueAt: new Date(now + 15_000) };
+          }
+          return { kind: "none", nextDueAt: null };
+        }),
+      completeDelivery: (_principal, input) =>
+        Effect.succeed<CompleteDeliveryOutcome>(
+          input.verdict.kind === "sent"
+            ? { kind: "ok", status: "sent", nextAttemptAt: null }
+            : {
+                kind: "ok",
+                status: "pending",
+                nextAttemptAt: new Date(now + (input.retryDelayMs ?? 15_000)),
+              },
+        ),
+      listDueOutbox: () => Effect.succeed(targets),
+    };
+
+    const layer = Layer.mergeAll(
+      Layer.succeed(WorkerUnitOfWork, uow),
+      Layer.succeed(OutboundWebhookSender, {
+        send: (input) =>
+          Effect.succeed(
+            input.destinationUrl.endsWith("/healthy")
+              ? { _tag: "HttpResponse", status: 200 }
+              : { _tag: "HttpResponse", status: 503 },
+          ),
+      }),
+      Layer.succeed(DeliveryEnvironment, {
+        nowMs: () => now,
+        random: () => 0,
+        sleep: (ms) =>
+          Effect.sync(() => {
+            sleeps.push(ms);
+            now += ms;
+          }),
+        defaultCutoffMs: 35_000,
+      }),
+    );
+
+    const sweep = await Effect.runPromise(
+      runDeliverySweep({ concurrency: 4 }).pipe(Effect.provide(layer)),
+    );
+    expect(sleeps).toEqual([]);
+    expect(sweep).toEqual({
+      scanned: 5,
+      processed: 5,
+      sent: 1,
+      retrying: 4,
+      deadLettered: 0,
+      staleLease: 0,
+      stoppedBy: "drained",
+    });
+    expect(healthyOutbox !== undefined && claimedOnce.has(healthyOutbox)).toBe(
+      true,
+    );
+  });
 });

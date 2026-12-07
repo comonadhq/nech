@@ -136,6 +136,7 @@ export class DeliveryEnvironment extends Context.Service<
 
 export interface ExecuteDeliveryOptions {
   readonly deadlineMs?: number | undefined;
+  readonly sleepForRetry?: boolean | undefined;
 }
 
 export interface RunDeliverySweepOptions {
@@ -170,6 +171,7 @@ export function executeDeliveryJob(
     const deadlineMs =
       options?.deadlineMs ??
       env.nowMs() + resolveDefaultCutoffMs(env.defaultCutoffMs);
+    const sleepForRetry = options?.sleepForRetry ?? true;
 
     const principal = yield* workerUow.authorizeWorker(
       command.workspaceId,
@@ -254,7 +256,7 @@ export function executeDeliveryJob(
           deadLettered += 1;
           continue;
         case "none": {
-          if (claimed.nextDueAt !== null) {
+          if (sleepForRetry && claimed.nextDueAt !== null) {
             const nextDueMs = claimed.nextDueAt.getTime();
             const nowMs = env.nowMs();
             if (nextDueMs <= nowMs && nowMs < deadlineMs) {
@@ -395,7 +397,10 @@ export function runDeliverySweep(
             hitDeadline = true;
             return;
           }
-          const result = yield* executeDeliveryJob(target, { deadlineMs }).pipe(
+          const result = yield* executeDeliveryJob(target, {
+            deadlineMs,
+            sleepForRetry: false,
+          }).pipe(
             Effect.catch((error) => {
               options?.onTargetError?.(target, error);
               return Effect.succeed<DeliveryJobResult | undefined>(undefined);
