@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import {
   authenticateBearerToken,
@@ -909,6 +910,113 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       }
     } finally {
       await listener.value.close();
+    }
+
+    const parsedPg = new URL(RUNTIME_URL);
+    const pgHost = parsedPg.hostname;
+    const pgPort = Number(parsedPg.port || "5432");
+    let dropSecondOnListen = true;
+    let proxyConnCount = 0;
+    const proxySockets = new Set<Socket>();
+    const proxy = createServer((clientSocket) => {
+      proxyConnCount += 1;
+      const connNo = proxyConnCount;
+      const upstream = createConnection({ host: pgHost, port: pgPort });
+      proxySockets.add(clientSocket);
+      proxySockets.add(upstream);
+      const cleanup = (): void => {
+        proxySockets.delete(clientSocket);
+        proxySockets.delete(upstream);
+      };
+      clientSocket.on("close", cleanup);
+      upstream.on("close", cleanup);
+      clientSocket.on("error", () => upstream.destroy());
+      upstream.on("error", () => clientSocket.destroy());
+      let sawListen = false;
+      clientSocket.on("data", (chunk) => {
+        if (
+          connNo === 2 &&
+          dropSecondOnListen &&
+          chunk.toString("utf8").includes("nech_realtime")
+        ) {
+          sawListen = true;
+        }
+        upstream.write(chunk);
+      });
+      upstream.on("data", (chunk) => {
+        clientSocket.write(chunk);
+        if (connNo === 2 && dropSecondOnListen && sawListen) {
+          dropSecondOnListen = false;
+          clientSocket.end();
+          upstream.end();
+        }
+      });
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const addr = proxy.address();
+    if (addr === null || typeof addr === "string") {
+      proxy.close();
+      throw new Error("proxy failed to bind");
+    }
+    const proxiedUrl = new URL(RUNTIME_URL);
+    proxiedUrl.hostname = "127.0.0.1";
+    proxiedUrl.port = String(addr.port);
+
+    const proxyEvents: RealtimeNotification[] = [];
+    let proxyReconnects = 0;
+    let proxyCloses = 0;
+    const proxiedListener = await createRealtimeListener({
+      connectionString: proxiedUrl.toString(),
+      onNotification: (raw) => {
+        const parsed = parseRealtimeNotification(raw);
+        if (parsed.ok) proxyEvents.push(parsed.value);
+      },
+      onListen: ({ reconnect }) => {
+        if (reconnect) proxyReconnects += 1;
+      },
+      onClose: () => {
+        proxyCloses += 1;
+      },
+    });
+    expect(proxiedListener.ok).toBe(true);
+    try {
+      for (const s of proxySockets) {
+        s.destroy();
+      }
+      const proxyDeadline = Date.now() + 4000;
+      while (Date.now() < proxyDeadline && proxyConnCount < 3) {
+        await Bun.sleep(25);
+      }
+      expect(dropSecondOnListen).toBe(false);
+      expect(proxyConnCount).toBeGreaterThanOrEqual(3);
+      while (Date.now() < proxyDeadline && proxyReconnects < 1) {
+        await Bun.sleep(25);
+      }
+      expect(proxyCloses).toBeGreaterThanOrEqual(1);
+      const afterProxyReconnect = await appendMessage(rlsDb, alice, {
+        conversationId: generalAId,
+        idempotencyKey: must(
+          parseIdempotencyKey(`b07-proxy-rec-${randomUUID()}`),
+        ),
+        blocks: [{ type: "text", text: "After mid-reconnect drop" }],
+      });
+      expect(afterProxyReconnect.ok).toBe(true);
+      if (afterProxyReconnect.ok) {
+        await waitForNotification(
+          proxyEvents,
+          (e) =>
+            e.t === "message.created" && e.m === afterProxyReconnect.value.id,
+          2000,
+        );
+      }
+    } finally {
+      if (proxiedListener.ok) {
+        await proxiedListener.value.close();
+      }
+      for (const s of proxySockets) {
+        s.destroy();
+      }
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
     }
   });
 

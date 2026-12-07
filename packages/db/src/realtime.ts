@@ -708,14 +708,17 @@ export async function createRealtimeListener(
   config: RealtimeListenerConfig,
 ): Promise<Result<RealtimeListenerHandle, StorageFailure>> {
   let closed = false;
+  let starting = true;
   let isConnected = false;
   let listenCount = 0;
   let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnecting = false;
+  let needsReconnect = false;
+  let connectionEpoch = 0;
 
   const scheduleReconnect = (): void => {
-    if (closed || reconnecting || reconnectTimer !== null) return;
+    if (closed || starting || reconnecting || reconnectTimer !== null) return;
     const delayMs = Math.min(100 * 2 ** reconnectAttempts, 5000);
     reconnectAttempts += 1;
     reconnectTimer = setTimeout(() => {
@@ -727,6 +730,8 @@ export async function createRealtimeListener(
   const runReconnect = async (): Promise<void> => {
     if (closed || reconnecting) return;
     reconnecting = true;
+    needsReconnect = false;
+    let succeeded = false;
     try {
       const roleRows = await client<{ current_user: string }[]>`
         select current_user::text as current_user
@@ -737,20 +742,27 @@ export async function createRealtimeListener(
           `realtime listener must run as nech_runtime, got "${String(roleRows[0]?.current_user)}"`,
         );
       }
+      const epochBeforeListen = connectionEpoch;
       await client.unsafe(`listen "${REALTIME_CHANNEL}"`);
       if (closed) return;
+      if (connectionEpoch !== epochBeforeListen) {
+        needsReconnect = true;
+        return;
+      }
       isConnected = true;
       reconnectAttempts = 0;
       listenCount += 1;
+      succeeded = true;
       config.onListen?.({ reconnect: listenCount > 1 });
     } catch {
-      if (!closed) {
-        reconnecting = false;
+      succeeded = false;
+    } finally {
+      reconnecting = false;
+      if (!closed && (!succeeded || needsReconnect || !isConnected)) {
+        needsReconnect = false;
         scheduleReconnect();
-        return;
       }
     }
-    reconnecting = false;
   };
 
   const client = postgres(config.connectionString, {
@@ -767,9 +779,15 @@ export async function createRealtimeListener(
     },
     onclose: () => {
       if (closed) return;
+      connectionEpoch += 1;
       if (isConnected) {
         isConnected = false;
         config.onClose?.();
+      }
+      if (starting) return;
+      if (reconnecting) {
+        needsReconnect = true;
+        return;
       }
       scheduleReconnect();
     },
@@ -781,6 +799,8 @@ export async function createRealtimeListener(
     `;
     const currentUser = roleRows[0]?.current_user;
     if (currentUser !== "nech_runtime") {
+      closed = true;
+      starting = false;
       await client.end({ timeout: 5 });
       return {
         ok: false,
@@ -791,7 +811,14 @@ export async function createRealtimeListener(
       };
     }
 
+    const epochBeforeListen = connectionEpoch;
     await client.unsafe(`listen "${REALTIME_CHANNEL}"`);
+    if (connectionEpoch !== epochBeforeListen) {
+      throw new Error(
+        "realtime listener connection closed during startup LISTEN",
+      );
+    }
+    starting = false;
     isConnected = true;
     listenCount = 1;
     config.onListen?.({ reconnect: false });
@@ -820,6 +847,7 @@ export async function createRealtimeListener(
     };
   } catch (error) {
     closed = true;
+    starting = false;
     if (reconnectTimer !== null) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
