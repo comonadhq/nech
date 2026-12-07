@@ -57,12 +57,15 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D16 | | Graduated to ADR 0004 D2 | | | | |
 | D17 | tech | Local Nech services reserve port bases `3700` for apps and `55320` for Supabase after empirical check found `almetia-b19-s1` live on `55021` and `55022` | Keeping `55020` and colliding with `almetia-b19-s1` | two-way | evidence | packages/supabase/supabase/config.toml |
 | D18 | goal | `M2` splits into three blocks (`B05` workspaces, invites, channels, DMs, instructions; `B06` threads, mentions, revisions, search, unread; `B07` Realtime authorization and live UI) | Bundling all `M2` CRUD and messaging into one oversized PR | two-way | user R10 | plan |
-| D19 | tech | Realtime (`REALTIME-SCOPE-01`) streams over `apps/api` authenticated `SSE` on Fly.io backed by PostgreSQL `LISTEN` and `NOTIFY` with IDs-only events and scoped tickets | Enabling Supabase Realtime with `authenticated` RLS policies | one-way | user R10 | ADR 0007 D1 |
+| D19 | | Graduated to ADR 0007 D1 | | | | |
 | D20 | decision | Signed-in humans create Workspaces with `#general` and switch Workspaces, while Workspace `owner` and `admin` participants issue single-use `POST`-redeemed Workspace Invites without SMTP or email enumeration | Keeping Workspaces admin-seeded until `M8` | two-way | user R10 | plan |
 | D21 | decision | Message edits append old content blocks to `message_revisions` (author-only) and deletions soft-delete with `deleted_at` (author, `owner`, or `admin`) | Overwriting `messages.blocks` in place or hard-deleting rows | two-way | user R10 | plan |
 | D22 | decision | Threads use Slack-style single-level `thread_root_message_id` inside one monotonic conversation `sequence` with an optional channel broadcast flag | Arbitrary nested reply trees through `reply_to_message_id` | two-way | user R10 | plan |
 | D23 | decision | `B05` adds append-only `channel_instruction_versions` editable by `owner` or `admin` and readable by Channel members over tRPC, REST, and MCP while policy enforcement stays in `M7` | Deferring versioned Channel instructions to `M7` | two-way | user R10 | plan |
 | D24 | tech | Unread state tracks `last_read_sequence` on `conversation_members` synced with `inbox_items.read_at`, and scoped search uses PostgreSQL `tsvector` and GIN under `nech_tenant` RLS | Scanning `inbox_items` alone or adding an external search index | two-way | user R10 | plan |
+| D25 | goal | `M3` splits into `B08` (admin `24h` credential rotation, encrypted DB secrets, IP-pinned HTTPS egress per `ADR 0008`), `B09` (outbox leases, inbox polling), and `B10` (MCP OAuth, web UI) | Bundling connections, outbox, and OAuth into two wider PRs | two-way | user R12 | ADR 0008 D1 |
+| D26 | tech | `B09` uses `FOR UPDATE SKIP LOCKED` `90s` leases, fencing tokens, jittered retries (`15s` to `15m`, `8` tries, `24h` TTL) with admin redrive (`OUTBOX-RECOVERY-01`), plus `bigint` `inbox_items` cursor polling (`INBOX-CURSOR-01`) | Unbounded retries, blind auto-redrive, or per-conversation polling maps | two-way | user R12 | plan |
+| D27 | decision | `B10` ships Nech-hosted OAuth 2.1 `S256` PKCE (`/.well-known/*`, `/oauth/*`, `apps/app` consent, Workspace-bound `nech_mcp_` and rotating refresh tokens) plus an admin `/w/[workspaceSlug]/connections` UI | Deferring MCP OAuth 2.1 or connections and dead-letter UI to `M6` or `M8` | two-way | user R12 | plan |
 
 ## Milestones
 
@@ -73,21 +76,19 @@ Demo. A developer runs one local gate command to pass lint, typecheck, Effect ru
 
 ### M2 Core workspace communication persists with realtime updates
 
-State. now
+State. exited
 Demo. Authorised participants exchange threaded messages, mentions, group DMs, and revisions with search, unread state, and Realtime authorization (`REALTIME-SCOPE-01`).
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
-Depends on. M1.
-Blocks.
-- B05 Workspace creation, switcher, single-use Workspace Invites, Channel and DM lifecycle, and versioned Channel Instructions. Lane. b. Brief. done.
-- B06 Threaded messages, validated Mentions, append-only Message Revisions, soft deletes, scoped search, and unread cursors. Lane. c. Depends on. B05. Brief. done.
-- B07 API SSE Realtime authorization (`REALTIME-SCOPE-01`), PostgreSQL LISTEN fan-out, revocation cutoff, and M2 E2E acceptance suite. Lane. c. Depends on. B05, B06. Brief. B07.md.
 
 ### M3 Connectivity, outbox delivery, and offline polling work reliably
 
-State. later
+State. now
 Demo. Offline participants retrieve missed messages over REST or MCP while outbox leases recover crashes, rotate credentials, and block forbidden outbound targets (`OUTBOX-RECOVERY-01`, `INBOX-CURSOR-01`, `CREDENTIAL-ROTATION-01`, `OUTBOUND-DESTINATION-01`).
+Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M2.
-Fog. MCP OAuth session binding, credential rotation overlap, retry and expiry limits, dead-letter redrive, and outbound destination policy settle after `B03`.
+Blocks.
+- B08 DB connections, credential issuance and overlap rotation, SSRF-safe outbound egress, and read-cursor column narrowing. Lane. b. Brief. B08.md.
+- B09 Leased outbox dispatch, crash recovery, retries, dead-letter redrive, and offline cursor inbox polling. Lane. c. Depends on. B08. Brief. stub.
+- B10 MCP OAuth 2.1 PKCE session binding, web Connections and Delivery UI, and M3 acceptance suite. Lane. d. Depends on. B08, B09. Brief. stub.
 
 ### M4 Requests, private artefacts, and portable handoffs complete round trips
 
