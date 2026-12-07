@@ -88,7 +88,13 @@
       "SDK",
       "DM",
       "DMs",
-      "EU"
+      "EU",
+      "Channel Instruction",
+      "Workspace Invite",
+      "Thread",
+      "Mention",
+      "Message Revision",
+      "SSE"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

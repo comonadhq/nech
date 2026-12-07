@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  buildClearPendingInviteCookieOptions,
+  PENDING_INVITE_COOKIE_NAME,
+} from "../../../../lib/invite-cookie";
+import {
   assertSameOriginMutation,
   getCanonicalWebOrigin,
   NO_STORE_HEADERS,
@@ -66,5 +70,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
   }
+  response.cookies.set(
+    PENDING_INVITE_COOKIE_NAME,
+    "",
+    buildClearPendingInviteCookieOptions(canonicalOrigin),
+  );
   return response;
 }

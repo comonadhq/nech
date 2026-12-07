@@ -26,13 +26,15 @@ import { isRecord, readApiError } from "../lib/shared";
 interface LoginFormProps {
   readonly nextPath: string;
   readonly initialNotice: string | null;
+  readonly initialMode?: "signin" | "signup" | undefined;
 }
 
 export function LoginForm({
   nextPath,
   initialNotice,
+  initialMode = "signin",
 }: LoginFormProps): React.JSX.Element {
-  const [mode, setMode] = React.useState<"signin" | "signup">("signin");
+  const [mode, setMode] = React.useState<"signin" | "signup">(initialMode);
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);

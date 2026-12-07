@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "change": "b05-s1",
+  "base": "28a3811d234b88800a45fc2d479361f3b019bd00",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B05-SQL-RLS-01" },
+    { "path": "CONTEXT.md", "obligation": "B05-SQL-RLS-01" },
+    { "path": "apps/api/**", "obligation": "REST-PATH-PARITY-01" },
+    { "path": "apps/app/**", "obligation": "WEB-CANONICAL-ROUTES-01" },
+    { "path": "docs/**", "obligation": "B05-SQL-RLS-01" },
+    {
+      "path": "formal/B05WorkspaceInvite.*",
+      "obligation": "INVITE-REDEEM-RACE-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "CHANNEL-MUTATION-AUTH-01"
+    },
+    { "path": "packages/auth/**", "obligation": "WORKSPACE-CREATE-AUTH-01" },
+    { "path": "packages/contracts/**", "obligation": "REST-PATH-PARITY-01" },
+    { "path": "packages/db/**", "obligation": "WORKSPACE-CREATE-ATOMIC-01" },
+    {
+      "path": "packages/domain/**",
+      "obligation": "CHANNEL-INSTRUCTIONS-READ-01"
+    },
+    { "path": "packages/runtime/**", "obligation": "MCP-SCOPE-FILTER-01" },
+    { "path": "packages/supabase/**", "obligation": "B05-SQL-RLS-01" },
+    { "path": "tests/**", "obligation": "B05-SQL-RLS-01" },
+    { "path": "tooling/**", "obligation": "B05-SQL-RLS-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/db/src/workspaces.ts",
+      "symbol": "WorkspaceRecord"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Channel Instruction",
+      "Workspace Invite",
+      "Message",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "A Workspace Invite redeems at most once through POST and GET previews never mutate state",
+        "modelRef": "InviteSingleUse"
+      },
+      {
+        "name": "A previously revoked human participant is never reinstated by redeeming a Workspace Invite",
+        "modelRef": "RevokedHumanNeverReinstated"
+      },
+      {
+        "name": "Concurrent 1-to-1 DM creates converge on at most one pair conversation and Channel Instructions increment monotonically",
+        "modelRef": "UniqueDmPerPair"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0005-credential-lookup-and-revoke-write-locking.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0007-api-sse-realtime-and-scoped-stream-tickets.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b05-s1-links.json",
+      "criteria": [
+        "WORKSPACE-CREATE-AUTH-01",
+        "WORKSPACE-CREATE-SLUG-01",
+        "WORKSPACE-CREATE-ATOMIC-01",
+        "WORKSPACE-CREATE-RETRY-01",
+        "B05-SQL-RLS-01",
+        "INVITE-GET-SAFE-01",
+        "INVITE-SECRET-01",
+        "INVITE-REDEEM-RACE-01",
+        "INVITE-UNAVAILABLE-01",
+        "INVITE-MANAGE-AUTH-01",
+        "CHANNEL-PUBLIC-JOIN-01",
+        "EXTERNAL-CONTACT-ISOLATION-01",
+        "CHANNEL-MUTATION-AUTH-01",
+        "CHANNEL-SLUG-01",
+        "CHANNEL-LAST-OWNER-01",
+        "CONVERSATION-DELETE-01",
+        "DM-DEDUPE-RACE-01",
+        "DM-INACTIVE-PAIR-01",
+        "GROUP-DM-PARTICIPANTS-01",
+        "CHANNEL-INSTRUCTIONS-PUBLISH-01",
+        "CHANNEL-INSTRUCTIONS-IMMUTABLE-01",
+        "CHANNEL-INSTRUCTIONS-READ-01",
+        "REST-PATH-PARITY-01",
+        "MCP-SCOPE-FILTER-01",
+        "WEB-MUTATION-ORIGIN-01",
+        "WEB-INVITE-RETURN-01",
+        "WEB-CANONICAL-ROUTES-01",
+        "WEB-ROUTE-PRIVACY-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "WorkspaceCreateFailure",
+      "observation": "PostgreSQL FORCE RLS rows, all-doors HTTP/tRPC/MCP outputs, and Playwright browser state across two independent human sessions",
+      "rejection": "Expected auth, authorization, slug conflict, invite unavailability, sole-owner, archival, and rate-limit failures return typed Result errors mapped to uniform API codes without token leakage"
+    },
+    "objects": [
+      {
+        "name": "CreateWorkspaceInput",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "CreateWorkspaceInput"
+        }
+      },
+      {
+        "name": "WorkspaceRecord",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "WorkspaceRecord"
+        }
+      },
+      {
+        "name": "CreateWorkspaceResponse",
+        "link": {
+          "path": "packages/domain/src/workspaces.ts",
+          "symbol": "CreateWorkspaceResponse"
+        }
+      },
+      {
+        "name": "IssueInviteInput",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "IssueInviteInput"
+        }
+      },
+      {
+        "name": "InviteTokenRecord",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "InviteTokenRecord"
+        }
+      },
+      {
+        "name": "RedeemInviteInput",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "RedeemInviteInput"
+        }
+      },
+      {
+        "name": "WorkspaceMembership",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "WorkspaceMembership"
+        }
+      },
+      {
+        "name": "RedeemWorkspaceInviteResponse",
+        "link": {
+          "path": "packages/domain/src/workspaces.ts",
+          "symbol": "RedeemWorkspaceInviteResponse"
+        }
+      },
+      {
+        "name": "CreateDirectMessageInput",
+        "link": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "CreateDirectMessageInput"
+        }
+      },
+      {
+        "name": "ConversationMembershipState",
+        "link": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "ConversationMembershipState"
+        }
+      },
+      {
+        "name": "PublishInstructionsInput",
+        "link": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "PublishInstructionsInput"
+        }
+      },
+      {
+        "name": "ChannelInstructionVersionRecord",
+        "link": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "ChannelInstructionVersionRecord"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "createWorkspaceWithGeneral",
+        "from": "CreateWorkspaceInput",
+        "to": "WorkspaceRecord",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "createWorkspaceWithGeneral"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toCreateWorkspaceWireRecord",
+        "from": "WorkspaceRecord",
+        "to": "CreateWorkspaceResponse",
+        "link": {
+          "path": "packages/domain/src/workspaces.ts",
+          "symbol": "toCreateWorkspaceWireRecord"
+        },
+        "effects": []
+      },
+      {
+        "name": "issueWorkspaceInviteInTx",
+        "from": "IssueInviteInput",
+        "to": "InviteTokenRecord",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "issueWorkspaceInviteInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "redeemWorkspaceInvite",
+        "from": "RedeemInviteInput",
+        "to": "WorkspaceMembership",
+        "link": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "redeemWorkspaceInvite"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toRedeemWorkspaceInviteWireRecord",
+        "from": "WorkspaceMembership",
+        "to": "RedeemWorkspaceInviteResponse",
+        "link": {
+          "path": "packages/domain/src/workspaces.ts",
+          "symbol": "toRedeemWorkspaceInviteWireRecord"
+        },
+        "effects": []
+      },
+      {
+        "name": "createDirectMessageInTx",
+        "from": "CreateDirectMessageInput",
+        "to": "ConversationMembershipState",
+        "link": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "createDirectMessageInTx"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "publishChannelInstructionsInTx",
+        "from": "PublishInstructionsInput",
+        "to": "ChannelInstructionVersionRecord",
+        "link": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "publishChannelInstructionsInTx"
+        },
+        "effects": ["network"]
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["createWorkspaceWithGeneral", "toCreateWorkspaceWireRecord"],
+        "op": ">=>"
+      },
+      {
+        "arrows": [
+          "redeemWorkspaceInvite",
+          "toRedeemWorkspaceInviteWireRecord"
+        ],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two onboarding or conversation lifecycle executions are equal when they converge on identical Workspace, Invite consumption, Conversation membership, DM pair key, and Channel Instruction version rows under FORCE RLS",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:workspace-create-retry"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:invite-redeem-race"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:dm-dedupe-and-private-rls"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b05-sql-rls"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:channel-instructions-publish"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:parity-doors"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b05-workspaces.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "Pre-tenant SECURITY DEFINER write isolation under nech_bootstrap_writer, SHA-256 invite token hashing and row-locked single-use redemption, base-table membership-only RLS with narrow public-channel discovery helpers, SAVEPOINT DM pair deduplication, serialized channel instruction versioning, flat PATCH/DELETE all-doors projection, scope-filtered MCP discovery, and HttpOnly server-side invite continuation cookies",
+    "callersKnow": [
+      "Any verified human JWT can create a Workspace with a default #general channel subject to global slug uniqueness, idempotent replay, and abuse limits",
+      "Workspace Invites never redeem on GET or HEAD, hide Workspace metadata when signed out, validate issuer authority live, reject revoked humans without consuming the invite, and return uniform unavailable errors",
+      "Channels enforce public discovery for internal members only, sole active owner protection, archive history retention, and append-only versioned Channel Instructions readable via tRPC, REST, and MCP get_channel_instructions",
+      "apps/app serves canonical /channels/[channelSlug] and /dm/[conversationId] routes with strict 404 privacy, clean malformed ?channel= fallback, same-origin cookie writes, and zero bare controls or Effect/DB imports"
+    ],
+    "deletionTest": "Removing nech_bootstrap_writer, row-locked single-use redemption, dm_pair_key deduplication, append-only instruction guards, or HttpOnly invite continuation would permit cross-tenant writes, double-redeemed invites, duplicate DMs, mutable instruction history, or token leaks in URLs",
+    "alternatives": [
+      {
+        "name": "Grant broad INSERT on bootstrap tables to nech_runtime or widen base channel RLS for public discovery",
+        "rejectedBecause": "Violates ADR 0002 D1 and ADR 0005 D1 by creating WITH CHECK (true) tenant bypasses and leaking non-member channel metadata to External Contacts"
+      },
+      {
+        "name": "Allowlist /invite/<token> in /login?next= query parameters or use nested REST path templates",
+        "rejectedBecause": "Exposes raw invite bearer tokens in URLs, server logs, and referrers, and complicates projected tRPC/REST/MCP contract parity"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "createWorkspaceWithGeneral"
+        },
+        "modelAction": "CreateWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "issueWorkspaceInviteInTx"
+        },
+        "modelAction": "IssueInvite"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "previewWorkspaceInvite"
+        },
+        "modelAction": "PreviewInviteGet"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/workspaces.ts",
+          "symbol": "redeemWorkspaceInvite"
+        },
+        "modelAction": "RedeemInvitePost"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "createDirectMessageInTx"
+        },
+        "modelAction": "CreateDirectMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "publishChannelInstructionsInTx"
+        },
+        "modelAction": "PublishInstructions"
+      }
+    ],
+    "omitted": [
+      "Threads, Mentions, Message Revisions, search, and unread cursors belong to B06, API SSE Realtime streaming belongs to B07 (ADR 0007), policy execution belongs to M7, and SMTP invite emails belong to M8"
+    ]
+  },
+  "model": {
+    "module": "formal/B05WorkspaceInvite.tla",
+    "config": "formal/B05WorkspaceInvite.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Users = {\"u1\", \"u2\", \"uRevoked\"} and Invites = {\"inv1\"} modeling atomic Workspace creation, single-use POST redemption, read-only GET previews, issuer demotion, revoked-human denial, deduplicated DM creation, and monotonic instruction versions"
+    ],
+    "fairness": [
+      "Weak fairness on RevokeInvite ensures every active invite eventually reaches a terminal state"
+    ],
+    "invariants": [
+      "TypeOK",
+      "InviteSingleUse",
+      "RevokedHumanNeverReinstated",
+      "UniqueDmPerPair",
+      "InstructionsMonotonic"
+    ],
+    "properties": ["ActiveInvitesSettle"]
+  },
+  "negative": {
+    "file": "formal/B05WorkspaceInvite.tla",
+    "action": "RedeemInvitePost",
+    "original": "/\\ inviteState[i] = \"active\"",
+    "replacement": "/\\ inviteState[i] \\in {\"active\", \"redeemed\"}",
+    "defect": "Allowing an already-redeemed Workspace Invite to be redeemed a second time breaks single-use admission",
+    "expect": {
+      "kind": "invariant",
+      "name": "InviteSingleUse"
+    }
+  },
+  "limits": [
+    "Verification runs against local PostgreSQL, local Supabase Auth, local apps/api, and built local next start rather than hosted Vercel or Fly.io deployments.",
+    "The finite TLA+ model bounds users, invites, DMs, and instruction versions to prove single-use redemption, revoked-human protection, DM uniqueness, and instruction monotonicity rather than PostgreSQL MVCC internals."
+  ]
+}

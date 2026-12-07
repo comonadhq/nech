@@ -1,28 +1,82 @@
 import {
   UnitOfWork,
+  WorkspaceBootstrap,
+  type BootstrapInvitePreviewFailure,
+  type BootstrapInviteRedeemFailure,
+  type BootstrapWorkspaceCreateFailure,
+  type ConversationScopeFailure,
+  type InviteScopeFailure,
   type MessageTransactionScope,
   type UnitOfWorkService,
+  type WorkspaceBootstrapService,
 } from "@nech/application";
-import type { ParticipantPrincipal } from "@nech/auth";
+import type { ParticipantPrincipal, UserId } from "@nech/auth";
 import {
+  addConversationMemberInTx,
   appendMessageInTx,
+  archiveChannelInTx,
+  createChannelInTx,
+  createDirectMessageInTx,
+  createWorkspaceWithGeneral,
+  issueWorkspaceInviteInTx,
+  joinPublicChannelInTx,
+  leaveConversationInTx,
+  listChannelInstructionsInTx,
+  listWorkspaceInvitesInTx,
   loadWorkspaceShellInTx,
+  previewWorkspaceInvite,
+  publishChannelInstructionsInTx,
+  redeemWorkspaceInvite,
+  removeConversationMemberInTx,
+  revokeWorkspaceInviteInTx,
+  updateChannelInTx,
+  updateChannelMemberRoleInTx,
   withRlsTransaction,
   type AppendFailure as DbAppendFailure,
+  type ConversationLifecycleFailure as DbConversationFailure,
+  type InviteManageFailure as DbInviteManageFailure,
+  type InviteRedeemFailure as DbInviteRedeemFailure,
   type RlsDb,
   type RlsTx,
   type StorageFailure,
+  type WorkspaceCreateFailure as DbWorkspaceCreateFailure,
   type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
 import {
+  Conflict,
   ConversationUnavailable,
   Forbidden,
   IdempotencyConflict,
+  InvalidInput,
+  InviteUnavailable,
+  RateLimited,
   StorageUnavailable,
+  type AddConversationMemberCommand,
   type AppendFailure,
+  type ChannelInstructionsSnapshot,
+  type ChannelInstructionVersionSnapshot,
+  type ConversationMembershipSnapshot,
+  type ConversationTargetCommand,
+  type CreateChannelCommand,
+  type CreateDirectMessageCommand,
+  type CreatedWorkspaceSnapshot,
+  type CreateWorkspaceCommand,
+  type IssuedWorkspaceInviteSnapshot,
+  type IssueWorkspaceInviteCommand,
+  type LeftConversationSnapshot,
   type LoadWorkspaceShellQuery,
   type PostedMessage,
+  type PreviewWorkspaceInviteCommand,
+  type PublishChannelInstructionsCommand,
+  type RedeemWorkspaceInviteCommand,
+  type RemoveConversationMemberCommand,
+  type RevokeWorkspaceInviteCommand,
   type SendMessage,
+  type UpdateChannelCommand,
+  type UpdateChannelMemberRoleCommand,
+  type WorkspaceInvitePreviewSnapshot,
+  type WorkspaceInviteSnapshot,
+  type WorkspaceMembershipSnapshot,
   type WorkspaceShellLoadFailure,
   type WorkspaceShellSnapshot,
 } from "@nech/domain";
@@ -64,8 +118,109 @@ function mapShellDbFailure(
   }
 }
 
+function mapInviteManageFailure(
+  error: DbInviteManageFailure | StorageFailure,
+): InviteScopeFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "InviteUnavailable":
+      return new InviteUnavailable({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapConversationFailure(
+  error: DbConversationFailure | StorageFailure,
+): ConversationScopeFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapWorkspaceCreateFailure(
+  error: DbWorkspaceCreateFailure | StorageFailure,
+): BootstrapWorkspaceCreateFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "SlugConflict":
+      return new Conflict({ reason: error.reason });
+    case "IdempotencyConflict":
+      return new IdempotencyConflict({ reason: error.reason });
+    case "LimitReached":
+      return new RateLimited({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapInviteRedeemFailure(
+  error: DbInviteRedeemFailure | StorageFailure,
+): BootstrapInviteRedeemFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "InviteUnavailable":
+      return new InviteUnavailable({ reason: error.reason });
+    case "AlreadyMember":
+      return new Conflict({ reason: error.reason });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function runDbCall<A, E, OutE>(
+  run: () => Promise<
+    | { readonly ok: true; readonly value: A }
+    | { readonly ok: false; readonly error: E }
+  >,
+  mapError: (error: E) => OutE,
+): Effect.Effect<A, OutE | StorageUnavailable> {
+  return Effect.uninterruptible(
+    Effect.tryPromise({
+      try: run,
+      catch: (error) => new StorageUnavailable({ reason: errorMessage(error) }),
+    }),
+  ).pipe(
+    Effect.flatMap((result) =>
+      result.ok
+        ? Effect.succeed(result.value)
+        : Effect.fail(mapError(result.error)),
+    ),
+  );
 }
 
 function createMessageTransactionScope(
@@ -76,51 +231,298 @@ function createMessageTransactionScope(
     appendMessage: (
       command: SendMessage,
     ): Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable> =>
-      Effect.uninterruptible(
-        Effect.tryPromise({
-          try: () =>
-            appendMessageInTx(rlsTx, principal, {
-              conversationId: command.conversationId,
-              idempotencyKey: command.idempotencyKey,
-              blocks: command.blocks,
-              ...(command.webhookEvent !== undefined
-                ? { webhookEvent: command.webhookEvent }
-                : {}),
-            }),
-          catch: (error) =>
-            new StorageUnavailable({ reason: errorMessage(error) }),
-        }),
-      ).pipe(
-        Effect.flatMap((result) =>
-          result.ok
-            ? Effect.succeed(result.value)
-            : Effect.fail(mapDbFailure(result.error)),
-        ),
+      runDbCall(
+        () =>
+          appendMessageInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            idempotencyKey: command.idempotencyKey,
+            blocks: command.blocks,
+            ...(command.webhookEvent !== undefined
+              ? { webhookEvent: command.webhookEvent }
+              : {}),
+          }),
+        mapDbFailure,
       ),
 
     loadWorkspaceShell: (
       query: LoadWorkspaceShellQuery,
     ): Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure> =>
-      Effect.uninterruptible(
-        Effect.tryPromise({
-          try: () =>
-            loadWorkspaceShellInTx(rlsTx, principal, {
-              ...(query.channelSlug !== undefined
-                ? { channelSlug: query.channelSlug }
-                : {}),
-              messageLimit: query.messageLimit,
-            }),
-          catch: (error) =>
-            new StorageUnavailable({ reason: errorMessage(error) }),
-        }),
-      ).pipe(
-        Effect.flatMap((result) =>
-          result.ok
-            ? Effect.succeed(result.value)
-            : Effect.fail(mapShellDbFailure(result.error)),
-        ),
+      runDbCall(
+        () =>
+          loadWorkspaceShellInTx(rlsTx, principal, {
+            ...(query.channelSlug !== undefined
+              ? { channelSlug: query.channelSlug }
+              : {}),
+            ...(query.conversationId !== undefined
+              ? { conversationId: query.conversationId }
+              : {}),
+            messageLimit: query.messageLimit,
+          }),
+        mapShellDbFailure,
+      ),
+
+    issueWorkspaceInvite: (
+      command: IssueWorkspaceInviteCommand,
+    ): Effect.Effect<IssuedWorkspaceInviteSnapshot, InviteScopeFailure> =>
+      runDbCall(
+        () =>
+          issueWorkspaceInviteInTx(rlsTx, principal, {
+            role: command.role,
+            expiresInHours: command.expiresInHours,
+          }),
+        mapInviteManageFailure,
+      ),
+
+    listWorkspaceInvites: (): Effect.Effect<
+      readonly WorkspaceInviteSnapshot[],
+      InviteScopeFailure
+    > =>
+      runDbCall(
+        () => listWorkspaceInvitesInTx(rlsTx, principal),
+        mapInviteManageFailure,
+      ),
+
+    revokeWorkspaceInvite: (
+      command: RevokeWorkspaceInviteCommand,
+    ): Effect.Effect<WorkspaceInviteSnapshot, InviteScopeFailure> =>
+      runDbCall(
+        () => revokeWorkspaceInviteInTx(rlsTx, principal, command.inviteId),
+        mapInviteManageFailure,
+      ),
+
+    createChannel: (
+      command: CreateChannelCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () =>
+          createChannelInTx(rlsTx, principal, {
+            slug: command.slug,
+            name: command.name,
+            purpose: command.purpose,
+            kind: command.kind,
+            ...(command.initialInstructions !== undefined
+              ? { initialInstructions: command.initialInstructions }
+              : {}),
+            ...(command.memberParticipantIds !== undefined
+              ? { memberParticipantIds: command.memberParticipantIds }
+              : {}),
+          }),
+        mapConversationFailure,
+      ),
+
+    updateChannel: (
+      command: UpdateChannelCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () =>
+          updateChannelInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            ...(command.slug !== undefined ? { slug: command.slug } : {}),
+            ...(command.name !== undefined ? { name: command.name } : {}),
+            ...(command.purpose !== undefined
+              ? { purpose: command.purpose }
+              : {}),
+          }),
+        mapConversationFailure,
+      ),
+
+    archiveChannel: (
+      command: ConversationTargetCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () => archiveChannelInTx(rlsTx, principal, command.conversationId),
+        mapConversationFailure,
+      ),
+
+    joinChannel: (
+      command: ConversationTargetCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () => joinPublicChannelInTx(rlsTx, principal, command.conversationId),
+        mapConversationFailure,
+      ),
+
+    leaveConversation: (
+      command: ConversationTargetCommand,
+    ): Effect.Effect<LeftConversationSnapshot, ConversationScopeFailure> =>
+      runDbCall(
+        () => leaveConversationInTx(rlsTx, principal, command.conversationId),
+        mapConversationFailure,
+      ),
+
+    addConversationMember: (
+      command: AddConversationMemberCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () =>
+          addConversationMemberInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            participantId: command.participantId,
+            ...(command.role !== undefined ? { role: command.role } : {}),
+          }),
+        mapConversationFailure,
+      ),
+
+    removeConversationMember: (
+      command: RemoveConversationMemberCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () =>
+          removeConversationMemberInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            participantId: command.participantId,
+          }),
+        mapConversationFailure,
+      ),
+
+    updateChannelMemberRole: (
+      command: UpdateChannelMemberRoleCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () =>
+          updateChannelMemberRoleInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            participantId: command.participantId,
+            role: command.role,
+          }),
+        mapConversationFailure,
+      ),
+
+    getChannelInstructions: (
+      command: ConversationTargetCommand,
+    ): Effect.Effect<ChannelInstructionsSnapshot, ConversationScopeFailure> =>
+      runDbCall(
+        () =>
+          listChannelInstructionsInTx(rlsTx, principal, command.conversationId),
+        mapConversationFailure,
+      ),
+
+    publishChannelInstructions: (
+      command: PublishChannelInstructionsCommand,
+    ): Effect.Effect<
+      ChannelInstructionVersionSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () =>
+          publishChannelInstructionsInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            body: command.body,
+          }),
+        mapConversationFailure,
+      ),
+
+    createDirectMessage: (
+      command: CreateDirectMessageCommand,
+    ): Effect.Effect<
+      ConversationMembershipSnapshot,
+      ConversationScopeFailure
+    > =>
+      runDbCall(
+        () =>
+          createDirectMessageInTx(rlsTx, principal, {
+            participantIds: command.participantIds,
+          }),
+        mapConversationFailure,
       ),
   };
+}
+
+export function makeWorkspaceBootstrapService(
+  rlsDb: RlsDb,
+): WorkspaceBootstrapService {
+  return {
+    createWorkspace: (
+      userId: UserId,
+      command: CreateWorkspaceCommand,
+      maxOwned?: number,
+    ): Effect.Effect<
+      CreatedWorkspaceSnapshot,
+      BootstrapWorkspaceCreateFailure
+    > =>
+      runDbCall(
+        () =>
+          createWorkspaceWithGeneral(rlsDb, {
+            userId,
+            slug: command.slug,
+            name: command.name,
+            displayName: command.displayName,
+            ...(command.idempotencyKey !== undefined
+              ? { idempotencyKey: command.idempotencyKey }
+              : {}),
+            ...(maxOwned !== undefined ? { maxOwned } : {}),
+          }),
+        mapWorkspaceCreateFailure,
+      ),
+
+    previewWorkspaceInvite: (
+      command: PreviewWorkspaceInviteCommand,
+    ): Effect.Effect<
+      WorkspaceInvitePreviewSnapshot,
+      BootstrapInvitePreviewFailure
+    > =>
+      runDbCall(
+        () => previewWorkspaceInvite(rlsDb, command.rawToken),
+        (error) => new StorageUnavailable({ reason: error.reason }),
+      ).pipe(
+        Effect.flatMap((preview) =>
+          preview === undefined
+            ? Effect.fail(
+                new InviteUnavailable({
+                  reason: "workspace invite is unavailable",
+                }),
+              )
+            : Effect.succeed(preview),
+        ),
+      ),
+
+    redeemWorkspaceInvite: (
+      userId: UserId,
+      command: RedeemWorkspaceInviteCommand,
+    ): Effect.Effect<
+      WorkspaceMembershipSnapshot,
+      BootstrapInviteRedeemFailure
+    > =>
+      runDbCall(
+        () =>
+          redeemWorkspaceInvite(rlsDb, {
+            userId,
+            rawToken: command.rawToken,
+            displayName: command.displayName,
+          }),
+        mapInviteRedeemFailure,
+      ),
+  };
+}
+
+export function makeWorkspaceBootstrapLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<WorkspaceBootstrap> {
+  return Layer.succeed(
+    WorkspaceBootstrap,
+    makeWorkspaceBootstrapService(rlsDb),
+  );
 }
 
 export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {

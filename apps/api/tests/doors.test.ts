@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { hashBearerToken } from "@nech/auth";
+import { hashBearerToken, parseUserId } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
   createRlsDb,
@@ -12,6 +12,7 @@ import { StorageUnavailable } from "@nech/domain";
 import {
   createProcessRuntime,
   createRlsProcessLayer,
+  isRecord,
   type NechProcessRuntime,
 } from "@nech/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -179,10 +180,12 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.leakedSentinels).toEqual([]);
     expect(report.openApiHasSendPath).toBe(true);
     expect(report.openApiHasShellGetPath).toBe(true);
+    expect(report.openApiHasB05Paths).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.mcpListsShellTool).toBe(true);
+    expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
-    expect(report.cases.length).toBeGreaterThanOrEqual(14);
+    expect(report.cases.length).toBeGreaterThanOrEqual(18);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);
@@ -595,6 +598,427 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       expect(await revokedRes.text()).not.toContain("Door Workspace A");
     } finally {
       await admin`update public.contacts set revoked_at = null where id = ${contactAGuestId}::uuid`;
+    }
+  });
+
+  test("[control:workspace-create-api] [control:workspace-create-retry-api] POST /v1/me/workspaces enforces human JWT auth, slug normalization and reserved names, idempotent replay, and ingress rate limits", async () => {
+    for (const badHeader of [
+      undefined,
+      `Bearer ${agentToken}`,
+      `Bearer ${guestToken}`,
+      "Bearer invalid.jwt.token",
+    ]) {
+      const res = await app.fetch(
+        new Request("http://localhost/v1/me/workspaces", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(badHeader !== undefined ? { authorization: badHeader } : {}),
+          },
+          body: JSON.stringify({
+            slug: `unauth-${randomUUID().slice(0, 8)}`,
+            name: "Should Fail",
+          }),
+        }),
+      );
+      expect(res.status).toBe(401);
+      expect(res.headers.get("cache-control")).toContain("no-store");
+    }
+
+    const reservedRes = await app.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+          "x-nech-workspace-id": wsBId,
+        },
+        body: JSON.stringify({
+          slug: "onboarding",
+          name: "Reserved Name",
+        }),
+      }),
+    );
+    expect(reservedRes.status).toBe(400);
+
+    const forgedFieldRes = await app.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+        },
+        body: JSON.stringify({
+          slug: `forged-${randomUUID().slice(0, 8)}`,
+          name: "Forged",
+          userId: userAId,
+        }),
+      }),
+    );
+    expect(forgedFieldRes.status).toBe(400);
+
+    const idemKey = `create-ws-${randomUUID()}`;
+    const rawSlug = `  API-Create-${randomUUID().slice(0, 8)}  `;
+    const expectedSlug = rawSlug.trim().toLowerCase();
+
+    const firstCreate = await app.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+          "x-nech-workspace-id": wsBId,
+        },
+        body: JSON.stringify({
+          slug: rawSlug,
+          name: "Created Via API",
+          idempotencyKey: idemKey,
+        }),
+      }),
+    );
+    expect(firstCreate.status).toBe(201);
+    expect(firstCreate.headers.get("cache-control")).toContain("no-store");
+    const createdJson: unknown = await firstCreate.json();
+    expect(isRecord(createdJson)).toBe(true);
+    if (!isRecord(createdJson)) return;
+    expect(createdJson.workspaceSlug).toBe(expectedSlug);
+    expect(createdJson.replayed).toBe(false);
+
+    const replayCreate = await app.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+        },
+        body: JSON.stringify({
+          slug: expectedSlug,
+          name: "Created Via API",
+          idempotencyKey: idemKey,
+        }),
+      }),
+    );
+    expect(replayCreate.status).toBe(200);
+    expect(await replayCreate.json()).toEqual({
+      ...createdJson,
+      replayed: true,
+    });
+
+    const slugConflictRes = await app.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+        },
+        body: JSON.stringify({
+          slug: expectedSlug,
+          name: "Duplicate Slug",
+        }),
+      }),
+    );
+    expect(slugConflictRes.status).toBe(409);
+    expect(await slugConflictRes.json()).toEqual({
+      error: {
+        code: "CONFLICT",
+        message: "workspace slug is already taken",
+      },
+    });
+
+    const parsedEmptyUser = parseUserId(userEmptyId);
+    expect(parsedEmptyUser.ok).toBe(true);
+    if (!parsedEmptyUser.ok) return;
+    const rateLimitedApp = createApiApp({
+      runtime: processRuntime,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+      jwtVerifier: {
+        async verify() {
+          return {
+            ok: true,
+            value: {
+              userId: parsedEmptyUser.value,
+            },
+          };
+        },
+      },
+      workspaceCreateRateLimit: { maxRequests: 1, windowMs: 60_000 },
+    });
+    const firstBurst = await rateLimitedApp.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer header.payload.sig",
+        },
+        body: JSON.stringify({
+          slug: `burst-a-${randomUUID().slice(0, 8)}`,
+          name: "Burst A",
+        }),
+      }),
+    );
+    expect(firstBurst.status).toBe(201);
+
+    const secondBurst = await rateLimitedApp.fetch(
+      new Request("http://localhost/v1/me/workspaces", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer header.payload.sig",
+        },
+        body: JSON.stringify({
+          slug: `burst-b-${randomUUID().slice(0, 8)}`,
+          name: "Burst B",
+        }),
+      }),
+    );
+    expect(secondBurst.status).toBe(429);
+    expect(await secondBurst.json()).toEqual({
+      error: {
+        code: "RATE_LIMITED",
+        message: "too many workspace creation requests",
+      },
+    });
+  });
+
+  test("[control:invite-api-security] invite issuance, GET safety, POST-body preview/redeem, secret isolation, and uniform unavailable errors", async () => {
+    const issueRes = await app.fetch(
+      new Request("http://localhost/v1/workspace-invites", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({ role: "member", expiresInHours: 24 }),
+      }),
+    );
+    expect(issueRes.status).toBe(201);
+    expect(issueRes.headers.get("cache-control")).toContain("no-store");
+    const issued: unknown = await issueRes.json();
+    expect(
+      isRecord(issued) &&
+        isRecord(issued.invite) &&
+        typeof issued.invite.id === "string" &&
+        typeof issued.rawToken === "string",
+    ).toBe(true);
+    if (
+      !isRecord(issued) ||
+      !isRecord(issued.invite) ||
+      typeof issued.invite.id !== "string" ||
+      typeof issued.rawToken !== "string"
+    ) {
+      return;
+    }
+    const issuedInviteId = issued.invite.id;
+    const issuedRawToken = issued.rawToken;
+    expect(issuedRawToken.length).toBeGreaterThanOrEqual(32);
+
+    const listRes = await app.fetch(
+      new Request("http://localhost/v1/workspace-invites", {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+    );
+    expect(listRes.status).toBe(200);
+    const listText = await listRes.text();
+    expect(listText).toContain(issuedInviteId);
+    expect(listText).not.toContain(issuedRawToken);
+
+    const getPreviewRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/invites/preview?token=${encodeURIComponent(issuedRawToken)}`,
+        {
+          method: "GET",
+          headers: { authorization: `Bearer ${emptyHumanJwt}` },
+        },
+      ),
+    );
+    expect(getPreviewRes.status).toBe(404);
+
+    const unauthPreviewRes = await app.fetch(
+      new Request("http://localhost/v1/invites/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: issuedRawToken }),
+      }),
+    );
+    expect(unauthPreviewRes.status).toBe(401);
+
+    const previewRes = await app.fetch(
+      new Request("http://localhost/v1/invites/preview", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+        },
+        body: JSON.stringify({ token: issuedRawToken }),
+      }),
+    );
+    expect(previewRes.status).toBe(200);
+    expect(previewRes.headers.get("cache-control")).toContain("no-store");
+    expect(previewRes.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(await previewRes.json()).toMatchObject({
+      workspaceName: "Door Workspace A",
+      role: "member",
+    });
+
+    const activeMemberRedeem = await app.fetch(
+      new Request("http://localhost/v1/invites/redeem", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${humanJwt}`,
+        },
+        body: JSON.stringify({ token: issuedRawToken }),
+      }),
+    );
+    expect(activeMemberRedeem.status).toBe(409);
+    expect(await activeMemberRedeem.json()).toEqual({
+      error: {
+        code: "CONFLICT",
+        message: "already an active member of this workspace",
+      },
+    });
+
+    const redeemRes = await app.fetch(
+      new Request("http://localhost/v1/invites/redeem", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+        },
+        body: JSON.stringify({ token: issuedRawToken }),
+      }),
+    );
+    expect(redeemRes.status).toBe(200);
+    expect(await redeemRes.json()).toMatchObject({
+      workspaceId: wsAId,
+      role: "member",
+    });
+
+    const consumedRes = await app.fetch(
+      new Request("http://localhost/v1/invites/preview", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+        },
+        body: JSON.stringify({ token: issuedRawToken }),
+      }),
+    );
+    const unknownSentinel = `raw-unknown-invite-sentinel-${randomUUID()}`;
+    const unknownRes = await app.fetch(
+      new Request("http://localhost/v1/invites/preview", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${emptyHumanJwt}`,
+        },
+        body: JSON.stringify({ token: unknownSentinel }),
+      }),
+    );
+    expect(consumedRes.status).toBe(404);
+    expect(unknownRes.status).toBe(404);
+    const consumedBody = await consumedRes.text();
+    const unknownBody = await unknownRes.text();
+    expect(consumedBody).toBe(unknownBody);
+    expect(unknownBody).not.toContain(unknownSentinel);
+    expect(consumedBody).not.toContain(issuedRawToken);
+
+    const revokeWithBodyRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/workspace-invites?inviteId=${issuedInviteId}`,
+        {
+          method: "DELETE",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+          body: JSON.stringify({ inviteId: randomUUID() }),
+        },
+      ),
+    );
+    expect(revokeWithBodyRes.status).toBe(400);
+
+    const dupQueryDeleteRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/channels?conversationId=${convAId}&conversationId=${convAPrivateId}`,
+        {
+          method: "DELETE",
+          headers: {
+            authorization: `Bearer ${humanJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(dupQueryDeleteRes.status).toBe(400);
+
+    const guestCreateChannel = await app.fetch(
+      new Request("http://localhost/v1/channels", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${guestToken}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          slug: `guest-ch-${randomUUID().slice(0, 8)}`,
+          name: "Guest Should Fail",
+        }),
+      }),
+    );
+    expect(guestCreateChannel.status).toBe(403);
+
+    const openApiRes = await app.fetch(
+      new Request("http://localhost/openapi.json", { method: "GET" }),
+    );
+    expect(openApiRes.status).toBe(200);
+    const openApiDoc: unknown = await openApiRes.json();
+    const createWsPath =
+      isRecord(openApiDoc) &&
+      isRecord(openApiDoc.paths) &&
+      isRecord(openApiDoc.paths["/v1/me/workspaces"])
+        ? openApiDoc.paths["/v1/me/workspaces"].post
+        : undefined;
+    const reqBody = isRecord(createWsPath)
+      ? createWsPath.requestBody
+      : undefined;
+    const content = isRecord(reqBody) ? reqBody.content : undefined;
+    const appJson = isRecord(content) ? content["application/json"] : undefined;
+    const createSchema = isRecord(appJson) ? appJson.schema : undefined;
+    const slugSchema =
+      isRecord(createSchema) && isRecord(createSchema.properties)
+        ? createSchema.properties.slug
+        : undefined;
+    const slugSchemaText = JSON.stringify(slugSchema);
+    expect(slugSchemaText).toContain('"minLength":2');
+    expect(slugSchemaText).toContain('"maxLength":63');
+    expect(slugSchemaText).toContain('"pattern"');
+    const allOf =
+      isRecord(slugSchema) && Array.isArray(slugSchema.allOf)
+        ? slugSchema.allOf
+        : [];
+    const notEntry = allOf.find((item) => isRecord(item) && isRecord(item.not));
+    const notPattern =
+      isRecord(notEntry) &&
+      isRecord(notEntry.not) &&
+      typeof notEntry.not.pattern === "string"
+        ? notEntry.not.pattern
+        : undefined;
+    expect(notPattern).toBeDefined();
+    if (notPattern !== undefined) {
+      const reservedRe = new RegExp(notPattern);
+      expect(reservedRe.test("api")).toBe(true);
+      expect(reservedRe.test("ADMIN")).toBe(true);
+      expect(reservedRe.test(" admin ")).toBe(true);
+      expect(reservedRe.test("  Webhooks  ")).toBe(true);
+      expect(reservedRe.test("admin-team")).toBe(false);
+      expect(reservedRe.test("  API-Create-1234  ")).toBe(false);
     }
   });
 });

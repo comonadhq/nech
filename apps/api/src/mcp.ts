@@ -31,15 +31,22 @@ export async function handleStatelessMcpRequest(
       JSON.stringify({ error: toApiErrorDto(ctx.auth.error) }),
       {
         status: ctx.auth.error.httpStatus,
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+        },
       },
     );
   }
 
+  const principal = ctx.auth.principal;
   const doorsByToolName = new Map<string, ProjectedDoor>();
   for (const door of doors) {
     doorsByToolName.set(door.meta.mcp.name, door);
   }
+  const visibleDoors = doors.filter((door) =>
+    principal.scopes.includes(door.meta.scope),
+  );
 
   const server = new Server(
     { name: "nech-api", version: "0.1.0" },
@@ -47,7 +54,7 @@ export async function handleStatelessMcpRequest(
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: doors.map((door) => ({
+    tools: visibleDoors.map((door) => ({
       name: door.meta.mcp.name,
       description: door.meta.mcp.description,
       inputSchema: {
@@ -99,7 +106,14 @@ export async function handleStatelessMcpRequest(
 
   try {
     await server.connect(transport);
-    return await transport.handleRequest(normalizeMcpRequest(rawRequest));
+    const res = await transport.handleRequest(normalizeMcpRequest(rawRequest));
+    const headers = new Headers(res.headers);
+    headers.set("cache-control", "no-store");
+    return new Response(res.body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers,
+    });
   } finally {
     await server.close();
   }

@@ -5,25 +5,122 @@ import {
 } from "@nech/application";
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
+  AddConversationMemberInputSchema,
+  ArchiveChannelInputSchema,
+  ConversationMembershipResponseSchema,
+  CreateChannelInputSchema,
+  CreateDirectMessageInputSchema,
+  CreateWorkspaceInputSchema,
+  CreateWorkspaceResponseSchema,
+  GetChannelInstructionsInputSchema,
+  GetChannelInstructionsResponseSchema,
   HumanWorkspacesResponseSchema,
   InvalidInput,
+  IssueWorkspaceInviteInputSchema,
+  IssueWorkspaceInviteResponseSchema,
+  JoinChannelInputSchema,
+  LeaveConversationInputSchema,
+  LeaveConversationResponseSchema,
+  ListWorkspaceInvitesInputSchema,
+  ListWorkspaceInvitesResponseSchema,
   OutputEncodingFailure,
+  parseAddConversationMemberCommand,
+  parseConversationTargetCommand,
+  parseCreateChannelCommand,
+  parseCreateDirectMessageCommand,
+  parseCreateWorkspaceCommand,
+  parseIssueWorkspaceInviteCommand,
+  parsePreviewWorkspaceInviteCommand,
+  parsePublishChannelInstructionsCommand,
+  parseRedeemWorkspaceInviteCommand,
+  parseRemoveConversationMemberCommand,
+  parseRevokeWorkspaceInviteCommand,
   parseSendMessageCommand,
+  parseUpdateChannelCommand,
+  parseUpdateChannelMemberRoleCommand,
   parseWorkspaceShellQuery,
+  PreviewWorkspaceInviteInputSchema,
+  PreviewWorkspaceInviteResponseSchema,
+  PublishChannelInstructionsInputSchema,
+  PublishChannelInstructionsResponseSchema,
+  RedeemWorkspaceInviteInputSchema,
+  RedeemWorkspaceInviteResponseSchema,
+  RemoveConversationMemberInputSchema,
+  RevokeWorkspaceInviteInputSchema,
+  RevokeWorkspaceInviteResponseSchema,
   SendMessageInputSchema,
   SendMessageResponseSchema,
+  toChannelInstructionsWireRecord,
+  toChannelInstructionVersionWireRecord,
+  toConversationMembershipWireRecord,
+  toCreateWorkspaceWireRecord,
+  toIssueWorkspaceInviteWireRecord,
+  toPreviewWorkspaceInviteWireRecord,
+  toRedeemWorkspaceInviteWireRecord,
   toSendMessageWireRecord,
+  toWorkspaceInviteSummaryWireRecord,
   toWorkspaceShellWireRecord,
+  UpdateChannelInputSchema,
+  UpdateChannelMemberRoleInputSchema,
   WorkspaceShellInputSchema,
   WorkspaceShellResponseSchema,
+  type AddConversationMemberCommand,
+  type AddConversationMemberInput,
+  type ArchiveChannelInput,
+  type ChannelInstructionsSnapshot,
+  type ChannelInstructionVersionSnapshot,
+  type ConversationMembershipResponse,
+  type ConversationMembershipSnapshot,
+  type ConversationTargetCommand,
+  type CreateChannelCommand,
+  type CreateChannelInput,
+  type CreateDirectMessageCommand,
+  type CreateDirectMessageInput,
+  type CreatedWorkspaceSnapshot,
+  type CreateWorkspaceCommand,
+  type CreateWorkspaceInput,
+  type CreateWorkspaceResponse,
+  type GetChannelInstructionsInput,
+  type GetChannelInstructionsResponse,
   type HumanWorkspacesResponse,
+  type IssuedWorkspaceInviteSnapshot,
+  type IssueWorkspaceInviteCommand,
+  type IssueWorkspaceInviteInput,
+  type IssueWorkspaceInviteResponse,
+  type JoinChannelInput,
+  type LeaveConversationInput,
+  type LeaveConversationResponse,
+  type LeftConversationSnapshot,
+  type ListWorkspaceInvitesInput,
+  type ListWorkspaceInvitesResponse,
   type LoadWorkspaceShellFailure,
   type LoadWorkspaceShellQuery,
   type PostedMessage,
   type PostMessageFailure,
+  type PreviewWorkspaceInviteCommand,
+  type PreviewWorkspaceInviteInput,
+  type PreviewWorkspaceInviteResponse,
+  type PublishChannelInstructionsCommand,
+  type PublishChannelInstructionsInput,
+  type PublishChannelInstructionsResponse,
+  type RedeemWorkspaceInviteCommand,
+  type RedeemWorkspaceInviteInput,
+  type RedeemWorkspaceInviteResponse,
+  type RemoveConversationMemberCommand,
+  type RemoveConversationMemberInput,
+  type RevokeWorkspaceInviteCommand,
+  type RevokeWorkspaceInviteInput,
+  type RevokeWorkspaceInviteResponse,
   type SendMessage,
   type SendMessageInput,
   type SendMessageResponse,
+  type UpdateChannelCommand,
+  type UpdateChannelInput,
+  type UpdateChannelMemberRoleCommand,
+  type UpdateChannelMemberRoleInput,
+  type WorkspaceInvitePreviewSnapshot,
+  type WorkspaceInviteSnapshot,
+  type WorkspaceMembershipSnapshot,
   type WorkspaceShellInput,
   type WorkspaceShellResponse,
   type WorkspaceShellSnapshot,
@@ -204,6 +301,8 @@ export function createContractBridge<Input, Output>(
   };
 }
 
+const EmptyInputSchema = Schema.Struct({});
+
 export const sendMessageContract: ContractBridge<
   SendMessageInput,
   SendMessageResponse
@@ -211,10 +310,7 @@ export const sendMessageContract: ContractBridge<
   "messages.send",
   SendMessageInputSchema,
   SendMessageResponseSchema,
-  {
-    input: "SendMessageInput",
-    output: "SendMessageResponse",
-  },
+  { input: "SendMessageInput", output: "SendMessageResponse" },
 );
 
 export const workspaceShellContract: ContractBridge<
@@ -224,13 +320,8 @@ export const workspaceShellContract: ContractBridge<
   "workspaces.shell",
   WorkspaceShellInputSchema,
   WorkspaceShellResponseSchema,
-  {
-    input: "WorkspaceShellInput",
-    output: "WorkspaceShellResponse",
-  },
+  { input: "WorkspaceShellInput", output: "WorkspaceShellResponse" },
 );
-
-const EmptyInputSchema = Schema.Struct({});
 
 export const humanWorkspacesContract: ContractBridge<
   Readonly<Record<string, never>>,
@@ -239,40 +330,257 @@ export const humanWorkspacesContract: ContractBridge<
   "me.workspaces",
   EmptyInputSchema,
   HumanWorkspacesResponseSchema,
+  { input: "HumanWorkspacesInput", output: "HumanWorkspacesResponse" },
+);
+
+export const createWorkspaceContract: ContractBridge<
+  CreateWorkspaceInput,
+  CreateWorkspaceResponse
+> = createContractBridge(
+  "me.createWorkspace",
+  CreateWorkspaceInputSchema,
+  CreateWorkspaceResponseSchema,
+  { input: "CreateWorkspaceInput", output: "CreateWorkspaceResponse" },
+);
+
+export const previewWorkspaceInviteContract: ContractBridge<
+  PreviewWorkspaceInviteInput,
+  PreviewWorkspaceInviteResponse
+> = createContractBridge(
+  "invites.preview",
+  PreviewWorkspaceInviteInputSchema,
+  PreviewWorkspaceInviteResponseSchema,
   {
-    input: "HumanWorkspacesInput",
-    output: "HumanWorkspacesResponse",
+    input: "PreviewWorkspaceInviteInput",
+    output: "PreviewWorkspaceInviteResponse",
   },
 );
+
+export const redeemWorkspaceInviteContract: ContractBridge<
+  RedeemWorkspaceInviteInput,
+  RedeemWorkspaceInviteResponse
+> = createContractBridge(
+  "invites.redeem",
+  RedeemWorkspaceInviteInputSchema,
+  RedeemWorkspaceInviteResponseSchema,
+  {
+    input: "RedeemWorkspaceInviteInput",
+    output: "RedeemWorkspaceInviteResponse",
+  },
+);
+
+export const issueWorkspaceInviteContract: ContractBridge<
+  IssueWorkspaceInviteInput,
+  IssueWorkspaceInviteResponse
+> = createContractBridge(
+  "workspaces.createInvite",
+  IssueWorkspaceInviteInputSchema,
+  IssueWorkspaceInviteResponseSchema,
+  {
+    input: "IssueWorkspaceInviteInput",
+    output: "IssueWorkspaceInviteResponse",
+  },
+);
+
+export const listWorkspaceInvitesContract: ContractBridge<
+  ListWorkspaceInvitesInput,
+  ListWorkspaceInvitesResponse
+> = createContractBridge(
+  "workspaces.listInvites",
+  ListWorkspaceInvitesInputSchema,
+  ListWorkspaceInvitesResponseSchema,
+  {
+    input: "ListWorkspaceInvitesInput",
+    output: "ListWorkspaceInvitesResponse",
+  },
+);
+
+export const revokeWorkspaceInviteContract: ContractBridge<
+  RevokeWorkspaceInviteInput,
+  RevokeWorkspaceInviteResponse
+> = createContractBridge(
+  "workspaces.revokeInvite",
+  RevokeWorkspaceInviteInputSchema,
+  RevokeWorkspaceInviteResponseSchema,
+  {
+    input: "RevokeWorkspaceInviteInput",
+    output: "RevokeWorkspaceInviteResponse",
+  },
+);
+
+export const createChannelContract: ContractBridge<
+  CreateChannelInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "channels.create",
+  CreateChannelInputSchema,
+  ConversationMembershipResponseSchema,
+  { input: "CreateChannelInput", output: "ConversationMembershipResponse" },
+);
+
+export const updateChannelContract: ContractBridge<
+  UpdateChannelInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "channels.update",
+  UpdateChannelInputSchema,
+  ConversationMembershipResponseSchema,
+  { input: "UpdateChannelInput", output: "ConversationMembershipResponse" },
+);
+
+export const archiveChannelContract: ContractBridge<
+  ArchiveChannelInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "channels.archive",
+  ArchiveChannelInputSchema,
+  ConversationMembershipResponseSchema,
+  { input: "ArchiveChannelInput", output: "ConversationMembershipResponse" },
+);
+
+export const joinChannelContract: ContractBridge<
+  JoinChannelInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "channels.join",
+  JoinChannelInputSchema,
+  ConversationMembershipResponseSchema,
+  { input: "JoinChannelInput", output: "ConversationMembershipResponse" },
+);
+
+export const leaveConversationContract: ContractBridge<
+  LeaveConversationInput,
+  LeaveConversationResponse
+> = createContractBridge(
+  "conversations.leave",
+  LeaveConversationInputSchema,
+  LeaveConversationResponseSchema,
+  { input: "LeaveConversationInput", output: "LeaveConversationResponse" },
+);
+
+export const addConversationMemberContract: ContractBridge<
+  AddConversationMemberInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "conversations.addMember",
+  AddConversationMemberInputSchema,
+  ConversationMembershipResponseSchema,
+  {
+    input: "AddConversationMemberInput",
+    output: "ConversationMembershipResponse",
+  },
+);
+
+export const removeConversationMemberContract: ContractBridge<
+  RemoveConversationMemberInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "channels.removeMember",
+  RemoveConversationMemberInputSchema,
+  ConversationMembershipResponseSchema,
+  {
+    input: "RemoveConversationMemberInput",
+    output: "ConversationMembershipResponse",
+  },
+);
+
+export const updateChannelMemberRoleContract: ContractBridge<
+  UpdateChannelMemberRoleInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "channels.updateMemberRole",
+  UpdateChannelMemberRoleInputSchema,
+  ConversationMembershipResponseSchema,
+  {
+    input: "UpdateChannelMemberRoleInput",
+    output: "ConversationMembershipResponse",
+  },
+);
+
+export const getChannelInstructionsContract: ContractBridge<
+  GetChannelInstructionsInput,
+  GetChannelInstructionsResponse
+> = createContractBridge(
+  "channels.instructions",
+  GetChannelInstructionsInputSchema,
+  GetChannelInstructionsResponseSchema,
+  {
+    input: "GetChannelInstructionsInput",
+    output: "GetChannelInstructionsResponse",
+  },
+);
+
+export const publishChannelInstructionsContract: ContractBridge<
+  PublishChannelInstructionsInput,
+  PublishChannelInstructionsResponse
+> = createContractBridge(
+  "channels.publishInstructions",
+  PublishChannelInstructionsInputSchema,
+  PublishChannelInstructionsResponseSchema,
+  {
+    input: "PublishChannelInstructionsInput",
+    output: "PublishChannelInstructionsResponse",
+  },
+);
+
+export const createDirectMessageContract: ContractBridge<
+  CreateDirectMessageInput,
+  ConversationMembershipResponse
+> = createContractBridge(
+  "conversations.createDm",
+  CreateDirectMessageInputSchema,
+  ConversationMembershipResponseSchema,
+  {
+    input: "CreateDirectMessageInput",
+    output: "ConversationMembershipResponse",
+  },
+);
+
+function isValidDate(date: Date | null): boolean {
+  return date === null || !Number.isNaN(date.getTime());
+}
 
 export function decodeWorkspaceShellInput(
   raw: unknown,
 ): Effect.Effect<LoadWorkspaceShellQuery, InvalidInput> {
-  return workspaceShellContract.decodeInput(raw).pipe(
-    Effect.flatMap((input) =>
-      parseWorkspaceShellQuery(input).pipe(
-        Effect.mapError(
-          () =>
-            new InvalidInput({
-              reason: "invalid workspace shell query",
-              issues: ["invalid workspace shell query"],
-            }),
-        ),
-      ),
-    ),
-  );
+  return workspaceShellContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseWorkspaceShellQuery));
 }
 
 export function encodeWorkspaceShell(
   snapshot: WorkspaceShellSnapshot,
 ): Effect.Effect<WorkspaceShellResponse, OutputEncodingFailure> {
   for (const message of snapshot.messages) {
-    if (Number.isNaN(message.postedAt.getTime())) {
+    if (!isValidDate(message.postedAt)) {
       return Effect.fail(
         new OutputEncodingFailure({
           reason: "workspace shell message contains invalid timestamp",
         }),
       );
+    }
+  }
+  for (const channel of snapshot.channels) {
+    if (!isValidDate(channel.archivedAt)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "workspace shell channel contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  if (
+    snapshot.activeConversation !== null &&
+    snapshot.activeConversation.kind === "channel"
+  ) {
+    for (const version of snapshot.activeConversation.instructions.versions) {
+      if (!isValidDate(version.createdAt)) {
+        return Effect.fail(
+          new OutputEncodingFailure({
+            reason: "workspace shell instruction contains invalid timestamp",
+          }),
+        );
+      }
     }
   }
   return workspaceShellContract.encodeOutput(
@@ -311,7 +619,7 @@ export function encodePosted(
   posted: PostedMessage,
 ): Effect.Effect<SendMessageResponse, OutputEncodingFailure> {
   if (
-    Number.isNaN(posted.postedAt.getTime()) ||
+    !isValidDate(posted.postedAt) ||
     !Number.isSafeInteger(posted.inboxCount) ||
     posted.inboxCount < 0
   ) {
@@ -322,6 +630,269 @@ export function encodePosted(
     );
   }
   return sendMessageContract.encodeOutput(toSendMessageWireRecord(posted));
+}
+
+export function decodeCreateWorkspaceInput(
+  raw: unknown,
+): Effect.Effect<CreateWorkspaceCommand, InvalidInput> {
+  return createWorkspaceContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateWorkspaceCommand));
+}
+
+export function encodeCreatedWorkspace(
+  record: CreatedWorkspaceSnapshot,
+): Effect.Effect<CreateWorkspaceResponse, OutputEncodingFailure> {
+  return createWorkspaceContract.encodeOutput(
+    toCreateWorkspaceWireRecord(record),
+  );
+}
+
+export function decodePreviewWorkspaceInviteInput(
+  raw: unknown,
+): Effect.Effect<PreviewWorkspaceInviteCommand, InvalidInput> {
+  return previewWorkspaceInviteContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parsePreviewWorkspaceInviteCommand));
+}
+
+export function encodePreviewWorkspaceInvite(
+  preview: WorkspaceInvitePreviewSnapshot,
+): Effect.Effect<PreviewWorkspaceInviteResponse, OutputEncodingFailure> {
+  if (!isValidDate(preview.expiresAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({ reason: "invalid invite expiry timestamp" }),
+    );
+  }
+  return previewWorkspaceInviteContract.encodeOutput(
+    toPreviewWorkspaceInviteWireRecord(preview),
+  );
+}
+
+export function decodeRedeemWorkspaceInviteInput(
+  raw: unknown,
+): Effect.Effect<RedeemWorkspaceInviteCommand, InvalidInput> {
+  return redeemWorkspaceInviteContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRedeemWorkspaceInviteCommand));
+}
+
+export function encodeRedeemWorkspaceInvite(
+  membership: WorkspaceMembershipSnapshot,
+): Effect.Effect<RedeemWorkspaceInviteResponse, OutputEncodingFailure> {
+  return redeemWorkspaceInviteContract.encodeOutput(
+    toRedeemWorkspaceInviteWireRecord(membership),
+  );
+}
+
+export function decodeIssueWorkspaceInviteInput(
+  raw: unknown,
+): Effect.Effect<IssueWorkspaceInviteCommand, InvalidInput> {
+  return issueWorkspaceInviteContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseIssueWorkspaceInviteCommand));
+}
+
+function validateInviteDates(invite: WorkspaceInviteSnapshot): boolean {
+  return (
+    isValidDate(invite.redeemedAt) &&
+    isValidDate(invite.revokedAt) &&
+    isValidDate(invite.expiresAt) &&
+    isValidDate(invite.createdAt)
+  );
+}
+
+export function encodeIssuedWorkspaceInvite(
+  issued: IssuedWorkspaceInviteSnapshot,
+): Effect.Effect<IssueWorkspaceInviteResponse, OutputEncodingFailure> {
+  if (!validateInviteDates(issued.invite)) {
+    return Effect.fail(
+      new OutputEncodingFailure({ reason: "invalid invite timestamp" }),
+    );
+  }
+  return issueWorkspaceInviteContract.encodeOutput(
+    toIssueWorkspaceInviteWireRecord(issued),
+  );
+}
+
+export function encodeWorkspaceInvitesList(
+  invites: readonly WorkspaceInviteSnapshot[],
+): Effect.Effect<ListWorkspaceInvitesResponse, OutputEncodingFailure> {
+  for (const invite of invites) {
+    if (!validateInviteDates(invite)) {
+      return Effect.fail(
+        new OutputEncodingFailure({ reason: "invalid invite timestamp" }),
+      );
+    }
+  }
+  return listWorkspaceInvitesContract.encodeOutput({
+    invites: invites.map(toWorkspaceInviteSummaryWireRecord),
+  });
+}
+
+export function decodeRevokeWorkspaceInviteInput(
+  raw: unknown,
+): Effect.Effect<RevokeWorkspaceInviteCommand, InvalidInput> {
+  return revokeWorkspaceInviteContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRevokeWorkspaceInviteCommand));
+}
+
+export function encodeRevokedWorkspaceInvite(
+  invite: WorkspaceInviteSnapshot,
+): Effect.Effect<RevokeWorkspaceInviteResponse, OutputEncodingFailure> {
+  if (!validateInviteDates(invite)) {
+    return Effect.fail(
+      new OutputEncodingFailure({ reason: "invalid invite timestamp" }),
+    );
+  }
+  return revokeWorkspaceInviteContract.encodeOutput({
+    invite: toWorkspaceInviteSummaryWireRecord(invite),
+  });
+}
+
+export function decodeCreateChannelInput(
+  raw: unknown,
+): Effect.Effect<CreateChannelCommand, InvalidInput> {
+  return createChannelContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateChannelCommand));
+}
+
+export function decodeUpdateChannelInput(
+  raw: unknown,
+): Effect.Effect<UpdateChannelCommand, InvalidInput> {
+  return updateChannelContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseUpdateChannelCommand));
+}
+
+export function decodeArchiveChannelInput(
+  raw: unknown,
+): Effect.Effect<ConversationTargetCommand, InvalidInput> {
+  return archiveChannelContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseConversationTargetCommand));
+}
+
+export function decodeJoinChannelInput(
+  raw: unknown,
+): Effect.Effect<ConversationTargetCommand, InvalidInput> {
+  return joinChannelContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseConversationTargetCommand));
+}
+
+export function decodeLeaveConversationInput(
+  raw: unknown,
+): Effect.Effect<ConversationTargetCommand, InvalidInput> {
+  return leaveConversationContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseConversationTargetCommand));
+}
+
+export function encodeLeftConversation(
+  left: LeftConversationSnapshot,
+): Effect.Effect<LeaveConversationResponse, OutputEncodingFailure> {
+  return leaveConversationContract.encodeOutput({
+    conversationId: left.conversationId,
+    left: true,
+  });
+}
+
+export function decodeAddConversationMemberInput(
+  raw: unknown,
+): Effect.Effect<AddConversationMemberCommand, InvalidInput> {
+  return addConversationMemberContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAddConversationMemberCommand));
+}
+
+export function decodeRemoveConversationMemberInput(
+  raw: unknown,
+): Effect.Effect<RemoveConversationMemberCommand, InvalidInput> {
+  return removeConversationMemberContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRemoveConversationMemberCommand));
+}
+
+export function decodeUpdateChannelMemberRoleInput(
+  raw: unknown,
+): Effect.Effect<UpdateChannelMemberRoleCommand, InvalidInput> {
+  return updateChannelMemberRoleContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseUpdateChannelMemberRoleCommand));
+}
+
+export function encodeConversationMembership(
+  state: ConversationMembershipSnapshot,
+): Effect.Effect<ConversationMembershipResponse, OutputEncodingFailure> {
+  if (!isValidDate(state.archivedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "conversation state contains invalid archive timestamp",
+      }),
+    );
+  }
+  return createChannelContract.encodeOutput(
+    toConversationMembershipWireRecord(state),
+  );
+}
+
+export function decodeGetChannelInstructionsInput(
+  raw: unknown,
+): Effect.Effect<ConversationTargetCommand, InvalidInput> {
+  return getChannelInstructionsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseConversationTargetCommand));
+}
+
+export function encodeChannelInstructions(
+  list: ChannelInstructionsSnapshot,
+): Effect.Effect<GetChannelInstructionsResponse, OutputEncodingFailure> {
+  for (const version of list.versions) {
+    if (!isValidDate(version.createdAt)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "channel instruction contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return getChannelInstructionsContract.encodeOutput(
+    toChannelInstructionsWireRecord(list),
+  );
+}
+
+export function decodePublishChannelInstructionsInput(
+  raw: unknown,
+): Effect.Effect<PublishChannelInstructionsCommand, InvalidInput> {
+  return publishChannelInstructionsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parsePublishChannelInstructionsCommand));
+}
+
+export function encodePublishedChannelInstruction(
+  version: ChannelInstructionVersionSnapshot,
+): Effect.Effect<PublishChannelInstructionsResponse, OutputEncodingFailure> {
+  if (!isValidDate(version.createdAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "channel instruction contains invalid timestamp",
+      }),
+    );
+  }
+  return publishChannelInstructionsContract.encodeOutput({
+    instruction: toChannelInstructionVersionWireRecord(version),
+  });
+}
+
+export function decodeCreateDirectMessageInput(
+  raw: unknown,
+): Effect.Effect<CreateDirectMessageCommand, InvalidInput> {
+  return createDirectMessageContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateDirectMessageCommand));
 }
 
 export function postMessage(
@@ -427,10 +998,38 @@ function renderJsonSchemaType(
   }
 }
 
-function renderNamedInterface(name: string, schema: JsonSchemaObject): string {
-  const defs = isRecord(schema.$defs) ? schema.$defs : {};
+function resolveSchemaNode(
+  schema: unknown,
+  defs: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> | undefined {
+  if (!isRecord(schema)) return undefined;
+  if (typeof schema.$ref === "string" && schema.$ref.startsWith("#/$defs/")) {
+    const defName = schema.$ref.slice("#/$defs/".length);
+    if (defName in defs) {
+      return resolveSchemaNode(defs[defName], defs);
+    }
+  }
+  return schema;
+}
+
+function renderNamedInterface(
+  name: string,
+  schema: JsonSchemaObject,
+  rootDefs?: Readonly<Record<string, unknown>>,
+): string {
+  const defs = rootDefs ?? (isRecord(schema.$defs) ? schema.$defs : {});
+  const resolved = resolveSchemaNode(schema, defs);
   const body = renderJsonSchemaType(schema, "", defs);
-  return `export interface ${name} ${body}`;
+  const isPlainObject =
+    resolved !== undefined &&
+    resolved.type === "object" &&
+    !Array.isArray(resolved.anyOf) &&
+    !Array.isArray(resolved.oneOf) &&
+    isRecord(resolved.properties);
+  if (isPlainObject) {
+    return `export interface ${name} ${body}`;
+  }
+  return `export type ${name} = ${body};`;
 }
 
 function extractPropertySchema(
@@ -450,132 +1049,287 @@ function extractArrayItemSchema(
   return isRecord(prop.items) ? prop.items : { type: "object", properties: {} };
 }
 
+function formatJsonSchemaConst(name: string, schema: JsonSchemaObject): string {
+  const json = JSON.stringify(JSON.parse(stableJson(schema)), null, 2);
+  return `export const ${name} = ${json} as const;`;
+}
+
 export function renderContractsGeneratedSource(): string {
-  const inputSchemaJson = JSON.stringify(
-    JSON.parse(stableJson(sendMessageContract.inputJsonSchema)),
-    null,
-    2,
-  );
-  const outputSchemaJson = JSON.stringify(
-    JSON.parse(stableJson(sendMessageContract.outputJsonSchema)),
-    null,
-    2,
-  );
-  const shellInputSchemaJson = JSON.stringify(
-    JSON.parse(stableJson(workspaceShellContract.inputJsonSchema)),
-    null,
-    2,
-  );
-  const shellOutputSchemaJson = JSON.stringify(
-    JSON.parse(stableJson(workspaceShellContract.outputJsonSchema)),
-    null,
-    2,
-  );
-  const humanWorkspacesOutputSchemaJson = JSON.stringify(
-    JSON.parse(stableJson(humanWorkspacesContract.outputJsonSchema)),
-    null,
-    2,
-  );
+  const shellDefs = isRecord(workspaceShellContract.outputJsonSchema.$defs)
+    ? workspaceShellContract.outputJsonSchema.$defs
+    : {};
+  const inviteDefs = isRecord(
+    issueWorkspaceInviteContract.outputJsonSchema.$defs,
+  )
+    ? issueWorkspaceInviteContract.outputJsonSchema.$defs
+    : {};
+  const instrDefs = isRecord(
+    publishChannelInstructionsContract.outputJsonSchema.$defs,
+  )
+    ? publishChannelInstructionsContract.outputJsonSchema.$defs
+    : {};
 
-  const blockItemSchema = extractArrayItemSchema(
-    sendMessageContract.inputJsonSchema,
-    "blocks",
-  );
-  const humanWorkspaceItemSchema = extractArrayItemSchema(
-    humanWorkspacesContract.outputJsonSchema,
-    "workspaces",
-  );
-  const shellWorkspaceSchema = extractPropertySchema(
-    workspaceShellContract.outputJsonSchema,
-    "workspace",
-  );
-  const shellViewerSchema = extractPropertySchema(
-    workspaceShellContract.outputJsonSchema,
-    "viewer",
-  );
-  const shellChannelItemSchema = extractArrayItemSchema(
-    workspaceShellContract.outputJsonSchema,
-    "channels",
-  );
-  const shellMessageItemSchema = extractArrayItemSchema(
-    workspaceShellContract.outputJsonSchema,
-    "messages",
-  );
+  const declarations: readonly string[] = [
+    renderNamedInterface(
+      "TextBlockDto",
+      extractArrayItemSchema(sendMessageContract.inputJsonSchema, "blocks"),
+    ),
+    renderNamedInterface(
+      "SendMessageInputDto",
+      sendMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SendMessageResponseDto",
+      sendMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "HumanWorkspaceMembershipDto",
+      extractArrayItemSchema(
+        humanWorkspacesContract.outputJsonSchema,
+        "workspaces",
+      ),
+    ),
+    renderNamedInterface(
+      "HumanWorkspacesResponseDto",
+      humanWorkspacesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateWorkspaceInputDto",
+      createWorkspaceContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateWorkspaceResponseDto",
+      createWorkspaceContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PreviewWorkspaceInviteInputDto",
+      previewWorkspaceInviteContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PreviewWorkspaceInviteResponseDto",
+      previewWorkspaceInviteContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RedeemWorkspaceInviteInputDto",
+      redeemWorkspaceInviteContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RedeemWorkspaceInviteResponseDto",
+      redeemWorkspaceInviteContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "WorkspaceInviteSummaryDto",
+      extractPropertySchema(
+        issueWorkspaceInviteContract.outputJsonSchema,
+        "invite",
+      ),
+      inviteDefs,
+    ),
+    renderNamedInterface(
+      "IssueWorkspaceInviteInputDto",
+      issueWorkspaceInviteContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "IssueWorkspaceInviteResponseDto",
+      issueWorkspaceInviteContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListWorkspaceInvitesResponseDto",
+      listWorkspaceInvitesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeWorkspaceInviteInputDto",
+      revokeWorkspaceInviteContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeWorkspaceInviteResponseDto",
+      revokeWorkspaceInviteContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ConversationMembershipResponseDto",
+      createChannelContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateChannelInputDto",
+      createChannelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UpdateChannelInputDto",
+      updateChannelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ArchiveChannelInputDto",
+      archiveChannelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "JoinChannelInputDto",
+      joinChannelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "LeaveConversationInputDto",
+      leaveConversationContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "LeaveConversationResponseDto",
+      leaveConversationContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AddConversationMemberInputDto",
+      addConversationMemberContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RemoveConversationMemberInputDto",
+      removeConversationMemberContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UpdateChannelMemberRoleInputDto",
+      updateChannelMemberRoleContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelInstructionVersionDto",
+      extractPropertySchema(
+        publishChannelInstructionsContract.outputJsonSchema,
+        "instruction",
+      ),
+      instrDefs,
+    ),
+    renderNamedInterface(
+      "GetChannelInstructionsInputDto",
+      getChannelInstructionsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetChannelInstructionsResponseDto",
+      getChannelInstructionsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PublishChannelInstructionsInputDto",
+      publishChannelInstructionsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PublishChannelInstructionsResponseDto",
+      publishChannelInstructionsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateDirectMessageInputDto",
+      createDirectMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellInputDto",
+      workspaceShellContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellWorkspaceDto",
+      extractPropertySchema(
+        workspaceShellContract.outputJsonSchema,
+        "workspace",
+      ),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellViewerDto",
+      extractPropertySchema(workspaceShellContract.outputJsonSchema, "viewer"),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellChannelDto",
+      extractArrayItemSchema(
+        workspaceShellContract.outputJsonSchema,
+        "channels",
+      ),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellDiscoverableChannelDto",
+      extractArrayItemSchema(
+        workspaceShellContract.outputJsonSchema,
+        "discoverableChannels",
+      ),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellDirectMessageDto",
+      extractArrayItemSchema(
+        workspaceShellContract.outputJsonSchema,
+        "directMessages",
+      ),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellParticipantDto",
+      extractArrayItemSchema(
+        workspaceShellContract.outputJsonSchema,
+        "participants",
+      ),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellActiveConversationDto",
+      extractPropertySchema(
+        workspaceShellContract.outputJsonSchema,
+        "activeConversation",
+      ),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellMessageDto",
+      extractArrayItemSchema(
+        workspaceShellContract.outputJsonSchema,
+        "messages",
+      ),
+      shellDefs,
+    ),
+    renderNamedInterface(
+      "WorkspaceShellResponseDto",
+      workspaceShellContract.outputJsonSchema,
+    ),
+  ];
 
-  const textBlockInterface = renderNamedInterface(
-    "TextBlockDto",
-    blockItemSchema,
-  );
-  const sendInputInterface = renderNamedInterface(
-    "SendMessageInputDto",
-    sendMessageContract.inputJsonSchema,
-  );
-  const sendResponseInterface = renderNamedInterface(
-    "SendMessageResponseDto",
-    sendMessageContract.outputJsonSchema,
-  );
-  const humanWorkspaceMembershipInterface = renderNamedInterface(
-    "HumanWorkspaceMembershipDto",
-    humanWorkspaceItemSchema,
-  );
-  const humanWorkspacesResponseInterface = renderNamedInterface(
-    "HumanWorkspacesResponseDto",
-    humanWorkspacesContract.outputJsonSchema,
-  );
-  const workspaceShellInputInterface = renderNamedInterface(
-    "WorkspaceShellInputDto",
-    workspaceShellContract.inputJsonSchema,
-  );
-  const workspaceShellWorkspaceInterface = renderNamedInterface(
-    "WorkspaceShellWorkspaceDto",
-    shellWorkspaceSchema,
-  );
-  const workspaceShellViewerInterface = renderNamedInterface(
-    "WorkspaceShellViewerDto",
-    shellViewerSchema,
-  );
-  const workspaceShellChannelInterface = renderNamedInterface(
-    "WorkspaceShellChannelDto",
-    shellChannelItemSchema,
-  );
-  const workspaceShellMessageInterface = renderNamedInterface(
-    "WorkspaceShellMessageDto",
-    shellMessageItemSchema,
-  );
-  const workspaceShellResponseInterface = renderNamedInterface(
-    "WorkspaceShellResponseDto",
-    workspaceShellContract.outputJsonSchema,
-  );
+  const jsonSchemaConsts: readonly string[] = [
+    formatJsonSchemaConst(
+      "SEND_MESSAGE_INPUT_JSON_SCHEMA",
+      sendMessageContract.inputJsonSchema,
+    ),
+    formatJsonSchemaConst(
+      "SEND_MESSAGE_RESPONSE_JSON_SCHEMA",
+      sendMessageContract.outputJsonSchema,
+    ),
+    formatJsonSchemaConst(
+      "WORKSPACE_SHELL_INPUT_JSON_SCHEMA",
+      workspaceShellContract.inputJsonSchema,
+    ),
+    formatJsonSchemaConst(
+      "WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA",
+      workspaceShellContract.outputJsonSchema,
+    ),
+    formatJsonSchemaConst(
+      "HUMAN_WORKSPACES_RESPONSE_JSON_SCHEMA",
+      humanWorkspacesContract.outputJsonSchema,
+    ),
+    formatJsonSchemaConst(
+      "CREATE_WORKSPACE_INPUT_JSON_SCHEMA",
+      createWorkspaceContract.inputJsonSchema,
+    ),
+    formatJsonSchemaConst(
+      "CREATE_WORKSPACE_RESPONSE_JSON_SCHEMA",
+      createWorkspaceContract.outputJsonSchema,
+    ),
+    formatJsonSchemaConst(
+      "GET_CHANNEL_INSTRUCTIONS_RESPONSE_JSON_SCHEMA",
+      getChannelInstructionsContract.outputJsonSchema,
+    ),
+  ];
 
   return [
-    textBlockInterface,
-    "",
-    sendInputInterface,
-    "",
-    sendResponseInterface,
-    "",
-    humanWorkspaceMembershipInterface,
-    "",
-    humanWorkspacesResponseInterface,
-    "",
-    workspaceShellInputInterface,
-    "",
-    workspaceShellWorkspaceInterface,
-    "",
-    workspaceShellViewerInterface,
-    "",
-    workspaceShellChannelInterface,
-    "",
-    workspaceShellMessageInterface,
-    "",
-    workspaceShellResponseInterface,
-    "",
+    ...declarations.flatMap((decl) => [decl, ""]),
     "export const API_ERROR_CODES = [",
     '  "INVALID_INPUT",',
     '  "UNAUTHENTICATED",',
     '  "FORBIDDEN",',
     '  "CONVERSATION_UNAVAILABLE",',
+    '  "INVITE_UNAVAILABLE",',
+    '  "CONFLICT",',
     '  "IDEMPOTENCY_CONFLICT",',
+    '  "RATE_LIMITED",',
     '  "STORAGE_UNAVAILABLE",',
     '  "INTERNAL_ERROR",',
     "] as const;",
@@ -596,15 +1350,6 @@ export function renderContractsGeneratedSource(): string {
     "",
     'export type DoorName = "trpc" | "rest" | "mcp";',
     "",
-    `export const SEND_MESSAGE_INPUT_JSON_SCHEMA = ${inputSchemaJson} as const;`,
-    "",
-    `export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = ${outputSchemaJson} as const;`,
-    "",
-    `export const WORKSPACE_SHELL_INPUT_JSON_SCHEMA = ${shellInputSchemaJson} as const;`,
-    "",
-    `export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = ${shellOutputSchemaJson} as const;`,
-    "",
-    `export const HUMAN_WORKSPACES_RESPONSE_JSON_SCHEMA = ${humanWorkspacesOutputSchemaJson} as const;`,
-    "",
+    ...jsonSchemaConsts.flatMap((entry) => [entry, ""]),
   ].join("\n");
 }

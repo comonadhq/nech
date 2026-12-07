@@ -61,7 +61,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
-      value: { sqlTables: 14, drizzleTables: 12, liveChecked: false },
+      value: { sqlTables: 16, drizzleTables: 14, liveChecked: false },
     });
 
     const commentedForce = cloneSqlDirs();
@@ -89,19 +89,31 @@ describe("SQL and Drizzle schema:drift gate", () => {
     });
 
     const partialPolicy = cloneSqlDirs();
+    const stripInsertPolicy = (text: string): string =>
+      text.replace(/create policy messages_insert_member[\s\S]*?;\n/, "");
     writeFileSync(
       partialPolicy.schemaPath,
-      partialPolicy.originalSchema.replace(
-        /create policy messages_insert_member[\s\S]*?;\n/,
-        "",
-      ),
+      stripInsertPolicy(partialPolicy.originalSchema),
     );
     writeFileSync(
       partialPolicy.migrationPath,
-      partialPolicy.originalMigration.replace(
-        /create policy messages_insert_member[\s\S]*?;\n/,
-        "",
-      ),
+      stripInsertPolicy(partialPolicy.originalMigration),
+    );
+    const b05SchemaPath = join(
+      partialPolicy.schemasDir,
+      "30_workspace_communication.sql",
+    );
+    const b05MigrationPath = join(
+      partialPolicy.migrationsDir,
+      "20261206000200_b05_workspaces_channels_dms.sql",
+    );
+    writeFileSync(
+      b05SchemaPath,
+      stripInsertPolicy(readFileSync(b05SchemaPath, "utf8")),
+    );
+    writeFileSync(
+      b05MigrationPath,
+      stripInsertPolicy(readFileSync(b05MigrationPath, "utf8")),
     );
     const partialPolicyVerdict = await checkSchemaDrift({
       schemasDir: partialPolicy.schemasDir,

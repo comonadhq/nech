@@ -1,7 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { WorkspaceShellClient } from "../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../components/workspace-unavailable";
-import { sanitizeReturnUrl } from "../../../lib/return-url";
+import {
+  CHANNEL_SLUG_PATTERN,
+  sanitizeReturnUrl,
+} from "../../../lib/return-url";
 import { readFirst } from "../../../lib/shared";
 import { loadWorkspaceShell } from "../../../lib/workspace-shell";
 
@@ -20,32 +23,36 @@ export default async function WorkspacePage({
 }: WorkspacePageProps) {
   const { workspaceSlug } = await params;
   const queryParams = await searchParams;
-  const channelSlug = readFirst(queryParams.channel);
+  const rawChannel = readFirst(queryParams.channel)?.trim();
+  const validChannelSlug =
+    rawChannel !== undefined && CHANNEL_SLUG_PATTERN.test(rawChannel)
+      ? rawChannel
+      : undefined;
 
   const query =
-    channelSlug !== undefined && channelSlug.trim() !== ""
-      ? { channelSlug: channelSlug.trim() }
+    validChannelSlug !== undefined
+      ? { channelSlug: validChannelSlug }
       : undefined;
-  const outcome = await loadWorkspaceShell(workspaceSlug, query);
+  const outcome = await loadWorkspaceShell(workspaceSlug, query, {
+    allowFallback: true,
+  });
 
   switch (outcome.kind) {
     case "ok": {
-      if (
-        query?.channelSlug !== undefined &&
-        outcome.view.activeChannel !== null &&
-        outcome.view.activeChannel.slug !== query.channelSlug
-      ) {
+      if (outcome.view.activeChannel !== null) {
         redirect(
           sanitizeReturnUrl(
-            `/w/${workspaceSlug}?channel=${encodeURIComponent(outcome.view.activeChannel.slug)}`,
+            `/w/${workspaceSlug}/channels/${outcome.view.activeChannel.slug}`,
           ),
         );
       }
-      return <WorkspaceShellClient initialView={outcome.view} />;
+      return (
+        <WorkspaceShellClient initialView={outcome.view} routeKind="empty" />
+      );
     }
     case "unauthenticated": {
       const nextTarget = sanitizeReturnUrl(
-        `/w/${workspaceSlug}${channelSlug !== undefined ? `?channel=${encodeURIComponent(channelSlug)}` : ""}`,
+        `/w/${workspaceSlug}${validChannelSlug !== undefined ? `?channel=${encodeURIComponent(validChannelSlug)}` : ""}`,
       );
       redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
     }

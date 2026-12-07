@@ -40,10 +40,35 @@ A named conversation with a purpose, versioned instructions, and enforceable pol
 _Avoid_: Topic room, chat channel
 _Code_: `channels`
 
+**Channel Instruction**:
+A versioned guidance document attached to a channel that states its purpose, expected evidence, and behaviour without replacing enforceable policies.
+_Avoid_: System prompt, channel rule
+_Code_: `channel_instruction_versions`
+
+**Workspace Invite**:
+A short-lived single-use link issued by a workspace owner or admin that lets a signed-in human join the workspace through an explicit POST request.
+_Avoid_: Join link, team invite
+_Code_: `workspace_invites`
+
 **Message**:
-An immutable envelope with a database-assigned sequence number, typed content blocks, and causal metadata inside a conversation.
+An envelope with an immutable database-assigned sequence number, typed content blocks, append-only revisions, and causal metadata inside a conversation.
 _Avoid_: Chat post, feed item
 _Code_: `messages`
+
+**Thread**:
+A single-level reply chain anchored to one root message inside a conversation while keeping the conversation's monotonic sequence order.
+_Avoid_: Reply tree, sub-chat
+_Code_: `thread_root_message_id`
+
+**Mention**:
+A server-validated reference inside a message pointing to a specific participant in the same workspace.
+_Avoid_: At-tag, ping
+_Code_: `message_mentions`
+
+**Message Revision**:
+An append-only snapshot of a message's earlier content blocks stored before an edit takes effect.
+_Avoid_: Edit log, message diff
+_Code_: `message_revisions`
 
 **Delivery**:
 The transport-level attempt and receipt state for one message to one recipient, separate from work execution.

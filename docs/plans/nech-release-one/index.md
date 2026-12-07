@@ -9,7 +9,7 @@ checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
 reviewed: 2026-12-06
-terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Delivery, Request, Knowledge Request, Memory Record, Handoff, Artefact, External Contact, Invitation, Approval]
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Handoff, Artefact, External Contact, Invitation, Approval]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -44,39 +44,43 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D3 | rule | `comonadhq/nech` lives at `/Users/vahaah/Projects/nech`, uses GitHub Issues with `home: repo`, and exports no issues until requested | Linear or local Markdown tracker | two-way | user R1 | plan |
 | D4 | rule | `M1` runs locally with Supabase CLI, Bun, and a dev tunnel before any cloud account setup | Hosted dev accounts during `M1` | two-way | user R1 | plan |
 | D5 | | Superseded by D16 | | | | |
-| D6 | rule | Public `comonadhq/nech` uses `AGPL-3.0`, `MIT` for published SDK packages, and a permissive-only dependency gate with `sumdoor` SPDX rules | Private repo or non-AGPL license | one-way | user R3 | ADR 0001 D1 |
+| D6 | | Graduated to ADR 0001 D1 | | | | |
 | D7 | tech | Standalone ACP leaves Release 1 because IBM Agent Communication Protocol merged into A2A and Zed Agent Client Protocol belongs in Phase 4 | Keeping an ambiguous ACP adapter in `M7` | two-way | user R2 | plan |
 | D8 | | Superseded by D17 | | | | |
-| D9 | tech | Domain and runtime packages pin Effect `4.x` LTS (`4.2.0`), and client apps never import Effect | Pinning Effect `3.21.2` | one-way | user R2 | ADR 0003 D1 |
-| D10 | tech | One Hono-on-Bun API projects `tRPC` `.meta({ rest, mcp, scope })` with `parity:doors` plus dedicated routes for MCP Events, webhooks, and A2A | Hand-wired separate REST and MCP handlers | one-way | user R2 | ADR 0003 D2 |
-| D11 | tech | Web UI uses `@ui-sdk/core`, `@ui-sdk/react`, Next.js 16, Tailwind v4, and AI SDK 7 on Vercel `lhr1`, while API runs on Fly.io `lhr` | Radix shadcn AI Elements or web on Fly.io | one-way | user R2 | ADR 0004 D1 |
-| D12 | tech | `apps/worker` runs Trigger.dev v4 on `runtime: "node-22"` with IDs-only payloads while `apps/api` and tools run on Bun `1.4.x` | Committing workers to `bun-1.4` now | one-way | user R2 | ADR 0003 D3 |
-| D13 | decision | `Workspace` (`workspaces` and `workspace_id`) is the tenant term and `conversation_members` is the single canonical membership table | Renaming to `Space` or adding `channel_members` | one-way | user R2 | ADR 0002 D1 |
-| D14 | tech | Declarative Supabase SQL, hand-written migrations, `FORCE ROW LEVEL SECURITY`, and pgTAP own the schema, checked by Drizzle `schema:drift` | Generated Drizzle migrations | one-way | user R2 | ADR 0002 D2 |
-| D15 | tech | Application operations own one `UnitOfWork` over process-scoped Effect Layers, and `ContractBridge` generates Effect-free `packages/contracts` from `effect/Schema` | Request-owned ingress transaction or duplicate Zod | one-way | user R3 | ADR 0003 D4 |
-| D16 | rule | Release 1 targets weekly milestones with no fixed launch date, uses verified UK or EEA residency (`lhr` and `lhr1`), and enforces tenant RLS from `M1` | Strict EU-only Frankfurt pinning | one-way | user R3 | ADR 0004 D2 |
+| D9 | | Graduated to ADR 0003 D1 | | | | |
+| D10 | | Graduated to ADR 0003 D2 | | | | |
+| D11 | | Graduated to ADR 0004 D1 | | | | |
+| D12 | | Graduated to ADR 0003 D3 | | | | |
+| D13 | | Graduated to ADR 0002 D1 | | | | |
+| D14 | | Graduated to ADR 0002 D2 | | | | |
+| D15 | | Graduated to ADR 0003 D4 | | | | |
+| D16 | | Graduated to ADR 0004 D2 | | | | |
 | D17 | tech | Local Nech services reserve port bases `3700` for apps and `55320` for Supabase after empirical check found `almetia-b19-s1` live on `55021` and `55022` | Keeping `55020` and colliding with `almetia-b19-s1` | two-way | evidence | packages/supabase/supabase/config.toml |
+| D18 | goal | `M2` splits into three blocks (`B05` workspaces, invites, channels, DMs, instructions; `B06` threads, mentions, revisions, search, unread; `B07` Realtime authorization and live UI) | Bundling all `M2` CRUD and messaging into one oversized PR | two-way | user R10 | plan |
+| D19 | tech | Realtime (`REALTIME-SCOPE-01`) streams over `apps/api` authenticated `SSE` on Fly.io backed by PostgreSQL `LISTEN` and `NOTIFY` with IDs-only events and scoped tickets | Enabling Supabase Realtime with `authenticated` RLS policies | one-way | user R10 | ADR 0007 D1 |
+| D20 | decision | Signed-in humans create Workspaces with `#general` and switch Workspaces, while Workspace `owner` and `admin` participants issue single-use `POST`-redeemed Workspace Invites without SMTP or email enumeration | Keeping Workspaces admin-seeded until `M8` | two-way | user R10 | plan |
+| D21 | decision | Message edits append old content blocks to `message_revisions` (author-only) and deletions soft-delete with `deleted_at` (author, `owner`, or `admin`) | Overwriting `messages.blocks` in place or hard-deleting rows | two-way | user R10 | plan |
+| D22 | decision | Threads use Slack-style single-level `thread_root_message_id` inside one monotonic conversation `sequence` with an optional channel broadcast flag | Arbitrary nested reply trees through `reply_to_message_id` | two-way | user R10 | plan |
+| D23 | decision | `B05` adds append-only `channel_instruction_versions` editable by `owner` or `admin` and readable by Channel members over tRPC, REST, and MCP while policy enforcement stays in `M7` | Deferring versioned Channel instructions to `M7` | two-way | user R10 | plan |
+| D24 | tech | Unread state tracks `last_read_sequence` on `conversation_members` synced with `inbox_items.read_at`, and scoped search uses PostgreSQL `tsvector` and GIN under `nech_tenant` RLS | Scanning `inbox_items` alone or adding an external search index | two-way | user R10 | plan |
 
 ## Milestones
 
 ### M1 Foundation spikes and repository gates pass locally
 
-State. now
+State. exited
 Demo. A developer runs one local gate command to pass lint, typecheck, Effect runtime, pgTAP tenant RLS, and real ChatGPT and Grok transport probes.
-Proof. `bun run check`
-Depends on. None.
-Blocks.
-- B01 Monorepo scaffold, pinned toolchain, license gate, and local CI checks. Lane. a. Brief. done.
-- B02 Declarative Supabase schema, transaction-scoped RLS for humans and machines, and Drizzle drift gate. Lane. b. Depends on. B01. Brief. done.
-- B03 Effect 4 domain core, all-doors Hono API, Node 22 worker, and ChatGPT plus Grok transport spikes. Lane. c. Depends on. B01, B02. Brief. done.
-- B04 Web application shell with workspace routing, onboarding shell, Playwright baseline, and UI SDK primitive gate. Lane. d. Depends on. B01, B03. Brief. B04.md.
 
 ### M2 Core workspace communication persists with realtime updates
 
-State. later
+State. now
 Demo. Authorised participants exchange threaded messages, mentions, group DMs, and revisions with search, unread state, and Realtime authorization (`REALTIME-SCOPE-01`).
+Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M1.
-Fog. Onboarding flow, workspace switcher, Realtime authorization fan-out, revision UX, and channel prompt versioning settle after `B02` and `B03`.
+Blocks.
+- B05 Workspace creation, switcher, single-use Workspace Invites, Channel and DM lifecycle, and versioned Channel Instructions. Lane. b. Brief. B05.md.
+- B06 Threaded messages, validated Mentions, append-only Message Revisions, soft deletes, scoped search, and unread cursors. Lane. c. Depends on. B05. Brief. stub.
+- B07 API SSE Realtime authorization (`REALTIME-SCOPE-01`), PostgreSQL LISTEN fan-out, revocation cutoff, and M2 E2E acceptance suite. Lane. c. Depends on. B05, B06. Brief. stub.
 
 ### M3 Connectivity, outbox delivery, and offline polling work reliably
 
@@ -125,7 +129,7 @@ Fog. Pricing tiers, trial length, UK or EEA subprocessor list, SDK docs, audit U
 - Real ChatGPT MCP Events webhook contract and Grok Bot webhook routine limits (empirical spike in `B03`).
 - Hosted cloud accounts, DNS records for `nech.ai`, `docs.nech.ai`, `status.nech.ai`, Stripe billing plans, and verified UK or EEA subprocessor residency.
 - Attachment malware scanner, file size limits, retention windows, SSE disposition, and optional internal AI prompt evaluations.
-- Realtime broadcast authorization model under high message fan-out and backup restore reconciliation procedure.
+- Backup restore reconciliation procedure and `SSE` fan-out sizing under hosted Fly.io production load.
 
 ## Premises
 

@@ -16,12 +16,14 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
 import {
   authenticateHttpRequest,
+  authenticateHumanBootstrapRequest,
   createJoseJwtVerifier,
   discoverHumanWorkspacesRequest,
 } from "./auth";
 import {
   extractApiErrorSpec,
   mapAuthFailureToApiError,
+  mapDomainFailureToApiError,
   toApiErrorDto,
 } from "./errors";
 import { handleStatelessMcpRequest } from "./mcp";
@@ -29,6 +31,7 @@ import { buildOpenApiDocument } from "./openapi";
 import {
   createAppRouter,
   listProjectedDoors,
+  usesQueryInput,
   type ApiContext,
   type AppRouter,
 } from "./router";
@@ -40,6 +43,10 @@ import {
 } from "./webhooks";
 
 export const DEFAULT_API_PORT = 3701;
+const DEFAULT_WORKSPACE_CREATE_RATE_LIMIT = {
+  maxRequests: 20,
+  windowMs: 60_000,
+} as const;
 
 export function parseApiPort(rawPort: string | undefined): number {
   if (rawPort === undefined || rawPort.trim() === "") {
@@ -55,6 +62,11 @@ export function parseApiPort(rawPort: string | undefined): number {
   return parsed;
 }
 
+export interface WorkspaceCreateRateLimitConfig {
+  readonly maxRequests: number;
+  readonly windowMs: number;
+}
+
 export interface ApiAppDeps {
   readonly runtime: NechProcessRuntime;
   readonly lookupStore: CredentialLookupStore;
@@ -63,6 +75,8 @@ export interface ApiAppDeps {
   readonly now?: () => Date;
   readonly webhookRegistry?: WebhookBindingRegistry;
   readonly webhookReplayStore?: WebhookReplayStore;
+  readonly workspaceCreateRateLimit?: WorkspaceCreateRateLimitConfig;
+  readonly maxOwnedWorkspaces?: number;
 }
 
 async function resolveApiContext(
@@ -91,15 +105,22 @@ async function resolveApiContext(
   };
 }
 
-function parseGetQueryInput(
-  rawQuery: Readonly<Record<string, string>>,
+function parseQueryInput(
+  rawQueries: Readonly<Record<string, readonly string[]>>,
   inputJsonSchema: JsonSchemaObject,
-): Record<string, unknown> {
+):
+  | { readonly ok: true; readonly value: Record<string, unknown> }
+  | { readonly ok: false; readonly message: string } {
   const properties = isRecord(inputJsonSchema.properties)
     ? inputJsonSchema.properties
     : {};
   const result: Record<string, unknown> = {};
-  for (const [key, rawValue] of Object.entries(rawQuery)) {
+  for (const [key, values] of Object.entries(rawQueries)) {
+    if (values.length > 1) {
+      return { ok: false, message: "duplicate query parameter" };
+    }
+    const rawValue = values[0];
+    if (rawValue === undefined) continue;
     const propSchema = Object.hasOwn(properties, key)
       ? properties[key]
       : undefined;
@@ -121,13 +142,36 @@ function parseGetQueryInput(
       configurable: true,
     });
   }
-  return result;
+  return { ok: true, value: result };
+}
+
+function createSlidingWindowLimiter(config: WorkspaceCreateRateLimitConfig): {
+  readonly check: (key: string, nowMs: number) => boolean;
+} {
+  const hitsByKey = new Map<string, number[]>();
+  return {
+    check(key: string, nowMs: number): boolean {
+      const cutoff = nowMs - config.windowMs;
+      const existing = hitsByKey.get(key) ?? [];
+      const recent = existing.filter((ts) => ts > cutoff);
+      if (recent.length >= config.maxRequests) {
+        hitsByKey.set(key, recent);
+        return false;
+      }
+      recent.push(nowMs);
+      hitsByKey.set(key, recent);
+      return true;
+    },
+  };
 }
 
 export function createApiApp(deps: ApiAppDeps): Hono {
   const router = deps.router ?? createAppRouter();
   const doors = listProjectedDoors(router);
   const openApiDoc = buildOpenApiDocument(doors);
+  const workspaceLimiter = createSlidingWindowLimiter(
+    deps.workspaceCreateRateLimit ?? DEFAULT_WORKSPACE_CREATE_RATE_LIMIT,
+  );
   const app = new Hono();
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -161,6 +205,141 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       );
     }
     return c.json(checked.value, 200);
+  });
+
+  app.post("/v1/me/workspaces", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const auth = await authenticateHumanBootstrapRequest(c.req.raw.headers, {
+      lookupStore: deps.lookupStore,
+      jwtVerifier: deps.jwtVerifier,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    });
+    if (!auth.ok) {
+      const spec = mapAuthFailureToApiError(auth.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+
+    const nowMs = (deps.now ?? (() => new Date()))().getTime();
+    if (!workspaceLimiter.check(auth.value.userId, nowMs)) {
+      return c.json(
+        {
+          error: {
+            code: "RATE_LIMITED",
+            message: "too many workspace creation requests",
+          },
+        },
+        429,
+      );
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: "malformed JSON request body",
+          },
+        },
+        400,
+      );
+    }
+
+    const created = await deps.runtime.runCreateWorkspace(
+      auth.value.userId,
+      rawBody,
+      {
+        signal: c.req.raw.signal,
+        ...(deps.maxOwnedWorkspaces !== undefined
+          ? { maxOwned: deps.maxOwnedWorkspaces }
+          : {}),
+      },
+    );
+    if (!created.ok) {
+      const spec = mapDomainFailureToApiError(created.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+    return c.json(created.value, created.value.replayed ? 200 : 201);
+  });
+
+  app.post("/v1/invites/preview", async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    const auth = await authenticateHumanBootstrapRequest(c.req.raw.headers, {
+      lookupStore: deps.lookupStore,
+      jwtVerifier: deps.jwtVerifier,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    });
+    if (!auth.ok) {
+      const spec = mapAuthFailureToApiError(auth.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: "malformed JSON request body",
+          },
+        },
+        400,
+      );
+    }
+
+    const previewed = await deps.runtime.runPreviewWorkspaceInvite(rawBody, {
+      signal: c.req.raw.signal,
+    });
+    if (!previewed.ok) {
+      const spec = mapDomainFailureToApiError(previewed.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+    return c.json(previewed.value, 200);
+  });
+
+  app.post("/v1/invites/redeem", async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    const auth = await authenticateHumanBootstrapRequest(c.req.raw.headers, {
+      lookupStore: deps.lookupStore,
+      jwtVerifier: deps.jwtVerifier,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    });
+    if (!auth.ok) {
+      const spec = mapAuthFailureToApiError(auth.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_INPUT",
+            message: "malformed JSON request body",
+          },
+        },
+        400,
+      );
+    }
+
+    const redeemed = await deps.runtime.runRedeemWorkspaceInvite(
+      auth.value.userId,
+      rawBody,
+      { signal: c.req.raw.signal },
+    );
+    if (!redeemed.ok) {
+      const spec = mapDomainFailureToApiError(redeemed.error);
+      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+    }
+    return c.json(redeemed.value, 200);
   });
 
   app.all("/trpc/*", async (c) => {
@@ -199,12 +378,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   });
 
   for (const door of doors) {
-    const registerRoute =
-      door.meta.rest.method === "GET" ? app.get.bind(app) : app.post.bind(app);
-    registerRoute(door.meta.rest.path, async (c) => {
-      if (door.meta.rest.method === "GET") {
-        c.header("Cache-Control", "no-store");
-      }
+    app.on(door.meta.rest.method, door.meta.rest.path, async (c) => {
+      c.header("Cache-Control", "no-store");
       const ctx = await resolveApiContext(c.req.raw, deps);
       if (!ctx.auth.authenticated) {
         return c.json(
@@ -214,11 +389,38 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       }
 
       let rawBody: unknown;
-      if (door.meta.rest.method === "GET") {
-        rawBody = parseGetQueryInput(
-          c.req.query(),
+      if (usesQueryInput(door.meta.rest.method)) {
+        if (door.meta.rest.method === "DELETE") {
+          const bodyText = await c.req.text();
+          if (bodyText.trim().length > 0) {
+            return c.json(
+              {
+                error: {
+                  code: "INVALID_INPUT",
+                  message:
+                    "DELETE requests must pass parameters in the query string",
+                },
+              },
+              400,
+            );
+          }
+        }
+        const parsedQuery = parseQueryInput(
+          c.req.queries(),
           door.meta.contract.inputJsonSchema,
         );
+        if (!parsedQuery.ok) {
+          return c.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message: parsedQuery.message,
+              },
+            },
+            400,
+          );
+        }
+        rawBody = parsedQuery.value;
       } else {
         try {
           rawBody = await c.req.json();

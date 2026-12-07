@@ -1,0 +1,133 @@
+import type { ApiErrorCode } from "@nech/contracts";
+import { NextResponse, type NextRequest } from "next/server";
+import { listWorkspaces, type ApiCallResult } from "./api-client";
+import { assertSameOriginMutation, NO_STORE_HEADERS } from "./origin";
+import { getAccessToken } from "./supabase-server";
+
+export function jsonError(
+  status: number,
+  code: ApiErrorCode,
+  message: string,
+  extraHeaders?: Readonly<Record<string, string>>,
+): NextResponse {
+  return NextResponse.json(
+    { error: { code, message } },
+    {
+      status,
+      headers: { ...NO_STORE_HEADERS, ...extraHeaders },
+    },
+  );
+}
+
+export function requireSameOrigin(
+  request: NextRequest,
+  extraHeaders?: Readonly<Record<string, string>>,
+): NextResponse | null {
+  const originCheck = assertSameOriginMutation(request);
+  if (!originCheck.ok) {
+    return jsonError(
+      originCheck.status,
+      "FORBIDDEN",
+      originCheck.message,
+      extraHeaders,
+    );
+  }
+  return null;
+}
+
+export async function readJsonBody(
+  request: NextRequest,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Promise<
+  | { readonly ok: true; readonly body: unknown }
+  | { readonly ok: false; readonly response: NextResponse }
+> {
+  try {
+    return { ok: true, body: await request.json() };
+  } catch {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "malformed JSON body",
+        extraHeaders,
+      ),
+    };
+  }
+}
+
+export async function resolveWorkspaceRouteContext(
+  workspaceSlug: string,
+  signal?: AbortSignal,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly accessToken: string;
+      readonly workspaceId: string;
+    }
+  | { readonly ok: false; readonly response: NextResponse }
+> {
+  const session = await getAccessToken();
+  if (!session.authenticated) {
+    if (session.reason === "auth_unavailable") {
+      return {
+        ok: false,
+        response: jsonError(
+          503,
+          "STORAGE_UNAVAILABLE",
+          "authentication service temporarily unavailable",
+        ),
+      };
+    }
+    return {
+      ok: false,
+      response: jsonError(401, "UNAUTHENTICATED", "authentication required"),
+    };
+  }
+
+  const discovered = await listWorkspaces(session.accessToken, { signal });
+  if (!discovered.ok) {
+    return {
+      ok: false,
+      response: jsonError(
+        discovered.status,
+        discovered.code,
+        discovered.message,
+      ),
+    };
+  }
+
+  const membership = discovered.data.workspaces.find(
+    (item) => item.workspaceSlug === workspaceSlug,
+  );
+  if (membership === undefined) {
+    return {
+      ok: false,
+      response: jsonError(
+        404,
+        "CONVERSATION_UNAVAILABLE",
+        "workspace not found",
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    accessToken: session.accessToken,
+    workspaceId: membership.workspaceId,
+  };
+}
+
+export function relayApiResult<T>(
+  result: ApiCallResult<T>,
+  extraHeaders?: Readonly<Record<string, string>>,
+): NextResponse {
+  if (!result.ok) {
+    return jsonError(result.status, result.code, result.message, extraHeaders);
+  }
+  return NextResponse.json(result.data, {
+    status: result.status,
+    headers: { ...NO_STORE_HEADERS, ...extraHeaders },
+  });
+}

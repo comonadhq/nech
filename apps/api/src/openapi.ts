@@ -1,9 +1,12 @@
 import {
+  createWorkspaceContract,
   humanWorkspacesContract,
   isRecord,
+  previewWorkspaceInviteContract,
+  redeemWorkspaceInviteContract,
   type JsonSchemaObject,
 } from "@nech/runtime";
-import type { ProjectedDoor } from "./router";
+import { usesQueryInput, type ProjectedDoor } from "./router";
 
 export interface OpenApiDocument {
   readonly openapi: "3.1.0";
@@ -73,6 +76,105 @@ export function buildOpenApiDocument(
           "503": { description: "Authentication or storage unavailable" },
         },
       },
+      post: {
+        operationId: "me.createWorkspace",
+        description:
+          "Create a Nech Workspace with a default #general channel for the authenticated human JWT",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: createWorkspaceContract.inputJsonSchema,
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Created",
+            content: {
+              "application/json": {
+                schema: createWorkspaceContract.outputJsonSchema,
+              },
+            },
+          },
+          "200": {
+            description: "Idempotent replay",
+            content: {
+              "application/json": {
+                schema: createWorkspaceContract.outputJsonSchema,
+              },
+            },
+          },
+          "400": { description: "Invalid input" },
+          "401": { description: "Unauthenticated" },
+          "409": { description: "Slug or idempotency conflict" },
+          "429": { description: "Rate limited or owned-workspace cap reached" },
+          "503": { description: "Authentication or storage unavailable" },
+        },
+      },
+    },
+    "/v1/invites/preview": {
+      post: {
+        operationId: "invites.preview",
+        description:
+          "Preview an active Workspace Invite without consuming it, using a POST JSON body",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: previewWorkspaceInviteContract.inputJsonSchema,
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Active invite metadata",
+            content: {
+              "application/json": {
+                schema: previewWorkspaceInviteContract.outputJsonSchema,
+              },
+            },
+          },
+          "400": { description: "Invalid input" },
+          "401": { description: "Unauthenticated" },
+          "404": { description: "Invite unavailable" },
+          "503": { description: "Storage unavailable" },
+        },
+      },
+    },
+    "/v1/invites/redeem": {
+      post: {
+        operationId: "invites.redeem",
+        description:
+          "Redeem a single-use Workspace Invite atomically via POST JSON body",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: redeemWorkspaceInviteContract.inputJsonSchema,
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Workspace membership created",
+            content: {
+              "application/json": {
+                schema: redeemWorkspaceInviteContract.outputJsonSchema,
+              },
+            },
+          },
+          "400": { description: "Invalid input" },
+          "401": { description: "Unauthenticated" },
+          "403": { description: "Membership previously revoked" },
+          "404": { description: "Invite unavailable" },
+          "409": { description: "Already an active member" },
+          "503": { description: "Storage unavailable" },
+        },
+      },
     },
   };
 
@@ -89,8 +191,8 @@ export function buildOpenApiDocument(
         format: "uuid",
       },
     };
-    const isGet = door.meta.rest.method === "GET";
-    const parameters = isGet
+    const isQueryMethod = usesQueryInput(door.meta.rest.method);
+    const parameters = isQueryMethod
       ? [
           workspaceHeaderParam,
           ...projectQueryParameters(door.meta.contract.inputJsonSchema),
@@ -116,13 +218,14 @@ export function buildOpenApiDocument(
         "400": { description: "Invalid input" },
         "401": { description: "Unauthenticated" },
         "403": { description: "Forbidden" },
-        "404": { description: "Conversation unavailable" },
-        "409": { description: "Idempotency conflict" },
+        "404": { description: "Resource unavailable" },
+        "409": { description: "Conflict or idempotency conflict" },
+        "429": { description: "Rate limited" },
         "503": { description: "Storage unavailable" },
       },
     };
 
-    if (!isGet) {
+    if (!isQueryMethod) {
       operation.requestBody = {
         required: true,
         content: {

@@ -101,16 +101,36 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
       replayed: false,
     };
 
+    const stubScope = (
+      appendResult: ReturnType<MessageTransactionScope["appendMessage"]>,
+    ): MessageTransactionScope => {
+      const notUsed = () =>
+        Effect.fail(new Forbidden({ reason: "not used in send test" }));
+      return {
+        appendMessage: () => appendResult,
+        loadWorkspaceShell: notUsed,
+        issueWorkspaceInvite: notUsed,
+        listWorkspaceInvites: notUsed,
+        revokeWorkspaceInvite: notUsed,
+        createChannel: notUsed,
+        updateChannel: notUsed,
+        archiveChannel: notUsed,
+        joinChannel: notUsed,
+        leaveConversation: notUsed,
+        addConversationMember: notUsed,
+        removeConversationMember: notUsed,
+        updateChannelMemberRole: notUsed,
+        getChannelInstructions: notUsed,
+        publishChannelInstructions: notUsed,
+        createDirectMessage: notUsed,
+      };
+    };
+
     const stubUow = Layer.succeed(UnitOfWork, {
       transaction: (txPrincipal, run) => {
         txCalls += 1;
         recordedPrincipals.push(txPrincipal);
-        const scope: MessageTransactionScope = {
-          appendMessage: () => Effect.succeed(posted),
-          loadWorkspaceShell: () =>
-            Effect.fail(new Forbidden({ reason: "not used in send test" })),
-        };
-        return run(scope);
+        return run(stubScope(Effect.succeed(posted)));
       },
     });
 
@@ -157,15 +177,32 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
     };
 
     let txCalls = 0;
+    const forbiddenScope = (): MessageTransactionScope => {
+      const deny = () => Effect.fail(new Forbidden({ reason: "not a member" }));
+      return {
+        appendMessage: deny,
+        loadWorkspaceShell: deny,
+        issueWorkspaceInvite: deny,
+        listWorkspaceInvites: deny,
+        revokeWorkspaceInvite: deny,
+        createChannel: deny,
+        updateChannel: deny,
+        archiveChannel: deny,
+        joinChannel: deny,
+        leaveConversation: deny,
+        addConversationMember: deny,
+        removeConversationMember: deny,
+        updateChannelMemberRole: deny,
+        getChannelInstructions: deny,
+        publishChannelInstructions: deny,
+        createDirectMessage: deny,
+      };
+    };
+
     const forbiddenUow = Layer.succeed(UnitOfWork, {
       transaction: (_txPrincipal, run) => {
         txCalls += 1;
-        return run({
-          appendMessage: () =>
-            Effect.fail(new Forbidden({ reason: "not a member" })),
-          loadWorkspaceShell: () =>
-            Effect.fail(new Forbidden({ reason: "not a member" })),
-        });
+        return run(forbiddenScope());
       },
     });
 

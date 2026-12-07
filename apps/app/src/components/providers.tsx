@@ -3,6 +3,40 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
+import type { PendingSubmission } from "../lib/pending-send";
+
+interface PendingSendContextValue {
+  readonly getPending: (workspaceSlug: string) => PendingSubmission | null;
+  readonly setPending: (
+    workspaceSlug: string,
+    pending: PendingSubmission | null,
+  ) => void;
+  readonly clearAll: () => void;
+}
+
+const PendingSendContext = React.createContext<PendingSendContextValue>({
+  getPending: () => null,
+  setPending: () => undefined,
+  clearAll: () => undefined,
+});
+
+export function usePendingSend(workspaceSlug: string): {
+  readonly pendingSend: PendingSubmission | null;
+  readonly setPendingSend: (pending: PendingSubmission | null) => void;
+  readonly clearAllPending: () => void;
+} {
+  const ctx = React.useContext(PendingSendContext);
+  return {
+    pendingSend: ctx.getPending(workspaceSlug),
+    setPendingSend: React.useCallback(
+      (pending: PendingSubmission | null) => {
+        ctx.setPending(workspaceSlug, pending);
+      },
+      [ctx, workspaceSlug],
+    ),
+    clearAllPending: ctx.clearAll,
+  };
+}
 
 export function Providers({
   children,
@@ -23,9 +57,38 @@ export function Providers({
       }),
   );
 
+  const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
+    Readonly<Record<string, PendingSubmission>>
+  >({});
+
+  const pendingContextValue = React.useMemo<PendingSendContextValue>(
+    () => ({
+      getPending: (slug: string) => pendingByWorkspace[slug] ?? null,
+      setPending: (slug: string, pending: PendingSubmission | null) => {
+        setPendingByWorkspace((prev) => {
+          const next = { ...prev };
+          if (pending === null) {
+            delete next[slug];
+          } else {
+            next[slug] = pending;
+          }
+          return next;
+        });
+      },
+      clearAll: () => {
+        setPendingByWorkspace({});
+      },
+    }),
+    [pendingByWorkspace],
+  );
+
   return (
     <NuqsAdapter>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <PendingSendContext.Provider value={pendingContextValue}>
+          {children}
+        </PendingSendContext.Provider>
+      </QueryClientProvider>
     </NuqsAdapter>
   );
 }

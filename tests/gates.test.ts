@@ -202,9 +202,9 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B04 spec-links matrix and ChangeProof reference existing files and non-empty criteria", () => {
-    const linksPath = join(REPO_ROOT, ".astack", "b04-s1-links.json");
-    const proofPath = join(REPO_ROOT, ".astack", "proof", "b04-s1.json");
+  test("[control:spec-trace-valid] B05 spec-links matrix and ChangeProof reference existing files and non-empty criteria", () => {
+    const linksPath = join(REPO_ROOT, ".astack", "b05-s1-links.json");
+    const proofPath = join(REPO_ROOT, ".astack", "proof", "b05-s1.json");
     expect(existsSync(linksPath)).toBe(true);
     expect(existsSync(proofPath)).toBe(true);
 
@@ -219,7 +219,7 @@ describe("PR CI workflow security and pin invariants", () => {
         Array.isArray(linksRaw.tests) &&
         "links" in linksRaw &&
         Array.isArray(linksRaw.links) &&
-        linksRaw.links.length >= 24,
+        linksRaw.links.length >= 28,
     ).toBe(true);
     if (
       typeof linksRaw === "object" &&
@@ -240,7 +240,7 @@ describe("PR CI workflow security and pin invariants", () => {
       typeof proofRaw === "object" &&
         proofRaw !== null &&
         "change" in proofRaw &&
-        proofRaw.change === "b04-s1" &&
+        proofRaw.change === "b05-s1" &&
         "model" in proofRaw &&
         typeof proofRaw.model === "object" &&
         proofRaw.model !== null &&

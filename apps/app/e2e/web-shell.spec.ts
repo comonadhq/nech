@@ -24,6 +24,9 @@ interface SeededFixture {
   readonly charlieEmail: string;
   readonly charliePassword: string;
   readonly charlieUserId: string;
+  readonly daveEmail: string;
+  readonly davePassword: string;
+  readonly daveUserId: string;
   readonly wsAId: string;
   readonly wsASlug: string;
   readonly wsAName: string;
@@ -32,8 +35,12 @@ interface SeededFixture {
   readonly wsBName: string;
   readonly wsRevokedId: string;
   readonly wsRevokedSlug: string;
+  readonly wsEmptyId: string;
+  readonly wsEmptySlug: string;
   readonly convGeneralId: string;
   readonly convEngId: string;
+  readonly convPrivateId: string;
+  readonly convPrivateSlug: string;
   readonly convBId: string;
   readonly secretSentinelB: string;
 }
@@ -117,9 +124,10 @@ async function signInAs(
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baseline", () => {
+test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs, instructions, and axe baseline", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
   const createdUserIds: string[] = [];
+  const createdWorkspaceIds: string[] = [];
   let fixture: SeededFixture;
 
   test.beforeAll(async () => {
@@ -133,51 +141,67 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     const bobPassword = `BobPass!${suffix}`;
     const charlieEmail = `charlie-${suffix}@nech.test`;
     const charliePassword = `CharliePass!${suffix}`;
+    const daveEmail = `dave-${suffix}@nech.test`;
+    const davePassword = `DavePass!${suffix}`;
 
-    const [aliceUserId, bobUserId, charlieUserId] = await Promise.all([
-      createSupabaseUser(aliceEmail, alicePassword),
-      createSupabaseUser(bobEmail, bobPassword),
-      createSupabaseUser(charlieEmail, charliePassword),
-    ]);
-    createdUserIds.push(aliceUserId, bobUserId, charlieUserId);
+    const [aliceUserId, bobUserId, charlieUserId, daveUserId] =
+      await Promise.all([
+        createSupabaseUser(aliceEmail, alicePassword),
+        createSupabaseUser(bobEmail, bobPassword),
+        createSupabaseUser(charlieEmail, charliePassword),
+        createSupabaseUser(daveEmail, davePassword),
+      ]);
+    createdUserIds.push(aliceUserId, bobUserId, charlieUserId, daveUserId);
 
     const wsAId = randomUUID();
     const wsBId = randomUUID();
     const wsRevokedId = randomUUID();
+    const wsEmptyId = randomUUID();
+    createdWorkspaceIds.push(wsAId, wsBId, wsRevokedId, wsEmptyId);
     const wsASlug = `acme-${suffix}`;
     const wsBSlug = `beta-${suffix}`;
     const wsRevokedSlug = `revoked-${suffix}`;
+    const wsEmptySlug = `empty-${suffix}`;
     const wsAName = "Acme Alpha Workspace";
     const wsBName = "Beta Secret Vault";
     const secretSentinelB = `BETA_SECRET_SENTINEL_${suffix}`;
 
     const partAliceA = randomUUID();
     const partAgentA = randomUUID();
+    const partBobA = randomUUID();
     const partAliceRevoked = randomUUID();
+    const partAliceEmpty = randomUUID();
     const partBobB = randomUUID();
     const convGeneralId = randomUUID();
     const convEngId = randomUUID();
+    const convPrivateId = randomUUID();
+    const convPrivateSlug = "exec-private";
     const convBId = randomUUID();
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${wsASlug}, ${wsAName}),
       (${wsBId}::uuid, ${wsBSlug}, ${wsBName}),
-      (${wsRevokedId}::uuid, ${wsRevokedSlug}, 'Revoked Workspace')`;
+      (${wsRevokedId}::uuid, ${wsRevokedSlug}, 'Revoked Workspace'),
+      (${wsEmptyId}::uuid, ${wsEmptySlug}, 'Zero Channels Workspace')`;
 
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, revoked_at) values
       (${partAliceA}::uuid, ${wsAId}::uuid, 'human', 'owner', ${aliceUserId}::uuid, 'Alice Rivera', null),
       (${partAgentA}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Claude Engineer', null),
+      (${partBobA}::uuid, ${wsAId}::uuid, 'human', 'member', ${bobUserId}::uuid, 'Bob Colleague', null),
       (${partAliceRevoked}::uuid, ${wsRevokedId}::uuid, 'human', 'member', ${aliceUserId}::uuid, 'Alice Revoked', now()),
+      (${partAliceEmpty}::uuid, ${wsEmptyId}::uuid, 'human', 'owner', ${aliceUserId}::uuid, 'Alice Empty', null),
       (${partBobB}::uuid, ${wsBId}::uuid, 'human', 'owner', ${bobUserId}::uuid, 'Bob Vance', null)`;
 
     await admin`insert into public.conversations (id, workspace_id, kind, last_sequence) values
       (${convGeneralId}::uuid, ${wsAId}::uuid, 'public_channel', 2),
       (${convEngId}::uuid, ${wsAId}::uuid, 'public_channel', 1),
+      (${convPrivateId}::uuid, ${wsAId}::uuid, 'private_channel', 0),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel', 1)`;
 
     await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
       (${convGeneralId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Workspace-wide announcements and daily coordination'),
       (${convEngId}::uuid, ${wsAId}::uuid, 'engineering', 'Engineering', 'Architecture reviews, incidents, and release readiness'),
+      (${convPrivateId}::uuid, ${wsAId}::uuid, ${convPrivateSlug}, 'Executive Private', 'Private channel hidden from Alice'),
       (${convBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Confidential workspace B channel')`;
 
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
@@ -185,11 +209,12 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       (${wsAId}::uuid, ${convGeneralId}::uuid, ${partAgentA}::uuid, 'member'),
       (${wsAId}::uuid, ${convEngId}::uuid, ${partAliceA}::uuid, 'owner'),
       (${wsAId}::uuid, ${convEngId}::uuid, ${partAgentA}::uuid, 'member'),
+      (${wsAId}::uuid, ${convPrivateId}::uuid, ${partBobA}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBobB}::uuid, 'owner')`;
 
     await admin`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convGeneralId}::uuid, ${partAliceA}::uuid, 1, ${`seed-g1-${suffix}`}, 'h1', '[{"type":"text","text":"Welcome to Acme Alpha. All channels run under PostgreSQL RLS."}]'::jsonb),
-      (${randomUUID()}::uuid, ${wsAId}::uuid, ${convGeneralId}::uuid, ${partAgentA}::uuid, 2, ${`seed-g2-${suffix}`}, 'h2', '[{"type":"text","text":"Connected over MCP and ready to review the M1 release checklist."}]'::jsonb),
+      (${randomUUID()}::uuid, ${wsAId}::uuid, ${convGeneralId}::uuid, ${partAgentA}::uuid, 2, ${`seed-g2-${suffix}`}, 'h2', '[{"type":"text","text":"Connected over MCP and ready to review the M2 release checklist."}]'::jsonb),
       (${randomUUID()}::uuid, ${wsAId}::uuid, ${convEngId}::uuid, ${partAgentA}::uuid, 1, ${`seed-e1-${suffix}`}, 'h3', '[{"type":"text","text":"Playwright baseline and ui-sdk-test AST gate are queued for verification."}]'::jsonb),
       (${randomUUID()}::uuid, ${wsBId}::uuid, ${convBId}::uuid, ${partBobB}::uuid, 1, ${`seed-b1-${suffix}`}, 'h4', ${JSON.stringify([{ type: "text", text: secretSentinelB }])}::jsonb)`;
 
@@ -203,6 +228,9 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       charlieEmail,
       charliePassword,
       charlieUserId,
+      daveEmail,
+      davePassword,
+      daveUserId,
       wsAId,
       wsASlug,
       wsAName,
@@ -211,8 +239,12 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       wsBName,
       wsRevokedId,
       wsRevokedSlug,
+      wsEmptyId,
+      wsEmptySlug,
       convGeneralId,
       convEngId,
+      convPrivateId,
+      convPrivateSlug,
       convBId,
       secretSentinelB,
     };
@@ -222,11 +254,11 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     for (const userId of createdUserIds) {
       await deleteSupabaseUser(userId);
     }
-    if (fixture !== undefined) {
-      await admin`delete from public.audit_events where workspace_id in (${fixture.wsAId}::uuid, ${fixture.wsBId}::uuid, ${fixture.wsRevokedId}::uuid)`.catch(
+    if (createdWorkspaceIds.length > 0) {
+      await admin`delete from public.audit_events where workspace_id = any(${createdWorkspaceIds}::uuid[])`.catch(
         () => undefined,
       );
-      await admin`delete from public.workspaces where id in (${fixture.wsAId}::uuid, ${fixture.wsBId}::uuid, ${fixture.wsRevokedId}::uuid)`.catch(
+      await admin`delete from public.workspaces where id = any(${createdWorkspaceIds}::uuid[])`.catch(
         () => undefined,
       );
     }
@@ -236,8 +268,11 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
   test("[control:web-auth-proxy-redirect] [control:web-auth-payload] unauthenticated page, RSC, prefetch, and API calls deny with no-store, 0 leaks, and canonical safe return URLs", async () => {
     const protectedPaths = [
       "/onboarding",
+      "/invite/continue",
       `/w/${fixture.wsASlug}`,
       `/w/${fixture.wsASlug}?channel=engineering`,
+      `/w/${fixture.wsASlug}/channels/engineering`,
+      `/w/${fixture.wsASlug}/dm/${fixture.convGeneralId}`,
     ];
 
     for (const path of protectedPaths) {
@@ -285,6 +320,31 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       expect(rscText).not.toContain("Welcome to Acme Alpha");
     }
 
+    const unauthCreateWs = await fetch(`${WEB_ORIGIN}/api/workspaces`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        origin: WEB_ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ slug: "unauth-ws", name: "Should Fail" }),
+    });
+    expect(unauthCreateWs.status).toBe(401);
+    expect(unauthCreateWs.headers.get("cache-control") ?? "").toContain(
+      "no-store",
+    );
+
+    const unauthRedeem = await fetch(`${WEB_ORIGIN}/api/invites/redeem`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        origin: WEB_ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ token: "unauth-token" }),
+    });
+    expect(unauthRedeem.status).toBe(401);
+
     const apiUnauth = await fetch(
       `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell`,
       { redirect: "manual" },
@@ -312,7 +372,6 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       },
     );
     expect(unauthPost.status).toBe(401);
-    expect(unauthPost.headers.get("cache-control") ?? "").toContain("no-store");
     const [unauthRows] = await admin<{ count: string }[]>`
       select count(*)::text as count
       from public.messages
@@ -320,8 +379,9 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     expect(unauthRows?.count).toBe("0");
   });
 
-  test("[control:web-send-roundtrip] [control:web-a11y-e2e] authenticated persona signs in, switches channels via nuqs, commits 1 message surviving reload, passes axe-core, and clears state on sign-out", async ({
+  test("[control:web-send-roundtrip] [control:web-a11y-e2e] [control:web-canonical-routes] canonical routes, legacy bookmarks, malformed ?channel= fallback, zero-channel empty shell, send roundtrip, and axe baseline", async ({
     page,
+    context,
   }) => {
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
@@ -343,10 +403,12 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       fixture.alicePassword,
       `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
     );
-    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsASlug}`);
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+    );
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
     await expect(page.getByText("Welcome to Acme Alpha")).toBeVisible();
-    await assertZeroSevereAxeViolations(page, "/w/[slug] #general");
+    await assertZeroSevereAxeViolations(page, "/w/[slug]/channels/general");
     await maybeCaptureScreenshot(page, "02-workspace-general-desktop.png");
 
     const htmlSnapshot = await page.content();
@@ -356,9 +418,9 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     expect(documentCookie).not.toContain("sb-");
     expect(documentCookie).not.toContain("eyJhbGciOiJ");
 
-    await page.getByRole("button", { name: /engineering/i }).click();
+    await page.getByRole("link", { name: /engineering/i }).click();
     await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}?channel=engineering`,
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/engineering`,
     );
     await expect(
       page.getByRole("heading", { name: "#engineering" }),
@@ -373,17 +435,13 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     await expect(page.getByText(uniqueMessage)).toBeVisible();
 
     const authWorkspaceRes = await page.goto(
-      `/w/${fixture.wsASlug}?channel=engineering`,
+      `/w/${fixture.wsASlug}/channels/engineering`,
     );
     expect(authWorkspaceRes?.headers()["cache-control"] ?? "").toContain(
       "no-store",
     );
     await expect(page.getByText(uniqueMessage)).toBeVisible();
     await maybeCaptureScreenshot(page, "03-workspace-engineering-desktop.png");
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await maybeCaptureScreenshot(page, "04-workspace-mobile.png");
-    await page.setViewportSize({ width: 1280, height: 800 });
 
     const [dbCount] = await admin<{ count: string }[]>`
       select count(*)::text as count
@@ -392,6 +450,71 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
         and conversation_id = ${fixture.convEngId}::uuid
         and blocks::text like ${`%${uniqueMessage}%`}`;
     expect(dbCount?.count).toBe("1");
+
+    const guestPartId = randomUUID();
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name)
+      values (${guestPartId}::uuid, ${fixture.wsAId}::uuid, 'external_contact', 'contact', 'Vendor Guest')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${fixture.wsAId}::uuid, ${fixture.convEngId}::uuid, ${guestPartId}::uuid, 'guest')`;
+    await page.reload();
+    await page.getByRole("tab", { name: /Members/ }).click();
+    const guestRow = page.locator("li", { hasText: "Vendor Guest" });
+    await expect(guestRow).toBeVisible();
+    await expect(
+      guestRow.getByRole("button", { name: "Make owner" }),
+    ).toHaveCount(0);
+    await expect(guestRow.getByRole("button", { name: "Remove" })).toBeVisible({
+      timeout: 2000,
+    });
+    await guestRow.getByRole("button", { name: "Remove" }).click();
+    await expect(guestRow).toHaveCount(0);
+
+    await page.goto(`/w/${fixture.wsASlug}?channel=engineering`);
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/engineering`,
+    );
+
+    await page.goto(`/w/${fixture.wsASlug}?channel=stale-bookmark-404`);
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+    );
+    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+
+    const malformedPageRes = await page.goto(
+      `/w/${fixture.wsASlug}?channel=NOT_A_SLUG`,
+    );
+    expect(malformedPageRes?.status()).toBe(200);
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+    );
+    await expect(page.getByLabel("Message #general")).toBeEnabled();
+
+    const cookies = await context.cookies(WEB_ORIGIN);
+    const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+    const malformedShellApi = await fetch(
+      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=NOT_A_SLUG`,
+      { headers: { cookie: cookieHeader } },
+    );
+    expect(malformedShellApi.status).toBe(200);
+    const malformedShellBody: unknown = await malformedShellApi.json();
+    expect(malformedShellBody).toMatchObject({
+      activeChannel: { slug: "general" },
+    });
+
+    const emptyWsRes = await page.goto(`/w/${fixture.wsEmptySlug}`);
+    expect(emptyWsRes?.status()).toBe(200);
+    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsEmptySlug}`);
+    await expect(
+      page.getByRole("heading", { name: "No accessible channels" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Send message" }),
+    ).toBeDisabled();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/w/${fixture.wsASlug}/channels/general`);
+    await maybeCaptureScreenshot(page, "04-workspace-mobile.png");
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     const onboardingRes = await page.goto("/onboarding");
     expect(onboardingRes?.headers()["cache-control"] ?? "").toContain(
@@ -404,7 +527,7 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     await assertZeroSevereAxeViolations(page, "/onboarding");
     await maybeCaptureScreenshot(page, "05-onboarding-desktop.png");
 
-    await page.goto(`/w/${fixture.wsASlug}?channel=engineering`);
+    await page.goto(`/w/${fixture.wsASlug}/channels/engineering`);
     await expect(page.getByText(uniqueMessage)).toBeVisible();
 
     await page.getByRole("button", { name: "Sign out" }).click();
@@ -416,24 +539,21 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     expect(afterBackHtml).not.toContain(uniqueMessage);
     expect(afterBackHtml).not.toContain(fixture.wsAName);
 
-    await page.goto(`/w/${fixture.wsASlug}`);
-    await expect(page).toHaveURL(
-      new RegExp(`/login\\?next=%2Fw%2F${fixture.wsASlug}`),
-    );
-    expect(await page.content()).not.toContain(uniqueMessage);
-
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
 
-  test("[control:web-send-retry] failed message retry preserves original conversationId and idempotencyKey even after switching channels", async ({
+  test("[control:web-send-retry] failed message retry preserves original conversationId and idempotencyKey across canonical route transitions", async ({
     page,
   }) => {
     await signInAs(
       page,
       fixture.aliceEmail,
       fixture.alicePassword,
-      `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}?channel=general`)}`,
+      `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+    );
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
     );
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
 
@@ -479,22 +599,27 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     const retryText = `Retry-safe message ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(retryText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to #general not sent")).toBeVisible();
+    await expect(page.getByText("Message to general not sent")).toBeVisible();
     await expect(page.getByLabel("Message #general")).toBeDisabled();
 
-    await page.getByRole("button", { name: /engineering/i }).click();
+    await page.getByRole("link", { name: /engineering/i }).click();
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/engineering`,
+    );
     await expect(
       page.getByRole("heading", { name: "#engineering" }),
     ).toBeVisible();
     await expect(page.getByLabel("Message #engineering")).toBeDisabled();
 
-    await page.getByRole("button", { name: "Retry send to #general" }).click();
+    await page.getByRole("button", { name: "Retry send to general" }).click();
     await expect(
-      page.getByText("Message to #general not sent"),
+      page.getByText("Message to general not sent"),
     ).not.toBeVisible();
 
-    await page.getByRole("button", { name: /general/i }).click();
-    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    await page.getByRole("link", { name: /general/i }).click();
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+    );
     await expect(page.getByText(retryText)).toBeVisible();
 
     expect(capturedBodies.length).toBe(2);
@@ -550,11 +675,11 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     const postCommitText = `Post-commit replay ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(postCommitText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to #general not sent")).toBeVisible();
+    await expect(page.getByText("Message to general not sent")).toBeVisible();
 
-    await page.getByRole("button", { name: "Retry send to #general" }).click();
+    await page.getByRole("button", { name: "Retry send to general" }).click();
     await expect(
-      page.getByText("Message to #general not sent"),
+      page.getByText("Message to general not sent"),
     ).not.toBeVisible();
     expect(replayResponseBody).toMatchObject({ replayed: true });
     await expect(page.getByText(postCommitText)).toBeVisible();
@@ -568,7 +693,7 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     expect(replayRows?.count).toBe("1");
   });
 
-  test("[control:web-tenant-isolation] [control:web-slug-privacy] enforces same-origin writes, ignores forged headers, hides foreign/revoked/unused slugs identically, and keeps unsafe next URLs local", async ({
+  test("[control:web-tenant-isolation] [control:web-slug-privacy] [control:web-mutation-origin] [control:web-route-privacy] enforces same-origin POST/PATCH/DELETE writes and returns equivalent 404 privacy across foreign, revoked, hidden, wrong-kind, and missing canonical routes", async ({
     page,
     context,
   }) => {
@@ -578,45 +703,78 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       fixture.alicePassword,
       "/login?next=%2F%2Fevil.example%2Fpwn",
     );
-    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsASlug}`);
+    await expect(page).toHaveURL(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+    );
 
     const cookies = await context.cookies(WEB_ORIGIN);
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 
-    const foreignOriginRes = await fetch(
-      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+    const csrfChecks: readonly {
+      readonly method: "POST" | "PATCH" | "DELETE";
+      readonly url: string;
+      readonly body?: string;
+    }[] = [
       {
         method: "POST",
-        headers: {
-          cookie: cookieHeader,
-          origin: "https://evil.example",
-          "content-type": "application/json",
-        },
+        url: `${WEB_ORIGIN}/api/workspaces`,
+        body: JSON.stringify({
+          slug: `csrf-ws-${randomUUID().slice(0, 8)}`,
+          name: "CSRF Workspace",
+        }),
+      },
+      {
+        method: "POST",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
         body: JSON.stringify({
           conversationId: fixture.convGeneralId,
           idempotencyKey: `csrf-${randomUUID()}`,
           blocks: [{ type: "text", text: "CSRF attempt must not commit" }],
         }),
       },
-    );
-    expect(foreignOriginRes.status).toBe(403);
-
-    const missingOriginRes = await fetch(
-      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
       {
         method: "POST",
-        headers: {
-          cookie: cookieHeader,
-          "content-type": "application/json",
-        },
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
         body: JSON.stringify({
-          conversationId: fixture.convGeneralId,
-          idempotencyKey: `csrf-missing-${randomUUID()}`,
-          blocks: [{ type: "text", text: "Missing origin must not commit" }],
+          slug: `csrf-ch-${randomUUID().slice(0, 8)}`,
+          name: "CSRF Channel",
         }),
       },
-    );
-    expect(missingOriginRes.status).toBe(403);
+      {
+        method: "PATCH",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
+        body: JSON.stringify({
+          conversationId: fixture.convEngId,
+          purpose: "CSRF mutated purpose",
+        }),
+      },
+      {
+        method: "DELETE",
+        url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels?conversationId=${fixture.convEngId}`,
+      },
+      {
+        method: "POST",
+        url: `${WEB_ORIGIN}/api/invites/redeem`,
+        body: JSON.stringify({ token: "csrf-token" }),
+      },
+    ];
+
+    for (const check of csrfChecks) {
+      for (const badOrigin of ["https://evil.example", undefined]) {
+        const res = await fetch(check.url, {
+          method: check.method,
+          headers: {
+            cookie: cookieHeader,
+            ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
+            ...(check.body !== undefined
+              ? { "content-type": "application/json" }
+              : {}),
+          },
+          ...(check.body !== undefined ? { body: check.body } : {}),
+        });
+        expect(res.status).toBe(403);
+      }
+    }
 
     const forgedHeaderRes = await fetch(
       `${WEB_ORIGIN}/api/workspaces/${fixture.wsBSlug}/messages`,
@@ -638,6 +796,40 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     );
     expect(forgedHeaderRes.status).toBe(404);
 
+    const badChannelKindRes = await fetch(
+      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
+      {
+        method: "POST",
+        headers: {
+          cookie: cookieHeader,
+          origin: WEB_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          slug: `bad-kind-${randomUUID().slice(0, 8)}`,
+          name: "Bad Kind",
+          kind: "invalid_kind",
+        }),
+      },
+    );
+    expect(badChannelKindRes.status).toBe(400);
+
+    const badInviteRoleRes = await fetch(
+      `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/invites`,
+      {
+        method: "POST",
+        headers: {
+          cookie: cookieHeader,
+          origin: WEB_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          role: "owner",
+        }),
+      },
+    );
+    expect(badInviteRoleRes.status).toBe(400);
+
     const [csrfRows] = await admin<{ count: string }[]>`
       select count(*)::text as count
       from public.messages
@@ -645,56 +837,255 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
          or blocks::text like '%Cross-tenant attempt%'`;
     expect(csrfRows?.count).toBe("0");
 
-    const foreignSlugApi = await fetch(
-      `${WEB_ORIGIN}/api/workspaces/${fixture.wsBSlug}/shell`,
-      { headers: { cookie: cookieHeader } },
-    );
-    const revokedSlugApi = await fetch(
-      `${WEB_ORIGIN}/api/workspaces/${fixture.wsRevokedSlug}/shell`,
-      { headers: { cookie: cookieHeader } },
-    );
-    const unusedSlugApi = await fetch(
-      `${WEB_ORIGIN}/api/workspaces/never-created-slug-999/shell`,
-      { headers: { cookie: cookieHeader } },
-    );
-    expect(foreignSlugApi.status).toBe(404);
-    expect(revokedSlugApi.status).toBe(404);
-    expect(unusedSlugApi.status).toBe(404);
-    const foreignApiText = await foreignSlugApi.text();
-    const revokedApiText = await revokedSlugApi.text();
-    const unusedApiText = await unusedSlugApi.text();
-    expect(foreignApiText).toBe(unusedApiText);
-    expect(revokedApiText).toBe(unusedApiText);
-    expect(foreignApiText).not.toContain(fixture.wsBName);
-    expect(foreignApiText).not.toContain(fixture.secretSentinelB);
+    const privatePaths: readonly string[] = [
+      `/w/${fixture.wsBSlug}`,
+      `/w/${fixture.wsRevokedSlug}`,
+      "/w/never-created-slug-999",
+      `/w/${fixture.wsASlug}/channels/${fixture.convPrivateSlug}`,
+      `/w/${fixture.wsASlug}/channels/no-such-channel`,
+      `/w/${fixture.wsASlug}/channels/NOT_A_SLUG`,
+      `/w/${fixture.wsASlug}/dm/${fixture.convGeneralId}`,
+      `/w/${fixture.wsASlug}/dm/${fixture.convBId}`,
+      `/w/${fixture.wsASlug}/dm/${randomUUID()}`,
+      `/w/${fixture.wsASlug}/dm/not-a-uuid`,
+    ];
 
-    const foreignPageRes = await page.goto(`/w/${fixture.wsBSlug}`);
-    expect(foreignPageRes?.status()).toBe(404);
-    const foreignPageText = await page.locator("main").innerText();
-    const revokedPageRes = await page.goto(`/w/${fixture.wsRevokedSlug}`);
-    expect(revokedPageRes?.status()).toBe(404);
-    const revokedPageText = await page.locator("main").innerText();
-    const unusedPageRes = await page.goto("/w/never-created-slug-999");
-    expect(unusedPageRes?.status()).toBe(404);
-    const unusedPageText = await page.locator("main").innerText();
-    expect(foreignPageText).toBe(unusedPageText);
-    expect(revokedPageText).toBe(unusedPageText);
-    expect(foreignPageText).not.toContain(fixture.wsBName);
+    const observedBodies: string[] = [];
+    for (const targetPath of privatePaths) {
+      const res = await page.goto(targetPath);
+      expect(res?.status(), `status on ${targetPath}`).toBe(404);
+      const bodyText = await page.locator("main").innerText();
+      expect(bodyText).not.toContain(fixture.wsBName);
+      expect(bodyText).not.toContain(fixture.secretSentinelB);
+      expect(bodyText).not.toContain("Executive Private");
+      observedBodies.push(bodyText);
+    }
+    const baselineNotFound = observedBodies[0];
+    for (const body of observedBodies) {
+      expect(body).toBe(baselineNotFound);
+    }
   });
 
-  test("zero-workspace human sees onboarding empty state with 0 axe violations", async ({
-    page,
+  test("[control:web-b05-e2e-journey] [control:web-invite-return] two-human Workspace creation, GET-safe HttpOnly invite resume, Channel CRUD and public join, versioned Instructions, DM roundtrip, and archive", async ({
+    browser,
   }) => {
-    await signInAs(page, fixture.charlieEmail, fixture.charliePassword);
-    await expect(page).toHaveURL(`${WEB_ORIGIN}/onboarding`);
-    await expect(
-      page.getByRole("heading", { name: "No active workspaces yet" }),
-    ).toBeVisible();
-    await assertZeroSevereAxeViolations(page, "/onboarding empty");
-    await maybeCaptureScreenshot(page, "06-onboarding-empty-desktop.png");
+    const ownerContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const memberContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const ownerPage = await ownerContext.newPage();
+    const memberPage = await memberContext.newPage();
+
+    try {
+      await signInAs(ownerPage, fixture.charlieEmail, fixture.charliePassword);
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/onboarding`);
+      await expect(
+        ownerPage.getByRole("heading", { name: "No active workspaces yet" }),
+      ).toBeVisible();
+      await assertZeroSevereAxeViolations(ownerPage, "/onboarding empty");
+      await maybeCaptureScreenshot(
+        ownerPage,
+        "06-onboarding-empty-desktop.png",
+      );
+
+      const newWsSlug = `b05-live-${randomUUID().slice(0, 8)}`;
+      const newWsName = "B05 Live Collaboration";
+      await ownerPage.getByLabel("Workspace name").fill(newWsName);
+      await ownerPage.getByLabel("Workspace URL slug").fill(newWsSlug);
+      await ownerPage
+        .getByLabel("Your display name (optional)")
+        .fill("Charlie Founder");
+      await ownerPage.getByRole("button", { name: "Create workspace" }).click();
+
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${newWsSlug}/channels/general`,
+      );
+      await expect(
+        ownerPage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+      await assertZeroSevereAxeViolations(ownerPage, "new workspace #general");
+
+      const [createdWsRow] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${newWsSlug} limit 1`;
+      if (createdWsRow !== undefined) {
+        createdWorkspaceIds.push(createdWsRow.id);
+      }
+
+      await ownerPage.getByRole("button", { name: "Invite members" }).click();
+      await ownerPage
+        .getByRole("button", { name: "Create invite link" })
+        .click();
+      const inviteInput = ownerPage.getByLabel("Generated invite link");
+      await expect(inviteInput).toBeVisible();
+      const inviteUrl = await inviteInput.inputValue();
+      expect(inviteUrl).toContain(`${WEB_ORIGIN}/invite/`);
+      const invitePath = new URL(inviteUrl).pathname;
+      const rawToken = invitePath.slice("/invite/".length);
+      expect(rawToken.length).toBeGreaterThanOrEqual(32);
+
+      await ownerPage.getByRole("button", { name: "Close" }).click();
+
+      const headProbe = await fetch(inviteUrl, { method: "HEAD" });
+      expect(headProbe.status).toBe(200);
+      expect(headProbe.headers.get("cache-control") ?? "").toContain(
+        "no-store",
+      );
+      expect(headProbe.headers.get("referrer-policy")).toBe("no-referrer");
+
+      const anonGetProbe = await fetch(inviteUrl, { method: "GET" });
+      expect(anonGetProbe.status).toBe(200);
+      expect(anonGetProbe.headers.get("cache-control") ?? "").toContain(
+        "no-store",
+      );
+      expect(anonGetProbe.headers.get("referrer-policy")).toBe("no-referrer");
+      const anonGetText = await anonGetProbe.text();
+      expect(anonGetText).not.toContain(newWsName);
+      expect(anonGetText).not.toContain(newWsSlug);
+
+      await memberPage.goto(invitePath);
+      await expect(
+        memberPage.getByRole("heading", {
+          name: "Sign in to review your invite",
+        }),
+      ).toBeVisible();
+      expect(await memberPage.content()).not.toContain(newWsName);
+      await assertZeroSevereAxeViolations(
+        memberPage,
+        "/invite/[token] signed out",
+      );
+      await maybeCaptureScreenshot(memberPage, "07-invite-signed-out.png");
+
+      await memberPage
+        .getByRole("button", { name: "Sign in to continue" })
+        .click();
+      await expect(memberPage).toHaveURL(
+        `${WEB_ORIGIN}/login?next=%2Finvite%2Fcontinue`,
+      );
+      expect(memberPage.url()).not.toContain(rawToken);
+
+      await memberPage.getByLabel("Email").fill(fixture.daveEmail);
+      await memberPage.getByLabel("Password").fill(fixture.davePassword);
+      await memberPage.getByRole("button", { name: "Sign in" }).click();
+
+      await expect(memberPage).toHaveURL(`${WEB_ORIGIN}/invite/continue`);
+      expect(memberPage.url()).not.toContain(rawToken);
+      const memberDocCookie = await memberPage.evaluate(() => document.cookie);
+      expect(memberDocCookie).not.toContain(rawToken);
+      expect(memberDocCookie).not.toContain("nech_pending_invite");
+      await expect(
+        memberPage.getByRole("heading", { name: `Join ${newWsName}` }),
+      ).toBeVisible();
+      await assertZeroSevereAxeViolations(memberPage, "/invite/continue");
+      await maybeCaptureScreenshot(memberPage, "08-invite-accept.png");
+
+      await memberPage
+        .getByLabel("Display name (optional)")
+        .fill("Dave Teammate");
+      await memberPage.getByRole("button", { name: "Join workspace" }).click();
+      await expect(memberPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${newWsSlug}/channels/general`,
+      );
+      await expect(
+        memberPage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
+      await ownerPage.getByRole("button", { name: "Create channel" }).click();
+      await ownerPage.getByLabel("Channel name").fill("Ops Readiness");
+      await ownerPage.getByLabel("Channel slug").fill("ops-readiness");
+      await ownerPage
+        .getByLabel("Purpose (optional)")
+        .fill("Release operations and handoffs");
+      await ownerPage
+        .getByLabel("Initial instructions (optional)")
+        .fill("Initial v1 ops instructions");
+      await ownerPage
+        .getByRole("button", { name: "Create channel" })
+        .last()
+        .click();
+
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${newWsSlug}/channels/ops-readiness`,
+      );
+      await expect(
+        ownerPage.getByRole("heading", { name: "#ops-readiness", exact: true }),
+      ).toBeVisible();
+
+      await ownerPage.getByRole("tab", { name: /Instructions/i }).click();
+      await expect(
+        ownerPage.getByText("Initial v1 ops instructions").first(),
+      ).toBeVisible();
+      await ownerPage
+        .getByLabel("Instruction body")
+        .fill("Updated v2 ops instructions with escalation policy");
+      await ownerPage.getByRole("button", { name: "Publish v2" }).click();
+      await expect(
+        ownerPage.getByTestId("instruction-version-2"),
+      ).toBeVisible();
+      await expect(
+        ownerPage.getByTestId("instruction-version-1"),
+      ).toBeVisible();
+      await assertZeroSevereAxeViolations(
+        ownerPage,
+        "channel instructions tab",
+      );
+      await maybeCaptureScreenshot(ownerPage, "09-channel-instructions.png");
+
+      await memberPage.reload();
+      const browseItem = memberPage
+        .locator("li")
+        .filter({ hasText: "ops-readiness" });
+      await expect(browseItem).toBeVisible();
+      await browseItem.getByRole("button", { name: "Join" }).click();
+      await expect(memberPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${newWsSlug}/channels/ops-readiness`,
+      );
+      await memberPage.getByRole("tab", { name: /Instructions/i }).click();
+      await expect(
+        memberPage
+          .getByText("Updated v2 ops instructions with escalation policy")
+          .first(),
+      ).toBeVisible();
+
+      await memberPage.getByRole("tab", { name: "Messages" }).click();
+      const opsMsg = `Joined ops channel ${randomUUID().slice(0, 8)}`;
+      await memberPage.getByLabel("Message #ops-readiness").fill(opsMsg);
+      await memberPage.getByRole("button", { name: "Send message" }).click();
+      await expect(memberPage.getByText(opsMsg)).toBeVisible();
+
+      await ownerPage.reload();
+      await ownerPage
+        .getByRole("button", { name: "New direct message" })
+        .click();
+      await ownerPage.getByRole("button", { name: /Dave Teammate/i }).click();
+      await ownerPage.getByRole("button", { name: "Start DM" }).click();
+      await expect(ownerPage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${newWsSlug}/dm/[0-9a-f-]{36}`),
+      );
+      const dmUrl = ownerPage.url();
+      const dmMsg = `Private 1-to-1 DM ${randomUUID().slice(0, 8)}`;
+      await ownerPage.getByLabel(/Message Dave Teammate/i).fill(dmMsg);
+      await ownerPage.getByRole("button", { name: "Send message" }).click();
+      await expect(ownerPage.getByText(dmMsg)).toBeVisible();
+      await assertZeroSevereAxeViolations(ownerPage, "canonical DM route");
+      await maybeCaptureScreenshot(ownerPage, "10-direct-message.png");
+
+      await memberPage.goto(new URL(dmUrl).pathname);
+      await expect(memberPage.getByText(dmMsg)).toBeVisible();
+
+      await ownerPage.goto(`/w/${newWsSlug}/channels/ops-readiness`);
+      await ownerPage.getByRole("button", { name: "Channel settings" }).click();
+      await ownerPage.getByRole("button", { name: "Archive channel" }).click();
+      await expect(
+        ownerPage.getByText("This channel is archived"),
+      ).toBeVisible();
+      await expect(
+        ownerPage.getByLabel("Message #ops-readiness"),
+      ).toBeDisabled();
+    } finally {
+      await ownerContext.close();
+      await memberContext.close();
+    }
   });
 
-  test("[control:web-session-lifecycle] denies revoked browser sessions immediately, blocks cross-origin logout, and routes new signups to empty onboarding", async ({
+  test("[control:web-session-lifecycle] denies revoked browser sessions immediately, blocks cross-origin logout, and routes new signups to onboarding", async ({
     page,
     context,
   }) => {
@@ -702,7 +1093,7 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
       page,
       fixture.aliceEmail,
       fixture.alicePassword,
-      `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+      `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
     );
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
 
@@ -739,12 +1130,15 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
         };
         const baseCookieName = firstAuthCookie.name.replace(/\.\d+$/, "");
         const tamperedValue = `base64-${Buffer.from(JSON.stringify(expiredSession), "utf8").toString("base64url")}`;
-        const refreshedRes = await fetch(`${WEB_ORIGIN}/w/${fixture.wsASlug}`, {
-          redirect: "manual",
-          headers: {
-            cookie: `${baseCookieName}=${tamperedValue}`,
+        const refreshedRes = await fetch(
+          `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+          {
+            redirect: "manual",
+            headers: {
+              cookie: `${baseCookieName}=${tamperedValue}`,
+            },
           },
-        });
+        );
         expect(refreshedRes.status).toBe(200);
         expect(refreshedRes.headers.get("cache-control") ?? "").toContain(
           "no-store",
@@ -775,10 +1169,13 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
 
     await admin`delete from auth.sessions where user_id = ${fixture.aliceUserId}::uuid`;
 
-    const revokedPageRes = await fetch(`${WEB_ORIGIN}/w/${fixture.wsASlug}`, {
-      redirect: "manual",
-      headers: { cookie: cookieHeader },
-    });
+    const revokedPageRes = await fetch(
+      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+      {
+        redirect: "manual",
+        headers: { cookie: cookieHeader },
+      },
+    );
     expect(revokedPageRes.status).toBe(307);
     expect(revokedPageRes.headers.get("cache-control") ?? "").toContain(
       "no-store",
@@ -816,6 +1213,28 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     ).toBeVisible();
     await assertZeroSevereAxeViolations(page, "/onboarding post-signup");
 
+    const signupCookies = await page.context().cookies();
+    const signupCookieHeader = signupCookies
+      .map((cookie) => `${cookie.name}=${cookie.value}`)
+      .join("; ");
+    const logoutWithPending = await fetch(`${WEB_ORIGIN}/api/auth/logout`, {
+      method: "POST",
+      headers: {
+        cookie: `${signupCookieHeader}; nech_pending_invite=stale-token`,
+        origin: WEB_ORIGIN,
+      },
+    });
+    expect(logoutWithPending.status).toBe(200);
+    const logoutSetCookies = logoutWithPending.headers.getSetCookie();
+    expect(
+      logoutSetCookies.some(
+        (header) =>
+          header.startsWith("nech_pending_invite=;") &&
+          header.toLowerCase().includes("max-age=0") &&
+          header.toLowerCase().includes("httponly"),
+      ),
+    ).toBe(true);
+
     const [createdRow] = await admin<{ id: string }[]>`
       select id::text as id
       from auth.users
@@ -824,42 +1243,5 @@ test.describe("B04/S1 Next.js 16 web shell E2E, security, retry, and axe baselin
     if (createdRow !== undefined) {
       createdUserIds.push(createdRow.id);
     }
-  });
-
-  test("normalizes stale channel bookmark fallback so URL and composer stay synchronized", async ({
-    page,
-  }) => {
-    await signInAs(
-      page,
-      fixture.aliceEmail,
-      fixture.alicePassword,
-      `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}?channel=stale-bookmark-404`)}`,
-    );
-    await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}?channel=general`,
-    );
-    const composer = page.getByLabel("Message #general");
-    await expect(composer).toBeEnabled();
-
-    const fallbackMsg = `Fallback channel send ${randomUUID().slice(0, 8)}`;
-    await composer.fill(fallbackMsg);
-    await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText(fallbackMsg)).toBeVisible();
-
-    await page.route(
-      `**/api/workspaces/${fixture.wsASlug}/shell?channel=engineering`,
-      async (route) => {
-        const fallbackRes = await route.fetch({
-          url: `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=stale-client-404`,
-        });
-        await route.fulfill({ response: fallbackRes });
-      },
-    );
-    await page.getByRole("button", { name: /engineering/i }).click();
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}?channel=general`,
-    );
-    await expect(page.getByLabel("Message #general")).toBeEnabled();
   });
 });

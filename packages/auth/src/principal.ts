@@ -27,9 +27,16 @@ export type CredentialId = Id<"Credential">;
 export type ContactId = Id<"Contact">;
 export type MessageId = Id<"Message">;
 export type OutboxId = Id<"Outbox">;
+export type WorkspaceInviteId = Id<"WorkspaceInvite">;
+export type ChannelInstructionId = Id<"ChannelInstruction">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
 
-export const PARTICIPANT_SCOPES = ["messages:send", "messages:read"] as const;
+export const PARTICIPANT_SCOPES = [
+  "messages:send",
+  "messages:read",
+  "channels:write",
+  "conversations:write",
+] as const;
 export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
 
 const UUID_PATTERN =
@@ -86,6 +93,18 @@ export function parseMessageId(raw: string): Result<MessageId, string> {
 
 export function parseOutboxId(raw: string): Result<OutboxId, string> {
   return parseUuid(raw, "Outbox");
+}
+
+export function parseWorkspaceInviteId(
+  raw: string,
+): Result<WorkspaceInviteId, string> {
+  return parseUuid(raw, "WorkspaceInvite");
+}
+
+export function parseChannelInstructionId(
+  raw: string,
+): Result<ChannelInstructionId, string> {
+  return parseUuid(raw, "ChannelInstruction");
 }
 
 function isIdempotencyKey(value: string): value is IdempotencyKey {
@@ -442,6 +461,14 @@ export async function authenticateHumanJwt(
       scopes: Object.freeze([...PARTICIPANT_SCOPES]),
     }),
   };
+}
+
+export async function verifyHumanJwtSession(
+  verifier: HumanJwtVerifier,
+  rawJwt: string,
+  now: () => Date = () => new Date(),
+): Promise<Result<VerifiedHumanJwtClaims, AuthFailure>> {
+  return verifier.verify(rawJwt, now());
 }
 
 export async function listWorkspacesForHumanJwt(
