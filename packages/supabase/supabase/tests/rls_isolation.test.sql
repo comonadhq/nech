@@ -1,6 +1,6 @@
 begin;
 
-select plan(239);
+select plan(240);
 
 select is(
   (
@@ -2320,6 +2320,24 @@ select is(
   'redrive_deliveries_in_tx refuses revoked connection target with target_inactive'
 );
 reset role;
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname in (
+        'read_outbound_sign_envelopes',
+        'list_due_outbox_for_worker',
+        'load_delivery_payload_in_tx',
+        'list_deliveries_in_tx'
+      )
+      and p.provolatile = 'v'
+  ),
+  4,
+  'clock-reading and admin-checking B09 delivery RPCs are declared volatile'
+);
 
 select * from finish();
 

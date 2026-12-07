@@ -213,7 +213,7 @@ returns table (
   auth_tag bytea
 )
 language sql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -288,7 +288,7 @@ returns table (
   outbox_id uuid
 )
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -736,7 +736,7 @@ returns table (
   envelopes_json jsonb
 )
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -771,7 +771,8 @@ begin
      and d.outbox_id = v_auth_outbox_id
      and d.id = p_delivery_id
      and d.lease_token = p_lease_token
-     and d.status = 'leased';
+     and d.status = 'leased'
+     and d.lease_expires_at > pg_catalog.clock_timestamp();
 
   if not found then
     return;
@@ -1141,7 +1142,7 @@ returns table (
   updated_at timestamptz
 )
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
