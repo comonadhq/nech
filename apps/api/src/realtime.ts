@@ -887,16 +887,14 @@ export function createRealtimeBroker(
         const spec = mapAuthFailureToApiError(consumed.error);
         const dto = toApiErrorDto(spec);
         const headers = corsHeaders();
+        headers.set("Content-Type", "application/json; charset=utf-8");
+        headers.set("Cache-Control", "no-store");
         if (spec.httpStatus === 503) {
           headers.set("Retry-After", "2");
         }
         return new Response(JSON.stringify({ error: dto }), {
           status: spec.httpStatus,
-          headers: (() => {
-            headers.set("Content-Type", "application/json; charset=utf-8");
-            headers.set("Cache-Control", "no-store");
-            return headers;
-          })(),
+          headers,
         });
       }
       const nowMs = nowFn().getTime();
@@ -1070,24 +1068,13 @@ export function createRealtimeBroker(
         corsHeaders(),
       );
     }
-    if (
-      request.signal.aborted ||
-      shuttingDown ||
-      !listenerReady ||
-      sub.state !== "buffering"
+    while (
+      sub.pendingAuthCheck &&
+      !request.signal.aborted &&
+      !shuttingDown &&
+      listenerReady &&
+      sub.state === "buffering"
     ) {
-      unregisterStream(sub);
-      const headers = corsHeaders();
-      headers.set("Retry-After", "2");
-      return jsonErrorResponse(
-        503,
-        "STORAGE_UNAVAILABLE",
-        "realtime stream closed before open",
-        headers,
-      );
-    }
-
-    if (sub.pendingAuthCheck) {
       sub.pendingAuthCheck = false;
       const recheck = await verifySemaphore.run(() =>
         verifyFn(
@@ -1122,6 +1109,33 @@ export function createRealtimeBroker(
       }
     }
 
+    if (
+      request.signal.aborted ||
+      shuttingDown ||
+      !listenerReady ||
+      sub.state !== "buffering"
+    ) {
+      unregisterStream(sub);
+      const headers = corsHeaders();
+      headers.set("Retry-After", "2");
+      return jsonErrorResponse(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "realtime stream closed before open",
+        headers,
+      );
+    }
+
+    if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
+      unregisterStream(sub);
+      return jsonErrorResponse(
+        401,
+        "UNAUTHENTICATED",
+        "stream lifetime expired before open",
+        corsHeaders(),
+      );
+    }
+
     const stream = new ReadableStream<Uint8Array>(
       {
         start(controller) {
@@ -1136,6 +1150,10 @@ export function createRealtimeBroker(
           sub.abortCleanup = () => {
             request.signal.removeEventListener("abort", onAbort);
           };
+          if (request.signal.aborted || shuttingDown || !listenerReady) {
+            closeStream(sub);
+            return;
+          }
 
           const lifetimeRemainingMs = Math.max(
             1,

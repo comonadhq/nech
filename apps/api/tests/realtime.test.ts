@@ -1146,6 +1146,129 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     } finally {
       await raceBroker.shutdown();
     }
+
+    const abortRecheckEntered = Promise.withResolvers<void>();
+    const abortRecheckGate = Promise.withResolvers<void>();
+    let abortVerifyCalls = 0;
+    const abortBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      verifyAccess: async (db, principal, convIds) => {
+        abortVerifyCalls += 1;
+        if (abortVerifyCalls === 1) {
+          abortBroker.injectNotification(
+            JSON.stringify({
+              t: "auth.participant",
+              w: wsAId,
+              p: readAgentPartId,
+            }),
+          );
+        } else if (abortVerifyCalls === 2) {
+          abortRecheckEntered.resolve();
+          await abortRecheckGate.promise;
+        }
+        return verifyRealtimeAccess(db, principal, convIds);
+      },
+    });
+    abortBroker.setListenerReadyForTest(true);
+    try {
+      const reqAbort = new AbortController();
+      const openPromise = abortBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${readAgentToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+          signal: reqAbort.signal,
+        }),
+      );
+      await abortRecheckEntered.promise;
+      reqAbort.abort();
+      abortRecheckGate.resolve();
+      const abortedRes = await openPromise;
+      expect(abortedRes.status).toBe(503);
+      expect(abortBroker.getStats().activeStreams).toBe(0);
+    } finally {
+      abortRecheckGate.resolve();
+      await abortBroker.shutdown();
+    }
+
+    const shutdownRecheckEntered = Promise.withResolvers<void>();
+    const shutdownRecheckGate = Promise.withResolvers<void>();
+    let shutdownVerifyCalls = 0;
+    const shutdownBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      verifyAccess: async (db, principal, convIds) => {
+        shutdownVerifyCalls += 1;
+        if (shutdownVerifyCalls === 1) {
+          shutdownBroker.injectNotification(
+            JSON.stringify({
+              t: "auth.participant",
+              w: wsAId,
+              p: readAgentPartId,
+            }),
+          );
+        } else if (shutdownVerifyCalls === 2) {
+          shutdownRecheckEntered.resolve();
+          await shutdownRecheckGate.promise;
+        }
+        return verifyRealtimeAccess(db, principal, convIds);
+      },
+    });
+    shutdownBroker.setListenerReadyForTest(true);
+    try {
+      const openPromise = shutdownBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${readAgentToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      await shutdownRecheckEntered.promise;
+      await shutdownBroker.shutdown();
+      shutdownRecheckGate.resolve();
+      const resAfterShutdown = await openPromise;
+      expect(resAfterShutdown.status).toBe(503);
+      expect(shutdownBroker.getStats().activeStreams).toBe(0);
+    } finally {
+      shutdownRecheckGate.resolve();
+      await shutdownBroker.shutdown();
+    }
+
+    let fakeNowMs = Date.now();
+    const expBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      maxStreamLifetimeMs: 100,
+      now: () => new Date(fakeNowMs),
+      verifyAccess: async (db, principal, convIds) => {
+        fakeNowMs += 500;
+        return verifyRealtimeAccess(db, principal, convIds);
+      },
+    });
+    expBroker.setListenerReadyForTest(true);
+    try {
+      const expRes = await expBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${readAgentToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(expRes.status).toBe(401);
+      expect(expBroker.getStats().activeStreams).toBe(0);
+    } finally {
+      await expBroker.shutdown();
+    }
   });
 
   test("[control:realtime-admin-revoke] [control:realtime-expiry-heartbeat] [control:realtime-max-lifetime] cuts off on SQL revocation, TRUNCATE revoke_all, heartbeat credential expiry, and min(15m, jwt_exp)", async () => {
