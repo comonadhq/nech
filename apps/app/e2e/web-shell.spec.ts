@@ -3123,8 +3123,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const abortAfterSeqMatcher = (url: URL) =>
         url.pathname === `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
         url.searchParams.has("afterSequence");
+      let abortedAfterSeqCount = 0;
       allowSimulatedNetworkConsole = true;
       await alicePage.route(abortAfterSeqMatcher, async (route) => {
+        abortedAfterSeqCount += 1;
         await route.abort("failed");
       });
 
@@ -3154,6 +3156,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         alicePage,
         "B09 thread drawer partial load-more network error",
       );
+      expect(abortedAfterSeqCount).toBe(1);
 
       await alicePage.unroute(abortAfterSeqMatcher);
       allowSimulatedNetworkConsole = false;
@@ -3178,6 +3181,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const threadAPage2Gate = new Promise<void>((resolve) => {
         releaseThreadAPage2 = resolve;
       });
+      let markThreadAPage2Settled: (() => void) | undefined;
+      const threadAPage2Settled = new Promise<void>((resolve) => {
+        markThreadAPage2Settled = resolve;
+      });
       let threadBPage2Count = 0;
 
       const switchMatcher = (url: URL) =>
@@ -3188,8 +3195,12 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         const rootParam = reqUrl.searchParams.get("threadRootMessageId");
         if (rootParam === rootAId) {
           markThreadAPage2Held?.();
-          await threadAPage2Gate;
-          await route.continue().catch(() => undefined);
+          try {
+            await threadAPage2Gate;
+            await route.continue().catch(() => undefined);
+          } finally {
+            markThreadAPage2Settled?.();
+          }
           return;
         }
         if (rootParam === rootBId) {
@@ -3217,10 +3228,61 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(threadBPage2Count).toBe(0);
 
       releaseThreadAPage2?.();
-      await alicePage.waitForTimeout(200);
+      await threadAPage2Settled;
       await expect(drawer.getByText(rootBToken)).toBeVisible();
       await expect(drawer.getByText(repA103Token)).toHaveCount(0);
       await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
+      expect(threadBPage2Count).toBe(0);
+      await alicePage.unroute(switchMatcher);
+
+      let markLoadMoreHeld: (() => void) | undefined;
+      const loadMoreHeld = new Promise<void>((resolve) => {
+        markLoadMoreHeld = resolve;
+      });
+      let releaseLoadMore: (() => void) | undefined;
+      const loadMoreGate = new Promise<void>((resolve) => {
+        releaseLoadMore = resolve;
+      });
+      let markLoadMoreSettled: (() => void) | undefined;
+      const loadMoreSettled = new Promise<void>((resolve) => {
+        markLoadMoreSettled = resolve;
+      });
+      let switchedThreadAPage2Count = 0;
+
+      await alicePage.route(switchMatcher, async (route) => {
+        const reqUrl = new URL(route.request().url());
+        const rootParam = reqUrl.searchParams.get("threadRootMessageId");
+        if (rootParam === rootBId) {
+          markLoadMoreHeld?.();
+          try {
+            await loadMoreGate;
+            await route.continue().catch(() => undefined);
+          } finally {
+            markLoadMoreSettled?.();
+          }
+          return;
+        }
+        if (rootParam === rootAId) {
+          switchedThreadAPage2Count += 1;
+        }
+        await route.continue();
+      });
+
+      await drawer.getByTestId("load-more-thread-replies").click();
+      await loadMoreHeld;
+
+      await rootACard.getByRole("button", { name: /103 replies/i }).click();
+      await expect(drawer.getByText(rootAToken)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(drawer.getByText(repA1Token)).toBeVisible();
+      await expect(
+        drawer.getByTestId("load-more-thread-replies"),
+      ).toBeVisible();
+      expect(switchedThreadAPage2Count).toBe(0);
+
+      releaseLoadMore?.();
+      await loadMoreSettled;
       await alicePage.unroute(switchMatcher);
 
       expect(pageErrors).toEqual([]);
@@ -3397,6 +3459,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(sendPostRes.status()).toBe(201);
 
       await waitForHeldCount(1);
+      const heldBeforeBob = heldCount;
 
       const bobPostRes = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
@@ -3419,7 +3482,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       expect(bobPostRes.status).toBe(201);
 
-      await waitForHeldCount(2);
+      await waitForHeldCount(heldBeforeBob + 1);
+      expect(heldCount).toBeGreaterThanOrEqual(2);
       holdPage1 = false;
       releaseGate?.();
       await alicePage.unroute(page1Matcher);

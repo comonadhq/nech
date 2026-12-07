@@ -159,6 +159,33 @@ export function ThreadDrawer({
   const replySeqRef = React.useRef(0);
 
   React.useEffect(() => {
+    replySeqRef.current += 1;
+    replyAbortRef.current?.abort();
+    loadMoreSeqRef.current += 1;
+    loadMoreAbortRef.current?.abort();
+    loadingMoreRef.current = false;
+    drainRequestRef.current = { threadKey: threadIdentityKey, ticket: 0 };
+    drainDoneRef.current = { threadKey: threadIdentityKey, ticket: 0 };
+    lastTargetAttemptRef.current = null;
+    const restored = pendingReplyRef.current;
+    setThread(null);
+    setLoadingMore(false);
+    setLoadMoreError(null);
+    setReplyText(restored?.text ?? "");
+    setBroadcast(restored?.broadcastToChannel === true);
+    setMentionIds(restored?.mentionParticipantIds ?? []);
+    setSending(false);
+    setSendError(restored?.errorMessage ?? null);
+    return () => {
+      replySeqRef.current += 1;
+      replyAbortRef.current?.abort();
+      loadMoreSeqRef.current += 1;
+      loadMoreAbortRef.current?.abort();
+      loadingMoreRef.current = false;
+    };
+  }, [workspaceSlug, conversationId, threadRootMessageId, threadIdentityKey]);
+
+  React.useEffect(() => {
     const wasLoadingMore = loadingMoreRef.current;
     loadMoreSeqRef.current += 1;
     loadMoreAbortRef.current?.abort();
@@ -329,32 +356,6 @@ export function ThreadDrawer({
     resolveRefreshWaiters,
   ]);
 
-  React.useEffect(() => {
-    replySeqRef.current += 1;
-    replyAbortRef.current?.abort();
-    loadMoreSeqRef.current += 1;
-    loadMoreAbortRef.current?.abort();
-    loadingMoreRef.current = false;
-    drainRequestRef.current = { threadKey: threadIdentityKey, ticket: 0 };
-    drainDoneRef.current = { threadKey: threadIdentityKey, ticket: 0 };
-    lastTargetAttemptRef.current = null;
-    const restored = pendingReplyRef.current;
-    setThread(null);
-    setLoadingMore(false);
-    setLoadMoreError(null);
-    setReplyText(restored?.text ?? "");
-    setBroadcast(restored?.broadcastToChannel === true);
-    setMentionIds(restored?.mentionParticipantIds ?? []);
-    setSending(false);
-    setSendError(restored?.errorMessage ?? null);
-    return () => {
-      replySeqRef.current += 1;
-      replyAbortRef.current?.abort();
-      loadMoreSeqRef.current += 1;
-      loadMoreAbortRef.current?.abort();
-    };
-  }, [workspaceSlug, conversationId, threadRootMessageId, threadIdentityKey]);
-
   async function handleLoadMoreReplies(): Promise<void> {
     if (
       loadingMore ||
@@ -464,6 +465,7 @@ export function ThreadDrawer({
     loadMoreAbortRef.current = controller;
     const reqSeq = ++loadMoreSeqRef.current;
     let active = true;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     setLoadMoreError(null);
 
@@ -547,6 +549,7 @@ export function ThreadDrawer({
         setLoadMoreError("Network error while loading more replies.");
       } finally {
         if (active && loadMoreSeqRef.current === reqSeq) {
+          loadingMoreRef.current = false;
           setLoadingMore(false);
         }
       }
@@ -555,6 +558,8 @@ export function ThreadDrawer({
     return () => {
       active = false;
       loadMoreSeqRef.current += 1;
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
       controller.abort();
     };
   }, [
