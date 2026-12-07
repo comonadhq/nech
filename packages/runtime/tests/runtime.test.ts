@@ -555,4 +555,74 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       }
     }
   });
+
+  test("bounds post-commit deliveryNotifier concurrency and times out hanging hints", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let started = 0;
+    let mode: "hang" | "resolve" = "hang";
+    const errors: string[] = [];
+
+    const boundedRuntime = createProcessRuntime(
+      createProcessLayer(makeUnitOfWorkLayer(runtimeDb)),
+      {
+        deliveryNotifyTimeoutMs: 60,
+        maxInFlightDeliveryNotifications: 2,
+        deliveryNotifier: async (_notification, signal) => {
+          started += 1;
+          inFlight += 1;
+          if (inFlight > maxInFlight) maxInFlight = inFlight;
+          try {
+            if (mode === "hang") {
+              await new Promise<void>((resolve) => {
+                if (signal?.aborted) {
+                  resolve();
+                  return;
+                }
+                signal?.addEventListener("abort", () => resolve(), {
+                  once: true,
+                });
+              });
+            }
+          } finally {
+            inFlight -= 1;
+          }
+        },
+        onDeliveryNotifyError: (reason) => {
+          errors.push(reason);
+        },
+      },
+    );
+
+    try {
+      const burst = await Promise.all(
+        [0, 1, 2, 3].map((idx) =>
+          boundedRuntime.runPostMessage(humanA, {
+            conversationId: convAId,
+            idempotencyKey: `notify-cap-${idx}-${randomUUID()}`,
+            blocks: [{ type: "text", text: `notify burst ${idx}` }],
+          }),
+        ),
+      );
+      expect(burst.every((res) => res.ok)).toBe(true);
+
+      await Bun.sleep(150);
+      expect(maxInFlight).toBeLessThanOrEqual(2);
+      expect(started).toBe(2);
+      expect(errors.some((msg) => /timed out/i.test(msg))).toBe(true);
+      expect(errors.some((msg) => /concurrency limit/i.test(msg))).toBe(true);
+
+      mode = "resolve";
+      const afterRecovery = await boundedRuntime.runPostMessage(humanA, {
+        conversationId: convAId,
+        idempotencyKey: `notify-after-${randomUUID()}`,
+        blocks: [{ type: "text", text: "after slot release" }],
+      });
+      expect(afterRecovery.ok).toBe(true);
+      await Bun.sleep(50);
+      expect(started).toBe(3);
+    } finally {
+      await boundedRuntime.dispose();
+    }
+  });
 });

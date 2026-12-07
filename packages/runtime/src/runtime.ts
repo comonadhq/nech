@@ -555,11 +555,17 @@ export interface DeliveryEnqueueNotification {
 
 export type DeliveryNotifier = (
   notification: DeliveryEnqueueNotification,
+  signal?: AbortSignal,
 ) => Promise<void>;
+
+const DEFAULT_DELIVERY_NOTIFY_TIMEOUT_MS = 3_000;
+const DEFAULT_MAX_IN_FLIGHT_DELIVERY_NOTIFICATIONS = 16;
 
 export interface CreateProcessRuntimeOptions {
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
   readonly deliveryNotifier?: DeliveryNotifier | undefined;
+  readonly deliveryNotifyTimeoutMs?: number | undefined;
+  readonly maxInFlightDeliveryNotifications?: number | undefined;
   readonly onDeliveryNotifyError?: ((reason: string) => void) | undefined;
 }
 
@@ -570,7 +576,20 @@ export function createProcessRuntime(
   const managed = ManagedRuntime.make(layer);
   const destinationPolicy = runtimeOptions?.destinationPolicy;
   const deliveryNotifier = runtimeOptions?.deliveryNotifier;
+  const deliveryNotifyTimeoutMs =
+    runtimeOptions?.deliveryNotifyTimeoutMs !== undefined &&
+    Number.isFinite(runtimeOptions.deliveryNotifyTimeoutMs) &&
+    runtimeOptions.deliveryNotifyTimeoutMs > 0
+      ? runtimeOptions.deliveryNotifyTimeoutMs
+      : DEFAULT_DELIVERY_NOTIFY_TIMEOUT_MS;
+  const maxInFlightDeliveryNotifications =
+    runtimeOptions?.maxInFlightDeliveryNotifications !== undefined &&
+    Number.isSafeInteger(runtimeOptions.maxInFlightDeliveryNotifications) &&
+    runtimeOptions.maxInFlightDeliveryNotifications >= 1
+      ? runtimeOptions.maxInFlightDeliveryNotifications
+      : DEFAULT_MAX_IN_FLIGHT_DELIVERY_NOTIFICATIONS;
   const onDeliveryNotifyError = runtimeOptions?.onDeliveryNotifyError;
+  const activeNotifyControllers = new Set<AbortController>();
 
   const runEffect = async <A, E>(
     effect: Effect.Effect<A, E, ProcessRuntimeServices>,
@@ -632,19 +651,55 @@ export function createProcessRuntime(
     if (deliveryNotifier === undefined) {
       return Effect.void;
     }
-    return Effect.forkDetach(
-      Effect.tryPromise({
-        try: () => deliveryNotifier(notification),
-        catch: (error) =>
-          redactSecrets(error instanceof Error ? error.message : String(error)),
-      }).pipe(
-        Effect.catch((redacted) =>
-          Effect.sync(() => {
-            onDeliveryNotifyError?.(redacted);
-          }),
+    return Effect.suspend(() => {
+      if (activeNotifyControllers.size >= maxInFlightDeliveryNotifications) {
+        onDeliveryNotifyError?.(
+          "delivery notification concurrency limit reached; deferred to sweeper",
+        );
+        return Effect.void;
+      }
+      const controller = new AbortController();
+      activeNotifyControllers.add(controller);
+      return Effect.forkDetach(
+        Effect.tryPromise({
+          try: async () => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const timeoutPromise = new Promise<never>((_resolve, reject) => {
+              timer = setTimeout(() => {
+                controller.abort();
+                reject(
+                  new Error(
+                    `delivery notification timed out after ${deliveryNotifyTimeoutMs}ms`,
+                  ),
+                );
+              }, deliveryNotifyTimeoutMs);
+            });
+            try {
+              const notifyPromise = Promise.resolve().then(() =>
+                deliveryNotifier(notification, controller.signal),
+              );
+              notifyPromise.catch(() => undefined);
+              await Promise.race([notifyPromise, timeoutPromise]);
+            } finally {
+              if (timer !== undefined) {
+                clearTimeout(timer);
+              }
+              activeNotifyControllers.delete(controller);
+            }
+          },
+          catch: (error) =>
+            redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+        }).pipe(
+          Effect.catch((redacted) =>
+            Effect.sync(() => {
+              onDeliveryNotifyError?.(redacted);
+            }),
+          ),
         ),
-      ),
-    ).pipe(Effect.asVoid);
+      ).pipe(Effect.asVoid);
+    });
   };
 
   return {
@@ -1391,6 +1446,12 @@ export function createProcessRuntime(
       );
     },
 
-    dispose: () => managed.dispose(),
+    dispose: async () => {
+      for (const controller of activeNotifyControllers) {
+        controller.abort();
+      }
+      activeNotifyControllers.clear();
+      await managed.dispose();
+    },
   };
 }
