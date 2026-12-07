@@ -689,7 +689,7 @@ export function createRealtimeBroker(
         return;
       }
       if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
-        closeStream(sub, "retry: 1000\n\n");
+        expireStream(sub);
         return;
       }
       if (sub.pendingAuthCheck) {

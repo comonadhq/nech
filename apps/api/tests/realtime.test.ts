@@ -2857,5 +2857,59 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     } finally {
       await missedNotifyBroker.shutdown();
     }
+
+    const inFlightStartMs = Date.now();
+    await admin`update private.credentials
+      set expires_at = ${new Date(inFlightStartMs + 20_000)}
+      where id = ${credDId}::uuid`;
+    let inFlightNowMs = inFlightStartMs;
+    let verifyCount = 0;
+    const inFlightBroker = createRealtimeBroker({
+      rlsDb,
+      lookupStore,
+      allowedOrigins: [ALLOWED_ORIGIN],
+      coalesceMs: 10,
+      heartbeatMs: 60_000,
+      now: () => new Date(inFlightNowMs),
+      verifyAccess: async (db, principal, convIds) => {
+        verifyCount += 1;
+        const result = await verifyRealtimeAccess(db, principal, convIds);
+        if (verifyCount === 2) {
+          inFlightNowMs = inFlightStartMs + 25_000;
+        }
+        return result;
+      },
+    });
+    inFlightBroker.setListenerReadyForTest(true);
+    try {
+      const inFlightRes = await inFlightBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${tokenD}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+      expect(inFlightRes.status).toBe(200);
+      const inFlightStream = collectSseStream(inFlightRes);
+      await inFlightStream.waitForEvent((evt) => evt.event === "ready");
+      inFlightBroker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsAId,
+          c: generalAId,
+          m: randomUUID(),
+          s: "999998",
+        }),
+      );
+      await inFlightStream.waitForClose(4000);
+      expect(inFlightStream.events.some((evt) => evt.event === "revoked")).toBe(
+        true,
+      );
+      expect(inFlightStream.retries).toEqual([]);
+    } finally {
+      await inFlightBroker.shutdown();
+    }
   });
 });
