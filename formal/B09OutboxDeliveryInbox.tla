@@ -361,7 +361,8 @@ OutboxMatchesDeliveries ==
 
 NoDeliveryAfterRevoke ==
   [][\A t \in Targets :
-    (revoked[t] /\ dstatus[t] # "leased") => dstatus'[t] # "leased"]_vars
+    revoked[t] =>
+      (dstatus'[t] # "leased" \/ (dstatus[t] = "leased" /\ token'[t] = token[t]))]_vars
 
 ExplicitRedriveOnly ==
   [][\A t \in Targets :
