@@ -876,6 +876,48 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
         );
       }
     }
+
+    const emojiSentinel = `emojifts${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const emojiEditSentinel = `emojiedit${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    const emojiTail = "🙂".repeat(16000);
+    const makeEmojiBlock = (prefix: string): string =>
+      `${prefix} ${"🙂".repeat(16000 - prefix.length - 1)}`;
+    const emojiAppend = await appendMessage(rlsDb, alice, {
+      conversationId: generalAId,
+      idempotencyKey: must(parseIdempotencyKey(`emoji-fts-${randomUUID()}`)),
+      blocks: [
+        { type: "text", text: makeEmojiBlock(emojiSentinel) },
+        { type: "text", text: emojiTail },
+        { type: "text", text: emojiTail },
+        { type: "text", text: emojiTail },
+      ],
+    });
+    expect(emojiAppend.ok).toBe(true);
+    if (emojiAppend.ok) {
+      const emojiEdit = await editMessage(rlsDb, alice, {
+        conversationId: generalAId,
+        messageId: emojiAppend.value.id,
+        blocks: [
+          { type: "text", text: makeEmojiBlock(emojiEditSentinel) },
+          { type: "text", text: emojiTail },
+          { type: "text", text: emojiTail },
+          { type: "text", text: emojiTail },
+        ],
+        expectedRevision: 0,
+      });
+      expect(emojiEdit.ok).toBe(true);
+      const emojiSearch = await searchMessages(rlsDb, alice, {
+        query: emojiEditSentinel,
+        conversationId: generalAId,
+        limit: 10,
+      });
+      expect(emojiSearch.ok).toBe(true);
+      if (emojiSearch.ok) {
+        expect(emojiSearch.value.hits.map((h) => h.messageId)).toContain(
+          emojiAppend.value.id,
+        );
+      }
+    }
   });
 
   test("[control:b06-unread-cursors] [control:inbox-recipient-fanout] monotonic unread cursors, sender non-advancement, inbox sync, delete accuracy, archived read, and concurrent markRead", async () => {
@@ -1339,6 +1381,16 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       const uConvId = randomUUID();
       const uMsgId = randomUUID();
       const uHugeMsgId = randomUUID();
+      const uEmojiMsgId = randomUUID();
+      const uEmojiBlocks = JSON.stringify([
+        {
+          type: "text",
+          text: `upgradeemojiidx ${"🙂".repeat(16000 - "upgradeemojiidx ".length)}`,
+        },
+        { type: "text", text: "🙂".repeat(16000) },
+        { type: "text", text: "🙂".repeat(16000) },
+        { type: "text", text: "🙂".repeat(16000) },
+      ]);
       const uHugeBlocks = JSON.stringify(
         Array.from({ length: 64 }, (_, idx) => {
           const tokens: string[] = idx === 0 ? ["upgradehugeidx"] : [];
@@ -1355,12 +1407,13 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       );
       await upgSql`insert into public.workspaces (id, slug, name) values (${uWsId}::uuid, 'upg-ws', 'Upgrade WS')`;
       await upgSql`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values (${uPartId}::uuid, ${uWsId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Upg Owner')`;
-      await upgSql`insert into public.conversations (id, workspace_id, kind, last_sequence) values (${uConvId}::uuid, ${uWsId}::uuid, 'public_channel', 2)`;
+      await upgSql`insert into public.conversations (id, workspace_id, kind, last_sequence) values (${uConvId}::uuid, ${uWsId}::uuid, 'public_channel', 3)`;
       await upgSql`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 'owner')`;
       await upgSql`
         insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values
           (${uMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 1, 'pre-b06-1', 'hash-pre-b06', '[{"type":"text","text":"Legacy pre-B06 searchability verification"}]'::jsonb),
-          (${uHugeMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 2, 'pre-b06-huge', 'hash-pre-b06-huge', ${uHugeBlocks}::text::jsonb)
+          (${uHugeMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 2, 'pre-b06-huge', 'hash-pre-b06-huge', ${uHugeBlocks}::text::jsonb),
+          (${uEmojiMsgId}::uuid, ${uWsId}::uuid, ${uConvId}::uuid, ${uPartId}::uuid, 3, 'pre-b06-emoji', 'hash-pre-b06-emoji', ${uEmojiBlocks}::text::jsonb)
       `;
 
       await upgSql.unsafe(
@@ -1386,6 +1439,13 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
          where id = ${uHugeMsgId}::uuid
       `;
       expect(backfilledHuge[0]?.matched).toBe(true);
+
+      const backfilledEmoji = await upgSql<{ matched: boolean }[]>`
+        select (search_vector @@ websearch_to_tsquery('english', 'upgradeemojiidx')) as matched
+          from public.messages
+         where id = ${uEmojiMsgId}::uuid
+      `;
+      expect(backfilledEmoji[0]?.matched).toBe(true);
     } finally {
       await upgSql.end({ timeout: 5 });
       await admin.unsafe(

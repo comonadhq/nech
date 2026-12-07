@@ -142,8 +142,8 @@ begin
     else
       v_chunk := pg_catalog.left(v_text, v_rem);
       while pg_catalog.octet_length(v_chunk) > v_rem and pg_catalog.char_length(v_chunk) > 0 loop
-        v_cut := pg_catalog.greatest(1, (pg_catalog.octet_length(v_chunk) - v_rem + 3) / 4);
-        v_chunk := pg_catalog.left(v_chunk, pg_catalog.greatest(0, pg_catalog.char_length(v_chunk) - v_cut));
+        v_cut := greatest(1, (pg_catalog.octet_length(v_chunk) - v_rem + 3) / 4);
+        v_chunk := pg_catalog.left(v_chunk, greatest(0, pg_catalog.char_length(v_chunk) - v_cut));
       end loop;
       v_buf := v_buf || v_chunk;
       exit;
