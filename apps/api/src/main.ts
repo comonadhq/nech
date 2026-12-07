@@ -518,8 +518,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   app.all("/trpc/*", async (c) => {
     const trpcPath = new URL(c.req.url).pathname
       .replace(/^\/trpc\/?/, "")
+      .replace(/\/+$/, "")
       .split(",")
-      .map((part) => part.trim());
+      .map((part) => part.trim().replace(/^\/+|\/+$/g, ""));
     const hasSecretProcedure = trpcPath.some((part) =>
       secretProcedurePaths.has(part),
     );

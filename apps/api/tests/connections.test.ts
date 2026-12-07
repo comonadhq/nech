@@ -255,6 +255,40 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
     const rawToken1 = String(issued.rawToken);
     expect(rawToken1.startsWith("nech_pat_")).toBe(true);
 
+    const trailingSlashTrpcRes = await app.fetch(
+      new Request("http://localhost/trpc/connections.issueCredential/", {
+        method: "POST",
+        headers: authHeaders(ownerAJwt, wsAId),
+        body: JSON.stringify({
+          connectionId: connMachineAId,
+          scopes: ["messages:read"],
+        }),
+      }),
+    );
+    expect(trailingSlashTrpcRes.status).toBe(200);
+    expect(trailingSlashTrpcRes.headers.get("cache-control")).toBe("no-store");
+    expect(trailingSlashTrpcRes.headers.get("referrer-policy")).toBe(
+      "no-referrer",
+    );
+    const trailingSlashEnv = await readJsonObj(trailingSlashTrpcRes);
+    const trailingSlashData =
+      isRecord(trailingSlashEnv.result) &&
+      isRecord(trailingSlashEnv.result.data)
+        ? trailingSlashEnv.result.data
+        : {};
+    const trailingSlashCredId = String(trailingSlashData.credentialId);
+    const trailingSlashRawToken = String(trailingSlashData.rawToken);
+    expect(trailingSlashRawToken.startsWith("nech_pat_")).toBe(true);
+    await app.fetch(
+      new Request(
+        `http://localhost/v1/connection-credentials?credentialId=${trailingSlashCredId}&reason=cleanup`,
+        {
+          method: "DELETE",
+          headers: authHeaders(ownerAJwt, wsAId),
+        },
+      ),
+    );
+
     const listCredsRestRes = await app.fetch(
       new Request(
         `http://localhost/v1/connection-credentials?connectionId=${connId}`,
