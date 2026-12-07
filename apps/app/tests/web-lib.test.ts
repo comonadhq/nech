@@ -777,6 +777,20 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     expect(
       resolvePublicApiUrl({
         NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "https://app.nech.example",
+        NECH_PUBLIC_API_URL: "http://127.0.0.1:3701",
+      }).ok,
+    ).toBe(false);
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
+        NECH_WEB_ORIGIN: "http://localhost:3700",
+        NECH_PUBLIC_API_URL: "http://127.0.0.1:3701",
+      }),
+    ).toEqual({ ok: true, origin: "http://127.0.0.1:3701" });
+    expect(
+      resolvePublicApiUrl({
+        NODE_ENV: "production",
         NECH_PUBLIC_API_URL: "https://user:pass@api.nech.example",
       }).ok,
     ).toBe(false);

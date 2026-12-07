@@ -1460,7 +1460,7 @@ select is(
       and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
   ),
   0,
-  '[control:b07-sql-rls] only nech_ticket_writer holds privileges on private.stream_tickets'
+  '[control:b07-ticket-writer-sql] only nech_ticket_writer holds privileges on private.stream_tickets'
 );
 
 select is(
@@ -1644,7 +1644,7 @@ select cmp_ok(
   ),
   '<=',
   300,
-  '[control:realtime-payload-bounds] largest realtime pg_notify payload stays within 300 octets'
+  '[control:realtime-payload-bounds-sql] largest realtime pg_notify payload stays within 300 octets'
 );
 
 select * from finish();

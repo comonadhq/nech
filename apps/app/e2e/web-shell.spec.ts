@@ -2338,6 +2338,12 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       expect(staleReply1Res.status).toBe(201);
 
+      const stalePauseGate = Promise.withResolvers<void>();
+      await bobPage.route("**/v1/realtime/events**", async (route) => {
+        await stalePauseGate.promise;
+        await route.abort().catch(() => undefined);
+      });
+
       await bobPage.goto(`/w/${fixture.wsASlug}/channels/${staleReadSlug}`);
       const staleRoot1CardBob = bobPage
         .getByTestId("message-item")
@@ -2426,6 +2432,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
+      stalePauseGate.resolve();
+      await bobPage.unroute("**/v1/realtime/events**");
       await bobPage
         .getByTestId("thread-drawer")
         .getByRole("button", { name: "Close thread" })
@@ -2436,6 +2444,343 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     } finally {
       await aliceContext.close();
       await bobContext.close();
+    }
+  });
+
+  test("[control:web-realtime-flow] [control:web-realtime-draft] [control:web-realtime-revoke] two-human live browser SSE delivers sends, edits, deletes, threads, revisions, and unread badges without reloads, preserves drafts, blocks private leaks, and cuts off immediately on revocation", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().slice(0, 8);
+    const eveEmail = `eve-rt-${suffix}@nech.local`;
+    const evePassword = `NechRt!${suffix}99`;
+    const eveUserId = await createSupabaseUser(eveEmail, evePassword);
+    const evePartId = randomUUID();
+    const liveChannelSlug = `b07-live-${suffix}`;
+    const liveChannelConvId = randomUUID();
+    const privChannelSlug = `b07-priv-${suffix}`;
+    const privChannelConvId = randomUUID();
+
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+      values (${evePartId}::uuid, ${fixture.wsAId}::uuid, 'human', 'member', ${eveUserId}::uuid, 'Eve Realtime')
+    `;
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values
+        (${liveChannelConvId}::uuid, ${fixture.wsAId}::uuid, 'public_channel', 0),
+        (${privChannelConvId}::uuid, ${fixture.wsAId}::uuid, 'private_channel', 0)
+    `;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name, purpose)
+      values
+        (${liveChannelConvId}::uuid, ${fixture.wsAId}::uuid, ${liveChannelSlug}, 'B07 Live', 'Live SSE acceptance channel'),
+        (${privChannelConvId}::uuid, ${fixture.wsAId}::uuid, ${privChannelSlug}, 'B07 Secret', 'Private Alice-only channel')
+    `;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      select ${fixture.wsAId}::uuid, ${fixture.convGeneralId}::uuid, ${evePartId}::uuid, 'member'
+      union all
+      select ${fixture.wsAId}::uuid, ${liveChannelConvId}::uuid, p.id, 'owner'
+        from public.participants p
+       where p.workspace_id = ${fixture.wsAId}::uuid
+         and p.user_id = ${fixture.aliceUserId}::uuid
+      union all
+      select ${fixture.wsAId}::uuid, ${privChannelConvId}::uuid, p.id, 'owner'
+        from public.participants p
+       where p.workspace_id = ${fixture.wsAId}::uuid
+         and p.user_id = ${fixture.aliceUserId}::uuid
+      union all
+      select ${fixture.wsAId}::uuid, ${liveChannelConvId}::uuid, ${evePartId}::uuid, 'member'
+    `;
+
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const eveContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const evePage = await eveContext.newPage();
+
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    const eveTicketRequests: string[] = [];
+    const eveSseRequests: string[] = [];
+    const eveSseResponses: { readonly url: string; readonly status: number }[] =
+      [];
+
+    for (const p of [alicePage, evePage]) {
+      p.on("pageerror", (err) => pageErrors.push(err.message));
+      p.on("console", (msg) => {
+        if (msg.type() === "error") {
+          consoleErrors.push(msg.text());
+        }
+      });
+    }
+    evePage.on("request", (req) => {
+      if (req.url().includes("/realtime/ticket")) {
+        eveTicketRequests.push(req.url());
+      }
+      if (req.url().includes("/v1/realtime/events")) {
+        eveSseRequests.push(req.url());
+      }
+    });
+    evePage.on("response", (res) => {
+      if (res.url().includes("/v1/realtime/events")) {
+        eveSseResponses.push({ url: res.url(), status: res.status() });
+      }
+    });
+
+    try {
+      await signInAs(alicePage, fixture.aliceEmail, fixture.alicePassword);
+      await signInAs(evePage, eveEmail, evePassword);
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${liveChannelSlug}`);
+      await evePage.goto(`/w/${fixture.wsASlug}/channels/${liveChannelSlug}`);
+
+      await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+      await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+
+      expect(eveSseResponses.some((r) => r.status === 200)).toBe(true);
+      for (const sseUrl of eveSseRequests) {
+        expect(
+          sseUrl.startsWith("http://127.0.0.1:3701/v1/realtime/events"),
+        ).toBe(true);
+        expect(sseUrl).not.toContain("ticket=");
+      }
+
+      await assertZeroSevereAxeViolations(alicePage, "B07 live channel Alice");
+      await assertZeroSevereAxeViolations(evePage, "B07 live channel Eve");
+
+      const composerLabel = `Message #${liveChannelSlug}`;
+      const liveHello = `Live hello ${suffix}`;
+      await alicePage.getByLabel(composerLabel).fill(liveHello);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(evePage.getByText(liveHello)).toBeVisible({
+        timeout: 10_000,
+      });
+
+      const eveOwnMsg = `Eve editable ${suffix}`;
+      await evePage.getByLabel(composerLabel).fill(eveOwnMsg);
+      await evePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(eveOwnMsg)).toBeVisible({
+        timeout: 10_000,
+      });
+
+      const eveDraft = `Eve unsent draft ${suffix}`;
+      await evePage.getByLabel(composerLabel).fill(eveDraft);
+
+      const eveOwnCard = evePage
+        .getByTestId("message-item")
+        .filter({ hasText: eveOwnMsg });
+      await eveOwnCard.getByRole("button", { name: "Edit" }).click();
+      const eveEditInput = evePage.getByLabel("Edit message");
+      const eveEditDraft = `Eve saved edit ${suffix}`;
+      await eveEditInput.fill(eveEditDraft);
+
+      const remoteBurst = `Remote burst ${suffix}`;
+      await alicePage.getByLabel(composerLabel).fill(remoteBurst);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+
+      const aliceHelloCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: liveHello });
+      await aliceHelloCard.getByRole("button", { name: "Edit" }).click();
+      const liveEditedV1 = `Live edited v1 ${suffix}`;
+      await alicePage.getByLabel("Edit message").fill(liveEditedV1);
+      await alicePage.getByRole("button", { name: "Save changes" }).click();
+
+      await expect(evePage.getByText(remoteBurst)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(evePage.getByText(liveEditedV1)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(evePage.getByLabel(composerLabel)).toHaveValue(eveDraft);
+      await expect(evePage.getByLabel("Edit message")).toHaveValue(
+        eveEditDraft,
+      );
+
+      await evePage.getByRole("button", { name: "Save changes" }).click();
+      await expect(alicePage.getByText(eveEditDraft)).toBeVisible({
+        timeout: 10_000,
+      });
+
+      const eveEditedCard = evePage
+        .getByTestId("message-item")
+        .filter({ hasText: liveEditedV1 });
+      await eveEditedCard.getByRole("button", { name: "View history" }).click();
+      await expect(evePage.getByTestId("revision-current")).toContainText(
+        "Current (rev 1)",
+      );
+
+      const aliceEditedCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: liveEditedV1 });
+      await aliceEditedCard.getByRole("button", { name: "Edit" }).click();
+      const liveEditedV2 = `Live edited v2 ${suffix}`;
+      await alicePage.getByLabel("Edit message").fill(liveEditedV2);
+      await alicePage.getByRole("button", { name: "Save changes" }).click();
+
+      await expect(evePage.getByTestId("revision-current")).toContainText(
+        "Current (rev 2)",
+        { timeout: 10_000 },
+      );
+      await expect(evePage.getByTestId("revision-current")).toContainText(
+        liveEditedV2,
+      );
+      await evePage.getByRole("button", { name: "Close" }).click();
+
+      const eveV2Card = evePage
+        .getByTestId("message-item")
+        .filter({ hasText: liveEditedV2 });
+      await eveV2Card.getByRole("button", { name: /Reply/i }).click();
+      const eveThreadDrawer = evePage.getByTestId("thread-drawer");
+      await expect(eveThreadDrawer).toBeVisible();
+      const eveThreadDraft = `Eve unsent thread draft ${suffix}`;
+      await eveThreadDrawer.getByLabel("Reply in thread").fill(eveThreadDraft);
+
+      const aliceV2Card = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: liveEditedV2 });
+      await aliceV2Card.getByRole("button", { name: /Reply/i }).click();
+      const aliceThreadDrawer = alicePage.getByTestId("thread-drawer");
+      const liveThreadReply = `Live thread reply ${suffix}`;
+      await aliceThreadDrawer
+        .getByLabel("Reply in thread")
+        .fill(liveThreadReply);
+      await aliceThreadDrawer
+        .getByRole("button", { name: "Send reply" })
+        .click();
+
+      await expect(eveThreadDrawer.getByText(liveThreadReply)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(eveThreadDrawer.getByLabel("Reply in thread")).toHaveValue(
+        eveThreadDraft,
+      );
+      await eveThreadDrawer
+        .getByRole("button", { name: "Close thread" })
+        .click();
+      await aliceThreadDrawer
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      const aliceBurstCard = alicePage
+        .getByTestId("message-item")
+        .filter({ hasText: remoteBurst });
+      await aliceBurstCard.getByRole("button", { name: "Delete" }).click();
+      await aliceBurstCard
+        .getByRole("button", { name: "Confirm delete" })
+        .click();
+      await expect(evePage.getByText(remoteBurst)).toHaveCount(0, {
+        timeout: 10_000,
+      });
+      await expect(
+        evePage.getByTestId("deleted-tombstone").first(),
+      ).toBeVisible();
+
+      await evePage
+        .getByRole("link", { name: /^general\b/i })
+        .first()
+        .click();
+      await expect(evePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
+      );
+      await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+
+      const unreadLiveMsg = `Unread live ping ${suffix}`;
+      await alicePage.getByLabel(composerLabel).fill(unreadLiveMsg);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      const liveBadge = evePage.locator(
+        `[data-testid="unread-badge"][data-conversation-id="${liveChannelConvId}"]`,
+      );
+      await expect(liveBadge).toBeVisible({ timeout: 10_000 });
+
+      const privateLeakSentinel = `PRIVATE_LEAK_SENTINEL_${suffix}`;
+      const aliceCookies = await aliceContext.cookies(WEB_ORIGIN);
+      const aliceCookieHeader = aliceCookies
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ");
+      const privPost = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: aliceCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: privChannelConvId,
+            idempotencyKey: `b07-priv-${suffix}`,
+            blocks: [{ type: "text", text: privateLeakSentinel }],
+          }),
+        },
+      );
+      expect(privPost.status).toBe(201);
+
+      await evePage
+        .getByRole("link", { name: new RegExp(liveChannelSlug, "i") })
+        .first()
+        .click();
+      await expect(evePage).toHaveURL(
+        `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${liveChannelSlug}`,
+      );
+      await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+      expect(await evePage.content()).not.toContain(privateLeakSentinel);
+
+      const ticketsBeforeRevoke = eveTicketRequests.length;
+      const sseBeforeRevoke = eveSseRequests.length;
+
+      await admin`
+        update public.participants
+           set revoked_at = clock_timestamp()
+         where id = ${evePartId}::uuid
+      `;
+
+      await expect(evePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "revoked",
+        { timeout: 10_000 },
+      );
+      await expect(evePage.getByTestId("realtime-revoked-alert")).toBeVisible();
+
+      const postRevokeSecret = `POST_REVOKE_SECRET_${suffix}`;
+      await alicePage.getByLabel(composerLabel).fill(postRevokeSecret);
+      await alicePage.getByRole("button", { name: "Send message" }).click();
+      await expect(alicePage.getByText(postRevokeSecret)).toBeVisible({
+        timeout: 10_000,
+      });
+
+      await evePage.waitForTimeout(1200);
+      expect(eveTicketRequests.length).toBe(ticketsBeforeRevoke);
+      expect(eveSseRequests.length).toBe(sseBeforeRevoke);
+      await expect(evePage.getByText(postRevokeSecret)).toHaveCount(0);
+
+      await alicePage.getByRole("button", { name: "Sign out" }).click();
+      await expect(alicePage).toHaveURL(`${WEB_ORIGIN}/login`, {
+        timeout: 10_000,
+      });
+
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+      await eveContext.close();
+      await deleteSupabaseUser(eveUserId);
     }
   });
 });

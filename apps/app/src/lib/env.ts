@@ -32,6 +32,24 @@ export function getApiBaseUrl(): string {
   return new URL(raw).origin;
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  return (
+    hostname === "127.0.0.1" ||
+    hostname === "localhost" ||
+    hostname === "::1" ||
+    hostname === "[::1]"
+  );
+}
+
+function isHttpsWebOrigin(rawWebOrigin: string | undefined): boolean {
+  if (rawWebOrigin === undefined || rawWebOrigin.trim() === "") return false;
+  try {
+    return new URL(rawWebOrigin.trim()).protocol === "https:";
+  } catch {
+    return true;
+  }
+}
+
 export function resolvePublicApiUrl(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): PublicApiUrlResult {
@@ -59,7 +77,11 @@ export function resolvePublicApiUrl(
     };
   }
   if (isProduction) {
-    if (parsed.protocol !== "https:") {
+    const allowLocalHttp =
+      parsed.protocol === "http:" &&
+      isLoopbackHostname(parsed.hostname) &&
+      !isHttpsWebOrigin(env.NECH_WEB_ORIGIN);
+    if (parsed.protocol !== "https:" && !allowLocalHttp) {
       return {
         ok: false,
         reason: "public API URL must use https in production",

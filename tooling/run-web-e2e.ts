@@ -218,6 +218,7 @@ async function main(): Promise<number> {
         NEXT_PUBLIC_SUPABASE_URL: supa.apiUrl,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: supa.anonKey,
         NECH_API_URL: API_ORIGIN,
+        NECH_PUBLIC_API_URL: API_ORIGIN,
         NECH_WEB_ORIGIN: WEB_ORIGIN,
       },
     },
@@ -266,6 +267,9 @@ async function main(): Promise<number> {
         PORT: String(API_PORT),
         DATABASE_URL:
           process.env.NECH_TEST_RUNTIME_DB_URL ?? DEFAULT_RUNTIME_DB_URL,
+        DATABASE_DIRECT_URL:
+          process.env.NECH_TEST_RUNTIME_DB_URL ?? DEFAULT_RUNTIME_DB_URL,
+        NECH_REALTIME_ALLOWED_ORIGINS: WEB_ORIGIN,
         SUPABASE_JWT_ISSUER: `${supa.apiUrl}/auth/v1`,
         SUPABASE_JWKS_URL: `${supa.apiUrl}/auth/v1/.well-known/jwks.json`,
         SUPABASE_JWT_AUDIENCE: "authenticated",
@@ -295,6 +299,7 @@ async function main(): Promise<number> {
           NEXT_PUBLIC_SUPABASE_URL: supa.apiUrl,
           NEXT_PUBLIC_SUPABASE_ANON_KEY: supa.anonKey,
           NECH_API_URL: API_ORIGIN,
+          NECH_PUBLIC_API_URL: API_ORIGIN,
           NECH_WEB_ORIGIN: WEB_ORIGIN,
         },
       },

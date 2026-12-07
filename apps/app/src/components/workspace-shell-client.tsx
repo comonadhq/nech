@@ -339,7 +339,7 @@ export function WorkspaceShellClient({
       setRevisionsRefreshTick((tick) => tick + 1);
     },
     onRevoked: () => {
-      void queryClient.invalidateQueries({
+      void queryClient.cancelQueries({
         queryKey: ["workspace-shell", workspaceSlug],
       });
     },
@@ -1022,6 +1022,18 @@ export function WorkspaceShellClient({
             </Badge>
           </div>
         </ShellHeader>
+
+        {realtime.status === "revoked" ? (
+          <div className="px-6 pt-4" data-testid="realtime-revoked-alert">
+            <Alert tone="danger">
+              <AlertTitle>Realtime access revoked</AlertTitle>
+              <AlertDescription>
+                Your workspace session no longer has live stream access. Sign in
+                again or contact a workspace owner.
+              </AlertDescription>
+            </Alert>
+          </div>
+        ) : null}
 
         {shellQuery.isError ? (
           <div className="p-5">
