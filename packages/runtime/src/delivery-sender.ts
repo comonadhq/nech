@@ -69,6 +69,7 @@ export interface SignedWebhookSendRequest {
   readonly envelopes: readonly OutboundSignEnvelopeRecord[];
   readonly rawBody: string;
   readonly timeoutMs?: number | undefined;
+  readonly deadlineMs?: number | undefined;
 }
 
 export interface OutboundWebhookSenderAdapter {
@@ -168,6 +169,29 @@ export function sendSignedWebhook(
   request: SignedWebhookSendRequest,
 ): Effect.Effect<DeliveryAttemptOutcome> {
   return Effect.suspend(() => {
+    const readNow = deps.nowMs ?? (() => Date.now());
+    const entryNowMs = readNow();
+    const budgetEndMs: number | undefined = (() => {
+      const fromAbsolute = request.deadlineMs;
+      const fromRelative =
+        request.timeoutMs !== undefined
+          ? entryNowMs + request.timeoutMs
+          : undefined;
+      if (fromAbsolute !== undefined && fromRelative !== undefined) {
+        return Math.min(fromAbsolute, fromRelative);
+      }
+      return fromAbsolute ?? fromRelative;
+    })();
+    if (
+      budgetEndMs !== undefined &&
+      (!Number.isFinite(budgetEndMs) || budgetEndMs <= entryNowMs)
+    ) {
+      return Effect.succeed<DeliveryAttemptOutcome>({
+        _tag: "Timeout",
+        phase: "total",
+      });
+    }
+
     if (request.envelopes.length === 0) {
       return Effect.succeed<DeliveryAttemptOutcome>({
         _tag: "MissingSigningSecret",
@@ -208,7 +232,7 @@ export function sendSignedWebhook(
       });
     }
 
-    const nowMs = deps.nowMs?.() ?? Date.now();
+    const nowMs = readNow();
     const timestampSec = Math.max(1, Math.floor(nowMs / 1000));
     const webhookId = `dlv_${request.deliveryId}`;
 
@@ -244,11 +268,11 @@ export function sendSignedWebhook(
       body: request.rawBody,
     };
 
-    const rawBudgetMs = request.timeoutMs;
-    if (
-      rawBudgetMs !== undefined &&
-      (!Number.isFinite(rawBudgetMs) || rawBudgetMs <= 0)
-    ) {
+    const remainingBeforeNetwork =
+      budgetEndMs === undefined
+        ? undefined
+        : Math.floor(budgetEndMs - readNow());
+    if (remainingBeforeNetwork !== undefined && remainingBeforeNetwork <= 0) {
       return Effect.succeed<DeliveryAttemptOutcome>({
         _tag: "Timeout",
         phase: "total",
@@ -259,23 +283,23 @@ export function sendSignedWebhook(
       (() => {
         if (deps.deliver !== undefined) {
           const clampedOptions =
-            rawBudgetMs === undefined
+            remainingBeforeNetwork === undefined
               ? deps.egressOptions
               : {
                   ...deps.egressOptions,
                   timeoutMs: Math.min(
                     deps.egressOptions?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS,
-                    rawBudgetMs,
+                    remainingBeforeNetwork,
                   ),
                   socketTimeoutMs: Math.min(
                     deps.egressOptions?.socketTimeoutMs ??
                       DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
-                    rawBudgetMs,
+                    remainingBeforeNetwork,
                   ),
                   totalTimeoutMs: Math.min(
                     deps.egressOptions?.totalTimeoutMs ??
                       DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
-                    rawBudgetMs,
+                    remainingBeforeNetwork,
                   ),
                 };
           return deps.deliver(
@@ -285,7 +309,7 @@ export function sendSignedWebhook(
           );
         }
 
-        if (rawBudgetMs === undefined) {
+        if (budgetEndMs === undefined || remainingBeforeNetwork === undefined) {
           return deliverToStoredDestination(
             request.destinationUrl,
             httpRequest,
@@ -293,8 +317,6 @@ export function sendSignedWebhook(
           );
         }
 
-        const readNow = deps.nowMs ?? (() => Date.now());
-        const budgetEndMs = readNow() + rawBudgetMs;
         const parsed = parseDestinationUrl(request.destinationUrl, {
           allowLoopback: deps.egressOptions?.allowLoopback,
         });
@@ -303,7 +325,7 @@ export function sendSignedWebhook(
         }
         const dnsTimeoutMs = Math.min(
           deps.egressOptions?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS,
-          rawBudgetMs,
+          remainingBeforeNetwork,
         );
         return resolveDestination(parsed.value, {
           ...deps.egressOptions,

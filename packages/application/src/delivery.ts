@@ -112,6 +112,7 @@ export interface OutboundWebhookSendInput {
   readonly envelopes: readonly DeliveryEnvelopeSnapshot[];
   readonly rawBody: string;
   readonly timeoutMs?: number | undefined;
+  readonly deadlineMs?: number | undefined;
 }
 
 export interface OutboundWebhookSenderService {
@@ -309,6 +310,7 @@ export function executeDeliveryJob(
                     envelopes: claimed.envelopes,
                     rawBody: claimed.rawBody,
                     timeoutMs: remainingSendMs,
+                    deadlineMs: sendDeadlineMs,
                   });
 
           const verdict = classifyAttemptOutcome(outcome);

@@ -392,5 +392,38 @@ describe("packages/runtime outbound webhook sender", () => {
     expect(observedEgressOptions).toEqual([
       { timeoutMs: 1_200, socketTimeoutMs: 1_200, totalTimeoutMs: 1_200 },
     ]);
+
+    let signClock = 52_800;
+    let dnsCallsAfterSlowSign = 0;
+    const slowSignSender = makeOutboundWebhookSender({
+      cipher,
+      sign: (keys, webhookId, timestampSec, rawBody) => {
+        signClock += 2_400;
+        return testSigner(keys, webhookId, timestampSec, rawBody);
+      },
+      nowMs: () => signClock,
+      egressOptions: {
+        allowLoopback: true,
+        ca: caPem,
+        lookup: async () => {
+          dnsCallsAfterSlowSign += 1;
+          return [{ address: "127.0.0.1", family: 4 }];
+        },
+      },
+    });
+    const slowSignOutcome = await Effect.runPromise(
+      slowSignSender.send({
+        workspaceId: wsId,
+        connectionId: connId,
+        deliveryId,
+        destinationUrl,
+        envelopes: [{ secretId: s1, version: 2, ...sealed1.value }],
+        rawBody: body,
+        timeoutMs: 200,
+        deadlineMs: 53_000,
+      }),
+    );
+    expect(slowSignOutcome).toEqual({ _tag: "Timeout", phase: "total" });
+    expect(dnsCallsAfterSlowSign).toBe(0);
   });
 });
