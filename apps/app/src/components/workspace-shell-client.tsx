@@ -215,6 +215,8 @@ export function WorkspaceShellClient({
   const [activeThreadRootId, setActiveThreadRootId] = React.useState<
     string | null
   >(null);
+  const [activeThreadTargetMessageId, setActiveThreadTargetMessageId] =
+    React.useState<string | null>(null);
   const [loadedThreadMaxSeq, setLoadedThreadMaxSeq] = React.useState<
     string | null
   >(null);
@@ -274,17 +276,21 @@ export function WorkspaceShellClient({
     markReadSeqRef.current += 1;
     markReadAbortRef.current?.abort();
     setActiveThreadRootId(null);
+    setActiveThreadTargetMessageId(null);
     setLoadedThreadMaxSeq(null);
     setRevisionsMessageId(null);
     setSelectedMentionIds([]);
     setMarkingRead(false);
     setMarkReadError(null);
     if (typeof window !== "undefined") {
-      const threadParam = new URLSearchParams(window.location.search).get(
-        "thread",
-      );
+      const searchParams = new URLSearchParams(window.location.search);
+      const threadParam = searchParams.get("thread");
+      const messageParam = searchParams.get("message");
       if (threadParam !== null && threadParam.trim() !== "") {
         setActiveThreadRootId(threadParam.trim());
+        if (messageParam !== null && messageParam.trim() !== "") {
+          setActiveThreadTargetMessageId(messageParam.trim());
+        }
       }
     }
     return () => {
@@ -367,12 +373,19 @@ export function WorkspaceShellClient({
 
   function handleSelectSearchHit(hit: SearchMessageHitDto): void {
     const targetThreadRootId = hit.threadRootMessageId ?? hit.messageId;
+    const targetMessageId =
+      hit.threadRootMessageId !== null ? hit.messageId : null;
     if (hit.conversationId === activeConvId) {
       setActiveTab("messages");
       setActiveThreadRootId(targetThreadRootId);
+      setActiveThreadTargetMessageId(targetMessageId);
       return;
     }
-    const threadQuery = `?thread=${encodeURIComponent(targetThreadRootId)}`;
+    const queryParams = new URLSearchParams({ thread: targetThreadRootId });
+    if (targetMessageId !== null) {
+      queryParams.set("message", targetMessageId);
+    }
+    const threadQuery = `?${queryParams.toString()}`;
     if (hit.channelSlug !== null) {
       router.push(
         `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(hit.channelSlug)}${threadQuery}`,
@@ -1045,7 +1058,10 @@ export function WorkspaceShellClient({
                     view={view}
                     activeLabel={activeLabel}
                     members={activeMemberOptions}
-                    onOpenThread={(rootId) => setActiveThreadRootId(rootId)}
+                    onOpenThread={(rootId) => {
+                      setActiveThreadRootId(rootId);
+                      setActiveThreadTargetMessageId(null);
+                    }}
                     onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
                     onMutated={refreshShell}
                   />
@@ -1184,11 +1200,13 @@ export function WorkspaceShellClient({
                   view={view}
                   conversationId={activeConvId}
                   threadRootMessageId={activeThreadRootId}
+                  targetMessageId={activeThreadTargetMessageId}
                   isChannel={activeChannel !== null}
                   isArchived={activeIsArchived}
                   members={activeMemberOptions}
                   onClose={() => {
                     setActiveThreadRootId(null);
+                    setActiveThreadTargetMessageId(null);
                     setLoadedThreadMaxSeq(null);
                   }}
                   onLoadedSequenceChange={setLoadedThreadMaxSeq}

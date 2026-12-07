@@ -36,6 +36,7 @@ interface ThreadDrawerProps {
   readonly view: WorkspaceShellView;
   readonly conversationId: string;
   readonly threadRootMessageId: string;
+  readonly targetMessageId?: string | null;
   readonly isChannel: boolean;
   readonly isArchived: boolean;
   readonly members: readonly ActiveMemberOption[];
@@ -50,6 +51,7 @@ export function ThreadDrawer({
   view,
   conversationId,
   threadRootMessageId,
+  targetMessageId = null,
   isChannel,
   isArchived,
   members,
@@ -65,11 +67,16 @@ export function ThreadDrawer({
   const [thread, setThread] =
     React.useState<ListThreadMessagesResponseDto | null>(null);
   const [reloadTick, setReloadTick] = React.useState(0);
+  const drawerRef = React.useRef<HTMLElement | null>(null);
   const loadMoreAbortRef = React.useRef<AbortController | null>(null);
   const loadMoreSeqRef = React.useRef(0);
   const drainToTailRef = React.useRef(false);
+  const threadRef = React.useRef<ListThreadMessagesResponseDto | null>(null);
+  threadRef.current = thread;
   const loadedCountRef = React.useRef(0);
   loadedCountRef.current = thread?.replies.length ?? 0;
+  const targetMessageIdRef = React.useRef<string | null>(targetMessageId);
+  targetMessageIdRef.current = targetMessageId;
 
   const { pendingReply, setPendingReply, clearAllPending } =
     usePendingThreadReply(workspaceSlug, conversationId, threadRootMessageId);
@@ -101,6 +108,7 @@ export function ThreadDrawer({
     const shouldDrainToTail = drainToTailRef.current;
     drainToTailRef.current = false;
     const targetLoadedCount = Math.max(100, loadedCountRef.current);
+    const wantedTargetId = targetMessageIdRef.current;
 
     async function fetchPage(
       afterSequence?: string,
@@ -134,12 +142,22 @@ export function ThreadDrawer({
       }
       if (!active) return null;
       if (!response.ok) {
-        setError(readApiError(payload, "Unable to load thread."));
+        if (afterSequence !== undefined) {
+          setLoadMoreError(
+            readApiError(payload, "Unable to load more replies."),
+          );
+        } else {
+          setError(readApiError(payload, "Unable to load thread."));
+        }
         return null;
       }
       const parsed = parseListThreadMessagesResponse(payload);
       if (parsed === undefined) {
-        setError("Received an invalid thread response.");
+        if (afterSequence !== undefined) {
+          setLoadMoreError("Received an invalid thread response.");
+        } else {
+          setError("Received an invalid thread response.");
+        }
         return null;
       }
       return parsed;
@@ -159,10 +177,16 @@ export function ThreadDrawer({
           active &&
           hasMore &&
           nextAfterSequence !== null &&
-          (shouldDrainToTail || merged.length < targetLoadedCount)
+          (shouldDrainToTail ||
+            merged.length < targetLoadedCount ||
+            (wantedTargetId !== null &&
+              latestRoot.id !== wantedTargetId &&
+              !seen.has(wantedTargetId)))
         ) {
+          const prevCursor = nextAfterSequence;
           const nextPage = await fetchPage(nextAfterSequence);
-          if (!active || nextPage === null) return;
+          if (!active) return;
+          if (nextPage === null) break;
           latestRoot = nextPage.root;
           for (const reply of nextPage.replies) {
             if (!seen.has(reply.id)) {
@@ -172,6 +196,7 @@ export function ThreadDrawer({
           }
           hasMore = nextPage.hasMore;
           nextAfterSequence = nextPage.nextAfterSequence;
+          if (nextAfterSequence === prevCursor) break;
         }
 
         if (!active) return;
@@ -300,6 +325,139 @@ export function ThreadDrawer({
   }
 
   React.useEffect(() => {
+    if (loading || targetMessageId === null) return;
+    const current = threadRef.current;
+    if (
+      current === null ||
+      current.root.id === targetMessageId ||
+      current.replies.some((reply) => reply.id === targetMessageId) ||
+      !current.hasMore ||
+      current.nextAfterSequence === null
+    ) {
+      return;
+    }
+
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
+    const reqSeq = ++loadMoreSeqRef.current;
+    let active = true;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+
+    void (async () => {
+      try {
+        let latestRoot = current.root;
+        const merged = [...current.replies];
+        const seen = new Set(merged.map((reply) => reply.id));
+        let hasMore = current.hasMore;
+        let nextAfterSequence: string | null = current.nextAfterSequence;
+
+        while (
+          active &&
+          loadMoreSeqRef.current === reqSeq &&
+          hasMore &&
+          nextAfterSequence !== null &&
+          latestRoot.id !== targetMessageId &&
+          !seen.has(targetMessageId)
+        ) {
+          const prevCursor = nextAfterSequence;
+          const url = new URL(
+            `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/thread`,
+            window.location.origin,
+          );
+          url.searchParams.set("conversationId", conversationId);
+          url.searchParams.set("threadRootMessageId", threadRootMessageId);
+          url.searchParams.set("limit", "100");
+          url.searchParams.set("afterSequence", nextAfterSequence);
+          const response = await fetch(url.toString(), {
+            method: "GET",
+            cache: "no-store",
+            headers: { accept: "application/json" },
+            signal: controller.signal,
+          });
+          if (!active || loadMoreSeqRef.current !== reqSeq) return;
+          if (response.status === 401) {
+            window.location.assign("/login");
+            return;
+          }
+          let payload: unknown;
+          try {
+            payload = await response.json();
+          } catch {
+            payload = undefined;
+          }
+          if (!active || loadMoreSeqRef.current !== reqSeq) return;
+          if (!response.ok) {
+            setLoadMoreError(
+              readApiError(payload, "Unable to load more replies."),
+            );
+            return;
+          }
+          const parsed = parseListThreadMessagesResponse(payload);
+          if (parsed === undefined) {
+            setLoadMoreError("Received an invalid thread response.");
+            return;
+          }
+          latestRoot = parsed.root;
+          for (const reply of parsed.replies) {
+            if (!seen.has(reply.id)) {
+              seen.add(reply.id);
+              merged.push(reply);
+            }
+          }
+          hasMore = parsed.hasMore;
+          nextAfterSequence = parsed.nextAfterSequence;
+          setThread({
+            root: latestRoot,
+            replies: [...merged],
+            hasMore,
+            nextAfterSequence,
+          });
+          if (nextAfterSequence === prevCursor) break;
+        }
+      } catch (err: unknown) {
+        if (!active || loadMoreSeqRef.current !== reqSeq) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setLoadMoreError("Network error while loading more replies.");
+      } finally {
+        if (active && loadMoreSeqRef.current === reqSeq) {
+          setLoadingMore(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      loadMoreSeqRef.current += 1;
+      controller.abort();
+    };
+  }, [
+    workspaceSlug,
+    conversationId,
+    threadRootMessageId,
+    targetMessageId,
+    loading,
+  ]);
+
+  React.useEffect(() => {
+    if (targetMessageId === null || thread === null) return;
+    const found =
+      thread.root.id === targetMessageId ||
+      thread.replies.some((reply) => reply.id === targetMessageId);
+    if (!found) return;
+    const node = drawerRef.current?.querySelector(
+      `[data-message-id="${CSS.escape(targetMessageId)}"]`,
+    );
+    if (
+      node instanceof HTMLElement &&
+      typeof node.scrollIntoView === "function"
+    ) {
+      node.scrollIntoView({ block: "nearest" });
+    }
+  }, [targetMessageId, thread]);
+
+  React.useEffect(() => {
     if (onLoadedSequenceChange === undefined) return;
     if (thread === null) {
       onLoadedSequenceChange(null);
@@ -425,6 +583,7 @@ export function ThreadDrawer({
 
   return (
     <aside
+      ref={drawerRef}
       aria-label="Thread panel"
       data-testid="thread-drawer"
       className="flex w-full max-w-md shrink-0 flex-col border-l border-edge bg-surface-subtle"

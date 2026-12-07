@@ -2113,6 +2113,55 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       ).toHaveCount(0);
       await deepDrawer.getByRole("button", { name: "Close thread" }).click();
 
+      await alicePage.getByTestId("open-search-button").click();
+      await alicePage.getByLabel("Search query").fill(deepReply101Token);
+      await alicePage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(alicePage.getByTestId("search-hit").first()).toContainText(
+        deepReply101Token,
+      );
+      await alicePage
+        .getByTestId("search-hit")
+        .first()
+        .getByRole("button", { name: "Open" })
+        .click();
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
+      ).toBeVisible();
+      await alicePage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/general`);
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+      await alicePage.getByTestId("open-search-button").click();
+      await alicePage.getByLabel("Search query").fill(deepReply101Token);
+      await alicePage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(alicePage.getByTestId("search-hit").first()).toContainText(
+        deepReply101Token,
+      );
+      await alicePage
+        .getByTestId("search-hit")
+        .first()
+        .getByRole("button", { name: "Open" })
+        .click();
+      await expect(alicePage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${deepSlug}`),
+      );
+      await expect(
+        alicePage.getByTestId("thread-drawer").getByText(deepReply101Token),
+      ).toBeVisible();
+      await alicePage
+        .getByTestId("thread-drawer")
+        .getByRole("button", { name: "Close thread" })
+        .click();
+
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
