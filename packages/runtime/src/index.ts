@@ -112,11 +112,23 @@ export {
   type StandardSchemaV1,
 } from "./contracts";
 export {
+  buildDeliveryWebhookBody,
+  makeOutboundWebhookSender,
+  sendSignedWebhook,
+  type OutboundWebhookSenderAdapter,
+  type OutboundWebhookSenderDeps,
+  type OutboundWebhookSignedHeaders,
+  type OutboundWebhookSigner,
+  type PinnedDeliveryTransport,
+  type SignedWebhookSendRequest,
+} from "./delivery-sender";
+export {
   DEFAULT_DNS_TIMEOUT_MS,
   DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
   DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
   DEFAULT_MAX_EGRESS_RESPONSE_BYTES,
   deliverToStoredDestination,
+  EgressDnsError,
   EgressTimeout,
   EgressTransportError,
   makeDestinationResolverLayer,

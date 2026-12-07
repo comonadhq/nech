@@ -843,7 +843,6 @@ export async function loadWorkspaceShellInTx(
     const hydrated = await hydrateConversationMessagesInTx(
       tx,
       principal.workspaceId,
-      activeConversationId,
       [...rawMessages].reverse(),
     );
     if (!hydrated.ok) return hydrated;

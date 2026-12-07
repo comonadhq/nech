@@ -1,13 +1,19 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { describe, expect, test } from "bun:test";
-import { parseConnectionId, parseWorkspaceId } from "@nech/auth";
+import {
+  formatSigningSecret,
+  parseConnectionId,
+  parseWorkspaceId,
+} from "@nech/auth";
 import {
   createInMemoryReplayStore,
   deriveWebhookIdempotencyKey,
   MAX_WEBHOOK_EVENT_ID_LENGTH,
+  signOutboundWebhook,
   signStandardWebhook,
   verifyChatGptWebhook,
   verifyGrokWebhook,
+  verifyStandardWebhookHeaders,
   type BoundWebhookTarget,
 } from "../src";
 
@@ -282,5 +288,87 @@ describe("packages/protocols signed webhook auth and replay guards", () => {
     expect(
       await replayStore.claim(scope, eventId, 600, (nowSec + 603) * 1000),
     ).toBe("claimed");
+  });
+
+  test("[control:b09-outbound-signing] signOutboundWebhook emits space-delimited v1 signatures verified by each active key independently", () => {
+    const currentKey = randomBytes(32);
+    const overlapKey = randomBytes(32);
+    const wrongKey = randomBytes(32);
+    const deliveryId = randomUUID();
+    const webhookId = `dlv_${deliveryId}`;
+    const nowSec = 1_760_000_500;
+    const rawBody = JSON.stringify({
+      type: "message.appended",
+      timestamp: "2026-12-07T00:00:00.000Z",
+      data: { deliveryId },
+    });
+
+    const signed = signOutboundWebhook(
+      [currentKey, overlapKey],
+      webhookId,
+      nowSec,
+      rawBody,
+    );
+    expect(signed["webhook-id"]).toBe(webhookId);
+    expect(signed["webhook-timestamp"]).toBe(String(nowSec));
+    const sigParts = signed["webhook-signature"].split(" ");
+    expect(sigParts.length).toBe(2);
+    expect(sigParts[0]?.startsWith("v1,")).toBe(true);
+    expect(sigParts[1]?.startsWith("v1,")).toBe(true);
+    expect(sigParts[0]).toBe(
+      signStandardWebhook(
+        formatSigningSecret(currentKey),
+        webhookId,
+        nowSec,
+        rawBody,
+      ),
+    );
+    expect(sigParts[1]).toBe(
+      signStandardWebhook(
+        formatSigningSecret(overlapKey),
+        webhookId,
+        nowSec,
+        rawBody,
+      ),
+    );
+
+    const hdrs = new Headers({
+      "webhook-id": signed["webhook-id"],
+      "webhook-timestamp": signed["webhook-timestamp"],
+      "webhook-signature": signed["webhook-signature"],
+    });
+    const okCurrent = verifyStandardWebhookHeaders(
+      hdrs,
+      rawBody,
+      formatSigningSecret(currentKey),
+      nowSec * 1000,
+    );
+    expect(okCurrent).toEqual({
+      ok: true,
+      value: { webhookId, timestampSec: nowSec },
+    });
+
+    const okOverlap = verifyStandardWebhookHeaders(
+      hdrs,
+      rawBody,
+      formatSigningSecret(overlapKey),
+      nowSec * 1000,
+    );
+    expect(okOverlap).toEqual({
+      ok: true,
+      value: { webhookId, timestampSec: nowSec },
+    });
+
+    const badWrong = verifyStandardWebhookHeaders(
+      hdrs,
+      rawBody,
+      formatSigningSecret(wrongKey),
+      nowSec * 1000,
+    );
+    expect(badWrong.ok).toBe(false);
+
+    expect(() =>
+      signOutboundWebhook([randomBytes(8)], webhookId, nowSec, rawBody),
+    ).toThrow();
   });
 });

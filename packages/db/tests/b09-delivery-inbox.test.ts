@@ -3,9 +3,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  authenticateBearerToken,
   authenticateHumanJwt,
   authorizeWorkerOutbox,
   createSecretCipher,
+  hashBearerToken,
   parseConnectionId,
   parseConversationId,
   parseIdempotencyKey,
@@ -26,6 +28,7 @@ import postgres from "postgres";
 import { checkSchemaDrift } from "../../../tooling/schema-drift";
 import {
   appendMessage,
+  assembleConversationMessages,
   claimDelivery,
   completeDelivery,
   createConnection,
@@ -39,6 +42,8 @@ import {
   listDeliveries,
   listDueOutboxForWorker,
   loadDeliveryPayloadInTx,
+  markConversationRead,
+  pollInbox,
   redriveDeliveries,
   revokeConnection,
   setConnectionSecret,
@@ -1210,6 +1215,231 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
     } finally {
       await tempAdmin.end({ timeout: 5 });
       await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
+    }
+  });
+
+  test("[control:b09-inbox-paging] [control:b09-inbox-privacy] [control:b09-inbox-deletions] polls multi-conversation inbox with accurate reply counts, unreadOnly filtering, tombstones, external-contact privacy, and scope checks", async () => {
+    const chA = must(parseConversationId(randomUUID()));
+    const chB = must(parseConversationId(randomUUID()));
+    const hiddenCh = must(parseConversationId(randomUUID()));
+    const guestPartId = must(parseParticipantId(randomUUID()));
+    const guestContactId = randomUUID();
+    const guestToken = `nech_guest_${randomBytes(16).toString("hex")}`;
+    const sendOnlyAgentPartId = must(parseParticipantId(randomUUID()));
+    const sendOnlyConnId = must(parseConnectionId(randomUUID()));
+    const sendOnlyToken = `nech_sendonly_${randomBytes(16).toString("hex")}`;
+    const formerSenderId = must(parseParticipantId(randomUUID()));
+
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+        (${guestPartId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', null, 'Guest Poller'),
+        (${sendOnlyAgentPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'SendOnly Bot'),
+        (${formerSenderId}::uuid, ${wsId}::uuid, 'human', 'member', ${randomUUID()}::uuid, 'Former Sender')`;
+    await admin`
+      insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
+      values (${guestContactId}::uuid, ${wsId}::uuid, ${guestPartId}::uuid, 'guest-poll@example.test', array['messages:read', 'messages:send']::text[])`;
+    await admin`
+      insert into public.connections (id, workspace_id, participant_id, transport, provider, status)
+      values (${sendOnlyConnId}::uuid, ${wsId}::uuid, ${sendOnlyAgentPartId}::uuid, 'rest', 'chatgpt', 'active')`;
+    await admin`
+      insert into private.credentials (workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+        (${wsId}::uuid, ${guestPartId}::uuid, null, ${guestContactId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read', 'messages:send']::text[]),
+        (${wsId}::uuid, ${sendOnlyAgentPartId}::uuid, ${sendOnlyConnId}::uuid, null, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']::text[])`;
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence) values
+        (${chA}::uuid, ${wsId}::uuid, 'public_channel', 0),
+        (${chB}::uuid, ${wsId}::uuid, 'private_channel', 0),
+        (${hiddenCh}::uuid, ${wsId}::uuid, 'private_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name) values
+        (${chA}::uuid, ${wsId}::uuid, 'inbox-a', 'Inbox A'),
+        (${chB}::uuid, ${wsId}::uuid, 'inbox-b', 'Inbox B'),
+        (${hiddenCh}::uuid, ${wsId}::uuid, 'inbox-hidden', 'Inbox Hidden')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+        (${wsId}::uuid, ${chA}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsId}::uuid, ${chA}::uuid, ${guestPartId}::uuid, 'guest'),
+        (${wsId}::uuid, ${chA}::uuid, ${formerSenderId}::uuid, 'member'),
+        (${wsId}::uuid, ${chB}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsId}::uuid, ${chB}::uuid, ${guestPartId}::uuid, 'guest'),
+        (${wsId}::uuid, ${hiddenCh}::uuid, ${ownerPartId}::uuid, 'owner')`;
+
+    const guestAuth = await authenticateBearerToken(
+      runtimeLookup,
+      guestToken,
+      wsId,
+    );
+    const sendOnlyAuth = await authenticateBearerToken(
+      runtimeLookup,
+      sendOnlyToken,
+      wsId,
+    );
+    expect(guestAuth.ok).toBe(true);
+    expect(sendOnlyAuth.ok).toBe(true);
+    if (!guestAuth.ok || !sendOnlyAuth.ok) return;
+
+    const deniedPoll = await pollInbox(rlsDb, sendOnlyAuth.value, {
+      afterCursor: 0n,
+      limit: 10,
+      unreadOnly: false,
+    });
+    expect(deniedPoll.ok).toBe(false);
+    if (!deniedPoll.ok) {
+      expect(deniedPoll.error._tag).toBe("Forbidden");
+    }
+
+    const rootA = await appendMessage(rlsDb, owner, {
+      conversationId: chA,
+      idempotencyKey: must(parseIdempotencyKey(`inb-a-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "root A" }],
+    });
+    const rootB = await appendMessage(rlsDb, owner, {
+      conversationId: chB,
+      idempotencyKey: must(parseIdempotencyKey(`inb-b-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "root B" }],
+    });
+    const hiddenMsg = await appendMessage(rlsDb, owner, {
+      conversationId: hiddenCh,
+      idempotencyKey: must(parseIdempotencyKey(`inb-h-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "hidden secret" }],
+    });
+    if (!rootA.ok || !rootB.ok || !hiddenMsg.ok) {
+      throw new Error("failed to append inbox test roots");
+    }
+
+    await appendMessage(rlsDb, owner, {
+      conversationId: chA,
+      idempotencyKey: must(parseIdempotencyKey(`inb-a-r1-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "reply A1" }],
+      threadRootMessageId: rootA.value.id,
+    });
+    await appendMessage(rlsDb, owner, {
+      conversationId: chB,
+      idempotencyKey: must(parseIdempotencyKey(`inb-b-r1-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "reply B1" }],
+      threadRootMessageId: rootB.value.id,
+    });
+    await appendMessage(rlsDb, owner, {
+      conversationId: chB,
+      idempotencyKey: must(parseIdempotencyKey(`inb-b-r2-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "reply B2" }],
+      threadRootMessageId: rootB.value.id,
+    });
+
+    const delRootA = await deleteMessage(rlsDb, owner, {
+      conversationId: chA,
+      messageId: rootA.value.id,
+    });
+    expect(delRootA.ok).toBe(true);
+
+    const formerMsg = await appendMessage(rlsDb, owner, {
+      conversationId: chA,
+      idempotencyKey: must(parseIdempotencyKey(`inb-f-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "ping former member" }],
+      mentionParticipantIds: [formerSenderId],
+    });
+    expect(formerMsg.ok).toBe(true);
+    if (!formerMsg.ok) return;
+    await admin`
+      update public.conversation_members
+         set revoked_at = now()
+       where workspace_id = ${wsId}::uuid
+         and conversation_id = ${chA}::uuid
+         and participant_id = ${formerSenderId}::uuid`;
+
+    const page1 = await pollInbox(rlsDb, guestAuth.value, {
+      afterCursor: 0n,
+      limit: 2,
+      unreadOnly: false,
+    });
+    expect(page1.ok).toBe(true);
+    if (!page1.ok) return;
+    expect(page1.value.hasMore).toBe(true);
+    expect(page1.value.items.length).toBe(2);
+    expect(page1.value.items[0]?.message.id).toBe(rootA.value.id);
+    expect(page1.value.items[0]?.message.status).toBe("deleted");
+    expect(page1.value.items[0]?.message.blocks).toEqual([]);
+    expect(page1.value.items[0]?.message.replyCount).toBe(1);
+    expect(page1.value.items[0]?.channelSlug).toBe("inbox-a");
+    expect(page1.value.items[1]?.message.id).toBe(rootB.value.id);
+    expect(page1.value.items[1]?.message.replyCount).toBe(2);
+    expect(page1.value.items[1]?.channelSlug).toBe("inbox-b");
+
+    const page2 = await pollInbox(rlsDb, guestAuth.value, {
+      afterCursor: page1.value.nextCursor,
+      limit: 20,
+      unreadOnly: false,
+    });
+    expect(page2.ok).toBe(true);
+    if (!page2.ok) return;
+    expect(page2.value.hasMore).toBe(false);
+    expect(
+      page2.value.items.some((item) => item.message.id === hiddenMsg.value.id),
+    ).toBe(false);
+    const formerItem = page2.value.items.find(
+      (item) => item.message.id === formerMsg.value.id,
+    );
+    expect(formerItem?.message.mentions).toEqual([
+      { participantId: formerSenderId, displayName: "Former Member" },
+    ]);
+
+    const assembledFallback = assembleConversationMessages(
+      [
+        {
+          id: formerMsg.value.id,
+          conversationId: chA,
+          senderParticipantId: formerSenderId,
+          senderDisplayName: null,
+          sequence: 1n,
+          postedAt: new Date(),
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          blocks: [{ type: "text", text: "fallback check" }],
+        },
+      ],
+      new Map(),
+      new Map(),
+    );
+    expect(assembledFallback.ok).toBe(true);
+    if (assembledFallback.ok) {
+      expect(assembledFallback.value[0]?.senderDisplayName).toBe(
+        "Former Member",
+      );
+    }
+
+    const emptyPage = await pollInbox(rlsDb, guestAuth.value, {
+      afterCursor: page2.value.nextCursor,
+      limit: 10,
+      unreadOnly: false,
+    });
+    expect(emptyPage).toEqual({
+      ok: true,
+      value: {
+        items: [],
+        hasMore: false,
+        nextCursor: page2.value.nextCursor,
+      },
+    });
+
+    await markConversationRead(rlsDb, guestAuth.value, {
+      conversationId: chA,
+    });
+    const unreadOnlyPage = await pollInbox(rlsDb, guestAuth.value, {
+      afterCursor: 0n,
+      limit: 20,
+      unreadOnly: true,
+    });
+    expect(unreadOnlyPage.ok).toBe(true);
+    if (unreadOnlyPage.ok) {
+      expect(
+        unreadOnlyPage.value.items.every(
+          (item) => item.message.conversationId === chB && item.readAt === null,
+        ),
+      ).toBe(true);
+      expect(unreadOnlyPage.value.items.length).toBe(3);
     }
   });
 });
