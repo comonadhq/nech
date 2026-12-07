@@ -434,6 +434,20 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
       );
       expect(Exit.isFailure(untrustedExit)).toBe(true);
 
+      const unservedPin = await Effect.runPromise(
+        resolveDestination(okUrl.value, {
+          allowLoopback: true,
+          lookup: async () => [{ address: "::1", family: 6 }],
+        }),
+      );
+      const unservedPinExit = await Effect.runPromiseExit(
+        sendPinned(unservedPin, { method: "GET" }, { ca: certs.caCertPem }),
+      );
+      expect(Exit.isFailure(unservedPinExit)).toBe(true);
+      if (Exit.isFailure(unservedPinExit)) {
+        expect(String(unservedPinExit.cause)).toContain("EgressTransportError");
+      }
+
       const wrongSniUrl = parseDestinationUrl(
         `https://localhost:${wrongServer.port}/ok`,
         { allowLoopback: true },
@@ -609,7 +623,9 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
             'import { runPinnedDelivery } from "./egress.js";',
             "const ca = readFileSync(process.env.TEST_CA_PATH ?? '', 'utf8');",
             "const lookup = async () => [{ address: '127.0.0.1', family: 4 }];",
+            "const unservedLookup = async () => [{ address: '::1', family: 6 }];",
             "const okRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/ok`, { method: 'POST', body: 'node-ok' }, { allowLoopback: true, lookup, ca });",
+            "const unservedPinRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/ok`, { method: 'GET' }, { allowLoopback: true, lookup: unservedLookup, ca });",
             "const wrongRes = await runPinnedDelivery(`https://localhost:${process.env.WRONG_PORT}/ok`, { method: 'GET' }, { allowLoopback: true, lookup, ca });",
             "const untrustedRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/ok`, { method: 'GET' }, { allowLoopback: true, lookup });",
             "const redirectRes = await runPinnedDelivery(`https://localhost:${process.env.GOOD_PORT}/redirect`, { method: 'GET' }, { allowLoopback: true, lookup, ca });",
@@ -620,6 +636,7 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
             "  nodeVersion: process.versions.node,",
             "  okStatus: okRes.ok ? okRes.value.status : -1,",
             "  okBody: okRes.ok ? JSON.parse(okRes.value.body.toString('utf8')) : null,",
+            "  unservedPinFailed: !unservedPinRes.ok && unservedPinRes.error._tag === 'EgressTransportError',",
             "  wrongFailed: !wrongRes.ok,",
             "  untrustedFailed: !untrustedRes.ok,",
             "  redirectRefused: !redirectRes.ok && redirectRes.error._tag === 'RedirectRefused',",
@@ -658,6 +675,7 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
             sni: "localhost",
             body: "node-ok",
           },
+          unservedPinFailed: true,
           wrongFailed: true,
           untrustedFailed: true,
           redirectRefused: true,
