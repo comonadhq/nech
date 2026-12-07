@@ -331,6 +331,9 @@ export const inboxItems = pgTable(
     conversationId: uuid("conversation_id").notNull(),
     messageId: uuid("message_id").notNull(),
     recipientParticipantId: uuid("recipient_participant_id").notNull(),
+    inboxCursor: bigint("inbox_cursor", { mode: "bigint" })
+      .generatedAlwaysAsIdentity()
+      .notNull(),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -413,8 +416,18 @@ export const deliveries = pgTable(
     outboxId: uuid("outbox_id").notNull(),
     messageId: uuid("message_id").notNull(),
     recipientParticipantId: uuid("recipient_participant_id").notNull(),
-    status: text("status").default("queued").notNull(),
-    attempt: integer("attempt").default(1).notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    status: text("status").default("pending").notNull(),
+    attempt: integer("attempt").default(0).notNull(),
+    leaseToken: bigint("lease_token", { mode: "bigint" }).default(0n).notNull(),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    redriveGeneration: integer("redrive_generation").default(0).notNull(),
+    lastFailureCode: text("last_failure_code"),
+    deadLetterReason: text("dead_letter_reason"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -423,6 +436,12 @@ export const deliveries = pgTable(
       .notNull(),
   },
   (table) => [
+    unique("deliveries_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("deliveries_outbox_connection_key").on(
+      table.workspaceId,
+      table.outboxId,
+      table.connectionId,
+    ),
     foreignKey({
       name: "deliveries_workspace_outbox_fkey",
       columns: [table.workspaceId, table.outboxId, table.messageId],
@@ -442,6 +461,11 @@ export const deliveries = pgTable(
       columns: [table.workspaceId, table.recipientParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "deliveries_workspace_connection_fkey",
+      columns: [table.workspaceId, table.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("restrict"),
   ],
 );
 

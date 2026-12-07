@@ -233,6 +233,8 @@ export async function withRlsTransaction<T, E>(
           await tx.execute(sql`set local role nech_tenant`);
           break;
         case "nech_worker":
+          await tx.execute(sql`set local statement_timeout = '5s'`);
+          await tx.execute(sql`set local lock_timeout = '2s'`);
           await tx.execute(sql`set local role nech_worker`);
           break;
         default: {

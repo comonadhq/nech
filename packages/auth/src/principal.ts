@@ -34,6 +34,7 @@ export type ContactId = Id<"Contact">;
 export type MessageId = Id<"Message">;
 export type MessageRevisionId = Id<"MessageRevision">;
 export type OutboxId = Id<"Outbox">;
+export type DeliveryId = Id<"Delivery">;
 export type WorkspaceInviteId = Id<"WorkspaceInvite">;
 export type ChannelInstructionId = Id<"ChannelInstruction">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
@@ -112,6 +113,10 @@ export function parseMessageRevisionId(
 
 export function parseOutboxId(raw: string): Result<OutboxId, string> {
   return parseUuid(raw, "Outbox");
+}
+
+export function parseDeliveryId(raw: string): Result<DeliveryId, string> {
+  return parseUuid(raw, "Delivery");
 }
 
 export function parseWorkspaceInviteId(

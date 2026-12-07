@@ -1887,6 +1887,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
         "20261207000100_b06_threads_mentions_revisions_search_unread.sql",
         "20261207000200_b07_realtime_tickets_and_notifications.sql",
         "20261208000100_b08_connections_credentials_egress.sql",
+        "20261209000100_b09_outbox_delivery_and_inbox_cursor.sql",
       ]) {
         await truncAdmin.unsafe(
           readFileSync(join(migrationsDir, file), "utf8"),

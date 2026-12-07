@@ -1,0 +1,1215 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  authenticateHumanJwt,
+  authorizeWorkerOutbox,
+  createSecretCipher,
+  parseConnectionId,
+  parseConversationId,
+  parseIdempotencyKey,
+  parseParticipantId,
+  parseSecretKeyRing,
+  parseWorkspaceId,
+  type ConnectionId,
+  type ConversationId,
+  type HumanPrincipal,
+  type OutboxId,
+  type ParticipantId,
+  type SecretCipher,
+  type WorkerPrincipal,
+  type WorkspaceId,
+} from "@nech/auth";
+import { sql } from "drizzle-orm";
+import postgres from "postgres";
+import { checkSchemaDrift } from "../../../tooling/schema-drift";
+import {
+  appendMessage,
+  claimDelivery,
+  completeDelivery,
+  createConnection,
+  createPgCredentialLookupStore,
+  createRlsDb,
+  DELIVERY_FAILURE_CODE_VALUES,
+  DELIVERY_STATUS_VALUES,
+  DELIVERY_TERMINAL_CODES,
+  deleteMessage,
+  expandOutbox,
+  listDeliveries,
+  listDueOutboxForWorker,
+  loadDeliveryPayloadInTx,
+  redriveDeliveries,
+  revokeConnection,
+  setConnectionSecret,
+  updateConnectionDestination,
+  withRlsTransaction,
+  type RlsDb,
+} from "../src";
+import {
+  ADMIN_URL,
+  REPO_ROOT,
+  RUNTIME_URL,
+  WORKER_RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
+
+const jwtVerifier = createTestHumanJwtVerifier();
+
+function must<T>(
+  result:
+    | { readonly ok: true; readonly value: T }
+    | { readonly ok: false; readonly error: string },
+): T {
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  return result.value;
+}
+
+function makeCipher(): SecretCipher {
+  const k1 = randomBytes(32).toString("base64");
+  const k2 = randomBytes(32).toString("base64");
+  const ring = parseSecretKeyRing({
+    NECH_SECRET_KEYS: `k1:${k1},k2:${k2}`,
+    NECH_SECRET_ACTIVE_KEY_ID: "k1",
+  });
+  if (!ring.ok) {
+    throw new Error(ring.error.reason);
+  }
+  return createSecretCipher(ring.value);
+}
+
+function extractCheckLiterals(definition: string): readonly string[] {
+  const literals: string[] = [];
+  const pattern = /'([A-Za-z0-9_]+)'::text/g;
+  for (const match of definition.matchAll(pattern)) {
+    const val = match[1];
+    if (val !== undefined) literals.push(val);
+  }
+  return [...new Set(literals)].sort();
+}
+
+describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, inbox cursor order, and upgrade cutover", () => {
+  let admin: postgres.Sql;
+  let rlsDb: RlsDb;
+  let workerDb: RlsDb;
+  let runtimeLookup: ReturnType<typeof createPgCredentialLookupStore>;
+  let workerLookup: ReturnType<typeof createPgCredentialLookupStore>;
+  const cipher = makeCipher();
+
+  const wsId = must(parseWorkspaceId(randomUUID()));
+  const wsOtherId = must(parseWorkspaceId(randomUUID()));
+  const ownerUserId = randomUUID();
+  const adminUserId = randomUUID();
+  const memberUserId = randomUUID();
+  const ownerPartId = must(parseParticipantId(randomUUID()));
+  const adminPartId = must(parseParticipantId(randomUUID()));
+  const memberPartId = must(parseParticipantId(randomUUID()));
+  const conv1Id = must(parseConversationId(randomUUID()));
+  const conv2Id = must(parseConversationId(randomUUID()));
+
+  let owner: HumanPrincipal;
+  let adminPrincipal: HumanPrincipal;
+  let member: HumanPrincipal;
+
+  async function authWorker(
+    workspaceId: WorkspaceId,
+    outboxId: OutboxId,
+  ): Promise<WorkerPrincipal> {
+    const auth = await authorizeWorkerOutbox(
+      workerLookup,
+      workspaceId,
+      outboxId,
+    );
+    if (!auth.ok) {
+      throw new Error(`worker auth failed: ${auth.error._tag}`);
+    }
+    return auth.value;
+  }
+
+  async function seedAgentConnection(options: {
+    readonly displayName: string;
+    readonly transport: "mcp" | "webhook" | "rest" | "a2a";
+    readonly destinationUrl: string | null;
+    readonly joinConversations: readonly ConversationId[];
+    readonly withOutboundSecret: boolean;
+    readonly participantKind?: "agent" | "service";
+  }): Promise<{
+    readonly connectionId: ConnectionId;
+    readonly participantId: ParticipantId;
+  }> {
+    const created = await createConnection(rlsDb, owner, {
+      participant: {
+        mode: "create",
+        displayName: options.displayName,
+        participantKind: options.participantKind ?? "agent",
+      },
+      transport: options.transport,
+      provider: "chatgpt",
+      destinationUrl: options.destinationUrl,
+      destinationHost:
+        options.destinationUrl === null
+          ? null
+          : new URL(options.destinationUrl).hostname,
+    });
+    if (!created.ok) {
+      throw new Error(`createConnection failed: ${created.error._tag}`);
+    }
+    for (const convId of options.joinConversations) {
+      await admin`
+        insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+        values (${wsId}::uuid, ${convId}::uuid, ${created.value.participantId}::uuid, 'member')`;
+    }
+    if (options.withOutboundSecret) {
+      const secret = await setConnectionSecret(rlsDb, owner, cipher, {
+        connectionId: created.value.connectionId,
+        purpose: "outbound_sign",
+      });
+      if (!secret.ok) {
+        throw new Error(`setConnectionSecret failed: ${secret.error._tag}`);
+      }
+    }
+    return {
+      connectionId: created.value.connectionId,
+      participantId: created.value.participantId,
+    };
+  }
+
+  beforeAll(async () => {
+    admin = postgres(ADMIN_URL, { max: 6, prepare: false });
+    rlsDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
+    workerDb = createRlsDb({ connectionString: WORKER_RUNTIME_URL, max: 6 });
+    runtimeLookup = createPgCredentialLookupStore(rlsDb);
+    workerLookup = createPgCredentialLookupStore(workerDb);
+
+    await admin`
+      insert into public.workspaces (id, slug, name) values
+        (${wsId}::uuid, ${`b09-ws-${wsId.slice(0, 8)}`}, 'B09 Workspace'),
+        (${wsOtherId}::uuid, ${`b09-other-${wsOtherId.slice(0, 8)}`}, 'B09 Other')`;
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+        (${ownerPartId}::uuid, ${wsId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Owner A'),
+        (${adminPartId}::uuid, ${wsId}::uuid, 'human', 'admin', ${adminUserId}::uuid, 'Admin A'),
+        (${memberPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${memberUserId}::uuid, 'Member A')`;
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence) values
+        (${conv1Id}::uuid, ${wsId}::uuid, 'public_channel', 0),
+        (${conv2Id}::uuid, ${wsId}::uuid, 'public_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name) values
+        (${conv1Id}::uuid, ${wsId}::uuid, 'ops', 'Ops'),
+        (${conv2Id}::uuid, ${wsId}::uuid, 'eng', 'Eng')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+        (${wsId}::uuid, ${conv1Id}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsId}::uuid, ${conv1Id}::uuid, ${adminPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${conv1Id}::uuid, ${memberPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${conv2Id}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsId}::uuid, ${conv2Id}::uuid, ${memberPartId}::uuid, 'member')`;
+
+    const ownerAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      runtimeLookup,
+      signHumanTestJwt(ownerUserId),
+      wsId,
+    );
+    const adminAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      runtimeLookup,
+      signHumanTestJwt(adminUserId),
+      wsId,
+    );
+    const memberAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      runtimeLookup,
+      signHumanTestJwt(memberUserId),
+      wsId,
+    );
+    if (!ownerAuth.ok || !adminAuth.ok || !memberAuth.ok) {
+      throw new Error("failed to authenticate B09 human fixtures");
+    }
+    owner = ownerAuth.value;
+    adminPrincipal = adminAuth.value;
+    member = memberAuth.value;
+  });
+
+  afterAll(async () => {
+    await workerDb.close();
+    await rlsDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  test("[control:b09-expand] [control:b09-outbox-aggregate] fans out active non-sender connections across all transports, maintains aggregate outbox status, and matches SQL CHECK literals", async () => {
+    const checkRows = await admin<
+      { readonly conname: string; readonly def: string }[]
+    >`
+      select conname, pg_get_constraintdef(oid) as def
+      from pg_constraint
+      where conname in (
+        'deliveries_status_check',
+        'deliveries_failure_code_check',
+        'deliveries_dead_reason_code_check',
+        'delivery_attempts_code_check'
+      )`;
+    const checkMap = new Map(checkRows.map((row) => [row.conname, row.def]));
+    expect(
+      extractCheckLiterals(checkMap.get("deliveries_status_check") ?? ""),
+    ).toEqual([...DELIVERY_STATUS_VALUES].sort());
+    expect(
+      extractCheckLiterals(checkMap.get("deliveries_failure_code_check") ?? ""),
+    ).toEqual([...DELIVERY_FAILURE_CODE_VALUES].sort());
+    expect(
+      extractCheckLiterals(
+        checkMap.get("deliveries_dead_reason_code_check") ?? "",
+      ),
+    ).toEqual([...DELIVERY_TERMINAL_CODES].sort());
+    expect(
+      extractCheckLiterals(checkMap.get("delivery_attempts_code_check") ?? ""),
+    ).toEqual([...DELIVERY_FAILURE_CODE_VALUES].sort());
+
+    const emptyConvId = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${emptyConvId}::uuid, ${wsId}::uuid, 'public_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name)
+      values (${emptyConvId}::uuid, ${wsId}::uuid, 'zero-targets', 'Zero Targets')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsId}::uuid, ${emptyConvId}::uuid, ${ownerPartId}::uuid, 'owner')`;
+
+    const zeroPost = await appendMessage(rlsDb, owner, {
+      conversationId: emptyConvId,
+      idempotencyKey: must(parseIdempotencyKey(`zero-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "zero targets" }],
+    });
+    expect(zeroPost.ok).toBe(true);
+    if (!zeroPost.ok || zeroPost.value.outboxId === undefined) return;
+    const zeroWorker = await authWorker(wsId, zeroPost.value.outboxId);
+    const zeroExpand = await expandOutbox(
+      workerDb,
+      zeroWorker,
+      zeroPost.value.outboxId,
+    );
+    expect(zeroExpand).toEqual({
+      ok: true,
+      value: { kind: "expanded", targetCount: 0, outboxStatus: "delivered" },
+    });
+
+    const fanoutConvId = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${fanoutConvId}::uuid, ${wsId}::uuid, 'public_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name)
+      values (${fanoutConvId}::uuid, ${wsId}::uuid, 'fanout', 'Fanout')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsId}::uuid, ${fanoutConvId}::uuid, ${ownerPartId}::uuid, 'owner')`;
+
+    const whTarget = await seedAgentConnection({
+      displayName: "Webhook Agent",
+      transport: "webhook",
+      destinationUrl: "https://hooks.example.test/wh",
+      joinConversations: [fanoutConvId],
+      withOutboundSecret: true,
+    });
+    const mcpTarget = await seedAgentConnection({
+      displayName: "MCP Agent",
+      transport: "mcp",
+      destinationUrl: "https://hooks.example.test/mcp",
+      joinConversations: [fanoutConvId],
+      withOutboundSecret: false,
+    });
+    const restTarget = await seedAgentConnection({
+      displayName: "REST Service",
+      transport: "rest",
+      destinationUrl: "https://hooks.example.test/rest",
+      joinConversations: [fanoutConvId],
+      withOutboundSecret: true,
+      participantKind: "service",
+    });
+    await seedAgentConnection({
+      displayName: "No Dest Agent",
+      transport: "a2a",
+      destinationUrl: null,
+      joinConversations: [fanoutConvId],
+      withOutboundSecret: true,
+    });
+    const revokedTarget = await seedAgentConnection({
+      displayName: "Revoked Agent",
+      transport: "webhook",
+      destinationUrl: "https://hooks.example.test/revoked",
+      joinConversations: [fanoutConvId],
+      withOutboundSecret: true,
+    });
+    await revokeConnection(rlsDb, owner, {
+      connectionId: revokedTarget.connectionId,
+    });
+
+    const posted = await appendMessage(rlsDb, owner, {
+      conversationId: fanoutConvId,
+      idempotencyKey: must(parseIdempotencyKey(`fanout-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "hello fanout" }],
+    });
+    expect(posted.ok).toBe(true);
+    if (!posted.ok || posted.value.outboxId === undefined) return;
+    const outboxId = posted.value.outboxId;
+
+    await admin`
+      update public.outbox_events
+         set created_at = now() - interval '10 years'
+       where id = ${outboxId}::uuid`;
+
+    const dueBefore = await listDueOutboxForWorker(workerDb, 100);
+    expect(dueBefore.ok).toBe(true);
+    if (dueBefore.ok) {
+      expect(dueBefore.value.some((item) => item.outboxId === outboxId)).toBe(
+        true,
+      );
+    }
+
+    await admin`
+      update public.outbox_events
+         set created_at = now()
+       where id = ${outboxId}::uuid`;
+
+    const worker = await authWorker(wsId, outboxId);
+    const expanded = await expandOutbox(workerDb, worker, outboxId);
+    expect(expanded).toEqual({
+      ok: true,
+      value: { kind: "expanded", targetCount: 3, outboxStatus: "processing" },
+    });
+
+    const expandedAgain = await expandOutbox(workerDb, worker, outboxId);
+    expect(expandedAgain).toEqual({
+      ok: true,
+      value: {
+        kind: "already_expanded",
+        targetCount: 3,
+        outboxStatus: "processing",
+      },
+    });
+
+    const deliveryRows = await admin<{ readonly connection_id: string }[]>`
+      select connection_id from public.deliveries
+      where workspace_id = ${wsId}::uuid and outbox_id = ${outboxId}::uuid`;
+    expect(deliveryRows.map((row) => row.connection_id).sort()).toEqual(
+      [
+        whTarget.connectionId,
+        mcpTarget.connectionId,
+        restTarget.connectionId,
+      ].sort(),
+    );
+
+    let sentCount = 0;
+    let deadLetterCount = 0;
+    let lastOutboxStatus = "";
+    for (let i = 0; i < 3; i += 1) {
+      const claimed = await claimDelivery(workerDb, worker, outboxId);
+      expect(claimed.ok).toBe(true);
+      if (!claimed.ok) return;
+      if (claimed.value.kind === "dead_lettered") {
+        expect(claimed.value.connectionId).toBe(mcpTarget.connectionId);
+        expect(claimed.value.deadLetterReason).toBe("MISSING_SIGNING_SECRET");
+        deadLetterCount += 1;
+        lastOutboxStatus = claimed.value.outboxStatus;
+      } else if (claimed.value.kind === "claimed") {
+        const done = await completeDelivery(workerDb, worker, {
+          deliveryId: claimed.value.delivery.deliveryId,
+          leaseToken: claimed.value.delivery.leaseToken,
+          outcome: { verdict: "sent", httpStatus: 202 },
+          startedAt: new Date(),
+        });
+        expect(done.ok).toBe(true);
+        if (done.ok && done.value.kind === "ok") {
+          expect(done.value.status).toBe("sent");
+          sentCount += 1;
+          lastOutboxStatus = done.value.outboxStatus;
+        }
+      }
+    }
+    expect(sentCount).toBe(2);
+    expect(deadLetterCount).toBe(1);
+    expect(lastOutboxStatus).toBe("dead_letter");
+
+    const listedDead = await listDeliveries(rlsDb, owner, {
+      status: "dead_letter",
+      connectionId: mcpTarget.connectionId,
+      limit: 10,
+    });
+    expect(listedDead.ok).toBe(true);
+    if (!listedDead.ok) return;
+    expect(listedDead.value.items.length).toBe(1);
+    const deadRow = listedDead.value.items[0];
+    expect(deadRow?.deadLetterReason).toBe("MISSING_SIGNING_SECRET");
+    if (deadRow === undefined) return;
+
+    await setConnectionSecret(rlsDb, owner, cipher, {
+      connectionId: mcpTarget.connectionId,
+      purpose: "outbound_sign",
+    });
+
+    const redriven = await redriveDeliveries(rlsDb, owner, {
+      mode: "single",
+      deliveryId: deadRow.id,
+    });
+    expect(redriven.ok).toBe(true);
+
+    const outboxAfterRedrive = await admin<{ readonly status: string }[]>`
+      select status from public.outbox_events where id = ${outboxId}::uuid`;
+    expect(outboxAfterRedrive[0]?.status).toBe("processing");
+
+    const claimRedriven = await claimDelivery(workerDb, worker, outboxId);
+    expect(claimRedriven.ok).toBe(true);
+    if (!claimRedriven.ok || claimRedriven.value.kind !== "claimed") return;
+    const finishRedriven = await completeDelivery(workerDb, worker, {
+      deliveryId: claimRedriven.value.delivery.deliveryId,
+      leaseToken: claimRedriven.value.delivery.leaseToken,
+      outcome: { verdict: "sent", httpStatus: 200 },
+      startedAt: new Date(),
+    });
+    expect(finishRedriven.ok).toBe(true);
+    if (finishRedriven.ok && finishRedriven.value.kind === "ok") {
+      expect(finishRedriven.value.outboxStatus).toBe("delivered");
+    }
+  });
+
+  test("[control:b09-fencing-cas] [control:b09-attempt-limits] [control:b09-revocation-window] enforces 90s lease > 60s maxDuration, monotonic fencing CAS, 8th-attempt takeover without 23505, TTL/retry bounds, bigint payload, and post-revoke claim stop", async () => {
+    const convId = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${convId}::uuid, ${wsId}::uuid, 'public_channel', 9007199254740992)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name)
+      values (${convId}::uuid, ${wsId}::uuid, 'fence-room', 'Fence Room')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner')`;
+
+    const agent = await seedAgentConnection({
+      displayName: "Fence Agent",
+      transport: "webhook",
+      destinationUrl: "https://hooks.example.test/fence",
+      joinConversations: [convId],
+      withOutboundSecret: true,
+    });
+    await setConnectionSecret(rlsDb, owner, cipher, {
+      connectionId: agent.connectionId,
+      purpose: "outbound_sign",
+      overlapSeconds: 3600,
+    });
+
+    const post = await appendMessage(rlsDb, owner, {
+      conversationId: convId,
+      idempotencyKey: must(parseIdempotencyKey(`fence-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "fenced message" }],
+    });
+    expect(post.ok).toBe(true);
+    if (!post.ok || post.value.outboxId === undefined) return;
+    expect(post.value.sequence).toBe(9007199254740993n);
+    const outboxId = post.value.outboxId;
+    const worker = await authWorker(wsId, outboxId);
+
+    const exp = await expandOutbox(workerDb, worker, outboxId);
+    expect(exp.ok).toBe(true);
+
+    const claim1 = await claimDelivery(workerDb, worker, outboxId);
+    expect(claim1.ok).toBe(true);
+    if (!claim1.ok || claim1.value.kind !== "claimed") return;
+    const deliveryId = claim1.value.delivery.deliveryId;
+    expect(claim1.value.delivery.leaseToken).toBe(1n);
+    expect(claim1.value.delivery.attempt).toBe(1);
+
+    const leaseDelta = await admin<{ readonly seconds: number }[]>`
+      select extract(epoch from (lease_expires_at - now()))::double precision as seconds
+      from public.deliveries where id = ${deliveryId}::uuid`;
+    expect((leaseDelta[0]?.seconds ?? 0) > 60).toBe(true);
+
+    const payloadTx = await withRlsTransaction(workerDb, worker, (tx) =>
+      loadDeliveryPayloadInTx(tx, deliveryId, 1n),
+    );
+    expect(payloadTx.ok).toBe(true);
+    if (!payloadTx.ok || payloadTx.value === null) return;
+    expect(payloadTx.value.rawMessage.sequence).toBe(9007199254740993n);
+    expect(payloadTx.value.envelopes.length).toBe(2);
+    expect(payloadTx.value.envelopes[0]?.version).toBe(2);
+    expect(payloadTx.value.envelopes[1]?.version).toBe(1);
+
+    const badDelay = await completeDelivery(workerDb, worker, {
+      deliveryId,
+      leaseToken: 1n,
+      outcome: {
+        verdict: "transient",
+        failureCode: "HTTP_5XX",
+        httpStatus: 503,
+        retryDelayMs: 5_000,
+      },
+      startedAt: new Date(),
+    });
+    expect(badDelay.ok).toBe(false);
+
+    await admin`
+      update public.deliveries
+         set lease_expires_at = now() - interval '2 seconds'
+       where id = ${deliveryId}::uuid`;
+
+    const claim2 = await claimDelivery(workerDb, worker, outboxId);
+    expect(claim2.ok).toBe(true);
+    if (!claim2.ok || claim2.value.kind !== "claimed") return;
+    expect(claim2.value.delivery.leaseToken).toBe(2n);
+    expect(claim2.value.delivery.attempt).toBe(2);
+
+    const staleFinish = await completeDelivery(workerDb, worker, {
+      deliveryId,
+      leaseToken: 1n,
+      outcome: { verdict: "sent", httpStatus: 200 },
+      startedAt: new Date(),
+    });
+    expect(staleFinish).toEqual({ ok: true, value: { kind: "stale_lease" } });
+
+    const stalePayload = await withRlsTransaction(workerDb, worker, (tx) =>
+      loadDeliveryPayloadInTx(tx, deliveryId, 1n),
+    );
+    expect(stalePayload).toEqual({ ok: true, value: null });
+
+    const attemptsAfterTakeover = await admin<
+      { readonly lease_token: string; readonly failure_code: string | null }[]
+    >`
+      select lease_token::text, failure_code
+      from private.delivery_attempts
+      where delivery_id = ${deliveryId}::uuid
+      order by lease_token asc`;
+    expect([...attemptsAfterTakeover]).toEqual([
+      { lease_token: "1", failure_code: "LEASE_EXPIRED" },
+    ]);
+
+    await admin`
+      update public.deliveries
+         set attempt = 8,
+             lease_expires_at = now() - interval '2 seconds'
+       where id = ${deliveryId}::uuid`;
+
+    const claimEighthExpired = await claimDelivery(workerDb, worker, outboxId);
+    expect(claimEighthExpired.ok).toBe(true);
+    if (
+      !claimEighthExpired.ok ||
+      claimEighthExpired.value.kind !== "dead_lettered"
+    ) {
+      return;
+    }
+    expect(claimEighthExpired.value.deadLetterReason).toBe("MAX_ATTEMPTS");
+    expect(claimEighthExpired.value.leaseToken).toBe(3n);
+
+    const attemptsAfterEighth = await admin<
+      {
+        readonly lease_token: string;
+        readonly outcome: string;
+        readonly failure_code: string | null;
+      }[]
+    >`
+      select lease_token::text, outcome, failure_code
+      from private.delivery_attempts
+      where delivery_id = ${deliveryId}::uuid
+      order by lease_token asc`;
+    expect([...attemptsAfterEighth]).toEqual([
+      { lease_token: "1", outcome: "retry", failure_code: "LEASE_EXPIRED" },
+      { lease_token: "2", outcome: "retry", failure_code: "LEASE_EXPIRED" },
+      {
+        lease_token: "3",
+        outcome: "dead_letter",
+        failure_code: "MAX_ATTEMPTS",
+      },
+    ]);
+
+    const redriveAgain = await redriveDeliveries(rlsDb, owner, {
+      mode: "single",
+      deliveryId,
+    });
+    expect(redriveAgain.ok).toBe(true);
+
+    const ttlClaim = await claimDelivery(workerDb, worker, outboxId);
+    expect(ttlClaim.ok).toBe(true);
+    if (!ttlClaim.ok || ttlClaim.value.kind !== "claimed") return;
+    expect(ttlClaim.value.delivery.leaseToken).toBe(4n);
+    expect(ttlClaim.value.delivery.attempt).toBe(1);
+
+    await admin`
+      update public.deliveries
+         set expires_at = now() + interval '5 seconds'
+       where id = ${deliveryId}::uuid`;
+    const ttlDone = await completeDelivery(workerDb, worker, {
+      deliveryId,
+      leaseToken: 4n,
+      outcome: {
+        verdict: "transient",
+        failureCode: "HTTP_5XX",
+        httpStatus: 503,
+        retryDelayMs: 15_000,
+      },
+      startedAt: new Date(),
+    });
+    expect(ttlDone.ok).toBe(true);
+    if (ttlDone.ok && ttlDone.value.kind === "ok") {
+      expect(ttlDone.value.status).toBe("dead_letter");
+      expect(ttlDone.value.deadLetterReason).toBe("TTL_EXPIRED");
+    }
+
+    const redriveRevoke = await redriveDeliveries(rlsDb, owner, {
+      mode: "single",
+      deliveryId,
+    });
+    expect(redriveRevoke.ok).toBe(true);
+
+    const delMsg = await deleteMessage(rlsDb, owner, {
+      conversationId: convId,
+      messageId: post.value.id,
+    });
+    expect(delMsg.ok).toBe(true);
+
+    const tombstoneClaim = await claimDelivery(workerDb, worker, outboxId);
+    expect(tombstoneClaim.ok).toBe(true);
+    if (!tombstoneClaim.ok || tombstoneClaim.value.kind !== "claimed") return;
+    const tombstoneLeaseToken = tombstoneClaim.value.delivery.leaseToken;
+    const tombstonePayload = await withRlsTransaction(workerDb, worker, (tx) =>
+      loadDeliveryPayloadInTx(tx, deliveryId, tombstoneLeaseToken),
+    );
+    expect(tombstonePayload.ok).toBe(true);
+    if (tombstonePayload.ok && tombstonePayload.value !== null) {
+      expect(tombstonePayload.value.rawMessage.deletedAt).not.toBeNull();
+      expect(tombstonePayload.value.rawMessage.blocks).toEqual([]);
+    }
+    await completeDelivery(workerDb, worker, {
+      deliveryId,
+      leaseToken: tombstoneClaim.value.delivery.leaseToken,
+      outcome: {
+        verdict: "transient",
+        failureCode: "TIMEOUT",
+        httpStatus: null,
+        retryDelayMs: 15_000,
+      },
+      startedAt: new Date(),
+    });
+    await admin`
+      update public.deliveries
+         set next_attempt_at = now() - interval '1 second'
+       where id = ${deliveryId}::uuid`;
+
+    await revokeConnection(rlsDb, owner, { connectionId: agent.connectionId });
+    const postRevokeClaim = await claimDelivery(workerDb, worker, outboxId);
+    expect(postRevokeClaim.ok).toBe(true);
+    if (postRevokeClaim.ok) {
+      expect(postRevokeClaim.value.kind).toBe("dead_lettered");
+      if (postRevokeClaim.value.kind === "dead_lettered") {
+        expect(postRevokeClaim.value.deadLetterReason).toBe("TARGET_REVOKED");
+      }
+    }
+  });
+
+  test("[control:b09-redrive-selection] [control:b09-redrive-audit] enforces concurrent single redrive arbitration, batch mixed-eligibility skipping, inactive-connection refusal, and atomic audit", async () => {
+    const convA = must(parseConversationId(randomUUID()));
+    const convB = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence) values
+        (${convA}::uuid, ${wsId}::uuid, 'public_channel', 0),
+        (${convB}::uuid, ${wsId}::uuid, 'public_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name) values
+        (${convA}::uuid, ${wsId}::uuid, 'redrive-a', 'Redrive A'),
+        (${convB}::uuid, ${wsId}::uuid, 'redrive-b', 'Redrive B')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+        (${wsId}::uuid, ${convA}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsId}::uuid, ${convB}::uuid, ${ownerPartId}::uuid, 'owner')`;
+
+    const batchAgent = await seedAgentConnection({
+      displayName: "Batch Agent",
+      transport: "webhook",
+      destinationUrl: "https://hooks.example.test/batch",
+      joinConversations: [convA, convB],
+      withOutboundSecret: false,
+    });
+
+    const outboxes: OutboxId[] = [];
+    for (const [idx, cId] of [convA, convA, convB].entries()) {
+      const p = await appendMessage(rlsDb, owner, {
+        conversationId: cId,
+        idempotencyKey: must(
+          parseIdempotencyKey(`batch-${String(idx)}-${randomUUID()}`),
+        ),
+        blocks: [{ type: "text", text: `batch msg ${String(idx)}` }],
+      });
+      if (!p.ok || p.value.outboxId === undefined) {
+        throw new Error("appendMessage failed");
+      }
+      const w = await authWorker(wsId, p.value.outboxId);
+      await expandOutbox(workerDb, w, p.value.outboxId);
+      await claimDelivery(workerDb, w, p.value.outboxId);
+      outboxes.push(p.value.outboxId);
+    }
+
+    await admin`
+      update public.conversation_members
+         set revoked_at = now()
+       where workspace_id = ${wsId}::uuid
+         and conversation_id = ${convB}::uuid
+         and participant_id = ${batchAgent.participantId}::uuid`;
+
+    const batch1 = await redriveDeliveries(rlsDb, owner, {
+      mode: "batch",
+      connectionId: batchAgent.connectionId,
+      limit: 1,
+    });
+    expect(batch1.ok).toBe(true);
+    if (!batch1.ok) return;
+    expect(batch1.value.redriven.length).toBe(1);
+    expect(batch1.value.skippedInactive).toBe(1);
+    expect(batch1.value.hasMore).toBe(true);
+
+    const batchAudits = await admin<
+      { readonly entity_type: string; readonly metadata: unknown }[]
+    >`
+      select entity_type, metadata
+      from public.audit_events
+      where workspace_id = ${wsId}::uuid
+        and event_type = 'delivery.redriven'
+        and entity_id = ${batchAgent.connectionId}::uuid`;
+    expect(batchAudits.length).toBe(1);
+    expect(batchAudits[0]?.entity_type).toBe("connection");
+
+    const remainingDead = await listDeliveries(rlsDb, owner, {
+      status: "dead_letter",
+      connectionId: batchAgent.connectionId,
+      limit: 10,
+    });
+    expect(remainingDead.ok).toBe(true);
+    if (!remainingDead.ok) return;
+    const convADead = remainingDead.value.items.find(
+      (item) => item.conversationId === convA,
+    );
+    expect(convADead).toBeDefined();
+    if (convADead === undefined) return;
+
+    const [r1, r2] = await Promise.all([
+      redriveDeliveries(rlsDb, owner, {
+        mode: "single",
+        deliveryId: convADead.id,
+      }),
+      redriveDeliveries(rlsDb, adminPrincipal, {
+        mode: "single",
+        deliveryId: convADead.id,
+      }),
+    ]);
+    const okCount = [r1, r2].filter((res) => res.ok).length;
+    const conflictCount = [r1, r2].filter(
+      (res) => !res.ok && res.error._tag === "Conflict",
+    ).length;
+    expect(okCount).toBe(1);
+    expect(conflictCount).toBe(1);
+
+    const singleAudits = await admin<{ readonly id: string }[]>`
+      select id from public.audit_events
+      where workspace_id = ${wsId}::uuid
+        and event_type = 'delivery.redriven'
+        and entity_id = ${convADead.id}::uuid`;
+    expect(singleAudits.length).toBe(1);
+
+    await updateConnectionDestination(rlsDb, owner, {
+      connectionId: batchAgent.connectionId,
+      destinationUrl: null,
+      destinationHost: null,
+    });
+    const noDestRefused = await redriveDeliveries(rlsDb, owner, {
+      mode: "batch",
+      connectionId: batchAgent.connectionId,
+      limit: 10,
+    });
+    expect(noDestRefused.ok).toBe(false);
+    if (!noDestRefused.ok) {
+      expect(noDestRefused.error._tag).toBe("Conflict");
+    }
+
+    const unknownConn = await redriveDeliveries(rlsDb, owner, {
+      mode: "batch",
+      connectionId: must(parseConnectionId(randomUUID())),
+      limit: 10,
+    });
+    expect(unknownConn.ok).toBe(false);
+    if (!unknownConn.ok) {
+      expect(unknownConn.error._tag).toBe("ConnectionUnavailable");
+    }
+    expect(outboxes.length).toBe(3);
+  });
+
+  test("[control:b09-lock-order] serializes caller demotion against redrive and runs concurrent revoke, append, claim, and redrive with 0 deadlocks", async () => {
+    const demoteUserId = randomUUID();
+    const demotePartId = must(parseParticipantId(randomUUID()));
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+      values (${demotePartId}::uuid, ${wsId}::uuid, 'human', 'admin', ${demoteUserId}::uuid, 'Demoted Admin')`;
+    const demoteAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      runtimeLookup,
+      signHumanTestJwt(demoteUserId),
+      wsId,
+    );
+    if (!demoteAuth.ok) throw new Error("demoteAuth failed");
+    const demoteAdmin = demoteAuth.value;
+
+    const convId = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${convId}::uuid, ${wsId}::uuid, 'public_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name)
+      values (${convId}::uuid, ${wsId}::uuid, 'lock-room', 'Lock Room')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner')`;
+
+    const lockAgent = await seedAgentConnection({
+      displayName: "Lock Agent",
+      transport: "webhook",
+      destinationUrl: "https://hooks.example.test/lock",
+      joinConversations: [convId],
+      withOutboundSecret: false,
+    });
+
+    const post = await appendMessage(rlsDb, owner, {
+      conversationId: convId,
+      idempotencyKey: must(parseIdempotencyKey(`lock-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "lock test" }],
+    });
+    if (!post.ok || post.value.outboxId === undefined) {
+      throw new Error("append failed");
+    }
+    const w = await authWorker(wsId, post.value.outboxId);
+    await expandOutbox(workerDb, w, post.value.outboxId);
+    const dead = await claimDelivery(workerDb, w, post.value.outboxId);
+    if (!dead.ok || dead.value.kind !== "dead_lettered") {
+      throw new Error("expected dead_lettered");
+    }
+    const targetDeliveryId = dead.value.deliveryId;
+
+    let releaseDemote: (() => void) | undefined;
+    let lockedDemote: (() => void) | undefined;
+    const demoteGate = new Promise<void>((resolve) => {
+      releaseDemote = resolve;
+    });
+    const demoteLocked = new Promise<void>((resolve) => {
+      lockedDemote = resolve;
+    });
+
+    const demotePromise = admin.begin(async (sqlTx) => {
+      await sqlTx`
+        update public.participants
+           set role = 'member'
+         where workspace_id = ${wsId}::uuid
+           and id = ${demotePartId}::uuid`;
+      lockedDemote?.();
+      await demoteGate;
+    });
+
+    await demoteLocked;
+    const redriveDuringDemote = redriveDeliveries(rlsDb, demoteAdmin, {
+      mode: "single",
+      deliveryId: targetDeliveryId,
+    });
+
+    await Bun.sleep(100);
+    releaseDemote?.();
+    await demotePromise;
+
+    const redriveResult = await redriveDuringDemote;
+    expect(redriveResult.ok).toBe(false);
+    if (!redriveResult.ok) {
+      expect(redriveResult.error._tag).toBe("Forbidden");
+    }
+
+    const raceAgent = await seedAgentConnection({
+      displayName: "Race Agent",
+      transport: "webhook",
+      destinationUrl: "https://hooks.example.test/race",
+      joinConversations: [convId],
+      withOutboundSecret: true,
+    });
+    const racePost = await appendMessage(rlsDb, owner, {
+      conversationId: convId,
+      idempotencyKey: must(parseIdempotencyKey(`race-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "race test" }],
+    });
+    if (!racePost.ok || racePost.value.outboxId === undefined) {
+      throw new Error("race append failed");
+    }
+    const raceWorker = await authWorker(wsId, racePost.value.outboxId);
+    await expandOutbox(workerDb, raceWorker, racePost.value.outboxId);
+
+    const outcomes = await Promise.all([
+      revokeConnection(rlsDb, owner, { connectionId: raceAgent.connectionId }),
+      claimDelivery(workerDb, raceWorker, racePost.value.outboxId),
+      appendMessage(rlsDb, owner, {
+        conversationId: convId,
+        idempotencyKey: must(parseIdempotencyKey(`race-msg-${randomUUID()}`)),
+        blocks: [{ type: "text", text: "concurrent append" }],
+      }),
+      redriveDeliveries(rlsDb, owner, {
+        mode: "single",
+        deliveryId: targetDeliveryId,
+      }),
+    ]);
+    for (const outcome of outcomes) {
+      if (!outcome.ok && outcome.error._tag === "StorageUnavailable") {
+        expect(outcome.error.reason).not.toContain("deadlock");
+        expect(outcome.error.reason).not.toContain("40P01");
+      }
+    }
+    expect(lockAgent.connectionId.length).toBeGreaterThan(0);
+  });
+
+  test("[control:b09-inbox-order] serializes workspace inbox_cursor commit order across distinct conversations so polling skips 0 rows", async () => {
+    let releaseHold: (() => void) | undefined;
+    let lockAcquired: (() => void) | undefined;
+    const holdGate = new Promise<void>((resolve) => {
+      releaseHold = resolve;
+    });
+    const acquiredPromise = new Promise<void>((resolve) => {
+      lockAcquired = resolve;
+    });
+
+    const holder = admin.begin(async (sqlTx) => {
+      await sqlTx`select pg_advisory_xact_lock(9090, hashtext(${wsId}))`;
+      lockAcquired?.();
+      await holdGate;
+    });
+    await acquiredPromise;
+
+    const blockedAppend = appendMessage(rlsDb, owner, {
+      conversationId: conv2Id,
+      idempotencyKey: must(parseIdempotencyKey(`barrier-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "blocked behind advisory lock" }],
+    });
+
+    let sawWaitingAdvisoryLock = false;
+    for (let i = 0; i < 30; i += 1) {
+      const locks = await admin<{ readonly count: number }[]>`
+        select count(*)::integer as count
+        from pg_locks
+        where locktype = 'advisory'
+          and granted = false
+          and classid = 9090`;
+      if ((locks[0]?.count ?? 0) > 0) {
+        sawWaitingAdvisoryLock = true;
+        break;
+      }
+      await Bun.sleep(20);
+    }
+    expect(sawWaitingAdvisoryLock).toBe(true);
+    releaseHold?.();
+    await holder;
+
+    const unblocked = await blockedAppend;
+    expect(unblocked.ok).toBe(true);
+
+    const startCursorRows = await admin<{ readonly cursor: string }[]>`
+      select coalesce(max(inbox_cursor), 0)::text as cursor
+      from public.inbox_items
+      where workspace_id = ${wsId}::uuid
+        and recipient_participant_id = ${memberPartId}::uuid`;
+    let cursor = BigInt(startCursorRows[0]?.cursor ?? "0");
+
+    const observedIds = new Set<string>();
+    let polling = true;
+    const pollLoop = (async () => {
+      while (polling) {
+        const res = await withRlsTransaction(rlsDb, member, async (tx) => {
+          const rows = await tx.execute(sql`
+            select message_id, inbox_cursor::text as cursor
+            from public.inbox_items
+            where workspace_id = ${wsId}::uuid
+              and recipient_participant_id = ${memberPartId}::uuid
+              and inbox_cursor > ${cursor.toString()}::bigint
+            order by inbox_cursor asc`);
+          return { ok: true as const, value: rows };
+        });
+        if (res.ok) {
+          for (const row of res.value) {
+            if (
+              typeof row === "object" &&
+              row !== null &&
+              "message_id" in row &&
+              "cursor" in row &&
+              typeof row.message_id === "string" &&
+              typeof row.cursor === "string"
+            ) {
+              const next = BigInt(row.cursor);
+              expect(next > cursor).toBe(true);
+              cursor = next;
+              observedIds.add(row.message_id);
+            }
+          }
+        }
+        await Bun.sleep(5);
+      }
+    })();
+
+    const appendedIds = new Set<string>();
+    const burst = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        appendMessage(rlsDb, owner, {
+          conversationId: i % 2 === 0 ? conv1Id : conv2Id,
+          idempotencyKey: must(
+            parseIdempotencyKey(`burst-${String(i)}-${randomUUID()}`),
+          ),
+          blocks: [{ type: "text", text: `concurrent inbox ${String(i)}` }],
+        }),
+      ),
+    );
+    for (const res of burst) {
+      expect(res.ok).toBe(true);
+      if (res.ok) appendedIds.add(res.value.id);
+    }
+
+    polling = false;
+    await pollLoop;
+
+    const finalDrain = await admin<
+      { readonly message_id: string; readonly cursor: string }[]
+    >`
+      select message_id, inbox_cursor::text as cursor
+      from public.inbox_items
+      where workspace_id = ${wsId}::uuid
+        and recipient_participant_id = ${memberPartId}::uuid
+        and inbox_cursor > ${cursor.toString()}::bigint
+      order by inbox_cursor asc`;
+    for (const row of finalDrain) {
+      const next = BigInt(row.cursor);
+      expect(next > cursor).toBe(true);
+      cursor = next;
+      observedIds.add(row.message_id);
+    }
+
+    expect(observedIds.size).toBe(appendedIds.size);
+    for (const id of appendedIds) {
+      expect(observedIds.has(id)).toBe(true);
+    }
+  });
+
+  test("[control:b09-upgrade-cutover] upgrades a populated B08 database cleanly to B09 with monotonic inbox_cursor backfill and 0 live drift", async () => {
+    const tempDbName = `nech_b09_upg_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    await admin.unsafe(`create database ${tempDbName}`);
+    const parsedUrl = new URL(ADMIN_URL);
+    parsedUrl.pathname = `/${tempDbName}`;
+    const tempUrl = parsedUrl.toString();
+    const tempAdmin = postgres(tempUrl, {
+      max: 2,
+      prepare: false,
+      onnotice: () => {},
+    });
+    const migrationsDir = join(
+      REPO_ROOT,
+      "packages",
+      "supabase",
+      "supabase",
+      "migrations",
+    );
+
+    try {
+      await tempAdmin.unsafe("create schema if not exists extensions");
+      const b08Migrations = [
+        "20261202000100_m1_foundation.sql",
+        "20261203000100_b03_webhook_replays.sql",
+        "20261206000100_b04_human_workspace_lookup.sql",
+        "20261206000200_b05_workspaces_channels_dms.sql",
+        "20261207000100_b06_threads_mentions_revisions_search_unread.sql",
+        "20261207000200_b07_realtime_tickets_and_notifications.sql",
+        "20261208000100_b08_connections_credentials_egress.sql",
+      ];
+      for (const file of b08Migrations) {
+        await tempAdmin.unsafe(readFileSync(join(migrationsDir, file), "utf8"));
+      }
+
+      const upgWs = randomUUID();
+      const upgOwner = randomUUID();
+      const upgAgent = randomUUID();
+      const upgConn = randomUUID();
+      const upgConv = randomUUID();
+      const upgMsg1 = randomUUID();
+      const upgMsg2 = randomUUID();
+      const upgOutbox = randomUUID();
+
+      await tempAdmin`insert into public.workspaces (id, slug, name) values (${upgWs}::uuid, 'b08-legacy', 'Legacy B08')`;
+      await tempAdmin`
+        insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+          (${upgOwner}::uuid, ${upgWs}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Legacy Owner'),
+          (${upgAgent}::uuid, ${upgWs}::uuid, 'agent', 'member', null, 'Legacy Agent')`;
+      await tempAdmin`
+        insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url)
+        values (${upgConn}::uuid, ${upgWs}::uuid, ${upgAgent}::uuid, 'webhook', 'chatgpt', 'https://legacy.example.test/hook')`;
+      await tempAdmin`
+        insert into public.conversations (id, workspace_id, kind, last_sequence)
+        values (${upgConv}::uuid, ${upgWs}::uuid, 'public_channel', 2)`;
+      await tempAdmin`
+        insert into public.channels (conversation_id, workspace_id, slug, name)
+        values (${upgConv}::uuid, ${upgWs}::uuid, 'general', 'General')`;
+      await tempAdmin`
+        insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+          (${upgWs}::uuid, ${upgConv}::uuid, ${upgOwner}::uuid, 'owner'),
+          (${upgWs}::uuid, ${upgConv}::uuid, ${upgAgent}::uuid, 'member')`;
+      await tempAdmin`
+        insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks) values
+          (${upgMsg1}::uuid, ${upgWs}::uuid, ${upgConv}::uuid, ${upgOwner}::uuid, 1, 'k1', 'h1', '[{"type":"text","text":"legacy 1"}]'::jsonb),
+          (${upgMsg2}::uuid, ${upgWs}::uuid, ${upgConv}::uuid, ${upgOwner}::uuid, 2, 'k2', 'h2', '[{"type":"text","text":"legacy 2"}]'::jsonb)`;
+      await tempAdmin`
+        insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id) values
+          (${upgWs}::uuid, ${upgConv}::uuid, ${upgMsg1}::uuid, ${upgAgent}::uuid),
+          (${upgWs}::uuid, ${upgConv}::uuid, ${upgMsg2}::uuid, ${upgAgent}::uuid)`;
+      await tempAdmin`
+        insert into public.outbox_events (id, workspace_id, conversation_id, message_id, event_type, status)
+        values (${upgOutbox}::uuid, ${upgWs}::uuid, ${upgConv}::uuid, ${upgMsg1}::uuid, 'message.appended', 'pending')`;
+
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(
+            migrationsDir,
+            "20261209000100_b09_outbox_delivery_and_inbox_cursor.sql",
+          ),
+          "utf8",
+        ),
+      );
+
+      const legacyCursors = await tempAdmin<{ readonly cursor: string }[]>`
+        select inbox_cursor::text as cursor
+        from public.inbox_items
+        where workspace_id = ${upgWs}::uuid
+        order by inbox_cursor asc`;
+      expect(legacyCursors.length).toBe(2);
+      const maxLegacy = BigInt(legacyCursors[1]?.cursor ?? "0");
+      expect(maxLegacy > BigInt(legacyCursors[0]?.cursor ?? "0")).toBe(true);
+
+      const postMsg = randomUUID();
+      await tempAdmin`
+        insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+        values (${postMsg}::uuid, ${upgWs}::uuid, ${upgConv}::uuid, ${upgOwner}::uuid, 3, 'k3', 'h3', '[{"type":"text","text":"post upgrade"}]'::jsonb)`;
+      const inserted = await tempAdmin<{ readonly cursor: string }[]>`
+        insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id)
+        values (${upgWs}::uuid, ${upgConv}::uuid, ${postMsg}::uuid, ${upgAgent}::uuid)
+        returning inbox_cursor::text as cursor`;
+      expect(BigInt(inserted[0]?.cursor ?? "0") > maxLegacy).toBe(true);
+
+      const dueAfterUpgrade = await tempAdmin<{ readonly outbox_id: string }[]>`
+        select outbox_id from private.list_due_outbox_for_worker(10)`;
+      expect(dueAfterUpgrade.map((row) => row.outbox_id)).toEqual([upgOutbox]);
+
+      const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
+      expect(drift).toEqual({
+        ok: true,
+        value: { sqlTables: 21, drizzleTables: 16, liveChecked: true },
+      });
+    } finally {
+      await tempAdmin.end({ timeout: 5 });
+      await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
+    }
+  });
+});
