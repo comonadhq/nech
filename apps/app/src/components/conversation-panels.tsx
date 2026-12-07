@@ -374,29 +374,31 @@ export function ConversationMembersPanel({
                     </div>
                   </div>
 
-                  {canManageChannel && !isGuest ? (
+                  {canManageChannel && (!isGuest || !isSelf) ? (
                     <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={busyKey !== null}
-                        onClick={() =>
-                          void handleToggleRole(
-                            member.participantId,
-                            member.conversationRole === "owner"
-                              ? "member"
-                              : "owner",
-                          )
-                        }
-                      >
-                        <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          {member.conversationRole === "owner"
-                            ? "Demote"
-                            : "Make owner"}
-                        </span>
-                      </Button>
+                      {!isGuest ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={busyKey !== null}
+                          onClick={() =>
+                            void handleToggleRole(
+                              member.participantId,
+                              member.conversationRole === "owner"
+                                ? "member"
+                                : "owner",
+                            )
+                          }
+                        >
+                          <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {member.conversationRole === "owner"
+                              ? "Demote"
+                              : "Make owner"}
+                          </span>
+                        </Button>
+                      ) : null}
                       {!isSelf ? (
                         <Button
                           type="button"

@@ -451,6 +451,24 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         and blocks::text like ${`%${uniqueMessage}%`}`;
     expect(dbCount?.count).toBe("1");
 
+    const guestPartId = randomUUID();
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name)
+      values (${guestPartId}::uuid, ${fixture.wsAId}::uuid, 'external_contact', 'contact', 'Vendor Guest')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${fixture.wsAId}::uuid, ${fixture.convEngId}::uuid, ${guestPartId}::uuid, 'guest')`;
+    await page.reload();
+    await page.getByRole("tab", { name: /Members/ }).click();
+    const guestRow = page.locator("li", { hasText: "Vendor Guest" });
+    await expect(guestRow).toBeVisible();
+    await expect(
+      guestRow.getByRole("button", { name: "Make owner" }),
+    ).toHaveCount(0);
+    await expect(guestRow.getByRole("button", { name: "Remove" })).toBeVisible({
+      timeout: 2000,
+    });
+    await guestRow.getByRole("button", { name: "Remove" }).click();
+    await expect(guestRow).toHaveCount(0);
+
     await page.goto(`/w/${fixture.wsASlug}?channel=engineering`);
     await expect(page).toHaveURL(
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/engineering`,
