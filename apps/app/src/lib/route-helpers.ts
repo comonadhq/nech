@@ -85,6 +85,8 @@ export async function resolveWorkspaceRouteContext(
       readonly accessToken: string;
       readonly workspaceId: string;
       readonly participantId: string;
+      readonly role: "owner" | "admin" | "member";
+      readonly canManageWorkspace: boolean;
     }
   | { readonly ok: false; readonly response: NextResponse }
 > {
@@ -137,6 +139,47 @@ export async function resolveWorkspaceRouteContext(
     accessToken: session.accessToken,
     workspaceId: membership.workspaceId,
     participantId: membership.participantId,
+    role: membership.role,
+    canManageWorkspace:
+      membership.role === "owner" || membership.role === "admin",
+  };
+}
+
+export async function resolveWorkspaceAdminRouteContext(
+  workspaceSlug: string,
+  signal?: AbortSignal,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly accessToken: string;
+      readonly workspaceId: string;
+      readonly participantId: string;
+      readonly role: "owner" | "admin";
+    }
+  | { readonly ok: false; readonly response: NextResponse }
+> {
+  const resolved = await resolveWorkspaceRouteContext(workspaceSlug, signal);
+  if (!resolved.ok) {
+    return resolved;
+  }
+  if (resolved.role !== "owner" && resolved.role !== "admin") {
+    return {
+      ok: false,
+      response: jsonError(
+        403,
+        "FORBIDDEN",
+        "Workspace owner or admin access is required.",
+        extraHeaders,
+      ),
+    };
+  }
+  return {
+    ok: true,
+    accessToken: resolved.accessToken,
+    workspaceId: resolved.workspaceId,
+    participantId: resolved.participantId,
+    role: resolved.role,
   };
 }
 

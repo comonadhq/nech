@@ -945,6 +945,8 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
           accessToken: jwtSentinel,
           workspaceId: wsId,
           participantId: partId,
+          role: "owner",
+          canManageWorkspace: true,
         }) as const,
       issueTicket: async () =>
         ({

@@ -39,6 +39,7 @@ import {
   Lock,
   LogOut,
   MessageCircle,
+  Plug,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -927,6 +928,31 @@ export function WorkspaceShellClient({
               </ul>
             )}
           </div>
+
+          {view.viewer.canManageWorkspace ? (
+            <div>
+              <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
+                Administration
+              </p>
+              <ul className="space-y-1">
+                <li>
+                  <Button
+                    variant="sidebar"
+                    size="sm"
+                    render={
+                      <Link
+                        href={`/w/${encodeURIComponent(workspaceSlug)}/connections`}
+                      />
+                    }
+                    className="justify-start px-2.5"
+                  >
+                    <Plug className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Connections</span>
+                  </Button>
+                </li>
+              </ul>
+            </div>
+          ) : null}
         </nav>
 
         <div className="border-t border-sidebar-border p-3">

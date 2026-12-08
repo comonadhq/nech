@@ -1,0 +1,349 @@
+import type { ApproveOAuthInputDto } from "@nech/contracts";
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  approveOAuthAuthorization,
+  validateOAuthAuthorize,
+  type ParticipantScopeDto,
+} from "../../../../lib/api-client";
+import {
+  buildClearPendingOAuthCookieOptions,
+  decodePendingOAuthCookie,
+  OAUTH_SECURITY_HEADERS,
+  PENDING_OAUTH_COOKIE_NAME,
+  type PendingOAuthRequestParams,
+} from "../../../../lib/oauth-cookie";
+import { UUID_PATTERN } from "../../../../lib/return-url";
+import {
+  jsonError,
+  readJsonBody,
+  requireSameOrigin,
+} from "../../../../lib/route-helpers";
+import { isRecord } from "../../../../lib/shared";
+import { getAccessToken } from "../../../../lib/supabase-server";
+
+function readOptionalString(
+  record: Readonly<Record<string, unknown>>,
+  key: string,
+): string | undefined {
+  const value = record[key];
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function isParticipantScope(value: unknown): value is ParticipantScopeDto {
+  return (
+    value === "messages:send" ||
+    value === "messages:read" ||
+    value === "channels:write" ||
+    value === "conversations:write"
+  );
+}
+
+function withClearedOAuthCookie(response: NextResponse): NextResponse {
+  response.cookies.set(
+    PENDING_OAUTH_COOKIE_NAME,
+    "",
+    buildClearPendingOAuthCookieOptions(),
+  );
+  return response;
+}
+
+function parseInlineOAuthParams(
+  raw: unknown,
+): PendingOAuthRequestParams | undefined {
+  if (!isRecord(raw)) return undefined;
+  const clientId = readOptionalString(raw, "client_id");
+  const redirectUri = readOptionalString(raw, "redirect_uri");
+  const responseType = readOptionalString(raw, "response_type");
+  const codeChallenge = readOptionalString(raw, "code_challenge");
+  const codeChallengeMethod = readOptionalString(raw, "code_challenge_method");
+  if (
+    clientId === undefined ||
+    redirectUri === undefined ||
+    responseType === undefined ||
+    codeChallenge === undefined ||
+    codeChallengeMethod === undefined
+  ) {
+    return undefined;
+  }
+  const scope = readOptionalString(raw, "scope");
+  const resource = readOptionalString(raw, "resource");
+  const state = readOptionalString(raw, "state");
+  return {
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: responseType,
+    code_challenge: codeChallenge,
+    code_challenge_method: codeChallengeMethod,
+    ...(scope !== undefined ? { scope } : {}),
+    ...(resource !== undefined ? { resource } : {}),
+    ...(state !== undefined ? { state } : {}),
+  };
+}
+
+function parseApproveTarget(
+  raw: unknown,
+): ApproveOAuthInputDto["target"] | undefined {
+  if (!isRecord(raw) || typeof raw.mode !== "string") return undefined;
+  switch (raw.mode) {
+    case "existing": {
+      if (
+        typeof raw.connectionId !== "string" ||
+        !UUID_PATTERN.test(raw.connectionId)
+      ) {
+        return undefined;
+      }
+      return { mode: "existing", connectionId: raw.connectionId };
+    }
+    case "create": {
+      if (
+        typeof raw.displayName !== "string" ||
+        raw.displayName.trim().length === 0 ||
+        (raw.participantKind !== "agent" && raw.participantKind !== "service")
+      ) {
+        return undefined;
+      }
+      const provider =
+        typeof raw.provider === "string" && raw.provider.trim() !== ""
+          ? raw.provider.trim()
+          : undefined;
+      return {
+        mode: "create",
+        displayName: raw.displayName.trim(),
+        participantKind: raw.participantKind,
+        ...(provider !== undefined ? { provider } : {}),
+      };
+    }
+    case "existing-participant": {
+      if (
+        typeof raw.participantId !== "string" ||
+        !UUID_PATTERN.test(raw.participantId)
+      ) {
+        return undefined;
+      }
+      const provider =
+        typeof raw.provider === "string" && raw.provider.trim() !== ""
+          ? raw.provider.trim()
+          : undefined;
+      return {
+        mode: "existing-participant",
+        participantId: raw.participantId,
+        ...(provider !== undefined ? { provider } : {}),
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const originDenied = requireSameOrigin(request, OAUTH_SECURITY_HEADERS);
+  if (originDenied !== null) return originDenied;
+
+  const session = await getAccessToken();
+  if (!session.authenticated) {
+    if (session.reason === "auth_unavailable") {
+      return jsonError(
+        503,
+        "STORAGE_UNAVAILABLE",
+        "authentication service temporarily unavailable",
+        OAUTH_SECURITY_HEADERS,
+      );
+    }
+    return jsonError(
+      401,
+      "UNAUTHENTICATED",
+      "authentication required",
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+
+  const parsedBody = await readJsonBody(request, OAUTH_SECURITY_HEADERS);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
+  if (!isRecord(body)) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "OAuth decision payload must be a JSON object",
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+
+  const decision = body.decision;
+  if (decision !== "approve" && decision !== "deny") {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      'decision must be "approve" or "deny"',
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+
+  const source = body.source === "cookie" ? "cookie" : "inline";
+  let oauthParams: PendingOAuthRequestParams;
+  if (source === "cookie") {
+    const rawCookie = request.cookies.get(PENDING_OAUTH_COOKIE_NAME)?.value;
+    const decoded = decodePendingOAuthCookie(rawCookie);
+    if (!decoded.ok) {
+      return withClearedOAuthCookie(
+        jsonError(
+          400,
+          "INVALID_INPUT",
+          decoded.reason === "expired"
+            ? "Pending authorization session expired. Restart authorization from your MCP client."
+            : "Pending authorization session is missing or invalid.",
+          OAUTH_SECURITY_HEADERS,
+        ),
+      );
+    }
+    oauthParams = decoded.value;
+  } else {
+    const inlineParams = parseInlineOAuthParams(body.request);
+    if (inlineParams === undefined) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "missing required OAuth authorization parameters",
+        OAUTH_SECURITY_HEADERS,
+      );
+    }
+    oauthParams = inlineParams;
+  }
+
+  const validated = await validateOAuthAuthorize(oauthParams, {
+    signal: request.signal,
+  });
+  if (!validated.ok) {
+    return jsonError(
+      validated.status,
+      validated.code,
+      validated.message,
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+  if (!validated.data.valid) {
+    if (validated.data.redirectAllowed) {
+      return withClearedOAuthCookie(
+        NextResponse.json(
+          { ok: true, redirectTo: validated.data.redirectTo },
+          { status: 200, headers: OAUTH_SECURITY_HEADERS },
+        ),
+      );
+    }
+    return withClearedOAuthCookie(
+      jsonError(
+        400,
+        "INVALID_INPUT",
+        validated.data.errorDescription,
+        OAUTH_SECURITY_HEADERS,
+      ),
+    );
+  }
+
+  if (decision === "deny") {
+    const denyUrl = new URL(validated.data.redirectUri);
+    denyUrl.searchParams.set("error", "access_denied");
+    denyUrl.searchParams.set(
+      "error_description",
+      "The user denied the authorization request",
+    );
+    if (validated.data.state !== undefined) {
+      denyUrl.searchParams.set("state", validated.data.state);
+    }
+    return withClearedOAuthCookie(
+      NextResponse.json(
+        { ok: true, redirectTo: denyUrl.toString() },
+        { status: 200, headers: OAUTH_SECURITY_HEADERS },
+      ),
+    );
+  }
+
+  const workspaceId =
+    typeof body.workspaceId === "string" ? body.workspaceId.trim() : "";
+  if (!UUID_PATTERN.test(workspaceId)) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "a valid workspaceId is required",
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+
+  const rawScopes = body.scopes;
+  if (!Array.isArray(rawScopes) || rawScopes.length === 0) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "select at least one scope to approve",
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+  const chosenScopes: ParticipantScopeDto[] = [];
+  for (const item of rawScopes) {
+    if (!isParticipantScope(item) || !validated.data.scopes.includes(item)) {
+      return jsonError(
+        400,
+        "INVALID_INPUT",
+        "selected scopes must be within the requested scopes",
+        OAUTH_SECURITY_HEADERS,
+      );
+    }
+    if (!chosenScopes.includes(item)) {
+      chosenScopes.push(item);
+    }
+  }
+  const firstScope = chosenScopes[0];
+  if (firstScope === undefined) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "select at least one scope to approve",
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+  const scopesTuple: readonly [ParticipantScopeDto, ...ParticipantScopeDto[]] =
+    [firstScope, ...chosenScopes.slice(1)];
+
+  const target = parseApproveTarget(body.target);
+  if (target === undefined) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "select a valid existing MCP connection or new connection target",
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+
+  const approved = await approveOAuthAuthorization(
+    session.accessToken,
+    workspaceId,
+    {
+      clientId: validated.data.clientId,
+      redirectUri: validated.data.redirectUri,
+      codeChallenge: validated.data.codeChallenge,
+      codeChallengeMethod: "S256",
+      resource: validated.data.resource,
+      scopes: scopesTuple,
+      ...(validated.data.state !== undefined
+        ? { state: validated.data.state }
+        : {}),
+      target,
+    },
+    { signal: request.signal },
+  );
+  if (!approved.ok) {
+    return jsonError(
+      approved.status,
+      approved.code,
+      approved.message,
+      OAUTH_SECURITY_HEADERS,
+    );
+  }
+
+  return withClearedOAuthCookie(
+    NextResponse.json(
+      { ok: true, redirectTo: approved.data.redirectTo },
+      { status: 200, headers: OAUTH_SECURITY_HEADERS },
+    ),
+  );
+}

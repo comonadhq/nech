@@ -1,0 +1,2031 @@
+"use client";
+
+import type {
+  ConnectionSummaryDto,
+  CredentialSummaryDto,
+  DeliverySummaryDto,
+  SigningSecretMetadataDto,
+} from "@nech/contracts";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectList,
+  SelectTrigger,
+  SelectValue,
+  Separator,
+  Tabs,
+  TabsList,
+  TabsPanel,
+  TabsTab,
+} from "@nech/ui";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  KeyRound,
+  Link2,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  ShieldAlert,
+  ShieldOff,
+  Trash2,
+} from "lucide-react";
+import Link from "next/link";
+import * as React from "react";
+import {
+  parseListConnectionsResponse,
+  parseListCredentialsResponse,
+  parseListDeliveriesResponse,
+  parseListSigningSecretsResponse,
+  parseRedriveDeliveriesResponse,
+  type ParticipantScopeDto,
+} from "../lib/connections-model";
+import { isRecord, readApiError } from "../lib/shared";
+
+const ALL_SCOPES: readonly ParticipantScopeDto[] = [
+  "messages:read",
+  "messages:send",
+  "channels:write",
+  "conversations:write",
+];
+
+interface EphemeralSecretModalState {
+  readonly title: string;
+  readonly description: string;
+  readonly value: string;
+  readonly hint?: string | undefined;
+}
+
+interface ConnectionsAdminClientProps {
+  readonly workspaceSlug: string;
+  readonly workspaceName: string;
+  readonly viewerRole: "owner" | "admin";
+  readonly initialConnections: readonly ConnectionSummaryDto[];
+}
+
+function formatUtcTimestamp(iso: string | null): string {
+  if (iso === null) return "Never";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-GB", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    hour12: false,
+  }).format(date);
+}
+
+function credentialStatusLabel(cred: CredentialSummaryDto): {
+  readonly label: string;
+  readonly tone: "success" | "warning" | "danger" | "neutral";
+} {
+  if (cred.revokedAt !== null) {
+    return { label: "Revoked", tone: "danger" };
+  }
+  if (
+    cred.expiresAt !== null &&
+    new Date(cred.expiresAt).getTime() <= Date.now()
+  ) {
+    return { label: "Expired", tone: "neutral" };
+  }
+  if (cred.rotatedAt !== null) {
+    return { label: "Rotating", tone: "warning" };
+  }
+  return { label: "Active", tone: "success" };
+}
+
+function canRotateCredential(
+  conn: ConnectionSummaryDto,
+  cred: CredentialSummaryDto,
+): boolean {
+  if (conn.status !== "active") return false;
+  if (cred.tokenPrefix === "nech_mcp_") return false;
+  if (cred.revokedAt !== null || cred.rotatedAt !== null) return false;
+  if (
+    cred.expiresAt !== null &&
+    new Date(cred.expiresAt).getTime() <= Date.now()
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function signingSecretBadgeTone(
+  status: SigningSecretMetadataDto["status"],
+): "success" | "warning" | "danger" | "neutral" {
+  switch (status) {
+    case "active":
+      return "success";
+    case "overlapping":
+      return "warning";
+    case "revoked":
+      return "danger";
+    case "expired":
+      return "neutral";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+function deliveryBadgeTone(
+  status: DeliverySummaryDto["status"],
+): "success" | "warning" | "danger" | "neutral" {
+  switch (status) {
+    case "sent":
+      return "success";
+    case "pending":
+    case "leased":
+      return "warning";
+    case "dead_letter":
+      return "danger";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+async function readJsonSafely(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return undefined;
+  }
+}
+
+export function ConnectionsAdminClient({
+  workspaceSlug,
+  workspaceName,
+  viewerRole,
+  initialConnections,
+}: ConnectionsAdminClientProps): React.JSX.Element {
+  const [activeTab, setActiveTab] = React.useState<
+    "connections" | "deliveries"
+  >("connections");
+  const [connections, setConnections] =
+    React.useState<readonly ConnectionSummaryDto[]>(initialConnections);
+  const [selectedConnectionId, setSelectedConnectionId] = React.useState<
+    string | null
+  >(initialConnections[0]?.connectionId ?? null);
+  const [connectionsError, setConnectionsError] = React.useState<string | null>(
+    null,
+  );
+  const [connectionsNotice, setConnectionsNotice] = React.useState<
+    string | null
+  >(null);
+
+  const [createDisplayName, setCreateDisplayName] = React.useState("");
+  const [createKind, setCreateKind] = React.useState<"agent" | "service">(
+    "agent",
+  );
+  const [createTransport, setCreateTransport] = React.useState<
+    "webhook" | "mcp" | "rest" | "a2a"
+  >("webhook");
+  const [createProvider, setCreateProvider] = React.useState("custom");
+  const [createDestinationUrl, setCreateDestinationUrl] = React.useState("");
+  const [creatingConnection, setCreatingConnection] = React.useState(false);
+  const [createError, setCreateError] = React.useState<string | null>(null);
+
+  const selectedConnection =
+    connections.find((item) => item.connectionId === selectedConnectionId) ??
+    null;
+
+  const [editDestinationUrl, setEditDestinationUrl] = React.useState(
+    selectedConnection?.destinationUrl ?? "",
+  );
+  const [updatingDestination, setUpdatingDestination] = React.useState(false);
+  const [destinationError, setDestinationError] = React.useState<string | null>(
+    null,
+  );
+  const [revokeConnDialogOpen, setRevokeConnDialogOpen] = React.useState(false);
+  const [revokingConn, setRevokingConn] = React.useState(false);
+
+  const [credentials, setCredentials] = React.useState<
+    readonly CredentialSummaryDto[]
+  >([]);
+  const [loadingCredentials, setLoadingCredentials] = React.useState(false);
+  const [credentialsError, setCredentialsError] = React.useState<string | null>(
+    null,
+  );
+  const [issueScopes, setIssueScopes] = React.useState<
+    readonly ParticipantScopeDto[]
+  >(["messages:read", "messages:send"]);
+  const [issuingCredential, setIssuingCredential] = React.useState(false);
+  const [busyCredentialId, setBusyCredentialId] = React.useState<string | null>(
+    null,
+  );
+
+  const [secrets, setSecrets] = React.useState<
+    readonly SigningSecretMetadataDto[]
+  >([]);
+  const [loadingSecrets, setLoadingSecrets] = React.useState(false);
+  const [secretsError, setSecretsError] = React.useState<string | null>(null);
+  const [inboundSecretInput, setInboundSecretInput] = React.useState("");
+  const [submittingSecret, setSubmittingSecret] = React.useState(false);
+  const [busySecretId, setBusySecretId] = React.useState<string | null>(null);
+
+  const [ephemeralSecret, setEphemeralSecret] =
+    React.useState<EphemeralSecretModalState | null>(null);
+  const [copyFeedback, setCopyFeedback] = React.useState<{
+    readonly tone: "success" | "danger";
+    readonly message: string;
+  } | null>(null);
+
+  const [deliveryStatusFilter, setDeliveryStatusFilter] = React.useState<
+    "all" | "dead_letter" | "pending" | "leased" | "sent"
+  >("dead_letter");
+  const [deliveryConnectionFilter, setDeliveryConnectionFilter] =
+    React.useState<string>("all");
+  const [deliveryCursor, setDeliveryCursor] = React.useState<
+    string | undefined
+  >(undefined);
+  const [deliveries, setDeliveries] = React.useState<
+    readonly DeliverySummaryDto[]
+  >([]);
+  const [deliveriesHasMore, setDeliveriesHasMore] = React.useState(false);
+  const [nextDeliveryCursor, setNextDeliveryCursor] = React.useState<
+    string | null
+  >(null);
+  const [loadingDeliveries, setLoadingDeliveries] = React.useState(false);
+  const [deliveriesError, setDeliveriesError] = React.useState<string | null>(
+    null,
+  );
+  const [redriveSummary, setRedriveSummary] = React.useState<string | null>(
+    null,
+  );
+  const [redrivingKey, setRedrivingKey] = React.useState<string | null>(null);
+
+  const clearEphemeralSecret = React.useCallback((): void => {
+    setEphemeralSecret(null);
+    setCopyFeedback(null);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      setEphemeralSecret(null);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    setEditDestinationUrl(selectedConnection?.destinationUrl ?? "");
+    setDestinationError(null);
+  }, [selectedConnection?.connectionId, selectedConnection?.destinationUrl]);
+
+  const encodedSlug = encodeURIComponent(workspaceSlug);
+
+  const refreshConnections = React.useCallback(
+    async (preferConnectionId?: string): Promise<void> => {
+      setConnectionsError(null);
+      try {
+        const res = await fetch(`/api/workspaces/${encodedSlug}/connections`, {
+          method: "GET",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+        });
+        const data = await readJsonSafely(res);
+        if (!res.ok) {
+          setConnectionsError(
+            readApiError(data, "Unable to refresh workspace connections."),
+          );
+          return;
+        }
+        const parsed = parseListConnectionsResponse(data);
+        if (parsed !== undefined) {
+          setConnections(parsed.connections);
+          if (preferConnectionId !== undefined) {
+            setSelectedConnectionId(preferConnectionId);
+          } else if (
+            selectedConnectionId === null &&
+            parsed.connections[0] !== undefined
+          ) {
+            setSelectedConnectionId(parsed.connections[0].connectionId);
+          }
+        }
+      } catch {
+        setConnectionsError("Network error while refreshing connections.");
+      }
+    },
+    [encodedSlug, selectedConnectionId],
+  );
+
+  const loadSelectedConnectionDetails = React.useCallback(
+    async (connectionId: string): Promise<void> => {
+      setLoadingCredentials(true);
+      setLoadingSecrets(true);
+      setCredentialsError(null);
+      setSecretsError(null);
+      try {
+        const [credRes, secRes] = await Promise.all([
+          fetch(
+            `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(connectionId)}/credentials`,
+            {
+              method: "GET",
+              cache: "no-store",
+              headers: { accept: "application/json" },
+            },
+          ),
+          fetch(
+            `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(connectionId)}/secrets`,
+            {
+              method: "GET",
+              cache: "no-store",
+              headers: { accept: "application/json" },
+            },
+          ),
+        ]);
+        const [credData, secData] = await Promise.all([
+          readJsonSafely(credRes),
+          readJsonSafely(secRes),
+        ]);
+        if (!credRes.ok) {
+          setCredentialsError(
+            readApiError(credData, "Unable to load connection credentials."),
+          );
+          setCredentials([]);
+        } else {
+          const parsed = parseListCredentialsResponse(credData);
+          if (parsed !== undefined) {
+            setCredentials(parsed.credentials);
+          }
+        }
+
+        if (!secRes.ok) {
+          setSecretsError(
+            readApiError(secData, "Unable to load signing secret metadata."),
+          );
+          setSecrets([]);
+        } else {
+          const parsed = parseListSigningSecretsResponse(secData);
+          if (parsed !== undefined) {
+            setSecrets(parsed.secrets);
+          }
+        }
+      } catch {
+        setCredentialsError("Network error while loading connection details.");
+      } finally {
+        setLoadingCredentials(false);
+        setLoadingSecrets(false);
+      }
+    },
+    [encodedSlug],
+  );
+
+  React.useEffect(() => {
+    if (selectedConnectionId === null) {
+      setCredentials([]);
+      setSecrets([]);
+      return;
+    }
+    void loadSelectedConnectionDetails(selectedConnectionId);
+  }, [selectedConnectionId, loadSelectedConnectionDetails]);
+
+  const loadDeliveriesPage = React.useCallback(
+    async (params: {
+      readonly status: "all" | "dead_letter" | "pending" | "leased" | "sent";
+      readonly connectionId: string;
+      readonly beforeDeliveryId?: string | undefined;
+      readonly append: boolean;
+    }): Promise<void> => {
+      setLoadingDeliveries(true);
+      setDeliveriesError(null);
+      try {
+        const url = new URL(
+          `/api/workspaces/${encodedSlug}/deliveries`,
+          window.location.origin,
+        );
+        if (params.status !== "all") {
+          url.searchParams.set("status", params.status);
+        }
+        if (params.connectionId !== "all") {
+          url.searchParams.set("connectionId", params.connectionId);
+        }
+        if (params.beforeDeliveryId !== undefined) {
+          url.searchParams.set("beforeDeliveryId", params.beforeDeliveryId);
+        }
+        const res = await fetch(url.toString(), {
+          method: "GET",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+        });
+        const data = await readJsonSafely(res);
+        if (!res.ok) {
+          setDeliveriesError(
+            readApiError(data, "Unable to load outbound deliveries."),
+          );
+          if (!params.append) {
+            setDeliveries([]);
+          }
+          return;
+        }
+        const parsed = parseListDeliveriesResponse(data);
+        if (parsed !== undefined) {
+          setDeliveries((prev) =>
+            params.append ? [...prev, ...parsed.items] : parsed.items,
+          );
+          setDeliveriesHasMore(parsed.hasMore);
+          setNextDeliveryCursor(parsed.nextBeforeDeliveryId);
+        }
+      } catch {
+        setDeliveriesError("Network error while loading deliveries.");
+      } finally {
+        setLoadingDeliveries(false);
+      }
+    },
+    [encodedSlug],
+  );
+
+  React.useEffect(() => {
+    if (activeTab !== "deliveries") return;
+    void loadDeliveriesPage({
+      status: deliveryStatusFilter,
+      connectionId: deliveryConnectionFilter,
+      beforeDeliveryId: deliveryCursor,
+      append: false,
+    });
+  }, [
+    activeTab,
+    deliveryStatusFilter,
+    deliveryConnectionFilter,
+    deliveryCursor,
+    loadDeliveriesPage,
+  ]);
+
+  function handleSelectConnection(connectionId: string): void {
+    clearEphemeralSecret();
+    setConnectionsNotice(null);
+    setSelectedConnectionId(connectionId);
+  }
+
+  function handleTabChange(nextTab: string | null): void {
+    if (nextTab !== "connections" && nextTab !== "deliveries") return;
+    clearEphemeralSecret();
+    setActiveTab(nextTab);
+  }
+
+  function handleStatusFilterChange(next: string): void {
+    if (
+      next !== "all" &&
+      next !== "dead_letter" &&
+      next !== "pending" &&
+      next !== "leased" &&
+      next !== "sent"
+    ) {
+      return;
+    }
+    setDeliveryCursor(undefined);
+    setNextDeliveryCursor(null);
+    setRedriveSummary(null);
+    setDeliveryStatusFilter(next);
+  }
+
+  function handleConnectionFilterChange(next: string): void {
+    setDeliveryCursor(undefined);
+    setNextDeliveryCursor(null);
+    setRedriveSummary(null);
+    setDeliveryConnectionFilter(next);
+  }
+
+  async function handleCreateConnection(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (creatingConnection) return;
+    setCreateError(null);
+    setConnectionsNotice(null);
+
+    const trimmedName = createDisplayName.trim();
+    if (trimmedName === "") {
+      setCreateError("Display name is required.");
+      return;
+    }
+
+    setCreatingConnection(true);
+    try {
+      const trimmedDest = createDestinationUrl.trim();
+      const res = await fetch(`/api/workspaces/${encodedSlug}/connections`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          displayName: trimmedName,
+          participantKind: createKind,
+          transport: createTransport,
+          provider: createProvider,
+          ...(trimmedDest !== "" ? { destinationUrl: trimmedDest } : {}),
+        }),
+      });
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setCreateError(readApiError(data, "Unable to create connection."));
+        return;
+      }
+      const createdId =
+        isRecord(data) && typeof data.connectionId === "string"
+          ? data.connectionId
+          : undefined;
+      setCreateDisplayName("");
+      setCreateDestinationUrl("");
+      setConnectionsNotice("Connection created.");
+      await refreshConnections(createdId);
+    } catch {
+      setCreateError("Network error while creating connection.");
+    } finally {
+      setCreatingConnection(false);
+    }
+  }
+
+  async function handleUpdateDestination(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (selectedConnection === null || updatingDestination) return;
+    setDestinationError(null);
+    setConnectionsNotice(null);
+    setUpdatingDestination(true);
+    try {
+      const trimmed = editDestinationUrl.trim();
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}`,
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            destinationUrl: trimmed === "" ? null : trimmed,
+          }),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setDestinationError(
+          readApiError(data, "Unable to update destination URL."),
+        );
+        return;
+      }
+      setConnectionsNotice("Destination URL updated.");
+      await refreshConnections(selectedConnection.connectionId);
+    } catch {
+      setDestinationError("Network error while updating destination URL.");
+    } finally {
+      setUpdatingDestination(false);
+    }
+  }
+
+  async function handleRevokeConnection(): Promise<void> {
+    if (selectedConnection === null || revokingConn) return;
+    setRevokingConn(true);
+    setConnectionsError(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}`,
+        {
+          method: "DELETE",
+          headers: { accept: "application/json" },
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setConnectionsError(readApiError(data, "Unable to revoke connection."));
+        return;
+      }
+      setRevokeConnDialogOpen(false);
+      setConnectionsNotice("Connection revoked.");
+      await refreshConnections(selectedConnection.connectionId);
+      await loadSelectedConnectionDetails(selectedConnection.connectionId);
+    } catch {
+      setConnectionsError("Network error while revoking connection.");
+    } finally {
+      setRevokingConn(false);
+    }
+  }
+
+  async function handleIssueCredential(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (selectedConnection === null || issuingCredential) return;
+    if (issueScopes.length === 0) {
+      setCredentialsError("Select at least one scope for the new PAT.");
+      return;
+    }
+    setIssuingCredential(true);
+    setCredentialsError(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}/credentials`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({ scopes: issueScopes }),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setCredentialsError(
+          readApiError(data, "Unable to issue PAT credential."),
+        );
+        return;
+      }
+      if (isRecord(data) && typeof data.rawToken === "string") {
+        setCopyFeedback(null);
+        setEphemeralSecret({
+          title: "Copy your new PAT credential",
+          description:
+            "This bearer token is shown once and is never stored in browser storage.",
+          value: data.rawToken,
+          hint:
+            typeof data.tokenHint === "string"
+              ? `Token hint: ...${data.tokenHint}`
+              : undefined,
+        });
+      }
+      await loadSelectedConnectionDetails(selectedConnection.connectionId);
+    } catch {
+      setCredentialsError("Network error while issuing PAT credential.");
+    } finally {
+      setIssuingCredential(false);
+    }
+  }
+
+  async function handleRotateCredential(credentialId: string): Promise<void> {
+    if (selectedConnection === null || busyCredentialId !== null) return;
+    setBusyCredentialId(credentialId);
+    setCredentialsError(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}/credentials/${encodeURIComponent(credentialId)}/rotate`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({}),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setCredentialsError(readApiError(data, "Unable to rotate credential."));
+        return;
+      }
+      if (isRecord(data) && typeof data.rawToken === "string") {
+        setCopyFeedback(null);
+        setEphemeralSecret({
+          title: "Copy your rotated PAT credential",
+          description:
+            "This replacement bearer token is shown once while the prior token remains valid during the overlap window.",
+          value: data.rawToken,
+          hint:
+            typeof data.tokenHint === "string"
+              ? `Token hint: ...${data.tokenHint}`
+              : undefined,
+        });
+      }
+      await loadSelectedConnectionDetails(selectedConnection.connectionId);
+    } catch {
+      setCredentialsError("Network error while rotating credential.");
+    } finally {
+      setBusyCredentialId(null);
+    }
+  }
+
+  async function handleRevokeCredential(credentialId: string): Promise<void> {
+    if (selectedConnection === null || busyCredentialId !== null) return;
+    setBusyCredentialId(credentialId);
+    setCredentialsError(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}/credentials/${encodeURIComponent(credentialId)}/revoke`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({}),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setCredentialsError(readApiError(data, "Unable to revoke credential."));
+        return;
+      }
+      await loadSelectedConnectionDetails(selectedConnection.connectionId);
+    } catch {
+      setCredentialsError("Network error while revoking credential.");
+    } finally {
+      setBusyCredentialId(null);
+    }
+  }
+
+  async function handleGenerateOutboundSecret(): Promise<void> {
+    if (selectedConnection === null || submittingSecret) return;
+    setSubmittingSecret(true);
+    setSecretsError(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}/secrets`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({ purpose: "outbound_sign" }),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setSecretsError(
+          readApiError(data, "Unable to generate outbound signing secret."),
+        );
+        return;
+      }
+      if (isRecord(data) && typeof data.signingSecret === "string") {
+        setCopyFeedback(null);
+        setEphemeralSecret({
+          title: "Copy your outbound webhook signing secret",
+          description:
+            "Store this Standard Webhooks secret on your receiver. It is displayed once and never persisted in browser storage.",
+          value: data.signingSecret,
+        });
+      }
+      await Promise.all([
+        refreshConnections(selectedConnection.connectionId),
+        loadSelectedConnectionDetails(selectedConnection.connectionId),
+      ]);
+    } catch {
+      setSecretsError("Network error while generating outbound secret.");
+    } finally {
+      setSubmittingSecret(false);
+    }
+  }
+
+  async function handleSetInboundSecret(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (selectedConnection === null || submittingSecret) return;
+    const trimmed = inboundSecretInput.trim();
+    if (trimmed === "") {
+      setSecretsError("Paste the provider inbound verification secret.");
+      return;
+    }
+    setSubmittingSecret(true);
+    setSecretsError(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}/secrets`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            purpose: "inbound_verify",
+            secret: trimmed,
+          }),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setSecretsError(
+          readApiError(data, "Unable to save inbound verification secret."),
+        );
+        return;
+      }
+      setInboundSecretInput("");
+      await Promise.all([
+        refreshConnections(selectedConnection.connectionId),
+        loadSelectedConnectionDetails(selectedConnection.connectionId),
+      ]);
+    } catch {
+      setSecretsError("Network error while saving inbound secret.");
+    } finally {
+      setSubmittingSecret(false);
+    }
+  }
+
+  async function handleRevokeSecret(secretId: string): Promise<void> {
+    if (selectedConnection === null || busySecretId !== null) return;
+    setBusySecretId(secretId);
+    setSecretsError(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/connections/${encodeURIComponent(selectedConnection.connectionId)}/secrets/${encodeURIComponent(secretId)}/revoke`,
+        {
+          method: "POST",
+          headers: { accept: "application/json" },
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setSecretsError(readApiError(data, "Unable to revoke signing secret."));
+        return;
+      }
+      await Promise.all([
+        refreshConnections(selectedConnection.connectionId),
+        loadSelectedConnectionDetails(selectedConnection.connectionId),
+      ]);
+    } catch {
+      setSecretsError("Network error while revoking signing secret.");
+    } finally {
+      setBusySecretId(null);
+    }
+  }
+
+  async function handleCopyEphemeralSecret(): Promise<void> {
+    if (ephemeralSecret === null) return;
+    try {
+      if (
+        typeof navigator === "undefined" ||
+        navigator.clipboard === undefined ||
+        typeof navigator.clipboard.writeText !== "function"
+      ) {
+        throw new Error("clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(ephemeralSecret.value);
+      setCopyFeedback({
+        tone: "success",
+        message: "Copied to clipboard.",
+      });
+    } catch {
+      setCopyFeedback({
+        tone: "danger",
+        message:
+          "Clipboard copy failed. Copy the secret manually before closing this dialog.",
+      });
+    }
+  }
+
+  async function handleRedriveSingle(deliveryId: string): Promise<void> {
+    if (redrivingKey !== null) return;
+    setRedrivingKey(deliveryId);
+    setDeliveriesError(null);
+    setRedriveSummary(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/deliveries/redrive`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({ mode: "single", deliveryId }),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setDeliveriesError(readApiError(data, "Unable to redrive delivery."));
+        return;
+      }
+      const parsed = parseRedriveDeliveriesResponse(data);
+      if (parsed !== undefined) {
+        setRedriveSummary(
+          `Redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
+        );
+      }
+      setDeliveryCursor(undefined);
+      await loadDeliveriesPage({
+        status: deliveryStatusFilter,
+        connectionId: deliveryConnectionFilter,
+        beforeDeliveryId: undefined,
+        append: false,
+      });
+    } catch {
+      setDeliveriesError("Network error while redriving delivery.");
+    } finally {
+      setRedrivingKey(null);
+    }
+  }
+
+  async function handleRedriveBatch(connectionId: string): Promise<void> {
+    if (redrivingKey !== null) return;
+    setRedrivingKey(`batch:${connectionId}`);
+    setDeliveriesError(null);
+    setRedriveSummary(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodedSlug}/deliveries/redrive`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({ mode: "batch", connectionId, limit: 50 }),
+        },
+      );
+      const data = await readJsonSafely(res);
+      if (!res.ok) {
+        setDeliveriesError(
+          readApiError(data, "Unable to batch redrive deliveries."),
+        );
+        return;
+      }
+      const parsed = parseRedriveDeliveriesResponse(data);
+      if (parsed !== undefined) {
+        setRedriveSummary(
+          `Batch redrive complete — redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
+        );
+      }
+      setDeliveryCursor(undefined);
+      await loadDeliveriesPage({
+        status: deliveryStatusFilter,
+        connectionId: deliveryConnectionFilter,
+        beforeDeliveryId: undefined,
+        append: false,
+      });
+    } catch {
+      setDeliveriesError("Network error while batch redriving deliveries.");
+    } finally {
+      setRedrivingKey(null);
+    }
+  }
+
+  const connectionById = React.useMemo(() => {
+    const map = new Map<string, ConnectionSummaryDto>();
+    for (const conn of connections) {
+      map.set(conn.connectionId, conn);
+    }
+    return map;
+  }, [connections]);
+
+  const filteredBatchConnection =
+    deliveryConnectionFilter !== "all"
+      ? (connectionById.get(deliveryConnectionFilter) ?? null)
+      : null;
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink">
+      <header className="border-b border-edge bg-surface px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              render={<Link href={`/w/${encodedSlug}`} />}
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Back to workspace</span>
+            </Button>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-semibold tracking-tight text-ink">
+                  Connections and Deliveries
+                </h1>
+                <Badge tone="accent">{viewerRole}</Badge>
+              </div>
+              <p className="text-xs text-ink-muted">
+                {workspaceName} (/{workspaceSlug})
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              void refreshConnections(selectedConnectionId ?? undefined)
+            }
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <span>Refresh</span>
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+        <Tabs value={activeTab} onValueChange={handleTabChange}>
+          <TabsList>
+            <TabsTab value="connections">
+              Connections ({connections.length})
+            </TabsTab>
+            <TabsTab value="deliveries">Dead-Letter &amp; Deliveries</TabsTab>
+          </TabsList>
+
+          <TabsPanel value="connections" className="mt-6 space-y-6">
+            {connectionsError !== null ? (
+              <Alert tone="danger">
+                <AlertTitle>Connection error</AlertTitle>
+                <AlertDescription>{connectionsError}</AlertDescription>
+              </Alert>
+            ) : null}
+            {connectionsNotice !== null ? (
+              <Alert tone="success">
+                <AlertDescription>{connectionsNotice}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <Card>
+              <CardHeader>
+                <CardTitle as="h2">Create connection</CardTitle>
+                <CardDescription>
+                  Register a new agent or service participant connection for
+                  MCP, webhooks, REST, or A2A.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={(e) => void handleCreateConnection(e)}
+                  className="space-y-4"
+                >
+                  {createError !== null ? (
+                    <Alert tone="danger" data-testid="create-connection-error">
+                      <AlertTitle>Could not create connection</AlertTitle>
+                      <AlertDescription>{createError}</AlertDescription>
+                    </Alert>
+                  ) : null}
+
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Field name="conn-display-name">
+                      <FieldLabel htmlFor="conn-display-name">
+                        Display name
+                      </FieldLabel>
+                      <Input
+                        id="conn-display-name"
+                        value={createDisplayName}
+                        maxLength={120}
+                        placeholder="Webhook Bot"
+                        onChange={(e) => setCreateDisplayName(e.target.value)}
+                        disabled={creatingConnection}
+                      />
+                    </Field>
+
+                    <div>
+                      <Select
+                        value={createKind}
+                        onValueChange={(value) => {
+                          if (value === "agent" || value === "service") {
+                            setCreateKind(value);
+                          }
+                        }}
+                      >
+                        <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                          Participant kind
+                        </SelectLabel>
+                        <SelectTrigger disabled={creatingConnection}>
+                          <SelectValue placeholder="Kind" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectList>
+                            <SelectItem value="agent">Agent</SelectItem>
+                            <SelectItem value="service">Service</SelectItem>
+                          </SelectList>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Select
+                        value={createTransport}
+                        onValueChange={(value) => {
+                          if (
+                            value === "webhook" ||
+                            value === "mcp" ||
+                            value === "rest" ||
+                            value === "a2a"
+                          ) {
+                            setCreateTransport(value);
+                          }
+                        }}
+                      >
+                        <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                          Transport
+                        </SelectLabel>
+                        <SelectTrigger disabled={creatingConnection}>
+                          <SelectValue placeholder="Transport" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectList>
+                            <SelectItem value="webhook">webhook</SelectItem>
+                            <SelectItem value="mcp">mcp</SelectItem>
+                            <SelectItem value="rest">rest</SelectItem>
+                            <SelectItem value="a2a">a2a</SelectItem>
+                          </SelectList>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Select
+                        value={createProvider}
+                        onValueChange={(value) => {
+                          if (typeof value === "string") {
+                            setCreateProvider(value);
+                          }
+                        }}
+                      >
+                        <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                          Provider
+                        </SelectLabel>
+                        <SelectTrigger disabled={creatingConnection}>
+                          <SelectValue placeholder="Provider" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectList>
+                            <SelectItem value="custom">custom</SelectItem>
+                            <SelectItem value="chatgpt">chatgpt</SelectItem>
+                            <SelectItem value="grok">grok</SelectItem>
+                          </SelectList>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <Field name="conn-destination-url">
+                    <FieldLabel htmlFor="conn-destination-url">
+                      Outbound destination URL (optional, HTTPS required)
+                    </FieldLabel>
+                    <Input
+                      id="conn-destination-url"
+                      value={createDestinationUrl}
+                      placeholder="https://hooks.example.com/nech"
+                      onChange={(e) => setCreateDestinationUrl(e.target.value)}
+                      disabled={creatingConnection}
+                    />
+                    <FieldDescription>
+                      Private, loopback, and metadata addresses are rejected by
+                      the egress policy.
+                    </FieldDescription>
+                  </Field>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={creatingConnection}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {creatingConnection ? "Creating..." : "Create connection"}
+                    </span>
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-4">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">
+                  Workspace connections
+                </h2>
+                {connections.length === 0 ? (
+                  <Card>
+                    <CardContent className="py-6 text-sm text-ink-muted">
+                      No connections yet. Create one above or authorize an MCP
+                      OAuth client.
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <ul className="space-y-2">
+                    {connections.map((conn) => {
+                      const isSelected =
+                        conn.connectionId === selectedConnectionId;
+                      return (
+                        <li key={conn.connectionId}>
+                          <Button
+                            type="button"
+                            variant={isSelected ? "primary" : "secondary"}
+                            className="h-auto w-full flex-col items-start gap-1 px-3 py-2.5 text-left"
+                            onClick={() =>
+                              handleSelectConnection(conn.connectionId)
+                            }
+                          >
+                            <span className="flex w-full items-center justify-between gap-2">
+                              <span className="truncate font-semibold">
+                                {conn.participantDisplayName}
+                              </span>
+                              <Badge
+                                tone={
+                                  conn.status === "active"
+                                    ? "success"
+                                    : "danger"
+                                }
+                              >
+                                {conn.status}
+                              </Badge>
+                            </span>
+                            <span className="flex flex-wrap items-center gap-1.5 text-xs opacity-80">
+                              <span>{conn.transport}</span>
+                              <span>·</span>
+                              <span>{conn.provider}</span>
+                              <span>·</span>
+                              <span>
+                                secrets: {conn.activeInboundSecretCount} in /{" "}
+                                {conn.activeOutboundSecretCount} out
+                              </span>
+                            </span>
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              <div className="space-y-6 lg:col-span-8">
+                {selectedConnection === null ? (
+                  <Card>
+                    <CardContent className="py-8 text-center text-sm text-ink-muted">
+                      Select a connection to inspect credentials, signing
+                      secrets, and destination settings.
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <>
+                    <Card>
+                      <CardHeader>
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <CardTitle as="h2">
+                              {selectedConnection.participantDisplayName}
+                            </CardTitle>
+                            <CardDescription>
+                              {selectedConnection.participantKind} ·{" "}
+                              {selectedConnection.transport} ·{" "}
+                              {selectedConnection.provider}
+                            </CardDescription>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge
+                              tone={
+                                selectedConnection.status === "active"
+                                  ? "success"
+                                  : "danger"
+                              }
+                            >
+                              {selectedConnection.status}
+                            </Badge>
+                            {selectedConnection.status === "active" ? (
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                onClick={() => setRevokeConnDialogOpen(true)}
+                              >
+                                <ShieldOff
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                                <span>Revoke connection</span>
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        <form
+                          onSubmit={(e) => void handleUpdateDestination(e)}
+                          className="space-y-3"
+                        >
+                          {destinationError !== null ? (
+                            <Alert
+                              tone="danger"
+                              data-testid="update-destination-error"
+                            >
+                              <AlertDescription>
+                                {destinationError}
+                              </AlertDescription>
+                            </Alert>
+                          ) : null}
+                          <Field name="edit-destination-url">
+                            <FieldLabel htmlFor="edit-destination-url">
+                              Outbound destination URL
+                            </FieldLabel>
+                            <div className="flex gap-2">
+                              <Input
+                                id="edit-destination-url"
+                                value={editDestinationUrl}
+                                onChange={(e) =>
+                                  setEditDestinationUrl(e.target.value)
+                                }
+                                placeholder="https://hooks.example.com/nech"
+                                disabled={
+                                  selectedConnection.status !== "active" ||
+                                  updatingDestination
+                                }
+                              />
+                              <Button
+                                type="submit"
+                                variant="secondary"
+                                disabled={
+                                  selectedConnection.status !== "active" ||
+                                  updatingDestination
+                                }
+                              >
+                                <Link2 className="h-4 w-4" aria-hidden="true" />
+                                <span>
+                                  {updatingDestination ? "Saving..." : "Save"}
+                                </span>
+                              </Button>
+                            </div>
+                          </Field>
+                        </form>
+                      </CardContent>
+                    </Card>
+
+                    <Card>
+                      <CardHeader>
+                        <CardTitle as="h3">Bearer credentials</CardTitle>
+                        <CardDescription>
+                          PAT credentials support overlap rotation. MCP OAuth
+                          credentials rotate only through OAuth refresh tokens
+                          and revoke their entire family immediately.
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        {credentialsError !== null ? (
+                          <Alert tone="danger">
+                            <AlertDescription>
+                              {credentialsError}
+                            </AlertDescription>
+                          </Alert>
+                        ) : null}
+
+                        {selectedConnection.status === "active" ? (
+                          <form
+                            onSubmit={(e) => void handleIssueCredential(e)}
+                            className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3"
+                          >
+                            <fieldset className="space-y-2">
+                              <legend className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                                Issue new PAT scopes
+                              </legend>
+                              <div className="flex flex-wrap gap-4">
+                                {ALL_SCOPES.map((scope) => {
+                                  const id = `pat-scope-${scope.replace(":", "-")}`;
+                                  return (
+                                    <div
+                                      key={scope}
+                                      className="flex items-center gap-2"
+                                    >
+                                      <Checkbox
+                                        id={id}
+                                        checked={issueScopes.includes(scope)}
+                                        disabled={issuingCredential}
+                                        onCheckedChange={(checked) => {
+                                          setIssueScopes((current) =>
+                                            checked === true
+                                              ? current.includes(scope)
+                                                ? current
+                                                : [...current, scope]
+                                              : current.filter(
+                                                  (item) => item !== scope,
+                                                ),
+                                          );
+                                        }}
+                                      />
+                                      <Label
+                                        htmlFor={id}
+                                        className="font-mono text-xs cursor-pointer"
+                                      >
+                                        {scope}
+                                      </Label>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </fieldset>
+                            <Button
+                              type="submit"
+                              variant="primary"
+                              size="sm"
+                              disabled={issuingCredential}
+                            >
+                              <KeyRound
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {issuingCredential
+                                  ? "Issuing..."
+                                  : "Issue PAT credential"}
+                              </span>
+                            </Button>
+                          </form>
+                        ) : null}
+
+                        {loadingCredentials ? (
+                          <p className="text-sm text-ink-muted">
+                            Loading credentials...
+                          </p>
+                        ) : credentials.length === 0 ? (
+                          <p className="text-sm text-ink-muted">
+                            No bearer credentials recorded for this connection.
+                          </p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {credentials.map((cred) => {
+                              const isMcp = cred.tokenPrefix === "nech_mcp_";
+                              const status = credentialStatusLabel(cred);
+                              const rotatable = canRotateCredential(
+                                selectedConnection,
+                                cred,
+                              );
+                              return (
+                                <li
+                                  key={cred.credentialId}
+                                  data-testid={`credential-row-${cred.credentialId}`}
+                                  data-token-prefix={
+                                    cred.tokenPrefix ?? "legacy"
+                                  }
+                                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-3"
+                                >
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <Badge
+                                        tone={isMcp ? "accent" : "neutral"}
+                                      >
+                                        {isMcp ? "MCP OAuth" : "PAT"}
+                                      </Badge>
+                                      <Badge tone={status.tone}>
+                                        {status.label}
+                                      </Badge>
+                                      <span className="font-mono text-xs text-ink-secondary">
+                                        {cred.tokenPrefix ?? "nech_"}...
+                                        {cred.tokenHint ?? "****"}
+                                      </span>
+                                    </div>
+                                    <p className="font-mono text-xs text-ink-muted">
+                                      Scopes: {cred.scopes.join(" ")}
+                                    </p>
+                                    <p className="text-xs text-ink-muted">
+                                      Created{" "}
+                                      {formatUtcTimestamp(cred.createdAt)} ·
+                                      Expires{" "}
+                                      {formatUtcTimestamp(cred.expiresAt)}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {rotatable ? (
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={busyCredentialId !== null}
+                                        onClick={() =>
+                                          void handleRotateCredential(
+                                            cred.credentialId,
+                                          )
+                                        }
+                                      >
+                                        <RotateCw
+                                          className="h-3.5 w-3.5"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Rotate</span>
+                                      </Button>
+                                    ) : null}
+                                    {cred.revokedAt === null ? (
+                                      <Button
+                                        type="button"
+                                        variant="danger"
+                                        size="sm"
+                                        disabled={busyCredentialId !== null}
+                                        onClick={() =>
+                                          void handleRevokeCredential(
+                                            cred.credentialId,
+                                          )
+                                        }
+                                      >
+                                        <Trash2
+                                          className="h-3.5 w-3.5"
+                                          aria-hidden="true"
+                                        />
+                                        <span>
+                                          {isMcp ? "Revoke family" : "Revoke"}
+                                        </span>
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    <Card>
+                      <CardHeader>
+                        <CardTitle as="h3">Signing secrets</CardTitle>
+                        <CardDescription>
+                          Metadata only. Ciphertext and plaintext bytes are
+                          never exposed after creation.
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        {secretsError !== null ? (
+                          <Alert tone="danger">
+                            <AlertDescription>{secretsError}</AlertDescription>
+                          </Alert>
+                        ) : null}
+
+                        {selectedConnection.status === "active" ? (
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="space-y-2 rounded-lg border border-edge bg-surface-subtle p-3">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                                Outbound webhook signing
+                              </p>
+                              <p className="text-xs text-ink-muted">
+                                Generate a server-minted{" "}
+                                <span className="font-mono">whsec_</span> key
+                                for Standard Webhooks signatures.
+                              </p>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={submittingSecret}
+                                onClick={() =>
+                                  void handleGenerateOutboundSecret()
+                                }
+                              >
+                                <KeyRound
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {submittingSecret
+                                    ? "Generating..."
+                                    : "Generate outbound secret"}
+                                </span>
+                              </Button>
+                            </div>
+
+                            <form
+                              onSubmit={(e) => void handleSetInboundSecret(e)}
+                              className="space-y-2 rounded-lg border border-edge bg-surface-subtle p-3"
+                            >
+                              <Field name="inbound-verify-secret">
+                                <FieldLabel htmlFor="inbound-verify-secret">
+                                  Inbound verification secret
+                                </FieldLabel>
+                                <Input
+                                  id="inbound-verify-secret"
+                                  type="password"
+                                  autoComplete="off"
+                                  value={inboundSecretInput}
+                                  onChange={(e) =>
+                                    setInboundSecretInput(e.target.value)
+                                  }
+                                  placeholder="whsec_..."
+                                  disabled={submittingSecret}
+                                />
+                              </Field>
+                              <Button
+                                type="submit"
+                                variant="secondary"
+                                size="sm"
+                                disabled={submittingSecret}
+                              >
+                                <span>Save inbound secret</span>
+                              </Button>
+                            </form>
+                          </div>
+                        ) : null}
+
+                        {loadingSecrets ? (
+                          <p className="text-sm text-ink-muted">
+                            Loading signing secrets...
+                          </p>
+                        ) : secrets.length === 0 ? (
+                          <p className="text-sm text-ink-muted">
+                            No signing secrets configured for this connection.
+                          </p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {secrets.map((secret) => (
+                              <li
+                                key={secret.secretId}
+                                data-testid={`secret-row-${secret.secretId}`}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-3"
+                              >
+                                <div className="space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Badge tone="neutral">
+                                      {secret.purpose}
+                                    </Badge>
+                                    <Badge
+                                      tone={signingSecretBadgeTone(
+                                        secret.status,
+                                      )}
+                                    >
+                                      {secret.status}
+                                    </Badge>
+                                    <span className="font-mono text-xs text-ink-secondary">
+                                      v{secret.version}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-ink-muted">
+                                    Created{" "}
+                                    {formatUtcTimestamp(secret.createdAt)} ·
+                                    Expires{" "}
+                                    {formatUtcTimestamp(secret.expiresAt)}
+                                  </p>
+                                </div>
+                                {secret.revokedAt === null ? (
+                                  <Button
+                                    type="button"
+                                    variant="danger"
+                                    size="sm"
+                                    disabled={busySecretId !== null}
+                                    onClick={() =>
+                                      void handleRevokeSecret(secret.secretId)
+                                    }
+                                  >
+                                    <Trash2
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Revoke secret</span>
+                                  </Button>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </>
+                )}
+              </div>
+            </div>
+          </TabsPanel>
+
+          <TabsPanel value="deliveries" className="mt-6 space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle as="h2">Outbound webhook deliveries</CardTitle>
+                <CardDescription>
+                  Filter delivery attempts by status or connection, inspect
+                  dead-letter reasons, and redrive eligible deliveries.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <Select
+                      value={deliveryStatusFilter}
+                      onValueChange={(value) => {
+                        if (typeof value === "string") {
+                          handleStatusFilterChange(value);
+                        }
+                      }}
+                    >
+                      <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                        Delivery status
+                      </SelectLabel>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectList>
+                          <SelectItem value="dead_letter">
+                            Dead letter
+                          </SelectItem>
+                          <SelectItem value="all">All statuses</SelectItem>
+                          <SelectItem value="pending">Pending</SelectItem>
+                          <SelectItem value="leased">Leased</SelectItem>
+                          <SelectItem value="sent">Sent</SelectItem>
+                        </SelectList>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <Select
+                      value={deliveryConnectionFilter}
+                      onValueChange={(value) => {
+                        if (typeof value === "string") {
+                          handleConnectionFilterChange(value);
+                        }
+                      }}
+                    >
+                      <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                        Connection filter
+                      </SelectLabel>
+                      <SelectTrigger>
+                        <SelectValue placeholder="All connections" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectList>
+                          <SelectItem value="all">All connections</SelectItem>
+                          {connections.map((conn) => (
+                            <SelectItem
+                              key={conn.connectionId}
+                              value={conn.connectionId}
+                            >
+                              {conn.participantDisplayName} ({conn.status})
+                            </SelectItem>
+                          ))}
+                        </SelectList>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex items-end gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setDeliveryCursor(undefined);
+                        void loadDeliveriesPage({
+                          status: deliveryStatusFilter,
+                          connectionId: deliveryConnectionFilter,
+                          beforeDeliveryId: undefined,
+                          append: false,
+                        });
+                      }}
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      <span>Reload</span>
+                    </Button>
+                    {filteredBatchConnection !== null ? (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        disabled={
+                          redrivingKey !== null ||
+                          filteredBatchConnection.status !== "active"
+                        }
+                        onClick={() =>
+                          void handleRedriveBatch(
+                            filteredBatchConnection.connectionId,
+                          )
+                        }
+                      >
+                        <RotateCw className="h-4 w-4" aria-hidden="true" />
+                        <span>Batch redrive</span>
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                {filteredBatchConnection !== null &&
+                (filteredBatchConnection.status !== "active" ||
+                  filteredBatchConnection.activeOutboundSecretCount === 0) ? (
+                  <Alert
+                    tone="warning"
+                    data-testid="redrive-connection-warning"
+                  >
+                    <AlertTitle>Connection delivery warning</AlertTitle>
+                    <AlertDescription>
+                      {filteredBatchConnection.status !== "active"
+                        ? "This connection is revoked. Dead-letter deliveries cannot be redriven until an active connection is used."
+                        : "This connection has zero active outbound signing secrets. Generate an outbound signing secret before redriving so deliveries do not dead-letter again."}
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+
+                {deliveriesError !== null ? (
+                  <Alert tone="danger">
+                    <AlertDescription>{deliveriesError}</AlertDescription>
+                  </Alert>
+                ) : null}
+                {redriveSummary !== null ? (
+                  <Alert tone="success" data-testid="redrive-summary">
+                    <AlertDescription>{redriveSummary}</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                <Separator />
+
+                {loadingDeliveries ? (
+                  <p className="text-sm text-ink-muted">
+                    Loading deliveries...
+                  </p>
+                ) : deliveries.length === 0 ? (
+                  <p className="text-sm text-ink-muted">
+                    No deliveries match the selected filter.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {deliveries.map((delivery) => {
+                      const targetConn = connectionById.get(
+                        delivery.connectionId,
+                      );
+                      const warnNoSecret =
+                        targetConn !== undefined &&
+                        targetConn.activeOutboundSecretCount === 0;
+                      const connRevoked =
+                        targetConn !== undefined &&
+                        targetConn.status !== "active";
+                      return (
+                        <li
+                          key={delivery.id}
+                          data-testid={`delivery-row-${delivery.id}`}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone={deliveryBadgeTone(delivery.status)}>
+                                {delivery.status}
+                              </Badge>
+                              <span className="text-sm font-medium text-ink">
+                                {targetConn?.participantDisplayName ??
+                                  delivery.connectionId}
+                              </span>
+                              <span className="font-mono text-xs text-ink-muted">
+                                attempts: {delivery.attempts} · gen:{" "}
+                                {delivery.redriveGeneration}
+                              </span>
+                            </div>
+                            <p className="font-mono text-xs text-ink-muted">
+                              Reason:{" "}
+                              {delivery.deadLetterReason ??
+                                delivery.lastFailureCode ??
+                                "none"}{" "}
+                              · Created {formatUtcTimestamp(delivery.createdAt)}
+                            </p>
+                            {delivery.status === "dead_letter" &&
+                            (connRevoked || warnNoSecret) ? (
+                              <p className="flex items-center gap-1 text-xs text-warning">
+                                <ShieldAlert
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {connRevoked
+                                    ? "Connection is revoked."
+                                    : "No active outbound signing secret configured."}
+                                </span>
+                              </p>
+                            ) : null}
+                          </div>
+                          {delivery.status === "dead_letter" ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={redrivingKey !== null || connRevoked}
+                              onClick={() =>
+                                void handleRedriveSingle(delivery.id)
+                              }
+                            >
+                              <RotateCw
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>Redrive</span>
+                            </Button>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                {deliveriesHasMore && nextDeliveryCursor !== null ? (
+                  <div className="flex justify-center pt-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={loadingDeliveries}
+                      onClick={() =>
+                        void loadDeliveriesPage({
+                          status: deliveryStatusFilter,
+                          connectionId: deliveryConnectionFilter,
+                          beforeDeliveryId: nextDeliveryCursor,
+                          append: true,
+                        })
+                      }
+                    >
+                      <span>Load older deliveries</span>
+                    </Button>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          </TabsPanel>
+        </Tabs>
+      </main>
+
+      <Dialog
+        open={ephemeralSecret !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            clearEphemeralSecret();
+          }
+        }}
+      >
+        <DialogBackdrop />
+        <DialogContent data-testid="copy-once-secret-dialog">
+          <DialogTitle>{ephemeralSecret?.title ?? "Secret"}</DialogTitle>
+          <DialogDescription>
+            {ephemeralSecret?.description ?? ""}
+          </DialogDescription>
+          {ephemeralSecret !== null ? (
+            <div className="mt-4 space-y-3">
+              <div className="rounded-lg border border-edge bg-surface-subtle p-3">
+                <p
+                  data-testid="copy-once-secret-value"
+                  className="break-all font-mono text-xs text-ink"
+                >
+                  {ephemeralSecret.value}
+                </p>
+                {ephemeralSecret.hint !== undefined ? (
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {ephemeralSecret.hint}
+                  </p>
+                ) : null}
+              </div>
+
+              {copyFeedback !== null ? (
+                <Alert
+                  tone={copyFeedback.tone}
+                  data-testid="copy-secret-feedback"
+                >
+                  <AlertDescription>{copyFeedback.message}</AlertDescription>
+                </Alert>
+              ) : null}
+
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void handleCopyEphemeralSecret()}
+                >
+                  {copyFeedback?.tone === "success" ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>Copy secret</span>
+                </Button>
+                <DialogClose onClick={clearEphemeralSecret}>Done</DialogClose>
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={revokeConnDialogOpen}
+        onOpenChange={(open) => setRevokeConnDialogOpen(open)}
+      >
+        <DialogBackdrop />
+        <DialogContent>
+          <DialogTitle>Revoke connection?</DialogTitle>
+          <DialogDescription>
+            Revoking{" "}
+            {selectedConnection?.participantDisplayName ?? "this connection"}{" "}
+            immediately blocks all bearer tokens, MCP OAuth sessions, SSE
+            streams, and webhook deliveries for this connection.
+          </DialogDescription>
+          <div className="mt-5 flex justify-end gap-2">
+            <DialogClose>Cancel</DialogClose>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={revokingConn}
+              onClick={() => void handleRevokeConnection()}
+            >
+              <span>{revokingConn ? "Revoking..." : "Confirm revoke"}</span>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

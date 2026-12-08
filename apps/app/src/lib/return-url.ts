@@ -6,6 +6,8 @@ export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
+const WORKSPACE_CONNECTIONS_PATH_PATTERN =
+  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/connections$/;
 const WORKSPACE_CHANNEL_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/channels\/([a-z0-9][a-z0-9-]{0,62})$/;
 const WORKSPACE_DM_PATH_PATTERN =
@@ -55,6 +57,14 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
 
   if (parsed.pathname === "/invite/continue") {
     return "/invite/continue";
+  }
+
+  if (parsed.pathname === "/oauth/continue") {
+    return "/oauth/continue";
+  }
+
+  if (WORKSPACE_CONNECTIONS_PATH_PATTERN.test(parsed.pathname)) {
+    return parsed.pathname;
   }
 
   if (WORKSPACE_CHANNEL_PATH_PATTERN.test(parsed.pathname)) {
