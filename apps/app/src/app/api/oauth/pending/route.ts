@@ -3,8 +3,8 @@ import { validateOAuthAuthorize } from "../../../../lib/api-client";
 import {
   buildPendingOAuthCookieOptions,
   encodePendingOAuthCookie,
+  getPendingOAuthCookieName,
   OAUTH_SECURITY_HEADERS,
-  PENDING_OAUTH_COOKIE_NAME,
 } from "../../../../lib/oauth-cookie";
 import {
   jsonError,
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     { status: 200, headers: OAUTH_SECURITY_HEADERS },
   );
   response.cookies.set(
-    PENDING_OAUTH_COOKIE_NAME,
+    getPendingOAuthCookieName(),
     encoded,
     buildPendingOAuthCookieOptions(),
   );

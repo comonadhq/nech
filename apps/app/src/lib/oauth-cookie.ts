@@ -1,3 +1,4 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./origin";
 import { isRecord } from "./shared";
 
@@ -5,6 +6,52 @@ export const PENDING_OAUTH_COOKIE_NAME = "nech_pending_oauth";
 export const PENDING_OAUTH_MAX_AGE_SECONDS = 600;
 const MAX_PENDING_OAUTH_COOKIE_BYTES = 3500;
 const MAX_FUTURE_CLOCK_SKEW_MS = 60_000;
+const OAUTH_COOKIE_DEV_KEY_SYMBOL = Symbol.for("nech.pendingOAuthCookieKey");
+
+export function getPendingOAuthCookieName(
+  canonicalOrigin: string = getCanonicalWebOrigin(),
+): string {
+  return canonicalOrigin.startsWith("https://")
+    ? `__Host-${PENDING_OAUTH_COOKIE_NAME}`
+    : PENDING_OAUTH_COOKIE_NAME;
+}
+
+function resolvePendingOAuthSigningSecret(
+  explicitSecret?: string,
+  canonicalOrigin: string = getCanonicalWebOrigin(),
+): Buffer | undefined {
+  const configured = (
+    explicitSecret ??
+    process.env.NECH_OAUTH_COOKIE_SECRET ??
+    ""
+  ).trim();
+  if (configured.length >= 32) {
+    return Buffer.from(configured, "utf8");
+  }
+  if (configured.length > 0) {
+    return undefined;
+  }
+  if (
+    process.env.NODE_ENV === "production" &&
+    canonicalOrigin.startsWith("https://")
+  ) {
+    return undefined;
+  }
+  const existing: unknown = Reflect.get(
+    globalThis,
+    OAUTH_COOKIE_DEV_KEY_SYMBOL,
+  );
+  if (existing instanceof Uint8Array && existing.byteLength === 32) {
+    return Buffer.from(existing);
+  }
+  const generated = randomBytes(32);
+  Reflect.set(globalThis, OAUTH_COOKIE_DEV_KEY_SYMBOL, generated);
+  return generated;
+}
+
+function signPendingOAuthPayload(encodedPayload: string, key: Buffer): Buffer {
+  return createHmac("sha256", key).update(encodedPayload, "utf8").digest();
+}
 
 export const OAUTH_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   ...NO_STORE_HEADERS,
@@ -62,31 +109,79 @@ function readRequiredBoundedString(
 
 export function encodePendingOAuthCookie(
   payload: PendingOAuthCookiePayload,
+  options?: {
+    readonly secret?: string;
+    readonly canonicalOrigin?: string;
+  },
 ): string | undefined {
-  const json = JSON.stringify(payload);
-  const encoded = Buffer.from(json, "utf8").toString("base64url");
-  if (encoded.length > MAX_PENDING_OAUTH_COOKIE_BYTES) {
+  const signingKey = resolvePendingOAuthSigningSecret(
+    options?.secret,
+    options?.canonicalOrigin,
+  );
+  if (signingKey === undefined) {
     return undefined;
   }
-  return encoded;
+  const json = JSON.stringify(payload);
+  const encodedPayload = Buffer.from(json, "utf8").toString("base64url");
+  const signature = signPendingOAuthPayload(
+    encodedPayload,
+    signingKey,
+  ).toString("base64url");
+  const signedCookie = `${encodedPayload}.${signature}`;
+  if (signedCookie.length > MAX_PENDING_OAUTH_COOKIE_BYTES) {
+    return undefined;
+  }
+  return signedCookie;
 }
 
 export function decodePendingOAuthCookie(
   rawCookie: string | undefined,
   nowMs: number = Date.now(),
+  options?: {
+    readonly secret?: string;
+    readonly canonicalOrigin?: string;
+  },
 ): DecodedPendingOAuthCookie {
   if (rawCookie === undefined || rawCookie.trim() === "") {
     return { ok: false, reason: "missing" };
   }
+  if (rawCookie.length > MAX_PENDING_OAUTH_COOKIE_BYTES) {
+    return { ok: false, reason: "malformed" };
+  }
+  const dotIndex = rawCookie.indexOf(".");
   if (
-    rawCookie.length > MAX_PENDING_OAUTH_COOKIE_BYTES ||
-    !/^[A-Za-z0-9_-]+$/.test(rawCookie)
+    dotIndex <= 0 ||
+    dotIndex !== rawCookie.lastIndexOf(".") ||
+    dotIndex === rawCookie.length - 1
+  ) {
+    return { ok: false, reason: "malformed" };
+  }
+  const encodedPayload = rawCookie.slice(0, dotIndex);
+  const encodedSignature = rawCookie.slice(dotIndex + 1);
+  if (
+    !/^[A-Za-z0-9_-]+$/.test(encodedPayload) ||
+    !/^[A-Za-z0-9_-]+$/.test(encodedSignature)
+  ) {
+    return { ok: false, reason: "malformed" };
+  }
+  const signingKey = resolvePendingOAuthSigningSecret(
+    options?.secret,
+    options?.canonicalOrigin,
+  );
+  if (signingKey === undefined) {
+    return { ok: false, reason: "malformed" };
+  }
+  const expectedSignature = signPendingOAuthPayload(encodedPayload, signingKey);
+  const providedSignature = Buffer.from(encodedSignature, "base64url");
+  if (
+    providedSignature.length !== expectedSignature.length ||
+    !timingSafeEqual(providedSignature, expectedSignature)
   ) {
     return { ok: false, reason: "malformed" };
   }
   let parsed: unknown;
   try {
-    const decoded = Buffer.from(rawCookie, "base64url").toString("utf8");
+    const decoded = Buffer.from(encodedPayload, "base64url").toString("utf8");
     parsed = JSON.parse(decoded);
   } catch {
     return { ok: false, reason: "malformed" };
@@ -104,7 +199,7 @@ export function decodePendingOAuthCookie(
   );
   const scope = readOptionalBoundedString(parsed.scope, 512);
   const resource = readOptionalBoundedString(parsed.resource, 2048);
-  const state = readOptionalBoundedString(parsed.state, 1024);
+  const state = readOptionalBoundedString(parsed.state, 512);
   if (
     clientId === undefined ||
     redirectUri === undefined ||

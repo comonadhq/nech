@@ -4,6 +4,7 @@ import {
   buildPendingOAuthCookieOptions,
   decodePendingOAuthCookie,
   encodePendingOAuthCookie,
+  getPendingOAuthCookieName,
   OAUTH_SECURITY_HEADERS,
   PENDING_OAUTH_MAX_AGE_SECONDS,
 } from "../src/lib/oauth-cookie";
@@ -84,7 +85,35 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
       reason: "malformed",
     });
 
+    const forgedUnsigned = Buffer.from(
+      JSON.stringify({
+        client_id: "11111111-1111-4111-8111-111111111111",
+        redirect_uri: "http://127.0.0.1:49152/callback",
+        response_type: "code",
+        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        code_challenge_method: "S256",
+        issuedAtMs,
+      }),
+      "utf8",
+    ).toString("base64url");
+    expect(decodePendingOAuthCookie(forgedUnsigned, issuedAtMs)).toEqual({
+      ok: false,
+      reason: "malformed",
+    });
+
+    const tampered = `${encoded.slice(0, -1)}${encoded.endsWith("A") ? "B" : "A"}`;
+    expect(decodePendingOAuthCookie(tampered, issuedAtMs)).toEqual({
+      ok: false,
+      reason: "malformed",
+    });
+
     const opts = buildPendingOAuthCookieOptions("https://app.nech.example");
+    expect(getPendingOAuthCookieName("https://app.nech.example")).toBe(
+      "__Host-nech_pending_oauth",
+    );
+    expect(getPendingOAuthCookieName("http://localhost:3700")).toBe(
+      "nech_pending_oauth",
+    );
     expect(opts).toEqual({
       httpOnly: true,
       sameSite: "lax",

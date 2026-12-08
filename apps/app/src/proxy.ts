@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  buildClearPendingOAuthCookieOptions,
+  decodePendingOAuthCookie,
+  getPendingOAuthCookieName,
+} from "./lib/oauth-cookie";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
 import { sanitizeReturnUrl } from "./lib/return-url";
 import {
@@ -155,6 +160,20 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const response = NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
+    if (pathname === "/oauth/continue") {
+      const cookieName = getPendingOAuthCookieName();
+      const rawPending = request.cookies.get(cookieName)?.value;
+      if (
+        rawPending !== undefined &&
+        !decodePendingOAuthCookie(rawPending).ok
+      ) {
+        response.cookies.set(
+          cookieName,
+          "",
+          buildClearPendingOAuthCookieOptions(),
+        );
+      }
+    }
     return response;
   }
 

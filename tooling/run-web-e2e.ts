@@ -309,6 +309,9 @@ async function main(): Promise<number> {
           NECH_API_URL: API_ORIGIN,
           NECH_PUBLIC_API_URL: API_ORIGIN,
           NECH_WEB_ORIGIN: WEB_ORIGIN,
+          NECH_OAUTH_COOKIE_SECRET:
+            process.env.NECH_OAUTH_COOKIE_SECRET ??
+            randomBytes(32).toString("base64url"),
         },
       },
     );

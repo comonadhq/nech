@@ -8,8 +8,8 @@ import {
 import {
   buildClearPendingOAuthCookieOptions,
   decodePendingOAuthCookie,
+  getPendingOAuthCookieName,
   OAUTH_SECURITY_HEADERS,
-  PENDING_OAUTH_COOKIE_NAME,
   type PendingOAuthRequestParams,
 } from "../../../../lib/oauth-cookie";
 import { UUID_PATTERN } from "../../../../lib/return-url";
@@ -40,7 +40,7 @@ function isParticipantScope(value: unknown): value is ParticipantScopeDto {
 
 function withClearedOAuthCookie(response: NextResponse): NextResponse {
   response.cookies.set(
-    PENDING_OAUTH_COOKIE_NAME,
+    getPendingOAuthCookieName(),
     "",
     buildClearPendingOAuthCookieOptions(),
   );
@@ -182,7 +182,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const source = body.source === "cookie" ? "cookie" : "inline";
   let oauthParams: PendingOAuthRequestParams;
   if (source === "cookie") {
-    const rawCookie = request.cookies.get(PENDING_OAUTH_COOKIE_NAME)?.value;
+    const rawCookie = request.cookies.get(getPendingOAuthCookieName())?.value;
     const decoded = decodePendingOAuthCookie(rawCookie);
     if (!decoded.ok) {
       return withClearedOAuthCookie(

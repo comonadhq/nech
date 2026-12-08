@@ -239,6 +239,20 @@ export function OAuthConsentClient({
         }),
       });
       if (response.status === 401) {
+        if (state.source === "inline" && state.rawParams !== undefined) {
+          try {
+            await fetch("/api/oauth/pending", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                accept: "application/json",
+              },
+              body: JSON.stringify(state.rawParams),
+            });
+          } catch {
+            void 0;
+          }
+        }
         window.location.assign("/login?next=%2Foauth%2Fcontinue");
         return;
       }

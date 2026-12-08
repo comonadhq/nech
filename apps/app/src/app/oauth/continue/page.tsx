@@ -11,7 +11,7 @@ import {
 } from "../../../lib/api-client";
 import {
   decodePendingOAuthCookie,
-  PENDING_OAUTH_COOKIE_NAME,
+  getPendingOAuthCookieName,
 } from "../../../lib/oauth-cookie";
 import { getAccessToken } from "../../../lib/supabase-server";
 
@@ -24,7 +24,7 @@ export default async function OAuthContinuePage() {
   }
 
   const cookieStore = await cookies();
-  const rawCookie = cookieStore.get(PENDING_OAUTH_COOKIE_NAME)?.value;
+  const rawCookie = cookieStore.get(getPendingOAuthCookieName())?.value;
   const decoded = decodePendingOAuthCookie(rawCookie);
   if (!decoded.ok) {
     return (
