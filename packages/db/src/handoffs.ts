@@ -953,19 +953,12 @@ export async function createHandoffInTx(
         error: { _tag: "Forbidden", reason: "caller principal is not active" },
       };
     case "forbidden_membership":
-      return {
-        ok: false,
-        error: {
-          _tag: "ConversationUnavailable",
-          reason: "conversation is unavailable",
-        },
-      };
     case "forbidden_source_membership":
       return {
         ok: false,
         error: {
           _tag: "ConversationUnavailable",
-          reason: "source conversation is unavailable to sender or recipient",
+          reason: "conversation is unavailable",
         },
       };
     case "conversation_archived":

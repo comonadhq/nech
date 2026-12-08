@@ -4115,6 +4115,8 @@ declare
   v_cid uuid;
   v_conv record;
   v_return_conv record;
+  v_return_conv_found boolean := false;
+  v_all_sources_found boolean := true;
   v_existing public.handoffs%rowtype;
   v_verified_ver_count integer := 0;
   v_verified_msg_count integer := 0;
@@ -4393,10 +4395,7 @@ begin
          and c.id = v_cid
        for no key update;
 
-      if not found then
-        return query select 'forbidden_membership'::text, null::uuid, null::text, null::uuid, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false;
-        return;
-      end if;
+      v_return_conv_found := found;
     else
       select c.id
         into v_conv
@@ -4406,11 +4405,15 @@ begin
        for share;
 
       if not found then
-        return query select 'forbidden_source_membership'::text, null::uuid, null::text, null::uuid, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false;
-        return;
+        v_all_sources_found := false;
       end if;
     end if;
   end loop;
+
+  if not v_return_conv_found then
+    return query select 'forbidden_membership'::text, null::uuid, null::text, null::uuid, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false;
+    return;
+  end if;
 
   perform 1
     from public.conversation_members cm
@@ -4525,6 +4528,11 @@ begin
       return query select 'dm_peer_revoked'::text, null::uuid, null::text, null::uuid, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false;
       return;
     end if;
+  end if;
+
+  if not v_all_sources_found then
+    return query select 'forbidden_source_membership'::text, null::uuid, null::text, null::uuid, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false;
+    return;
   end if;
 
   foreach v_cid in array v_all_conv_ids

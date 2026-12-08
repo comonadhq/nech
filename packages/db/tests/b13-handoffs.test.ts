@@ -311,7 +311,118 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
     });
     expect(rejectedThirdParty.ok).toBe(false);
     if (!rejectedThirdParty.ok) {
-      expect(rejectedThirdParty.error._tag).toBe("ConversationUnavailable");
+      expect(rejectedThirdParty.error).toEqual({
+        _tag: "ConversationUnavailable",
+        reason: "conversation is unavailable",
+      });
+    }
+
+    const nonexistentLowConvId = must(
+      parseConversationId("00000000-0000-4000-8000-000000000001"),
+    );
+    const bogusRecipient = must(parseParticipantId(randomUUID()));
+    const oracleExistingRecipient = await createHandoff(rlsDb, thirdMember, {
+      conversationId: returnConvId,
+      recipientParticipantId: bogusRecipient,
+      requestId: null,
+      title: "Oracle probe existing",
+      objective: "Must not reveal private channel existence",
+      summary: "Probe",
+      expectedResult: "InvalidInput",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: privateSrcConvId,
+          messageId: privMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`ho-oracle-a-${randomUUID()}`)),
+    });
+    const oracleMissingRecipient = await createHandoff(rlsDb, thirdMember, {
+      conversationId: returnConvId,
+      recipientParticipantId: bogusRecipient,
+      requestId: null,
+      title: "Oracle probe missing",
+      objective: "Must match existing private channel response",
+      summary: "Probe",
+      expectedResult: "InvalidInput",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: nonexistentLowConvId,
+          messageId: privMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`ho-oracle-b-${randomUUID()}`)),
+    });
+    expect(oracleExistingRecipient.ok).toBe(false);
+    expect(oracleMissingRecipient.ok).toBe(false);
+    if (!oracleExistingRecipient.ok && !oracleMissingRecipient.ok) {
+      expect(oracleExistingRecipient.error._tag).toBe("InvalidInput");
+      expect(oracleMissingRecipient.error).toEqual(
+        oracleExistingRecipient.error,
+      );
+    }
+
+    const oracleArchivedExisting = await createHandoff(rlsDb, owner, {
+      conversationId: archivedSrcConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Oracle archived existing",
+      objective: "Archived check precedes source existence",
+      summary: "Probe",
+      expectedResult: "Conflict",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: privateSrcConvId,
+          messageId: privMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`ho-oracle-c-${randomUUID()}`)),
+    });
+    const oracleArchivedMissing = await createHandoff(rlsDb, owner, {
+      conversationId: archivedSrcConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Oracle archived missing",
+      objective: "Archived check matches missing source",
+      summary: "Probe",
+      expectedResult: "Conflict",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: nonexistentLowConvId,
+          messageId: privMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`ho-oracle-d-${randomUUID()}`)),
+    });
+    expect(oracleArchivedExisting.ok).toBe(false);
+    expect(oracleArchivedMissing.ok).toBe(false);
+    if (!oracleArchivedExisting.ok && !oracleArchivedMissing.ok) {
+      expect(oracleArchivedExisting.error._tag).toBe("Conflict");
+      expect(oracleArchivedMissing.error).toEqual(oracleArchivedExisting.error);
     }
 
     const created = await createHandoff(rlsDb, owner, {
