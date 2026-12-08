@@ -504,7 +504,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     );
   });
 
-  test("[control:b10-oauth-pkce] [control:b10-oauth-resource] [control:b10-oauth-token-contract] [control:b10-oauth-tx-commit] [control:b10-oauth-replay-family] enforces authorize validation, S256 PKCE, RFC 8707 resource, form-only token contract, committed burns, and replay family revocation", async () => {
+  test("[control:b10-oauth-pkce-http] [control:b10-oauth-resource-http] [control:b10-oauth-token-contract] [control:b10-oauth-tx-commit-http] [control:b10-oauth-replay-family] enforces authorize validation, S256 PKCE, RFC 8707 resource, form-only token contract, committed burns, and replay family revocation", async () => {
     const regRes = await registerClient(app, {
       client_name: "PKCE Lifecycle Client",
       redirect_uris: ["http://127.0.0.1/callback"],
@@ -833,7 +833,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     );
   });
 
-  test("[control:b10-mcp-http-edge] [control:b10-oauth-audience] [control:b10-oauth-admin-revoke-family] [control:b10-oauth-revoke-client] enforces /mcp 401/403/405/CORS, derived workspace MCP SDK calls, audience isolation, admin synchronous family revoke, and client-owned /oauth/revoke", async () => {
+  test("[control:b10-mcp-http-edge] [control:b10-oauth-audience-http] [control:b10-oauth-admin-revoke-family-http] [control:b10-oauth-revoke-client-http] enforces /mcp 401/403/405/CORS, derived workspace MCP SDK calls, audience isolation, admin synchronous family revoke, and client-owned /oauth/revoke", async () => {
     const regA = await registerClient(app, {
       client_name: "MCP Client A",
       redirect_uris: ["https://mcp-a.example.com/callback"],
@@ -1180,7 +1180,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     expect(revokedRefresh.status).toBe(400);
   });
 
-  test("[control:b10-secrets-door] [control:b10-signing-secret-meta] GET /v1/connection-signing-secrets returns admin-only metadata with zero ciphertext or plaintext bytes and enforces 403/404 isolation", async () => {
+  test("[control:b10-secrets-door-http] [control:b10-signing-secret-meta-http] GET /v1/connection-signing-secrets returns admin-only metadata with zero ciphertext or plaintext bytes and enforces 403/404 isolation", async () => {
     const rawInboundSentinel = `whsec_${randomBytes(32).toString("base64")}`;
     const setInbound = await app.fetch(
       new Request(`${PUBLIC_API_ORIGIN}/v1/connection-signing-secrets`, {

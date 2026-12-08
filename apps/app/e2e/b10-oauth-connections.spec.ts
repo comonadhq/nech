@@ -147,7 +147,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b10-oauth-web-handoff] [control:b10-web-a11y] proves OAuth 2.1 discovery, security headers, unverified inline block, login cookie resume, logout clear, non-admin verified Deny, admin approval, /mcp tool calls, and refresh replay revocation", async ({
+  test("[control:b10-oauth-web-handoff] [control:b10-web-a11y-oauth] proves OAuth 2.1 discovery, security headers, unverified inline block, login cookie resume, logout clear, non-admin verified Deny, admin approval, /mcp tool calls, and refresh replay revocation", async ({
     browser,
   }) => {
     const prmRes = await fetch(
@@ -419,7 +419,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     }
   });
 
-  test("[control:b10-web-connections-edge] [control:b10-web-a11y] enforces 403/404 gates, Connections CRUD with SSRF preservation, PAT rotation, MCP non-rotate, copy-once secret hygiene, signing secrets, dead-letter redrive, and 0 axe violations", async ({
+  test("[control:b10-web-connections-edge] [control:b10-web-a11y-connections] enforces 403/404 gates, Connections CRUD with SSRF preservation, PAT rotation, MCP non-rotate, copy-once secret hygiene, signing secrets, dead-letter redrive, and 0 axe violations", async ({
     browser,
   }) => {
     const memberContext = await browser.newContext();
