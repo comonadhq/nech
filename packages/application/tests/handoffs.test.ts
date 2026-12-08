@@ -417,14 +417,19 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     const completedCommands: CompleteHandoffExportCommand[] = [];
     let completeOutcomeMode: "committed" | "stale_lease" | "db_error" =
       "committed";
-    let putDelayMs = 0;
+    let putGate: {
+      readonly onStarted: () => void;
+      readonly release: Promise<void>;
+    } | null = null;
 
     const objectStoreService: ArtefactObjectStoreService = {
       ensurePrivateBucket: () => Effect.void,
       putObject: (input) =>
         Effect.promise(async () => {
-          if (putDelayMs > 0) {
-            await Bun.sleep(putDelayMs);
+          const gate = putGate;
+          if (gate !== null) {
+            gate.onStarted();
+            await gate.release;
           }
           storedObjects.set(input.objectKey, new Uint8Array(input.bytes));
         }),
@@ -575,20 +580,30 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     expect(storedObjects.size).toBe(1);
 
     completeOutcomeMode = "committed";
-    putDelayMs = 40;
+    let resolvePutStarted: () => void = () => {};
+    let resolvePutRelease: () => void = () => {};
+    const putStarted = new Promise<void>((resolve) => {
+      resolvePutStarted = resolve;
+    });
+    const putRelease = new Promise<void>((resolve) => {
+      resolvePutRelease = resolve;
+    });
+    putGate = { onStarted: resolvePutStarted, release: putRelease };
     const fiber = Effect.runFork(
       handoffExportPipeline({
         workspaceId: wsId,
         handoffExportId: exportId,
       }).pipe(Effect.provide(baseLayer)),
     );
-    await Bun.sleep(15);
-    await Effect.runPromise(Fiber.interrupt(fiber));
+    await putStarted;
+    const interruptDone = Effect.runPromise(Fiber.interrupt(fiber));
+    resolvePutRelease();
+    await interruptDone;
+    putGate = null;
     expect(completedCommands[completedCommands.length - 1]?.resultStatus).toBe(
       "ready",
     );
     expect(storedObjects.size).toBe(2);
-    putDelayMs = 0;
 
     const readyEvents: { workspaceId: string; artefactVersionId: string }[] =
       [];
