@@ -1,6 +1,8 @@
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
+  authenticateMcpOAuthToken,
+  isMcpAccessToken,
   isStreamTicket,
   listWorkspacesForHumanJwt,
   parseUserId,
@@ -13,6 +15,7 @@ import {
   type ParticipantPrincipal,
   type Result,
   type VerifiedHumanJwtClaims,
+  type WorkspaceId,
 } from "@nech/auth";
 import { isRecord } from "@nech/runtime";
 import {
@@ -317,4 +320,56 @@ export async function authenticateHttpRequest(
     parsedWorkspace.value,
     now,
   );
+}
+
+export async function authenticateMcpHttpRequest(
+  headers: Headers,
+  deps: RequestAuthDeps,
+  expectedResource: string,
+): Promise<Result<ParticipantPrincipal, AuthFailure>> {
+  const token = parseBearerHeader(headers.get("authorization"));
+  if (token === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "missing or malformed bearer authorization",
+      },
+    };
+  }
+  if (isStreamTicket(token)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "stream tickets are valid only on GET /v1/realtime/events",
+      },
+    };
+  }
+  if (isMcpAccessToken(token)) {
+    const rawWorkspaceId = headers.get("x-nech-workspace-id");
+    let optionalExpectedWorkspaceId: WorkspaceId | undefined;
+    if (rawWorkspaceId !== null) {
+      const parsedWorkspace = parseWorkspaceId(rawWorkspaceId);
+      if (!parsedWorkspace.ok) {
+        return {
+          ok: false,
+          error: {
+            _tag: "Unauthenticated",
+            reason: "invalid x-nech-workspace-id header",
+          },
+        };
+      }
+      optionalExpectedWorkspaceId = parsedWorkspace.value;
+    }
+    const now = deps.now ?? (() => new Date());
+    return authenticateMcpOAuthToken(
+      deps.lookupStore,
+      token,
+      expectedResource,
+      optionalExpectedWorkspaceId,
+      now,
+    );
+  }
+  return authenticateHttpRequest(headers, deps);
 }

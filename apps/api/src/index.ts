@@ -1,6 +1,7 @@
 export {
   authenticateHttpRequest,
   authenticateHumanBootstrapRequest,
+  authenticateMcpHttpRequest,
   createJoseJwtVerifier,
   discoverHumanWorkspacesRequest,
   parseBearerHeader,
@@ -29,7 +30,20 @@ export {
   type BunServerTimeoutTarget,
   type WorkspaceCreateRateLimitConfig,
 } from "./main";
-export { handleStatelessMcpRequest } from "./mcp";
+export { handleStatelessMcpRequest, type McpRequestOptions } from "./mcp";
+export {
+  applyPublicOAuthCorsHeaders,
+  DEFAULT_WEB_ORIGIN,
+  formatOAuthTokenResult,
+  handlePublicOAuthCorsPreflight,
+  MAX_OAUTH_BODY_BYTES,
+  mountOAuthRoutes,
+  parseApiOriginConfig,
+  type ApiOriginConfig,
+  type OAuthRegisterRateLimitConfig,
+  type OAuthRouteDeps,
+  type OAuthTokenHttpResponse,
+} from "./oauth";
 export { buildOpenApiDocument, type OpenApiDocument } from "./openapi";
 export {
   createRealtimeBroker,

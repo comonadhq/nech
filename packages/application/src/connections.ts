@@ -1,4 +1,10 @@
-import type { ParticipantPrincipal } from "@nech/auth";
+import type {
+  ConnectionId,
+  OAuthClientId,
+  ParticipantPrincipal,
+  ParticipantScope,
+  WorkspaceId,
+} from "@nech/auth";
 import {
   Forbidden,
   type CanonicalDestinationUrl,
@@ -17,6 +23,7 @@ import {
   type ListConnectionCredentialsCommand,
   type ListDeliveriesQuery,
   type ListDeliveriesSnapshot,
+  type ListSigningSecretsCommand,
   type RedriveDeliveriesCommand,
   type RedriveDeliveriesSnapshot,
   type RevokeConnectionCommand,
@@ -30,6 +37,7 @@ import {
   type SecretUnavailable,
   type SetSigningSecretCommand,
   type SetSigningSecretSnapshot,
+  type SigningSecretMetadataSnapshot,
   type StorageUnavailable,
   type Unauthenticated,
   type UpdateConnectionCommand,
@@ -65,6 +73,23 @@ export class DestinationResolver extends Context.Service<
   DestinationResolver,
   DestinationResolverService
 >()("@nech/application/DestinationResolver") {}
+
+export interface IssueOAuthCodeTxCommand {
+  readonly clientId: OAuthClientId;
+  readonly connectionId: ConnectionId;
+  readonly redirectUri: string;
+  readonly resource: string;
+  readonly codeChallenge: string;
+  readonly scopes: readonly ParticipantScope[];
+}
+
+export interface IssuedOAuthCodeSnapshot {
+  readonly code: string;
+  readonly workspaceId: WorkspaceId;
+  readonly connectionId: ConnectionId;
+  readonly scopes: readonly ParticipantScope[];
+  readonly expiresAt: Date;
+}
 
 export interface ConnectionAdminScope {
   readonly assertWorkspaceAdmin: () => Effect.Effect<
@@ -105,6 +130,15 @@ export interface ConnectionAdminScope {
   readonly revokeSigningSecret: (
     command: RevokeSigningSecretCommand,
   ) => Effect.Effect<RevokedSigningSecretSnapshot, ConnectionScopeFailure>;
+  readonly listSigningSecrets: (
+    command: ListSigningSecretsCommand,
+  ) => Effect.Effect<
+    readonly SigningSecretMetadataSnapshot[],
+    ConnectionScopeFailure
+  >;
+  readonly issueOAuthCode: (
+    command: IssueOAuthCodeTxCommand,
+  ) => Effect.Effect<IssuedOAuthCodeSnapshot, ConnectionScopeFailure>;
   readonly listDeliveries: (
     query: ListDeliveriesQuery,
   ) => Effect.Effect<ListDeliveriesSnapshot, DeliveryAdminScopeFailure>;
@@ -191,6 +225,13 @@ export interface ConnectionServiceShape {
     command: RevokeSigningSecretCommand,
   ) => Effect.Effect<
     RevokedSigningSecretSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly listSigningSecrets: (
+    command: ListSigningSecretsCommand,
+  ) => Effect.Effect<
+    readonly SigningSecretMetadataSnapshot[],
     Unauthenticated | ConnectionScopeFailure,
     ParticipantInvocation
   >;
@@ -303,6 +344,8 @@ export const ConnectionServiceLive: Layer.Layer<
         runTx((scope) => scope.setSigningSecret(command)),
       revokeSigningSecret: (command) =>
         runTx((scope) => scope.revokeSigningSecret(command)),
+      listSigningSecrets: (command) =>
+        runTx((scope) => scope.listSigningSecrets(command)),
       listDeliveries: (query) => runTx((scope) => scope.listDeliveries(query)),
       redriveDeliveries: (command) =>
         runTx((scope) => scope.redriveDeliveries(command)),

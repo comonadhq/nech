@@ -1164,6 +1164,67 @@ export interface RevokeSigningSecretResponseDto {
   readonly secretId: string;
 }
 
+export interface ListSigningSecretsInputDto {
+  readonly connectionId: string;
+}
+
+export interface SigningSecretMetadataDto {
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly expiresAt: string | null;
+  readonly purpose: "inbound_verify" | "outbound_sign";
+  readonly revokedAt: string | null;
+  readonly secretId: string;
+  readonly status: "active" | "overlapping" | "expired" | "revoked";
+  readonly version: number;
+  readonly workspaceId: string;
+}
+
+export interface ListSigningSecretsResponseDto {
+  readonly secrets: readonly ({
+    readonly connectionId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string | null;
+    readonly purpose: "inbound_verify" | "outbound_sign";
+    readonly revokedAt: string | null;
+    readonly secretId: string;
+    readonly status: "active" | "overlapping" | "expired" | "revoked";
+    readonly version: number;
+    readonly workspaceId: string;
+  })[];
+}
+
+export interface ApproveOAuthInputDto {
+  readonly clientId: string;
+  readonly codeChallenge: string;
+  readonly codeChallengeMethod: "S256";
+  readonly redirectUri: string;
+  readonly resource?: string;
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+  readonly state?: string;
+  readonly target: {
+    readonly connectionId: string;
+    readonly mode: "existing";
+  } | {
+    readonly displayName: string;
+    readonly mode: "create";
+    readonly participantKind: "agent" | "service";
+    readonly provider?: string;
+  } | {
+    readonly mode: "existing-participant";
+    readonly participantId: string;
+    readonly provider?: string;
+  };
+}
+
+export interface ApproveOAuthResponseDto {
+  readonly code: string;
+  readonly connectionId: string;
+  readonly expiresAt: string;
+  readonly redirectTo: string;
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+}
+
 export interface InboxPollInputDto {
   readonly afterCursor?: string;
   readonly limit?: number;

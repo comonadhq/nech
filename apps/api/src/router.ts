@@ -5,6 +5,7 @@ import {
 } from "@nech/auth";
 import {
   addConversationMemberContract,
+  approveOAuthContract,
   archiveChannelContract,
   createChannelContract,
   createConnectionContract,
@@ -22,6 +23,7 @@ import {
   listConnectionsContract,
   listDeliveriesContract,
   listMessageRevisionsContract,
+  listSigningSecretsContract,
   listThreadMessagesContract,
   listWorkspaceInvitesContract,
   markConversationReadContract,
@@ -114,6 +116,7 @@ export interface ApiContext {
   readonly runtime: NechProcessRuntime;
   readonly auth: ApiAuthState;
   readonly signal?: AbortSignal | undefined;
+  readonly canonicalMcpResource?: string | undefined;
 }
 
 const t = initTRPC
@@ -1051,6 +1054,31 @@ export function createAppRouter() {
           ),
         ),
 
+      listSigningSecrets: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "GET",
+            path: "/v1/connection-signing-secrets",
+            status: 200,
+          },
+          description:
+            "List signing secret metadata (purpose, version, status, expiry, revocation) for a Connection without secret bytes or key identifiers",
+          contract: {
+            inputJsonSchema: listSigningSecretsContract.inputJsonSchema,
+            outputJsonSchema: listSigningSecretsContract.outputJsonSchema,
+          },
+        })
+        .input(listSigningSecretsContract.inputStandardSchema)
+        .output(listSigningSecretsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListSigningSecrets(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
       revokeSigningSecret: authorizedProcedure
         .meta({
           access: "workspace-admin",
@@ -1144,6 +1172,33 @@ export function createAppRouter() {
             await ctx.runtime.runRedriveDeliveries(ctx.principal, input, {
               signal: ctx.signal,
             }),
+          ),
+        ),
+    }),
+
+    oauth: t.router({
+      approve: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/oauth/approve", status: 201 },
+          description:
+            "Approve an MCP OAuth 2.1 authorization request as a Workspace owner or admin and mint a single-use authorization code",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: approveOAuthContract.inputJsonSchema,
+            outputJsonSchema: approveOAuthContract.outputJsonSchema,
+          },
+        })
+        .input(approveOAuthContract.inputStandardSchema)
+        .output(approveOAuthContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runApproveOAuth(
+              ctx.principal,
+              input,
+              ctx.canonicalMcpResource ?? "http://127.0.0.1:3701/mcp",
+              { signal: ctx.signal },
+            ),
           ),
         ),
     }),

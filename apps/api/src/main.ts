@@ -10,6 +10,7 @@ import {
   createRlsDb,
   validateRealtimeDirectUrl,
 } from "@nech/db";
+import { parseCanonicalPublicOrigin } from "@nech/domain";
 import {
   createInMemoryReplayStore,
   type WebhookReplayStore,
@@ -34,8 +35,10 @@ import { Hono } from "hono";
 import {
   authenticateHttpRequest,
   authenticateHumanBootstrapRequest,
+  authenticateMcpHttpRequest,
   createJoseJwtVerifier,
   discoverHumanWorkspacesRequest,
+  parseBearerHeader,
 } from "./auth";
 import {
   extractApiErrorSpec,
@@ -44,6 +47,14 @@ import {
   toApiErrorDto,
 } from "./errors";
 import { handleStatelessMcpRequest } from "./mcp";
+import {
+  applyPublicOAuthCorsHeaders,
+  DEFAULT_WEB_ORIGIN,
+  handlePublicOAuthCorsPreflight,
+  mountOAuthRoutes,
+  parseApiOriginConfig,
+  type OAuthRegisterRateLimitConfig,
+} from "./oauth";
 import { buildOpenApiDocument } from "./openapi";
 import {
   createRealtimeBroker,
@@ -103,11 +114,16 @@ export interface ApiAppDeps {
   readonly maxOwnedWorkspaces?: number;
   readonly realtimeBroker?: RealtimeBroker;
   readonly realtimeAllowedOrigins?: readonly string[];
+  readonly publicApiOrigin?: string | undefined;
+  readonly webOrigin?: string | undefined;
+  readonly trustProxy?: boolean | undefined;
+  readonly oauthRegisterRateLimit?: OAuthRegisterRateLimitConfig | undefined;
 }
 
 async function resolveApiContext(
   request: Request,
   deps: ApiAppDeps,
+  canonicalMcpResource: string,
 ): Promise<ApiContext> {
   const auth = await authenticateHttpRequest(request.headers, {
     lookupStore: deps.lookupStore,
@@ -119,6 +135,7 @@ async function resolveApiContext(
       runtime: deps.runtime,
       auth: { authenticated: true, principal: auth.value },
       signal: request.signal,
+      canonicalMcpResource,
     };
   }
   return {
@@ -128,6 +145,40 @@ async function resolveApiContext(
       error: mapAuthFailureToApiError(auth.error),
     },
     signal: request.signal,
+    canonicalMcpResource,
+  };
+}
+
+async function resolveMcpApiContext(
+  request: Request,
+  deps: ApiAppDeps,
+  canonicalMcpResource: string,
+): Promise<ApiContext> {
+  const auth = await authenticateMcpHttpRequest(
+    request.headers,
+    {
+      lookupStore: deps.lookupStore,
+      jwtVerifier: deps.jwtVerifier,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+    },
+    canonicalMcpResource,
+  );
+  if (auth.ok) {
+    return {
+      runtime: deps.runtime,
+      auth: { authenticated: true, principal: auth.value },
+      signal: request.signal,
+      canonicalMcpResource,
+    };
+  }
+  return {
+    runtime: deps.runtime,
+    auth: {
+      authenticated: false,
+      error: mapAuthFailureToApiError(auth.error),
+    },
+    signal: request.signal,
+    canonicalMcpResource,
   };
 }
 
@@ -213,11 +264,46 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   const workspaceLimiter = createSlidingWindowLimiter(
     deps.workspaceCreateRateLimit ?? DEFAULT_WORKSPACE_CREATE_RATE_LIMIT,
   );
+  let publicApiOrigin = `http://127.0.0.1:${DEFAULT_API_PORT}`;
+  if (deps.publicApiOrigin !== undefined) {
+    const parsed = parseCanonicalPublicOrigin(
+      deps.publicApiOrigin,
+      "publicApiOrigin",
+      false,
+    );
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    publicApiOrigin = parsed.value;
+  }
+  let webOrigin = DEFAULT_WEB_ORIGIN;
+  if (deps.webOrigin !== undefined) {
+    const parsed = parseCanonicalPublicOrigin(
+      deps.webOrigin,
+      "webOrigin",
+      false,
+    );
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    webOrigin = parsed.value;
+  }
+  const canonicalMcpResource = `${publicApiOrigin}/mcp`;
   const app = new Hono();
 
   app.get("/health", (c) => c.json({ ok: true }));
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
+
+  mountOAuthRoutes(app, {
+    runtime: deps.runtime,
+    publicApiOrigin,
+    webOrigin,
+    canonicalMcpResource,
+    trustProxy: deps.trustProxy ?? false,
+    now: deps.now,
+    registerRateLimit: deps.oauthRegisterRateLimit,
+  });
 
   app.get("/v1/me/workspaces", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -547,7 +633,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const hasSecretProcedure = trpcPath.some((part) =>
       secretProcedurePaths.has(part),
     );
-    const ctx = await resolveApiContext(c.req.raw, deps);
+    const ctx = await resolveApiContext(c.req.raw, deps, canonicalMcpResource);
     if (!ctx.auth.authenticated) {
       c.header("Cache-Control", "no-store");
       if (hasSecretProcedure) {
@@ -596,7 +682,11 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       ) {
         c.header("Referrer-Policy", "no-referrer");
       }
-      const ctx = await resolveApiContext(c.req.raw, deps);
+      const ctx = await resolveApiContext(
+        c.req.raw,
+        deps,
+        canonicalMcpResource,
+      );
       if (!ctx.auth.authenticated) {
         return c.json(
           { error: toApiErrorDto(ctx.auth.error) },
@@ -677,9 +767,39 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     });
   }
 
+  app.options("/mcp", () => handlePublicOAuthCorsPreflight("POST, OPTIONS"));
+  app.on(["GET", "DELETE", "HEAD"], "/mcp", (c) => {
+    const headers = new Headers({
+      allow: "POST, OPTIONS",
+      "cache-control": "no-store",
+    });
+    applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
+    if (c.req.method === "HEAD") {
+      return new Response(null, { status: 405, headers });
+    }
+    headers.set("content-type", "application/json; charset=utf-8");
+    return new Response(
+      JSON.stringify({
+        error: {
+          code: "METHOD_NOT_ALLOWED",
+          message: "MCP endpoint accepts POST only",
+        },
+      }),
+      { status: 405, headers },
+    );
+  });
+
   app.post("/mcp", async (c) => {
-    const ctx = await resolveApiContext(c.req.raw, deps);
-    return handleStatelessMcpRequest(c.req.raw, ctx, doors);
+    const ctx = await resolveMcpApiContext(
+      c.req.raw,
+      deps,
+      canonicalMcpResource,
+    );
+    return handleStatelessMcpRequest(c.req.raw, ctx, doors, {
+      publicApiOrigin,
+      presentedBearer:
+        parseBearerHeader(c.req.raw.headers.get("authorization")) !== undefined,
+    });
   });
 
   const webhookDeps = {
@@ -715,6 +835,7 @@ export type ApiServerEnv = Readonly<Record<string, string | undefined>>;
 
 export interface BunServerTimeoutTarget {
   timeout(request: Request, seconds: number): void;
+  requestIP?(request: Request): { readonly address: string } | null;
 }
 
 export function createBunApiFetchHandler(app: Hono) {
@@ -731,7 +852,10 @@ export function createBunApiFetchHandler(app: Hono) {
         void 0;
       }
     }
-    return app.fetch(request);
+    const remoteAddress = server.requestIP?.(request)?.address;
+    return remoteAddress !== undefined
+      ? app.fetch(request, { remoteAddress })
+      : app.fetch(request);
   };
 }
 
@@ -770,6 +894,8 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   if (!egressPolicyResult.ok) {
     throw new Error(egressPolicyResult.error.reason);
   }
+  const port = parseApiPort(env.PORT);
+  const originConfig = parseApiOriginConfig(env, port);
 
   const issuer = env.SUPABASE_JWT_ISSUER ?? "http://127.0.0.1:55321/auth/v1";
   const audience = env.SUPABASE_JWT_AUDIENCE ?? "authenticated";
@@ -859,8 +985,10 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     webhookRegistry,
     realtimeBroker,
     realtimeAllowedOrigins: allowedOriginsResult.value,
+    publicApiOrigin: originConfig.publicApiOrigin,
+    webOrigin: originConfig.webOrigin,
+    trustProxy: originConfig.trustProxy,
   });
-  const port = parseApiPort(env.PORT);
 
   return {
     app,
