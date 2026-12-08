@@ -969,4 +969,194 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
       await listener.value.close();
     }
   });
+
+  test("re-checks live credential scopes and revocation during background ZIP export load and commit", async () => {
+    const liveAgentPartId = must(parseParticipantId(randomUUID()));
+    const liveConnId = randomUUID();
+    const liveCredId = randomUUID();
+    const liveToken = `nech_pat_${randomUUID().replace(/-/g, "")}abcdef`;
+
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${liveAgentPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Live Scope Agent')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${liveConnId}::uuid, ${wsAId}::uuid, ${liveAgentPartId}::uuid, 'mcp', 'chatgpt')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${liveCredId}::uuid, ${wsAId}::uuid, ${liveAgentPartId}::uuid, ${liveConnId}::uuid, 'machine', ${hashBearerToken(liveToken)}, array['handoffs:read', 'messages:read', 'artefacts:read'])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${returnConvId}::uuid, ${liveAgentPartId}::uuid, 'member')`;
+
+    const liveAuth = await authenticateBearerToken(
+      lookupStore,
+      liveToken,
+      wsAId,
+    );
+    expect(liveAuth.ok).toBe(true);
+    if (!liveAuth.ok) return;
+
+    const srcMsg = await appendMessage(rlsDb, owner, {
+      conversationId: returnConvId,
+      idempotencyKey: must(
+        parseIdempotencyKey(`live-scope-msg-${randomUUID()}`),
+      ),
+      blocks: [{ type: "text", text: "LIVE SCOPE SENSITIVE MESSAGE" }],
+    });
+    expect(srcMsg.ok).toBe(true);
+    if (!srcMsg.ok) return;
+
+    const handoffRes = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: liveAgentPartId,
+      requestId: null,
+      title: "Live scope export test",
+      objective: "Verify live credential checks",
+      summary: "Summary",
+      expectedResult: "Redacted on scope drop",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: returnConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(
+        parseIdempotencyKey(`live-scope-ho-${randomUUID()}`),
+      ),
+    });
+    expect(handoffRes.ok).toBe(true);
+    if (!handoffRes.ok) return;
+
+    const exp1 = await requestHandoffExport(rlsDb, liveAuth.value, {
+      handoffId: handoffRes.value.handoff.id,
+      idempotencyKey: must(
+        parseIdempotencyKey(`live-scope-exp1-${randomUUID()}`),
+      ),
+    });
+    expect(exp1.ok).toBe(true);
+    if (!exp1.ok) return;
+
+    await admin`update private.credentials
+       set scopes = array['handoffs:read', 'artefacts:read']
+     where id = ${liveCredId}::uuid`;
+
+    const wp1 = await authorizeWorkerHandoffExport(
+      exportLookup,
+      wsAId,
+      exp1.value.export.id,
+    );
+    expect(wp1.ok).toBe(true);
+    if (!wp1.ok) return;
+
+    const claim1 = await claimHandoffExport(workerDb, wp1.value, 90);
+    expect(claim1.ok && claim1.value.kind === "claimed").toBe(true);
+    if (!claim1.ok || claim1.value.kind !== "claimed") return;
+
+    const ctx1 = await loadHandoffExportContext(
+      workerDb,
+      wp1.value,
+      claim1.value.claim.leaseToken,
+    );
+    expect(ctx1).toMatchObject({ ok: true, value: { kind: "ok" } });
+    if (!ctx1.ok || ctx1.value.kind !== "ok") return;
+    expect(ctx1.value.context.items[0]).toMatchObject({
+      itemKind: "message",
+      redacted: true,
+      reason: "access_lost",
+    });
+
+    await admin`update private.credentials
+       set revoked_at = now()
+     where id = ${liveCredId}::uuid`;
+
+    const commitRevoked = await completeHandoffExport(workerDb, wp1.value, {
+      handoffExportId: exp1.value.export.id,
+      leaseToken: claim1.value.claim.leaseToken,
+      resultStatus: "ready",
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      title: "Revoked Export",
+      filename: "revoked.zip",
+      manifestSha256: "a".repeat(64),
+      archiveSha256: "b".repeat(64),
+      archiveSizeBytes: 128,
+      redactedItemCount: 1,
+      errorReason: null,
+      retryDelaySeconds: 15,
+    });
+    expect(commitRevoked.ok).toBe(true);
+    if (commitRevoked.ok) {
+      expect(commitRevoked.value.kind).toBe("requester_access_lost");
+      expect(commitRevoked.value.status).toBe("failed");
+    }
+
+    await admin`update private.credentials
+       set revoked_at = null,
+           scopes = array['handoffs:read', 'messages:read', 'artefacts:read']
+     where id = ${liveCredId}::uuid`;
+
+    const exp2 = await requestHandoffExport(rlsDb, liveAuth.value, {
+      handoffId: handoffRes.value.handoff.id,
+      idempotencyKey: must(
+        parseIdempotencyKey(`live-scope-exp2-${randomUUID()}`),
+      ),
+    });
+    expect(exp2.ok).toBe(true);
+    if (!exp2.ok) return;
+
+    const wp2 = await authorizeWorkerHandoffExport(
+      exportLookup,
+      wsAId,
+      exp2.value.export.id,
+    );
+    expect(wp2.ok).toBe(true);
+    if (!wp2.ok) return;
+
+    const claim2 = await claimHandoffExport(workerDb, wp2.value, 90);
+    expect(claim2.ok && claim2.value.kind === "claimed").toBe(true);
+    if (!claim2.ok || claim2.value.kind !== "claimed") return;
+
+    const ctx2 = await loadHandoffExportContext(
+      workerDb,
+      wp2.value,
+      claim2.value.claim.leaseToken,
+    );
+    expect(ctx2).toMatchObject({ ok: true, value: { kind: "ok" } });
+    if (!ctx2.ok || ctx2.value.kind !== "ok") return;
+    expect(ctx2.value.context.items[0]?.redacted).toBe(false);
+
+    await admin`update private.credentials
+       set scopes = array['handoffs:read', 'artefacts:read']
+     where id = ${liveCredId}::uuid`;
+
+    const commitScopeDropped = await completeHandoffExport(
+      workerDb,
+      wp2.value,
+      {
+        handoffExportId: exp2.value.export.id,
+        leaseToken: claim2.value.claim.leaseToken,
+        resultStatus: "ready",
+        artefactId: generateArtefactId(),
+        versionId: generateArtefactVersionId(),
+        title: "Dropped Scope Export",
+        filename: "dropped.zip",
+        manifestSha256: "c".repeat(64),
+        archiveSha256: "d".repeat(64),
+        archiveSizeBytes: 128,
+        redactedItemCount: 0,
+        errorReason: null,
+        retryDelaySeconds: 15,
+        usedMessagesRead: true,
+        usedArtefactsRead: false,
+      },
+    );
+    expect(commitScopeDropped.ok).toBe(true);
+    if (commitScopeDropped.ok) {
+      expect(commitScopeDropped.value.kind).toBe("requester_access_lost");
+      expect(commitScopeDropped.value.status).toBe("failed");
+    }
+  });
 });

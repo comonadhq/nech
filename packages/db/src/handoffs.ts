@@ -411,6 +411,8 @@ export interface CompleteHandoffExportInputRecord {
   readonly redactedItemCount: number;
   readonly errorReason: string | null;
   readonly retryDelaySeconds: number;
+  readonly usedMessagesRead?: boolean | undefined;
+  readonly usedArtefactsRead?: boolean | undefined;
 }
 
 export interface CompleteHandoffExportResult {
@@ -3060,7 +3062,9 @@ export async function completeHandoffExportInTx(
         ${input.archiveSizeBytes}::bigint,
         ${input.redactedItemCount}::integer,
         ${input.errorReason}::text,
-        ${input.retryDelaySeconds}::integer
+        ${input.retryDelaySeconds}::integer,
+        ${input.usedMessagesRead ?? false}::boolean,
+        ${input.usedArtefactsRead ?? false}::boolean
       )
     `);
     const first = rows[0];

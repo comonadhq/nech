@@ -1303,6 +1303,8 @@ export const handoffExports = pgTable(
     conversationId: uuid("conversation_id").notNull(),
     handoffId: uuid("handoff_id").notNull(),
     requestedByParticipantId: uuid("requested_by_participant_id").notNull(),
+    requestedByCredentialId: uuid("requested_by_credential_id"),
+    requestedByConnectionId: uuid("requested_by_connection_id"),
     status: text("status").default("pending").notNull(),
     schemaVersion: text("schema_version").default("nech.handoff.v1").notNull(),
     artefactId: uuid("artefact_id"),

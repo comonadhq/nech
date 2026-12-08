@@ -1,6 +1,6 @@
 begin;
 
-select plan(455);
+select plan(456);
 
 select is(
   (
@@ -4143,11 +4143,11 @@ select is(
 select is(
   (
     select count(*)::integer
-    from unnest(array['lease_token', 'lease_expires_at', 'next_attempt_at', 'attempt', 'payload_hash', 'requester_can_read_messages', 'requester_can_read_artefacts']) as col
+    from unnest(array['lease_token', 'lease_expires_at', 'next_attempt_at', 'attempt', 'payload_hash', 'requester_can_read_messages', 'requester_can_read_artefacts', 'requested_by_credential_id', 'requested_by_connection_id']) as col
     where has_column_privilege('nech_tenant', 'public.handoff_exports', col, 'SELECT')
   ),
   0,
-  'nech_tenant lacks SELECT privilege on all 7 internal lease, retry, scope, and hash columns of handoff_exports'
+  'nech_tenant lacks SELECT privilege on all 9 internal lease, retry, scope, credential, connection, and hash columns of handoff_exports'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -4172,6 +4172,7 @@ set local role nech_tenant;
 select throws_ok($$select * from private.claim_handoff_export_in_tx(gen_random_uuid(), 90)$$, '42501', null, 'nech_tenant cannot execute claim_handoff_export_in_tx');
 select throws_ok($$select * from private.load_handoff_export_context_in_tx(gen_random_uuid(), gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute load_handoff_export_context_in_tx');
 select throws_ok($$select * from private.complete_handoff_export_in_tx(gen_random_uuid(), gen_random_uuid(), 'failed', null, null, null, null, null, null, null, 0, 'err', 15)$$, '42501', null, 'nech_tenant cannot execute complete_handoff_export_in_tx');
+select throws_ok($$select * from private.check_handoff_export_requester_auth_in_tx('10000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, null, null, false)$$, '42501', null, 'nech_tenant cannot execute check_handoff_export_requester_auth_in_tx');
 select throws_ok($$select * from private.list_due_handoff_exports_for_worker(null, null, 10)$$, '42501', null, 'nech_tenant cannot execute list_due_handoff_exports_for_worker');
 select throws_ok($$select * from private.lookup_handoff_export_for_worker('10000000-0000-4000-8000-000000000001'::uuid, gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute lookup_handoff_export_for_worker');
 select throws_ok($$select * from private.publish_artefact_core_in_tx('70000000-0000-4000-8000-000000000001'::uuid, gen_random_uuid(), gen_random_uuid(), '20000000-0000-4000-8000-000000000001'::uuid, null, 'T', null, 'a.zip', 'application/zip', 'application/zip', 10, repeat('a', 64), 'k', repeat('a', 64))$$, '42501', null, 'nech_tenant cannot execute publish_artefact_core_in_tx');
@@ -4886,12 +4887,13 @@ select is(
         'complete_handoff_export_in_tx',
         'publish_artefact_core_in_tx',
         'lock_and_verify_clean_artefact_versions_in_tx',
-        'load_artefact_version_for_handoff_export_in_tx'
+        'load_artefact_version_for_handoff_export_in_tx',
+        'check_handoff_export_requester_auth_in_tx'
       )
       and p.provolatile = 'v'
   ),
-  12,
-  'all 9 B13 handoff RPCs and 3 internal artefact helpers are declared volatile'
+  13,
+  'all 9 B13 handoff RPCs and 4 internal helpers are declared volatile'
 );
 
 select * from finish();

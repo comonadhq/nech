@@ -426,6 +426,8 @@ export interface CompleteHandoffExportCommand {
   readonly redactedItemCount: number;
   readonly errorReason: string | null;
   readonly retryDelaySeconds: number;
+  readonly usedMessagesRead?: boolean | undefined;
+  readonly usedArtefactsRead?: boolean | undefined;
 }
 
 export interface CompleteHandoffExportOutcome {
@@ -526,6 +528,8 @@ export type HandoffExportDecision =
       readonly manifestSha256: string;
       readonly redactedItemCount: number;
       readonly retryDelaySeconds: number;
+      readonly usedMessagesRead: boolean;
+      readonly usedArtefactsRead: boolean;
     }
   | {
       readonly kind: "commit_failure";
@@ -792,6 +796,12 @@ export function claimAndBuildHandoffExport(
       manifestSha256: built.value.manifestSha256,
       redactedItemCount: built.value.redactedItemCount,
       retryDelaySeconds,
+      usedMessagesRead: manifestItems.some(
+        (item) => item.itemKind === "message" && !item.redacted,
+      ),
+      usedArtefactsRead: manifestItems.some(
+        (item) => item.itemKind === "artefact_version" && !item.redacted,
+      ),
     } as const;
   });
 }
@@ -972,6 +982,8 @@ export function commitHandoffExport(
             redactedItemCount: decision.redactedItemCount,
             errorReason: null,
             retryDelaySeconds: decision.retryDelaySeconds,
+            usedMessagesRead: decision.usedMessagesRead,
+            usedArtefactsRead: decision.usedArtefactsRead,
           })
           .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
 

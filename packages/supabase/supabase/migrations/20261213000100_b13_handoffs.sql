@@ -2134,6 +2134,8 @@ create table if not exists public.handoff_exports (
   conversation_id uuid not null,
   handoff_id uuid not null,
   requested_by_participant_id uuid not null,
+  requested_by_credential_id uuid null,
+  requested_by_connection_id uuid null,
   status text not null default 'pending',
   schema_version text not null default 'nech.handoff.v1',
   artefact_id uuid null,
@@ -5460,8 +5462,8 @@ declare
   v_credential_id uuid := private.current_credential_id();
   v_connection_id uuid := private.current_connection_id();
   v_contact_id uuid := private.current_contact_id();
-  v_can_read_messages boolean := private.has_scope('messages:read');
-  v_can_read_artefacts boolean := private.has_scope('artefacts:read');
+  v_can_read_messages boolean := false;
+  v_can_read_artefacts boolean := false;
   v_payload_hash text;
   v_conversation_id uuid;
   v_handoff public.handoffs%rowtype;
@@ -5510,6 +5512,9 @@ begin
     return query select 'forbidden_participant'::text, null::uuid, null::uuid, null::uuid, null::text, null::text, null::uuid, null::uuid, null::text, null::text, null::bigint, 0, null::text, null::timestamptz, null::timestamptz, null::timestamptz, false;
     return;
   end if;
+
+  v_can_read_messages := private.has_scope('messages:read');
+  v_can_read_artefacts := private.has_scope('artefacts:read');
 
   select h.conversation_id
     into v_conversation_id
@@ -5619,6 +5624,8 @@ begin
     conversation_id,
     handoff_id,
     requested_by_participant_id,
+    requested_by_credential_id,
+    requested_by_connection_id,
     status,
     schema_version,
     redacted_item_count,
@@ -5635,6 +5642,8 @@ begin
     v_handoff.conversation_id,
     v_handoff.id,
     v_caller_id,
+    v_credential_id,
+    v_connection_id,
     'pending',
     'nech.handoff.v1',
     0,
@@ -5859,6 +5868,102 @@ begin
 end;
 $$;
 
+create or replace function private.check_handoff_export_requester_auth_in_tx(
+  p_workspace_id uuid,
+  p_participant_id uuid,
+  p_credential_id uuid,
+  p_connection_id uuid,
+  p_lock boolean
+)
+returns table (
+  is_active boolean,
+  can_read_handoffs boolean,
+  can_read_messages boolean,
+  can_read_artefacts boolean
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_cred record;
+  v_cred_scopes text[] := null;
+  v_conn_found boolean := false;
+begin
+  if private.current_principal_kind() is distinct from 'worker'
+     or p_workspace_id is null
+     or p_participant_id is null
+     or p_workspace_id is distinct from private.current_workspace_id() then
+    return query select false, false, false, false;
+    return;
+  end if;
+
+  if p_credential_id is not null then
+    if coalesce(p_lock, false) then
+      select c.scopes
+        into v_cred
+        from private.credentials c
+       where c.workspace_id = p_workspace_id
+         and c.id = p_credential_id
+         and c.participant_id = p_participant_id
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+       for share;
+    else
+      select c.scopes
+        into v_cred
+        from private.credentials c
+       where c.workspace_id = p_workspace_id
+         and c.id = p_credential_id
+         and c.participant_id = p_participant_id
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp());
+    end if;
+
+    if not found then
+      return query select false, false, false, false;
+      return;
+    end if;
+    v_cred_scopes := v_cred.scopes;
+  end if;
+
+  if p_connection_id is not null then
+    if coalesce(p_lock, false) then
+      perform 1
+        from public.connections cn
+       where cn.workspace_id = p_workspace_id
+         and cn.id = p_connection_id
+         and cn.participant_id = p_participant_id
+         and cn.revoked_at is null
+       for share;
+      v_conn_found := found;
+    else
+      select exists (
+        select 1
+          from public.connections cn
+         where cn.workspace_id = p_workspace_id
+           and cn.id = p_connection_id
+           and cn.participant_id = p_participant_id
+           and cn.revoked_at is null
+      ) into v_conn_found;
+    end if;
+
+    if not v_conn_found then
+      return query select false, false, false, false;
+      return;
+    end if;
+  end if;
+
+  return query
+    select
+      true,
+      (v_cred_scopes is null or 'handoffs:read' = any(v_cred_scopes)),
+      (v_cred_scopes is null or 'messages:read' = any(v_cred_scopes)),
+      (v_cred_scopes is null or 'artefacts:read' = any(v_cred_scopes));
+end;
+$$;
+
 create or replace function private.load_handoff_export_context_in_tx(
   p_handoff_export_id uuid,
   p_lease_token uuid
@@ -5880,6 +5985,7 @@ declare
   v_bound_export_id uuid := private.current_handoff_export_id();
   v_exp public.handoff_exports%rowtype;
   v_handoff public.handoffs%rowtype;
+  v_auth record;
   v_requester record;
   v_contact_scopes text[] := null;
   v_can_read_messages boolean := false;
@@ -5915,6 +6021,21 @@ begin
 
   if not found then
     return query select 'stale_lease'::text, null::jsonb, null::jsonb, null::jsonb, null::jsonb;
+    return;
+  end if;
+
+  select *
+    into v_auth
+    from private.check_handoff_export_requester_auth_in_tx(
+      v_workspace_id,
+      v_exp.requested_by_participant_id,
+      v_exp.requested_by_credential_id,
+      v_exp.requested_by_connection_id,
+      false
+    );
+
+  if not coalesce(v_auth.is_active, false) or not coalesce(v_auth.can_read_handoffs, false) then
+    return query select 'requester_access_lost'::text, null::jsonb, null::jsonb, null::jsonb, null::jsonb;
     return;
   end if;
 
@@ -5957,8 +6078,10 @@ begin
   end if;
 
   v_can_read_messages := v_exp.requester_can_read_messages
+    and coalesce(v_auth.can_read_messages, false)
     and (v_contact_scopes is null or 'messages:read' = any(v_contact_scopes));
   v_can_read_artefacts := v_exp.requester_can_read_artefacts
+    and coalesce(v_auth.can_read_artefacts, false)
     and (v_contact_scopes is null or 'artefacts:read' = any(v_contact_scopes));
 
   select *
@@ -6203,7 +6326,9 @@ create or replace function private.complete_handoff_export_in_tx(
   p_archive_size_bytes bigint,
   p_redacted_item_count integer,
   p_error_reason text,
-  p_retry_delay_seconds integer
+  p_retry_delay_seconds integer,
+  p_used_messages_read boolean default false,
+  p_used_artefacts_read boolean default false
 )
 returns table (
   outcome text,
@@ -6222,8 +6347,11 @@ declare
   v_bound_export_id uuid := private.current_handoff_export_id();
   v_peek record;
   v_exp public.handoff_exports%rowtype;
+  v_auth record;
   v_requester record;
   v_contact_scopes text[] := null;
+  v_live_can_read_messages boolean := false;
+  v_live_can_read_artefacts boolean := false;
   v_title text := case when p_title is null then null else pg_catalog.btrim(p_title, E' \t\r\n') end;
   v_filename text := case when p_filename is null then null else pg_catalog.btrim(p_filename, E' \t\r\n') end;
   v_manifest_sha text := case when p_manifest_sha256 is null then null else pg_catalog.lower(pg_catalog.btrim(p_manifest_sha256, E' \t\r\n')) end;
@@ -6274,7 +6402,12 @@ begin
     return;
   end if;
 
-  select he.conversation_id, he.handoff_id, he.requested_by_participant_id
+  select
+    he.conversation_id,
+    he.handoff_id,
+    he.requested_by_participant_id,
+    he.requested_by_credential_id,
+    he.requested_by_connection_id
     into v_peek
     from public.handoff_exports he
    where he.workspace_id = v_workspace_id
@@ -6284,6 +6417,16 @@ begin
     return query select 'not_found'::text, null::text, null::integer, null::uuid, null::uuid;
     return;
   end if;
+
+  select *
+    into v_auth
+    from private.check_handoff_export_requester_auth_in_tx(
+      v_workspace_id,
+      v_peek.requested_by_participant_id,
+      v_peek.requested_by_credential_id,
+      v_peek.requested_by_connection_id,
+      true
+    );
 
   perform 1
     from public.contacts ct
@@ -6339,7 +6482,10 @@ begin
   v_now := pg_catalog.clock_timestamp();
 
   if p_result_status = 'ready' then
-    if v_requester.id is null or v_requester.revoked_at is not null then
+    if not coalesce(v_auth.is_active, false)
+       or not coalesce(v_auth.can_read_handoffs, false)
+       or v_requester.id is null
+       or v_requester.revoked_at is not null then
       update public.handoff_exports he
          set status = 'failed',
              error_reason = 'requester_access_lost',
@@ -6377,6 +6523,29 @@ begin
         return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
         return;
       end if;
+    end if;
+
+    v_live_can_read_messages := v_exp.requester_can_read_messages
+      and coalesce(v_auth.can_read_messages, false)
+      and (v_contact_scopes is null or 'messages:read' = any(v_contact_scopes));
+    v_live_can_read_artefacts := v_exp.requester_can_read_artefacts
+      and coalesce(v_auth.can_read_artefacts, false)
+      and (v_contact_scopes is null or 'artefacts:read' = any(v_contact_scopes));
+
+    if (coalesce(p_used_messages_read, false) and not v_live_can_read_messages)
+       or (coalesce(p_used_artefacts_read, false) and not v_live_can_read_artefacts) then
+      update public.handoff_exports he
+         set status = 'failed',
+             error_reason = 'requester_access_lost',
+             lease_token = null,
+             lease_expires_at = null,
+             completed_at = v_now,
+             updated_at = v_now
+       where he.workspace_id = v_workspace_id
+         and he.id = v_exp.id;
+
+      return query select 'requester_access_lost'::text, 'failed'::text, v_exp.attempt, null::uuid, null::uuid;
+      return;
     end if;
 
     if not exists (
@@ -6472,7 +6641,9 @@ begin
 end;
 $$;
 
-grant create on schema private to nech_audit_writer, nech_artefact_writer, nech_message_writer, nech_delivery_writer, nech_handoff_writer;
+grant create on schema private to nech_auth_helper, nech_audit_writer, nech_artefact_writer, nech_message_writer, nech_delivery_writer, nech_handoff_writer;
+
+alter function private.check_handoff_export_requester_auth_in_tx(uuid, uuid, uuid, uuid, boolean) owner to nech_auth_helper;
 
 alter function private.resolve_artefact_download_in_tx(uuid, integer, boolean) owner to nech_artefact_writer;
 alter function private.revoke_artefact_in_tx(uuid, integer, text) owner to nech_artefact_writer;
@@ -6501,9 +6672,9 @@ alter function private.list_due_handoff_exports_for_worker(timestamptz, uuid, in
 alter function private.lookup_handoff_export_for_worker(uuid, uuid) owner to nech_handoff_writer;
 alter function private.claim_handoff_export_in_tx(uuid, integer) owner to nech_handoff_writer;
 alter function private.load_handoff_export_context_in_tx(uuid, uuid) owner to nech_handoff_writer;
-alter function private.complete_handoff_export_in_tx(uuid, uuid, text, uuid, uuid, text, text, text, text, bigint, integer, text, integer) owner to nech_handoff_writer;
+alter function private.complete_handoff_export_in_tx(uuid, uuid, text, uuid, uuid, text, text, text, text, bigint, integer, text, integer, boolean, boolean) owner to nech_handoff_writer;
 
-revoke create on schema private from nech_audit_writer, nech_artefact_writer, nech_message_writer, nech_delivery_writer, nech_handoff_writer;
+revoke create on schema private from nech_auth_helper, nech_audit_writer, nech_artefact_writer, nech_message_writer, nech_delivery_writer, nech_handoff_writer;
 
 revoke all on function util.are_valid_handoff_text_array(jsonb, integer, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer;
 revoke all on function util.are_valid_handoff_citations(jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer;
@@ -6536,7 +6707,8 @@ revoke all on function private.list_due_handoff_exports_for_worker(timestamptz, 
 revoke all on function private.lookup_handoff_export_for_worker(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer;
 revoke all on function private.claim_handoff_export_in_tx(uuid, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer;
 revoke all on function private.load_handoff_export_context_in_tx(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer;
-revoke all on function private.complete_handoff_export_in_tx(uuid, uuid, text, uuid, uuid, text, text, text, text, bigint, integer, text, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer;
+revoke all on function private.check_handoff_export_requester_auth_in_tx(uuid, uuid, uuid, uuid, boolean) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer;
+revoke all on function private.complete_handoff_export_in_tx(uuid, uuid, text, uuid, uuid, text, text, text, text, bigint, integer, text, integer, boolean, boolean) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer;
 
 grant execute on function util.are_valid_handoff_text_array(jsonb, integer, integer) to nech_tenant, nech_auth_helper, nech_audit_writer, nech_handoff_writer;
 grant execute on function util.are_valid_handoff_citations(jsonb) to nech_tenant, nech_auth_helper, nech_audit_writer, nech_handoff_writer;
@@ -6579,7 +6751,8 @@ grant execute on function private.list_due_handoff_exports_for_worker(timestampt
 grant execute on function private.lookup_handoff_export_for_worker(uuid, uuid) to nech_worker_runtime;
 grant execute on function private.claim_handoff_export_in_tx(uuid, integer) to nech_worker;
 grant execute on function private.load_handoff_export_context_in_tx(uuid, uuid) to nech_worker;
-grant execute on function private.complete_handoff_export_in_tx(uuid, uuid, text, uuid, uuid, text, text, text, text, bigint, integer, text, integer) to nech_worker;
+grant execute on function private.check_handoff_export_requester_auth_in_tx(uuid, uuid, uuid, uuid, boolean) to nech_handoff_writer;
+grant execute on function private.complete_handoff_export_in_tx(uuid, uuid, text, uuid, uuid, text, text, text, text, bigint, integer, text, integer, boolean, boolean) to nech_worker;
 
 drop trigger if exists handoffs_guard_update on public.handoffs;
 create trigger handoffs_guard_update
