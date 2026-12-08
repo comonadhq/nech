@@ -1,10 +1,21 @@
 import {
+  ArtefactObjectStore,
+  ArtefactUnitOfWork,
   ConnectionUnitOfWork,
   OAuthStore,
+  ObjectAlreadyExists,
+  ObjectNotFound,
+  ObjectTooLarge,
   RequestUnitOfWork,
   UnitOfWork,
   WorkspaceBootstrap,
   type AdminCancelOutcome,
+  type ArtefactDownloadTxFailure,
+  type ArtefactMutationTxFailure,
+  type ArtefactObjectStoreService,
+  type ArtefactQueryTxFailure,
+  type ArtefactRepository,
+  type ArtefactUnitOfWorkService,
   type BootstrapInvitePreviewFailure,
   type BootstrapInviteRedeemFailure,
   type BootstrapWorkspaceCreateFailure,
@@ -18,6 +29,7 @@ import {
   type IssueStreamTicketTxInput,
   type MessageTransactionScope,
   type OAuthStoreService,
+  type PreflightPublishOutcome,
   type RealtimeTicketTxFailure,
   type RequestMutationTxFailure,
   type RequestQueryTxFailure,
@@ -31,6 +43,7 @@ import type { ParticipantPrincipal, SecretCipher, UserId } from "@nech/auth";
 import {
   addConversationMemberInTx,
   adminCancelRequestInTx,
+  adminRevokeArtefactInTx,
   appendMessageInTx,
   archiveChannelInTx,
   createChannelInTx,
@@ -41,6 +54,7 @@ import {
   deleteMessageInTx,
   editMessageInTx,
   exchangeCode,
+  getArtefactInTx,
   getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
@@ -49,6 +63,7 @@ import {
   isWorkspaceAdminInTx,
   joinPublicChannelInTx,
   leaveConversationInTx,
+  listArtefactsInTx,
   listChannelInstructionsInTx,
   listConnectionCredentialsInTx,
   listConnectionSigningSecretsInTx,
@@ -62,13 +77,17 @@ import {
   lookupOAuthClient,
   markConversationReadInTx,
   pollInboxInTx,
+  preflightPublishArtefactInTx,
   previewWorkspaceInvite,
+  publishArtefactVersionInTx,
   publishChannelInstructionsInTx,
   redeemWorkspaceInvite,
   redriveDeliveriesInTx,
   refreshToken,
   registerOAuthClient,
   removeConversationMemberInTx,
+  resolveArtefactDownloadInTx,
+  revokeArtefactInTx,
   revokeConnectionInTx,
   revokeConnectionSecretInTx,
   revokeCredentialInTx,
@@ -83,6 +102,7 @@ import {
   updateConnectionDestinationInTx,
   withRlsTransaction,
   type AppendFailure as DbAppendFailure,
+  type ArtefactDbFailure,
   type ConnectionAdminFailure as DbConnectionAdminFailure,
   type ConversationLifecycleFailure as DbConversationFailure,
   type DeliveryAdminFailure as DbDeliveryAdminFailure,
@@ -101,6 +121,11 @@ import {
   type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
 import {
+  ArtefactNotReady,
+  ArtefactQuarantined,
+  ArtefactRevoked,
+  ArtefactScanFailed,
+  ArtefactUnavailable,
   Conflict,
   ConnectionUnavailable,
   ConversationUnavailable,
@@ -163,6 +188,11 @@ import {
   type WorkspaceShellSnapshot,
 } from "@nech/domain";
 import { Effect, Exit, Fiber, Layer } from "effect";
+import { redactSecrets } from "./redaction";
+import type {
+  ArtefactObjectStoreClient,
+  ArtefactObjectStoreError,
+} from "./storage-client";
 
 function mapDbFailure(
   error: DbAppendFailure | StorageFailure,
@@ -1493,4 +1523,361 @@ export function makeRequestUnitOfWorkLayer(
   rlsDb: RlsDb,
 ): Layer.Layer<RequestUnitOfWork> {
   return Layer.succeed(RequestUnitOfWork, makeRequestUnitOfWorkService(rlsDb));
+}
+
+function mapArtefactMutationFailure(
+  error: ArtefactDbFailure,
+): ArtefactMutationTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "RequestUnavailable":
+      return new RequestUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({ reason: error.reason });
+    case "ArtefactRevoked":
+      return new ArtefactRevoked({ reason: error.reason });
+    case "IdempotencyConflict":
+      return new IdempotencyConflict({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "ArtefactNotReady":
+    case "ArtefactQuarantined":
+    case "ArtefactScanFailed":
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapArtefactDownloadFailure(
+  error: ArtefactDbFailure,
+): ArtefactDownloadTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({ reason: error.reason });
+    case "ArtefactRevoked":
+      return new ArtefactRevoked({ reason: error.reason });
+    case "ArtefactNotReady":
+      return new ArtefactNotReady({
+        reason: error.reason,
+        scanStatus: error.scanStatus,
+      });
+    case "ArtefactQuarantined":
+      return new ArtefactQuarantined({ reason: error.reason });
+    case "ArtefactScanFailed":
+      return new ArtefactScanFailed({ reason: error.reason });
+    case "ConversationUnavailable":
+    case "RequestUnavailable":
+    case "MessageUnavailable":
+    case "IdempotencyConflict":
+    case "Conflict":
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapArtefactQueryFailure(
+  error: ArtefactDbFailure,
+): ArtefactQueryTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({ reason: error.reason });
+    case "ConversationUnavailable":
+    case "RequestUnavailable":
+    case "MessageUnavailable":
+    case "ArtefactNotReady":
+    case "ArtefactQuarantined":
+    case "ArtefactScanFailed":
+    case "ArtefactRevoked":
+    case "IdempotencyConflict":
+    case "Conflict":
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
+  return {
+    preflightPublish: (input) =>
+      runDbCall<
+        PreflightPublishOutcome,
+        ArtefactDbFailure,
+        ArtefactMutationTxFailure
+      >(
+        () => preflightPublishArtefactInTx(rlsTx, input),
+        mapArtefactMutationFailure,
+      ),
+
+    publishVersion: (input) =>
+      runDbCall(
+        () => publishArtefactVersionInTx(rlsTx, input),
+        mapArtefactMutationFailure,
+      ),
+
+    resolveDownload: (input) =>
+      runDbCall(
+        () => resolveArtefactDownloadInTx(rlsTx, input),
+        mapArtefactDownloadFailure,
+      ),
+
+    listArtefacts: (query) =>
+      runDbCall(
+        () =>
+          listArtefactsInTx(rlsTx, {
+            conversationId: query.conversationId,
+            requestId: query.requestId,
+            includeRevoked: query.includeRevoked,
+            cursor: query.cursor,
+            limit: query.limit,
+          }),
+        mapArtefactQueryFailure,
+      ),
+
+    getArtefact: (artefactId) =>
+      runDbCall(
+        () => getArtefactInTx(rlsTx, artefactId),
+        mapArtefactQueryFailure,
+      ),
+
+    revokeArtefact: (command) =>
+      runDbCall(
+        () =>
+          revokeArtefactInTx(rlsTx, {
+            artefactId: command.artefactId,
+            versionNumber: command.versionNumber,
+            reason: command.reason,
+          }),
+        mapArtefactMutationFailure,
+      ),
+
+    adminRevokeArtefact: (command) =>
+      runDbCall(
+        () =>
+          adminRevokeArtefactInTx(rlsTx, {
+            artefactId: command.artefactId,
+            versionNumber: command.versionNumber,
+            reason: command.reason,
+          }),
+        mapArtefactMutationFailure,
+      ),
+  };
+}
+
+export function makeArtefactUnitOfWorkService(
+  rlsDb: RlsDb,
+): ArtefactUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (repo: ArtefactRepository) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const repo = createArtefactRepositoryScope(rlsTx);
+              const childFiber = runForkWith(run(repo));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(
+                Effect.fail(
+                  new StorageUnavailable({ reason: result.error.reason }),
+                ),
+              );
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeArtefactUnitOfWorkLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<ArtefactUnitOfWork> {
+  return Layer.succeed(
+    ArtefactUnitOfWork,
+    makeArtefactUnitOfWorkService(rlsDb),
+  );
+}
+
+function mapObjectStoreError(error: ArtefactObjectStoreError) {
+  switch (error._tag) {
+    case "ObjectNotFound":
+      return new ObjectNotFound({
+        bucket: error.bucket,
+        objectKey: error.objectKey,
+      });
+    case "ObjectAlreadyExists":
+      return new ObjectAlreadyExists({
+        bucket: error.bucket,
+        objectKey: error.objectKey,
+      });
+    case "ObjectTooLarge":
+      return new ObjectTooLarge({ maxBytes: error.maxBytes });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+export function makeArtefactObjectStoreService(
+  client: ArtefactObjectStoreClient,
+): ArtefactObjectStoreService {
+  const mapThrown = (err: unknown): StorageUnavailable =>
+    new StorageUnavailable({
+      reason: redactSecrets(err instanceof Error ? err.message : String(err)),
+    });
+
+  return {
+    ensurePrivateBucket: (bucket) =>
+      Effect.tryPromise({
+        try: () => client.ensurePrivateBucket(bucket),
+        catch: mapThrown,
+      }).pipe(
+        Effect.flatMap((res) =>
+          res.ok
+            ? Effect.void
+            : Effect.fail(
+                new StorageUnavailable({
+                  reason:
+                    res.error._tag === "StorageUnavailable"
+                      ? res.error.reason
+                      : res.error._tag,
+                }),
+              ),
+        ),
+      ),
+
+    putObject: (input) =>
+      Effect.tryPromise({
+        try: () => client.putObject(input),
+        catch: mapThrown,
+      }).pipe(
+        Effect.flatMap((res) => {
+          if (res.ok) return Effect.void;
+          const mapped = mapObjectStoreError(res.error);
+          if (mapped._tag === "ObjectNotFound") {
+            return Effect.fail(
+              new StorageUnavailable({ reason: "storage bucket not found" }),
+            );
+          }
+          return Effect.fail(mapped);
+        }),
+      ),
+
+    getObject: (bucket, objectKey, maxBytes) =>
+      Effect.tryPromise({
+        try: () => client.getObject(bucket, objectKey, maxBytes),
+        catch: mapThrown,
+      }).pipe(
+        Effect.flatMap((res) =>
+          res.ok
+            ? Effect.succeed(res.value)
+            : Effect.fail(mapObjectStoreError(res.error)),
+        ),
+      ),
+
+    deleteObject: (bucket, objectKey) =>
+      Effect.tryPromise({
+        try: () => client.deleteObject(bucket, objectKey),
+        catch: mapThrown,
+      }).pipe(
+        Effect.flatMap((res) =>
+          res.ok
+            ? Effect.void
+            : Effect.fail(
+                new StorageUnavailable({
+                  reason:
+                    res.error._tag === "StorageUnavailable"
+                      ? res.error.reason
+                      : res.error._tag,
+                }),
+              ),
+        ),
+      ),
+  };
+}
+
+export function makeArtefactObjectStoreLayer(
+  client: ArtefactObjectStoreClient,
+): Layer.Layer<ArtefactObjectStore> {
+  return Layer.succeed(
+    ArtefactObjectStore,
+    makeArtefactObjectStoreService(client),
+  );
 }

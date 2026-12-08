@@ -1,49 +1,72 @@
 import {
+  ArtefactObjectStore,
+  ArtefactScanEnvironment,
+  ArtefactScanService,
+  ArtefactScanServiceLive,
+  ArtefactScanUnitOfWork,
   DeliveryEnvironment,
   DeliveryService,
   DeliveryServiceLive,
+  LocalMalwareScannerLive,
+  MalwareScanner,
   OutboundWebhookSender,
   RequestSweepEnvironment,
   RequestSweepService,
   RequestSweepServiceLive,
   RequestSweepUnitOfWork,
   WorkerUnitOfWork,
+  type ArtefactScanEnvironmentService,
+  type ArtefactScanUnitOfWorkService,
   type ClaimedDeliveryWork,
   type CompleteDeliveryOutcome,
   type DeliveryEnvironmentService,
   type ExecuteDeliveryOptions,
   type ExpandOutboxOutcome,
+  type MalwareScannerService,
   type RequestSweepEnvironmentService,
   type RequestSweepUnitOfWorkService,
+  type RunArtefactSweepOptions,
   type RunDeliverySweepOptions,
   type RunRequestSweepOptions,
   type WorkerUnitOfWorkService,
 } from "@nech/application";
 import {
+  authorizeWorkerArtefactScan,
   authorizeWorkerOutbox,
   authorizeWorkerRequest,
   isVerifiedPrincipal,
+  parseArtefactVersionId,
+  parseWorkspaceId,
   type AuthFailure,
   type Result,
   type SecretCipher,
 } from "@nech/auth";
 import {
+  claimArtefactScan,
   claimDeliveryInTx,
+  completeArtefactScan,
   completeDelivery,
+  createPgArtefactScanLookupStore,
   createPgCredentialLookupStore,
   createPgRequestSweepLookupStore,
   createRlsDb,
   expandOutbox,
   expireRequest,
+  listDueArtefactWorkForWorker,
   listDueOutboxForWorker,
   listDueRequestsForWorker,
   loadDeliveryPayloadInTx,
+  lookupQuarantinedBlobForPurge,
+  markArtefactStorageDeleted,
   withRlsTransaction,
   type CompleteDeliveryVerdict,
   type RlsDb,
   type StorageFailure,
 } from "@nech/db";
 import {
+  ARTEFACT_SCAN_LEASE_SECONDS,
+  ARTEFACT_SCAN_SWEEP_BUDGET_MS,
+  ARTEFACT_SCAN_SWEEP_PAGE_SIZE,
   DELIVERY_CLAIM_CUTOFF_MS,
   DeliveryJobSchema,
   Forbidden,
@@ -52,12 +75,16 @@ import {
   REQUEST_SWEEP_BUDGET_MS,
   REQUEST_SWEEP_PAGE_SIZE,
   StorageUnavailable,
+  UuidStringSchema,
+  type ArtefactSweepResult,
   type AttemptVerdict,
   type DeliveryJobCommand,
   type DeliveryJobFailure,
   type DeliveryJobResult,
   type DeliverySweepResult,
   type RequestSweepResult,
+  type ScanArtefactVersionInput,
+  type ScanArtefactVersionResult,
 } from "@nech/domain";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
 import {
@@ -68,6 +95,8 @@ import {
 } from "./delivery-sender";
 import type { ResolveDestinationOptions, SendPinnedOptions } from "./egress";
 import { redactSecrets, UNEXPECTED_EXCESS_PROPERTY_MESSAGE } from "./redaction";
+import { makeArtefactObjectStoreLayer } from "./rls";
+import type { ArtefactObjectStoreClient } from "./storage-client";
 
 const deliveryJobStandardSchema = Schema.toStandardSchemaV1(DeliveryJobSchema, {
   parseOptions: { onExcessProperty: "error" },
@@ -677,6 +706,341 @@ export function createRequestSweepRuntime(
         ok: false,
         error: new StorageUnavailable({
           reason: "request expiry sweep failed unexpectedly",
+        }),
+      };
+    },
+    dispose: () => managed.dispose(),
+  };
+}
+
+const ArtefactScanJobSchema = Schema.Struct({
+  workspaceId: UuidStringSchema,
+  artefactVersionId: UuidStringSchema,
+});
+
+const artefactScanJobStandardSchema = Schema.toStandardSchemaV1(
+  ArtefactScanJobSchema,
+  { parseOptions: { onExcessProperty: "error" } },
+);
+
+export function decodeArtefactScanJob(
+  raw: unknown,
+): Effect.Effect<ScanArtefactVersionInput, InvalidInput> {
+  return Effect.tryPromise({
+    try: () =>
+      Promise.resolve(artefactScanJobStandardSchema["~standard"].validate(raw)),
+    catch: () =>
+      new InvalidInput({
+        reason: "invalid artefact scan job payload",
+        issues: ["invalid artefact scan job payload"],
+      }),
+  }).pipe(
+    Effect.flatMap((validated) => {
+      if ("issues" in validated && validated.issues !== undefined) {
+        return Effect.fail(
+          new InvalidInput({
+            reason: "invalid artefact scan job payload",
+            issues: ["invalid artefact scan job payload"],
+          }),
+        );
+      }
+      const ws = parseWorkspaceId(validated.value.workspaceId);
+      const ver = parseArtefactVersionId(validated.value.artefactVersionId);
+      if (!ws.ok || !ver.ok) {
+        return Effect.fail(
+          new InvalidInput({
+            reason: "invalid artefact scan job identifiers",
+            issues: ["invalid artefact scan job identifiers"],
+          }),
+        );
+      }
+      return Effect.succeed({
+        workspaceId: ws.value,
+        artefactVersionId: ver.value,
+      });
+    }),
+  );
+}
+
+export function makeArtefactScanUnitOfWorkService(
+  workerDb: RlsDb,
+): ArtefactScanUnitOfWorkService {
+  const lookupStore = createPgArtefactScanLookupStore(workerDb);
+  return {
+    listDueWork: (input) =>
+      Effect.tryPromise({
+        try: () =>
+          listDueArtefactWorkForWorker(workerDb, {
+            afterDueAt: input.afterDueAt,
+            afterId: input.afterId,
+            limit: input.limit,
+          }),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      ),
+
+    authorizeWorkerArtefactScan: (workspaceId, artefactVersionId) =>
+      Effect.tryPromise({
+        try: () =>
+          authorizeWorkerArtefactScan(
+            lookupStore,
+            workspaceId,
+            artefactVersionId,
+          ),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapWorkerAuthFailure(result.error)),
+        ),
+      ),
+
+    claimArtefactScan: (principal, leaseSeconds) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => claimArtefactScan(workerDb, principal, leaseSeconds),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+
+    completeArtefactScan: (principal, command) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => completeArtefactScan(workerDb, principal, command),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+
+    lookupQuarantinedBlobForPurge: (principal) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => lookupQuarantinedBlobForPurge(workerDb, principal),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+
+    markArtefactStorageDeleted: (principal) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => markArtefactStorageDeleted(workerDb, principal),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+  };
+}
+
+export function makeArtefactScanUnitOfWorkLayer(
+  workerDb: RlsDb,
+): Layer.Layer<ArtefactScanUnitOfWork> {
+  return Layer.succeed(
+    ArtefactScanUnitOfWork,
+    makeArtefactScanUnitOfWorkService(workerDb),
+  );
+}
+
+export interface CreateArtefactScanRuntimeOptions {
+  readonly objectStore: ArtefactObjectStoreClient;
+  readonly scanner?: MalwareScannerService | undefined;
+  readonly nowMs?: (() => number) | undefined;
+  readonly leaseSeconds?: number | undefined;
+  readonly pageSize?: number | undefined;
+  readonly budgetMs?: number | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
+}
+
+export type ArtefactScanProcessServices =
+  | ArtefactScanUnitOfWork
+  | ArtefactObjectStore
+  | MalwareScanner
+  | ArtefactScanEnvironment
+  | ArtefactScanService;
+
+export function createArtefactScanLayer(
+  workerDb: RlsDb,
+  options: CreateArtefactScanRuntimeOptions,
+): Layer.Layer<ArtefactScanProcessServices> {
+  const envService: ArtefactScanEnvironmentService = {
+    nowMs: options.nowMs ?? (() => Date.now()),
+    leaseSeconds: options.leaseSeconds ?? ARTEFACT_SCAN_LEASE_SECONDS,
+    defaultPageSize: options.pageSize ?? ARTEFACT_SCAN_SWEEP_PAGE_SIZE,
+    defaultBudgetMs: options.budgetMs ?? ARTEFACT_SCAN_SWEEP_BUDGET_MS,
+  };
+  const scannerLayer =
+    options.scanner !== undefined
+      ? Layer.succeed(MalwareScanner, options.scanner)
+      : LocalMalwareScannerLive;
+  const depsLayer = Layer.mergeAll(
+    makeArtefactScanUnitOfWorkLayer(workerDb),
+    makeArtefactObjectStoreLayer(options.objectStore),
+    scannerLayer,
+    Layer.succeed(ArtefactScanEnvironment, envService),
+  );
+  return Layer.provideMerge(ArtefactScanServiceLive, depsLayer);
+}
+
+export interface ArtefactScanProcessRuntime {
+  readonly runScanVersion: (
+    raw: unknown,
+  ) => Promise<
+    Result<ScanArtefactVersionResult, InvalidInput | StorageUnavailable>
+  >;
+  readonly runArtefactSweep: (
+    options?: RunArtefactSweepOptions,
+  ) => Promise<Result<ArtefactSweepResult, StorageUnavailable>>;
+  readonly dispose: () => Promise<void>;
+}
+
+export function createArtefactScanRuntime(
+  workerDb: RlsDb,
+  options: CreateArtefactScanRuntimeOptions,
+): ArtefactScanProcessRuntime {
+  const managed = ManagedRuntime.make(
+    createArtefactScanLayer(workerDb, options),
+  );
+  return {
+    runScanVersion: async (
+      raw: unknown,
+    ): Promise<
+      Result<ScanArtefactVersionResult, InvalidInput | StorageUnavailable>
+    > => {
+      const program = decodeArtefactScanJob(raw).pipe(
+        Effect.flatMap((input) =>
+          Effect.gen(function* () {
+            const service = yield* ArtefactScanService;
+            return yield* service.scanVersion(input);
+          }),
+        ),
+      );
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "artefact scan job failed unexpectedly",
+        }),
+      };
+    },
+    runArtefactSweep: async (
+      sweepOptions?: RunArtefactSweepOptions,
+    ): Promise<Result<ArtefactSweepResult, StorageUnavailable>> => {
+      const effectiveOptions: RunArtefactSweepOptions = {
+        ...sweepOptions,
+        onTargetError:
+          sweepOptions?.onTargetError ??
+          (options.onWarning !== undefined
+            ? (target, error) => {
+                options.onWarning?.(
+                  `artefact sweep target ${target.artefactVersionId} failed (${error._tag}): ${redactSecrets(error.reason)}`,
+                );
+              }
+            : undefined),
+      };
+      const program = Effect.gen(function* () {
+        const service = yield* ArtefactScanService;
+        return yield* service.sweep(effectiveOptions);
+      });
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "artefact scan sweep failed unexpectedly",
         }),
       };
     },

@@ -1,0 +1,341 @@
+{
+  "version": 1,
+  "change": "b12-s1",
+  "base": "6a92d72c8d0d873e0617de13be1f9785f367cf06",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B12-PROOF-EXECUTION-01" },
+    { "path": "apps/api/**", "obligation": "B12-UPLOAD-DOWNLOAD-01" },
+    { "path": "apps/worker/**", "obligation": "B12-WORKER-SWEEP-01" },
+    { "path": "docs/**", "obligation": "B12-SQL-ROLES-01" },
+    {
+      "path": "formal/B12Artefacts.*",
+      "obligation": "B12-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B12-PREFLIGHT-ORPHAN-01"
+    },
+    { "path": "packages/auth/**", "obligation": "B12-WORKER-AUTH-01" },
+    { "path": "packages/contracts/**", "obligation": "B12-DOORS-PARITY-01" },
+    { "path": "packages/db/**", "obligation": "B12-FENCING-CAS-01" },
+    { "path": "packages/domain/**", "obligation": "B12-SCAN-MACHINE-01" },
+    { "path": "packages/runtime/**", "obligation": "B12-STORAGE-CLIENT-01" },
+    { "path": "packages/supabase/**", "obligation": "B12-SQL-ROLES-01" },
+    { "path": "tests/**", "obligation": "B12-DRIFT-PINS-01" },
+    { "path": "tooling/**", "obligation": "B12-DRIFT-PINS-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/artefacts.ts",
+      "symbol": "ArtefactAggregate"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Request",
+      "Artefact",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Downloads and inline previews succeed only when scan_status is clean, the stored blob matches its recorded SHA-256 and byte length, and the caller is an active conversation member with artefacts:read",
+        "modelRef": "OnlyCleanDownloadable"
+      },
+      {
+        "name": "Whole-artefact revocation, version revocation, credential revocation, or conversation membership removal denies subsequent downloads immediately under FOR SHARE row locking",
+        "modelRef": "InstantRevocation"
+      },
+      {
+        "name": "Only the worker holding the active fencing lease token can commit a scan verdict or requeue; stale leases never mutate scan_status",
+        "modelRef": "StaleLeaseCannotCommit"
+      },
+      {
+        "name": "Only quarantined versions can have their Storage blob purged and marked storage_deleted_at, while terminal verdicts and revocation timestamps remain absorbing",
+        "modelRef": "QuarantinePurgeSafety"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+        "decision": "D5"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b12-s1-links.json",
+      "criteria": [
+        "B12-SQL-ROLES-01",
+        "B12-ARTEFACT-RLS-01",
+        "B12-LOCK-ORDER-01",
+        "B12-IMMUTABILITY-01",
+        "B12-AUDIT-01",
+        "B12-SCAN-MACHINE-01",
+        "B12-MIME-SCANNER-01",
+        "B12-WORKER-AUTH-01",
+        "B12-STORAGE-CLIENT-01",
+        "B12-BUCKET-PRIVATE-01",
+        "B12-FENCING-CAS-01",
+        "B12-QUARANTINE-PURGE-01",
+        "B12-RACE-LINEARIZE-01",
+        "B12-UPLOAD-DOWNLOAD-01",
+        "B12-DOORS-PARITY-01",
+        "B12-PREFLIGHT-ORPHAN-01",
+        "B12-WORKER-SWEEP-01",
+        "B12-DRIFT-PINS-01",
+        "B12-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "ArtefactOperationFailure | StorageFailure",
+      "observation": "PostgreSQL 29-table FORCE RLS across 15 restricted roles (393 pgTAP assertions), live private Supabase Storage isolation blocking anon and authenticated direct access, multi-worker fencing CAS and async quarantine purge tests, concurrent publish/revoke/leave/claim race stress with 0 PostgreSQL 40P01 deadlocks, hardened binary upload and download proxy tests, 45-case door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 13 Playwright E2E specs",
+      "rejection": "Non-clean versions return 409 ARTEFACT_NOT_READY, ARTEFACT_QUARANTINED, or ARTEFACT_SCAN_FAILED, revoked artefacts or versions return 409 ARTEFACT_REVOKED, cross-workspace or non-member lookups return uniform 404 ARTEFACT_UNAVAILABLE, oversized payloads return 413 PAYLOAD_TOO_LARGE, corrupted Storage blobs fail closed with 503 STORAGE_UNAVAILABLE, HEAD returns 405, and query or nech_mcp_ tokens return 401"
+    },
+    "objects": [
+      {
+        "name": "ArtefactScanCheck",
+        "link": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "ArtefactScanCheck"
+        }
+      },
+      {
+        "name": "ArtefactScanVerdict",
+        "link": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "ArtefactScanVerdict"
+        }
+      },
+      {
+        "name": "ScanArtefactVersionInput",
+        "link": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "ScanArtefactVersionInput"
+        }
+      },
+      {
+        "name": "ArtefactScanDecision",
+        "link": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "ArtefactScanDecision"
+        }
+      },
+      {
+        "name": "ScanArtefactVersionResult",
+        "link": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "ScanArtefactVersionResult"
+        }
+      },
+      {
+        "name": "ArtefactRepository",
+        "link": {
+          "path": "packages/application/src/artefacts.ts",
+          "symbol": "ArtefactRepository"
+        }
+      },
+      {
+        "name": "ArtefactAggregate",
+        "link": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "ArtefactAggregate"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "nextArtefactScanState",
+        "from": "ArtefactScanCheck",
+        "to": "ArtefactScanVerdict",
+        "link": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "nextArtefactScanState"
+        },
+        "effects": []
+      },
+      {
+        "name": "claimAndScanArtefact",
+        "from": "ScanArtefactVersionInput",
+        "to": "ArtefactScanDecision",
+        "link": {
+          "path": "packages/application/src/artefacts.ts",
+          "symbol": "claimAndScanArtefact"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "commitArtefactScan",
+        "from": "ArtefactScanDecision",
+        "to": "ScanArtefactVersionResult",
+        "link": {
+          "path": "packages/application/src/artefacts.ts",
+          "symbol": "commitArtefactScan"
+        },
+        "effects": ["network"]
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["claimAndScanArtefact", "commitArtefactScan"],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two artefact publish, scan, revoke, or download operations are equal when they converge on identical SHA-256 provenance, scan_status, fencing lease outcome, revocation state, Storage purge state, and audit rows under the global artefacts-before-artefact_versions lock order",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b12-scan-fencing"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b12-access-revocation"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b12-malware-quarantine"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b12-no-deadlock"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:b12-preflight-orphan"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:b12-worker-sweep"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b12-artefacts.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "NOLOGIN NOBYPASSRLS nech_artefact_writer SECURITY DEFINER RPCs over 29 FORCE RLS tables and 15 restricted roles, hidden storage_bucket and storage_object_key columns omitted from nech_tenant grants, private Supabase Storage bucket provisioning and single-module configured Storage egress inside packages/runtime/src/egress.ts, preflight upload and orphan cleanup, secret-free scan-artefact-version WorkerPrincipal bound to nech.artefact_version_id, and FOR SHARE download linearization with SHA-256 verification",
+    "callersKnow": [
+      "Active conversation members upload binary artefacts up to 25 MiB via POST /v1/artefacts/upload or publish up to 1 MiB via 3-door JSON doors (publish_artefact), receiving immutable version metadata with scan_status=pending and zero client-visible Storage keys",
+      "Authorized members download verified clean, unrevoked versions through GET /v1/artefacts/:artefactId/download with hardened attachment headers (nosniff, sandbox, no-store, X-Nech-Sha256) or read bounded 64 KiB UTF-8 previews on safe allowlisted MIME types via get_artefact",
+      "Authors and workspace admins revoke artefacts or individual versions immediately via artefacts.revoke or admin-only artefacts.adminRevoke (excluded from MCP), while the secret-free worker scans pending uploads (including revoked ones) and asynchronously purges quarantined blobs"
+    ],
+    "deletionTest": "Removing nech_artefact_writer, hidden storage column grants, private Storage bucket verification, the scan_status=clean download guard, FOR SHARE revocation locking, SHA-256 verification, fencing lease CAS, or single-module Storage egress would expose presigned/direct Storage access, allow unscanned or quarantined malware downloads, permit stale worker lease clobbering, break instant revocation, or violate egress AST isolation",
+    "alternatives": [
+      {
+        "name": "Serve presigned Supabase Storage URLs or put storage.buckets SQL inside raw migrations",
+        "rejectedBecause": "Presigned URLs bypass instant revocation (ARTEFACT-ACCESS-01) and temp-DB migration replay tests run on plain PostgreSQL without Supabase's storage schema"
+      },
+      {
+        "name": "Run antivirus scanning synchronously inside HTTP upload or downgrade downloads to older clean versions",
+        "rejectedBecause": "Synchronous scanning blocks API workers on 25 MiB uploads and breaks M8 vendor swap, while silent downgrade masks quarantined or revoked latest versions"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "claimArtefactScan"
+        },
+        "modelAction": "ClaimScan"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "completeArtefactScan"
+        },
+        "modelAction": "CompleteScan"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/artefacts.ts",
+          "symbol": "purgeQuarantinedArtefactBlob"
+        },
+        "modelAction": "PurgeQuarantinedBlob"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "revokeArtefact"
+        },
+        "modelAction": "RevokeArtefact"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "resolveArtefactDownload"
+        },
+        "modelAction": "ResolveDownloadLatest"
+      }
+    ],
+    "omitted": [
+      "Portable Handoffs, ZIP exports, inline artefact_ref feed cards, and web /requests, /artefacts, and /handoffs views (B13), as well as hosted UK/EU HTTP antivirus adapters and GDPR retention deletes (M8), are out of scope for B12"
+    ]
+  },
+  "model": {
+    "module": "formal/B12Artefacts.tla",
+    "config": "formal/B12Artefacts.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Workers = {w1, w2}, MaxAttempts = 5 modeling concurrent worker lease claims, lease expiration and stale-token takeover, split blob scan and SHA-256 verification before fencing CAS commit (clean, quarantined, scan_failed, retry with attempt-5 exhaustion), async quarantine blob purge, artefact/version/credential/membership revocation, Storage blob corruption, multi-version no-silent-downgrade vs explicit v1, and two-step resolve-then-serve downloads"
+    ],
+    "fairness": [
+      "Weak fairness on ExpireLease, per-worker ClaimScan(w), and PurgeQuarantinedBlob guarantees every pending upload terminates in a terminal scan verdict and every quarantined version has its Storage blob purged"
+    ],
+    "invariants": [
+      "TypeOK",
+      "OnlyCleanDownloadable",
+      "QuarantinePurgeSafety",
+      "AttemptBoundsInv"
+    ],
+    "properties": [
+      "InstantRevocation",
+      "StaleLeaseCannotCommit",
+      "CleanAndQuarantinedAbsorbing",
+      "RevocationIrreversible",
+      "PurgeIrreversible",
+      "ScanTerminates",
+      "QuarantinedEventuallyPurged"
+    ]
+  },
+  "negative": {
+    "file": "formal/B12Artefacts.tla",
+    "action": "ResolveDownloadLatest",
+    "original": "  /\\ scanStatus = \"clean\"\n",
+    "replacement": "",
+    "defect": "Removing the scanStatus = \"clean\" guard inside ResolveDownloadLatest permits downloads of pending, scanning, quarantined, or scan_failed versions, violating OnlyCleanDownloadable",
+    "expect": {
+      "kind": "invariant",
+      "name": "OnlyCleanDownloadable"
+    }
+  },
+  "limits": [
+    "The TLA+ model abstracts away PostgreSQL multi-table row-lock ordering (credentials, connections, contacts, participants, conversation_members, conversations, artefacts, artefact_versions, audit_events), cryptographic SHA-256 hashing, magic-byte MIME detection, HTTP multipart framing, and Supabase Storage REST transport; those concrete properties and deadlock freedom are proved directly by pgTAP, concurrent PostgreSQL race tests, live Supabase Storage isolation tests, API/MCP parity tests, and worker integration tests.",
+    "Local verification runs against local Supabase PostgreSQL and local Supabase Storage rather than hosted production infrastructure."
+  ]
+}

@@ -1,6 +1,7 @@
 import type { AuthFailure } from "@nech/auth";
 import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
 import type {
+  ArtefactOperationFailure,
   ConnectionAdminDomainFailure,
   DeliveryAdminDomainFailure,
   IssueStreamTicketFailure,
@@ -18,7 +19,7 @@ export type TrpcErrorCode = TRPCError["code"];
 export interface ApiErrorSpec {
   readonly code: ApiErrorCode;
   readonly message: string;
-  readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503;
+  readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503;
   readonly trpcCode: TrpcErrorCode;
 }
 
@@ -71,7 +72,8 @@ export function mapDomainFailureToApiError(
     | IssueStreamTicketFailure
     | ConnectionAdminDomainFailure
     | DeliveryAdminDomainFailure
-    | RequestOperationFailure,
+    | RequestOperationFailure
+    | ArtefactOperationFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -161,6 +163,20 @@ export function mapDomainFailureToApiError(
         httpStatus: 404,
         trpcCode: "NOT_FOUND",
       };
+    case "ArtefactUnavailable":
+      return {
+        code: "ARTEFACT_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "PayloadTooLarge":
+      return {
+        code: "PAYLOAD_TOO_LARGE",
+        message: redactSecrets(error.reason),
+        httpStatus: 413,
+        trpcCode: "PAYLOAD_TOO_LARGE",
+      };
     case "Conflict":
       return {
         code: "CONFLICT",
@@ -178,6 +194,34 @@ export function mapDomainFailureToApiError(
     case "RequestExpired":
       return {
         code: "REQUEST_EXPIRED",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "ArtefactNotReady":
+      return {
+        code: "ARTEFACT_NOT_READY",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "ArtefactQuarantined":
+      return {
+        code: "ARTEFACT_QUARANTINED",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "ArtefactScanFailed":
+      return {
+        code: "ARTEFACT_SCAN_FAILED",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "ArtefactRevoked":
+      return {
+        code: "ARTEFACT_REVOKED",
         message: redactSecrets(error.reason),
         httpStatus: 409,
         trpcCode: "CONFLICT",
@@ -283,6 +327,13 @@ export function extractApiErrorSpec(error: unknown): ApiErrorSpec {
           message: redactSecrets(error.message),
           httpStatus: 409,
           trpcCode: "CONFLICT",
+        };
+      case "PAYLOAD_TOO_LARGE":
+        return {
+          code: "PAYLOAD_TOO_LARGE",
+          message: redactSecrets(error.message),
+          httpStatus: 413,
+          trpcCode: "PAYLOAD_TOO_LARGE",
         };
       case "TOO_MANY_REQUESTS":
         return {

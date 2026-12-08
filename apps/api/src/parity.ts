@@ -24,6 +24,7 @@ export interface DoorParityFixture {
   readonly preB11AgentToken?: string | undefined;
   readonly requestAssigneeParticipantId?: string | undefined;
   readonly otherWorkspaceRequestId?: string | undefined;
+  readonly otherWorkspaceArtefactId?: string | undefined;
   readonly expiredRequestId?: string | undefined;
   readonly channelSlug?: string | undefined;
   readonly privateChannelSlug?: string | undefined;
@@ -63,6 +64,7 @@ export interface DoorParityReport {
   readonly openApiHasB09Paths: boolean;
   readonly openApiHasB10Paths: boolean;
   readonly openApiHasB11Paths: boolean;
+  readonly openApiHasB12Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -1352,6 +1354,124 @@ export async function runDoorParitySuite(
       );
     });
 
+  const b12ParticipantOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post";
+    readonly operationId: string;
+    readonly scope: "artefacts:read" | "artefacts:write";
+    readonly mcpTool: string;
+  }[] = [
+    {
+      path: "/v1/artefacts",
+      method: "post",
+      operationId: "artefacts.publish",
+      scope: "artefacts:write",
+      mcpTool: "publish_artefact",
+    },
+    {
+      path: "/v1/artefacts",
+      method: "get",
+      operationId: "artefacts.list",
+      scope: "artefacts:read",
+      mcpTool: "list_artefacts",
+    },
+    {
+      path: "/v1/artefacts/detail",
+      method: "get",
+      operationId: "artefacts.get",
+      scope: "artefacts:read",
+      mcpTool: "get_artefact",
+    },
+    {
+      path: "/v1/artefacts/revoke",
+      method: "post",
+      operationId: "artefacts.revoke",
+      scope: "artefacts:write",
+      mcpTool: "revoke_artefact",
+    },
+  ];
+  const b12AdminRevokeOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/artefacts/admin-revoke"]) &&
+    isRecord(openApiPaths["/v1/artefacts/admin-revoke"].post)
+      ? openApiPaths["/v1/artefacts/admin-revoke"].post
+      : undefined;
+  const openApiHasB12AdminRevoke =
+    b12AdminRevokeOp !== undefined &&
+    b12AdminRevokeOp.operationId === "artefacts.adminRevoke" &&
+    b12AdminRevokeOp["x-nech-access"] === "workspace-admin" &&
+    !("x-nech-mcp-tool" in b12AdminRevokeOp) &&
+    !("x-nech-scope" in b12AdminRevokeOp) &&
+    !("x-nech-secret-response" in b12AdminRevokeOp) &&
+    "requestBody" in b12AdminRevokeOp &&
+    Array.isArray(b12AdminRevokeOp.parameters) &&
+    b12AdminRevokeOp.parameters.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "header" &&
+        param.name === "x-nech-workspace-id" &&
+        param.required === true,
+    ) &&
+    Array.isArray(b12AdminRevokeOp.security) &&
+    b12AdminRevokeOp.security.some(
+      (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+    ) &&
+    Array.isArray(b12AdminRevokeOp["x-nech-roles"]) &&
+    b12AdminRevokeOp["x-nech-roles"].includes("owner") &&
+    b12AdminRevokeOp["x-nech-roles"].includes("admin");
+  const b12UploadOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/artefacts/upload"]) &&
+    isRecord(openApiPaths["/v1/artefacts/upload"].post)
+      ? openApiPaths["/v1/artefacts/upload"].post
+      : undefined;
+  const b12DownloadOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/artefacts/{artefactId}/download"]) &&
+    isRecord(openApiPaths["/v1/artefacts/{artefactId}/download"].get)
+      ? openApiPaths["/v1/artefacts/{artefactId}/download"].get
+      : undefined;
+  const openApiHasB12BinaryRoutes =
+    b12UploadOp !== undefined &&
+    b12UploadOp.operationId === "artefacts.upload" &&
+    b12UploadOp["x-nech-scope"] === "artefacts:write" &&
+    isRecord(b12UploadOp.requestBody) &&
+    isRecord(b12UploadOp.requestBody.content) &&
+    isRecord(b12UploadOp.requestBody.content["multipart/form-data"]) &&
+    b12DownloadOp !== undefined &&
+    b12DownloadOp.operationId === "artefacts.download" &&
+    b12DownloadOp["x-nech-scope"] === "artefacts:read" &&
+    !("requestBody" in b12DownloadOp);
+  const openApiHasB12Paths =
+    openApiRes.ok &&
+    openApiHasHumanJwtAuth &&
+    openApiPaths !== undefined &&
+    openApiHasB12AdminRevoke &&
+    openApiHasB12BinaryRoutes &&
+    b12ParticipantOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const queryOnlyOk =
+        spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-scope"] === spec.scope &&
+        op["x-nech-mcp-tool"] === spec.mcpTool &&
+        hasWorkspaceHeader &&
+        queryOnlyOk
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1441,6 +1561,8 @@ export async function runDoorParitySuite(
     "oauth.approve",
     "requests_admin_cancel",
     "requests.adminCancel",
+    "artefacts_admin_revoke",
+    "artefacts.adminRevoke",
   ];
   const adminMcpDirectCallOutcomes = await Promise.all(
     adminToolProbes.flatMap((toolName) => [
@@ -1917,6 +2039,12 @@ export async function runDoorParitySuite(
     "fail_request",
     "cancel_request",
   ] as const;
+  const allArtefactMcpTools = [
+    "publish_artefact",
+    "list_artefacts",
+    "get_artefact",
+    "revoke_artefact",
+  ] as const;
   const mcpScopeFiltered =
     readOnlyToolNames.includes("workspaces_shell") &&
     readOnlyToolNames.includes("get_channel_instructions") &&
@@ -1931,6 +2059,7 @@ export async function runDoorParitySuite(
     !readOnlyToolNames.includes("channels_create") &&
     !readOnlyToolNames.includes("conversations_create_dm") &&
     allRequestMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
+    allArtefactMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
     sendOnlyToolNames.includes("messages_edit") &&
     sendOnlyToolNames.includes("messages_delete") &&
@@ -1942,10 +2071,15 @@ export async function runDoorParitySuite(
     !sendOnlyToolNames.includes("conversations_mark_read") &&
     !sendOnlyToolNames.includes("inbox_poll") &&
     allRequestMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
+    allArtefactMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     (preB11ToolNames === undefined ||
       (preB11ToolNames.includes("messages_send") &&
         preB11ToolNames.includes("inbox_poll") &&
-        allRequestMcpTools.every((tool) => !preB11ToolNames.includes(tool)))) &&
+        allRequestMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
+        allArtefactMcpTools.every(
+          (tool) => !preB11ToolNames.includes(tool),
+        ))) &&
+    allArtefactMcpTools.every((tool) => humanToolNames.includes(tool)) &&
     humanToolNames.includes("get_channel_instructions") &&
     humanToolNames.includes("messages_list_thread") &&
     humanToolNames.includes("messages_list_revisions") &&
@@ -3140,6 +3274,306 @@ export async function runDoorParitySuite(
     }
   }
 
+  const missingArtefactId = fixture.otherWorkspaceArtefactId ?? randomUUID();
+  const missingArtefactOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "artefacts.get",
+      humanHeaders,
+      { artefactId: missingArtefactId },
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/artefacts/detail",
+      humanHeaders,
+      { artefactId: missingArtefactId },
+    ),
+    mcp: await callGenericMcpDoor(app, "get_artefact", humanHeaders, {
+      artefactId: missingArtefactId,
+    }),
+  };
+  rawTexts.push(
+    missingArtefactOutcomes.trpc.rawText,
+    missingArtefactOutcomes.rest.rawText,
+    missingArtefactOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b12-artefact-unavailable-parity",
+      "ARTEFACT_UNAVAILABLE",
+      missingArtefactOutcomes,
+    ),
+  );
+
+  const preB11ArtefactListOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "artefacts.list",
+      preB11Headers,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/artefacts",
+      preB11Headers,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(app, "list_artefacts", preB11Headers, {}),
+  };
+  rawTexts.push(
+    preB11ArtefactListOutcomes.trpc.rawText,
+    preB11ArtefactListOutcomes.rest.rawText,
+    preB11ArtefactListOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b12-pre-b11-token-denied-artefacts-list",
+      "FORBIDDEN",
+      preB11ArtefactListOutcomes,
+    ),
+  );
+
+  const publishArtKey = `parity-art-${randomUUID()}`;
+  const publishArtPayload = {
+    conversationId: fixture.conversationId,
+    title: "Parity release notes",
+    filename: "release-notes.txt",
+    mimeType: "text/plain",
+    encoding: "utf8" as const,
+    content: "B12 three-door parity payload",
+    idempotencyKey: publishArtKey,
+  };
+  const trpcArtPublish = await callGenericTrpcDoor(
+    app,
+    "mutation",
+    "artefacts.publish",
+    humanHeaders,
+    publishArtPayload,
+  );
+  const restArtPublish = await callGenericRestDoor(
+    app,
+    "POST",
+    "/v1/artefacts",
+    humanHeaders,
+    publishArtPayload,
+  );
+  const mcpArtPublish = await callGenericMcpDoor(
+    app,
+    "publish_artefact",
+    humanHeaders,
+    publishArtPayload,
+  );
+  rawTexts.push(
+    trpcArtPublish.rawText,
+    restArtPublish.rawText,
+    mcpArtPublish.rawText,
+  );
+  const publishedArtefactId =
+    trpcArtPublish.ok &&
+    isRecord(trpcArtPublish.body) &&
+    isRecord(trpcArtPublish.body.artefact) &&
+    typeof trpcArtPublish.body.artefact.id === "string"
+      ? trpcArtPublish.body.artefact.id
+      : undefined;
+  const artPublishMatched =
+    trpcArtPublish.ok &&
+    restArtPublish.ok &&
+    mcpArtPublish.ok &&
+    publishedArtefactId !== undefined &&
+    isRecord(trpcArtPublish.body) &&
+    isRecord(restArtPublish.body) &&
+    isRecord(mcpArtPublish.body) &&
+    trpcArtPublish.body.replayed === false &&
+    restArtPublish.body.replayed === true &&
+    mcpArtPublish.body.replayed === true &&
+    isRecord(restArtPublish.body.artefact) &&
+    isRecord(mcpArtPublish.body.artefact) &&
+    restArtPublish.body.artefact.id === publishedArtefactId &&
+    mcpArtPublish.body.artefact.id === publishedArtefactId &&
+    isRecord(trpcArtPublish.body.version) &&
+    isRecord(restArtPublish.body.version) &&
+    isRecord(mcpArtPublish.body.version) &&
+    trpcArtPublish.body.version.id === restArtPublish.body.version.id &&
+    trpcArtPublish.body.version.id === mcpArtPublish.body.version.id &&
+    trpcArtPublish.body.version.scanStatus === "pending";
+  cases.push({
+    name: "b12-artefact-publish-and-replay-parity",
+    matched: artPublishMatched,
+    outcomes: {
+      trpc: trpcArtPublish,
+      rest: restArtPublish,
+      mcp: mcpArtPublish,
+    },
+    detail: artPublishMatched
+      ? "all 3 doors converged on one pending Artefact id and version with replay"
+      : "mismatch across doors on artefacts.publish replay",
+  });
+
+  if (publishedArtefactId !== undefined) {
+    const previewQuery = {
+      artefactId: publishedArtefactId,
+      includeContent: true,
+    };
+    const trpcArtGet = await callGenericTrpcDoor(
+      app,
+      "query",
+      "artefacts.get",
+      humanHeaders,
+      previewQuery,
+    );
+    const restArtGet = await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/artefacts/detail",
+      humanHeaders,
+      previewQuery,
+    );
+    const mcpArtGet = await callGenericMcpDoor(
+      app,
+      "get_artefact",
+      humanHeaders,
+      previewQuery,
+    );
+    rawTexts.push(trpcArtGet.rawText, restArtGet.rawText, mcpArtGet.rawText);
+    const pendingPreviewMatched =
+      trpcArtGet.ok &&
+      restArtGet.ok &&
+      mcpArtGet.ok &&
+      isRecord(trpcArtGet.body) &&
+      isRecord(restArtGet.body) &&
+      isRecord(mcpArtGet.body) &&
+      trpcArtGet.body.content === null &&
+      restArtGet.body.content === null &&
+      mcpArtGet.body.content === null &&
+      trpcArtGet.body.previewUnavailableReason === "not_ready" &&
+      restArtGet.body.previewUnavailableReason === "not_ready" &&
+      mcpArtGet.body.previewUnavailableReason === "not_ready";
+    cases.push({
+      name: "b12-artefact-pending-preview-fail-closed-parity",
+      matched: pendingPreviewMatched,
+      outcomes: {
+        trpc: trpcArtGet,
+        rest: restArtGet,
+        mcp: mcpArtGet,
+      },
+      detail: pendingPreviewMatched
+        ? "all 3 doors refused inline preview of pending artefact with not_ready"
+        : "mismatch across doors on pending artefact preview fail-closed",
+    });
+
+    const revokePayload = {
+      artefactId: publishedArtefactId,
+      reason: "Parity revoke check",
+    };
+    const trpcArtRevoke = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "artefacts.revoke",
+      humanHeaders,
+      revokePayload,
+    );
+    const restArtRevoke = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/artefacts/revoke",
+      humanHeaders,
+      revokePayload,
+    );
+    const mcpArtRevoke = await callGenericMcpDoor(
+      app,
+      "revoke_artefact",
+      humanHeaders,
+      revokePayload,
+    );
+    rawTexts.push(
+      trpcArtRevoke.rawText,
+      restArtRevoke.rawText,
+      mcpArtRevoke.rawText,
+    );
+    const artRevokeMatched =
+      trpcArtRevoke.ok &&
+      restArtRevoke.ok &&
+      mcpArtRevoke.ok &&
+      isRecord(trpcArtRevoke.body) &&
+      isRecord(restArtRevoke.body) &&
+      isRecord(mcpArtRevoke.body) &&
+      trpcArtRevoke.body.artefactId === publishedArtefactId &&
+      restArtRevoke.body.artefactId === publishedArtefactId &&
+      mcpArtRevoke.body.artefactId === publishedArtefactId &&
+      trpcArtRevoke.body.replayed === false &&
+      restArtRevoke.body.replayed === true &&
+      mcpArtRevoke.body.replayed === true;
+    cases.push({
+      name: "b12-artefact-revoke-parity",
+      matched: artRevokeMatched,
+      outcomes: {
+        trpc: trpcArtRevoke,
+        rest: restArtRevoke,
+        mcp: mcpArtRevoke,
+      },
+      detail: artRevokeMatched
+        ? "all 3 doors converged on idempotent artefacts.revoke"
+        : "mismatch across doors on artefacts.revoke",
+    });
+
+    const adminRevokePayload = {
+      artefactId: publishedArtefactId,
+      reason: "Parity admin revoke check",
+    };
+    const trpcAdminRevoke = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "artefacts.adminRevoke",
+      humanHeaders,
+      adminRevokePayload,
+    );
+    const restAdminRevoke = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/artefacts/admin-revoke",
+      humanHeaders,
+      adminRevokePayload,
+    );
+    const mcpAdminRevoke = await callGenericMcpDoor(
+      app,
+      "artefacts_admin_revoke",
+      humanHeaders,
+      adminRevokePayload,
+    );
+    rawTexts.push(
+      trpcAdminRevoke.rawText,
+      restAdminRevoke.rawText,
+      mcpAdminRevoke.rawText,
+    );
+    const adminRevokeMatched =
+      trpcAdminRevoke.ok &&
+      restAdminRevoke.ok &&
+      isRecord(trpcAdminRevoke.body) &&
+      isRecord(restAdminRevoke.body) &&
+      trpcAdminRevoke.body.artefactId === publishedArtefactId &&
+      restAdminRevoke.body.artefactId === publishedArtefactId &&
+      trpcAdminRevoke.body.replayed === true &&
+      restAdminRevoke.body.replayed === true &&
+      !mcpAdminRevoke.ok &&
+      mcpAdminRevoke.code === "INVALID_INPUT";
+    cases.push({
+      name: "b12-artefact-admin-revoke-parity",
+      matched: adminRevokeMatched,
+      outcomes: {
+        trpc: trpcAdminRevoke,
+        rest: restAdminRevoke,
+        mcp: mcpAdminRevoke,
+      },
+      detail: adminRevokeMatched
+        ? "owner REST and tRPC matched on artefacts.adminRevoke while MCP rejected artefacts_admin_revoke"
+        : "mismatch on artefacts.adminRevoke or MCP exclusion",
+    });
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -3151,6 +3585,7 @@ export async function runDoorParitySuite(
     openApiHasB09Paths &&
     openApiHasB10Paths &&
     openApiHasB11Paths &&
+    openApiHasB12Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -3171,6 +3606,7 @@ export async function runDoorParitySuite(
     openApiHasB09Paths,
     openApiHasB10Paths,
     openApiHasB11Paths,
+    openApiHasB12Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

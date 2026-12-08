@@ -1,6 +1,8 @@
 import {
   isVerifiedPrincipal,
   toRlsBinding,
+  type ArtefactScanLookupStore,
+  type ArtefactVersionId,
   type AuthFailure,
   type ConnectionId,
   type CredentialLookupRow,
@@ -17,6 +19,7 @@ import {
   type UserId,
   type WebhookBindingCandidateRow,
   type WebhookBindingLookupStore,
+  type WorkerArtefactVersionLookupRow,
   type WorkerOutboxLookupRow,
   type WorkerRequestLookupRow,
   type WorkspaceId,
@@ -78,6 +81,7 @@ export interface IdleConnectionProbe {
     readonly contactId: string | null;
     readonly outboxId: string | null;
     readonly requestId: string | null;
+    readonly artefactVersionId: string | null;
     readonly authMode: string | null;
   }>;
   readonly unboundWorkspaceReadErrorCode: string | null;
@@ -231,6 +235,7 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.contact_id', ${binding.contactId}, true),
           set_config('nech.outbox_id', ${binding.outboxId}, true),
           set_config('nech.request_id', ${binding.requestId}, true),
+          set_config('nech.artefact_version_id', ${binding.artefactVersionId}, true),
           set_config('nech.auth_mode', ${binding.authMode}, true)`,
       );
 
@@ -298,6 +303,7 @@ export async function inspectIdleConnection(
         nullif(current_setting('nech.contact_id', true), '') as contact_id,
         nullif(current_setting('nech.outbox_id', true), '') as outbox_id,
         nullif(current_setting('nech.request_id', true), '') as request_id,
+        nullif(current_setting('nech.artefact_version_id', true), '') as artefact_version_id,
         nullif(current_setting('nech.auth_mode', true), '') as auth_mode`;
     const first = rows[0];
     if (!isRecord(first)) {
@@ -349,6 +355,7 @@ export async function inspectIdleConnection(
           contactId: readNullableString(first.contact_id),
           outboxId: readNullableString(first.outbox_id),
           requestId: readNullableString(first.request_id),
+          artefactVersionId: readNullableString(first.artefact_version_id),
           authMode: readNullableString(first.auth_mode),
         },
         unboundWorkspaceReadErrorCode,
@@ -440,6 +447,7 @@ export async function bindWorkspace(
               );
               break;
             case "sweep-expired-requests":
+            case "scan-artefact-version":
               activePrincipal =
                 outboxRows.length === 0 && messageRows.length === 0;
               break;
@@ -1135,6 +1143,75 @@ export function createPgRequestSweepLookupStore(
           value: {
             workspaceId: wsId,
             requestId: foundRequestId,
+          },
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
+        };
+      }
+    },
+  };
+}
+
+export function createPgArtefactScanLookupStore(
+  rlsDb: RlsDb,
+): ArtefactScanLookupStore {
+  return {
+    async lookupArtefactVersionForWorker(
+      workspaceId: WorkspaceId,
+      artefactVersionId: ArtefactVersionId,
+    ): Promise<
+      Result<WorkerArtefactVersionLookupRow | undefined, AuthFailure>
+    > {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
+      try {
+        const rows = await internal.client.begin(async (tx) => {
+          await tx`set local statement_timeout = '5s'`;
+          await tx`set local lock_timeout = '2s'`;
+          return tx`
+            select
+              workspace_id,
+              artefact_version_id
+            from private.lookup_artefact_version_for_worker(${workspaceId}::uuid, ${artefactVersionId}::uuid)`;
+        });
+        const first = rows[0];
+        if (first === undefined) return { ok: true, value: undefined };
+        if (!isRecord(first)) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "malformed artefact version lookup result",
+            },
+          };
+        }
+        const wsId = first.workspace_id;
+        const foundVersionId = first.artefact_version_id;
+        if (typeof wsId !== "string" || typeof foundVersionId !== "string") {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "unexpected artefact version lookup column types",
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            workspaceId: wsId,
+            artefactVersionId: foundVersionId,
           },
         };
       } catch (error) {

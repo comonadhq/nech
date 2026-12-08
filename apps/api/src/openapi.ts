@@ -4,6 +4,7 @@ import {
   isRecord,
   issueStreamTicketContract,
   previewWorkspaceInviteContract,
+  publishArtefactContract,
   redeemWorkspaceInviteContract,
   type JsonSchemaObject,
 } from "@nech/runtime";
@@ -285,6 +286,160 @@ export function buildOpenApiDocument(
         },
       },
     },
+    "/v1/artefacts/upload": {
+      post: {
+        operationId: "artefacts.upload",
+        description:
+          "Upload a binary Artefact or new version (up to 25 MiB) via multipart/form-data into the private quarantine scan pipeline",
+        security: [{ bearerAuth: [] }],
+        "x-nech-scope": "artefacts:write",
+        parameters: [
+          {
+            name: "x-nech-workspace-id",
+            in: "header",
+            required: true,
+            description: "Target Workspace UUID for tenant authorization",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                required: ["file", "conversationId", "idempotencyKey"],
+                properties: {
+                  file: { type: "string", format: "binary" },
+                  conversationId: { type: "string", format: "uuid" },
+                  idempotencyKey: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: 256,
+                  },
+                  artefactId: { type: "string", format: "uuid" },
+                  requestId: { type: "string", format: "uuid" },
+                  sourceMessageId: { type: "string", format: "uuid" },
+                  title: { type: "string", minLength: 1, maxLength: 200 },
+                  description: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: 2000,
+                  },
+                  filename: { type: "string", minLength: 1, maxLength: 255 },
+                  mimeType: { type: "string", minLength: 1, maxLength: 128 },
+                  expectedSha256: {
+                    type: "string",
+                    pattern: "^[0-9a-fA-F]{64}$",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Artefact version stored and queued for malware scan",
+            content: {
+              "application/json": {
+                schema: publishArtefactContract.outputJsonSchema,
+              },
+            },
+          },
+          "200": {
+            description: "Idempotent upload replay",
+            content: {
+              "application/json": {
+                schema: publishArtefactContract.outputJsonSchema,
+              },
+            },
+          },
+          "400": { description: "Invalid multipart input or SHA-256 mismatch" },
+          "401": { description: "Unauthenticated" },
+          "403": { description: "Forbidden or missing artefacts:write scope" },
+          "404": { description: "Conversation or Artefact unavailable" },
+          "409": {
+            description: "Conflict, revoked Artefact, or idempotency conflict",
+          },
+          "413": { description: "Payload exceeds 25 MiB limit" },
+          "503": { description: "Storage temporarily unavailable" },
+        },
+      },
+    },
+    "/v1/artefacts/{artefactId}/download": {
+      get: {
+        operationId: "artefacts.download",
+        description:
+          "Download a verified clean, unrevoked private Artefact version through live tenant RLS with hardened attachment headers",
+        security: [{ bearerAuth: [] }],
+        "x-nech-scope": "artefacts:read",
+        parameters: [
+          {
+            name: "x-nech-workspace-id",
+            in: "header",
+            required: true,
+            description: "Target Workspace UUID for tenant authorization",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+          {
+            name: "artefactId",
+            in: "path",
+            required: true,
+            description: "Target Artefact UUID",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
+          {
+            name: "version",
+            in: "query",
+            required: false,
+            description:
+              "Optional positive integer version number; defaults to latest version without silent downgrade",
+            schema: {
+              type: "integer",
+              minimum: 1,
+              maximum: 2_147_483_647,
+            },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Verified clean binary Artefact payload",
+            content: {
+              "application/octet-stream": {
+                schema: { type: "string", format: "binary" },
+              },
+            },
+          },
+          "400": { description: "Invalid artefactId or version parameter" },
+          "401": {
+            description:
+              "Unauthenticated, query token, or nech_mcp_ token rejected",
+          },
+          "403": { description: "Forbidden or missing artefacts:read scope" },
+          "404": { description: "Artefact or version unavailable" },
+          "405": {
+            description: "Method not allowed (HEAD and non-GET rejected)",
+          },
+          "409": {
+            description:
+              "Artefact not ready, quarantined, scan failed, or revoked",
+          },
+          "503": {
+            description: "Storage unavailable or integrity verification failed",
+          },
+        },
+      },
+    },
   };
 
   for (const door of doors) {
@@ -332,6 +487,9 @@ export function buildOpenApiDocument(
             "403": { description: "Forbidden" },
             "404": { description: "Resource unavailable" },
             "409": { description: "Conflict or idempotency conflict" },
+            ...(door.procedurePath === "artefacts.publish"
+              ? { "413": { description: "Payload too large" } }
+              : {}),
             "429": { description: "Rate limited" },
             "503": { description: "Storage unavailable" },
           },

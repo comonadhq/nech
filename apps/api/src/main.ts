@@ -18,10 +18,14 @@ import {
 import {
   createProcessRuntime,
   createRlsProcessLayer,
+  createSupabaseArtefactObjectStore,
   humanWorkspacesContract,
   isRecord,
   redactSecrets,
   resolveEgressPolicyFromEnv,
+  resolveSupabaseStorageConfigFromEnv,
+  type ArtefactObjectStoreClient,
+  type ArtefactScanNotifier,
   type DeliveryNotifier,
   type JsonSchemaObject,
   type NechProcessRuntime,
@@ -32,6 +36,7 @@ import {
 } from "@trigger.dev/sdk";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
+import { mountArtefactRoutes } from "./artefacts";
 import {
   authenticateHttpRequest,
   authenticateHumanBootstrapRequest,
@@ -304,6 +309,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     now: deps.now,
     registerRateLimit: deps.oauthRegisterRateLimit,
   });
+
+  mountArtefactRoutes(app, deps);
 
   app.get("/v1/me/workspaces", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -894,6 +901,26 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   if (!egressPolicyResult.ok) {
     throw new Error(egressPolicyResult.error.reason);
   }
+  const hasAnyStorageEnv =
+    (env.NECH_STORAGE_URL !== undefined &&
+      env.NECH_STORAGE_URL.trim() !== "") ||
+    (env.SUPABASE_URL !== undefined && env.SUPABASE_URL.trim() !== "") ||
+    (env.NECH_STORAGE_SERVICE_KEY !== undefined &&
+      env.NECH_STORAGE_SERVICE_KEY.trim() !== "") ||
+    (env.SUPABASE_SERVICE_ROLE_KEY !== undefined &&
+      env.SUPABASE_SERVICE_ROLE_KEY.trim() !== "");
+  let artefactObjectStore: ArtefactObjectStoreClient | undefined;
+  const storageSentinels: string[] = [];
+  if (hasAnyStorageEnv || env.NODE_ENV === "production") {
+    const storageConfigResult = resolveSupabaseStorageConfigFromEnv(env);
+    if (!storageConfigResult.ok) {
+      throw new Error(storageConfigResult.error.reason);
+    }
+    storageSentinels.push(storageConfigResult.value.serviceRoleKey);
+    artefactObjectStore = createSupabaseArtefactObjectStore(
+      storageConfigResult.value,
+    );
+  }
   const port = parseApiPort(env.PORT);
   const originConfig = parseApiOriginConfig(env, port);
 
@@ -923,6 +950,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   const rlsDb = createRlsDb({ connectionString: databaseUrl });
   const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
   let deliveryNotifier: DeliveryNotifier | undefined;
+  let artefactScanNotifier: ArtefactScanNotifier | undefined;
   if (triggerSecretKey !== undefined && triggerSecretKey !== "") {
     configureTriggerSdk({ secretKey: triggerSecretKey });
     deliveryNotifier = async (notification) => {
@@ -941,11 +969,28 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
         },
       );
     };
+    artefactScanNotifier = async (notification) => {
+      await triggerTasks.trigger(
+        "scan-artefact-version",
+        {
+          workspaceId: notification.workspaceId,
+          artefactVersionId: notification.artefactVersionId,
+        },
+        {
+          idempotencyKey: notification.idempotencyKey,
+          idempotencyKeyTTL: "1h",
+        },
+        {
+          retry: { maxAttempts: 1 },
+        },
+      );
+    };
   }
   const runtime = createProcessRuntime(
     createRlsProcessLayer(rlsDb, {
       secretCipher,
       egressPolicy: egressPolicyResult.value,
+      artefactObjectStore,
     }),
     {
       destinationPolicy: {
@@ -954,7 +999,19 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       deliveryNotifier,
       onDeliveryNotifyError: (reason) => {
         console.error(
-          `delivery enqueue notification failed: ${redactSecrets(reason, triggerSecretKey ? [triggerSecretKey] : [])}`,
+          `delivery enqueue notification failed: ${redactSecrets(reason, [
+            ...(triggerSecretKey ? [triggerSecretKey] : []),
+            ...storageSentinels,
+          ])}`,
+        );
+      },
+      artefactScanNotifier,
+      onArtefactScanNotifyError: (reason) => {
+        console.error(
+          `artefact scan notification failed: ${redactSecrets(reason, [
+            ...(triggerSecretKey ? [triggerSecretKey] : []),
+            ...storageSentinels,
+          ])}`,
         );
       },
     },

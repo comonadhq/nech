@@ -1860,6 +1860,258 @@ export interface AdminCancelRequestResponseDto {
   readonly transitionSeq: number;
 }
 
+export interface ArtefactSummaryDto {
+  readonly conversationId: string;
+  readonly createdAt: string;
+  readonly createdByParticipantId: string;
+  readonly description: string | null;
+  readonly id: string;
+  readonly latestVersionNumber: number;
+  readonly requestId: string | null;
+  readonly revokeReason: string | null;
+  readonly revokedAt: string | null;
+  readonly revokedByParticipantId: string | null;
+  readonly sourceMessageId: string | null;
+  readonly title: string;
+  readonly updatedAt: string;
+}
+
+export interface ArtefactVersionDto {
+  readonly artefactId: string;
+  readonly createdAt: string;
+  readonly declaredMimeType: string;
+  readonly detectedMimeType: string;
+  readonly filename: string;
+  readonly id: string;
+  readonly revokeReason: string | null;
+  readonly revokedAt: string | null;
+  readonly revokedByParticipantId: string | null;
+  readonly scanEngine: string | null;
+  readonly scanStatus: "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
+  readonly scanVerdict: string | null;
+  readonly scannedAt: string | null;
+  readonly sha256: string;
+  readonly sizeBytes: number;
+  readonly updatedAt: string;
+  readonly uploadedByParticipantId: string;
+  readonly versionNumber: number;
+}
+
+export interface ArtefactListItemDto {
+  readonly conversationId: string;
+  readonly createdAt: string;
+  readonly createdByParticipantId: string;
+  readonly description: string | null;
+  readonly id: string;
+  readonly latestVersion: {
+    readonly artefactId: string;
+    readonly createdAt: string;
+    readonly declaredMimeType: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly id: string;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly revokedByParticipantId: string | null;
+    readonly scanEngine: string | null;
+    readonly scanStatus: "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
+    readonly scanVerdict: string | null;
+    readonly scannedAt: string | null;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly updatedAt: string;
+    readonly uploadedByParticipantId: string;
+    readonly versionNumber: number;
+  } | null;
+  readonly latestVersionNumber: number;
+  readonly requestId: string | null;
+  readonly revokeReason: string | null;
+  readonly revokedAt: string | null;
+  readonly revokedByParticipantId: string | null;
+  readonly sourceMessageId: string | null;
+  readonly title: string;
+  readonly updatedAt: string;
+}
+
+export interface PublishArtefactInputDto {
+  readonly artefactId?: string;
+  readonly content: string;
+  readonly conversationId: string;
+  readonly description?: string;
+  readonly encoding: "utf8" | "base64";
+  readonly expectedSha256?: string;
+  readonly filename: string;
+  readonly idempotencyKey: string;
+  readonly mimeType?: string;
+  readonly requestId?: string;
+  readonly sourceMessageId?: string;
+  readonly title?: string;
+}
+
+export interface PublishArtefactResponseDto {
+  readonly artefact: {
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly createdByParticipantId: string;
+    readonly description: string | null;
+    readonly id: string;
+    readonly latestVersionNumber: number;
+    readonly requestId: string | null;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly revokedByParticipantId: string | null;
+    readonly sourceMessageId: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+  };
+  readonly replayed: boolean;
+  readonly version: {
+    readonly artefactId: string;
+    readonly createdAt: string;
+    readonly declaredMimeType: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly id: string;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly revokedByParticipantId: string | null;
+    readonly scanEngine: string | null;
+    readonly scanStatus: "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
+    readonly scanVerdict: string | null;
+    readonly scannedAt: string | null;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly updatedAt: string;
+    readonly uploadedByParticipantId: string;
+    readonly versionNumber: number;
+  };
+}
+
+export interface ListArtefactsInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly includeRevoked?: boolean;
+  readonly limit?: number;
+  readonly requestId?: string;
+}
+
+export interface ListArtefactsResponseDto {
+  readonly artefacts: readonly ({
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly createdByParticipantId: string;
+    readonly description: string | null;
+    readonly id: string;
+    readonly latestVersion: {
+      readonly artefactId: string;
+      readonly createdAt: string;
+      readonly declaredMimeType: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly id: string;
+      readonly revokeReason: string | null;
+      readonly revokedAt: string | null;
+      readonly revokedByParticipantId: string | null;
+      readonly scanEngine: string | null;
+      readonly scanStatus: "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
+      readonly scanVerdict: string | null;
+      readonly scannedAt: string | null;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly updatedAt: string;
+      readonly uploadedByParticipantId: string;
+      readonly versionNumber: number;
+    } | null;
+    readonly latestVersionNumber: number;
+    readonly requestId: string | null;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly revokedByParticipantId: string | null;
+    readonly sourceMessageId: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+  })[];
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+}
+
+export interface GetArtefactInputDto {
+  readonly artefactId: string;
+  readonly includeContent?: boolean;
+  readonly versionNumber?: number;
+}
+
+export interface GetArtefactResponseDto {
+  readonly artefact: {
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly createdByParticipantId: string;
+    readonly description: string | null;
+    readonly id: string;
+    readonly latestVersionNumber: number;
+    readonly requestId: string | null;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly revokedByParticipantId: string | null;
+    readonly sourceMessageId: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+  };
+  readonly content: string | null;
+  readonly contentEncoding: "utf8" | null;
+  readonly contentTruncated: boolean;
+  readonly contentVersionNumber: number | null;
+  readonly previewUnavailableReason: "not_ready" | "quarantined" | "scan_failed" | "revoked" | "unsupported_mime" | "invalid_utf8" | "integrity_mismatch" | "storage_unavailable" | null;
+  readonly versions: readonly ({
+    readonly artefactId: string;
+    readonly createdAt: string;
+    readonly declaredMimeType: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly id: string;
+    readonly revokeReason: string | null;
+    readonly revokedAt: string | null;
+    readonly revokedByParticipantId: string | null;
+    readonly scanEngine: string | null;
+    readonly scanStatus: "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
+    readonly scanVerdict: string | null;
+    readonly scannedAt: string | null;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly updatedAt: string;
+    readonly uploadedByParticipantId: string;
+    readonly versionNumber: number;
+  })[];
+}
+
+export interface RevokeArtefactInputDto {
+  readonly artefactId: string;
+  readonly reason?: string;
+  readonly versionNumber?: number;
+}
+
+export interface RevokeArtefactResponseDto {
+  readonly artefactId: string;
+  readonly replayed: boolean;
+  readonly revokedAt: string;
+  readonly versionId: string | null;
+  readonly versionNumber: number | null;
+}
+
+export interface AdminRevokeArtefactInputDto {
+  readonly artefactId: string;
+  readonly reason?: string;
+  readonly versionNumber?: number;
+}
+
+export interface AdminRevokeArtefactResponseDto {
+  readonly artefactId: string;
+  readonly replayed: boolean;
+  readonly revokedAt: string;
+  readonly versionId: string | null;
+  readonly versionNumber: number | null;
+}
+
 export const API_ERROR_CODES = [
   "INVALID_INPUT",
   "DESTINATION_REJECTED",
@@ -1873,9 +2125,15 @@ export const API_ERROR_CODES = [
   "SECRET_UNAVAILABLE",
   "DELIVERY_UNAVAILABLE",
   "REQUEST_UNAVAILABLE",
+  "ARTEFACT_UNAVAILABLE",
+  "PAYLOAD_TOO_LARGE",
   "CONFLICT",
   "INVALID_TRANSITION",
   "REQUEST_EXPIRED",
+  "ARTEFACT_NOT_READY",
+  "ARTEFACT_QUARANTINED",
+  "ARTEFACT_SCAN_FAILED",
+  "ARTEFACT_REVOKED",
   "IDEMPOTENCY_CONFLICT",
   "RATE_LIMITED",
   "STORAGE_UNAVAILABLE",

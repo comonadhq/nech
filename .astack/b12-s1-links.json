@@ -1,97 +1,94 @@
 {
   "version": 1,
-  "specs": ["docs/plans/nech-release-one/B11.md"],
+  "specs": ["docs/plans/nech-release-one/B12.md"],
   "tests": [
     "packages/supabase/supabase/tests/rls_isolation.test.sql",
-    "packages/domain/tests/requests.test.ts",
-    "packages/db/tests/b11-requests.test.ts",
-    "apps/api/tests/requests.test.ts",
-    "apps/worker/tests/requests.test.ts",
-    "apps/app/tests/web-lib.test.ts",
-    "apps/app/tests/return-url.test.ts",
-    "apps/app/e2e/b11-requests-feed.spec.ts",
+    "packages/auth/tests/principal.test.ts",
+    "packages/domain/tests/artefacts.test.ts",
+    "packages/application/tests/artefacts.test.ts",
+    "packages/runtime/tests/redaction.test.ts",
+    "packages/runtime/tests/storage-client.test.ts",
+    "packages/db/tests/b12-artefacts.test.ts",
+    "apps/api/tests/artefacts.test.ts",
+    "apps/worker/tests/artefacts.test.ts",
     "tests/schema-drift.test.ts",
     "tests/gates.test.ts"
   ],
   "links": [
     {
-      "criterion": "B11-SQL-ROLES-01",
-      "controls": ["b11-sql-roles", "b11-request-writer-grants"]
+      "criterion": "B12-SQL-ROLES-01",
+      "controls": ["b12-sql-roles", "b12-artefact-writer-grants"]
     },
     {
-      "criterion": "B11-REQUEST-RLS-01",
-      "controls": ["b11-request-rls"]
+      "criterion": "B12-ARTEFACT-RLS-01",
+      "controls": ["b12-artefact-rls"]
     },
     {
-      "criterion": "B11-LOCK-ORDER-01",
-      "controls": ["b11-no-deadlock"]
+      "criterion": "B12-LOCK-ORDER-01",
+      "controls": ["b12-no-deadlock"]
     },
     {
-      "criterion": "B11-CORE-APPEND-01",
-      "controls": ["b11-core-append"]
+      "criterion": "B12-IMMUTABILITY-01",
+      "controls": ["b12-immutability"]
     },
     {
-      "criterion": "B11-AUDIT-NULL-ACTOR-01",
-      "controls": ["b11-audit-null-actor"]
+      "criterion": "B12-AUDIT-01",
+      "controls": ["b12-audit"]
     },
     {
-      "criterion": "B11-STATE-MATRIX-01",
-      "controls": ["b11-state-matrix", "b11-request-matrix"]
+      "criterion": "B12-SCAN-MACHINE-01",
+      "controls": ["b12-scan-machine"]
     },
     {
-      "criterion": "B11-LAZY-EXPIRY-COMMIT-01",
-      "controls": ["b11-lazy-expiry-commit"]
+      "criterion": "B12-MIME-SCANNER-01",
+      "controls": ["b12-mime-scanner", "b12-filename-and-encoding"]
     },
     {
-      "criterion": "B11-IDEMPOTENCY-01",
-      "controls": ["b11-replay-stable"]
+      "criterion": "B12-WORKER-AUTH-01",
+      "controls": ["b12-worker-auth"]
     },
     {
-      "criterion": "B11-RACE-FIRST-COMMIT-01",
-      "controls": ["b11-no-deadlock"]
+      "criterion": "B12-STORAGE-CLIENT-01",
+      "controls": ["b12-storage-client", "b12-redaction-storage"]
     },
     {
-      "criterion": "B11-LIVENESS-ADMIN-01",
-      "controls": ["b11-liveness-admin"]
+      "criterion": "B12-BUCKET-PRIVATE-01",
+      "controls": ["b12-bucket-private"]
     },
     {
-      "criterion": "B11-MESSAGE-SHAPE-01",
-      "controls": ["b11-message-shape"]
+      "criterion": "B12-FENCING-CAS-01",
+      "controls": ["b12-fencing-cas", "b12-scan-fencing"]
     },
     {
-      "criterion": "B11-READ-COMPAT-01",
-      "controls": ["b11-read-compat", "b11-web-model"]
+      "criterion": "B12-QUARANTINE-PURGE-01",
+      "controls": ["b12-quarantine-purge", "b12-malware-quarantine"]
     },
     {
-      "criterion": "B11-WEBHOOK-PAYLOAD-01",
-      "controls": ["b11-webhook-payload"]
+      "criterion": "B12-RACE-LINEARIZE-01",
+      "controls": ["b12-race-linearize", "b12-no-deadlock"]
     },
     {
-      "criterion": "B11-SCOPES-01",
-      "controls": ["b11-scopes", "b11-web-scopes"]
+      "criterion": "B12-UPLOAD-DOWNLOAD-01",
+      "controls": ["b12-upload-download", "b12-access-revocation"]
     },
     {
-      "criterion": "B11-DOORS-PARITY-01",
-      "controls": ["b11-doors-parity"]
+      "criterion": "B12-DOORS-PARITY-01",
+      "controls": ["b12-doors-parity"]
     },
     {
-      "criterion": "B11-ERRORS-01",
-      "controls": ["b11-errors"]
+      "criterion": "B12-PREFLIGHT-ORPHAN-01",
+      "controls": ["b12-preflight-orphan", "b12-scan-pipeline"]
     },
     {
-      "criterion": "B11-SWEEP-01",
-      "controls": ["b11-sweep"]
+      "criterion": "B12-WORKER-SWEEP-01",
+      "controls": ["b12-worker-sweep"]
     },
     {
-      "criterion": "B11-WEB-BADGE-01",
-      "controls": ["b11-web-badge"]
-    },
-    {
-      "criterion": "B11-DRIFT-PINS-01",
+      "criterion": "B12-DRIFT-PINS-01",
       "controls": ["schema-security-drift"]
     },
     {
-      "criterion": "B11-PROOF-EXECUTION-01",
+      "criterion": "B12-PROOF-EXECUTION-01",
       "controls": ["spec-trace-valid"]
     }
   ],
@@ -257,59 +254,49 @@
       "reason": "Preserves existing B10 signing secret metadata control in shared rls_isolation.test.sql."
     },
     {
-      "control": "web-return-url",
+      "control": "b11-sql-roles",
       "kind": "regression",
-      "reason": "Preserves existing B04 return URL allowlist control in shared web-lib.test.ts."
+      "reason": "Preserves existing B11 request role and privilege control in shared rls_isolation.test.sql."
     },
     {
-      "control": "web-write-origin",
+      "control": "b11-request-writer-grants",
       "kind": "regression",
-      "reason": "Preserves existing B04 same-origin mutation control in shared web-lib.test.ts."
+      "reason": "Preserves existing B11 request writer grants control in shared rls_isolation.test.sql."
     },
     {
-      "control": "web-send-retry-unit",
+      "control": "b11-request-rls",
       "kind": "regression",
-      "reason": "Preserves existing B04 retry-safe message send control in shared web-lib.test.ts."
+      "reason": "Preserves existing B11 request RLS isolation control in shared rls_isolation.test.sql."
     },
     {
-      "control": "web-slug-outage-503",
+      "control": "b11-audit-null-actor",
       "kind": "regression",
-      "reason": "Preserves existing B04 slug outage 503 classification control in shared web-lib.test.ts."
+      "reason": "Preserves existing B11 system_worker audit null-actor control in shared rls_isolation.test.sql."
     },
     {
-      "control": "web-realtime-url",
+      "control": "b08-keyring-boot",
       "kind": "regression",
-      "reason": "Preserves existing B07 realtime URL validation control in shared web-lib.test.ts."
+      "reason": "Preserves existing B08 secret keyring boot control in shared principal.test.ts."
     },
     {
-      "control": "web-realtime-ticket",
+      "control": "b08-secret-envelope-fail",
       "kind": "regression",
-      "reason": "Preserves existing B07 realtime ticket issuance control in shared web-lib.test.ts."
+      "reason": "Preserves existing B08 secret envelope failure control in shared principal.test.ts."
     },
     {
-      "control": "web-realtime-ticket-errors",
+      "control": "b08-secret-input",
       "kind": "regression",
-      "reason": "Preserves existing B07 realtime ticket error mapping control in shared web-lib.test.ts."
+      "reason": "Preserves existing B08 secret input validation control in shared principal.test.ts."
     },
     {
-      "control": "web-realtime-parser",
+      "control": "realtime-ticket-prefix-auth",
       "kind": "regression",
-      "reason": "Preserves existing B07 SSE parser control in shared web-lib.test.ts."
+      "reason": "Preserves existing B07 stream ticket prefix auth control in shared principal.test.ts."
     },
     {
-      "control": "web-realtime-parser-boundary",
+      "control": "b10-redaction-oauth",
       "kind": "regression",
-      "reason": "Preserves existing B07 SSE parser boundary control in shared web-lib.test.ts."
-    },
-    {
-      "control": "web-realtime-scope-cancel",
-      "kind": "regression",
-      "reason": "Preserves existing B07 realtime scope cancellation control in shared web-lib.test.ts."
-    },
-    {
-      "control": "web-realtime-retry-stop",
-      "kind": "regression",
-      "reason": "Preserves existing B07 realtime reconnect stop control in shared web-lib.test.ts."
+      "reason": "Preserves existing B10 OAuth redaction control in shared redaction.test.ts."
     },
     {
       "control": "gates-run-all-legs",

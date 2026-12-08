@@ -13,3 +13,4 @@
 | [0009](./0009-leased-outbox-fencing-and-serialized-inbox-cursors.md) | Leased per-delivery outbox fencing and serialized inbox cursors protect M3 delivery and offline polling | Accepted |
 | [0010](./0010-mcp-oauth-pkce-and-admin-connections-ui.md)            | Nech-hosted MCP OAuth 2.1 PKCE and admin Connections UI close M3 connectivity                           | Accepted |
 | [0011](./0011-request-state-machine-and-correlated-messages.md)      | Atomic request state machine, correlated messages, and granular scopes start M4                         | Accepted |
+| [0012](./0012-private-artefacts-quarantine-and-revocation.md)        | Private artefacts, quarantine scanning, and instant revocation advance M4                               | Accepted |

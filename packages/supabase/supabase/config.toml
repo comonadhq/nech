@@ -41,7 +41,8 @@ port = 55324
 smtp_port = 55325
 
 [storage]
-enabled = false
+enabled = true
+file_size_limit = "105MiB"
 
 [auth]
 enabled = true

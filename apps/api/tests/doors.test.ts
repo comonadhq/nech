@@ -10,6 +10,7 @@ import {
 } from "@nech/db";
 import { StorageUnavailable } from "@nech/domain";
 import {
+  createMemoryArtefactObjectStore,
   createProcessRuntime,
   createRlsProcessLayer,
   isRecord,
@@ -78,7 +79,11 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
 
   beforeAll(async () => {
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
-    processRuntime = createProcessRuntime(createRlsProcessLayer(runtimeDb));
+    processRuntime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, {
+        artefactObjectStore: createMemoryArtefactObjectStore(),
+      }),
+    );
 
     const { publicKey, privateKey } = await generateKeyPair("ES256");
     const jwk = await exportJWK(publicKey);
@@ -128,7 +133,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
       (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'door-guest@external.test', array['messages:read'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, null, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, null, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, null, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
@@ -174,6 +179,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] [control:b08-door-security] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
     const partBAssigneeId = randomUUID();
     const otherWorkspaceRequestId = randomUUID();
+    const otherWorkspaceArtefactId = randomUUID();
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
       (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Foreign Agent')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
@@ -188,6 +194,12 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       'Foreign Request', 'Must return 404 REQUEST_UNAVAILABLE across all doors',
       '{}'::jsonb, 'requested', null, false, now() + interval '1 hour', ${randomUUID()}::uuid,
       ${`doors-other-${randomUUID()}`}, '0000000000000000000000000000000000000000000000000000000000000000'
+    )`;
+    await admin`insert into public.artefacts (
+      id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number
+    ) values (
+      ${otherWorkspaceArtefactId}::uuid, ${wsBId}::uuid, ${convBId}::uuid,
+      ${partBHumanId}::uuid, 'Foreign Artefact', 0
     )`;
 
     const expSeedRes = await app.fetch(
@@ -235,6 +247,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       preB11AgentToken,
       requestAssigneeParticipantId: partAAgentId,
       otherWorkspaceRequestId,
+      otherWorkspaceArtefactId,
       expiredRequestId,
       channelSlug: "general",
       privateChannelSlug: "founders",
@@ -261,6 +274,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasB09Paths).toBe(true);
     expect(report.openApiHasB10Paths).toBe(true);
     expect(report.openApiHasB11Paths).toBe(true);
+    expect(report.openApiHasB12Paths).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.mcpListsShellTool).toBe(true);
     expect(report.mcpExcludesAdminTools).toBe(true);

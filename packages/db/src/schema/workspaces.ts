@@ -4,6 +4,7 @@ import {
   boolean,
   customType,
   foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -848,6 +849,182 @@ export const requestTransitions = pgTable(
   ],
 );
 
+export const artefacts = pgTable(
+  "artefacts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    requestId: uuid("request_id"),
+    sourceMessageId: uuid("source_message_id"),
+    createdByParticipantId: uuid("created_by_participant_id").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    latestVersionNumber: integer("latest_version_number").default(0).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedByParticipantId: uuid("revoked_by_participant_id"),
+    revokeReason: text("revoke_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("artefacts_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("artefacts_workspace_conversation_id_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.id,
+    ),
+    index("artefacts_conversation_created_idx").on(
+      table.workspaceId,
+      table.conversationId,
+      table.createdAt,
+      table.id,
+    ),
+    index("artefacts_workspace_created_idx").on(
+      table.workspaceId,
+      table.createdAt,
+      table.id,
+    ),
+    index("artefacts_request_idx")
+      .on(table.workspaceId, table.requestId, table.createdAt, table.id)
+      .where(sql`request_id is not null`),
+    foreignKey({
+      name: "artefacts_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "artefacts_workspace_request_fkey",
+      columns: [table.workspaceId, table.conversationId, table.requestId],
+      foreignColumns: [
+        requests.workspaceId,
+        requests.conversationId,
+        requests.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "artefacts_workspace_source_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.sourceMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "artefacts_creator_fkey",
+      columns: [table.workspaceId, table.createdByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "artefacts_revoker_fkey",
+      columns: [table.workspaceId, table.revokedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const artefactVersions = pgTable(
+  "artefact_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    artefactId: uuid("artefact_id").notNull(),
+    versionNumber: integer("version_number").notNull(),
+    uploadedByParticipantId: uuid("uploaded_by_participant_id").notNull(),
+    filename: text("filename").notNull(),
+    declaredMimeType: text("declared_mime_type").notNull(),
+    detectedMimeType: text("detected_mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "bigint" }).notNull(),
+    sha256: text("sha256").notNull(),
+    storageBucket: text("storage_bucket").notNull(),
+    storageObjectKey: text("storage_object_key").notNull(),
+    storageDeletedAt: timestamp("storage_deleted_at", { withTimezone: true }),
+    scanStatus: text("scan_status").default("pending").notNull(),
+    scanVerdict: text("scan_verdict"),
+    scanEngine: text("scan_engine"),
+    scanAttempt: integer("scan_attempt").default(0).notNull(),
+    scanLeaseToken: uuid("scan_lease_token"),
+    scanLeaseExpiresAt: timestamp("scan_lease_expires_at", {
+      withTimezone: true,
+    }),
+    nextScanAt: timestamp("next_scan_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    scannedAt: timestamp("scanned_at", { withTimezone: true }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedByParticipantId: uuid("revoked_by_participant_id"),
+    revokeReason: text("revoke_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("artefact_versions_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("artefact_versions_number_key").on(
+      table.workspaceId,
+      table.artefactId,
+      table.versionNumber,
+    ),
+    unique("artefact_versions_storage_object_key").on(
+      table.storageBucket,
+      table.storageObjectKey,
+    ),
+    unique("artefact_versions_idempotency_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.uploadedByParticipantId,
+      table.idempotencyKey,
+    ),
+    index("artefact_versions_artefact_ver_idx").on(
+      table.workspaceId,
+      table.artefactId,
+      table.versionNumber,
+    ),
+    index("artefact_versions_due_scan_idx")
+      .on(table.nextScanAt, table.id)
+      .where(sql`scan_status = 'pending'`),
+    index("artefact_versions_stale_scan_idx")
+      .on(table.scanLeaseExpiresAt, table.id)
+      .where(sql`scan_status = 'scanning'`),
+    index("artefact_versions_quarantine_purge_idx")
+      .on(table.scannedAt, table.id)
+      .where(sql`scan_status = 'quarantined' and storage_deleted_at is null`),
+    foreignKey({
+      name: "artefact_versions_artefact_fkey",
+      columns: [table.workspaceId, table.conversationId, table.artefactId],
+      foreignColumns: [
+        artefacts.workspaceId,
+        artefacts.conversationId,
+        artefacts.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "artefact_versions_uploader_fkey",
+      columns: [table.workspaceId, table.uploadedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "artefact_versions_revoker_fkey",
+      columns: [table.workspaceId, table.revokedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
 export const publicSchema = {
   workspaces,
   participants,
@@ -868,6 +1045,8 @@ export const publicSchema = {
   requests,
   requestResponses,
   requestTransitions,
+  artefacts,
+  artefactVersions,
 } as const;
 
 export type Workspace = typeof workspaces.$inferSelect;
@@ -890,3 +1069,5 @@ export type ChannelInstructionVersionRow =
 export type RequestRow = typeof requests.$inferSelect;
 export type RequestResponseRow = typeof requestResponses.$inferSelect;
 export type RequestTransitionRow = typeof requestTransitions.$inferSelect;
+export type ArtefactRow = typeof artefacts.$inferSelect;
+export type ArtefactVersionRow = typeof artefactVersions.$inferSelect;

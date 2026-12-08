@@ -1,0 +1,667 @@
+import type { Result } from "@nech/auth";
+import {
+  ARTEFACT_BUCKET,
+  MAX_ARTEFACT_STORAGE_BYTES,
+  MAX_ARTEFACT_UPLOAD_BYTES,
+} from "@nech/domain";
+import {
+  parseConfiguredStorageOrigin,
+  runConfiguredStorageRequest,
+  type ConfiguredStorageOrigin,
+  type EgressConfigError,
+  type EgressFailure,
+} from "./egress";
+import { isRecord, redactSecrets } from "./redaction";
+
+export interface SupabaseStorageConfig {
+  readonly origin: ConfiguredStorageOrigin;
+  readonly serviceRoleKey: string;
+  readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
+}
+
+export interface PutArtefactObjectInput {
+  readonly bucket: string;
+  readonly objectKey: string;
+  readonly bytes: Uint8Array;
+  readonly contentType: string;
+}
+
+export interface GetArtefactObjectResult {
+  readonly bytes: Uint8Array;
+  readonly contentType: string | null;
+}
+
+export type ArtefactObjectStoreError =
+  | {
+      readonly _tag: "ObjectNotFound";
+      readonly bucket: string;
+      readonly objectKey: string;
+    }
+  | {
+      readonly _tag: "ObjectAlreadyExists";
+      readonly bucket: string;
+      readonly objectKey: string;
+    }
+  | { readonly _tag: "ObjectTooLarge"; readonly maxBytes: number }
+  | { readonly _tag: "StorageUnavailable"; readonly reason: string };
+
+export interface ArtefactObjectStoreClient {
+  ensurePrivateBucket(
+    bucket?: string,
+  ): Promise<Result<void, ArtefactObjectStoreError>>;
+  putObject(
+    input: PutArtefactObjectInput,
+  ): Promise<Result<void, ArtefactObjectStoreError>>;
+  getObject(
+    bucket: string,
+    objectKey: string,
+    maxBytes?: number,
+  ): Promise<Result<GetArtefactObjectResult, ArtefactObjectStoreError>>;
+  deleteObject(
+    bucket: string,
+    objectKey: string,
+  ): Promise<Result<void, ArtefactObjectStoreError>>;
+}
+
+export interface MemoryArtefactObjectStore extends ArtefactObjectStoreClient {
+  hasObject(bucket: string, objectKey: string): boolean;
+  setRawObject(
+    bucket: string,
+    objectKey: string,
+    bytes: Uint8Array,
+    contentType?: string,
+  ): void;
+  listKeys(bucket?: string): readonly string[];
+}
+
+const BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+const OBJECT_KEY_PATTERN = /^[a-z0-9._-]+(?:\/[a-z0-9._-]+)*$/i;
+
+function validateBucketName(
+  bucket: string,
+): Result<string, ArtefactObjectStoreError> {
+  if (!BUCKET_NAME_PATTERN.test(bucket)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "invalid artefact bucket name",
+      },
+    };
+  }
+  return { ok: true, value: bucket };
+}
+
+function validateObjectKey(
+  objectKey: string,
+): Result<string, ArtefactObjectStoreError> {
+  if (
+    objectKey.length === 0 ||
+    objectKey.length > 512 ||
+    !OBJECT_KEY_PATTERN.test(objectKey)
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "invalid artefact storage object key",
+      },
+    };
+  }
+  for (const segment of objectKey.split("/")) {
+    if (segment === "." || segment === "..") {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "invalid artefact storage object key",
+        },
+      };
+    }
+  }
+  return { ok: true, value: objectKey };
+}
+
+function parseJsonBody(body: Buffer): unknown {
+  if (body.length === 0) return undefined;
+  try {
+    return JSON.parse(body.toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+function readEffectiveStorageStatus(status: number, body: Buffer): number {
+  if (status !== 400) return status;
+  const parsed = parseJsonBody(body);
+  if (!isRecord(parsed)) return status;
+  const rawCode = parsed.statusCode;
+  if (typeof rawCode === "number" && Number.isSafeInteger(rawCode)) {
+    return rawCode;
+  }
+  if (typeof rawCode === "string" && /^\d{3}$/.test(rawCode)) {
+    return Number.parseInt(rawCode, 10);
+  }
+  return status;
+}
+
+function mapEgressFailure(
+  error: EgressFailure,
+  sentinels: readonly string[],
+): ArtefactObjectStoreError {
+  switch (error._tag) {
+    case "ResponseBodyTooLarge":
+      return { _tag: "ObjectTooLarge", maxBytes: error.maxBytes };
+    case "RedirectRefused":
+      return {
+        _tag: "StorageUnavailable",
+        reason: `storage refused redirect status ${error.status}`,
+      };
+    case "EgressTimeout":
+      return {
+        _tag: "StorageUnavailable",
+        reason: `storage ${error.phase} timeout`,
+      };
+    case "EgressDnsError":
+      return {
+        _tag: "StorageUnavailable",
+        reason: `storage dns ${error.phase} error`,
+      };
+    case "DestinationRejected":
+      return {
+        _tag: "StorageUnavailable",
+        reason: redactSecrets(error.message, sentinels),
+      };
+    case "EgressTransportError":
+      return {
+        _tag: "StorageUnavailable",
+        reason: redactSecrets(error.reason, sentinels),
+      };
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function readFirstNonEmptyEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    const raw = env[key];
+    if (raw !== undefined && raw.trim() !== "") {
+      return raw.trim();
+    }
+  }
+  return undefined;
+}
+
+export function resolveSupabaseStorageConfigFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): Result<SupabaseStorageConfig, EgressConfigError> {
+  const rawUrl = readFirstNonEmptyEnv(env, [
+    "NECH_STORAGE_URL",
+    "SUPABASE_URL",
+  ]);
+  if (rawUrl === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "NECH_STORAGE_URL or SUPABASE_URL is required",
+      },
+    };
+  }
+  const rawKey = readFirstNonEmptyEnv(env, [
+    "NECH_STORAGE_SERVICE_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+  ]);
+  if (rawKey === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason:
+          "NECH_STORAGE_SERVICE_KEY or SUPABASE_SERVICE_ROLE_KEY is required",
+      },
+    };
+  }
+  const origin = parseConfiguredStorageOrigin(rawUrl, {
+    nodeEnv: env.NODE_ENV,
+  });
+  if (!origin.ok) {
+    return origin;
+  }
+  return {
+    ok: true,
+    value: {
+      origin: origin.value,
+      serviceRoleKey: rawKey,
+    },
+  };
+}
+
+export function createSupabaseArtefactObjectStore(
+  config: SupabaseStorageConfig,
+): ArtefactObjectStoreClient {
+  const sentinels = [config.serviceRoleKey];
+  const baseHeaders = {
+    apikey: config.serviceRoleKey,
+    Authorization: `Bearer ${config.serviceRoleKey}`,
+  };
+
+  function assertPrivateBucketBody(
+    body: Buffer,
+  ): Result<void, ArtefactObjectStoreError> {
+    const parsed = parseJsonBody(body);
+    if (!isRecord(parsed) || parsed.public !== false) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "configured artefacts bucket is not private",
+        },
+      };
+    }
+    return { ok: true, value: undefined };
+  }
+
+  async function verifyExistingBucketPrivate(
+    bucket: string,
+  ): Promise<Result<void, ArtefactObjectStoreError>> {
+    const res = await runConfiguredStorageRequest(
+      config.origin,
+      {
+        method: "GET",
+        path: `/storage/v1/bucket/${bucket}`,
+        headers: baseHeaders,
+        secretSentinels: sentinels,
+      },
+      { maxResponseBytes: 65_536, ca: config.ca },
+    );
+    if (!res.ok) {
+      return { ok: false, error: mapEgressFailure(res.error, sentinels) };
+    }
+    if (res.value.status !== 200) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `bucket verification failed with status ${res.value.status}`,
+        },
+      };
+    }
+    return assertPrivateBucketBody(res.value.body);
+  }
+
+  return {
+    async ensurePrivateBucket(
+      bucket: string = ARTEFACT_BUCKET,
+    ): Promise<Result<void, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+
+      const existing = await runConfiguredStorageRequest(
+        config.origin,
+        {
+          method: "GET",
+          path: `/storage/v1/bucket/${checkedBucket.value}`,
+          headers: baseHeaders,
+          secretSentinels: sentinels,
+        },
+        { maxResponseBytes: 65_536, ca: config.ca },
+      );
+      if (!existing.ok) {
+        return {
+          ok: false,
+          error: mapEgressFailure(existing.error, sentinels),
+        };
+      }
+      if (existing.value.status === 200) {
+        return assertPrivateBucketBody(existing.value.body);
+      }
+
+      const existingEffective = readEffectiveStorageStatus(
+        existing.value.status,
+        existing.value.body,
+      );
+      if (existingEffective !== 404) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: `bucket lookup failed with status ${existing.value.status}`,
+          },
+        };
+      }
+
+      const created = await runConfiguredStorageRequest(
+        config.origin,
+        {
+          method: "POST",
+          path: "/storage/v1/bucket",
+          headers: {
+            ...baseHeaders,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: checkedBucket.value,
+            name: checkedBucket.value,
+            public: false,
+            file_size_limit: MAX_ARTEFACT_STORAGE_BYTES,
+          }),
+          secretSentinels: sentinels,
+        },
+        { maxResponseBytes: 65_536, ca: config.ca },
+      );
+      if (!created.ok) {
+        return { ok: false, error: mapEgressFailure(created.error, sentinels) };
+      }
+      if (created.value.status === 200 || created.value.status === 201) {
+        return { ok: true, value: undefined };
+      }
+      const createdEffective = readEffectiveStorageStatus(
+        created.value.status,
+        created.value.body,
+      );
+      if (createdEffective === 409) {
+        return verifyExistingBucketPrivate(checkedBucket.value);
+      }
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `bucket creation failed with status ${created.value.status}`,
+        },
+      };
+    },
+
+    async putObject(
+      input: PutArtefactObjectInput,
+    ): Promise<Result<void, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(input.bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(input.objectKey);
+      if (!checkedKey.ok) return checkedKey;
+
+      const res = await runConfiguredStorageRequest(
+        config.origin,
+        {
+          method: "POST",
+          path: `/storage/v1/object/${checkedBucket.value}/${checkedKey.value}`,
+          headers: {
+            ...baseHeaders,
+            "Content-Type": input.contentType,
+            "x-upsert": "false",
+            "cache-control": "no-store",
+          },
+          body: input.bytes,
+          secretSentinels: sentinels,
+        },
+        { maxResponseBytes: 65_536, ca: config.ca },
+      );
+      if (!res.ok) {
+        return { ok: false, error: mapEgressFailure(res.error, sentinels) };
+      }
+      if (res.value.status === 200 || res.value.status === 201) {
+        return { ok: true, value: undefined };
+      }
+      const effective = readEffectiveStorageStatus(
+        res.value.status,
+        res.value.body,
+      );
+      if (effective === 409) {
+        return {
+          ok: false,
+          error: {
+            _tag: "ObjectAlreadyExists",
+            bucket: checkedBucket.value,
+            objectKey: checkedKey.value,
+          },
+        };
+      }
+      if (effective === 413) {
+        return {
+          ok: false,
+          error: {
+            _tag: "ObjectTooLarge",
+            maxBytes: MAX_ARTEFACT_STORAGE_BYTES,
+          },
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `storage upload failed with status ${res.value.status}`,
+        },
+      };
+    },
+
+    async getObject(
+      bucket: string,
+      objectKey: string,
+      maxBytes: number = MAX_ARTEFACT_UPLOAD_BYTES,
+    ): Promise<Result<GetArtefactObjectResult, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(objectKey);
+      if (!checkedKey.ok) return checkedKey;
+
+      const res = await runConfiguredStorageRequest(
+        config.origin,
+        {
+          method: "GET",
+          path: `/storage/v1/object/${checkedBucket.value}/${checkedKey.value}`,
+          headers: baseHeaders,
+          secretSentinels: sentinels,
+        },
+        { maxResponseBytes: maxBytes, ca: config.ca },
+      );
+      if (!res.ok) {
+        return { ok: false, error: mapEgressFailure(res.error, sentinels) };
+      }
+      if (res.value.status === 200) {
+        return {
+          ok: true,
+          value: {
+            bytes: new Uint8Array(
+              res.value.body.buffer,
+              res.value.body.byteOffset,
+              res.value.body.byteLength,
+            ),
+            contentType: res.value.headers["content-type"] ?? null,
+          },
+        };
+      }
+      const effective = readEffectiveStorageStatus(
+        res.value.status,
+        res.value.body,
+      );
+      if (effective === 404) {
+        return {
+          ok: false,
+          error: {
+            _tag: "ObjectNotFound",
+            bucket: checkedBucket.value,
+            objectKey: checkedKey.value,
+          },
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `storage download failed with status ${res.value.status}`,
+        },
+      };
+    },
+
+    async deleteObject(
+      bucket: string,
+      objectKey: string,
+    ): Promise<Result<void, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(objectKey);
+      if (!checkedKey.ok) return checkedKey;
+
+      const res = await runConfiguredStorageRequest(
+        config.origin,
+        {
+          method: "DELETE",
+          path: `/storage/v1/object/${checkedBucket.value}/${checkedKey.value}`,
+          headers: baseHeaders,
+          secretSentinels: sentinels,
+        },
+        { maxResponseBytes: 65_536, ca: config.ca },
+      );
+      if (!res.ok) {
+        return { ok: false, error: mapEgressFailure(res.error, sentinels) };
+      }
+      if (res.value.status === 200 || res.value.status === 204) {
+        return { ok: true, value: undefined };
+      }
+      const effective = readEffectiveStorageStatus(
+        res.value.status,
+        res.value.body,
+      );
+      if (effective === 404) {
+        return { ok: true, value: undefined };
+      }
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `storage delete failed with status ${res.value.status}`,
+        },
+      };
+    },
+  };
+}
+
+export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
+  const buckets = new Set<string>([ARTEFACT_BUCKET]);
+  const objects = new Map<
+    string,
+    { readonly bytes: Uint8Array; readonly contentType: string }
+  >();
+
+  const compoundKey = (bucket: string, objectKey: string): string =>
+    `${bucket}:${objectKey}`;
+
+  return {
+    async ensurePrivateBucket(
+      bucket: string = ARTEFACT_BUCKET,
+    ): Promise<Result<void, ArtefactObjectStoreError>> {
+      const checked = validateBucketName(bucket);
+      if (!checked.ok) return checked;
+      buckets.add(checked.value);
+      return { ok: true, value: undefined };
+    },
+
+    async putObject(
+      input: PutArtefactObjectInput,
+    ): Promise<Result<void, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(input.bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(input.objectKey);
+      if (!checkedKey.ok) return checkedKey;
+      buckets.add(checkedBucket.value);
+      const key = compoundKey(checkedBucket.value, checkedKey.value);
+      if (objects.has(key)) {
+        return {
+          ok: false,
+          error: {
+            _tag: "ObjectAlreadyExists",
+            bucket: checkedBucket.value,
+            objectKey: checkedKey.value,
+          },
+        };
+      }
+      objects.set(key, {
+        bytes: new Uint8Array(input.bytes),
+        contentType: input.contentType,
+      });
+      return { ok: true, value: undefined };
+    },
+
+    async getObject(
+      bucket: string,
+      objectKey: string,
+      maxBytes: number = MAX_ARTEFACT_UPLOAD_BYTES,
+    ): Promise<Result<GetArtefactObjectResult, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(objectKey);
+      if (!checkedKey.ok) return checkedKey;
+      const stored = objects.get(
+        compoundKey(checkedBucket.value, checkedKey.value),
+      );
+      if (stored === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "ObjectNotFound",
+            bucket: checkedBucket.value,
+            objectKey: checkedKey.value,
+          },
+        };
+      }
+      if (stored.bytes.length > maxBytes) {
+        return {
+          ok: false,
+          error: { _tag: "ObjectTooLarge", maxBytes },
+        };
+      }
+      return {
+        ok: true,
+        value: {
+          bytes: new Uint8Array(stored.bytes),
+          contentType: stored.contentType,
+        },
+      };
+    },
+
+    async deleteObject(
+      bucket: string,
+      objectKey: string,
+    ): Promise<Result<void, ArtefactObjectStoreError>> {
+      const checkedBucket = validateBucketName(bucket);
+      if (!checkedBucket.ok) return checkedBucket;
+      const checkedKey = validateObjectKey(objectKey);
+      if (!checkedKey.ok) return checkedKey;
+      objects.delete(compoundKey(checkedBucket.value, checkedKey.value));
+      return { ok: true, value: undefined };
+    },
+
+    hasObject(bucket: string, objectKey: string): boolean {
+      return objects.has(compoundKey(bucket, objectKey));
+    },
+
+    setRawObject(
+      bucket: string,
+      objectKey: string,
+      bytes: Uint8Array,
+      contentType: string = "application/octet-stream",
+    ): void {
+      buckets.add(bucket);
+      objects.set(compoundKey(bucket, objectKey), {
+        bytes: new Uint8Array(bytes),
+        contentType,
+      });
+    },
+
+    listKeys(bucket?: string): readonly string[] {
+      const prefix = bucket === undefined ? "" : `${bucket}:`;
+      const keys: string[] = [];
+      for (const key of objects.keys()) {
+        if (prefix === "" || key.startsWith(prefix)) {
+          keys.push(prefix === "" ? key : key.slice(prefix.length));
+        }
+      }
+      return keys;
+    },
+  };
+}

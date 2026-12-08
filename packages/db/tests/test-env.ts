@@ -27,6 +27,21 @@ export const ANON_KEY =
 export function readLocalSupabaseJwtSecret(): string {
   const fromEnv = process.env.NECH_TEST_SUPABASE_JWT_SECRET;
   if (fromEnv !== undefined && fromEnv.trim() !== "") return fromEnv;
+  const status = readLocalSupabaseStatusJson();
+  if (typeof status.JWT_SECRET === "string" && status.JWT_SECRET.length > 0) {
+    return status.JWT_SECRET;
+  }
+  throw new Error("supabase status JSON missing JWT_SECRET");
+}
+
+export interface LocalSupabaseStorageEnv {
+  readonly url: string;
+  readonly serviceRoleKey: string;
+  readonly secretKey: string;
+  readonly anonKey: string;
+}
+
+function readLocalSupabaseStatusJson(): Readonly<Record<string, unknown>> {
   const proc = Bun.spawnSync(
     ["supabase", "status", "--workdir", SUPABASE_WORKDIR, "--output", "json"],
     { stdout: "pipe", stderr: "pipe" },
@@ -41,16 +56,61 @@ export function readLocalSupabaseJwtSecret(): string {
   const parsed: unknown = JSON.parse(
     jsonStart >= 0 ? stdout.slice(jsonStart) : stdout,
   );
-  if (
-    typeof parsed === "object" &&
-    parsed !== null &&
-    "JWT_SECRET" in parsed &&
-    typeof parsed.JWT_SECRET === "string" &&
-    parsed.JWT_SECRET.length > 0
-  ) {
-    return parsed.JWT_SECRET;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("supabase status did not return a JSON object");
   }
-  throw new Error("supabase status JSON missing JWT_SECRET");
+  const record: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    record[key] = value;
+  }
+  return record;
+}
+
+export function readLocalSupabaseStorageEnv(): LocalSupabaseStorageEnv {
+  const envUrl = process.env.NECH_STORAGE_URL ?? process.env.SUPABASE_URL;
+  const envKey =
+    process.env.NECH_STORAGE_SERVICE_KEY ??
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (
+    envUrl !== undefined &&
+    envUrl.trim() !== "" &&
+    envKey !== undefined &&
+    envKey.trim() !== ""
+  ) {
+    return {
+      url: envUrl.trim(),
+      serviceRoleKey: envKey.trim(),
+      secretKey: envKey.trim(),
+      anonKey: ANON_KEY,
+    };
+  }
+  const status = readLocalSupabaseStatusJson();
+  const url =
+    typeof status.API_URL === "string" && status.API_URL.length > 0
+      ? status.API_URL
+      : "http://127.0.0.1:55321";
+  const serviceRoleKey =
+    typeof status.SERVICE_ROLE_KEY === "string" &&
+    status.SERVICE_ROLE_KEY.length > 0
+      ? status.SERVICE_ROLE_KEY
+      : "";
+  const secretKey =
+    typeof status.SECRET_KEY === "string" && status.SECRET_KEY.length > 0
+      ? status.SECRET_KEY
+      : serviceRoleKey;
+  const anonKey =
+    typeof status.ANON_KEY === "string" && status.ANON_KEY.length > 0
+      ? status.ANON_KEY
+      : ANON_KEY;
+  if (serviceRoleKey === "" && secretKey === "") {
+    throw new Error("supabase status JSON missing SERVICE_ROLE_KEY/SECRET_KEY");
+  }
+  return {
+    url,
+    serviceRoleKey: serviceRoleKey || secretKey,
+    secretKey,
+    anonKey,
+  };
 }
 
 export const TEST_JWT_SECRET = "nech-local-test-jwt-secret-key-32b";

@@ -20,3 +20,13 @@ export {
   type CreateRequestSweepRuntimeOptions,
   type RequestSweepProcessRuntime,
 } from "./requests";
+export {
+  ARTEFACT_SCAN_TASK_MAX_DURATION_SECONDS,
+  createArtefactScanRuntime,
+  createConfiguredArtefactScanRuntime,
+  scanArtefactVersionTask,
+  sweepPendingArtefactScansTask,
+  type ArtefactScanProcessRuntime,
+  type CreateArtefactScanRuntimeOptions,
+  type CreateConfiguredArtefactScanRuntimeOverrides,
+} from "./artefacts";
