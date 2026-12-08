@@ -3520,11 +3520,6 @@ begin
     return;
   end if;
 
-  if v_conv.archived_at is not null then
-    return query select 'conversation_archived'::text, null::uuid, null::uuid, null::bigint, null::uuid, null::text, null::text, null::timestamptz, null::timestamptz, null::timestamptz, null::timestamptz, null::uuid, 0, false;
-    return;
-  end if;
-
   select *
     into v_existing
     from public.requests r
@@ -3564,6 +3559,11 @@ begin
         v_existing.correlation_id,
         v_existing.transition_count,
         true;
+    return;
+  end if;
+
+  if v_conv.archived_at is not null then
+    return query select 'conversation_archived'::text, null::uuid, null::uuid, null::bigint, null::uuid, null::text, null::text, null::timestamptz, null::timestamptz, null::timestamptz, null::timestamptz, null::uuid, 0, false;
     return;
   end if;
 
@@ -4104,12 +4104,6 @@ begin
     return;
   end if;
 
-  if (p_action in ('accept', 'decline', 'ask_input', 'respond', 'fail') and v_actor_role <> 'assignee')
-     or (p_action in ('provide_input', 'complete', 'return', 'cancel') and v_actor_role <> 'requester') then
-    return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status;
-    return;
-  end if;
-
   select *
     into v_existing_tr
     from public.request_transitions rt
@@ -4149,6 +4143,12 @@ begin
         v_existing_tr.response_id,
         true,
         v_req.status;
+    return;
+  end if;
+
+  if (p_action in ('accept', 'decline', 'ask_input', 'respond', 'fail') and v_actor_role <> 'assignee')
+     or (p_action in ('provide_input', 'complete', 'return', 'cancel') and v_actor_role <> 'requester') then
+    return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status;
     return;
   end if;
 

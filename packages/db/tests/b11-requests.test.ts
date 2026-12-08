@@ -780,6 +780,124 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
     if (!ownerAdminReplay.ok) {
       expect(ownerAdminReplay.error._tag).toBe("IdempotencyConflict");
     }
+
+    const roleOrderReq = await createRequest(rlsDb, requester, {
+      conversationId: mainChannelId,
+      assigneeParticipantId: assigneePartId,
+      title: "Replay-before-role check",
+      body: "Reusing own key on wrong-role action returns IDEMPOTENCY_CONFLICT per ADR 0011 D2",
+      input: {},
+      requiresReview: false,
+      expiresInSeconds: 3600,
+      threadRootMessageId: null,
+      causationMessageId: null,
+      idempotencyKey: must(parseIdempotencyKey(`role-ord-c-${randomUUID()}`)),
+    });
+    expect(roleOrderReq.ok).toBe(true);
+    if (!roleOrderReq.ok) return;
+
+    const assigneeAcceptKey = must(
+      parseIdempotencyKey(`role-ord-k-${randomUUID()}`),
+    );
+    const acceptedForRoleOrder = await transitionRequest(rlsDb, assignee, {
+      requestId: roleOrderReq.value.request.id,
+      action: "accept",
+      idempotencyKey: assigneeAcceptKey,
+      note: null,
+      responseText: null,
+      responseData: null,
+      expiresInSeconds: null,
+    });
+    expect(
+      acceptedForRoleOrder.ok &&
+        acceptedForRoleOrder.value._tag === "Transitioned",
+    ).toBe(true);
+
+    const assigneeWrongRoleReuse = await transitionRequest(rlsDb, assignee, {
+      requestId: roleOrderReq.value.request.id,
+      action: "cancel",
+      idempotencyKey: assigneeAcceptKey,
+      note: null,
+      responseText: null,
+      responseData: null,
+      expiresInSeconds: null,
+    });
+    expect(assigneeWrongRoleReuse.ok).toBe(false);
+    if (!assigneeWrongRoleReuse.ok) {
+      expect(assigneeWrongRoleReuse.error._tag).toBe("IdempotencyConflict");
+    }
+
+    const requesterUsingAssigneeKey = await transitionRequest(
+      rlsDb,
+      requester,
+      {
+        requestId: roleOrderReq.value.request.id,
+        action: "accept",
+        idempotencyKey: assigneeAcceptKey,
+        note: null,
+        responseText: null,
+        responseData: null,
+        expiresInSeconds: null,
+      },
+    );
+    expect(requesterUsingAssigneeKey.ok).toBe(false);
+    if (!requesterUsingAssigneeKey.ok) {
+      expect(requesterUsingAssigneeKey.error._tag).toBe("Forbidden");
+    }
+
+    const archChanId = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${archChanId}::uuid, ${wsId}::uuid, 'public_channel', 0)`;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name)
+      values (${archChanId}::uuid, ${wsId}::uuid, ${`b11-arch-${randomUUID().slice(0, 8)}`}, 'B11 Archive Replay')`;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+        (${wsId}::uuid, ${archChanId}::uuid, ${requesterPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${archChanId}::uuid, ${assigneePartId}::uuid, 'member')`;
+
+    const archCreateKey = must(parseIdempotencyKey(`arch-c-${randomUUID()}`));
+    const archCreateCmd = {
+      conversationId: archChanId,
+      assigneeParticipantId: assigneePartId,
+      title: "Archived channel create replay",
+      body: "Must still replay after channel archival",
+      input: {},
+      requiresReview: false,
+      expiresInSeconds: 3600,
+      threadRootMessageId: null,
+      causationMessageId: null,
+      idempotencyKey: archCreateKey,
+    };
+    const beforeArch = await createRequest(rlsDb, requester, archCreateCmd);
+    expect(beforeArch.ok).toBe(true);
+    if (!beforeArch.ok) return;
+
+    await admin`
+      update public.conversations set archived_at = now() where id = ${archChanId}::uuid`;
+
+    const afterArchReplay = await createRequest(
+      rlsDb,
+      requester,
+      archCreateCmd,
+    );
+    expect(afterArchReplay.ok).toBe(true);
+    if (afterArchReplay.ok) {
+      expect(afterArchReplay.value.replayed).toBe(true);
+      expect(afterArchReplay.value.request.id).toBe(
+        beforeArch.value.request.id,
+      );
+    }
+
+    const afterArchFresh = await createRequest(rlsDb, requester, {
+      ...archCreateCmd,
+      idempotencyKey: must(parseIdempotencyKey(`arch-fresh-${randomUUID()}`)),
+    });
+    expect(afterArchFresh.ok).toBe(false);
+    if (!afterArchFresh.ok) {
+      expect(afterArchFresh.error._tag).toBe("Conflict");
+    }
   });
 
   test("[control:b11-core-append] [control:b11-liveness-admin] full requiresReview lifecycle, return deadline rules, conditional mentions, immutability, delivery payload, max lengths, list/status pagination, and adminCancel privacy", async () => {
