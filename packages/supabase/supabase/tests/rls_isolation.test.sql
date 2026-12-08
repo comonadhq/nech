@@ -1,6 +1,6 @@
 begin;
 
-select plan(209);
+select plan(240);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  20,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] all 20 tables enable and force RLS'
+  21,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] all 21 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  11,
-  'all 11 restricted roles lack superuser, bypassrls, and inherit'
+  12,
+  'all 12 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -63,10 +63,20 @@ select is(
 
 select is(
   (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_delivery_writer'
+  ),
+  false,
+  'nech_delivery_writer cannot log in directly'
+);
+
+select is(
+  (
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -79,7 +89,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -124,7 +134,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_tenant', 'nech_worker')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -224,8 +234,8 @@ select throws_ok(
 );
 
 select throws_ok(
-  $$insert into public.deliveries (workspace_id, outbox_id, message_id, recipient_participant_id)
-    values ('10000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002')$$,
+  $$insert into public.deliveries (workspace_id, outbox_id, message_id, recipient_participant_id, connection_id, expires_at)
+    values ('10000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001', now() + interval '24 hours')$$,
   '23503',
   null,
   'composite outbox FK rejects deliveries pairing mismatched outbox and message'
@@ -245,7 +255,7 @@ select throws_ok(
   'append-only trigger blocks DELETE on audit_events even for privileged role'
 );
 
-grant usage on schema extensions to nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader;
+grant usage on schema extensions to nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_delivery_writer;
 
 select is(
   pg_has_role('nech_runtime', 'nech_worker', 'member'),
@@ -283,6 +293,11 @@ select is(
   'nech_runtime is not a member of nech_connection_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_delivery_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_delivery_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -316,6 +331,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_connection_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_connection_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_delivery_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_delivery_writer'
 );
 
 set local role nech_runtime;
@@ -1512,7 +1532,7 @@ select is(
   (
     select count(*)::integer
     from (
-      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer']) as role_name
+      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer']) as role_name
     ) r
     where (
       (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE')))
@@ -1520,7 +1540,7 @@ select is(
     )
   ),
   0,
-  'realtime trigger functions revoke EXECUTE from all 13 audited roles'
+  'realtime trigger functions revoke EXECUTE from all 15 audited roles'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -1729,7 +1749,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'connection_secrets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer')
   ),
   0,
   '[control:b08-connection-writer-sql] only nech_connection_writer holds privileges on private.connection_secrets'
@@ -1990,6 +2010,334 @@ select is(
   'lookup_webhook_binding returns 0 rows after connection revoke'
 );
 reset role;
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_delivery_writer'
+      and (table_schema, table_name) not in (
+        ('public', 'outbox_events'),
+        ('public', 'deliveries'),
+        ('private', 'delivery_attempts'),
+        ('public', 'connections'),
+        ('public', 'participants'),
+        ('public', 'conversation_members'),
+        ('public', 'messages'),
+        ('public', 'message_mentions'),
+        ('public', 'conversations'),
+        ('public', 'channels')
+      )
+  ),
+  0,
+  'nech_delivery_writer holds zero privileges outside its 10 scoped tables'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_delivery_writer'
+      and table_schema = 'private'
+      and table_name = 'connection_secrets'
+  ),
+  0,
+  'nech_delivery_writer holds zero privileges on private.connection_secrets'
+);
+
+select is(
+  has_table_privilege('nech_worker', 'public.deliveries', 'INSERT')
+  or has_table_privilege('nech_worker', 'public.deliveries', 'UPDATE')
+  or has_table_privilege('nech_worker', 'public.outbox_events', 'UPDATE'),
+  false,
+  'nech_worker lacks table INSERT/UPDATE on deliveries and UPDATE on outbox_events'
+);
+
+select is(
+  has_column_privilege('nech_worker', 'public.outbox_events', 'status', 'UPDATE')
+  or has_column_privilege('nech_worker', 'public.outbox_events', 'attempts', 'UPDATE')
+  or has_column_privilege('nech_worker', 'public.outbox_events', 'updated_at', 'UPDATE')
+  or has_column_privilege('nech_worker', 'public.deliveries', 'status', 'UPDATE')
+  or has_column_privilege('nech_worker', 'public.deliveries', 'attempt', 'UPDATE')
+  or has_column_privilege('nech_worker', 'public.deliveries', 'updated_at', 'UPDATE'),
+  false,
+  'nech_worker lacks legacy column UPDATE grants on outbox_events and deliveries'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'private'
+      and table_name = 'delivery_attempts'
+      and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
+  ),
+  0,
+  '[control:b09-attempt-immutability] no audited role holds UPDATE, DELETE, or TRUNCATE on private.delivery_attempts'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'private'
+      and table_name = 'delivery_attempts'
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
+  ),
+  0,
+  'only nech_delivery_writer holds privileges on private.delivery_attempts'
+);
+
+insert into public.deliveries (
+  id,
+  workspace_id,
+  outbox_id,
+  message_id,
+  recipient_participant_id,
+  connection_id,
+  status,
+  attempt,
+  lease_token,
+  lease_expires_at,
+  next_attempt_at,
+  expires_at,
+  redrive_generation,
+  last_failure_code,
+  dead_letter_reason
+) values (
+  '95000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  '90000000-0000-4000-8000-000000000001',
+  '80000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000002',
+  '40000000-0000-4000-8000-000000000001',
+  'dead_letter',
+  1,
+  1,
+  null,
+  now(),
+  now() + interval '24 hours',
+  0,
+  'TARGET_REVOKED',
+  'TARGET_REVOKED'
+);
+
+insert into private.delivery_attempts (
+  id,
+  workspace_id,
+  delivery_id,
+  lease_token,
+  attempt_number,
+  redrive_generation,
+  outcome,
+  failure_code,
+  http_status,
+  started_at
+) values (
+  '96000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  '95000000-0000-4000-8000-000000000001',
+  1,
+  1,
+  0,
+  'dead_letter',
+  'TARGET_REVOKED',
+  null,
+  now()
+);
+
+select throws_ok(
+  $$update private.delivery_attempts set outcome = 'sent' where id = '96000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  'delivery_attempts is append-only',
+  'append-only trigger blocks UPDATE on private.delivery_attempts even for privileged role'
+);
+
+select throws_ok(
+  $$delete from private.delivery_attempts where id = '96000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  'delivery_attempts is append-only',
+  'append-only trigger blocks DELETE on private.delivery_attempts even for privileged role'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+set local role nech_delivery_writer;
+select throws_ok(
+  $$update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_delivery_writer cannot UPDATE public.participants despite lock-only WITH CHECK (false) policy'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.participant_id', '', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.outbox_id', '90000000-0000-4000-8000-000000000002', true);
+set local role nech_worker;
+
+select throws_ok(
+  $$insert into public.deliveries (workspace_id, outbox_id, message_id, recipient_participant_id, connection_id, expires_at)
+    values ('10000000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001', now() + interval '24 hours')$$,
+  '42501',
+  null,
+  'nech_worker direct INSERT on public.deliveries fails with 42501'
+);
+
+select throws_ok(
+  $$update public.outbox_events set status = 'delivered' where id = '90000000-0000-4000-8000-000000000002'$$,
+  '42501',
+  null,
+  'nech_worker direct UPDATE on public.outbox_events fails with 42501'
+);
+
+select is(
+  (select outcome from private.expand_outbox_in_tx('90000000-0000-4000-8000-000000000001'::uuid)),
+  'forbidden',
+  '[control:b09-worker-scope] expand_outbox_in_tx refuses worker bound to another outbox'
+);
+
+select is(
+  (select outcome from private.claim_delivery_in_tx('90000000-0000-4000-8000-000000000001'::uuid)),
+  'forbidden',
+  'claim_delivery_in_tx refuses worker bound to another outbox'
+);
+
+select is(
+  (select count(*)::integer from private.load_delivery_payload_in_tx('95000000-0000-4000-8000-000000000001'::uuid, 1)),
+  0,
+  'load_delivery_payload_in_tx returns 0 rows for delivery outside bound outbox'
+);
+
+select is(
+  (select outcome from private.complete_delivery_in_tx('95000000-0000-4000-8000-000000000001'::uuid, 1, 'sent', null, 200, null, now())),
+  'stale_lease',
+  'complete_delivery_in_tx returns stale_lease for delivery outside bound outbox'
+);
+
+select throws_ok(
+  $$select * from private.list_due_outbox_for_worker(10)$$,
+  '42501',
+  null,
+  'nech_worker cannot execute list_due_outbox_for_worker'
+);
+
+select throws_ok(
+  $$select * from private.list_deliveries_in_tx(null, null, null, 10)$$,
+  '42501',
+  null,
+  'nech_worker cannot execute list_deliveries_in_tx'
+);
+
+select throws_ok(
+  $$select * from private.redrive_deliveries_in_tx('95000000-0000-4000-8000-000000000001'::uuid, null, null)$$,
+  '42501',
+  null,
+  'nech_worker cannot execute redrive_deliveries_in_tx'
+);
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.principal_kind', '', true);
+select set_config('nech.outbox_id', '', true);
+set local role nech_runtime;
+select throws_ok(
+  $$select * from private.list_due_outbox_for_worker(10)$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute list_due_outbox_for_worker'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000005', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000005', true);
+set local role nech_tenant;
+
+select throws_ok(
+  $$select * from private.expand_outbox_in_tx('90000000-0000-4000-8000-000000000001'::uuid)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute expand_outbox_in_tx'
+);
+
+select throws_ok(
+  $$select * from private.list_due_outbox_for_worker(10)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute list_due_outbox_for_worker'
+);
+
+select throws_ok(
+  $$select * from private.read_outbound_sign_envelopes('10000000-0000-4000-8000-000000000001'::uuid, '40000000-0000-4000-8000-000000000001'::uuid)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute read_outbound_sign_envelopes'
+);
+
+select throws_ok(
+  $$select private.record_delivery_audit('10000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, 'delivery.redriven', 'delivery', '95000000-0000-4000-8000-000000000001'::uuid, '{}'::jsonb)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute record_delivery_audit'
+);
+
+select is(
+  (select outcome from private.list_deliveries_in_tx(null, null, null, 10)),
+  'forbidden',
+  'list_deliveries_in_tx refuses non-admin human member'
+);
+
+select is(
+  (select outcome from private.redrive_deliveries_in_tx('95000000-0000-4000-8000-000000000001'::uuid, null, null)),
+  'forbidden',
+  'redrive_deliveries_in_tx refuses non-admin human member'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000099', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.redrive_deliveries_in_tx('95000000-0000-4000-8000-000000000001'::uuid, null, null)),
+  'forbidden',
+  'redrive_deliveries_in_tx refuses human admin participant with mismatched nech.user_id'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.redrive_deliveries_in_tx('95000000-0000-4000-8000-000000000001'::uuid, null, null)),
+  'target_inactive',
+  'redrive_deliveries_in_tx refuses revoked connection target with target_inactive'
+);
+reset role;
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname in (
+        'read_outbound_sign_envelopes',
+        'list_due_outbox_for_worker',
+        'load_delivery_payload_in_tx',
+        'list_deliveries_in_tx'
+      )
+      and p.provolatile = 'v'
+  ),
+  4,
+  'clock-reading and admin-checking B09 delivery RPCs are declared volatile'
+);
 
 select * from finish();
 

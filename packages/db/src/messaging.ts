@@ -29,12 +29,16 @@ import {
 import {
   channels,
   conversations,
+  inboxItems,
   messageMentions,
   messageRevisions,
   messages,
   outboxEvents,
   participants,
 } from "./schema/workspaces";
+
+export const DEFAULT_INBOX_POLL_LIMIT = 50;
+export const MAX_INBOX_POLL_LIMIT = 100;
 
 export const MAX_MESSAGE_MENTIONS = 50;
 export const DEFAULT_THREAD_REPLY_LIMIT = 50;
@@ -458,71 +462,42 @@ export async function loadMentionsByMessageIdsInTx(
   return { ok: true, value: byMessage };
 }
 
-export async function hydrateConversationMessagesInTx(
-  tx: RlsTx,
-  workspaceId: WorkspaceId,
-  conversationId: ConversationId,
+export interface RawMessageMentionInput {
+  readonly participantId: ParticipantId;
+  readonly displayName: string | null;
+}
+
+export interface ReplyStatsEntry {
+  readonly count: number;
+  readonly latestAt: Date | null;
+}
+
+export interface InboxPollQueryRecord {
+  readonly afterCursor: bigint;
+  readonly limit: number;
+  readonly unreadOnly: boolean;
+}
+
+export interface InboxItemRecord {
+  readonly inboxCursor: bigint;
+  readonly readAt: Date | null;
+  readonly conversationKind: SearchConversationKind;
+  readonly channelSlug: string | null;
+  readonly channelName: string | null;
+  readonly message: ConversationMessageRecord;
+}
+
+export interface InboxPollResultRecord {
+  readonly items: readonly InboxItemRecord[];
+  readonly hasMore: boolean;
+  readonly nextCursor: bigint;
+}
+
+export function assembleConversationMessages(
   rawRows: readonly RawStoredMessageRow[],
-): Promise<Result<readonly ConversationMessageRecord[], StorageFailure>> {
-  if (rawRows.length === 0) {
-    return { ok: true, value: [] };
-  }
-
-  const rootIds = rawRows
-    .filter((row) => row.threadRootMessageId === null)
-    .map((row) => row.id);
-  const liveIds = rawRows
-    .filter((row) => row.deletedAt === null)
-    .map((row) => row.id);
-
-  const replyStatsByRoot = new Map<
-    string,
-    { readonly count: number; readonly latestAt: Date | null }
-  >();
-  if (rootIds.length > 0) {
-    const statsRows = await tx
-      .select({
-        rootId: messages.threadRootMessageId,
-        replyCount: sql<number>`count(*)::integer`,
-        latestReplyAt: sql<Date | null>`max(${messages.postedAt})`,
-      })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.workspaceId, workspaceId),
-          eq(messages.conversationId, conversationId),
-          inArray(messages.threadRootMessageId, rootIds),
-          isNull(messages.deletedAt),
-        ),
-      )
-      .groupBy(messages.threadRootMessageId);
-
-    for (const row of statsRows) {
-      if (row.rootId === null) continue;
-      const parsedLatest = parseOptionalDate(row.latestReplyAt);
-      if (!parsedLatest.ok) {
-        return {
-          ok: false,
-          error: {
-            _tag: "StorageUnavailable",
-            reason: "corrupt thread reply timestamp",
-          },
-        };
-      }
-      replyStatsByRoot.set(row.rootId, {
-        count: Number(row.replyCount),
-        latestAt: parsedLatest.value,
-      });
-    }
-  }
-
-  const mentionsResult = await loadMentionsByMessageIdsInTx(
-    tx,
-    workspaceId,
-    liveIds,
-  );
-  if (!mentionsResult.ok) return mentionsResult;
-
+  replyStatsByRoot: ReadonlyMap<string, ReplyStatsEntry>,
+  mentionsByMessage: ReadonlyMap<string, readonly RawMessageMentionInput[]>,
+): Result<readonly ConversationMessageRecord[], StorageFailure> {
   const hydrated: ConversationMessageRecord[] = [];
   for (const row of rawRows) {
     const parsedId = parseMessageId(row.id);
@@ -592,6 +567,12 @@ export async function hydrateConversationMessagesInTx(
       };
     }
 
+    const rawMentions = mentionsByMessage.get(row.id) ?? [];
+    const mentions: MessageMentionRecord[] = rawMentions.map((mention) => ({
+      participantId: mention.participantId,
+      displayName: mention.displayName ?? "Former Member",
+    }));
+
     hydrated.push({
       status: "live",
       id: parsedId.value,
@@ -608,11 +589,82 @@ export async function hydrateConversationMessagesInTx(
       editedAt: row.editedAt,
       deletedAt: null,
       blocks: parsedBlocks.value,
-      mentions: mentionsResult.value.get(row.id) ?? [],
+      mentions,
     });
   }
 
   return { ok: true, value: hydrated };
+}
+
+export async function hydrateConversationMessagesInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  rawRows: readonly RawStoredMessageRow[],
+): Promise<Result<readonly ConversationMessageRecord[], StorageFailure>> {
+  if (rawRows.length === 0) {
+    return { ok: true, value: [] };
+  }
+
+  const conversationIds = [
+    ...new Set(rawRows.map((row) => row.conversationId)),
+  ];
+  const rootIds = rawRows
+    .filter((row) => row.threadRootMessageId === null)
+    .map((row) => row.id);
+  const liveIds = rawRows
+    .filter((row) => row.deletedAt === null)
+    .map((row) => row.id);
+
+  const replyStatsByRoot = new Map<string, ReplyStatsEntry>();
+  if (rootIds.length > 0 && conversationIds.length > 0) {
+    const statsRows = await tx
+      .select({
+        rootId: messages.threadRootMessageId,
+        replyCount: sql<number>`count(*)::integer`,
+        latestReplyAt: sql<Date | null>`max(${messages.postedAt})`,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.workspaceId, workspaceId),
+          inArray(messages.conversationId, conversationIds),
+          inArray(messages.threadRootMessageId, rootIds),
+          isNull(messages.deletedAt),
+        ),
+      )
+      .groupBy(messages.threadRootMessageId);
+
+    for (const row of statsRows) {
+      if (row.rootId === null) continue;
+      const parsedLatest = parseOptionalDate(row.latestReplyAt);
+      if (!parsedLatest.ok) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt thread reply timestamp",
+          },
+        };
+      }
+      replyStatsByRoot.set(row.rootId, {
+        count: Number(row.replyCount),
+        latestAt: parsedLatest.value,
+      });
+    }
+  }
+
+  const mentionsResult = await loadMentionsByMessageIdsInTx(
+    tx,
+    workspaceId,
+    liveIds,
+  );
+  if (!mentionsResult.ok) return mentionsResult;
+
+  return assembleConversationMessages(
+    rawRows,
+    replyStatsByRoot,
+    mentionsResult.value,
+  );
 }
 
 export async function appendMessageInTx(
@@ -1478,7 +1530,6 @@ export async function listThreadMessagesInTx(
   const hydrated = await hydrateConversationMessagesInTx(
     tx,
     principal.workspaceId,
-    conversationId,
     [rootRow, ...pageRows],
   );
   if (!hydrated.ok) return hydrated;
@@ -2175,5 +2226,179 @@ export async function loadOutboxForWorker(
         },
       };
     },
+  );
+}
+
+export async function pollInboxInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: InboxPollQueryRecord,
+): Promise<
+  Result<InboxPollResultRecord, MessageQueryFailure | StorageFailure>
+> {
+  if (
+    !Number.isSafeInteger(query.limit) ||
+    query.limit < 1 ||
+    query.limit > MAX_INBOX_POLL_LIMIT ||
+    query.afterCursor < 0n
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: `limit must be between 1 and ${String(MAX_INBOX_POLL_LIMIT)} and afterCursor non-negative`,
+      },
+    };
+  }
+
+  const scopeRows = await tx.execute(
+    sql`select private.has_scope('messages:read') as can_read`,
+  );
+  const scopeFirst = scopeRows[0];
+  if (!isRecord(scopeFirst) || scopeFirst.can_read !== true) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing messages:read scope" },
+    };
+  }
+
+  const rows = await tx
+    .select({
+      inboxCursor: inboxItems.inboxCursor,
+      readAt: inboxItems.readAt,
+      conversationKind: conversations.kind,
+      channelSlug: channels.slug,
+      channelName: channels.name,
+      id: messages.id,
+      conversationId: messages.conversationId,
+      senderParticipantId: messages.senderParticipantId,
+      senderDisplayName: participants.displayName,
+      sequence: messages.sequence,
+      postedAt: messages.postedAt,
+      threadRootMessageId: messages.threadRootMessageId,
+      broadcastToChannel: messages.broadcastToChannel,
+      revisionCount: messages.revisionCount,
+      editedAt: messages.editedAt,
+      deletedAt: messages.deletedAt,
+      blocks: messages.blocks,
+    })
+    .from(inboxItems)
+    .innerJoin(
+      messages,
+      and(
+        eq(messages.workspaceId, inboxItems.workspaceId),
+        eq(messages.conversationId, inboxItems.conversationId),
+        eq(messages.id, inboxItems.messageId),
+      ),
+    )
+    .innerJoin(
+      conversations,
+      and(
+        eq(conversations.workspaceId, inboxItems.workspaceId),
+        eq(conversations.id, inboxItems.conversationId),
+      ),
+    )
+    .leftJoin(
+      channels,
+      and(
+        eq(channels.workspaceId, inboxItems.workspaceId),
+        eq(channels.conversationId, inboxItems.conversationId),
+      ),
+    )
+    .leftJoin(
+      participants,
+      and(
+        eq(participants.workspaceId, messages.workspaceId),
+        eq(participants.id, messages.senderParticipantId),
+      ),
+    )
+    .where(
+      and(
+        eq(inboxItems.workspaceId, principal.workspaceId),
+        eq(inboxItems.recipientParticipantId, principal.participantId),
+        gt(inboxItems.inboxCursor, query.afterCursor),
+        ...(query.unreadOnly ? [isNull(inboxItems.readAt)] : []),
+      ),
+    )
+    .orderBy(asc(inboxItems.inboxCursor))
+    .limit(query.limit + 1);
+
+  const hasMore = rows.length > query.limit;
+  const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+  if (pageRows.length === 0) {
+    return {
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: query.afterCursor },
+    };
+  }
+
+  for (const row of pageRows) {
+    if (!isSearchConversationKind(row.conversationKind)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `corrupt conversation kind ${row.conversationKind}`,
+        },
+      };
+    }
+  }
+
+  const hydrated = await hydrateConversationMessagesInTx(
+    tx,
+    principal.workspaceId,
+    pageRows,
+  );
+  if (!hydrated.ok) return hydrated;
+
+  const byMessageId = new Map<string, ConversationMessageRecord>(
+    hydrated.value.map((msg) => [msg.id, msg]),
+  );
+
+  const items: InboxItemRecord[] = [];
+  for (const row of pageRows) {
+    const message = byMessageId.get(row.id);
+    if (
+      message === undefined ||
+      !isSearchConversationKind(row.conversationKind)
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "missing hydrated inbox message",
+        },
+      };
+    }
+    items.push({
+      inboxCursor: row.inboxCursor,
+      readAt: row.readAt,
+      conversationKind: row.conversationKind,
+      channelSlug: row.channelSlug,
+      channelName: row.channelName,
+      message,
+    });
+  }
+
+  const last = items[items.length - 1];
+  return {
+    ok: true,
+    value: {
+      items: Object.freeze(items),
+      hasMore,
+      nextCursor: last !== undefined ? last.inboxCursor : query.afterCursor,
+    },
+  };
+}
+
+export async function pollInbox(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  query: InboxPollQueryRecord,
+): Promise<
+  Result<InboxPollResultRecord, MessageQueryFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    pollInboxInTx(tx, principal, query),
   );
 }

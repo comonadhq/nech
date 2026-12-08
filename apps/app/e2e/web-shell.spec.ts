@@ -2951,4 +2951,559 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await deleteSupabaseUser(eveUserId);
     }
   });
+
+  test("[control:b09-thread-drain] [control:b09-thread-identity] thread drawer clears stale loadMoreError on send, preserves partial pages on page-2 network throw, and isolates thread-switch identity mid-drain", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().slice(0, 8);
+    const channelSlug = `b09-drain-${suffix}`;
+    const convId = randomUUID();
+    const rootAId = randomUUID();
+    const rootBId = randomUUID();
+    const rootAToken = `b09rootA${suffix}`;
+    const repA1Token = `b09repA1${suffix}`;
+    const repA101Token = `b09repA101${suffix}`;
+    const repA102Token = `b09repA102${suffix}`;
+    const repA103Token = `b09repA103${suffix}`;
+    const rootBToken = `b09rootB${suffix}`;
+    const repB1Token = `b09repB1${suffix}`;
+    const repB101Token = `b09repB101${suffix}`;
+
+    const alicePartRows = await admin<readonly { id: string }[]>`
+      select id from public.participants
+       where workspace_id = ${fixture.wsAId}::uuid
+         and user_id = ${fixture.aliceUserId}::uuid
+       limit 1
+    `;
+    const alicePartId = alicePartRows[0]?.id;
+    if (alicePartId === undefined) {
+      throw new Error("missing alice participant for B09 drain test");
+    }
+
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${convId}::uuid, ${fixture.wsAId}::uuid, 'public_channel', 204)
+    `;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name, purpose)
+      values (${convId}::uuid, ${fixture.wsAId}::uuid, ${channelSlug}, 'B09 Drain', 'B09 thread drawer drain verification')
+    `;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${fixture.wsAId}::uuid, ${convId}::uuid, ${alicePartId}::uuid, 'owner')
+    `;
+    await admin`
+      insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+      values
+        (${rootAId}::uuid, ${fixture.wsAId}::uuid, ${convId}::uuid, ${alicePartId}::uuid, 1, ${`b09-root-a-${suffix}`}, ${"a".repeat(64)}, ${JSON.stringify([{ type: "text", text: `Thread A root ${rootAToken}` }])}::text::jsonb),
+        (${rootBId}::uuid, ${fixture.wsAId}::uuid, ${convId}::uuid, ${alicePartId}::uuid, 103, ${`b09-root-b-${suffix}`}, ${"b".repeat(64)}, ${JSON.stringify([{ type: "text", text: `Thread B root ${rootBToken}` }])}::text::jsonb)
+    `;
+    await admin`
+      insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id, broadcast_to_channel)
+      select
+        gen_random_uuid(),
+        ${fixture.wsAId}::uuid,
+        ${convId}::uuid,
+        ${alicePartId}::uuid,
+        g + 1,
+        ${`b09-rep-a-${suffix}-`} || g::text,
+        ${"c".repeat(64)},
+        case
+          when g = 1 then ${JSON.stringify([{ type: "text", text: `Thread A reply 1 ${repA1Token}` }])}::text::jsonb
+          when g = 101 then ${JSON.stringify([{ type: "text", text: `Thread A reply 101 ${repA101Token}` }])}::text::jsonb
+          else jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Thread A filler ' || g::text))
+        end,
+        ${rootAId}::uuid,
+        false
+      from generate_series(1, 101) as g
+    `;
+    await admin`
+      insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id, broadcast_to_channel)
+      select
+        gen_random_uuid(),
+        ${fixture.wsAId}::uuid,
+        ${convId}::uuid,
+        ${alicePartId}::uuid,
+        103 + g,
+        ${`b09-rep-b-${suffix}-`} || g::text,
+        ${"d".repeat(64)},
+        case
+          when g = 1 then ${JSON.stringify([{ type: "text", text: `Thread B reply 1 ${repB1Token}` }])}::text::jsonb
+          when g = 101 then ${JSON.stringify([{ type: "text", text: `Thread B reply 101 ${repB101Token}` }])}::text::jsonb
+          else jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Thread B filler ' || g::text))
+        end,
+        ${rootBId}::uuid,
+        false
+      from generate_series(1, 101) as g
+    `;
+
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    let allowSimulated503Console = false;
+    let allowSimulatedNetworkConsole = false;
+    alicePage.on("pageerror", (err) => pageErrors.push(err.message));
+    alicePage.on("console", (msg) => {
+      if (msg.type() === "error") {
+        const text = msg.text();
+        if (allowSimulated503Console && text.includes("503")) return;
+        if (allowSimulatedNetworkConsole && text.includes("net::ERR_FAILED")) {
+          return;
+        }
+        consoleErrors.push(text);
+      }
+    });
+
+    try {
+      const channelPath = `/w/${fixture.wsASlug}/channels/${channelSlug}`;
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(channelPath)}`,
+      );
+      await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+
+      const rootACard = alicePage.locator(
+        `[data-testid="message-item"][data-message-id="${rootAId}"]`,
+      );
+      const rootBCard = alicePage.locator(
+        `[data-testid="message-item"][data-message-id="${rootBId}"]`,
+      );
+      await expect(rootACard).toBeVisible();
+      await expect(rootBCard).toBeVisible();
+
+      await rootACard.getByRole("button", { name: /101 replies/i }).click();
+      const drawer = alicePage.getByTestId("thread-drawer");
+      await expect(drawer.getByText(repA1Token)).toBeVisible();
+      const loadMoreBtn = drawer.getByTestId("load-more-thread-replies");
+      await expect(loadMoreBtn).toBeVisible();
+
+      allowSimulated503Console = true;
+      await alicePage.route(
+        (url) =>
+          url.pathname ===
+            `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+          url.searchParams.has("afterSequence"),
+        async (route) => {
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "STORAGE_UNAVAILABLE",
+                message: "Simulated 503 for stale banner test.",
+              },
+            }),
+          });
+        },
+        { times: 1 },
+      );
+      await loadMoreBtn.click();
+      await expect(drawer.getByTestId("thread-load-more-error")).toContainText(
+        "Simulated 503 for stale banner test.",
+      );
+      allowSimulated503Console = false;
+
+      await drawer
+        .getByLabel("Reply in thread")
+        .fill(`Fresh reply 102 ${repA102Token}`);
+      await drawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(drawer.getByText(repA102Token)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
+      await drawer.getByRole("button", { name: "Close thread" }).click();
+
+      const abortAfterSeqMatcher = (url: URL) =>
+        url.pathname === `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+        url.searchParams.has("afterSequence");
+      let abortedAfterSeqCount = 0;
+      allowSimulatedNetworkConsole = true;
+      await alicePage.route(abortAfterSeqMatcher, async (route) => {
+        abortedAfterSeqCount += 1;
+        await route.abort("failed");
+      });
+
+      await alicePage.getByTestId("open-search-button").click();
+      await alicePage.getByLabel("Search query").fill(repB101Token);
+      await alicePage
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      await expect(alicePage.getByTestId("search-hit").first()).toContainText(
+        repB101Token,
+      );
+      await alicePage
+        .getByTestId("search-hit")
+        .first()
+        .getByRole("button", { name: "Open" })
+        .click();
+
+      await expect(drawer.getByText(rootBToken)).toBeVisible();
+      await expect(drawer.getByText(repB1Token)).toBeVisible();
+      await expect(drawer.getByTestId("thread-load-more-error")).toContainText(
+        "Network error while loading more replies.",
+      );
+      await expect(
+        drawer.getByText("Network error while loading thread."),
+      ).toHaveCount(0);
+      await assertZeroAxeViolations(
+        alicePage,
+        "B09 thread drawer partial load-more network error",
+      );
+      expect(abortedAfterSeqCount).toBe(1);
+
+      await alicePage.unroute(abortAfterSeqMatcher);
+      allowSimulatedNetworkConsole = false;
+      await drawer.getByTestId("load-more-thread-replies").click();
+      await expect(drawer.getByText(repB101Token)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
+      await drawer.getByRole("button", { name: "Close thread" }).click();
+
+      await rootACard.getByRole("button", { name: /102 replies/i }).click();
+      await expect(drawer.getByText(repA1Token)).toBeVisible();
+      await expect(
+        drawer.getByTestId("load-more-thread-replies"),
+      ).toBeVisible();
+
+      let markThreadAPage2Held: (() => void) | undefined;
+      const threadAPage2Held = new Promise<void>((resolve) => {
+        markThreadAPage2Held = resolve;
+      });
+      let releaseThreadAPage2: (() => void) | undefined;
+      const threadAPage2Gate = new Promise<void>((resolve) => {
+        releaseThreadAPage2 = resolve;
+      });
+      let markThreadAPage2Settled: (() => void) | undefined;
+      const threadAPage2Settled = new Promise<void>((resolve) => {
+        markThreadAPage2Settled = resolve;
+      });
+      let threadBPage2Count = 0;
+
+      const switchMatcher = (url: URL) =>
+        url.pathname === `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+        url.searchParams.has("afterSequence");
+      await alicePage.route(switchMatcher, async (route) => {
+        const reqUrl = new URL(route.request().url());
+        const rootParam = reqUrl.searchParams.get("threadRootMessageId");
+        if (rootParam === rootAId) {
+          markThreadAPage2Held?.();
+          try {
+            await threadAPage2Gate;
+            await route.continue().catch(() => undefined);
+          } finally {
+            markThreadAPage2Settled?.();
+          }
+          return;
+        }
+        if (rootParam === rootBId) {
+          threadBPage2Count += 1;
+        }
+        await route.continue();
+      });
+
+      await drawer
+        .getByLabel("Reply in thread")
+        .fill(`Mid-drain reply 103 ${repA103Token}`);
+      await drawer.getByRole("button", { name: "Send reply" }).click();
+      await threadAPage2Held;
+
+      await rootBCard.getByRole("button", { name: /101 replies/i }).click();
+      await expect(drawer.getByText(rootBToken)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(drawer.getByText(repB1Token)).toBeVisible();
+      await expect(
+        drawer.getByTestId("load-more-thread-replies"),
+      ).toBeVisible();
+      await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
+      await expect(drawer.getByText(repA103Token)).toHaveCount(0);
+      expect(threadBPage2Count).toBe(0);
+
+      releaseThreadAPage2?.();
+      await threadAPage2Settled;
+      await expect(drawer.getByText(rootBToken)).toBeVisible();
+      await expect(drawer.getByText(repA103Token)).toHaveCount(0);
+      await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
+      expect(threadBPage2Count).toBe(0);
+      await alicePage.unroute(switchMatcher);
+
+      let markLoadMoreHeld: (() => void) | undefined;
+      const loadMoreHeld = new Promise<void>((resolve) => {
+        markLoadMoreHeld = resolve;
+      });
+      let releaseLoadMore: (() => void) | undefined;
+      const loadMoreGate = new Promise<void>((resolve) => {
+        releaseLoadMore = resolve;
+      });
+      let markLoadMoreSettled: (() => void) | undefined;
+      const loadMoreSettled = new Promise<void>((resolve) => {
+        markLoadMoreSettled = resolve;
+      });
+      let switchedThreadAPage2Count = 0;
+
+      await alicePage.route(switchMatcher, async (route) => {
+        const reqUrl = new URL(route.request().url());
+        const rootParam = reqUrl.searchParams.get("threadRootMessageId");
+        if (rootParam === rootBId) {
+          markLoadMoreHeld?.();
+          try {
+            await loadMoreGate;
+            await route.continue().catch(() => undefined);
+          } finally {
+            markLoadMoreSettled?.();
+          }
+          return;
+        }
+        if (rootParam === rootAId) {
+          switchedThreadAPage2Count += 1;
+        }
+        await route.continue();
+      });
+
+      await drawer.getByTestId("load-more-thread-replies").click();
+      await loadMoreHeld;
+
+      await rootACard.getByRole("button", { name: /103 replies/i }).click();
+      await expect(drawer.getByText(rootAToken)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(drawer.getByText(repA1Token)).toBeVisible();
+      await expect(
+        drawer.getByTestId("load-more-thread-replies"),
+      ).toBeVisible();
+      expect(switchedThreadAPage2Count).toBe(0);
+
+      releaseLoadMore?.();
+      await loadMoreSettled;
+      await alicePage.unroute(switchMatcher);
+
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+    }
+  });
+
+  test("[control:b09-thread-drain-abort] thread drawer keeps drain intent when a concurrent realtime refresh aborts page 1", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().slice(0, 8);
+    const channelSlug = `b09-abort-drain-${suffix}`;
+    const convId = randomUUID();
+    const rootCId = randomUUID();
+    const rootCToken = `b09rootC${suffix}`;
+    const repC1Token = `b09repC1${suffix}`;
+    const repC101Token = `b09repC101${suffix}`;
+    const repC102Token = `b09repC102${suffix}`;
+    const bobReplyToken = `b09bobC${suffix}`;
+
+    const partRows = await admin<readonly { id: string; user_id: string }[]>`
+      select id, user_id from public.participants
+       where workspace_id = ${fixture.wsAId}::uuid
+         and user_id in (${fixture.aliceUserId}::uuid, ${fixture.bobUserId}::uuid)
+    `;
+    const alicePartId = partRows.find(
+      (row) => row.user_id === fixture.aliceUserId,
+    )?.id;
+    const bobPartId = partRows.find(
+      (row) => row.user_id === fixture.bobUserId,
+    )?.id;
+    if (alicePartId === undefined || bobPartId === undefined) {
+      throw new Error("missing alice or bob participant for B09 abort-drain");
+    }
+
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, last_sequence)
+      values (${convId}::uuid, ${fixture.wsAId}::uuid, 'public_channel', 102)
+    `;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name, purpose)
+      values (${convId}::uuid, ${fixture.wsAId}::uuid, ${channelSlug}, 'B09 Abort Drain', 'Deterministic abort-resilient drain test')
+    `;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values
+        (${fixture.wsAId}::uuid, ${convId}::uuid, ${alicePartId}::uuid, 'owner'),
+        (${fixture.wsAId}::uuid, ${convId}::uuid, ${bobPartId}::uuid, 'member')
+    `;
+    await admin`
+      insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+      values (${rootCId}::uuid, ${fixture.wsAId}::uuid, ${convId}::uuid, ${alicePartId}::uuid, 1, ${`b09-root-c-${suffix}`}, ${"e".repeat(64)}, ${JSON.stringify([{ type: "text", text: `Thread C root ${rootCToken}` }])}::text::jsonb)
+    `;
+    await admin`
+      insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id, broadcast_to_channel)
+      select
+        gen_random_uuid(),
+        ${fixture.wsAId}::uuid,
+        ${convId}::uuid,
+        ${alicePartId}::uuid,
+        g + 1,
+        ${`b09-rep-c-${suffix}-`} || g::text,
+        ${"f".repeat(64)},
+        case
+          when g = 1 then ${JSON.stringify([{ type: "text", text: `Thread C reply 1 ${repC1Token}` }])}::text::jsonb
+          when g = 101 then ${JSON.stringify([{ type: "text", text: `Thread C reply 101 ${repC101Token}` }])}::text::jsonb
+          else jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Thread C filler ' || g::text))
+        end,
+        ${rootCId}::uuid,
+        false
+      from generate_series(1, 101) as g
+    `;
+
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const bobPage = await bobContext.newPage();
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    alicePage.on("pageerror", (err) => pageErrors.push(err.message));
+    alicePage.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    try {
+      const channelPath = `/w/${fixture.wsASlug}/channels/${channelSlug}`;
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(channelPath)}`,
+      );
+      await signInAs(
+        bobPage,
+        fixture.bobEmail,
+        fixture.bobPassword,
+        `/login?next=${encodeURIComponent(channelPath)}`,
+      );
+      await expect(bobPage).toHaveURL(`${WEB_ORIGIN}${channelPath}`, {
+        timeout: 10_000,
+      });
+      const bobCookies = await bobContext.cookies(WEB_ORIGIN);
+      const bobCookieHeader = bobCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+
+      await expect(alicePage.getByTestId("realtime-status")).toHaveAttribute(
+        "data-realtime-state",
+        "connected",
+        { timeout: 10_000 },
+      );
+
+      const rootCCard = alicePage.locator(
+        `[data-testid="message-item"][data-message-id="${rootCId}"]`,
+      );
+      await expect(rootCCard).toBeVisible();
+      await rootCCard.getByRole("button", { name: /101 replies/i }).click();
+      const drawer = alicePage.getByTestId("thread-drawer");
+      await expect(drawer.getByText(repC1Token)).toBeVisible();
+      await expect(
+        drawer.getByTestId("load-more-thread-replies"),
+      ).toBeVisible();
+
+      let holdPage1 = true;
+      let heldCount = 0;
+      const waiters: Array<{
+        readonly target: number;
+        readonly resolve: () => void;
+      }> = [];
+      let releaseGate: (() => void) | undefined;
+      const gatePromise = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      const waitForHeldCount = (target: number): Promise<void> =>
+        heldCount >= target
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              waiters.push({ target, resolve });
+            });
+
+      const page1Matcher = (url: URL) =>
+        url.pathname === `/api/workspaces/${fixture.wsASlug}/messages/thread` &&
+        url.searchParams.get("threadRootMessageId") === rootCId &&
+        !url.searchParams.has("afterSequence");
+
+      await alicePage.route(page1Matcher, async (route) => {
+        if (holdPage1) {
+          heldCount += 1;
+          for (let i = waiters.length - 1; i >= 0; i -= 1) {
+            const waiter = waiters[i];
+            if (waiter !== undefined && heldCount >= waiter.target) {
+              waiters.splice(i, 1);
+              waiter.resolve();
+            }
+          }
+          await gatePromise;
+        }
+        await route.continue().catch(() => undefined);
+      });
+
+      const sendPostPromise = alicePage.waitForResponse(
+        (res) =>
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname ===
+            `/api/workspaces/${fixture.wsASlug}/messages`,
+      );
+      await drawer
+        .getByLabel("Reply in thread")
+        .fill(`Alice tail reply ${repC102Token}`);
+      await drawer.getByRole("button", { name: "Send reply" }).click();
+      const sendPostRes = await sendPostPromise;
+      expect(sendPostRes.status()).toBe(201);
+
+      await waitForHeldCount(1);
+      await expect(
+        drawer.getByTestId("load-more-thread-replies"),
+      ).toBeDisabled();
+      const heldBeforeBob = heldCount;
+
+      const bobPostRes = await fetch(
+        `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
+        {
+          method: "POST",
+          headers: {
+            cookie: bobCookieHeader,
+            origin: WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `b09-bob-abort-${suffix}`,
+            threadRootMessageId: rootCId,
+            blocks: [
+              { type: "text", text: `Bob realtime trigger ${bobReplyToken}` },
+            ],
+          }),
+        },
+      );
+      expect(bobPostRes.status).toBe(201);
+
+      await waitForHeldCount(heldBeforeBob + 1);
+      expect(heldCount).toBeGreaterThanOrEqual(2);
+      holdPage1 = false;
+      releaseGate?.();
+      await alicePage.unroute(page1Matcher);
+
+      await expect(drawer.getByText(repC102Token)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(drawer.getByText(bobReplyToken)).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
+
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+      await bobContext.close();
+    }
+  });
 });

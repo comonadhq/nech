@@ -86,8 +86,8 @@ Demo. Offline participants retrieve missed messages over REST or MCP while outbo
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M2.
 Blocks.
-- B08 DB connections, credential issuance and overlap rotation, SSRF-safe outbound egress, and read-cursor column narrowing. Lane. b. Brief. B08.md.
-- B09 Leased outbox dispatch, crash recovery, retries, dead-letter redrive, and offline cursor inbox polling. Lane. c. Depends on. B08. Brief. stub.
+- B08 DB connections, credential issuance and overlap rotation, SSRF-safe outbound egress, and read-cursor column narrowing. Lane. b. Brief. done.
+- B09 Leased outbox dispatch, crash recovery, retries, dead-letter redrive, and offline cursor inbox polling. Lane. c. Depends on. B08. Brief. B09.md.
 - B10 MCP OAuth 2.1 PKCE session binding, web Connections and Delivery UI, and M3 acceptance suite. Lane. d. Depends on. B08, B09. Brief. stub.
 
 ### M4 Requests, private artefacts, and portable handoffs complete round trips

@@ -29,6 +29,7 @@ import {
   deliverToStoredDestination,
   resolveDestination,
   sendPinned,
+  type EgressDnsError,
   type EgressFailure,
   type PinnedAddress,
   type PinnedHttpRequest,
@@ -105,7 +106,7 @@ export type ResolveDestinationWitness = AssertAssignable<
   (
     destination: CanonicalDestinationUrl,
     options?: ResolveDestinationOptions,
-  ) => Effect.Effect<PinnedAddress, DestinationRejected>,
+  ) => Effect.Effect<PinnedAddress, DestinationRejected | EgressDnsError>,
   typeof resolveDestination
 >;
 

@@ -19,10 +19,16 @@ import {
   createRlsProcessLayer,
   humanWorkspacesContract,
   isRecord,
+  redactSecrets,
   resolveEgressPolicyFromEnv,
+  type DeliveryNotifier,
   type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
+import {
+  configure as configureTriggerSdk,
+  tasks as triggerTasks,
+} from "@trigger.dev/sdk";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
 import {
@@ -153,6 +159,12 @@ function parseQueryInput(
       const parsed = Number.parseInt(rawValue, 10);
       if (Number.isSafeInteger(parsed)) {
         parsedValue = parsed;
+      }
+    } else if (isRecord(propSchema) && propSchema.type === "boolean") {
+      if (rawValue === "true") {
+        parsedValue = true;
+      } else if (rawValue === "false") {
+        parsedValue = false;
       }
     }
     Object.defineProperty(result, key, {
@@ -783,6 +795,27 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
 
   const secretCipher = createSecretCipher(keyRingResult.value);
   const rlsDb = createRlsDb({ connectionString: databaseUrl });
+  const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
+  let deliveryNotifier: DeliveryNotifier | undefined;
+  if (triggerSecretKey !== undefined && triggerSecretKey !== "") {
+    configureTriggerSdk({ secretKey: triggerSecretKey });
+    deliveryNotifier = async (notification) => {
+      await triggerTasks.trigger(
+        "deliver-message",
+        {
+          workspaceId: notification.workspaceId,
+          outboxId: notification.outboxId,
+        },
+        {
+          idempotencyKey: notification.idempotencyKey,
+          idempotencyKeyTTL: "1h",
+        },
+        {
+          retry: { maxAttempts: 1 },
+        },
+      );
+    };
+  }
   const runtime = createProcessRuntime(
     createRlsProcessLayer(rlsDb, {
       secretCipher,
@@ -791,6 +824,12 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     {
       destinationPolicy: {
         allowLoopback: egressPolicyResult.value.allowLoopback,
+      },
+      deliveryNotifier,
+      onDeliveryNotifyError: (reason) => {
+        console.error(
+          `delivery enqueue notification failed: ${redactSecrets(reason, triggerSecretKey ? [triggerSecretKey] : [])}`,
+        );
       },
     },
   );

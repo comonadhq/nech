@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as https from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DestinationResolver } from "@nech/application";
 import {
   authenticateHumanJwt,
   formatSigningSecret,
@@ -18,10 +19,11 @@ import {
   type RlsDb,
 } from "@nech/db";
 import { parseDestinationUrl } from "@nech/domain";
-import { Effect, Exit } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import postgres from "postgres";
 import {
   deliverToStoredDestination,
+  makeDestinationResolverLayer,
   resolveDestination,
   resolveEgressPolicyFromEnv,
   sendPinned,
@@ -353,6 +355,12 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
       }),
     );
     expect(Exit.isFailure(tooManyIps)).toBe(true);
+    if (Exit.isFailure(tooManyIps)) {
+      const fail = Cause.findFail(tooManyIps.cause);
+      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
+        "DestinationRejected",
+      );
+    }
 
     const emptyDns = await Effect.runPromiseExit(
       resolveDestination(pubDest.value, {
@@ -360,6 +368,39 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
       }),
     );
     expect(Exit.isFailure(emptyDns)).toBe(true);
+    if (Exit.isFailure(emptyDns)) {
+      const fail = Cause.findFail(emptyDns.cause);
+      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
+        "EgressDnsError",
+      );
+      if (
+        fail._tag === "Success" &&
+        fail.success.error._tag === "EgressDnsError"
+      ) {
+        expect(fail.success.error.phase).toBe("empty");
+      }
+    }
+
+    const lookupFailDns = await Effect.runPromiseExit(
+      resolveDestination(pubDest.value, {
+        lookup: async () => {
+          throw new Error("ENOTFOUND");
+        },
+      }),
+    );
+    expect(Exit.isFailure(lookupFailDns)).toBe(true);
+    if (Exit.isFailure(lookupFailDns)) {
+      const fail = Cause.findFail(lookupFailDns.cause);
+      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
+        "EgressDnsError",
+      );
+      if (
+        fail._tag === "Success" &&
+        fail.success.error._tag === "EgressDnsError"
+      ) {
+        expect(fail.success.error.phase).toBe("lookup");
+      }
+    }
 
     const slowDns = await Effect.runPromiseExit(
       resolveDestination(pubDest.value, {
@@ -374,6 +415,43 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
       }),
     );
     expect(Exit.isFailure(slowDns)).toBe(true);
+    if (Exit.isFailure(slowDns)) {
+      const fail = Cause.findFail(slowDns.cause);
+      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
+        "EgressDnsError",
+      );
+      if (
+        fail._tag === "Success" &&
+        fail.success.error._tag === "EgressDnsError"
+      ) {
+        expect(fail.success.error.phase).toBe("timeout");
+      }
+    }
+
+    const mappedDns = await Effect.runPromiseExit(
+      Effect.flatMap(DestinationResolver, (resolver) =>
+        resolver.resolveDestination(pubDest.value),
+      ).pipe(
+        Effect.provide(
+          makeDestinationResolverLayer({
+            lookup: async () => [],
+          }),
+        ),
+      ),
+    );
+    expect(Exit.isFailure(mappedDns)).toBe(true);
+    if (Exit.isFailure(mappedDns)) {
+      const fail = Cause.findFail(mappedDns.cause);
+      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
+        "DestinationRejected",
+      );
+      if (
+        fail._tag === "Success" &&
+        fail.success.error._tag === "DestinationRejected"
+      ) {
+        expect(fail.success.error.reason).toBe("address");
+      }
+    }
 
     const nonLocalhostLoopback = await Effect.runPromiseExit(
       resolveDestination(pubDest.value, {
@@ -855,6 +933,13 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
       `WHSEC_${Buffer.from("upper_secret_value_1234").toString("base64")} NECH_PAT_ABCDEF12345678 Sk_live_AbCdEf123456`,
     );
     expect(upperTokens).toBe(`${REDACTED} ${REDACTED} ${REDACTED}`);
+
+    const triggerKeys = redactSecrets(
+      "trigger failed with tr_dev_abc123456789 and tr_prod_XYZ987654321 and tr_stg_0123456789 and tr_test_abcdef0123",
+    );
+    expect(triggerKeys).toBe(
+      `trigger failed with ${REDACTED} and ${REDACTED} and ${REDACTED} and ${REDACTED}`,
+    );
 
     const circular: Record<string, unknown> = {
       ok: "visible",

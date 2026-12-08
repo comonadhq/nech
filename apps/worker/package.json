@@ -8,12 +8,13 @@
     "./delivery": "./src/delivery.ts"
   },
   "dependencies": {
+    "@nech/auth": "workspace:*",
     "@nech/domain": "workspace:*",
+    "@nech/protocols": "workspace:*",
     "@nech/runtime": "workspace:*",
     "@trigger.dev/sdk": "catalog:"
   },
   "devDependencies": {
-    "@nech/auth": "workspace:*",
     "@nech/db": "workspace:*",
     "postgres": "catalog:"
   },

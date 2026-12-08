@@ -15,6 +15,8 @@ import type {
   EditedMessageSnapshot,
   EditMessageCommand,
   Forbidden,
+  InboxPollQuery,
+  InboxPollSnapshot,
   InvalidInput,
   InviteUnavailable,
   IssuedWorkspaceInviteSnapshot,
@@ -125,6 +127,12 @@ export interface MessageTransactionScope {
     command: MarkConversationReadCommand,
   ) => Effect.Effect<
     ReadCursorSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly pollInbox: (
+    query: InboxPollQuery,
+  ) => Effect.Effect<
+    InboxPollSnapshot,
     MessageQueryFailure | StorageUnavailable
   >;
   readonly loadWorkspaceShell: (
@@ -329,6 +337,23 @@ export function markConversationRead(
   });
 }
 
+export function pollInbox(
+  query: InboxPollQuery,
+): Effect.Effect<
+  InboxPollSnapshot,
+  Unauthenticated | MessageQueryFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.transaction(principal, (tx) =>
+      tx.pollInbox(query),
+    );
+  });
+}
+
 export interface MessagingServiceShape {
   readonly send: (
     command: SendMessage,
@@ -372,6 +397,13 @@ export interface MessagingServiceShape {
     command: MarkConversationReadCommand,
   ) => Effect.Effect<
     ReadCursorSnapshot,
+    Unauthenticated | MessageQueryFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly pollInbox: (
+    query: InboxPollQuery,
+  ) => Effect.Effect<
+    InboxPollSnapshot,
     Unauthenticated | MessageQueryFailure | StorageUnavailable,
     ParticipantInvocation
   >;
@@ -426,6 +458,8 @@ export const MessagingServiceLive: Layer.Layer<
         markConversationRead(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
+      pollInbox: (query) =>
+        pollInbox(query).pipe(Effect.provideService(UnitOfWork, unitOfWork)),
       loadShell: (query) =>
         loadWorkspaceShell(query).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),

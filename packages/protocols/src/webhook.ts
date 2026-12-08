@@ -124,6 +124,47 @@ function computeV1Digest(
     .digest();
 }
 
+export interface OutboundWebhookHeaders {
+  readonly "webhook-id": string;
+  readonly "webhook-timestamp": string;
+  readonly "webhook-signature": string;
+}
+
+export function signOutboundWebhook(
+  keys: readonly [Buffer, ...Buffer[]],
+  webhookId: string,
+  timestampSec: number,
+  rawBody: string,
+): OutboundWebhookHeaders {
+  const trimmedId = webhookId.trim();
+  if (
+    trimmedId.length === 0 ||
+    trimmedId.length > MAX_WEBHOOK_EVENT_ID_LENGTH
+  ) {
+    throw new Error(
+      `webhook-id must be between 1 and ${String(MAX_WEBHOOK_EVENT_ID_LENGTH)} characters`,
+    );
+  }
+  if (!Number.isSafeInteger(timestampSec) || timestampSec <= 0) {
+    throw new Error("webhook-timestamp must be a positive unix integer");
+  }
+  const signatures: string[] = [];
+  for (const key of keys) {
+    if (key.length < MIN_WEBHOOK_SECRET_BYTES) {
+      throw new Error(
+        `webhook signing key must be at least ${String(MIN_WEBHOOK_SECRET_BYTES)} bytes`,
+      );
+    }
+    const digest = computeV1Digest(key, trimmedId, timestampSec, rawBody);
+    signatures.push(`v1,${digest.toString("base64")}`);
+  }
+  return {
+    "webhook-id": trimmedId,
+    "webhook-timestamp": String(timestampSec),
+    "webhook-signature": signatures.join(" "),
+  };
+}
+
 export function signStandardWebhook(
   secret: string,
   webhookId: string,

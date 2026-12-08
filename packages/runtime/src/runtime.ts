@@ -16,10 +16,12 @@ import {
 } from "@nech/application";
 import {
   isVerifiedPrincipal,
+  type OutboxId,
   type ParticipantPrincipal,
   type Result,
   type SecretCipher,
   type UserId,
+  type WorkspaceId,
 } from "@nech/auth";
 import type { RlsDb } from "@nech/db";
 import {
@@ -31,9 +33,11 @@ import {
   type CreateConnectionResponse,
   type CreateWorkspaceResponse,
   type DeleteMessageResponse,
+  type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
   type EditMessageResponse,
   type GetChannelInstructionsResponse,
+  type InboxPollResponse,
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
   type InviteRedeemDomainFailure,
@@ -44,6 +48,7 @@ import {
   type LeaveConversationResponse,
   type ListConnectionCredentialsResponse,
   type ListConnectionsResponse,
+  type ListDeliveriesResponse,
   type ListMessageRevisionsResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -54,6 +59,7 @@ import {
   type PreviewWorkspaceInviteResponse,
   type PublishChannelInstructionsResponse,
   type RedeemWorkspaceInviteResponse,
+  type RedriveDeliveriesResponse,
   type RevokeConnectionResponse,
   type RevokeCredentialResponse,
   type RevokeSigningSecretResponse,
@@ -79,18 +85,21 @@ import {
   decodeDeleteMessageInput,
   decodeEditMessageInput,
   decodeGetChannelInstructionsInput,
+  decodeInboxPollInput,
   decodeIssueCredentialInput,
   decodeIssueStreamTicketInput,
   decodeIssueWorkspaceInviteInput,
   decodeJoinChannelInput,
   decodeLeaveConversationInput,
   decodeListConnectionCredentialsInput,
+  decodeListDeliveriesInput,
   decodeListMessageRevisionsInput,
   decodeListThreadMessagesInput,
   decodeMarkConversationReadInput,
   decodePreviewWorkspaceInviteInput,
   decodePublishChannelInstructionsInput,
   decodeRedeemWorkspaceInviteInput,
+  decodeRedriveDeliveriesInput,
   decodeRemoveConversationMemberInput,
   decodeRevokeConnectionInput,
   decodeRevokeCredentialInput,
@@ -112,10 +121,12 @@ import {
   encodeCreatedWorkspace,
   encodeDeletedMessage,
   encodeEditedMessage,
+  encodeInboxPoll,
   encodeIssuedCredential,
   encodeIssuedStreamTicket,
   encodeIssuedWorkspaceInvite,
   encodeLeftConversation,
+  encodeListDeliveries,
   encodeListMessageRevisions,
   encodeListThreadMessages,
   encodeMarkConversationRead,
@@ -123,6 +134,7 @@ import {
   encodePreviewWorkspaceInvite,
   encodePublishedChannelInstruction,
   encodeRedeemWorkspaceInvite,
+  encodeRedriveDeliveries,
   encodeRevokedConnection,
   encodeRevokedCredential,
   encodeRevokedSigningSecret,
@@ -141,6 +153,7 @@ import {
   type DnsLookupFn,
   type EgressPolicy,
 } from "./egress";
+import { redactSecrets } from "./redaction";
 import {
   makeConnectionUnitOfWorkLayer,
   makeUnitOfWorkLayer,
@@ -320,6 +333,11 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<MarkConversationReadResponse, MessageOperationFailure>>;
+  readonly runPollInbox: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<InboxPollResponse, MessageOperationFailure>>;
   readonly runLoadWorkspaceShell: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -499,6 +517,16 @@ export interface NechProcessRuntime {
   ) => Promise<
     Result<RevokeSigningSecretResponse, ConnectionAdminDomainFailure>
   >;
+  readonly runListDeliveries: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListDeliveriesResponse, DeliveryAdminDomainFailure>>;
+  readonly runRedriveDeliveries: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RedriveDeliveriesResponse, DeliveryAdminDomainFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -519,8 +547,26 @@ function exitToResult<A, E>(
   };
 }
 
+export interface DeliveryEnqueueNotification {
+  readonly workspaceId: WorkspaceId;
+  readonly outboxId: OutboxId;
+  readonly idempotencyKey: string;
+}
+
+export type DeliveryNotifier = (
+  notification: DeliveryEnqueueNotification,
+  signal?: AbortSignal,
+) => Promise<void>;
+
+const DEFAULT_DELIVERY_NOTIFY_TIMEOUT_MS = 3_000;
+const DEFAULT_MAX_IN_FLIGHT_DELIVERY_NOTIFICATIONS = 16;
+
 export interface CreateProcessRuntimeOptions {
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
+  readonly deliveryNotifier?: DeliveryNotifier | undefined;
+  readonly deliveryNotifyTimeoutMs?: number | undefined;
+  readonly maxInFlightDeliveryNotifications?: number | undefined;
+  readonly onDeliveryNotifyError?: ((reason: string) => void) | undefined;
 }
 
 export function createProcessRuntime(
@@ -529,6 +575,21 @@ export function createProcessRuntime(
 ): NechProcessRuntime {
   const managed = ManagedRuntime.make(layer);
   const destinationPolicy = runtimeOptions?.destinationPolicy;
+  const deliveryNotifier = runtimeOptions?.deliveryNotifier;
+  const deliveryNotifyTimeoutMs =
+    runtimeOptions?.deliveryNotifyTimeoutMs !== undefined &&
+    Number.isFinite(runtimeOptions.deliveryNotifyTimeoutMs) &&
+    runtimeOptions.deliveryNotifyTimeoutMs > 0
+      ? runtimeOptions.deliveryNotifyTimeoutMs
+      : DEFAULT_DELIVERY_NOTIFY_TIMEOUT_MS;
+  const maxInFlightDeliveryNotifications =
+    runtimeOptions?.maxInFlightDeliveryNotifications !== undefined &&
+    Number.isSafeInteger(runtimeOptions.maxInFlightDeliveryNotifications) &&
+    runtimeOptions.maxInFlightDeliveryNotifications >= 1
+      ? runtimeOptions.maxInFlightDeliveryNotifications
+      : DEFAULT_MAX_IN_FLIGHT_DELIVERY_NOTIFICATIONS;
+  const onDeliveryNotifyError = runtimeOptions?.onDeliveryNotifyError;
+  const activeNotifyControllers = new Set<AbortController>();
 
   const runEffect = async <A, E>(
     effect: Effect.Effect<A, E, ProcessRuntimeServices>,
@@ -584,6 +645,66 @@ export function createProcessRuntime(
     return exitToResult(exit, fallbackMessage);
   };
 
+  const enqueueDeliveryNotification = (
+    notification: DeliveryEnqueueNotification,
+  ): Effect.Effect<void> => {
+    if (deliveryNotifier === undefined) {
+      return Effect.void;
+    }
+    return Effect.suspend(() => {
+      if (activeNotifyControllers.size >= maxInFlightDeliveryNotifications) {
+        onDeliveryNotifyError?.(
+          "delivery notification concurrency limit reached; deferred to sweeper",
+        );
+        return Effect.void;
+      }
+      const controller = new AbortController();
+      activeNotifyControllers.add(controller);
+      return Effect.forkDetach(
+        Effect.tryPromise({
+          try: async () => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const timeoutPromise = new Promise<never>((_resolve, reject) => {
+              timer = setTimeout(() => {
+                controller.abort();
+                reject(
+                  new Error(
+                    `delivery notification timed out after ${deliveryNotifyTimeoutMs}ms`,
+                  ),
+                );
+              }, deliveryNotifyTimeoutMs);
+            });
+            const notifyPromise = Promise.resolve().then(() =>
+              deliveryNotifier(notification, controller.signal),
+            );
+            notifyPromise
+              .catch(() => undefined)
+              .finally(() => {
+                activeNotifyControllers.delete(controller);
+              });
+            try {
+              await Promise.race([notifyPromise, timeoutPromise]);
+            } finally {
+              if (timer !== undefined) {
+                clearTimeout(timer);
+              }
+            }
+          },
+          catch: (error) =>
+            redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+        }).pipe(
+          Effect.catch((redacted) =>
+            Effect.sync(() => {
+              onDeliveryNotifyError?.(redacted);
+            }),
+          ),
+        ),
+      ).pipe(Effect.asVoid);
+    });
+  };
+
   return {
     runWithPrincipal,
 
@@ -615,6 +736,15 @@ export function createProcessRuntime(
             return yield* messaging.send(sendCommand);
           });
         }),
+        Effect.tap((posted) =>
+          posted.outboxId === undefined
+            ? Effect.void
+            : enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: posted.outboxId,
+                idempotencyKey: `outbox:${posted.outboxId}`,
+              }),
+        ),
         Effect.flatMap(encodePosted),
       );
       return runTenant(
@@ -729,6 +859,24 @@ export function createProcessRuntime(
         principal,
         program,
         "mark conversation read interrupted or failed",
+        options,
+      );
+    },
+
+    runPollInbox: (principal, rawInput, options) => {
+      const program = decodeInboxPollInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.pollInbox(query);
+          }),
+        ),
+        Effect.flatMap(encodeInboxPoll),
+      );
+      return runTenant(
+        principal,
+        program,
+        "inbox poll interrupted or failed",
         options,
       );
     },
@@ -1253,6 +1401,60 @@ export function createProcessRuntime(
       );
     },
 
-    dispose: () => managed.dispose(),
+    runListDeliveries: (principal, rawInput, options) => {
+      const program = decodeListDeliveriesInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.listDeliveries(query);
+          }),
+        ),
+        Effect.flatMap(encodeListDeliveries),
+      );
+      return runTenant(
+        principal,
+        program,
+        "delivery listing interrupted or failed",
+        options,
+      );
+    },
+
+    runRedriveDeliveries: (principal, rawInput, options) => {
+      const program = decodeRedriveDeliveriesInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.redriveDeliveries(command);
+          }),
+        ),
+        Effect.tap((snapshot) =>
+          Effect.forEach(
+            snapshot.redriven,
+            (item) =>
+              enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: item.outboxId,
+                idempotencyKey: `redrive:${item.deliveryId}:${String(item.redriveGeneration)}`,
+              }),
+            { discard: true },
+          ),
+        ),
+        Effect.flatMap(encodeRedriveDeliveries),
+      );
+      return runTenant(
+        principal,
+        program,
+        "delivery redrive interrupted or failed",
+        options,
+      );
+    },
+
+    dispose: async () => {
+      for (const controller of activeNotifyControllers) {
+        controller.abort();
+      }
+      activeNotifyControllers.clear();
+      await managed.dispose();
+    },
   };
 }

@@ -79,6 +79,10 @@ export interface PinnedAddress {
   readonly allowLoopback: boolean;
 }
 
+export class EgressDnsError extends Data.TaggedError("EgressDnsError")<{
+  readonly phase: "lookup" | "timeout" | "empty";
+}> {}
+
 export class RedirectRefused extends Data.TaggedError("RedirectRefused")<{
   readonly status: number;
 }> {}
@@ -101,6 +105,7 @@ export class EgressTransportError extends Data.TaggedError(
 
 export type EgressFailure =
   | DestinationRejected
+  | EgressDnsError
   | RedirectRefused
   | ResponseBodyTooLarge
   | EgressTimeout
@@ -121,6 +126,8 @@ export interface PinnedHttpResponse {
 export interface SendPinnedOptions {
   readonly socketTimeoutMs?: number | undefined;
   readonly totalTimeoutMs?: number | undefined;
+  readonly deadlineMs?: number | undefined;
+  readonly nowMs?: (() => number) | undefined;
   readonly maxResponseBytes?: number | undefined;
   readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
 }
@@ -129,6 +136,12 @@ async function defaultDnsLookup(
   hostname: string,
 ): Promise<readonly DnsLookupAddress[]> {
   return dns.promises.lookup(hostname, { all: true, order: "verbatim" });
+}
+
+class DnsLookupTimedOut extends Error {
+  constructor() {
+    super("dns lookup timed out");
+  }
 }
 
 async function lookupWithTimeout(
@@ -142,7 +155,7 @@ async function lookupWithTimeout(
       lookup(hostname),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new Error("dns lookup timed out"));
+          reject(new DnsLookupTimedOut());
         }, timeoutMs);
       }),
     ]);
@@ -156,7 +169,7 @@ async function lookupWithTimeout(
 export function resolveDestination(
   destination: CanonicalDestinationUrl,
   options?: ResolveDestinationOptions,
-): Effect.Effect<PinnedAddress, DestinationRejected> {
+): Effect.Effect<PinnedAddress, DestinationRejected | EgressDnsError> {
   const allowLoopback = options?.allowLoopback === true;
   const loopbackHostAllowed =
     allowLoopback && destination.hostname === "localhost";
@@ -165,29 +178,19 @@ export function resolveDestination(
 
   return Effect.tryPromise({
     try: () => lookupWithTimeout(lookup, destination.hostname, timeoutMs),
-    catch: () =>
-      new DestinationRejected({
-        reason: "address",
-        message: "destination address rejected",
-      }),
+    catch: (cause): DestinationRejected | EgressDnsError =>
+      cause instanceof DnsLookupTimedOut
+        ? new EgressDnsError({ phase: "timeout" })
+        : new EgressDnsError({ phase: "lookup" }),
   }).pipe(
-    Effect.flatMap((records) => {
-      if (records.length === 0 || records.length > MAX_DNS_ADDRESSES) {
-        return Effect.fail(
-          new DestinationRejected({
-            reason: "address",
-            message: "destination address rejected",
-          }),
-        );
-      }
-
-      const normalizedIps: string[] = [];
-      let pinnedFamily: 4 | 6 | undefined;
-      for (const entry of records) {
-        const verdict = classifyIpAddress(entry.address, {
-          allowLoopback: loopbackHostAllowed,
-        });
-        if (!verdict.allowed) {
+    Effect.flatMap(
+      (
+        records,
+      ): Effect.Effect<PinnedAddress, DestinationRejected | EgressDnsError> => {
+        if (records.length === 0) {
+          return Effect.fail(new EgressDnsError({ phase: "empty" }));
+        }
+        if (records.length > MAX_DNS_ADDRESSES) {
           return Effect.fail(
             new DestinationRejected({
               reason: "address",
@@ -195,30 +198,46 @@ export function resolveDestination(
             }),
           );
         }
-        if (pinnedFamily === undefined) {
-          pinnedFamily = verdict.family;
+
+        const normalizedIps: string[] = [];
+        let pinnedFamily: 4 | 6 | undefined;
+        for (const entry of records) {
+          const verdict = classifyIpAddress(entry.address, {
+            allowLoopback: loopbackHostAllowed,
+          });
+          if (!verdict.allowed) {
+            return Effect.fail(
+              new DestinationRejected({
+                reason: "address",
+                message: "destination address rejected",
+              }),
+            );
+          }
+          if (pinnedFamily === undefined) {
+            pinnedFamily = verdict.family;
+          }
+          normalizedIps.push(verdict.normalizedIp);
         }
-        normalizedIps.push(verdict.normalizedIp);
-      }
 
-      const pinnedIp = normalizedIps[0];
-      if (pinnedIp === undefined || pinnedFamily === undefined) {
-        return Effect.fail(
-          new DestinationRejected({
-            reason: "address",
-            message: "destination address rejected",
-          }),
-        );
-      }
+        const pinnedIp = normalizedIps[0];
+        if (pinnedIp === undefined || pinnedFamily === undefined) {
+          return Effect.fail(
+            new DestinationRejected({
+              reason: "address",
+              message: "destination address rejected",
+            }),
+          );
+        }
 
-      return Effect.succeed({
-        destination,
-        pinnedIp,
-        family: pinnedFamily,
-        resolvedIps: Object.freeze(normalizedIps),
-        allowLoopback: loopbackHostAllowed,
-      });
-    }),
+        return Effect.succeed({
+          destination,
+          pinnedIp,
+          family: pinnedFamily,
+          resolvedIps: Object.freeze(normalizedIps),
+          allowLoopback: loopbackHostAllowed,
+        });
+      },
+    ),
   );
 }
 
@@ -488,8 +507,54 @@ export function deliverToStoredDestination(
     if (!parsed.ok) {
       return Effect.fail(parsed.error);
     }
-    return resolveDestination(parsed.value, options).pipe(
-      Effect.flatMap((pinned) => sendPinned(pinned, request, options)),
+    const deadlineMs = options?.deadlineMs;
+    const readNow = options?.nowMs ?? (() => Date.now());
+    const remainingForDns =
+      deadlineMs === undefined ? undefined : Math.floor(deadlineMs - readNow());
+    if (
+      remainingForDns !== undefined &&
+      (!Number.isFinite(remainingForDns) || remainingForDns <= 0)
+    ) {
+      return Effect.fail(new EgressTimeout({ phase: "total" }));
+    }
+    const dnsOptions: ResolveDestinationOptions | undefined =
+      remainingForDns === undefined
+        ? options
+        : {
+            ...options,
+            timeoutMs: Math.min(
+              options?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS,
+              remainingForDns,
+            ),
+          };
+    return resolveDestination(parsed.value, dnsOptions).pipe(
+      Effect.flatMap((pinned) => {
+        const remainingForHttp =
+          deadlineMs === undefined
+            ? undefined
+            : Math.floor(deadlineMs - readNow());
+        if (
+          remainingForHttp !== undefined &&
+          (!Number.isFinite(remainingForHttp) || remainingForHttp <= 0)
+        ) {
+          return Effect.fail(new EgressTimeout({ phase: "total" }));
+        }
+        const sendOptions: SendPinnedOptions | undefined =
+          remainingForHttp === undefined
+            ? options
+            : {
+                ...options,
+                socketTimeoutMs: Math.min(
+                  options?.socketTimeoutMs ?? DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
+                  remainingForHttp,
+                ),
+                totalTimeoutMs: Math.min(
+                  options?.totalTimeoutMs ?? DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
+                  remainingForHttp,
+                ),
+              };
+        return sendPinned(pinned, request, sendOptions);
+      }),
     );
   });
 }
@@ -520,6 +585,16 @@ export function makeDestinationResolverLayer(
 ): Layer.Layer<DestinationResolver> {
   return Layer.succeed(DestinationResolver, {
     resolveDestination: (destination) =>
-      resolveDestination(destination, options).pipe(Effect.asVoid),
+      resolveDestination(destination, options).pipe(
+        Effect.mapError((error) =>
+          error._tag === "EgressDnsError"
+            ? new DestinationRejected({
+                reason: "address",
+                message: "destination address rejected",
+              })
+            : error,
+        ),
+        Effect.asVoid,
+      ),
   });
 }
