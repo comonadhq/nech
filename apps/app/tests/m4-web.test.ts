@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
-import { GET as downloadArtefactRoute } from "../src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/download/route";
+import * as downloadArtefactModule from "../src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/download/route";
 import { POST as postArtefactRoute } from "../src/app/api/workspaces/[workspaceSlug]/artefacts/route";
+import { downloadArtefactBinary } from "../src/lib/api-client";
 import { POST as postHandoffActionRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/[handoffId]/route";
 import { GET as getHandoffExportRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/[handoffId]/export/route";
 import { POST as postHandoffRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/route";
@@ -530,7 +531,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     );
     expect(hoDenied.status).toBe(403);
 
-    const badDownloadId = await downloadArtefactRoute(
+    const badDownloadId = await downloadArtefactModule.GET(
       new NextRequest(
         "http://localhost:3700/api/workspaces/acme-hq/artefacts/not-a-uuid/download",
       ),
@@ -543,7 +544,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     );
     expect(badDownloadId.status).toBe(400);
 
-    const unknownDownloadQuery = await downloadArtefactRoute(
+    const unknownDownloadQuery = await downloadArtefactModule.GET(
       new NextRequest(
         `http://localhost:3700/api/workspaces/acme-hq/artefacts/${ART_ID}/download?token=secret`,
       ),
@@ -556,7 +557,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     );
     expect(unknownDownloadQuery.status).toBe(400);
 
-    const badDownloadVersion = await downloadArtefactRoute(
+    const badDownloadVersion = await downloadArtefactModule.GET(
       new NextRequest(
         `http://localhost:3700/api/workspaces/acme-hq/artefacts/${ART_ID}/download?version=0`,
       ),
@@ -661,5 +662,60 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
       },
     );
     expect(badHandoffActionField.status).toBe(400);
+
+    const headFn =
+      "HEAD" in downloadArtefactModule &&
+      typeof downloadArtefactModule.HEAD === "function"
+        ? downloadArtefactModule.HEAD
+        : undefined;
+    expect(headFn).toBeDefined();
+    if (headFn !== undefined) {
+      const headRes = await headFn();
+      expect(headRes.status).toBe(405);
+      expect(headRes.headers.get("allow")).toBe("GET");
+      expect(headRes.headers.get("cache-control")).toContain("no-store");
+    }
+
+    const origFetch = globalThis.fetch;
+    try {
+      const stubFetch: typeof fetch = Object.assign(
+        async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://evil.example/redirect" },
+          }),
+        { preconnect: origFetch.preconnect },
+      );
+      globalThis.fetch = stubFetch;
+      const redirectRes = await downloadArtefactBinary("tok", WS_ID, ART_ID);
+      expect(redirectRes).toMatchObject({
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+      });
+
+      const streamStub: typeof fetch = Object.assign(
+        async () =>
+          new Response(new Uint8Array([1, 2, 3, 4]), {
+            status: 200,
+            headers: {
+              "content-type": "application/octet-stream",
+              "content-length": "4",
+              "content-disposition": 'attachment; filename="test.bin"',
+            },
+          }),
+        { preconnect: origFetch.preconnect },
+      );
+      globalThis.fetch = streamStub;
+      const streamRes = await downloadArtefactBinary("tok", WS_ID, ART_ID);
+      expect(streamRes.ok).toBe(true);
+      if (streamRes.ok) {
+        expect(streamRes.data.contentLength).toBe("4");
+        expect(streamRes.data.body).toBeInstanceOf(ReadableStream);
+        await streamRes.data.body?.cancel();
+      }
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

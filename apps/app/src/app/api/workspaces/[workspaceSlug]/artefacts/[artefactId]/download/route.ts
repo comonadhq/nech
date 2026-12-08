@@ -72,7 +72,6 @@ export async function GET(
 
   const headers = new Headers({
     "Content-Type": downloaded.data.contentType,
-    "Content-Length": String(downloaded.data.bytes.byteLength),
     "Content-Disposition": downloaded.data.contentDisposition,
     "Accept-Ranges": "none",
     "X-Content-Type-Options": "nosniff",
@@ -81,6 +80,9 @@ export async function GET(
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-origin",
   });
+  if (downloaded.data.contentLength !== null) {
+    headers.set("Content-Length", downloaded.data.contentLength);
+  }
   if (downloaded.data.sha256 !== null) {
     headers.set("X-Nech-Sha256", downloaded.data.sha256);
   }
@@ -88,8 +90,18 @@ export async function GET(
     headers.set("X-Nech-Artefact-Version", downloaded.data.versionNumber);
   }
 
-  return new NextResponse(downloaded.data.bytes, {
+  return new NextResponse(downloaded.data.body, {
     status: 200,
     headers,
+  });
+}
+
+export async function HEAD(): Promise<NextResponse> {
+  return new NextResponse(null, {
+    status: 405,
+    headers: {
+      Allow: "GET",
+      "Cache-Control": "no-store, private",
+    },
   });
 }

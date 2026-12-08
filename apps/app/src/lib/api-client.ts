@@ -2097,7 +2097,8 @@ export async function uploadArtefactMultipart(
 }
 
 export interface DownloadedArtefactBinary {
-  readonly bytes: ArrayBuffer;
+  readonly body: ReadableStream<Uint8Array> | null;
+  readonly contentLength: string | null;
   readonly contentType: string;
   readonly contentDisposition: string;
   readonly sha256: string | null;
@@ -2129,22 +2130,36 @@ export async function downloadArtefactBinary(
       redirect: "manual",
       ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     });
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
+      return {
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "unexpected redirect from artefact service",
+      };
+    }
     if (!response.ok) {
       const raw = await readJsonSafely(response);
       const err = parseErrorPayload(raw, response.status);
       return { ok: false, status: response.status, ...err };
     }
-    const bytes = await response.arrayBuffer();
     const contentType =
       response.headers.get("content-type") ?? "application/octet-stream";
     const contentDisposition =
       response.headers.get("content-disposition") ??
       'attachment; filename="artefact.bin"';
+    const rawLength = response.headers.get("content-length");
+    const contentLength =
+      rawLength !== null && /^\d+$/.test(rawLength.trim())
+        ? rawLength.trim()
+        : null;
     return {
       ok: true,
       status: response.status,
       data: {
-        bytes,
+        body: response.body,
+        contentLength,
         contentType,
         contentDisposition,
         sha256: response.headers.get("x-nech-sha256"),
