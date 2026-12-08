@@ -1,118 +1,97 @@
 {
   "version": 1,
-  "specs": ["docs/plans/nech-release-one/B10.md"],
+  "specs": ["docs/plans/nech-release-one/B11.md"],
   "tests": [
     "packages/supabase/supabase/tests/rls_isolation.test.sql",
-    "packages/db/tests/b10-oauth-and-secrets.test.ts",
-    "packages/domain/tests/oauth.test.ts",
-    "packages/auth/tests/oauth.test.ts",
-    "packages/runtime/tests/redaction.test.ts",
-    "packages/runtime/tests/egress.test.ts",
-    "apps/api/tests/oauth-mcp.test.ts",
-    "apps/api/tests/m3-acceptance.test.ts",
-    "apps/app/e2e/b10-oauth-connections.spec.ts",
+    "packages/domain/tests/requests.test.ts",
+    "packages/db/tests/b11-requests.test.ts",
+    "apps/api/tests/requests.test.ts",
+    "apps/worker/tests/requests.test.ts",
+    "apps/app/tests/web-lib.test.ts",
+    "apps/app/tests/return-url.test.ts",
+    "apps/app/e2e/b11-requests-feed.spec.ts",
+    "tests/schema-drift.test.ts",
     "tests/gates.test.ts"
   ],
   "links": [
     {
-      "criterion": "B10-SQL-ROLES-01",
-      "controls": ["b10-sql-roles"]
+      "criterion": "B11-SQL-ROLES-01",
+      "controls": ["b11-sql-roles", "b11-request-writer-grants"]
     },
     {
-      "criterion": "B10-OAUTH-RLS-CONTEXT-01",
-      "controls": ["b10-oauth-rls-context"]
+      "criterion": "B11-REQUEST-RLS-01",
+      "controls": ["b11-request-rls"]
     },
     {
-      "criterion": "B10-OAUTH-FAMILY-LOCK-01",
-      "controls": ["b10-oauth-family-lock"]
+      "criterion": "B11-LOCK-ORDER-01",
+      "controls": ["b11-no-deadlock"]
     },
     {
-      "criterion": "B10-MCP-ROTATE-GUARD-01",
-      "controls": ["b10-mcp-rotate-guard"]
+      "criterion": "B11-CORE-APPEND-01",
+      "controls": ["b11-core-append"]
     },
     {
-      "criterion": "B10-SECRETS-DOOR-01",
-      "controls": [
-        "b10-secrets-door",
-        "b10-secrets-door-http",
-        "b10-signing-secret-meta",
-        "b10-signing-secret-meta-http"
-      ]
+      "criterion": "B11-AUDIT-NULL-ACTOR-01",
+      "controls": ["b11-audit-null-actor"]
     },
     {
-      "criterion": "B10-OAUTH-DCR-HARDEN-01",
-      "controls": ["b10-oauth-dcr-harden", "b10-oauth-redirect"]
+      "criterion": "B11-STATE-MATRIX-01",
+      "controls": ["b11-state-matrix", "b11-request-matrix"]
     },
     {
-      "criterion": "B10-OAUTH-PKCE-01",
-      "controls": ["b10-oauth-pkce", "b10-oauth-pkce-http"]
+      "criterion": "B11-LAZY-EXPIRY-COMMIT-01",
+      "controls": ["b11-lazy-expiry-commit"]
     },
     {
-      "criterion": "B10-OAUTH-RESOURCE-01",
-      "controls": [
-        "b10-oauth-resource",
-        "b10-oauth-resource-http",
-        "b10-oauth-scopes-and-origins"
-      ]
+      "criterion": "B11-IDEMPOTENCY-01",
+      "controls": ["b11-replay-stable"]
     },
     {
-      "criterion": "B10-OAUTH-TX-COMMIT-01",
-      "controls": ["b10-oauth-tx-commit", "b10-oauth-tx-commit-http"]
+      "criterion": "B11-RACE-FIRST-COMMIT-01",
+      "controls": ["b11-no-deadlock"]
     },
     {
-      "criterion": "B10-OAUTH-TOKEN-CONTRACT-01",
-      "controls": ["b10-oauth-token-contract", "b10-oauth-replay-family"]
+      "criterion": "B11-LIVENESS-ADMIN-01",
+      "controls": ["b11-liveness-admin"]
     },
     {
-      "criterion": "B10-OAUTH-ADMIN-REVOKE-FAMILY-01",
-      "controls": [
-        "b10-oauth-admin-revoke-family",
-        "b10-oauth-admin-revoke-family-http"
-      ]
+      "criterion": "B11-MESSAGE-SHAPE-01",
+      "controls": ["b11-message-shape"]
     },
     {
-      "criterion": "B10-OAUTH-REVOKE-CLIENT-01",
-      "controls": ["b10-oauth-revoke-client", "b10-oauth-revoke-client-http"]
+      "criterion": "B11-READ-COMPAT-01",
+      "controls": ["b11-read-compat", "b11-web-model"]
     },
     {
-      "criterion": "B10-MCP-DISCOVERY-01",
-      "controls": ["b10-mcp-discovery"]
+      "criterion": "B11-WEBHOOK-PAYLOAD-01",
+      "controls": ["b11-webhook-payload"]
     },
     {
-      "criterion": "B10-MCP-HTTP-EDGE-01",
-      "controls": [
-        "b10-mcp-http-edge",
-        "b10-oauth-audience",
-        "b10-oauth-audience-http",
-        "b10-mcp-auth-derive"
-      ]
+      "criterion": "B11-SCOPES-01",
+      "controls": ["b11-scopes", "b11-web-scopes"]
     },
     {
-      "criterion": "B10-OAUTH-WEB-HANDOFF-01",
-      "controls": ["b10-oauth-web-handoff"]
+      "criterion": "B11-DOORS-PARITY-01",
+      "controls": ["b11-doors-parity"]
     },
     {
-      "criterion": "B10-WEB-CONNECTIONS-EDGE-01",
-      "controls": ["b10-web-connections-edge"]
+      "criterion": "B11-ERRORS-01",
+      "controls": ["b11-errors"]
     },
     {
-      "criterion": "B10-WEB-A11Y-01",
-      "controls": ["b10-web-a11y-oauth", "b10-web-a11y-connections"]
+      "criterion": "B11-SWEEP-01",
+      "controls": ["b11-sweep"]
     },
     {
-      "criterion": "B10-REDACTION-OAUTH-01",
-      "controls": ["b10-redaction-oauth"]
+      "criterion": "B11-WEB-BADGE-01",
+      "controls": ["b11-web-badge"]
     },
     {
-      "criterion": "B10-EGRESS-P3-EDGE-01",
-      "controls": ["b10-egress-p3"]
+      "criterion": "B11-DRIFT-PINS-01",
+      "controls": ["schema-security-drift"]
     },
     {
-      "criterion": "B10-M3-ACCEPTANCE-01",
-      "controls": ["b10-m3-acceptance"]
-    },
-    {
-      "criterion": "B10-PROOF-EXECUTION-01",
+      "criterion": "B11-PROOF-EXECUTION-01",
       "controls": ["spec-trace-valid"]
     }
   ],
@@ -250,67 +229,107 @@
     {
       "control": "b09-attempt-immutability",
       "kind": "regression",
-      "reason": "Preserves existing B09 immutable delivery attempts control in shared rls_isolation.test.sql."
+      "reason": "Preserves existing B09 delivery attempt immutability control in shared rls_isolation.test.sql."
     },
     {
-      "control": "outbound-destination-guard",
+      "control": "b10-sql-roles",
       "kind": "regression",
-      "reason": "Preserves existing B08 outbound destination SSRF guard control in shared egress.test.ts."
+      "reason": "Preserves existing B10 OAuth role and privilege control in shared rls_isolation.test.sql."
     },
     {
-      "control": "egress-pinning",
+      "control": "b10-oauth-rls-context",
       "kind": "regression",
-      "reason": "Preserves existing B08 IP-pinned HTTPS transport control in shared egress.test.ts."
+      "reason": "Preserves existing B10 OAuth RLS context control in shared rls_isolation.test.sql."
     },
     {
-      "control": "b08-egress-transport",
+      "control": "b10-mcp-rotate-guard",
       "kind": "regression",
-      "reason": "Preserves existing B08 egress transport control in shared egress.test.ts."
+      "reason": "Preserves existing B10 MCP rotate guard control in shared rls_isolation.test.sql."
     },
     {
-      "control": "b08-egress-tls",
+      "control": "b10-oauth-audience",
       "kind": "regression",
-      "reason": "Preserves existing B08 egress TLS SNI and CA control in shared egress.test.ts."
+      "reason": "Preserves existing B10 OAuth audience isolation control in shared rls_isolation.test.sql."
     },
     {
-      "control": "b08-egress-bounds",
+      "control": "b10-signing-secret-meta",
       "kind": "regression",
-      "reason": "Preserves existing B08 egress body cap and timeout control in shared egress.test.ts."
+      "reason": "Preserves existing B10 signing secret metadata control in shared rls_isolation.test.sql."
     },
     {
-      "control": "b08-egress-entry",
+      "control": "web-return-url",
       "kind": "regression",
-      "reason": "Preserves existing B08 stored destination egress entry control in shared egress.test.ts."
+      "reason": "Preserves existing B04 return URL allowlist control in shared web-lib.test.ts."
     },
     {
-      "control": "b08-secret-exposure",
+      "control": "web-write-origin",
       "kind": "regression",
-      "reason": "Preserves existing B08 secret redaction control in shared egress.test.ts."
+      "reason": "Preserves existing B04 same-origin mutation control in shared web-lib.test.ts."
     },
     {
-      "control": "b08-egress-dns",
+      "control": "web-send-retry-unit",
       "kind": "regression",
-      "reason": "Preserves existing B09 DNS error separation control in shared egress.test.ts."
+      "reason": "Preserves existing B04 retry-safe message send control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-slug-outage-503",
+      "kind": "regression",
+      "reason": "Preserves existing B04 slug outage 503 classification control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-realtime-url",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime URL validation control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-realtime-ticket",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime ticket issuance control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-realtime-ticket-errors",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime ticket error mapping control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-realtime-parser",
+      "kind": "regression",
+      "reason": "Preserves existing B07 SSE parser control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-realtime-parser-boundary",
+      "kind": "regression",
+      "reason": "Preserves existing B07 SSE parser boundary control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-realtime-scope-cancel",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime scope cancellation control in shared web-lib.test.ts."
+    },
+    {
+      "control": "web-realtime-retry-stop",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime reconnect stop control in shared web-lib.test.ts."
     },
     {
       "control": "gates-run-all-legs",
       "kind": "regression",
-      "reason": "Preserves existing B01 gates runner control in shared gates.test.ts."
+      "reason": "Preserves existing B01 composite gate runner control in shared tests/gates.test.ts."
     },
     {
       "control": "ci-workflow-least-privilege",
       "kind": "regression",
-      "reason": "Preserves existing B01 CI workflow security control in shared gates.test.ts."
+      "reason": "Preserves existing B01 CI workflow least-privilege control in shared tests/gates.test.ts."
     },
     {
       "control": "web-ci-gate",
       "kind": "regression",
-      "reason": "Preserves existing B04 web CI gate control in shared gates.test.ts."
+      "reason": "Preserves existing B04 web-e2e CI job control in shared tests/gates.test.ts."
     },
     {
       "control": "web-e2e-lifecycle",
       "kind": "regression",
-      "reason": "Preserves existing B04 E2E process cleanup control in shared gates.test.ts."
+      "reason": "Preserves existing B04 E2E process lifecycle control in shared tests/gates.test.ts."
     }
   ]
 }

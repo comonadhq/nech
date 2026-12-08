@@ -704,7 +704,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
     }
   });
 
-  test("full requiresReview lifecycle, return deadline rules, conditional mentions, immutability, delivery payload, max lengths, list/status pagination, and adminCancel privacy", async () => {
+  test("[control:b11-core-append] [control:b11-liveness-admin] full requiresReview lifecycle, return deadline rules, conditional mentions, immutability, delivery payload, max lengths, list/status pagination, and adminCancel privacy", async () => {
     const maxTitle = `maxboundarytoken ${"word ".repeat(36)}end`;
     expect(Array.from(maxTitle).length).toBe(200);
     const maxBody = `${"bodyword ".repeat(1333)}end`;

@@ -2722,7 +2722,7 @@ select is(
       and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer')
   ),
   0,
-  '[control:b11-sql-roles] only nech_tenant and nech_request_writer hold privileges on request tables'
+  '[control:b11-request-writer-grants] only nech_tenant and nech_request_writer hold privileges on request tables'
 );
 
 select is(
