@@ -6,11 +6,17 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { isRecord } from "@nech/runtime";
 import { extractApiErrorSpec, toApiErrorDto } from "./errors";
+import { applyPublicOAuthCorsHeaders } from "./oauth";
 import type {
   ApiContext,
   ParticipantProcedureMeta,
   ProjectedDoor,
 } from "./router";
+
+export interface McpRequestOptions {
+  readonly publicApiOrigin?: string | undefined;
+  readonly presentedBearer?: boolean | undefined;
+}
 
 function normalizeMcpRequest(rawRequest: Request): Request {
   const accept = rawRequest.headers.get("accept") ?? "";
@@ -29,16 +35,30 @@ export async function handleStatelessMcpRequest(
   rawRequest: Request,
   ctx: ApiContext,
   doors: readonly ProjectedDoor[],
+  options?: McpRequestOptions,
 ): Promise<Response> {
   if (!ctx.auth.authenticated) {
+    const headers = new Headers({
+      "content-type": "application/json",
+      "cache-control": "no-store",
+    });
+    applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
+    if (
+      ctx.auth.error.httpStatus === 401 &&
+      options?.publicApiOrigin !== undefined
+    ) {
+      const resourceMetadata = `${options.publicApiOrigin}/.well-known/oauth-protected-resource/mcp`;
+      const challenge =
+        options.presentedBearer === true
+          ? `Bearer resource_metadata="${resourceMetadata}", error="invalid_token"`
+          : `Bearer resource_metadata="${resourceMetadata}"`;
+      headers.set("www-authenticate", challenge);
+    }
     return new Response(
       JSON.stringify({ error: toApiErrorDto(ctx.auth.error) }),
       {
         status: ctx.auth.error.httpStatus,
-        headers: {
-          "content-type": "application/json",
-          "cache-control": "no-store",
-        },
+        headers,
       },
     );
   }
@@ -122,6 +142,7 @@ export async function handleStatelessMcpRequest(
     const res = await transport.handleRequest(normalizeMcpRequest(rawRequest));
     const headers = new Headers(res.headers);
     headers.set("cache-control", "no-store");
+    applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
     return new Response(res.body, {
       status: res.status,
       statusText: res.statusText,

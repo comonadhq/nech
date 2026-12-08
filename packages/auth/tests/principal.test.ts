@@ -78,6 +78,9 @@ function createFakeStore(options: {
     async lookupCredentialByHash(tokenHash) {
       return { ok: true, value: options.credentials?.[tokenHash] };
     },
+    async lookupOAuthAccessCredentialByHash() {
+      return { ok: true, value: undefined };
+    },
     async lookupHumanParticipant() {
       return { ok: true, value: options.human };
     },

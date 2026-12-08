@@ -37,6 +37,8 @@ export type OutboxId = Id<"Outbox">;
 export type DeliveryId = Id<"Delivery">;
 export type WorkspaceInviteId = Id<"WorkspaceInvite">;
 export type ChannelInstructionId = Id<"ChannelInstruction">;
+export type OAuthClientId = Id<"OAuthClient">;
+export type OAuthFamilyId = Id<"OAuthFamily">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
 
 export const PARTICIPANT_SCOPES = [
@@ -129,6 +131,14 @@ export function parseChannelInstructionId(
   raw: string,
 ): Result<ChannelInstructionId, string> {
   return parseUuid(raw, "ChannelInstruction");
+}
+
+export function parseOAuthClientId(raw: string): Result<OAuthClientId, string> {
+  return parseUuid(raw, "OAuthClient");
+}
+
+export function parseOAuthFamilyId(raw: string): Result<OAuthFamilyId, string> {
+  return parseUuid(raw, "OAuthFamily");
 }
 
 function isIdempotencyKey(value: string): value is IdempotencyKey {
@@ -227,6 +237,16 @@ export interface CredentialLookupRow {
   readonly expiresAt: Date | null;
 }
 
+export interface OAuthAccessCredentialLookupRow {
+  readonly credentialId: string;
+  readonly workspaceId: string;
+  readonly participantId: string;
+  readonly connectionId: string;
+  readonly scopes: readonly string[];
+  readonly expiresAt: Date;
+  readonly oauthResource: string;
+}
+
 export interface HumanLookupRow {
   readonly workspaceId: string;
   readonly participantId: string;
@@ -306,6 +326,10 @@ export interface CredentialLookupStore {
   lookupCredentialByHash(
     tokenHash: string,
   ): Promise<Result<CredentialLookupRow | undefined, AuthFailure>>;
+  lookupOAuthAccessCredentialByHash(
+    tokenHash: string,
+    expectedResource: string,
+  ): Promise<Result<OAuthAccessCredentialLookupRow | undefined, AuthFailure>>;
   lookupHumanParticipant(
     userId: UserId,
     workspaceId: WorkspaceId,
@@ -500,8 +524,18 @@ const STREAM_TICKET_PATTERN = /^nech_rt_[A-Za-z0-9_-]{32,128}$/;
 export const PARTICIPANT_TOKEN_PREFIX = "nech_pat_";
 const PARTICIPANT_TOKEN_PATTERN = /^nech_pat_[A-Za-z0-9_-]{43}$/;
 
+export const MCP_ACCESS_TOKEN_PREFIX = "nech_mcp_";
+const MCP_ACCESS_TOKEN_PATTERN = /^nech_mcp_[A-Za-z0-9_-]{43}$/;
+
+export const OAUTH_CODE_PREFIX = "nech_oc_";
+export const OAUTH_REFRESH_TOKEN_PREFIX = "nech_mrf_";
+
 export function isStreamTicket(rawToken: string): boolean {
   return rawToken.trim().startsWith(STREAM_TICKET_PREFIX);
+}
+
+export function isMcpAccessToken(rawToken: string): boolean {
+  return rawToken.trim().startsWith(MCP_ACCESS_TOKEN_PREFIX);
 }
 
 export interface GeneratedStreamTicket {
@@ -658,6 +692,15 @@ export async function authenticateBearerToken(
       },
     };
   }
+  if (isMcpAccessToken(trimmed)) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "MCP OAuth access token cannot authenticate non-MCP endpoints",
+      },
+    };
+  }
   const lookup = await store.lookupCredentialByHash(hashBearerToken(trimmed));
   if (!lookup.ok) return lookup;
   const row = lookup.value;
@@ -768,6 +811,94 @@ export async function authenticateBearerToken(
       return unhandled;
     }
   }
+}
+
+export async function authenticateMcpOAuthToken(
+  store: CredentialLookupStore,
+  rawToken: string,
+  expectedResource: string,
+  optionalExpectedWorkspaceId?: WorkspaceId,
+  now: () => Date = () => new Date(),
+): Promise<Result<MachinePrincipal, AuthFailure>> {
+  const trimmed = rawToken.trim();
+  if (!MCP_ACCESS_TOKEN_PATTERN.test(trimmed)) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "invalid MCP OAuth token" },
+    };
+  }
+  const lookup = await store.lookupOAuthAccessCredentialByHash(
+    hashBearerToken(trimmed),
+    expectedResource,
+  );
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "MCP OAuth access token invalid, revoked, or expired",
+      },
+    };
+  }
+  if (row.oauthResource !== expectedResource) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Unauthenticated",
+        reason: "MCP OAuth access token audience mismatch",
+      },
+    };
+  }
+  if (row.expiresAt.getTime() <= now().getTime()) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "MCP OAuth token expired" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedParticipant = parseParticipantId(row.participantId);
+  const parsedConnection = parseConnectionId(row.connectionId);
+  const parsedCredential = parseCredentialId(row.credentialId);
+  const parsedScopes = parseScopes(row.scopes);
+  if (
+    !parsedWorkspace.ok ||
+    !parsedParticipant.ok ||
+    !parsedConnection.ok ||
+    !parsedCredential.ok ||
+    !parsedScopes.ok
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "corrupt MCP OAuth credential metadata",
+      },
+    };
+  }
+  if (
+    optionalExpectedWorkspaceId !== undefined &&
+    parsedWorkspace.value !== optionalExpectedWorkspaceId
+  ) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "credential workspace mismatch" },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "machine" as const,
+      workspaceId: parsedWorkspace.value,
+      participantId: parsedParticipant.value,
+      connectionId: parsedConnection.value,
+      credentialId: parsedCredential.value,
+      credentialExpiresAt: row.expiresAt,
+      scopes: parsedScopes.value,
+    }),
+  };
 }
 
 export async function authenticateStreamTicket(

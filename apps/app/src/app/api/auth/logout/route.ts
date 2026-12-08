@@ -4,6 +4,10 @@ import {
   PENDING_INVITE_COOKIE_NAME,
 } from "../../../../lib/invite-cookie";
 import {
+  buildClearPendingOAuthCookieOptions,
+  getPendingOAuthCookieName,
+} from "../../../../lib/oauth-cookie";
+import {
   assertSameOriginMutation,
   getCanonicalWebOrigin,
   NO_STORE_HEADERS,
@@ -74,6 +78,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     PENDING_INVITE_COOKIE_NAME,
     "",
     buildClearPendingInviteCookieOptions(canonicalOrigin),
+  );
+  response.cookies.set(
+    getPendingOAuthCookieName(canonicalOrigin),
+    "",
+    buildClearPendingOAuthCookieOptions(canonicalOrigin),
   );
   return response;
 }

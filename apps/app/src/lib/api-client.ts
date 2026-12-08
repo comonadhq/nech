@@ -2,9 +2,13 @@ import {
   isApiErrorCode,
   type AddConversationMemberInputDto,
   type ApiErrorCode,
+  type ApproveOAuthInputDto,
+  type ApproveOAuthResponseDto,
   type ChannelInstructionVersionDto,
   type ConversationMembershipResponseDto,
   type CreateChannelInputDto,
+  type CreateConnectionInputDto,
+  type CreateConnectionResponseDto,
   type CreateDirectMessageInputDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,
@@ -13,12 +17,19 @@ import {
   type EditMessageResponseDto,
   type GetChannelInstructionsResponseDto,
   type HumanWorkspacesResponseDto,
+  type IssueCredentialInputDto,
+  type IssueCredentialResponseDto,
   type IssueStreamTicketInputDto,
   type IssueStreamTicketResponseDto,
   type IssueWorkspaceInviteInputDto,
   type IssueWorkspaceInviteResponseDto,
   type LeaveConversationResponseDto,
+  type ListConnectionCredentialsResponseDto,
+  type ListConnectionsResponseDto,
+  type ListDeliveriesInputDto,
+  type ListDeliveriesResponseDto,
   type ListMessageRevisionsResponseDto,
+  type ListSigningSecretsResponseDto,
   type ListThreadMessagesInputDto,
   type ListThreadMessagesResponseDto,
   type ListWorkspaceInvitesResponseDto,
@@ -28,17 +39,41 @@ import {
   type PublishChannelInstructionsInputDto,
   type PublishChannelInstructionsResponseDto,
   type RedeemWorkspaceInviteResponseDto,
+  type RedriveDeliveriesInputDto,
+  type RedriveDeliveriesResponseDto,
+  type RevokeConnectionInputDto,
+  type RevokeConnectionResponseDto,
+  type RevokeCredentialInputDto,
+  type RevokeCredentialResponseDto,
+  type RevokeSigningSecretResponseDto,
   type RevokeWorkspaceInviteResponseDto,
+  type RotateCredentialInputDto,
+  type RotateCredentialResponseDto,
   type SearchMessagesInputDto,
   type SearchMessagesResponseDto,
   type SendMessageInputDto,
   type SendMessageResponseDto,
+  type SetSigningSecretInputDto,
+  type SetSigningSecretResponseDto,
   type UpdateChannelInputDto,
   type UpdateChannelMemberRoleInputDto,
+  type UpdateConnectionInputDto,
+  type UpdateConnectionResponseDto,
   type WorkspaceInviteSummaryDto,
   type WorkspaceShellInputDto,
   type WorkspaceShellResponseDto,
 } from "@nech/contracts";
+import {
+  isConnectionTransport,
+  isSigningSecretPurpose,
+  parseListConnectionsResponse,
+  parseListCredentialsResponse,
+  parseListDeliveriesResponse,
+  parseListSigningSecretsResponse,
+  parseRedriveDeliveriesResponse,
+  parseScopeArray,
+  type ParticipantScopeDto,
+} from "./connections-model";
 import { getApiBaseUrl } from "./env";
 import { isRecord } from "./shared";
 import { getAccessToken } from "./supabase-server";
@@ -110,7 +145,7 @@ async function readJsonSafely(response: Response): Promise<unknown> {
 async function callApi<T>(params: {
   readonly method: "GET" | "POST" | "PATCH" | "DELETE";
   readonly path: string;
-  readonly accessToken: string;
+  readonly accessToken?: string | undefined;
   readonly workspaceId?: string | undefined;
   readonly query?: Readonly<Record<string, string | undefined>> | undefined;
   readonly body?: unknown;
@@ -128,9 +163,11 @@ async function callApi<T>(params: {
       }
     }
     const headers: Record<string, string> = {
-      authorization: `Bearer ${params.accessToken}`,
       accept: "application/json",
     };
+    if (params.accessToken !== undefined) {
+      headers.authorization = `Bearer ${params.accessToken}`;
+    }
     if (params.workspaceId !== undefined) {
       headers["x-nech-workspace-id"] = params.workspaceId;
     }
@@ -1045,4 +1082,593 @@ export async function submitShellMessage(
   }
 
   return { kind: "ok", message: posted.data };
+}
+
+export type { ParticipantScopeDto };
+
+function parseCreateConnectionResponse(
+  raw: unknown,
+): CreateConnectionResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.connectionId !== "string" ||
+    typeof raw.workspaceId !== "string" ||
+    typeof raw.participantId !== "string" ||
+    typeof raw.participantDisplayName !== "string" ||
+    (raw.participantKind !== "agent" && raw.participantKind !== "service") ||
+    !isConnectionTransport(raw.transport) ||
+    typeof raw.provider !== "string" ||
+    (raw.status !== "active" && raw.status !== "revoked") ||
+    (raw.destinationUrl !== null && typeof raw.destinationUrl !== "string") ||
+    typeof raw.createdAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    connectionId: raw.connectionId,
+    workspaceId: raw.workspaceId,
+    participantId: raw.participantId,
+    participantDisplayName: raw.participantDisplayName,
+    participantKind: raw.participantKind,
+    transport: raw.transport,
+    provider: raw.provider,
+    status: raw.status,
+    destinationUrl: raw.destinationUrl,
+    createdAt: raw.createdAt,
+  };
+}
+
+function parseUpdateConnectionResponse(
+  raw: unknown,
+): UpdateConnectionResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.connectionId !== "string" ||
+    (raw.destinationUrl !== null && typeof raw.destinationUrl !== "string") ||
+    typeof raw.updatedAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    connectionId: raw.connectionId,
+    destinationUrl: raw.destinationUrl,
+    updatedAt: raw.updatedAt,
+  };
+}
+
+function parseRevokeConnectionResponse(
+  raw: unknown,
+): RevokeConnectionResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.connectionId !== "string" ||
+    typeof raw.revokedAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    connectionId: raw.connectionId,
+    revokedAt: raw.revokedAt,
+  };
+}
+
+function parseIssueCredentialResponse(
+  raw: unknown,
+): IssueCredentialResponseDto | undefined {
+  if (!isRecord(raw)) return undefined;
+  const scopes = parseScopeArray(raw.scopes);
+  if (
+    scopes === undefined ||
+    typeof raw.credentialId !== "string" ||
+    typeof raw.connectionId !== "string" ||
+    typeof raw.participantId !== "string" ||
+    typeof raw.rawToken !== "string" ||
+    typeof raw.tokenPrefix !== "string" ||
+    typeof raw.tokenHint !== "string" ||
+    typeof raw.createdAt !== "string" ||
+    (raw.expiresAt !== null && typeof raw.expiresAt !== "string")
+  ) {
+    return undefined;
+  }
+  return {
+    credentialId: raw.credentialId,
+    connectionId: raw.connectionId,
+    participantId: raw.participantId,
+    rawToken: raw.rawToken,
+    tokenPrefix: raw.tokenPrefix,
+    tokenHint: raw.tokenHint,
+    scopes,
+    createdAt: raw.createdAt,
+    expiresAt: raw.expiresAt,
+  };
+}
+
+function parseRotateCredentialResponse(
+  raw: unknown,
+): RotateCredentialResponseDto | undefined {
+  if (!isRecord(raw)) return undefined;
+  const scopes = parseScopeArray(raw.scopes);
+  if (
+    scopes === undefined ||
+    typeof raw.newCredentialId !== "string" ||
+    typeof raw.oldCredentialId !== "string" ||
+    typeof raw.connectionId !== "string" ||
+    typeof raw.participantId !== "string" ||
+    typeof raw.rawToken !== "string" ||
+    typeof raw.tokenPrefix !== "string" ||
+    typeof raw.tokenHint !== "string" ||
+    typeof raw.createdAt !== "string" ||
+    (raw.oldExpiresAt !== null && typeof raw.oldExpiresAt !== "string") ||
+    (raw.oldRevokedAt !== null && typeof raw.oldRevokedAt !== "string")
+  ) {
+    return undefined;
+  }
+  return {
+    newCredentialId: raw.newCredentialId,
+    oldCredentialId: raw.oldCredentialId,
+    connectionId: raw.connectionId,
+    participantId: raw.participantId,
+    rawToken: raw.rawToken,
+    tokenPrefix: raw.tokenPrefix,
+    tokenHint: raw.tokenHint,
+    scopes,
+    createdAt: raw.createdAt,
+    oldExpiresAt: raw.oldExpiresAt,
+    oldRevokedAt: raw.oldRevokedAt,
+  };
+}
+
+function parseRevokeCredentialResponse(
+  raw: unknown,
+): RevokeCredentialResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.credentialId !== "string" ||
+    typeof raw.revokedAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    credentialId: raw.credentialId,
+    revokedAt: raw.revokedAt,
+  };
+}
+
+function parseSetSigningSecretResponse(
+  raw: unknown,
+): SetSigningSecretResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.secretId !== "string" ||
+    typeof raw.connectionId !== "string" ||
+    !isSigningSecretPurpose(raw.purpose) ||
+    typeof raw.version !== "number" ||
+    typeof raw.keyId !== "string" ||
+    typeof raw.createdAt !== "string" ||
+    (raw.previousSecretId !== null &&
+      typeof raw.previousSecretId !== "string") ||
+    (raw.previousNotAfter !== null &&
+      typeof raw.previousNotAfter !== "string") ||
+    (raw.signingSecret !== undefined && typeof raw.signingSecret !== "string")
+  ) {
+    return undefined;
+  }
+  return {
+    secretId: raw.secretId,
+    connectionId: raw.connectionId,
+    purpose: raw.purpose,
+    version: raw.version,
+    keyId: raw.keyId,
+    createdAt: raw.createdAt,
+    previousSecretId: raw.previousSecretId,
+    previousNotAfter: raw.previousNotAfter,
+    ...(raw.signingSecret !== undefined
+      ? { signingSecret: raw.signingSecret }
+      : {}),
+  };
+}
+
+function parseRevokeSigningSecretResponse(
+  raw: unknown,
+): RevokeSigningSecretResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.secretId !== "string" ||
+    typeof raw.revokedAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    secretId: raw.secretId,
+    revokedAt: raw.revokedAt,
+  };
+}
+
+export type OAuthAuthorizeValidationDto =
+  | {
+      readonly valid: true;
+      readonly clientId: string;
+      readonly clientName: string;
+      readonly redirectUri: string;
+      readonly resource: string;
+      readonly codeChallenge: string;
+      readonly scopes: readonly ParticipantScopeDto[];
+      readonly state?: string | undefined;
+    }
+  | {
+      readonly valid: false;
+      readonly redirectAllowed: false;
+      readonly error: string;
+      readonly errorDescription: string;
+    }
+  | {
+      readonly valid: false;
+      readonly redirectAllowed: true;
+      readonly redirectTo: string;
+      readonly error: string;
+      readonly errorDescription: string;
+    };
+
+function parseOAuthAuthorizeValidation(
+  raw: unknown,
+): OAuthAuthorizeValidationDto | undefined {
+  if (!isRecord(raw) || typeof raw.valid !== "boolean") return undefined;
+  if (raw.valid) {
+    const scopes = parseScopeArray(raw.scopes);
+    if (
+      scopes === undefined ||
+      typeof raw.clientId !== "string" ||
+      typeof raw.clientName !== "string" ||
+      typeof raw.redirectUri !== "string" ||
+      typeof raw.resource !== "string" ||
+      typeof raw.codeChallenge !== "string" ||
+      (raw.state !== undefined && typeof raw.state !== "string")
+    ) {
+      return undefined;
+    }
+    return {
+      valid: true,
+      clientId: raw.clientId,
+      clientName: raw.clientName,
+      redirectUri: raw.redirectUri,
+      resource: raw.resource,
+      codeChallenge: raw.codeChallenge,
+      scopes,
+      ...(raw.state !== undefined ? { state: raw.state } : {}),
+    };
+  }
+  if (
+    typeof raw.redirectAllowed !== "boolean" ||
+    typeof raw.error !== "string" ||
+    typeof raw.errorDescription !== "string"
+  ) {
+    return undefined;
+  }
+  if (raw.redirectAllowed) {
+    if (typeof raw.redirectTo !== "string") return undefined;
+    return {
+      valid: false,
+      redirectAllowed: true,
+      redirectTo: raw.redirectTo,
+      error: raw.error,
+      errorDescription: raw.errorDescription,
+    };
+  }
+  return {
+    valid: false,
+    redirectAllowed: false,
+    error: raw.error,
+    errorDescription: raw.errorDescription,
+  };
+}
+
+function parseApproveOAuthResponse(
+  raw: unknown,
+): ApproveOAuthResponseDto | undefined {
+  if (!isRecord(raw)) return undefined;
+  const scopes = parseScopeArray(raw.scopes);
+  if (
+    scopes === undefined ||
+    typeof raw.code !== "string" ||
+    typeof raw.redirectTo !== "string" ||
+    typeof raw.connectionId !== "string" ||
+    typeof raw.expiresAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    code: raw.code,
+    redirectTo: raw.redirectTo,
+    connectionId: raw.connectionId,
+    scopes,
+    expiresAt: raw.expiresAt,
+  };
+}
+
+export async function validateOAuthAuthorize(
+  params: {
+    readonly client_id?: string | undefined;
+    readonly redirect_uri?: string | undefined;
+    readonly response_type?: string | undefined;
+    readonly code_challenge?: string | undefined;
+    readonly code_challenge_method?: string | undefined;
+    readonly scope?: string | undefined;
+    readonly resource?: string | undefined;
+    readonly state?: string | undefined;
+  },
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<OAuthAuthorizeValidationDto>> {
+  return callApi({
+    method: "POST",
+    path: "/oauth/authorize/validate",
+    body: params,
+    parse: parseOAuthAuthorizeValidation,
+    malformedMessage: "malformed OAuth validation response",
+    signal: options?.signal,
+  });
+}
+
+export async function approveOAuthAuthorization(
+  accessToken: string,
+  workspaceId: string,
+  input: ApproveOAuthInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ApproveOAuthResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/oauth/approve",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseApproveOAuthResponse,
+    malformedMessage: "malformed OAuth approval response",
+    signal: options?.signal,
+  });
+}
+
+export async function listConnections(
+  accessToken: string,
+  workspaceId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListConnectionsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/connections",
+    accessToken,
+    workspaceId,
+    parse: parseListConnectionsResponse,
+    malformedMessage: "malformed connections list response",
+    signal: options?.signal,
+  });
+}
+
+export async function createConnection(
+  accessToken: string,
+  workspaceId: string,
+  input: CreateConnectionInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<CreateConnectionResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/connections",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseCreateConnectionResponse,
+    malformedMessage: "malformed create connection response",
+    signal: options?.signal,
+  });
+}
+
+export async function updateConnection(
+  accessToken: string,
+  workspaceId: string,
+  input: UpdateConnectionInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<UpdateConnectionResponseDto>> {
+  return callApi({
+    method: "PATCH",
+    path: "/v1/connections",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseUpdateConnectionResponse,
+    malformedMessage: "malformed update connection response",
+    signal: options?.signal,
+  });
+}
+
+export async function revokeConnection(
+  accessToken: string,
+  workspaceId: string,
+  input: RevokeConnectionInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RevokeConnectionResponseDto>> {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/connections",
+    accessToken,
+    workspaceId,
+    query: {
+      connectionId: input.connectionId,
+      ...(input.reason !== undefined ? { reason: input.reason } : {}),
+    },
+    parse: parseRevokeConnectionResponse,
+    malformedMessage: "malformed revoke connection response",
+    signal: options?.signal,
+  });
+}
+
+export async function listConnectionCredentials(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListConnectionCredentialsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/connection-credentials",
+    accessToken,
+    workspaceId,
+    query: { connectionId },
+    parse: parseListCredentialsResponse,
+    malformedMessage: "malformed connection credentials response",
+    signal: options?.signal,
+  });
+}
+
+export async function issueConnectionCredential(
+  accessToken: string,
+  workspaceId: string,
+  input: IssueCredentialInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<IssueCredentialResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/connection-credentials",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseIssueCredentialResponse,
+    malformedMessage: "malformed issue credential response",
+    signal: options?.signal,
+  });
+}
+
+export async function rotateConnectionCredential(
+  accessToken: string,
+  workspaceId: string,
+  input: RotateCredentialInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RotateCredentialResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/connection-credentials/rotate",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseRotateCredentialResponse,
+    malformedMessage: "malformed rotate credential response",
+    signal: options?.signal,
+  });
+}
+
+export async function revokeConnectionCredential(
+  accessToken: string,
+  workspaceId: string,
+  input: RevokeCredentialInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RevokeCredentialResponseDto>> {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/connection-credentials",
+    accessToken,
+    workspaceId,
+    query: {
+      credentialId: input.credentialId,
+      ...(input.reason !== undefined ? { reason: input.reason } : {}),
+    },
+    parse: parseRevokeCredentialResponse,
+    malformedMessage: "malformed revoke credential response",
+    signal: options?.signal,
+  });
+}
+
+export async function listConnectionSigningSecrets(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListSigningSecretsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/connection-signing-secrets",
+    accessToken,
+    workspaceId,
+    query: { connectionId },
+    parse: parseListSigningSecretsResponse,
+    malformedMessage: "malformed signing secrets list response",
+    signal: options?.signal,
+  });
+}
+
+export async function setConnectionSigningSecret(
+  accessToken: string,
+  workspaceId: string,
+  input: SetSigningSecretInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<SetSigningSecretResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/connection-signing-secrets",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseSetSigningSecretResponse,
+    malformedMessage: "malformed set signing secret response",
+    signal: options?.signal,
+  });
+}
+
+export async function revokeConnectionSigningSecret(
+  accessToken: string,
+  workspaceId: string,
+  secretId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RevokeSigningSecretResponseDto>> {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/connection-signing-secrets",
+    accessToken,
+    workspaceId,
+    query: { secretId },
+    parse: parseRevokeSigningSecretResponse,
+    malformedMessage: "malformed revoke signing secret response",
+    signal: options?.signal,
+  });
+}
+
+export async function listDeliveries(
+  accessToken: string,
+  workspaceId: string,
+  query: ListDeliveriesInputDto = {},
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListDeliveriesResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/deliveries",
+    accessToken,
+    workspaceId,
+    query: {
+      ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.connectionId !== undefined
+        ? { connectionId: query.connectionId }
+        : {}),
+      ...(query.beforeDeliveryId !== undefined
+        ? { beforeDeliveryId: query.beforeDeliveryId }
+        : {}),
+      ...(query.limit !== undefined ? { limit: String(query.limit) } : {}),
+    },
+    parse: parseListDeliveriesResponse,
+    malformedMessage: "malformed deliveries list response",
+    signal: options?.signal,
+  });
+}
+
+export async function redriveDeliveries(
+  accessToken: string,
+  workspaceId: string,
+  input: RedriveDeliveriesInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RedriveDeliveriesResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/deliveries/redrive",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseRedriveDeliveriesResponse,
+    malformedMessage: "malformed redrive deliveries response",
+    signal: options?.signal,
+  });
 }

@@ -5,6 +5,9 @@ import {
   DestinationResolver,
   MessagingService,
   MessagingServiceLive,
+  OAuthService,
+  OAuthServiceLive,
+  OAuthStore,
   ParticipantInvocation,
   RealtimeService,
   RealtimeServiceLive,
@@ -12,10 +15,16 @@ import {
   WorkspaceBootstrap,
   WorkspaceService,
   WorkspaceServiceLive,
+  type OAuthAuthorizeValidationOutcome,
+  type OAuthAuthorizeValidationRequest,
+  type OAuthRegisterClientOutcome,
+  type OAuthRegisterInput,
+  type OAuthTokenExchangeOutcome,
   type ParticipantInvocationService,
 } from "@nech/application";
 import {
   isVerifiedPrincipal,
+  type OAuthClientId,
   type OutboxId,
   type ParticipantPrincipal,
   type Result,
@@ -28,6 +37,7 @@ import {
   StorageUnavailable,
   Unauthenticated,
   type ConnectionAdminDomainFailure,
+  type ApproveOAuthResponse,
   type ConversationLifecycleDomainFailure,
   type ConversationMembershipResponse,
   type CreateConnectionResponse,
@@ -50,6 +60,7 @@ import {
   type ListConnectionsResponse,
   type ListDeliveriesResponse,
   type ListMessageRevisionsResponse,
+  type ListSigningSecretsResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
   type LoadWorkspaceShellFailure,
@@ -77,6 +88,7 @@ import {
 import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import {
   decodeAddConversationMemberInput,
+  decodeApproveOAuthInput,
   decodeArchiveChannelInput,
   decodeCreateChannelInput,
   decodeCreateConnectionInput,
@@ -94,6 +106,7 @@ import {
   decodeListConnectionCredentialsInput,
   decodeListDeliveriesInput,
   decodeListMessageRevisionsInput,
+  decodeListSigningSecretsInput,
   decodeListThreadMessagesInput,
   decodeMarkConversationReadInput,
   decodePreviewWorkspaceInviteInput,
@@ -114,6 +127,7 @@ import {
   decodeUpdateConnectionInput,
   decodeWorkspaceShellInput,
   encodeChannelInstructions,
+  encodeApproveOAuth,
   encodeConnectionCredentialsList,
   encodeConnectionsList,
   encodeConversationMembership,
@@ -128,6 +142,7 @@ import {
   encodeLeftConversation,
   encodeListDeliveries,
   encodeListMessageRevisions,
+  encodeListSigningSecrets,
   encodeListThreadMessages,
   encodeMarkConversationRead,
   encodePosted,
@@ -156,6 +171,7 @@ import {
 import { redactSecrets } from "./redaction";
 import {
   makeConnectionUnitOfWorkLayer,
+  makeOAuthStoreLayer,
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
 } from "./rls";
@@ -192,10 +208,12 @@ export type ProcessRuntimeServices =
   | WorkspaceBootstrap
   | ConnectionUnitOfWork
   | DestinationResolver
+  | OAuthStore
   | MessagingService
   | WorkspaceService
   | RealtimeService
-  | ConnectionService;
+  | ConnectionService
+  | OAuthService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -229,6 +247,32 @@ const unavailableConnectionUnitOfWorkLayer: Layer.Layer<ConnectionUnitOfWork> =
       ),
   });
 
+const unavailableOAuthStoreLayer: Layer.Layer<OAuthStore> = Layer.succeed(
+  OAuthStore,
+  {
+    registerClient: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+    lookupClient: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+    exchangeCode: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+    refreshToken: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+    revokeToken: () =>
+      Effect.fail(
+        new StorageUnavailable({ reason: "oauth store service unavailable" }),
+      ),
+  },
+);
+
 export interface CreateRlsProcessLayerOptions {
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
@@ -240,6 +284,7 @@ export function createProcessLayer(
   bootstrapLayer: Layer.Layer<WorkspaceBootstrap> = unavailableBootstrapLayer,
   connectionUnitOfWorkLayer: Layer.Layer<ConnectionUnitOfWork> = unavailableConnectionUnitOfWorkLayer,
   destinationResolverLayer: Layer.Layer<DestinationResolver> = makeDestinationResolverLayer(),
+  oauthStoreLayer: Layer.Layer<OAuthStore> = unavailableOAuthStoreLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
@@ -254,10 +299,13 @@ export function createProcessLayer(
     ConnectionServiceLive,
     connectionDeps,
   );
+  const oauthDeps = Layer.merge(oauthStoreLayer, connectionUnitOfWorkLayer);
+  const oauthServices = Layer.provideMerge(OAuthServiceLive, oauthDeps);
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
     connectionServices,
+    oauthServices,
   );
 }
 
@@ -273,6 +321,7 @@ export function createRlsProcessLayer(
       allowLoopback: options?.egressPolicy?.allowLoopback,
       lookup: options?.dnsLookup,
     }),
+    makeOAuthStoreLayer(rlsDb),
   );
 }
 
@@ -516,6 +565,61 @@ export interface NechProcessRuntime {
     options?: RunInvocationOptions,
   ) => Promise<
     Result<RevokeSigningSecretResponse, ConnectionAdminDomainFailure>
+  >;
+  readonly runListSigningSecrets: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ListSigningSecretsResponse, ConnectionAdminDomainFailure>
+  >;
+  readonly runApproveOAuth: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    canonicalResource: string,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ApproveOAuthResponse, ConnectionAdminDomainFailure>>;
+  readonly runOAuthRegisterClient: (
+    input: OAuthRegisterInput,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OAuthRegisterClientOutcome, StorageUnavailable>>;
+  readonly runOAuthValidateAuthorize: (
+    input: OAuthAuthorizeValidationRequest,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OAuthAuthorizeValidationOutcome, StorageUnavailable>>;
+  readonly runOAuthExchangeCode: (
+    input: {
+      readonly code: string;
+      readonly clientId: OAuthClientId;
+      readonly redirectUri: string;
+      readonly resource: string | undefined;
+      readonly canonicalResource: string;
+      readonly codeVerifier: string;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OAuthTokenExchangeOutcome, StorageUnavailable>>;
+  readonly runOAuthRefreshToken: (
+    input: {
+      readonly refreshToken: string;
+      readonly clientId: OAuthClientId;
+      readonly resource: string | undefined;
+      readonly canonicalResource: string;
+      readonly scope: string | undefined;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OAuthTokenExchangeOutcome, StorageUnavailable>>;
+  readonly runOAuthRevokeToken: (
+    input: {
+      readonly token: string;
+      readonly clientId: OAuthClientId;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<
+      | { readonly _tag: "Ok" }
+      | { readonly _tag: "InvalidClient"; readonly reason: string },
+      StorageUnavailable
+    >
   >;
   readonly runListDeliveries: (
     principal: ParticipantPrincipal,
@@ -1399,6 +1503,90 @@ export function createProcessRuntime(
         "signing secret revocation interrupted or failed",
         options,
       );
+    },
+
+    runListSigningSecrets: (principal, rawInput, options) => {
+      const program = decodeListSigningSecretsInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const connections = yield* ConnectionService;
+            return yield* connections.listSigningSecrets(command);
+          }),
+        ),
+        Effect.flatMap(encodeListSigningSecrets),
+      );
+      return runTenant(
+        principal,
+        program,
+        "signing secret metadata listing interrupted or failed",
+        options,
+      );
+    },
+
+    runApproveOAuth: (principal, rawInput, canonicalResource, options) => {
+      const program = decodeApproveOAuthInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const oauth = yield* OAuthService;
+            return yield* oauth.approveAuthorization(
+              command,
+              canonicalResource,
+            );
+          }),
+        ),
+        Effect.flatMap(encodeApproveOAuth),
+      );
+      return runTenant(
+        principal,
+        program,
+        "OAuth approval interrupted or failed",
+        options,
+      );
+    },
+
+    runOAuthRegisterClient: async (input, options) => {
+      const program = Effect.gen(function* () {
+        const oauth = yield* OAuthService;
+        return yield* oauth.registerClient(input);
+      });
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "OAuth client registration failed");
+    },
+
+    runOAuthValidateAuthorize: async (input, options) => {
+      const program = Effect.gen(function* () {
+        const oauth = yield* OAuthService;
+        return yield* oauth.validateAuthorize(input);
+      });
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "OAuth authorization validation failed");
+    },
+
+    runOAuthExchangeCode: async (input, options) => {
+      const program = Effect.gen(function* () {
+        const oauth = yield* OAuthService;
+        return yield* oauth.exchangeCode(input);
+      });
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "OAuth code exchange failed");
+    },
+
+    runOAuthRefreshToken: async (input, options) => {
+      const program = Effect.gen(function* () {
+        const oauth = yield* OAuthService;
+        return yield* oauth.refreshToken(input);
+      });
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "OAuth token refresh failed");
+    },
+
+    runOAuthRevokeToken: async (input, options) => {
+      const program = Effect.gen(function* () {
+        const oauth = yield* OAuthService;
+        return yield* oauth.revokeToken(input);
+      });
+      const exit = await runEffect(program, options);
+      return exitToResult(exit, "OAuth token revocation failed");
     },
 
     runListDeliveries: (principal, rawInput, options) => {

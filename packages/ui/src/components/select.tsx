@@ -89,20 +89,39 @@ export interface SelectItemProps<T = string> extends Omit<
   readonly children?: React.ReactNode;
 }
 
+function extractSelectItemText(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractSelectItemText).join("");
+  }
+  return "";
+}
+
 export function SelectItem<T = string>({
   className,
   children,
+  label,
   ...props
 }: SelectItemProps<T>): React.ReactNode {
+  const flattenedText = extractSelectItemText(children)
+    .replace(/\s+/g, " ")
+    .trim();
+  const resolvedLabel =
+    label ?? (flattenedText !== "" ? flattenedText : undefined);
+  const textChild =
+    typeof children === "string" ? children : (resolvedLabel ?? children);
   return (
     <UiSelectItem
       className={cn(
         "relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink outline-none data-[highlighted]:bg-surface-hover data-[selected]:font-medium",
         className,
       )}
+      {...(resolvedLabel !== undefined ? { label: resolvedLabel } : {})}
       {...props}
     >
-      <UiSelectItemText>{children}</UiSelectItemText>
+      <UiSelectItemText>{textChild}</UiSelectItemText>
       <UiSelectItemIndicator>
         <Check className="h-4 w-4 text-accent" aria-hidden="true" />
       </UiSelectItemIndicator>

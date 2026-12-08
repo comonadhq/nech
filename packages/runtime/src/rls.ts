@@ -1,5 +1,6 @@
 import {
   ConnectionUnitOfWork,
+  OAuthStore,
   UnitOfWork,
   WorkspaceBootstrap,
   type BootstrapInvitePreviewFailure,
@@ -14,6 +15,7 @@ import {
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
   type MessageTransactionScope,
+  type OAuthStoreService,
   type RealtimeTicketTxFailure,
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
@@ -29,7 +31,9 @@ import {
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   editMessageInTx,
+  exchangeCode,
   issueCredentialInTx,
+  issueOAuthAuthorizationCodeInTx,
   issueStreamTicketInTx,
   issueWorkspaceInviteInTx,
   isWorkspaceAdminInTx,
@@ -37,22 +41,27 @@ import {
   leaveConversationInTx,
   listChannelInstructionsInTx,
   listConnectionCredentialsInTx,
+  listConnectionSigningSecretsInTx,
   listDeliveriesInTx,
   listMessageRevisionsInTx,
   listThreadMessagesInTx,
   listWorkspaceConnectionsInTx,
   listWorkspaceInvitesInTx,
   loadWorkspaceShellInTx,
+  lookupOAuthClient,
   markConversationReadInTx,
   pollInboxInTx,
   previewWorkspaceInvite,
   publishChannelInstructionsInTx,
   redeemWorkspaceInvite,
   redriveDeliveriesInTx,
+  refreshToken,
+  registerOAuthClient,
   removeConversationMemberInTx,
   revokeConnectionInTx,
   revokeConnectionSecretInTx,
   revokeCredentialInTx,
+  revokeToken,
   revokeWorkspaceInviteInTx,
   rotateCredentialInTx,
   searchMessagesInTx,
@@ -67,6 +76,7 @@ import {
   type DeliveryAdminFailure as DbDeliveryAdminFailure,
   type InviteManageFailure as DbInviteManageFailure,
   type InviteRedeemFailure as DbInviteRedeemFailure,
+  type IssueOAuthCodeFailure as DbIssueOAuthCodeFailure,
   type MessageMutationFailure as DbMessageMutationFailure,
   type MessageQueryFailure as DbMessageQueryFailure,
   type RealtimeTicketFailure as DbRealtimeTicketFailure,
@@ -922,6 +932,27 @@ function mapDeliveryAdminFailure(
   }
 }
 
+function mapIssueOAuthCodeFailure(
+  error: DbIssueOAuthCodeFailure | StorageFailure,
+): ConnectionScopeFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "InvalidInput":
+    case "InvalidClient":
+    case "InvalidScope":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "ConnectionUnavailable":
+      return new ConnectionUnavailable({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
 function createConnectionAdminScope(
   rlsTx: RlsTx,
   principal: ParticipantPrincipal,
@@ -1075,6 +1106,23 @@ function createConnectionAdminScope(
         mapConnectionAdminFailure,
       ),
 
+    listSigningSecrets: (command) =>
+      runDbCall(
+        () =>
+          listConnectionSigningSecretsInTx(
+            rlsTx,
+            principal,
+            command.connectionId,
+          ),
+        mapConnectionAdminFailure,
+      ),
+
+    issueOAuthCode: (command) =>
+      runDbCall(
+        () => issueOAuthAuthorizationCodeInTx(rlsTx, principal, command),
+        mapIssueOAuthCodeFailure,
+      ),
+
     listDeliveries: (query) =>
       runDbCall(
         () =>
@@ -1186,4 +1234,38 @@ export function makeConnectionUnitOfWorkLayer(
     ConnectionUnitOfWork,
     makeConnectionUnitOfWorkService(rlsDb, secretCipher),
   );
+}
+
+export function makeOAuthStoreService(rlsDb: RlsDb): OAuthStoreService {
+  return {
+    registerClient: (input) =>
+      runDbCall(
+        () => registerOAuthClient(rlsDb, input),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
+    lookupClient: (clientId) =>
+      runDbCall(
+        () => lookupOAuthClient(rlsDb, clientId),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
+    exchangeCode: (input) =>
+      runDbCall(
+        () => exchangeCode(rlsDb, input),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
+    refreshToken: (input) =>
+      runDbCall(
+        () => refreshToken(rlsDb, input),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
+    revokeToken: (input) =>
+      runDbCall(
+        () => revokeToken(rlsDb, input),
+        (err) => new StorageUnavailable({ reason: err.reason }),
+      ),
+  };
+}
+
+export function makeOAuthStoreLayer(rlsDb: RlsDb): Layer.Layer<OAuthStore> {
+  return Layer.succeed(OAuthStore, makeOAuthStoreService(rlsDb));
 }

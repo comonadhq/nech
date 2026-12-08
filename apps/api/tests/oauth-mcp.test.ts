@@ -1,0 +1,1443 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {
+  createSecretCipher,
+  hashBearerToken,
+  parseSecretKeyRing,
+} from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  type RlsDb,
+} from "@nech/db";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  isRecord,
+  type NechProcessRuntime,
+} from "@nech/runtime";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import postgres from "postgres";
+import {
+  createApiApp,
+  createBunApiFetchHandler,
+  createJoseJwtVerifier,
+  formatOAuthTokenResult,
+  parseApiOriginConfig,
+} from "../src";
+
+const ADMIN_URL =
+  process.env.NECH_TEST_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const RUNTIME_URL =
+  process.env.NECH_TEST_RUNTIME_DB_URL ??
+  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
+const TEST_AUDIENCE = "authenticated";
+const PUBLIC_API_ORIGIN = "https://api.nech.example";
+const WEB_ORIGIN = "https://app.nech.example";
+const CANONICAL_RESOURCE = `${PUBLIC_API_ORIGIN}/mcp`;
+
+function makePkcePair(): {
+  readonly verifier: string;
+  readonly challenge: string;
+} {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256")
+    .update(verifier, "utf8")
+    .digest("base64url");
+  return { verifier, challenge };
+}
+
+async function readJsonObj(res: Response): Promise<Record<string, unknown>> {
+  const parsed: unknown = await res.json();
+  if (!isRecord(parsed)) {
+    throw new Error(`expected JSON object, got ${typeof parsed}`);
+  }
+  return parsed;
+}
+
+function formRequest(
+  path: string,
+  params: Readonly<Record<string, string>>,
+  extraHeaders: Readonly<Record<string, string>> = {},
+): Request {
+  const body = new URLSearchParams(params).toString();
+  return new Request(`${PUBLIC_API_ORIGIN}${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      ...extraHeaders,
+    },
+    body,
+  });
+}
+
+describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and signing-secret metadata", () => {
+  const admin = postgres(ADMIN_URL, { max: 4, prepare: false });
+  const wsAId = randomUUID();
+  const wsBId = randomUUID();
+  const ownerAUserId = randomUUID();
+  const memberAUserId = randomUUID();
+  const ownerBUserId = randomUUID();
+  const partOwnerAId = randomUUID();
+  const partMemberAId = randomUUID();
+  const partAgentAId = randomUUID();
+  const partOwnerBId = randomUUID();
+  const partAgentBId = randomUUID();
+  const connMcpAId = randomUUID();
+  const connWebhookAId = randomUUID();
+  const connMcpBId = randomUUID();
+  const credPatAId = randomUUID();
+  const convAId = randomUUID();
+  const convBId = randomUUID();
+
+  const patTokenA = `nech_pat_${randomBytes(32).toString("base64url")}`;
+  const keyBase64 = randomBytes(32).toString("base64");
+
+  let runtimeDb: RlsDb;
+  let processRuntime: NechProcessRuntime;
+  let lookupStore: ReturnType<typeof createPgCredentialLookupStore>;
+  let jwtVerifier: ReturnType<typeof createJoseJwtVerifier>;
+  let app: ReturnType<typeof createApiApp>;
+  let ownerAJwt: string;
+  let memberAJwt: string;
+  let ownerBJwt: string;
+  let currentNow = new Date();
+
+  beforeAll(async () => {
+    const keyRing = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `b10api:${keyBase64}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "b10api",
+    });
+    if (!keyRing.ok) throw new Error(keyRing.error.reason);
+    const secretCipher = createSecretCipher(keyRing.value);
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 8 });
+    processRuntime = createProcessRuntime(
+      createRlsProcessLayer(runtimeDb, { secretCipher }),
+    );
+    lookupStore = createPgCredentialLookupStore(runtimeDb);
+
+    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "b10-oauth-es256";
+    jwtVerifier = createJoseJwtVerifier({
+      mode: "jwks",
+      jwks: { keys: [jwk] },
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+    });
+
+    const signJwt = async (userId: string) =>
+      new SignJWT({ role: "authenticated" })
+        .setProtectedHeader({ alg: "ES256", kid: "b10-oauth-es256" })
+        .setSubject(userId)
+        .setIssuer(TEST_ISSUER)
+        .setAudience(TEST_AUDIENCE)
+        .setExpirationTime("2h")
+        .sign(privateKey);
+
+    ownerAJwt = await signJwt(ownerAUserId);
+    memberAJwt = await signJwt(memberAUserId);
+    ownerBJwt = await signJwt(ownerBUserId);
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsAId}::uuid, ${`b10-oauth-a-${wsAId.slice(0, 8)}`}, 'B10 OAuth Workspace A'),
+      (${wsBId}::uuid, ${`b10-oauth-b-${wsBId.slice(0, 8)}`}, 'B10 OAuth Workspace B')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${partOwnerAId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${ownerAUserId}::uuid, 'Owner A'),
+      (${partMemberAId}::uuid, ${wsAId}::uuid, 'human', 'member', ${memberAUserId}::uuid, 'Member A'),
+      (${partAgentAId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partOwnerBId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Owner B'),
+      (${partAgentBId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Agent B')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${connMcpAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'mcp', 'chatgpt'),
+      (${connWebhookAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'webhook', 'custom'),
+      (${connMcpBId}::uuid, ${wsBId}::uuid, ${partAgentBId}::uuid, 'mcp', 'grok')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_prefix, token_hint, token_hash, scopes) values
+      (${credPatAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, ${connMcpAId}::uuid, null, 'machine', 'nech_pat_', ${patTokenA.slice(-4)}, ${hashBearerToken(patTokenA)}, array['messages:read', 'messages:send'])`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${convAId}::uuid, ${wsAId}::uuid, 'general', 'General A', 'Workspace A general'),
+      (${convBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B general')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partOwnerAId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partMemberAId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAgentAId}::uuid, 'member'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partOwnerBId}::uuid, 'owner'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partAgentBId}::uuid, 'member')`;
+
+    app = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      now: () => currentNow,
+      oauthRegisterRateLimit: {
+        maxRequests: 50,
+        windowMs: 60_000,
+        maxEntries: 64,
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await processRuntime.dispose();
+    await runtimeDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  async function registerClient(
+    targetApp: ReturnType<typeof createApiApp>,
+    overrides: Readonly<Record<string, unknown>> = {},
+    remoteAddress?: string,
+  ): Promise<Response> {
+    const req = new Request(`${PUBLIC_API_ORIGIN}/oauth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Test MCP Client",
+        redirect_uris: [
+          "http://127.0.0.1/callback",
+          "https://client.example.com/cb",
+        ],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        ...overrides,
+      }),
+    });
+    return remoteAddress !== undefined
+      ? targetApp.fetch(req, { remoteAddress })
+      : targetApp.fetch(req);
+  }
+
+  async function approveCode(params: {
+    readonly clientId: string;
+    readonly redirectUri: string;
+    readonly codeChallenge: string;
+    readonly scopes: readonly string[];
+    readonly resource?: string;
+    readonly state?: string;
+    readonly target?: Readonly<Record<string, unknown>>;
+    readonly jwt?: string;
+    readonly workspaceId?: string;
+  }): Promise<Response> {
+    return app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/oauth/approve`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${params.jwt ?? ownerAJwt}`,
+          "x-nech-workspace-id": params.workspaceId ?? wsAId,
+        },
+        body: JSON.stringify({
+          clientId: params.clientId,
+          redirectUri: params.redirectUri,
+          codeChallenge: params.codeChallenge,
+          codeChallengeMethod: "S256",
+          scopes: params.scopes,
+          ...(params.resource !== undefined
+            ? { resource: params.resource }
+            : {}),
+          ...(params.state !== undefined ? { state: params.state } : {}),
+          target: params.target ?? {
+            mode: "existing",
+            connectionId: connMcpAId,
+          },
+        }),
+      }),
+    );
+  }
+
+  test("[control:b10-mcp-discovery] parses origin env fail-closed and serves RFC 9728 and RFC 8414 metadata with scoped CORS", async () => {
+    expect(parseApiOriginConfig({}, 3701)).toEqual({
+      publicApiOrigin: "http://127.0.0.1:3701",
+      webOrigin: "http://localhost:3700",
+      canonicalMcpResource: "http://127.0.0.1:3701/mcp",
+      trustProxy: false,
+    });
+    expect(
+      parseApiOriginConfig(
+        {
+          NODE_ENV: "production",
+          NECH_PUBLIC_API_URL: "https://api.nech.example",
+          NECH_WEB_ORIGIN: "https://app.nech.example",
+          NECH_TRUST_PROXY: "1",
+        },
+        3701,
+      ),
+    ).toEqual({
+      publicApiOrigin: "https://api.nech.example",
+      webOrigin: "https://app.nech.example",
+      canonicalMcpResource: "https://api.nech.example/mcp",
+      trustProxy: true,
+    });
+    expect(() =>
+      parseApiOriginConfig({ NODE_ENV: "production" }, 3701),
+    ).toThrow(/NECH_PUBLIC_API_URL/);
+    expect(() =>
+      parseApiOriginConfig(
+        {
+          NODE_ENV: "production",
+          NECH_PUBLIC_API_URL: "http://api.nech.example",
+          NECH_WEB_ORIGIN: "https://app.nech.example",
+        },
+        3701,
+      ),
+    ).toThrow(/https/);
+    expect(() =>
+      parseApiOriginConfig(
+        {
+          NECH_PUBLIC_API_URL: "https://api.nech.example/",
+          NECH_WEB_ORIGIN: "https://app.nech.example",
+        },
+        3701,
+      ),
+    ).toThrow(/trailing slash/);
+    expect(() =>
+      parseApiOriginConfig(
+        {
+          NODE_ENV: "production",
+          NECH_PUBLIC_API_URL: "https://api.nech.example",
+        },
+        3701,
+      ),
+    ).toThrow(/NECH_WEB_ORIGIN/);
+    expect(() =>
+      parseApiOriginConfig({ NECH_TRUST_PROXY: "yes" }, 3701),
+    ).toThrow(/NECH_TRUST_PROXY/);
+
+    for (const path of [
+      "/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-protected-resource/mcp",
+    ]) {
+      const opt = await app.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}${path}`, { method: "OPTIONS" }),
+      );
+      expect(opt.status).toBe(204);
+      expect(opt.headers.get("access-control-allow-origin")).toBe("*");
+      expect(opt.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(opt.headers.get("access-control-expose-headers")).toContain(
+        "WWW-Authenticate",
+      );
+
+      const res = await app.fetch(new Request(`${PUBLIC_API_ORIGIN}${path}`));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(await res.json()).toEqual({
+        resource: CANONICAL_RESOURCE,
+        authorization_servers: [PUBLIC_API_ORIGIN],
+        bearer_methods_supported: ["header"],
+        scopes_supported: [
+          "messages:send",
+          "messages:read",
+          "channels:write",
+          "conversations:write",
+        ],
+      });
+    }
+
+    const asRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/.well-known/oauth-authorization-server`,
+      ),
+    );
+    expect(asRes.status).toBe(200);
+    expect(asRes.headers.get("access-control-allow-origin")).toBe("*");
+    expect(asRes.headers.get("access-control-allow-credentials")).toBeNull();
+    expect(await asRes.json()).toEqual({
+      issuer: PUBLIC_API_ORIGIN,
+      authorization_endpoint: `${WEB_ORIGIN}/oauth/authorize`,
+      token_endpoint: `${PUBLIC_API_ORIGIN}/oauth/token`,
+      registration_endpoint: `${PUBLIC_API_ORIGIN}/oauth/register`,
+      revocation_endpoint: `${PUBLIC_API_ORIGIN}/oauth/revoke`,
+      response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: ["none"],
+      revocation_endpoint_auth_methods_supported: ["none"],
+      scopes_supported: [
+        "messages:send",
+        "messages:read",
+        "channels:write",
+        "conversations:write",
+      ],
+    });
+  });
+
+  test("[control:b10-oauth-dcr-harden] enforces RFC 7591 public PKCE metadata, requestIP rate limits, X-Forwarded-For spoofing immunity, and bounded map eviction", async () => {
+    let clockMs = Date.now();
+    const limitedApp = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: false,
+      now: () => new Date(clockMs),
+      oauthRegisterRateLimit: {
+        maxRequests: 2,
+        windowMs: 60_000,
+        maxEntries: 2,
+      },
+    });
+
+    const bunHandler = createBunApiFetchHandler(limitedApp);
+    const makeRegReq = (xff: string) =>
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/register`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": xff,
+        },
+        body: JSON.stringify({
+          client_name: "Spoof Test",
+          redirect_uris: ["http://127.0.0.1/cb"],
+          token_endpoint_auth_method: "none",
+        }),
+      });
+    const fakeServer = (ip: string) => ({
+      timeout: () => undefined,
+      requestIP: () => ({ address: ip }),
+    });
+
+    const r1 = await bunHandler(
+      makeRegReq("1.1.1.1"),
+      fakeServer("198.51.100.10"),
+    );
+    expect(r1.status).toBe(201);
+    const r2 = await bunHandler(
+      makeRegReq("2.2.2.2"),
+      fakeServer("198.51.100.10"),
+    );
+    expect(r2.status).toBe(201);
+    const r3 = await bunHandler(
+      makeRegReq("3.3.3.3"),
+      fakeServer("198.51.100.10"),
+    );
+    expect(r3.status).toBe(429);
+    expect(Number(r3.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect(r3.headers.get("access-control-allow-origin")).toBe("*");
+
+    const rOtherIp1 = await bunHandler(
+      makeRegReq("4.4.4.4"),
+      fakeServer("198.51.100.11"),
+    );
+    expect(rOtherIp1.status).toBe(201);
+    const rOtherIp2 = await bunHandler(
+      makeRegReq("5.5.5.5"),
+      fakeServer("198.51.100.12"),
+    );
+    expect(rOtherIp2.status).toBe(201);
+    clockMs += 1_000;
+    const rEvictedIp = await bunHandler(
+      makeRegReq("6.6.6.6"),
+      fakeServer("198.51.100.10"),
+    );
+    expect(rEvictedIp.status).toBe(201);
+
+    const proxyApp = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+      webOrigin: WEB_ORIGIN,
+      trustProxy: true,
+      oauthRegisterRateLimit: {
+        maxRequests: 1,
+        windowMs: 60_000,
+        maxEntries: 8,
+      },
+    });
+    const proxyHandler = createBunApiFetchHandler(proxyApp);
+    const p1 = await proxyHandler(
+      makeRegReq("1.1.1.1, 203.0.113.7"),
+      fakeServer("10.0.0.1"),
+    );
+    expect(p1.status).toBe(201);
+    const p2 = await proxyHandler(
+      makeRegReq("2.2.2.2, 203.0.113.7"),
+      fakeServer("10.0.0.2"),
+    );
+    expect(p2.status).toBe(429);
+    const p3 = await proxyHandler(
+      makeRegReq("1.1.1.1, 203.0.113.8"),
+      fakeServer("10.0.0.1"),
+    );
+    expect(p3.status).toBe(201);
+    const makeFlyRegReq = (flyClientIp: string, xff: string) =>
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/register`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "fly-client-ip": flyClientIp,
+          "x-forwarded-for": xff,
+        },
+        body: JSON.stringify({
+          client_name: "Fly Proxy Client",
+          redirect_uris: ["http://127.0.0.1/cb"],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+        }),
+      });
+    const f1 = await proxyHandler(
+      makeFlyRegReq("198.51.100.77", "9.9.9.1, 10.0.0.1"),
+      fakeServer("10.0.0.1"),
+    );
+    expect(f1.status).toBe(201);
+    const f2 = await proxyHandler(
+      makeFlyRegReq("198.51.100.77", "9.9.9.2, 10.0.0.2"),
+      fakeServer("10.0.0.2"),
+    );
+    expect(f2.status).toBe(429);
+
+    const confidentialRes = await registerClient(app, {
+      token_endpoint_auth_method: "client_secret_basic",
+    });
+    expect(confidentialRes.status).toBe(400);
+    expect((await readJsonObj(confidentialRes)).error).toBe(
+      "invalid_client_metadata",
+    );
+
+    const withSecretRes = await registerClient(app, {
+      client_secret: "should-fail",
+    });
+    expect(withSecretRes.status).toBe(400);
+    expect((await readJsonObj(withSecretRes)).error).toBe(
+      "invalid_client_metadata",
+    );
+
+    const ssrfUriRes = await registerClient(app, {
+      redirect_uris: ["http://169.254.169.254/latest/meta-data"],
+    });
+    expect(ssrfUriRes.status).toBe(400);
+    expect((await readJsonObj(ssrfUriRes)).error).toBe("invalid_redirect_uri");
+
+    const customSchemeRes = await registerClient(app, {
+      redirect_uris: ["myapp://callback"],
+    });
+    expect(customSchemeRes.status).toBe(400);
+    expect((await readJsonObj(customSchemeRes)).error).toBe(
+      "invalid_redirect_uri",
+    );
+  });
+
+  test("[control:b10-oauth-pkce-http] [control:b10-oauth-resource-http] [control:b10-oauth-token-contract] [control:b10-oauth-tx-commit-http] [control:b10-oauth-replay-family] enforces authorize validation, S256 PKCE, RFC 8707 resource, form-only token contract, committed burns, and replay family revocation", async () => {
+    const regRes = await registerClient(app, {
+      client_name: "PKCE Lifecycle Client",
+      redirect_uris: ["http://127.0.0.1/callback"],
+    });
+    expect(regRes.status).toBe(201);
+    const regJson = await readJsonObj(regRes);
+    const clientId = String(regJson.client_id);
+
+    const pkce = makePkcePair();
+    const dynamicRedirect = "http://127.0.0.1:49221/callback";
+
+    const unverifiedValidate = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          redirect_uri: "https://evil.example.com/steal",
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+        }),
+      }),
+    );
+    expect(unverifiedValidate.status).toBe(200);
+    expect(
+      unverifiedValidate.headers.get("access-control-allow-origin"),
+    ).toBeNull();
+    expect(await readJsonObj(unverifiedValidate)).toMatchObject({
+      valid: false,
+      redirectAllowed: false,
+      error: "invalid_redirect_uri",
+    });
+
+    const plainPkceValidate = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          redirect_uri: dynamicRedirect,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "plain",
+          state: "st-plain-1",
+        }),
+      }),
+    );
+    const plainJson = await readJsonObj(plainPkceValidate);
+    expect(plainJson.valid).toBe(false);
+    expect(plainJson.redirectAllowed).toBe(true);
+    expect(String(plainJson.redirectTo)).toContain("error=invalid_request");
+    expect(String(plainJson.redirectTo)).toContain("state=st-plain-1");
+
+    const okValidate = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          redirect_uri: dynamicRedirect,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          resource: "https://API.NECH.EXAMPLE/mcp/",
+          scope: "messages:read messages:send",
+          state: "st-ok-1",
+        }),
+      }),
+    );
+    expect(await readJsonObj(okValidate)).toMatchObject({
+      valid: true,
+      clientId,
+      redirectUri: dynamicRedirect,
+      resource: CANONICAL_RESOURCE,
+      scopes: ["messages:read", "messages:send"],
+      state: "st-ok-1",
+    });
+
+    const memberApprove = await approveCode({
+      clientId,
+      redirectUri: dynamicRedirect,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+      jwt: memberAJwt,
+    });
+    expect(memberApprove.status).toBe(403);
+    expect(memberApprove.headers.get("access-control-allow-origin")).toBeNull();
+    expect(memberApprove.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const patApprove = await approveCode({
+      clientId,
+      redirectUri: dynamicRedirect,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+      jwt: patTokenA,
+    });
+    expect(patApprove.status).toBe(403);
+
+    const jsonTokenRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/token`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ grant_type: "authorization_code" }),
+      }),
+    );
+    expect(jsonTokenRes.status).toBe(400);
+    expect(jsonTokenRes.headers.get("cache-control")).toBe("no-store");
+    expect(jsonTokenRes.headers.get("pragma")).toBe("no-cache");
+    expect((await readJsonObj(jsonTokenRes)).error).toBe("invalid_request");
+
+    const queryTokenRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/token?code=leak`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "grant_type=authorization_code",
+      }),
+    );
+    expect(queryTokenRes.status).toBe(400);
+    expect((await readJsonObj(queryTokenRes)).error).toBe("invalid_request");
+
+    const dupKeyTokenRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/token`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: `grant_type=authorization_code&client_id=${clientId}&resource=a&resource=b`,
+      }),
+    );
+    expect(dupKeyTokenRes.status).toBe(400);
+    expect((await readJsonObj(dupKeyTokenRes)).error).toBe("invalid_request");
+
+    const basicAuthTokenRes = await app.fetch(
+      formRequest(
+        "/oauth/token",
+        { grant_type: "authorization_code", client_id: clientId },
+        { authorization: "Basic dGVzdDpzZWNyZXQ=" },
+      ),
+    );
+    expect(basicAuthTokenRes.status).toBe(400);
+    expect((await readJsonObj(basicAuthTokenRes)).error).toBe("invalid_client");
+
+    const clientSecretTokenRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        client_secret: "secret",
+      }),
+    );
+    expect(clientSecretTokenRes.status).toBe(400);
+    expect((await readJsonObj(clientSecretTokenRes)).error).toBe(
+      "invalid_client",
+    );
+
+    const wrongResourceApprove = await approveCode({
+      clientId,
+      redirectUri: dynamicRedirect,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+    });
+    expect(wrongResourceApprove.status).toBe(201);
+    const wrongResourceCode = String(
+      (await readJsonObj(wrongResourceApprove)).code,
+    );
+
+    const badTargetTokenRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: wrongResourceCode,
+        redirect_uri: dynamicRedirect,
+        code_verifier: pkce.verifier,
+        resource: "https://evil.example/mcp",
+      }),
+    );
+    expect(badTargetTokenRes.status).toBe(400);
+    expect((await readJsonObj(badTargetTokenRes)).error).toBe("invalid_target");
+
+    const retryBurnedRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: wrongResourceCode,
+        redirect_uri: dynamicRedirect,
+        code_verifier: pkce.verifier,
+      }),
+    );
+    expect(retryBurnedRes.status).toBe(400);
+    expect((await readJsonObj(retryBurnedRes)).error).toBe("invalid_grant");
+
+    const wrongPortApprove = await approveCode({
+      clientId,
+      redirectUri: dynamicRedirect,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read"],
+    });
+    const wrongPortCode = String((await readJsonObj(wrongPortApprove)).code);
+    const wrongPortRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: wrongPortCode,
+        redirect_uri: "http://127.0.0.1:49222/callback",
+        code_verifier: pkce.verifier,
+      }),
+    );
+    expect(wrongPortRes.status).toBe(400);
+    expect((await readJsonObj(wrongPortRes)).error).toBe("invalid_grant");
+
+    const goodApprove = await approveCode({
+      clientId,
+      redirectUri: dynamicRedirect,
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read", "messages:send"],
+      state: "ok-state",
+    });
+    expect(goodApprove.status).toBe(201);
+    expect(goodApprove.headers.get("access-control-allow-origin")).toBeNull();
+    expect(goodApprove.headers.get("cache-control")).toBe("no-store");
+    expect(goodApprove.headers.get("referrer-policy")).toBe("no-referrer");
+    const goodApproveJson = await readJsonObj(goodApprove);
+    const authCode = String(goodApproveJson.code);
+    expect(String(goodApproveJson.redirectTo)).toContain(`code=${authCode}`);
+    expect(String(goodApproveJson.redirectTo)).toContain("state=ok-state");
+
+    const tokenRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: authCode,
+        redirect_uri: dynamicRedirect,
+        code_verifier: pkce.verifier,
+      }),
+    );
+    expect(tokenRes.status).toBe(200);
+    expect(tokenRes.headers.get("cache-control")).toBe("no-store");
+    expect(tokenRes.headers.get("pragma")).toBe("no-cache");
+    const tokenJson = await readJsonObj(tokenRes);
+    const accessToken1 = String(tokenJson.access_token);
+    const refreshToken1 = String(tokenJson.refresh_token);
+    expect(accessToken1.startsWith("nech_mcp_")).toBe(true);
+    expect(refreshToken1.startsWith("nech_mrf_")).toBe(true);
+    expect(tokenJson.token_type).toBe("Bearer");
+    expect(tokenJson.expires_in).toBe(3600);
+    expect(tokenJson.scope).toBe("messages:read messages:send");
+
+    const escalateRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientId,
+        refresh_token: refreshToken1,
+        scope: "messages:read channels:write",
+      }),
+    );
+    expect(escalateRes.status).toBe(400);
+    expect((await readJsonObj(escalateRes)).error).toBe("invalid_scope");
+
+    const downscopeRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientId,
+        refresh_token: refreshToken1,
+        resource: `${CANONICAL_RESOURCE}/`,
+        scope: "messages:read",
+      }),
+    );
+    expect(downscopeRes.status).toBe(200);
+    const downscopeJson = await readJsonObj(downscopeRes);
+    const accessToken2 = String(downscopeJson.access_token);
+    const refreshToken2 = String(downscopeJson.refresh_token);
+    expect(downscopeJson.scope).toBe("messages:read");
+    expect(accessToken2).not.toBe(accessToken1);
+    expect(refreshToken2).not.toBe(refreshToken1);
+
+    const replayCodeRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: authCode,
+        redirect_uri: dynamicRedirect,
+        code_verifier: pkce.verifier,
+      }),
+    );
+    expect(replayCodeRes.status).toBe(400);
+    expect((await readJsonObj(replayCodeRes)).error).toBe("invalid_grant");
+
+    const mcpAfterCodeReplay = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${accessToken2}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(mcpAfterCodeReplay.status).toBe(401);
+
+    const authOnlyClientRes = await registerClient(app, {
+      client_name: "Auth Code Only Client",
+      grant_types: ["authorization_code"],
+      redirect_uris: ["http://127.0.0.1/auth-only-cb"],
+    });
+    expect(authOnlyClientRes.status).toBe(201);
+    const authOnlyClientId = String(
+      (await readJsonObj(authOnlyClientRes)).client_id,
+    );
+    const authOnlyPkce = makePkcePair();
+    const authOnlyApprove = await approveCode({
+      clientId: authOnlyClientId,
+      redirectUri: "http://127.0.0.1:49991/auth-only-cb",
+      codeChallenge: authOnlyPkce.challenge,
+      scopes: ["messages:read"],
+    });
+    expect(authOnlyApprove.status).toBe(201);
+    const authOnlyCode = String((await readJsonObj(authOnlyApprove)).code);
+    const authOnlyTokenRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: authOnlyClientId,
+        code: authOnlyCode,
+        redirect_uri: "http://127.0.0.1:49991/auth-only-cb",
+        code_verifier: authOnlyPkce.verifier,
+      }),
+    );
+    expect(authOnlyTokenRes.status).toBe(200);
+    const authOnlyTokenJson = await readJsonObj(authOnlyTokenRes);
+    expect(String(authOnlyTokenJson.access_token)).toStartWith("nech_mcp_");
+    expect(authOnlyTokenJson.refresh_token).toBeUndefined();
+
+    const nulClientNameRes = await registerClient(app, {
+      client_name: "bot\u0000x",
+    });
+    expect(nulClientNameRes.status).toBe(400);
+    expect((await readJsonObj(nulClientNameRes)).error).toBe(
+      "invalid_client_metadata",
+    );
+
+    const longStateValidateRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          redirect_uri: dynamicRedirect,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          state: "s".repeat(513),
+        }),
+      }),
+    );
+    expect(longStateValidateRes.status).toBe(200);
+    const longStateBody = await readJsonObj(longStateValidateRes);
+    expect(longStateBody.valid).toBe(false);
+    expect(longStateBody.error).toBe("invalid_request");
+
+    const nulPkce = makePkcePair();
+    const nulApprove = await approveCode({
+      clientId,
+      redirectUri: dynamicRedirect,
+      codeChallenge: nulPkce.challenge,
+      scopes: ["messages:read"],
+    });
+    expect(nulApprove.status).toBe(201);
+    const nulCode = String((await readJsonObj(nulApprove)).code);
+    const nulRedirectExchange = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: nulCode,
+        redirect_uri: `${dynamicRedirect}\u0000`,
+        code_verifier: nulPkce.verifier,
+      }),
+    );
+    expect(nulRedirectExchange.status).toBe(400);
+    expect((await readJsonObj(nulRedirectExchange)).error).toBe(
+      "invalid_grant",
+    );
+
+    const retryAfterNulBurn = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: nulCode,
+        redirect_uri: dynamicRedirect,
+        code_verifier: nulPkce.verifier,
+      }),
+    );
+    expect(retryAfterNulBurn.status).toBe(400);
+    expect((await readJsonObj(retryAfterNulBurn)).error).toBe("invalid_grant");
+    expect(mcpAfterCodeReplay.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${PUBLIC_API_ORIGIN}/.well-known/oauth-protected-resource/mcp", error="invalid_token"`,
+    );
+
+    const refreshAfterCodeReplay = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientId,
+        refresh_token: refreshToken2,
+      }),
+    );
+    expect(refreshAfterCodeReplay.status).toBe(400);
+    expect((await readJsonObj(refreshAfterCodeReplay)).error).toBe(
+      "invalid_grant",
+    );
+
+    const formatted = formatOAuthTokenResult({
+      _tag: "InvalidGrant",
+      reason: `bad ${accessToken2}`,
+    });
+    expect(formatted.status).toBe(400);
+    expect(String(formatted.body.error_description)).not.toContain(
+      accessToken2,
+    );
+  });
+
+  test("[control:b10-mcp-http-edge] [control:b10-oauth-audience-http] [control:b10-oauth-admin-revoke-family-http] [control:b10-oauth-revoke-client-http] enforces /mcp 401/403/405/CORS, derived workspace MCP SDK calls, audience isolation, admin synchronous family revoke, and client-owned /oauth/revoke", async () => {
+    const regA = await registerClient(app, {
+      client_name: "MCP Client A",
+      redirect_uris: ["https://mcp-a.example.com/callback"],
+    });
+    const clientAId = String((await readJsonObj(regA)).client_id);
+    const regB = await registerClient(app, {
+      client_name: "MCP Client B",
+      redirect_uris: ["https://mcp-b.example.com/callback"],
+    });
+    const clientBId = String((await readJsonObj(regB)).client_id);
+
+    const unauthMcp = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(unauthMcp.status).toBe(401);
+    expect(unauthMcp.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${PUBLIC_API_ORIGIN}/.well-known/oauth-protected-resource/mcp"`,
+    );
+    expect(unauthMcp.headers.get("access-control-allow-origin")).toBe("*");
+    expect(unauthMcp.headers.get("access-control-expose-headers")).toContain(
+      "WWW-Authenticate",
+    );
+
+    for (const method of ["GET", "DELETE", "HEAD"] as const) {
+      const mRes = await app.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/mcp`, { method }),
+      );
+      expect(mRes.status).toBe(405);
+      expect(mRes.headers.get("allow")).toBe("POST, OPTIONS");
+      expect(mRes.headers.get("access-control-allow-origin")).toBe("*");
+      if (method === "HEAD") {
+        expect(await mRes.text()).toBe("");
+      }
+    }
+    const optMcp = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/mcp`, { method: "OPTIONS" }),
+    );
+    expect(optMcp.status).toBe(204);
+    expect(optMcp.headers.get("access-control-allow-origin")).toBe("*");
+
+    const pkce = makePkcePair();
+    const approveNewConn = await approveCode({
+      clientId: clientAId,
+      redirectUri: "https://mcp-a.example.com/callback",
+      codeChallenge: pkce.challenge,
+      scopes: ["messages:read", "messages:send"],
+      target: {
+        mode: "create",
+        displayName: "OAuth Created Agent",
+        participantKind: "agent",
+        provider: "chatgpt",
+      },
+    });
+    expect(approveNewConn.status).toBe(201);
+    const approveJson = await readJsonObj(approveNewConn);
+    const createdConnectionId = String(approveJson.connectionId);
+
+    const exchanged = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientAId,
+        code: String(approveJson.code),
+        redirect_uri: "https://mcp-a.example.com/callback",
+        code_verifier: pkce.verifier,
+      }),
+    );
+    expect(exchanged.status).toBe(200);
+    const token1 = await readJsonObj(exchanged);
+    const mcpAccess1 = String(token1.access_token);
+    const mcpRefresh1 = String(token1.refresh_token);
+
+    const client = new Client({ name: "oauth-sdk-client", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(
+      new URL(CANONICAL_RESOURCE),
+      {
+        requestInit: {
+          headers: { authorization: `Bearer ${mcpAccess1}` },
+        },
+        fetch: async (input, init) =>
+          app.fetch(new Request(String(input), init)),
+      },
+    );
+    await client.connect(transport);
+    try {
+      const listed = await client.listTools();
+      const toolNames = listed.tools.map((tool) => tool.name);
+      expect(toolNames).toContain("workspaces_shell");
+      expect(toolNames).toContain("messages_send");
+      expect(toolNames).not.toContain("channels_create");
+      expect(
+        toolNames.some((name) => /connection|deliver|oauth/i.test(name)),
+      ).toBe(false);
+
+      const shellResult = await client.callTool({
+        name: "workspaces_shell",
+        arguments: {},
+      });
+      expect(shellResult.isError).not.toBe(true);
+      expect(shellResult.structuredContent).toMatchObject({
+        workspace: { id: wsAId },
+      });
+    } finally {
+      await client.close();
+    }
+
+    const malformedWsHeader = await app.fetch(
+      new Request(CANONICAL_RESOURCE, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${mcpAccess1}`,
+          "x-nech-workspace-id": "not-a-uuid",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(malformedWsHeader.status).toBe(401);
+
+    const mismatchedWsHeader = await app.fetch(
+      new Request(CANONICAL_RESOURCE, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${mcpAccess1}`,
+          "x-nech-workspace-id": wsBId,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(mismatchedWsHeader.status).toBe(403);
+    expect(mismatchedWsHeader.headers.get("www-authenticate")).toBeNull();
+
+    for (const req of [
+      new Request(`${PUBLIC_API_ORIGIN}/v1/workspace-shell`, {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${mcpAccess1}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+      new Request(`${PUBLIC_API_ORIGIN}/trpc/workspaces.shell?input=%7B%7D`, {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${mcpAccess1}`,
+          "x-nech-workspace-id": wsAId,
+        },
+      }),
+      new Request(`${PUBLIC_API_ORIGIN}/v1/realtime/tickets`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${mcpAccess1}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: "{}",
+      }),
+      new Request(`${PUBLIC_API_ORIGIN}/v1/me/workspaces`, {
+        method: "GET",
+        headers: { authorization: `Bearer ${mcpAccess1}` },
+      }),
+    ]) {
+      const isolatedRes = await app.fetch(req);
+      expect(isolatedRes.status).toBe(401);
+    }
+
+    const refreshed = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientAId,
+        refresh_token: mcpRefresh1,
+      }),
+    );
+    expect(refreshed.status).toBe(200);
+    const token2 = await readJsonObj(refreshed);
+    const mcpAccess2 = String(token2.access_token);
+    const mcpRefresh2 = String(token2.refresh_token);
+
+    const listCredsRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/connection-credentials?connectionId=${createdConnectionId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(listCredsRes.status).toBe(200);
+    const credsJson = await readJsonObj(listCredsRes);
+    const credentials = Array.isArray(credsJson.credentials)
+      ? credsJson.credentials.filter(isRecord)
+      : [];
+    expect(credentials.length).toBe(2);
+    const firstMcpCredId = String(credentials[0]?.credentialId);
+
+    const rotateMcpRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connection-credentials/rotate`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerAJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({ credentialId: firstMcpCredId }),
+      }),
+    );
+    expect(rotateMcpRes.status).toBe(400);
+
+    const crossClientRevoke = await app.fetch(
+      formRequest("/oauth/revoke", {
+        client_id: clientBId,
+        token: mcpRefresh2,
+      }),
+    );
+    expect(crossClientRevoke.status).toBe(200);
+
+    const stillAliveAfterCrossRevoke = await app.fetch(
+      new Request(CANONICAL_RESOURCE, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${mcpAccess2}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      }),
+    );
+    expect(stillAliveAfterCrossRevoke.status).toBe(200);
+
+    const unknownClientRevoke = await app.fetch(
+      formRequest("/oauth/revoke", {
+        client_id: randomUUID(),
+        token: mcpRefresh2,
+      }),
+    );
+    expect(unknownClientRevoke.status).toBe(400);
+    expect((await readJsonObj(unknownClientRevoke)).error).toBe(
+      "invalid_client",
+    );
+
+    const adminRevokeRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/connection-credentials?credentialId=${firstMcpCredId}`,
+        {
+          method: "DELETE",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(adminRevokeRes.status).toBe(200);
+
+    for (const token of [mcpAccess1, mcpAccess2]) {
+      const deadMcp = await app.fetch(
+        new Request(CANONICAL_RESOURCE, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/list",
+            params: {},
+          }),
+        }),
+      );
+      expect(deadMcp.status).toBe(401);
+    }
+    const deadRefresh = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientAId,
+        refresh_token: mcpRefresh2,
+      }),
+    );
+    expect(deadRefresh.status).toBe(400);
+
+    const pkce2 = makePkcePair();
+    const approveForOwnerRevoke = await approveCode({
+      clientId: clientAId,
+      redirectUri: "https://mcp-a.example.com/callback",
+      codeChallenge: pkce2.challenge,
+      scopes: ["messages:read"],
+    });
+    const tokenForRevoke = await readJsonObj(
+      await app.fetch(
+        formRequest("/oauth/token", {
+          grant_type: "authorization_code",
+          client_id: clientAId,
+          code: String((await readJsonObj(approveForOwnerRevoke)).code),
+          redirect_uri: "https://mcp-a.example.com/callback",
+          code_verifier: pkce2.verifier,
+        }),
+      ),
+    );
+    const ownerRevoke = await app.fetch(
+      formRequest("/oauth/revoke", {
+        client_id: clientAId,
+        token: String(tokenForRevoke.access_token),
+      }),
+    );
+    expect(ownerRevoke.status).toBe(200);
+    expect(await ownerRevoke.text()).toBe("");
+    const revokedRefresh = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "refresh_token",
+        client_id: clientAId,
+        refresh_token: String(tokenForRevoke.refresh_token),
+      }),
+    );
+    expect(revokedRefresh.status).toBe(400);
+  });
+
+  test("[control:b10-secrets-door-http] [control:b10-signing-secret-meta-http] GET /v1/connection-signing-secrets returns admin-only metadata with zero ciphertext or plaintext bytes and enforces 403/404 isolation", async () => {
+    const rawInboundSentinel = `whsec_${randomBytes(32).toString("base64")}`;
+    const setInbound = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connection-signing-secrets`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerAJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          connectionId: connWebhookAId,
+          purpose: "inbound_verify",
+          secret: rawInboundSentinel,
+        }),
+      }),
+    );
+    expect(setInbound.status).toBe(201);
+    const setOutbound = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connection-signing-secrets`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${ownerAJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: JSON.stringify({
+          connectionId: connWebhookAId,
+          purpose: "outbound_sign",
+        }),
+      }),
+    );
+    expect(setOutbound.status).toBe(201);
+    const outboundJson = await readJsonObj(setOutbound);
+    const outboundSecretSentinel = String(outboundJson.signingSecret);
+
+    const restList = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/connection-signing-secrets?connectionId=${connWebhookAId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(restList.status).toBe(200);
+    expect(restList.headers.get("cache-control")).toBe("no-store");
+    const restText = await restList.text();
+    expect(restText).not.toContain(rawInboundSentinel);
+    expect(restText).not.toContain(outboundSecretSentinel);
+    expect(restText).not.toContain("ciphertext");
+    expect(restText).not.toContain("keyId");
+    expect(restText).not.toContain("key_id");
+    expect(restText).not.toContain("authTag");
+    const restBody: unknown = JSON.parse(restText);
+    expect(isRecord(restBody)).toBe(true);
+    if (!isRecord(restBody)) return;
+    expect(Array.isArray(restBody.secrets)).toBe(true);
+    if (!Array.isArray(restBody.secrets)) return;
+    expect(restBody.secrets.length).toBe(2);
+    for (const item of restBody.secrets) {
+      expect(isRecord(item)).toBe(true);
+      if (!isRecord(item)) continue;
+      expect(Object.keys(item).sort()).toEqual([
+        "connectionId",
+        "createdAt",
+        "expiresAt",
+        "purpose",
+        "revokedAt",
+        "secretId",
+        "status",
+        "version",
+        "workspaceId",
+      ]);
+      expect(item.connectionId).toBe(connWebhookAId);
+      expect(item.workspaceId).toBe(wsAId);
+      expect(item.status).toBe("active");
+    }
+
+    const trpcList = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/trpc/connections.listSigningSecrets?input=${encodeURIComponent(JSON.stringify({ connectionId: connWebhookAId }))}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ownerAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(trpcList.status).toBe(200);
+    const trpcJson = await readJsonObj(trpcList);
+    expect(isRecord(trpcJson.result) && trpcJson.result.data).toEqual(restBody);
+
+    const memberList = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/connection-signing-secrets?connectionId=${connWebhookAId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${memberAJwt}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(memberList.status).toBe(403);
+
+    const patList = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/connection-signing-secrets?connectionId=${connWebhookAId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${patTokenA}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(patList.status).toBe(403);
+
+    const crossWsList = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/connection-signing-secrets?connectionId=${connWebhookAId}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${ownerBJwt}`,
+            "x-nech-workspace-id": wsBId,
+          },
+        },
+      ),
+    );
+    expect(crossWsList.status).toBe(404);
+  });
+});

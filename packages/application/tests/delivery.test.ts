@@ -40,6 +40,10 @@ function must<T>(
 
 const workerLookupStore: CredentialLookupStore = {
   lookupCredentialByHash: async () => ({ ok: true, value: undefined }),
+  lookupOAuthAccessCredentialByHash: async () => ({
+    ok: true,
+    value: undefined,
+  }),
   lookupHumanParticipant: async () => ({ ok: true, value: undefined }),
   listHumanWorkspaces: async () => ({ ok: true, value: [] }),
   lookupOutboxForWorker: async (workspaceId, outboxId) => ({

@@ -76,15 +76,57 @@ export async function readJsonBody(
   }
 }
 
+export async function readOptionalJsonBody(
+  request: NextRequest,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Promise<
+  | { readonly ok: true; readonly body: unknown }
+  | { readonly ok: false; readonly response: NextResponse }
+> {
+  let raw: string;
+  try {
+    raw = await request.text();
+  } catch {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "malformed JSON body",
+        extraHeaders,
+      ),
+    };
+  }
+  if (raw.trim() === "") {
+    return { ok: true, body: undefined };
+  }
+  try {
+    return { ok: true, body: JSON.parse(raw) };
+  } catch {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "malformed JSON body",
+        extraHeaders,
+      ),
+    };
+  }
+}
+
 export async function resolveWorkspaceRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
+  extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<
   | {
       readonly ok: true;
       readonly accessToken: string;
       readonly workspaceId: string;
       readonly participantId: string;
+      readonly role: "owner" | "admin" | "member";
+      readonly canManageWorkspace: boolean;
     }
   | { readonly ok: false; readonly response: NextResponse }
 > {
@@ -97,12 +139,18 @@ export async function resolveWorkspaceRouteContext(
           503,
           "STORAGE_UNAVAILABLE",
           "authentication service temporarily unavailable",
+          extraHeaders,
         ),
       };
     }
     return {
       ok: false,
-      response: jsonError(401, "UNAUTHENTICATED", "authentication required"),
+      response: jsonError(
+        401,
+        "UNAUTHENTICATED",
+        "authentication required",
+        extraHeaders,
+      ),
     };
   }
 
@@ -114,6 +162,7 @@ export async function resolveWorkspaceRouteContext(
         discovered.status,
         discovered.code,
         discovered.message,
+        extraHeaders,
       ),
     };
   }
@@ -128,6 +177,7 @@ export async function resolveWorkspaceRouteContext(
         404,
         "CONVERSATION_UNAVAILABLE",
         "workspace not found",
+        extraHeaders,
       ),
     };
   }
@@ -137,6 +187,51 @@ export async function resolveWorkspaceRouteContext(
     accessToken: session.accessToken,
     workspaceId: membership.workspaceId,
     participantId: membership.participantId,
+    role: membership.role,
+    canManageWorkspace:
+      membership.role === "owner" || membership.role === "admin",
+  };
+}
+
+export async function resolveWorkspaceAdminRouteContext(
+  workspaceSlug: string,
+  signal?: AbortSignal,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly accessToken: string;
+      readonly workspaceId: string;
+      readonly participantId: string;
+      readonly role: "owner" | "admin";
+    }
+  | { readonly ok: false; readonly response: NextResponse }
+> {
+  const resolved = await resolveWorkspaceRouteContext(
+    workspaceSlug,
+    signal,
+    extraHeaders,
+  );
+  if (!resolved.ok) {
+    return resolved;
+  }
+  if (resolved.role !== "owner" && resolved.role !== "admin") {
+    return {
+      ok: false,
+      response: jsonError(
+        403,
+        "FORBIDDEN",
+        "Workspace owner or admin access is required.",
+        extraHeaders,
+      ),
+    };
+  }
+  return {
+    ok: true,
+    accessToken: resolved.accessToken,
+    workspaceId: resolved.workspaceId,
+    participantId: resolved.participantId,
+    role: resolved.role,
   };
 }
 

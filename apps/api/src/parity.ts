@@ -57,6 +57,7 @@ export interface DoorParityReport {
   readonly openApiHasB07Paths: boolean;
   readonly openApiHasB08Paths: boolean;
   readonly openApiHasB09Paths: boolean;
+  readonly openApiHasB10Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -1133,6 +1134,69 @@ export async function runDoorParitySuite(
       );
     });
 
+  const b10AdminOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post";
+    readonly operationId: string;
+    readonly secretResponse?: boolean;
+  }[] = [
+    {
+      path: "/v1/connection-signing-secrets",
+      method: "get",
+      operationId: "connections.listSigningSecrets",
+    },
+    {
+      path: "/v1/oauth/approve",
+      method: "post",
+      operationId: "oauth.approve",
+      secretResponse: true,
+    },
+  ];
+  const openApiHasB10Paths =
+    openApiRes.ok &&
+    openApiHasHumanJwtAuth &&
+    openApiPaths !== undefined &&
+    b10AdminOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const hasHumanSecurity =
+        Array.isArray(op.security) &&
+        op.security.some(
+          (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+        );
+      const hasRoles =
+        Array.isArray(op["x-nech-roles"]) &&
+        op["x-nech-roles"].includes("owner") &&
+        op["x-nech-roles"].includes("admin");
+      const queryOnlyOk =
+        spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
+      const secretMetaOk =
+        spec.secretResponse === true
+          ? op["x-nech-secret-response"] === true
+          : !("x-nech-secret-response" in op);
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-access"] === "workspace-admin" &&
+        !("x-nech-mcp-tool" in op) &&
+        !("x-nech-scope" in op) &&
+        hasWorkspaceHeader &&
+        hasHumanSecurity &&
+        hasRoles &&
+        queryOnlyOk &&
+        secretMetaOk
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1216,6 +1280,10 @@ export async function runDoorParitySuite(
     "deliveries.list",
     "deliveries_redrive",
     "deliveries.redrive",
+    "connections_list_signing_secrets",
+    "connections.listSigningSecrets",
+    "oauth_approve",
+    "oauth.approve",
   ];
   const adminMcpDirectCallOutcomes = await Promise.all(
     adminToolProbes.flatMap((toolName) => [
@@ -1245,7 +1313,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /connection|deliver/i.test(tool.name),
+        /connection|deliver|oauth/i.test(tool.name),
     ) &&
     humanMcpListRes.ok &&
     isRecord(humanMcpListDoc) &&
@@ -1255,7 +1323,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /connection|deliver/i.test(tool.name),
+        /connection|deliver|oauth/i.test(tool.name),
     ) &&
     adminMcpDirectCallOutcomes.every(
       (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",
@@ -2617,6 +2685,7 @@ export async function runDoorParitySuite(
     openApiHasB07Paths &&
     openApiHasB08Paths &&
     openApiHasB09Paths &&
+    openApiHasB10Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -2635,6 +2704,7 @@ export async function runDoorParitySuite(
     openApiHasB07Paths,
     openApiHasB08Paths,
     openApiHasB09Paths,
+    openApiHasB10Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

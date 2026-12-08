@@ -1,6 +1,6 @@
 begin;
 
-select plan(240);
+select plan(270);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  21,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] all 21 tables enable and force RLS'
+  24,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] all 24 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  12,
-  'all 12 restricted roles lack superuser, bypassrls, and inherit'
+  13,
+  'all 13 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -73,10 +73,20 @@ select is(
 
 select is(
   (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_oauth_writer'
+  ),
+  false,
+  'nech_oauth_writer cannot log in directly'
+);
+
+select is(
+  (
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -89,7 +99,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -134,7 +144,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -1507,7 +1517,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'stream_tickets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer')
   ),
   0,
   '[control:b07-ticket-writer-sql] only nech_ticket_writer holds privileges on private.stream_tickets'
@@ -1532,7 +1542,7 @@ select is(
   (
     select count(*)::integer
     from (
-      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer']) as role_name
+      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer']) as role_name
     ) r
     where (
       (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE')))
@@ -1540,7 +1550,7 @@ select is(
     )
   ),
   0,
-  'realtime trigger functions revoke EXECUTE from all 15 audited roles'
+  'realtime trigger functions revoke EXECUTE from all 16 audited roles'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -1749,7 +1759,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'connection_secrets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer')
   ),
   0,
   '[control:b08-connection-writer-sql] only nech_connection_writer holds privileges on private.connection_secrets'
@@ -2071,7 +2081,7 @@ select is(
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
       and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer')
   ),
   0,
   '[control:b09-attempt-immutability] no audited role holds UPDATE, DELETE, or TRUNCATE on private.delivery_attempts'
@@ -2083,7 +2093,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer')
   ),
   0,
   'only nech_delivery_writer holds privileges on private.delivery_attempts'
@@ -2337,6 +2347,360 @@ select is(
   ),
   4,
   'clock-reading and admin-checking B09 delivery RPCs are declared volatile'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'private'
+      and table_name in ('oauth_clients', 'oauth_authorization_codes', 'oauth_refresh_tokens')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer')
+  ),
+  0,
+  '[control:b10-oauth-rls-context] only nech_oauth_writer holds privileges on private OAuth tables'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_oauth_writer'
+      and (table_schema, table_name) not in (
+        ('private', 'oauth_clients'),
+        ('private', 'oauth_authorization_codes'),
+        ('private', 'oauth_refresh_tokens'),
+        ('private', 'credentials'),
+        ('public', 'connections'),
+        ('public', 'participants')
+      )
+  ),
+  0,
+  'nech_oauth_writer holds zero privileges outside OAuth tables, credentials, connections, and participants'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from unnest(array['token_hash', 'scopes', 'token_prefix', 'usage', 'oauth_resource', 'workspace_id', 'connection_id', 'contact_id', 'principal_kind']) as col
+    where has_column_privilege('nech_oauth_writer', 'private.credentials', col, 'UPDATE')
+  ),
+  0,
+  'nech_oauth_writer lacks UPDATE privilege on private.credentials identity columns'
+);
+
+grant usage on schema extensions to nech_oauth_writer;
+
+set local role nech_oauth_writer;
+select set_config('nech.workspace_id', '', true);
+
+select is(
+  (select count(*)::integer from private.credentials where token_prefix is distinct from 'nech_mcp_'),
+  0,
+  'nech_oauth_writer RLS hides nech_pat_ and NULL-prefix external-contact rows in private.credentials'
+);
+
+select throws_ok(
+  $$insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, usage, token_prefix, token_hash, token_hint, scopes)
+    values ('10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001', 'machine', 'bearer', 'nech_pat_', repeat('a', 64), 'abcd', array['messages:read'])$$,
+  '42501',
+  null,
+  'nech_oauth_writer RLS blocks inserting nech_pat_ rows into private.credentials'
+);
+
+select throws_ok(
+  $$update public.connections set revoked_at = now() where id = '40000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_oauth_writer lock-only policy blocks updating public.connections'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000005', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000005', true);
+set local role nech_tenant;
+
+select throws_ok(
+  $$select * from private.lookup_oauth_access_credential(repeat('b', 64), 'http://127.0.0.1:3701/mcp')$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute lookup_oauth_access_credential'
+);
+
+select throws_ok(
+  $$select * from private.register_oauth_client('Test', array['http://127.0.0.1:8787/cb'], array['authorization_code'], array['code'], array['messages:read'])$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute register_oauth_client'
+);
+
+select throws_ok(
+  $$select * from private.exchange_oauth_code_in_tx(repeat('c', 64), gen_random_uuid(), 'http://127.0.0.1:8787/cb', 'http://127.0.0.1:3701/mcp', repeat('A', 43), repeat('d', 64), 'abcd', repeat('e', 64))$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute exchange_oauth_code_in_tx'
+);
+
+select throws_ok(
+  $$select * from private.refresh_oauth_token_in_tx(repeat('e', 64), gen_random_uuid(), 'http://127.0.0.1:3701/mcp', null, repeat('f', 64), 'efgh', repeat('1', 64))$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute refresh_oauth_token_in_tx'
+);
+
+select throws_ok(
+  $$select * from private.revoke_oauth_token_in_tx(repeat('e', 64), gen_random_uuid())$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute revoke_oauth_token_in_tx'
+);
+
+select throws_ok(
+  $$select private.record_oauth_audit('10000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, 'oauth.token_revoked', 'oauth_session', gen_random_uuid(), '{}'::jsonb)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute record_oauth_audit'
+);
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.principal_kind', '', true);
+set local role nech_runtime;
+
+select throws_ok(
+  $$select private.record_oauth_audit('10000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, 'oauth.token_revoked', 'oauth_session', gen_random_uuid(), '{}'::jsonb)$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute record_oauth_audit'
+);
+
+select throws_ok(
+  $$select * from private.issue_oauth_authorization_code_in_tx(repeat('c', 64), gen_random_uuid(), '40000000-0000-4000-8000-000000000001'::uuid, 'http://127.0.0.1:8787/cb', 'http://127.0.0.1:3701/mcp', repeat('A', 43), array['messages:read'])$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute issue_oauth_authorization_code_in_tx'
+);
+
+select throws_ok(
+  $$select * from private.list_connection_signing_secrets('40000000-0000-4000-8000-000000000001'::uuid)$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute list_connection_signing_secrets'
+);
+reset role;
+
+set local role nech_worker;
+select throws_ok(
+  $$select * from private.lookup_oauth_access_credential(repeat('b', 64), 'http://127.0.0.1:3701/mcp')$$,
+  '42501',
+  null,
+  'nech_worker cannot execute lookup_oauth_access_credential'
+);
+reset role;
+
+update public.connections
+   set status = 'active',
+       revoked_at = null,
+       revoke_reason = null,
+       revoked_by_participant_id = null
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '40000000-0000-4000-8000-000000000001';
+
+insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+  ('40000000-0000-4000-8000-000000000099', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', 'webhook', 'custom');
+
+insert into private.connection_secrets (id, workspace_id, connection_id, purpose, version, key_id, iv, ciphertext, auth_tag, not_after, revoked_at) values
+  ('55000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000099', 'outbound_sign', 3, 'k1', decode('000102030405060708090a0b', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), null, null),
+  ('55000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000099', 'outbound_sign', 2, 'k1', decode('000102030405060708090a0b', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), now() + interval '1 hour', null),
+  ('55000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000099', 'outbound_sign', 1, 'k1', decode('000102030405060708090a0b', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), decode('000102030405060708090a0b0c0d0e0f', 'hex'), now() - interval '1 hour', now() - interval '30 minutes');
+
+set local role nech_runtime;
+select set_config(
+  'pgtap.b10_client_id',
+  (
+    select client_id::text
+    from private.register_oauth_client(
+      'pgTAP MCP Client',
+      array['http://127.0.0.1:8787/callback'],
+      array['authorization_code', 'refresh_token'],
+      array['code'],
+      array['messages:read', 'messages:send']
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b10_client_id', true) is not null
+    and length(current_setting('pgtap.b10_client_id', true)) = 36,
+  true,
+  'register_oauth_client succeeds as nech_runtime'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000005', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000005', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.issue_oauth_authorization_code_in_tx(
+    repeat('c', 64),
+    current_setting('pgtap.b10_client_id')::uuid,
+    '40000000-0000-4000-8000-000000000001'::uuid,
+    'http://127.0.0.1:8787/callback',
+    'http://127.0.0.1:3701/mcp',
+    repeat('A', 43),
+    array['messages:read']
+  )),
+  'forbidden',
+  'issue_oauth_authorization_code_in_tx rejects non-admin member'
+);
+
+select is(
+  (select count(*)::integer from private.list_connection_signing_secrets('40000000-0000-4000-8000-000000000099'::uuid)),
+  0,
+  'list_connection_signing_secrets returns empty for non-admin human member'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.issue_oauth_authorization_code_in_tx(
+    repeat('c', 64),
+    current_setting('pgtap.b10_client_id')::uuid,
+    '40000000-0000-4000-8000-000000000099'::uuid,
+    'http://127.0.0.1:8787/callback',
+    'http://127.0.0.1:3701/mcp',
+    repeat('A', 43),
+    array['messages:read']
+  )),
+  'connection_unavailable',
+  'issue_oauth_authorization_code_in_tx rejects non-mcp webhook connection'
+);
+
+select is(
+  (select outcome from private.issue_oauth_authorization_code_in_tx(
+    repeat('c', 64),
+    current_setting('pgtap.b10_client_id')::uuid,
+    '40000000-0000-4000-8000-000000000001'::uuid,
+    'http://127.0.0.1:8787/callback',
+    'http://127.0.0.1:3701/mcp',
+    repeat('A', 43),
+    array['messages:read']
+  )),
+  'ok',
+  'issue_oauth_authorization_code_in_tx succeeds for admin on active mcp connection'
+);
+
+select is(
+  (select array_agg(status order by version desc) from private.list_connection_signing_secrets('40000000-0000-4000-8000-000000000099'::uuid)),
+  array['active', 'overlapping', 'revoked']::text[],
+  '[control:b10-signing-secret-meta] list_connection_signing_secrets returns metadata statuses for admin'
+);
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.principal_kind', '', true);
+set local role nech_runtime;
+
+select set_config(
+  'pgtap.b10_cred_id',
+  (
+    select credential_id::text
+    from private.exchange_oauth_code_in_tx(
+      repeat('c', 64),
+      current_setting('pgtap.b10_client_id')::uuid,
+      'http://127.0.0.1:8787/callback',
+      'http://127.0.0.1:3701/mcp',
+      repeat('A', 43),
+      repeat('d', 64),
+      'mcph',
+      repeat('e', 64)
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b10_cred_id', true) is not null
+    and length(current_setting('pgtap.b10_cred_id', true)) = 36,
+  true,
+  'exchange_oauth_code_in_tx mints nech_mcp_ credential and refresh token'
+);
+
+select is(
+  (select count(*)::integer from private.lookup_credential('2222222222222222222222222222222222222222222222222222222222222222')),
+  1,
+  'lookup_credential keeps resolving NULL-prefix external-contact rows'
+);
+
+select is(
+  (select count(*)::integer from private.lookup_credential(repeat('d', 64))),
+  0,
+  '[control:b10-oauth-audience] lookup_credential excludes nech_mcp_ tokens from non-MCP doors'
+);
+
+select is(
+  (select count(*)::integer from private.lookup_oauth_access_credential(repeat('d', 64), 'http://127.0.0.1:3701/mcp')),
+  1,
+  'lookup_oauth_access_credential resolves active nech_mcp_ token for matching resource'
+);
+
+select is(
+  (select count(*)::integer from private.lookup_oauth_access_credential(repeat('d', 64), 'http://127.0.0.1:3701/other')),
+  0,
+  'lookup_oauth_access_credential rejects mismatched resource'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.rotate_credential_in_tx(
+    current_setting('pgtap.b10_cred_id')::uuid,
+    repeat('f', 64),
+    'rot1',
+    3600
+  )),
+  'invalid_input',
+  '[control:b10-mcp-rotate-guard] rotate_credential_in_tx rejects rotating a nech_mcp_ credential'
+);
+reset role;
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname in (
+        'lookup_oauth_access_credential',
+        'list_connection_signing_secrets',
+        'register_oauth_client',
+        'lookup_oauth_client',
+        'issue_oauth_authorization_code_in_tx',
+        'exchange_oauth_code_in_tx',
+        'refresh_oauth_token_in_tx',
+        'revoke_oauth_token_in_tx',
+        'revoke_oauth_family_for_credential_in_tx'
+      )
+      and p.provolatile = 'v'
+  ),
+  9,
+  'all B10 OAuth and signing-secret RPCs are declared volatile'
 );
 
 select * from finish();

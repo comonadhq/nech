@@ -7,6 +7,7 @@ import {
   type CredentialLookupStore,
   type HumanLookupRow,
   type HumanWorkspaceLookupRow,
+  type OAuthAccessCredentialLookupRow,
   type OutboxId,
   type Principal,
   type Result,
@@ -571,6 +572,90 @@ export function createPgCredentialLookupStore(
             scopes,
             revokedAt: revokedAt.value,
             expiresAt: expiresAt.value,
+          },
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
+        };
+      }
+    },
+
+    async lookupOAuthAccessCredentialByHash(
+      tokenHash: string,
+      expectedResource: string,
+    ): Promise<
+      Result<OAuthAccessCredentialLookupRow | undefined, AuthFailure>
+    > {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
+      try {
+        const rows = await internal.db.execute(
+          sql`select
+            credential_id,
+            workspace_id,
+            participant_id,
+            connection_id,
+            scopes,
+            expires_at,
+            oauth_resource
+          from private.lookup_oauth_access_credential(${tokenHash}, ${expectedResource})`,
+        );
+        const first = rows[0];
+        if (first === undefined) return { ok: true, value: undefined };
+        if (!isRecord(first)) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "malformed OAuth credential lookup result",
+            },
+          };
+        }
+        const credentialId = first.credential_id;
+        const workspaceId = first.workspace_id;
+        const participantId = first.participant_id;
+        const connectionId = first.connection_id;
+        const scopes = parseStringArray(first.scopes);
+        const oauthResource = first.oauth_resource;
+        const expiresAt = parseOptionalDate(first.expires_at);
+        if (
+          typeof credentialId !== "string" ||
+          typeof workspaceId !== "string" ||
+          typeof participantId !== "string" ||
+          typeof connectionId !== "string" ||
+          scopes === undefined ||
+          typeof oauthResource !== "string" ||
+          !expiresAt.ok ||
+          expiresAt.value === null
+        ) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "unexpected OAuth credential lookup column types",
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            credentialId,
+            workspaceId,
+            participantId,
+            connectionId,
+            scopes,
+            expiresAt: expiresAt.value,
+            oauthResource,
           },
         };
       } catch (error) {

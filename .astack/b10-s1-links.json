@@ -1,0 +1,316 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B10.md"],
+  "tests": [
+    "packages/supabase/supabase/tests/rls_isolation.test.sql",
+    "packages/db/tests/b10-oauth-and-secrets.test.ts",
+    "packages/domain/tests/oauth.test.ts",
+    "packages/auth/tests/oauth.test.ts",
+    "packages/runtime/tests/redaction.test.ts",
+    "packages/runtime/tests/egress.test.ts",
+    "apps/api/tests/oauth-mcp.test.ts",
+    "apps/api/tests/m3-acceptance.test.ts",
+    "apps/app/e2e/b10-oauth-connections.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B10-SQL-ROLES-01",
+      "controls": ["b10-sql-roles"]
+    },
+    {
+      "criterion": "B10-OAUTH-RLS-CONTEXT-01",
+      "controls": ["b10-oauth-rls-context"]
+    },
+    {
+      "criterion": "B10-OAUTH-FAMILY-LOCK-01",
+      "controls": ["b10-oauth-family-lock"]
+    },
+    {
+      "criterion": "B10-MCP-ROTATE-GUARD-01",
+      "controls": ["b10-mcp-rotate-guard"]
+    },
+    {
+      "criterion": "B10-SECRETS-DOOR-01",
+      "controls": [
+        "b10-secrets-door",
+        "b10-secrets-door-http",
+        "b10-signing-secret-meta",
+        "b10-signing-secret-meta-http"
+      ]
+    },
+    {
+      "criterion": "B10-OAUTH-DCR-HARDEN-01",
+      "controls": ["b10-oauth-dcr-harden", "b10-oauth-redirect"]
+    },
+    {
+      "criterion": "B10-OAUTH-PKCE-01",
+      "controls": ["b10-oauth-pkce", "b10-oauth-pkce-http"]
+    },
+    {
+      "criterion": "B10-OAUTH-RESOURCE-01",
+      "controls": [
+        "b10-oauth-resource",
+        "b10-oauth-resource-http",
+        "b10-oauth-scopes-and-origins"
+      ]
+    },
+    {
+      "criterion": "B10-OAUTH-TX-COMMIT-01",
+      "controls": ["b10-oauth-tx-commit", "b10-oauth-tx-commit-http"]
+    },
+    {
+      "criterion": "B10-OAUTH-TOKEN-CONTRACT-01",
+      "controls": ["b10-oauth-token-contract", "b10-oauth-replay-family"]
+    },
+    {
+      "criterion": "B10-OAUTH-ADMIN-REVOKE-FAMILY-01",
+      "controls": [
+        "b10-oauth-admin-revoke-family",
+        "b10-oauth-admin-revoke-family-http"
+      ]
+    },
+    {
+      "criterion": "B10-OAUTH-REVOKE-CLIENT-01",
+      "controls": ["b10-oauth-revoke-client", "b10-oauth-revoke-client-http"]
+    },
+    {
+      "criterion": "B10-MCP-DISCOVERY-01",
+      "controls": ["b10-mcp-discovery"]
+    },
+    {
+      "criterion": "B10-MCP-HTTP-EDGE-01",
+      "controls": [
+        "b10-mcp-http-edge",
+        "b10-oauth-audience",
+        "b10-oauth-audience-http",
+        "b10-mcp-auth-derive"
+      ]
+    },
+    {
+      "criterion": "B10-OAUTH-WEB-HANDOFF-01",
+      "controls": ["b10-oauth-web-handoff"]
+    },
+    {
+      "criterion": "B10-WEB-CONNECTIONS-EDGE-01",
+      "controls": ["b10-web-connections-edge"]
+    },
+    {
+      "criterion": "B10-WEB-A11Y-01",
+      "controls": ["b10-web-a11y-oauth", "b10-web-a11y-connections"]
+    },
+    {
+      "criterion": "B10-REDACTION-OAUTH-01",
+      "controls": ["b10-redaction-oauth"]
+    },
+    {
+      "criterion": "B10-EGRESS-P3-EDGE-01",
+      "controls": ["b10-egress-p3"]
+    },
+    {
+      "criterion": "B10-M3-ACCEPTANCE-01",
+      "controls": ["b10-m3-acceptance"]
+    },
+    {
+      "criterion": "B10-PROOF-EXECUTION-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "pgtap-workspace-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing B02 pgTAP workspace isolation control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "workspace-discovery-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace discovery SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "external-contact-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing B05 external contact isolation control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "workspace-invite-single-use",
+      "kind": "regression",
+      "reason": "Preserves existing B05 single-use invite SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "channel-instructions-immutable",
+      "kind": "regression",
+      "reason": "Preserves existing B05 channel instructions immutability control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b06-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing B06 FORCE RLS control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "external-author-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing B06 external author privacy control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "inbox-sql-integrity",
+      "kind": "regression",
+      "reason": "Preserves existing B06 inbox SQL integrity control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "mention-sql-integrity",
+      "kind": "regression",
+      "reason": "Preserves existing B06 mention SQL integrity control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "message-edit-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 message edit auth control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "message-sql-envelope",
+      "kind": "regression",
+      "reason": "Preserves existing B06 message SQL envelope control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "revision-append-only",
+      "kind": "regression",
+      "reason": "Preserves existing B06 append-only revision control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "soft-delete-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 soft-delete auth control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "soft-delete-redaction-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 soft-delete redaction control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "thread-single-level-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 single-level thread SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "unread-cursor-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 unread cursor auth control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "unread-cursor-sync-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B06 unread cursor sync control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b07-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing B07 FORCE RLS control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b07-ticket-writer-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B07 stream ticket writer privilege control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "realtime-payload-bounds-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B07 realtime payload bounds SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing B08 FORCE RLS control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-connection-writer-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B08 connection secret writer privilege control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-cursor-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing B08 cursor auth SQL control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-rpc-privileges",
+      "kind": "regression",
+      "reason": "Preserves existing B08 RPC privilege control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b09-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing B09 delivery role and privilege control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b09-worker-scope",
+      "kind": "regression",
+      "reason": "Preserves existing B09 worker scope isolation control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b09-attempt-immutability",
+      "kind": "regression",
+      "reason": "Preserves existing B09 immutable delivery attempts control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "outbound-destination-guard",
+      "kind": "regression",
+      "reason": "Preserves existing B08 outbound destination SSRF guard control in shared egress.test.ts."
+    },
+    {
+      "control": "egress-pinning",
+      "kind": "regression",
+      "reason": "Preserves existing B08 IP-pinned HTTPS transport control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-transport",
+      "kind": "regression",
+      "reason": "Preserves existing B08 egress transport control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-tls",
+      "kind": "regression",
+      "reason": "Preserves existing B08 egress TLS SNI and CA control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-bounds",
+      "kind": "regression",
+      "reason": "Preserves existing B08 egress body cap and timeout control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-entry",
+      "kind": "regression",
+      "reason": "Preserves existing B08 stored destination egress entry control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-secret-exposure",
+      "kind": "regression",
+      "reason": "Preserves existing B08 secret redaction control in shared egress.test.ts."
+    },
+    {
+      "control": "b08-egress-dns",
+      "kind": "regression",
+      "reason": "Preserves existing B09 DNS error separation control in shared egress.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing B01 gates runner control in shared gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing B01 CI workflow security control in shared gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing B04 web CI gate control in shared gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing B04 E2E process cleanup control in shared gates.test.ts."
+    }
+  ]
+}

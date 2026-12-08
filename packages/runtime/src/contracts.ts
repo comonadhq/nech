@@ -6,6 +6,8 @@ import {
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
   AddConversationMemberInputSchema,
+  ApproveOAuthInputSchema,
+  ApproveOAuthResponseSchema,
   ArchiveChannelInputSchema,
   ConversationMembershipResponseSchema,
   CreateChannelInputSchema,
@@ -41,6 +43,8 @@ import {
   ListDeliveriesResponseSchema,
   ListMessageRevisionsInputSchema,
   ListMessageRevisionsResponseSchema,
+  ListSigningSecretsInputSchema,
+  ListSigningSecretsResponseSchema,
   ListThreadMessagesInputSchema,
   ListThreadMessagesResponseSchema,
   ListWorkspaceInvitesInputSchema,
@@ -49,6 +53,7 @@ import {
   MarkConversationReadResponseSchema,
   OutputEncodingFailure,
   parseAddConversationMemberCommand,
+  parseApproveOAuthCommand,
   parseConversationTargetCommand,
   parseCreateChannelCommand,
   parseCreateConnectionCommand,
@@ -63,6 +68,7 @@ import {
   parseListConnectionCredentialsCommand,
   parseListDeliveriesQuery,
   parseListMessageRevisionsQuery,
+  parseListSigningSecretsCommand,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
   parsePreviewWorkspaceInviteCommand,
@@ -122,6 +128,7 @@ import {
   toListConnectionsWireRecord,
   toListDeliveriesWireRecord,
   toListMessageRevisionsWireRecord,
+  toListSigningSecretsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
   toPreviewWorkspaceInviteWireRecord,
@@ -145,6 +152,9 @@ import {
   WorkspaceShellResponseSchema,
   type AddConversationMemberCommand,
   type AddConversationMemberInput,
+  type ApproveOAuthCommand,
+  type ApproveOAuthInput,
+  type ApproveOAuthResponse,
   type ArchiveChannelInput,
   type ChannelInstructionsSnapshot,
   type ChannelInstructionVersionSnapshot,
@@ -211,6 +221,9 @@ import {
   type ListMessageRevisionsInput,
   type ListMessageRevisionsQuery,
   type ListMessageRevisionsResponse,
+  type ListSigningSecretsCommand,
+  type ListSigningSecretsInput,
+  type ListSigningSecretsResponse,
   type ListThreadMessagesInput,
   type ListThreadMessagesQuery,
   type ListThreadMessagesResponse,
@@ -258,6 +271,7 @@ import {
   type SetSigningSecretInput,
   type SetSigningSecretResponse,
   type SetSigningSecretSnapshot,
+  type SigningSecretMetadataSnapshot,
   type UpdateConnectionCommand,
   type UpdateConnectionInput,
   type UpdateConnectionResponse,
@@ -903,6 +917,32 @@ export const revokeSigningSecretContract: ContractBridge<
   {
     input: "RevokeSigningSecretInput",
     output: "RevokeSigningSecretResponse",
+  },
+);
+
+export const listSigningSecretsContract: ContractBridge<
+  ListSigningSecretsInput,
+  ListSigningSecretsResponse
+> = createContractBridge(
+  "connections.listSigningSecrets",
+  ListSigningSecretsInputSchema,
+  ListSigningSecretsResponseSchema,
+  {
+    input: "ListSigningSecretsInput",
+    output: "ListSigningSecretsResponse",
+  },
+);
+
+export const approveOAuthContract: ContractBridge<
+  ApproveOAuthInput,
+  ApproveOAuthResponse
+> = createContractBridge(
+  "oauth.approve",
+  ApproveOAuthInputSchema,
+  ApproveOAuthResponseSchema,
+  {
+    input: "ApproveOAuthInput",
+    output: "ApproveOAuthResponse",
   },
 );
 
@@ -1714,6 +1754,49 @@ export function encodeRevokedSigningSecret(
   );
 }
 
+export function decodeListSigningSecretsInput(
+  raw: unknown,
+): Effect.Effect<ListSigningSecretsCommand, InvalidInput> {
+  return listSigningSecretsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListSigningSecretsCommand));
+}
+
+export function encodeListSigningSecrets(
+  snapshots: readonly SigningSecretMetadataSnapshot[],
+): Effect.Effect<ListSigningSecretsResponse, OutputEncodingFailure> {
+  for (const item of snapshots) {
+    if (
+      !isValidDate(item.createdAt) ||
+      !isValidDate(item.expiresAt) ||
+      !isValidDate(item.revokedAt)
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "signing secret metadata contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listSigningSecretsContract.encodeOutput(
+    toListSigningSecretsWireRecord(snapshots),
+  );
+}
+
+export function decodeApproveOAuthInput(
+  raw: unknown,
+): Effect.Effect<ApproveOAuthCommand, InvalidInput> {
+  return approveOAuthContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseApproveOAuthCommand));
+}
+
+export function encodeApproveOAuth(
+  response: ApproveOAuthResponse,
+): Effect.Effect<ApproveOAuthResponse, OutputEncodingFailure> {
+  return approveOAuthContract.encodeOutput(response);
+}
+
 export function decodeInboxPollInput(
   raw: unknown,
 ): Effect.Effect<InboxPollQuery, InvalidInput> {
@@ -2393,6 +2476,29 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "RevokeSigningSecretResponseDto",
       revokeSigningSecretContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListSigningSecretsInputDto",
+      listSigningSecretsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SigningSecretMetadataDto",
+      extractArrayItemSchema(
+        listSigningSecretsContract.outputJsonSchema,
+        "secrets",
+      ),
+    ),
+    renderNamedInterface(
+      "ListSigningSecretsResponseDto",
+      listSigningSecretsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ApproveOAuthInputDto",
+      approveOAuthContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ApproveOAuthResponseDto",
+      approveOAuthContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "InboxPollInputDto",

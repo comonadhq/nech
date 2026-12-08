@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  buildClearPendingOAuthCookieOptions,
+  decodePendingOAuthCookie,
+  getPendingOAuthCookieName,
+} from "./lib/oauth-cookie";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
 import { sanitizeReturnUrl } from "./lib/return-url";
 import {
@@ -15,7 +20,8 @@ function isProtectedPagePath(pathname: string): boolean {
     pathname.startsWith("/onboarding/") ||
     pathname === "/w" ||
     pathname.startsWith("/w/") ||
-    pathname === "/invite/continue"
+    pathname === "/invite/continue" ||
+    pathname === "/oauth/continue"
   );
 }
 
@@ -24,7 +30,8 @@ function isProtectedApiPath(pathname: string): boolean {
     pathname === "/api/workspaces" ||
     pathname.startsWith("/api/workspaces/") ||
     pathname === "/api/invites/redeem" ||
-    pathname === "/api/invites/preview"
+    pathname === "/api/invites/preview" ||
+    pathname === "/api/oauth/decision"
   );
 }
 
@@ -37,11 +44,25 @@ function isInvitePath(pathname: string): boolean {
   );
 }
 
+function isOAuthPath(pathname: string): boolean {
+  return (
+    pathname === "/oauth" ||
+    pathname.startsWith("/oauth/") ||
+    pathname === "/api/oauth" ||
+    pathname.startsWith("/api/oauth/")
+  );
+}
+
 function applySecurityHeaders(response: NextResponse, pathname: string): void {
   for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
     response.headers.set(key, value);
   }
   if (isInvitePath(pathname)) {
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
+  if (isOAuthPath(pathname)) {
+    response.headers.set("X-Frame-Options", "DENY");
+    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     response.headers.set("Referrer-Policy", "no-referrer");
   }
 }
@@ -139,6 +160,20 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const response = NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
+    if (pathname === "/oauth/continue") {
+      const cookieName = getPendingOAuthCookieName();
+      const rawPending = request.cookies.get(cookieName)?.value;
+      if (
+        rawPending !== undefined &&
+        !decodePendingOAuthCookie(rawPending).ok
+      ) {
+        response.cookies.set(
+          cookieName,
+          "",
+          buildClearPendingOAuthCookieOptions(),
+        );
+      }
+    }
     return response;
   }
 
@@ -169,10 +204,12 @@ export const config = {
     "/onboarding",
     "/onboarding/:path*",
     "/invite/:path*",
+    "/oauth/:path*",
     "/w",
     "/w/:path*",
     "/api/workspaces",
     "/api/workspaces/:path*",
     "/api/invites/:path*",
+    "/api/oauth/:path*",
   ],
 };

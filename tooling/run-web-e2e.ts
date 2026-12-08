@@ -272,6 +272,8 @@ async function main(): Promise<number> {
         DATABASE_DIRECT_URL:
           process.env.NECH_TEST_RUNTIME_DB_URL ?? DEFAULT_RUNTIME_DB_URL,
         NECH_REALTIME_ALLOWED_ORIGINS: WEB_ORIGIN,
+        NECH_PUBLIC_API_URL: API_ORIGIN,
+        NECH_WEB_ORIGIN: WEB_ORIGIN,
         NECH_SECRET_KEYS:
           process.env.NECH_SECRET_KEYS ?? `e2e1:${e2eSecretKey}`,
         NECH_SECRET_ACTIVE_KEY_ID:
@@ -307,6 +309,9 @@ async function main(): Promise<number> {
           NECH_API_URL: API_ORIGIN,
           NECH_PUBLIC_API_URL: API_ORIGIN,
           NECH_WEB_ORIGIN: WEB_ORIGIN,
+          NECH_OAUTH_COOKIE_SECRET:
+            process.env.NECH_OAUTH_COOKIE_SECRET ??
+            randomBytes(32).toString("base64url"),
         },
       },
     );

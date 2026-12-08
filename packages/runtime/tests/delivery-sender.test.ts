@@ -371,6 +371,7 @@ describe("packages/runtime outbound webhook sender", () => {
     const clampedSender = makeOutboundWebhookSender({
       cipher,
       sign: testSigner,
+      nowMs: () => 52_000,
       deliver: (_url, _req, opts) =>
         Effect.sync(() => {
           observedEgressOptions.push({

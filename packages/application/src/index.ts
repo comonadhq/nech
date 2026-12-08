@@ -9,7 +9,25 @@ export {
   type ConnectionUnitOfWorkService,
   type DeliveryAdminScopeFailure,
   type DestinationResolverService,
+  type IssuedOAuthCodeSnapshot,
+  type IssueOAuthCodeTxCommand,
 } from "./connections";
+export {
+  OAuthService,
+  OAuthServiceLive,
+  OAuthStore,
+  type OAuthAuthorizeValidationOutcome,
+  type OAuthAuthorizeValidationRequest,
+  type OAuthClientSnapshot,
+  type OAuthGrantType,
+  type OAuthRegisterClientOutcome,
+  type OAuthRegisterInput,
+  type OAuthResponseType,
+  type OAuthServiceShape,
+  type OAuthStoreService,
+  type OAuthTokenExchangeOutcome,
+  type OAuthTokenFamilySnapshot,
+} from "./oauth";
 export {
   DeliveryEnvironment,
   DeliveryService,

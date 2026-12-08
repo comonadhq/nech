@@ -950,4 +950,155 @@ describe("packages/runtime SSRF-safe single-resolve IP-pinned HTTPS egress and s
     expect(JSON.stringify(redactedCycle)).not.toContain("hidden_cycle_secret");
     expect(JSON.stringify(redactedCycle)).toContain("[CIRCULAR]");
   });
+
+  test("[control:b10-egress-p3] honors deadlineMs and nowMs lazily in direct sendPinned and maps wall-clock DNS deadline overruns to EgressTimeout without masking DestinationRejected or standalone DNS timeouts", async () => {
+    const destUrl = `https://localhost:${goodServer.port}/ok`;
+    const parsed = parseDestinationUrl(destUrl, { allowLoopback: true });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const pinned = await Effect.runPromise(
+      resolveDestination(parsed.value, {
+        allowLoopback: true,
+        lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+      }),
+    );
+
+    const expiredDirect = await Effect.runPromiseExit(
+      sendPinned(
+        pinned,
+        { method: "POST", body: "expired-direct" },
+        {
+          ca: certs.caCertPem,
+          deadlineMs: 1000,
+          nowMs: () => 1000,
+        },
+      ),
+    );
+    expect(expiredDirect._tag).toBe("Failure");
+    if (expiredDirect._tag === "Failure") {
+      const fail = Cause.findFail(expiredDirect.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("EgressTimeout");
+      }
+    }
+
+    const nanDirect = await Effect.runPromiseExit(
+      sendPinned(
+        pinned,
+        { method: "POST", body: "nan-direct" },
+        {
+          ca: certs.caCertPem,
+          deadlineMs: Number.NaN,
+          nowMs: () => 1000,
+        },
+      ),
+    );
+    expect(nanDirect._tag).toBe("Failure");
+    if (nanDirect._tag === "Failure") {
+      const fail = Cause.findFail(nanDirect.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("EgressTimeout");
+      }
+    }
+
+    let clockMs = 500;
+    const deferredEffect = sendPinned(
+      pinned,
+      { method: "POST", body: "lazy-clock" },
+      {
+        ca: certs.caCertPem,
+        deadlineMs: 1000,
+        nowMs: () => clockMs,
+      },
+    );
+    clockMs = 1001;
+    const lazyExpired = await Effect.runPromiseExit(deferredEffect);
+    expect(lazyExpired._tag).toBe("Failure");
+    if (lazyExpired._tag === "Failure") {
+      const fail = Cause.findFail(lazyExpired.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("EgressTimeout");
+      }
+    }
+
+    const dnsOverrun = await Effect.runPromiseExit(
+      deliverToStoredDestination(
+        destUrl,
+        { method: "POST", body: "dns-deadline-overrun" },
+        {
+          allowLoopback: true,
+          ca: certs.caCertPem,
+          timeoutMs: 2_000,
+          deadlineMs: Date.now() + 80,
+          lookup: async () =>
+            new Promise((resolve) => {
+              setTimeout(
+                () => resolve([{ address: "127.0.0.1", family: 4 }]),
+                300,
+              );
+            }),
+        },
+      ),
+    );
+    expect(dnsOverrun._tag).toBe("Failure");
+    if (dnsOverrun._tag === "Failure") {
+      const fail = Cause.findFail(dnsOverrun.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("EgressTimeout");
+      }
+    }
+
+    const dnsCapBeforeDeadline = await Effect.runPromiseExit(
+      deliverToStoredDestination(
+        destUrl,
+        { method: "POST", body: "dns-cap-before-deadline" },
+        {
+          allowLoopback: true,
+          ca: certs.caCertPem,
+          timeoutMs: 60,
+          deadlineMs: Date.now() + 5_000,
+          lookup: async () =>
+            new Promise((resolve) => {
+              setTimeout(
+                () => resolve([{ address: "127.0.0.1", family: 4 }]),
+                300,
+              );
+            }),
+        },
+      ),
+    );
+    expect(dnsCapBeforeDeadline._tag).toBe("Failure");
+    if (dnsCapBeforeDeadline._tag === "Failure") {
+      const fail = Cause.findFail(dnsCapBeforeDeadline.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("EgressDnsError");
+      }
+    }
+
+    const privateAtDeadline = await Effect.runPromiseExit(
+      sendPinned(
+        { ...pinned, pinnedIp: "10.0.0.1", allowLoopback: false },
+        { method: "POST", body: "private-at-deadline" },
+        {
+          ca: certs.caCertPem,
+          deadlineMs: 1000,
+          nowMs: () => 2000,
+        },
+      ),
+    );
+    expect(privateAtDeadline._tag).toBe("Failure");
+    if (privateAtDeadline._tag === "Failure") {
+      const fail = Cause.findFail(privateAtDeadline.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("DestinationRejected");
+      }
+    }
+  });
 });
