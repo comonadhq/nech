@@ -1520,7 +1520,7 @@ export async function editMessageInTx(
         ok: false,
         error: {
           _tag: "Conflict",
-          reason: "request messages cannot be edited",
+          reason: "correlated request or handoff messages cannot be edited",
         },
       };
     case "message_deleted":
@@ -1762,7 +1762,7 @@ export async function deleteMessageInTx(
         ok: false,
         error: {
           _tag: "Conflict",
-          reason: "request messages cannot be deleted",
+          reason: "correlated request or handoff messages cannot be deleted",
         },
       };
     case "message_unavailable":

@@ -1293,5 +1293,30 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
       });
       expect(woEdit.value.blocks[1]?.type).toBe("artefact_ref");
     }
+
+    const editHandoffMsg = await editMessage(rlsDb, writeOnlyAuth.value, {
+      conversationId: returnConvId,
+      messageId: woCreate.value.originMessageId,
+      blocks: [{ type: "text", text: "Tamper" }],
+    });
+    expect(editHandoffMsg.ok).toBe(false);
+    if (!editHandoffMsg.ok) {
+      expect(editHandoffMsg.error).toEqual({
+        _tag: "Conflict",
+        reason: "correlated request or handoff messages cannot be edited",
+      });
+    }
+
+    const deleteHandoffMsg = await deleteMessage(rlsDb, writeOnlyAuth.value, {
+      conversationId: returnConvId,
+      messageId: woCreate.value.originMessageId,
+    });
+    expect(deleteHandoffMsg.ok).toBe(false);
+    if (!deleteHandoffMsg.ok) {
+      expect(deleteHandoffMsg.error).toEqual({
+        _tag: "Conflict",
+        reason: "correlated request or handoff messages cannot be deleted",
+      });
+    }
   });
 });
