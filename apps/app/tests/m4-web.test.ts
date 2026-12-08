@@ -400,7 +400,11 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
         hasMore: false,
         nextCursor: null,
       }),
-    ).toBeDefined();
+    ).toEqual({
+      requests: [],
+      hasMore: false,
+      nextCursor: null,
+    });
 
     const redactedDetail = parseGetHandoffResponse({
       handoff: {

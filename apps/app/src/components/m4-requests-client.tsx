@@ -44,7 +44,7 @@ import {
   requestStatusTone,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
-import { readApiError } from "../lib/shared";
+import { readApiError, readJsonSafe } from "../lib/shared";
 import { useWorkspaceRealtime } from "./use-workspace-realtime";
 
 interface M4RequestsClientProps {
@@ -72,14 +72,6 @@ type StatusFilter =
   | "failed"
   | "cancelled"
   | "expired";
-
-async function readJsonSafe(res: Response): Promise<unknown> {
-  try {
-    return await res.json();
-  } catch {
-    return undefined;
-  }
-}
 
 export function M4RequestsClient({
   workspaceSlug,

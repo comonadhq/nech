@@ -57,7 +57,7 @@ import {
   realtimeStatusBadgeTone,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
-import { readApiError } from "../lib/shared";
+import { readApiError, readJsonSafe } from "../lib/shared";
 import { useWorkspaceRealtime } from "./use-workspace-realtime";
 
 interface M4HandoffsClientProps {
@@ -85,14 +85,6 @@ type StatusFilter =
   | "completed"
   | "declined"
   | "cancelled";
-
-async function readJsonSafe(res: Response): Promise<unknown> {
-  try {
-    return await res.json();
-  } catch {
-    return undefined;
-  }
-}
 
 export function M4HandoffsClient({
   workspaceSlug,
@@ -429,7 +421,7 @@ export function M4HandoffsClient({
     }[] = [];
     for (const artId of selectedArtefactIds) {
       const found = cleanArtefacts.find((a) => a.id === artId);
-      if (found?.latestVersion != null) {
+      if (found !== undefined && found.latestVersion !== null) {
         items.push({
           itemKind: "artefact_version",
           sourceConversationId: found.conversationId,

@@ -31,6 +31,14 @@ export function readApiError(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+export async function readJsonSafe(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return undefined;
+  }
+}
+
 export function isRetryableAuthError(error: unknown): boolean {
   if (!isRecord(error)) return false;
   const name = typeof error.name === "string" ? error.name : "";
