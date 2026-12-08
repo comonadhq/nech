@@ -59,6 +59,8 @@ import Link from "next/link";
 import * as React from "react";
 import {
   areDeliveryFiltersEqual,
+  dismissCurrentEphemeralSecret,
+  enqueueEphemeralSecret,
   isSelectedConnectionCurrent,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
@@ -259,8 +261,14 @@ export function ConnectionsAdminClient({
   const [submittingSecret, setSubmittingSecret] = React.useState(false);
   const [busySecretId, setBusySecretId] = React.useState<string | null>(null);
 
-  const [ephemeralSecret, setEphemeralSecret] =
-    React.useState<EphemeralSecretModalState | null>(null);
+  const [ephemeralSecretQueue, setEphemeralSecretQueue] = React.useState<
+    readonly EphemeralSecretModalState[]
+  >([]);
+  const ephemeralSecret = ephemeralSecretQueue[0] ?? null;
+  const currentSecretValueRef = React.useRef<string | null>(null);
+  currentSecretValueRef.current = ephemeralSecret?.value ?? null;
+  const [secretMintPending, setSecretMintPending] = React.useState(false);
+  const secretMintPendingRef = React.useRef(false);
   const [copyFeedback, setCopyFeedback] = React.useState<{
     readonly tone: "success" | "danger";
     readonly message: string;
@@ -307,17 +315,34 @@ export function ConnectionsAdminClient({
   const deliveriesRequestSeqRef = React.useRef(0);
   const deliveriesAbortRef = React.useRef<AbortController | null>(null);
 
-  const clearEphemeralSecret = React.useCallback((): void => {
-    setEphemeralSecret(null);
+  const enqueueEphemeralSecretItem = React.useCallback(
+    (item: EphemeralSecretModalState): void => {
+      setEphemeralSecretQueue((prev) => enqueueEphemeralSecret(prev, item));
+    },
+    [],
+  );
+
+  const dismissCurrentSecret = React.useCallback((): void => {
+    setEphemeralSecretQueue((prev) => dismissCurrentEphemeralSecret(prev));
     setCopyFeedback(null);
   }, []);
+
+  React.useEffect(() => {
+    setCopyFeedback(null);
+  }, [ephemeralSecret]);
+
+  const isSecretMintBusy =
+    secretMintPending ||
+    issuingCredential ||
+    busyCredentialId !== null ||
+    submittingSecret;
 
   React.useEffect(() => {
     return () => {
       connectionsListAbortRef.current?.abort();
       detailAbortRef.current?.abort();
       deliveriesAbortRef.current?.abort();
-      setEphemeralSecret(null);
+      setEphemeralSecretQueue([]);
     };
   }, []);
 
@@ -603,7 +628,6 @@ export function ConnectionsAdminClient({
     }
     selectedConnectionIdRef.current = connectionId;
     setRevokeConnDialogOpen(false);
-    clearEphemeralSecret();
     setInboundSecretInput("");
     setConnectionsNotice(null);
     setDestinationError(null);
@@ -617,7 +641,6 @@ export function ConnectionsAdminClient({
   function handleTabChange(nextTab: string | null): void {
     if (nextTab !== "connections" && nextTab !== "deliveries") return;
     activeTabRef.current = nextTab;
-    clearEphemeralSecret();
     setActiveTab(nextTab);
   }
 
@@ -830,13 +853,21 @@ export function ConnectionsAdminClient({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (selectedConnection === null || issuingCredential) return;
+    if (
+      selectedConnection === null ||
+      issuingCredential ||
+      secretMintPendingRef.current
+    ) {
+      return;
+    }
     if (issueScopes.length === 0) {
       setCredentialsError("Select at least one scope for the new PAT.");
       return;
     }
     const targetConnectionId = selectedConnection.connectionId;
     const targetConnectionName = selectedConnection.participantDisplayName;
+    secretMintPendingRef.current = true;
+    setSecretMintPending(true);
     setIssuingCredential(true);
     setCredentialsError(null);
     try {
@@ -871,8 +902,7 @@ export function ConnectionsAdminClient({
         getSelectedConnectionId: () => selectedConnectionIdRef.current,
         onAlways: () => {
           if (isRecord(data) && typeof data.rawToken === "string") {
-            setCopyFeedback(null);
-            setEphemeralSecret({
+            enqueueEphemeralSecretItem({
               title: `Copy your new PAT credential (${targetConnectionName})`,
               description: `This bearer token for ${targetConnectionName} is shown once and is never stored in browser storage.`,
               value: data.rawToken,
@@ -900,14 +930,24 @@ export function ConnectionsAdminClient({
         setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
+      secretMintPendingRef.current = false;
+      setSecretMintPending(false);
       setIssuingCredential(false);
     }
   }
 
   async function handleRotateCredential(credentialId: string): Promise<void> {
-    if (selectedConnection === null || busyCredentialId !== null) return;
+    if (
+      selectedConnection === null ||
+      busyCredentialId !== null ||
+      secretMintPendingRef.current
+    ) {
+      return;
+    }
     const targetConnectionId = selectedConnection.connectionId;
     const targetConnectionName = selectedConnection.participantDisplayName;
+    secretMintPendingRef.current = true;
+    setSecretMintPending(true);
     setBusyCredentialId(credentialId);
     setCredentialsError(null);
     try {
@@ -942,8 +982,7 @@ export function ConnectionsAdminClient({
         getSelectedConnectionId: () => selectedConnectionIdRef.current,
         onAlways: () => {
           if (isRecord(data) && typeof data.rawToken === "string") {
-            setCopyFeedback(null);
-            setEphemeralSecret({
+            enqueueEphemeralSecretItem({
               title: `Copy your rotated PAT credential (${targetConnectionName})`,
               description: `This replacement bearer token for ${targetConnectionName} is shown once while the prior token remains valid during the overlap window.`,
               value: data.rawToken,
@@ -971,6 +1010,8 @@ export function ConnectionsAdminClient({
         setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
+      secretMintPendingRef.current = false;
+      setSecretMintPending(false);
       setBusyCredentialId(null);
     }
   }
@@ -1038,9 +1079,17 @@ export function ConnectionsAdminClient({
   }
 
   async function handleGenerateOutboundSecret(): Promise<void> {
-    if (selectedConnection === null || submittingSecret) return;
+    if (
+      selectedConnection === null ||
+      submittingSecret ||
+      secretMintPendingRef.current
+    ) {
+      return;
+    }
     const targetConnectionId = selectedConnection.connectionId;
     const targetConnectionName = selectedConnection.participantDisplayName;
+    secretMintPendingRef.current = true;
+    setSecretMintPending(true);
     setSubmittingSecret(true);
     setSecretsError(null);
     try {
@@ -1079,8 +1128,7 @@ export function ConnectionsAdminClient({
         refreshList: () => refreshConnections(),
         onAlways: () => {
           if (isRecord(data) && typeof data.signingSecret === "string") {
-            setCopyFeedback(null);
-            setEphemeralSecret({
+            enqueueEphemeralSecretItem({
               title: `Copy your outbound webhook signing secret (${targetConnectionName})`,
               description: `Store this Standard Webhooks secret for ${targetConnectionName} on your receiver. It is displayed once and never persisted in browser storage.`,
               value: data.signingSecret,
@@ -1104,6 +1152,8 @@ export function ConnectionsAdminClient({
         setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
+      secretMintPendingRef.current = false;
+      setSecretMintPending(false);
       setSubmittingSecret(false);
     }
   }
@@ -1247,6 +1297,7 @@ export function ConnectionsAdminClient({
 
   async function handleCopyEphemeralSecret(): Promise<void> {
     if (ephemeralSecret === null) return;
+    const secretValue = ephemeralSecret.value;
     try {
       if (
         typeof navigator === "undefined" ||
@@ -1255,17 +1306,21 @@ export function ConnectionsAdminClient({
       ) {
         throw new Error("clipboard unavailable");
       }
-      await navigator.clipboard.writeText(ephemeralSecret.value);
-      setCopyFeedback({
-        tone: "success",
-        message: "Copied to clipboard.",
-      });
+      await navigator.clipboard.writeText(secretValue);
+      if (currentSecretValueRef.current === secretValue) {
+        setCopyFeedback({
+          tone: "success",
+          message: "Copied to clipboard.",
+        });
+      }
     } catch {
-      setCopyFeedback({
-        tone: "danger",
-        message:
-          "Clipboard copy failed. Copy the secret manually before closing this dialog.",
-      });
+      if (currentSecretValueRef.current === secretValue) {
+        setCopyFeedback({
+          tone: "danger",
+          message:
+            "Clipboard copy failed. Copy the secret manually before closing this dialog.",
+        });
+      }
     }
   }
 
@@ -1804,7 +1859,7 @@ export function ConnectionsAdminClient({
                               type="submit"
                               variant="primary"
                               size="sm"
-                              disabled={issuingCredential}
+                              disabled={isSecretMintBusy}
                             >
                               <KeyRound
                                 className="h-4 w-4"
@@ -1876,7 +1931,7 @@ export function ConnectionsAdminClient({
                                         type="button"
                                         variant="secondary"
                                         size="sm"
-                                        disabled={busyCredentialId !== null}
+                                        disabled={isSecretMintBusy}
                                         onClick={() =>
                                           void handleRotateCredential(
                                             cred.credentialId,
@@ -1950,7 +2005,7 @@ export function ConnectionsAdminClient({
                                 type="button"
                                 variant="primary"
                                 size="sm"
-                                disabled={submittingSecret}
+                                disabled={isSecretMintBusy}
                                 onClick={() =>
                                   void handleGenerateOutboundSecret()
                                 }
@@ -2318,7 +2373,7 @@ export function ConnectionsAdminClient({
         open={ephemeralSecret !== null}
         onOpenChange={(open) => {
           if (!open) {
-            clearEphemeralSecret();
+            dismissCurrentSecret();
           }
         }}
       >
@@ -2330,6 +2385,11 @@ export function ConnectionsAdminClient({
           </DialogDescription>
           {ephemeralSecret !== null ? (
             <div className="mt-4 space-y-3">
+              {ephemeralSecretQueue.length > 1 ? (
+                <p className="text-xs font-medium text-ink-muted">
+                  1 of {ephemeralSecretQueue.length} secrets ready to copy
+                </p>
+              ) : null}
               <div className="rounded-lg border border-edge bg-surface-subtle p-3">
                 <p
                   data-testid="copy-once-secret-value"
@@ -2367,7 +2427,14 @@ export function ConnectionsAdminClient({
                   )}
                   <span>Copy secret</span>
                 </Button>
-                <DialogClose onClick={clearEphemeralSecret}>Done</DialogClose>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={dismissCurrentSecret}
+                >
+                  <span>Done</span>
+                </Button>
               </div>
             </div>
           ) : null}

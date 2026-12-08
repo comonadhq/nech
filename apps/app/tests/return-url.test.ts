@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import {
   areDeliveryFiltersEqual,
+  dismissCurrentEphemeralSecret,
+  enqueueEphemeralSecret,
   isSelectedConnectionCurrent,
   runGuardedConnectionEffect,
 } from "../src/lib/connections-model";
@@ -611,5 +613,12 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
         { status: "dead_letter", connectionId: "conn-b" },
       ),
     ).toBe(false);
+
+    const q1 = enqueueEphemeralSecret<string>([], "nech_pat_alpha");
+    const q2 = enqueueEphemeralSecret(q1, "whsec_bravo");
+    expect(q2).toEqual(["nech_pat_alpha", "whsec_bravo"]);
+    const q3 = dismissCurrentEphemeralSecret(q2);
+    expect(q3).toEqual(["whsec_bravo"]);
+    expect(dismissCurrentEphemeralSecret(q3)).toEqual([]);
   });
 });

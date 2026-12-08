@@ -427,3 +427,16 @@ export function areDeliveryFiltersEqual(
     left.status === right.status && left.connectionId === right.connectionId
   );
 }
+
+export function enqueueEphemeralSecret<T>(
+  queue: readonly T[],
+  next: T,
+): readonly T[] {
+  return [...queue, next];
+}
+
+export function dismissCurrentEphemeralSecret<T>(
+  queue: readonly T[],
+): readonly T[] {
+  return queue.length <= 1 ? [] : queue.slice(1);
+}

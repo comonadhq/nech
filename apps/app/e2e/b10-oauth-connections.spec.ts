@@ -609,6 +609,63 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         ownerPage.getByRole("button", { name: "Rotate", exact: true }),
       ).toHaveCount(0);
 
+      const adminWebhookButton = ownerPage.getByRole("button", {
+        name: /Admin Webhook Bot/,
+      });
+      await adminWebhookButton.click();
+      await expect(
+        ownerPage.getByRole("heading", { name: "Admin Webhook Bot" }),
+      ).toBeVisible();
+
+      let releasePatRequest: (() => void) | undefined;
+      const patPaused = new Promise<void>((resolve) => {
+        releasePatRequest = resolve;
+      });
+      let patStarted: (() => void) | undefined;
+      const patInFlight = new Promise<void>((resolve) => {
+        patStarted = resolve;
+      });
+      let interceptedPatPost = false;
+      const patRouteUrl = `**/api/workspaces/${wsSlug}/connections/*/credentials`;
+      await ownerPage.route(patRouteUrl, async (route) => {
+        if (!interceptedPatPost && route.request().method() === "POST") {
+          interceptedPatPost = true;
+          patStarted?.();
+          await patPaused;
+        }
+        await route.continue();
+      });
+
+      await ownerPage
+        .getByRole("button", { name: "Issue PAT credential" })
+        .click();
+      await patInFlight;
+
+      await oauthConnButton.click();
+      await expect(
+        ownerPage.getByRole("heading", { name: "E2E MCP OAuth Bot" }),
+      ).toBeVisible();
+      await expect(
+        ownerPage.getByRole("button", { name: "Generate outbound secret" }),
+      ).toBeDisabled();
+      await expect(
+        ownerPage.getByRole("button", { name: "Issuing..." }),
+      ).toBeDisabled();
+
+      releasePatRequest?.();
+      await expect(patDialog).toBeVisible();
+      await expect(patDialog).toContainText("Admin Webhook Bot");
+      const switchedPatSecret = await ownerPage
+        .getByTestId("copy-once-secret-value")
+        .innerText();
+      expect(switchedPatSecret.startsWith("nech_pat_")).toBe(true);
+      await patDialog.getByRole("button", { name: "Done" }).click();
+      await expect(patDialog).toHaveCount(0);
+      await expect(
+        ownerPage.getByRole("button", { name: "Generate outbound secret" }),
+      ).toBeEnabled();
+      await ownerPage.unroute(patRouteUrl);
+
       const [seededConn] = await admin<
         { readonly id: string; readonly participant_id: string }[]
       >`select c.id, c.participant_id
