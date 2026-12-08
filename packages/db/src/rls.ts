@@ -10,12 +10,15 @@ import {
   type OAuthAccessCredentialLookupRow,
   type OutboxId,
   type Principal,
+  type RequestId,
+  type RequestSweepLookupStore,
   type Result,
   type StreamTicketConsumeRow,
   type UserId,
   type WebhookBindingCandidateRow,
   type WebhookBindingLookupStore,
   type WorkerOutboxLookupRow,
+  type WorkerRequestLookupRow,
   type WorkspaceId,
 } from "@nech/auth";
 import { sql } from "drizzle-orm";
@@ -74,6 +77,7 @@ export interface IdleConnectionProbe {
     readonly connectionId: string | null;
     readonly contactId: string | null;
     readonly outboxId: string | null;
+    readonly requestId: string | null;
     readonly authMode: string | null;
   }>;
   readonly unboundWorkspaceReadErrorCode: string | null;
@@ -226,6 +230,7 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.connection_id', ${binding.connectionId}, true),
           set_config('nech.contact_id', ${binding.contactId}, true),
           set_config('nech.outbox_id', ${binding.outboxId}, true),
+          set_config('nech.request_id', ${binding.requestId}, true),
           set_config('nech.auth_mode', ${binding.authMode}, true)`,
       );
 
@@ -292,6 +297,7 @@ export async function inspectIdleConnection(
         nullif(current_setting('nech.connection_id', true), '') as connection_id,
         nullif(current_setting('nech.contact_id', true), '') as contact_id,
         nullif(current_setting('nech.outbox_id', true), '') as outbox_id,
+        nullif(current_setting('nech.request_id', true), '') as request_id,
         nullif(current_setting('nech.auth_mode', true), '') as auth_mode`;
     const first = rows[0];
     if (!isRecord(first)) {
@@ -342,6 +348,7 @@ export async function inspectIdleConnection(
           connectionId: readNullableString(first.connection_id),
           contactId: readNullableString(first.contact_id),
           outboxId: readNullableString(first.outbox_id),
+          requestId: readNullableString(first.request_id),
           authMode: readNullableString(first.auth_mode),
         },
         unboundWorkspaceReadErrorCode,
@@ -422,13 +429,26 @@ export async function bindWorkspace(
             ...messageRows.map((row) => row.workspaceId),
           ]),
         ];
-        const activePrincipal =
-          principal.kind === "worker" &&
-          outboxRows.some(
-            (row) =>
-              row.id === principal.outboxId &&
-              row.workspaceId === principal.workspaceId,
-          );
+        let activePrincipal = false;
+        if (principal.kind === "worker") {
+          switch (principal.task) {
+            case "deliver-message":
+              activePrincipal = outboxRows.some(
+                (row) =>
+                  row.id === principal.outboxId &&
+                  row.workspaceId === principal.workspaceId,
+              );
+              break;
+            case "sweep-expired-requests":
+              activePrincipal =
+                outboxRows.length === 0 && messageRows.length === 0;
+              break;
+            default: {
+              const unhandledTask: never = principal;
+              return unhandledTask;
+            }
+          }
+        }
         return {
           ok: true,
           value: {
@@ -1050,6 +1070,73 @@ export function createPgWebhookBindingLookupStore(
           });
         }
         return { ok: true, value: candidates };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
+        };
+      }
+    },
+  };
+}
+
+export function createPgRequestSweepLookupStore(
+  rlsDb: RlsDb,
+): RequestSweepLookupStore {
+  return {
+    async lookupRequestForWorker(
+      workspaceId: WorkspaceId,
+      requestId: RequestId,
+    ): Promise<Result<WorkerRequestLookupRow | undefined, AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
+      try {
+        const rows = await internal.client.begin(async (tx) => {
+          await tx`set local statement_timeout = '5s'`;
+          await tx`set local lock_timeout = '2s'`;
+          return tx`
+            select
+              workspace_id,
+              request_id
+            from private.lookup_request_for_worker(${workspaceId}::uuid, ${requestId}::uuid)`;
+        });
+        const first = rows[0];
+        if (first === undefined) return { ok: true, value: undefined };
+        if (!isRecord(first)) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "malformed request lookup result",
+            },
+          };
+        }
+        const wsId = first.workspace_id;
+        const foundRequestId = first.request_id;
+        if (typeof wsId !== "string" || typeof foundRequestId !== "string") {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "unexpected request lookup column types",
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            workspaceId: wsId,
+            requestId: foundRequestId,
+          },
+        };
       } catch (error) {
         return {
           ok: false,

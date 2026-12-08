@@ -218,7 +218,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
     expect(parsedId.ok).toBe(true);
     if (!parsedId.ok) return;
 
-    const createdAt = new Date("2026-12-08T12:34:56.789Z");
+    const createdAt = "2026-12-08T12:34:56.789123Z";
     const encoded = encodeRequestListCursor({ createdAt, id: parsedId.value });
     const decoded = decodeRequestListCursor(encoded);
     expect(decoded).toEqual({
@@ -236,7 +236,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       ).toString("base64url"),
       Buffer.from(
         JSON.stringify({
-          createdAt: createdAt.toISOString(),
+          createdAt,
           id: parsedId.value,
           extra: 1,
         }),

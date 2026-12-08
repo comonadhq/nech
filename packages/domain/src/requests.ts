@@ -871,7 +871,7 @@ export type AdminCancelRequestResponse = Schema.Schema.Type<
 >;
 
 export interface RequestListCursor {
-  readonly createdAt: Date;
+  readonly createdAt: string;
   readonly id: RequestId;
 }
 
@@ -888,7 +888,7 @@ function isPlainObject(
 export function encodeRequestListCursor(cursor: RequestListCursor): string {
   return Buffer.from(
     JSON.stringify({
-      createdAt: cursor.createdAt.toISOString(),
+      createdAt: cursor.createdAt,
       id: cursor.id,
     }),
     "utf8",
@@ -923,15 +923,15 @@ export function decodeRequestListCursor(
   ) {
     return { ok: false, error: "invalid request list cursor" };
   }
-  const createdAt = new Date(rawCreatedAt);
-  if (Number.isNaN(createdAt.getTime())) {
+  const createdAtDate = new Date(rawCreatedAt);
+  if (Number.isNaN(createdAtDate.getTime())) {
     return { ok: false, error: "invalid request list cursor" };
   }
   const id = parseRequestId(rawId);
   if (!id.ok) {
     return { ok: false, error: "invalid request list cursor" };
   }
-  return { ok: true, value: { createdAt, id: id.value } };
+  return { ok: true, value: { createdAt: rawCreatedAt, id: id.value } };
 }
 
 function validateJsonObjectSize(
@@ -1090,6 +1090,7 @@ export interface DueRequestRow {
   readonly workspaceId: WorkspaceId;
   readonly requestId: RequestId;
   readonly expiresAt: Date;
+  readonly expiresAtCursor: string;
 }
 
 export interface RequestSweepResult {

@@ -1,0 +1,1682 @@
+import {
+  parseConversationId,
+  parseMessageId,
+  parseOutboxId,
+  parseParticipantId,
+  parseRequestId,
+  parseRequestResponseId,
+  parseRequestTransitionId,
+  parseWorkspaceId,
+  type ConversationId,
+  type IdempotencyKey,
+  type MessageId,
+  type OutboxId,
+  type ParticipantId,
+  type ParticipantPrincipal,
+  type RequestId,
+  type RequestResponseId,
+  type RequestSweepWorkerPrincipal,
+  type RequestTransitionId,
+  type Result,
+  type WorkspaceId,
+} from "@nech/auth";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { parseBigIntString } from "./messaging";
+import {
+  getInternalRlsClient,
+  isRecord,
+  parseOptionalDate,
+  readPgErrorCode,
+  withRlsTransaction,
+  type RlsDb,
+  type RlsTx,
+  type StorageFailure,
+} from "./rls";
+import {
+  requestResponses,
+  requests,
+  requestTransitions,
+} from "./schema/workspaces";
+
+export const DEFAULT_REQUEST_LIST_LIMIT = 50;
+export const MAX_REQUEST_LIST_LIMIT = 100;
+export const MAX_REQUEST_STATUS_TRANSITIONS = 100;
+export const DEFAULT_DUE_REQUESTS_LIMIT = 200;
+export const MAX_DUE_REQUESTS_LIMIT = 500;
+
+export const REQUEST_STATUS_VALUES = [
+  "requested",
+  "accepted",
+  "needs_input",
+  "submitted",
+  "completed",
+  "declined",
+  "failed",
+  "cancelled",
+  "expired",
+] as const;
+export type RequestStatus = (typeof REQUEST_STATUS_VALUES)[number];
+
+export const REQUEST_OPEN_STATUSES = [
+  "requested",
+  "accepted",
+  "needs_input",
+  "submitted",
+] as const;
+
+export const REQUEST_TERMINAL_STATUSES = [
+  "completed",
+  "declined",
+  "failed",
+  "cancelled",
+  "expired",
+] as const;
+
+export const REQUEST_ACTION_VALUES = [
+  "create",
+  "accept",
+  "decline",
+  "ask_input",
+  "provide_input",
+  "respond",
+  "complete",
+  "return",
+  "fail",
+  "cancel",
+  "expire",
+] as const;
+export type RequestAction = (typeof REQUEST_ACTION_VALUES)[number];
+
+export type RequestParticipantTransitionAction =
+  | "accept"
+  | "decline"
+  | "ask_input"
+  | "provide_input"
+  | "respond"
+  | "complete"
+  | "return"
+  | "fail"
+  | "cancel";
+
+export type RequestAwaiting = "requester" | "assignee";
+export type RequestActorKind = "participant" | "system_worker";
+export type RequestExpiryTrigger = "lazy" | "sweep";
+export type RequestListRole = "assignee" | "requester" | "any";
+export type RequestListStatusFilter = RequestStatus | "open" | "terminal";
+
+export interface RequestSummaryRecord {
+  readonly id: RequestId;
+  readonly conversationId: ConversationId;
+  readonly requesterParticipantId: ParticipantId;
+  readonly assigneeParticipantId: ParticipantId;
+  readonly title: string;
+  readonly status: RequestStatus;
+  readonly awaiting: RequestAwaiting | null;
+  readonly requiresReview: boolean;
+  readonly expiresAt: Date;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly terminalAt: Date | null;
+  readonly correlationId: string;
+  readonly transitionCount: number;
+}
+
+export interface RequestDetailRecord extends RequestSummaryRecord {
+  readonly body: string;
+  readonly input: Readonly<Record<string, unknown>>;
+}
+
+export interface RequestTransitionRecord {
+  readonly id: RequestTransitionId;
+  readonly seq: number;
+  readonly action: RequestAction;
+  readonly fromStatus: RequestStatus | null;
+  readonly toStatus: RequestStatus;
+  readonly awaitingAfter: RequestAwaiting | null;
+  readonly actorKind: RequestActorKind;
+  readonly actorParticipantId: ParticipantId | null;
+  readonly viaAdmin: boolean;
+  readonly expiryTrigger: RequestExpiryTrigger | null;
+  readonly messageId: MessageId | null;
+  readonly responseId: RequestResponseId | null;
+  readonly note: string | null;
+  readonly occurredAt: Date;
+}
+
+export interface RequestResponseRecord {
+  readonly id: RequestResponseId;
+  readonly responderParticipantId: ParticipantId;
+  readonly attempt: number;
+  readonly text: string;
+  readonly data: Readonly<Record<string, unknown>>;
+  readonly createdAt: Date;
+}
+
+export interface CreateRequestInputRecord {
+  readonly conversationId: ConversationId;
+  readonly assigneeParticipantId: ParticipantId;
+  readonly title: string;
+  readonly body: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly requiresReview: boolean;
+  readonly expiresInSeconds: number;
+  readonly threadRootMessageId: MessageId | null;
+  readonly causationMessageId: MessageId | null;
+  readonly idempotencyKey: IdempotencyKey;
+}
+
+export interface CreatedRequestRecord {
+  readonly request: RequestSummaryRecord;
+  readonly messageId: MessageId;
+  readonly sequence: bigint;
+  readonly outboxId: OutboxId | null;
+  readonly replayed: boolean;
+}
+
+export interface TransitionRequestInputRecord {
+  readonly requestId: RequestId;
+  readonly action: RequestParticipantTransitionAction;
+  readonly idempotencyKey: IdempotencyKey;
+  readonly note: string | null;
+  readonly responseText: string | null;
+  readonly responseData: Readonly<Record<string, unknown>> | null;
+  readonly expiresInSeconds: number | null;
+}
+
+export interface TransitionedRequestRecord {
+  readonly request: RequestSummaryRecord;
+  readonly transitionSeq: number;
+  readonly messageId: MessageId | null;
+  readonly outboxId: OutboxId | null;
+  readonly responseId: RequestResponseId | null;
+  readonly replayed: boolean;
+}
+
+export type TransitionRequestTxOutcome =
+  | {
+      readonly _tag: "Transitioned";
+      readonly value: TransitionedRequestRecord;
+    }
+  | {
+      readonly _tag: "Expired";
+      readonly requestId: RequestId;
+      readonly reason: string;
+    };
+
+export interface AdminCancelRequestInputRecord {
+  readonly requestId: RequestId;
+  readonly idempotencyKey: IdempotencyKey;
+  readonly reason: string | null;
+}
+
+export interface AdminCancelledRequestRecord {
+  readonly requestId: RequestId;
+  readonly status: RequestStatus;
+  readonly transitionSeq: number;
+  readonly outboxId: OutboxId | null;
+  readonly replayed: boolean;
+}
+
+export type AdminCancelRequestTxOutcome =
+  | {
+      readonly _tag: "Cancelled";
+      readonly value: AdminCancelledRequestRecord;
+    }
+  | {
+      readonly _tag: "Expired";
+      readonly requestId: RequestId;
+      readonly reason: string;
+    };
+
+export interface RequestListCursorRecord {
+  readonly createdAt: string;
+  readonly id: RequestId;
+}
+
+export interface ListRequestsQueryRecord {
+  readonly role: RequestListRole;
+  readonly status?: RequestListStatusFilter | undefined;
+  readonly conversationId?: ConversationId | undefined;
+  readonly cursor?: RequestListCursorRecord | undefined;
+  readonly limit: number;
+}
+
+export interface ListRequestsResultRecord {
+  readonly requests: readonly RequestSummaryRecord[];
+  readonly hasMore: boolean;
+  readonly nextCursor: RequestListCursorRecord | null;
+}
+
+export interface RequestStatusResultRecord {
+  readonly request: RequestDetailRecord;
+  readonly transitions: readonly RequestTransitionRecord[];
+  readonly responses: readonly RequestResponseRecord[];
+  readonly historyTruncated: boolean;
+}
+
+export interface DueRequestTarget {
+  readonly workspaceId: WorkspaceId;
+  readonly requestId: RequestId;
+  readonly expiresAt: Date;
+  readonly expiresAtCursor: string;
+}
+
+export interface ListDueRequestsOptions {
+  readonly afterExpiresAt?: Date | string | undefined;
+  readonly afterId?: RequestId | undefined;
+  readonly limit?: number | undefined;
+}
+
+export type ExpireRequestResult =
+  | { readonly kind: "expired" }
+  | { readonly kind: "busy" }
+  | { readonly kind: "not_due" }
+  | { readonly kind: "already_terminal" }
+  | { readonly kind: "forbidden" };
+
+export type RequestMutationFailure =
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
+  | { readonly _tag: "MessageUnavailable"; readonly reason: string }
+  | { readonly _tag: "RequestUnavailable"; readonly reason: string }
+  | {
+      readonly _tag: "InvalidTransition";
+      readonly reason: string;
+      readonly currentStatus?: RequestStatus | undefined;
+    }
+  | { readonly _tag: "IdempotencyConflict"; readonly reason: string }
+  | { readonly _tag: "Conflict"; readonly reason: string };
+
+export type RequestQueryFailure =
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "RequestUnavailable"; readonly reason: string };
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function mapPgErrorToStorageFailure(error: unknown): StorageFailure {
+  const code = readPgErrorCode(error);
+  if (code === "55P03") {
+    return {
+      _tag: "StorageUnavailable",
+      reason: "request lock timeout exceeded",
+    };
+  }
+  if (code === "57014") {
+    return {
+      _tag: "StorageUnavailable",
+      reason: "request statement timeout exceeded",
+    };
+  }
+  return { _tag: "StorageUnavailable", reason: errorMessage(error) };
+}
+
+function storageFailure(reason: string): {
+  readonly ok: false;
+  readonly error: StorageFailure;
+} {
+  return { ok: false, error: { _tag: "StorageUnavailable", reason } };
+}
+
+async function applyRequestTxTimeouts(tx: RlsTx): Promise<void> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+}
+
+function isRequestStatus(value: unknown): value is RequestStatus {
+  if (typeof value !== "string") return false;
+  for (const candidate of REQUEST_STATUS_VALUES) {
+    if (candidate === value) return true;
+  }
+  return false;
+}
+
+function isRequestAction(value: unknown): value is RequestAction {
+  if (typeof value !== "string") return false;
+  for (const candidate of REQUEST_ACTION_VALUES) {
+    if (candidate === value) return true;
+  }
+  return false;
+}
+
+function isRequestAwaiting(value: unknown): value is RequestAwaiting {
+  return value === "requester" || value === "assignee";
+}
+
+function isRequestActorKind(value: unknown): value is RequestActorKind {
+  return value === "participant" || value === "system_worker";
+}
+
+function isRequestExpiryTrigger(value: unknown): value is RequestExpiryTrigger {
+  return value === "lazy" || value === "sweep";
+}
+
+function parseNonNegativeInt(value: unknown): Result<number, string> {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return { ok: true, value };
+  }
+  if (typeof value === "string" && /^\d+$/.test(value)) {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isSafeInteger(parsed) && parsed >= 0) {
+      return { ok: true, value: parsed };
+    }
+  }
+  return { ok: false, error: "invalid non-negative integer" };
+}
+
+function parseRequiredDate(
+  value: unknown,
+  label: string,
+): Result<Date, string> {
+  const parsed = parseOptionalDate(value);
+  if (!parsed.ok || parsed.value === null) {
+    return { ok: false, error: `missing or invalid ${label}` };
+  }
+  return { ok: true, value: parsed.value };
+}
+
+function parseJsonObject(
+  value: unknown,
+  label: string,
+): Result<Readonly<Record<string, unknown>>, string> {
+  let raw: unknown = value;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return { ok: false, error: `corrupt json ${label}` };
+    }
+  }
+  if (!isRecord(raw)) {
+    return { ok: false, error: `non-object json ${label}` };
+  }
+  return { ok: true, value: raw };
+}
+
+function parseOptionalId<T>(
+  value: unknown,
+  parser: (raw: string) => Result<T, string>,
+  label: string,
+): Result<T | null, string> {
+  if (value === null || value === undefined) {
+    return { ok: true, value: null };
+  }
+  if (typeof value !== "string") {
+    return { ok: false, error: `invalid ${label}` };
+  }
+  return parser(value);
+}
+
+function parseRequiredId<T>(
+  value: unknown,
+  parser: (raw: string) => Result<T, string>,
+  label: string,
+): Result<T, string> {
+  if (typeof value !== "string") {
+    return { ok: false, error: `missing ${label}` };
+  }
+  return parser(value);
+}
+
+function parseUuidString(
+  value: unknown,
+  label: string,
+): Result<string, string> {
+  if (typeof value !== "string" || !UUID_PATTERN.test(value)) {
+    return { ok: false, error: `invalid ${label}` };
+  }
+  return { ok: true, value };
+}
+
+function parseRequestSummaryFromRow(row: {
+  readonly id: unknown;
+  readonly conversationId: unknown;
+  readonly requesterParticipantId: unknown;
+  readonly assigneeParticipantId: unknown;
+  readonly title: unknown;
+  readonly status: unknown;
+  readonly awaiting: unknown;
+  readonly requiresReview: unknown;
+  readonly expiresAt: unknown;
+  readonly createdAt: unknown;
+  readonly updatedAt: unknown;
+  readonly terminalAt: unknown;
+  readonly correlationId: unknown;
+  readonly transitionCount: unknown;
+}): Result<RequestSummaryRecord, string> {
+  const id = parseRequiredId(row.id, parseRequestId, "requestId");
+  const conversationId = parseRequiredId(
+    row.conversationId,
+    parseConversationId,
+    "conversationId",
+  );
+  const requesterParticipantId = parseRequiredId(
+    row.requesterParticipantId,
+    parseParticipantId,
+    "requesterParticipantId",
+  );
+  const assigneeParticipantId = parseRequiredId(
+    row.assigneeParticipantId,
+    parseParticipantId,
+    "assigneeParticipantId",
+  );
+  const expiresAt = parseRequiredDate(row.expiresAt, "expiresAt");
+  const createdAt = parseRequiredDate(row.createdAt, "createdAt");
+  const updatedAt = parseRequiredDate(row.updatedAt, "updatedAt");
+  const terminalAt = parseOptionalDate(row.terminalAt);
+  const correlationId = parseUuidString(row.correlationId, "correlationId");
+  const transitionCount = parseNonNegativeInt(row.transitionCount);
+
+  if (
+    !id.ok ||
+    !conversationId.ok ||
+    !requesterParticipantId.ok ||
+    !assigneeParticipantId.ok ||
+    typeof row.title !== "string" ||
+    !isRequestStatus(row.status) ||
+    (row.awaiting !== null && !isRequestAwaiting(row.awaiting)) ||
+    typeof row.requiresReview !== "boolean" ||
+    !expiresAt.ok ||
+    !createdAt.ok ||
+    !updatedAt.ok ||
+    !terminalAt.ok ||
+    !correlationId.ok ||
+    !transitionCount.ok
+  ) {
+    return { ok: false, error: "corrupt request summary row" };
+  }
+
+  return {
+    ok: true,
+    value: {
+      id: id.value,
+      conversationId: conversationId.value,
+      requesterParticipantId: requesterParticipantId.value,
+      assigneeParticipantId: assigneeParticipantId.value,
+      title: row.title,
+      status: row.status,
+      awaiting: row.awaiting,
+      requiresReview: row.requiresReview,
+      expiresAt: expiresAt.value,
+      createdAt: createdAt.value,
+      updatedAt: updatedAt.value,
+      terminalAt: terminalAt.value,
+      correlationId: correlationId.value,
+      transitionCount: transitionCount.value,
+    },
+  };
+}
+
+export async function createRequestInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: CreateRequestInputRecord,
+): Promise<
+  Result<CreatedRequestRecord, RequestMutationFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("requests:write")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing requests:write scope" },
+    };
+  }
+
+  let inputJson: string;
+  try {
+    inputJson = JSON.stringify(input.input);
+  } catch {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: "input must be JSON-serializable",
+      },
+    };
+  }
+
+  let rows: Iterable<unknown>;
+  try {
+    await applyRequestTxTimeouts(tx);
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          request_id,
+          message_id,
+          sequence::text as sequence,
+          outbox_id,
+          status,
+          awaiting,
+          expires_at,
+          created_at,
+          updated_at,
+          terminal_at,
+          correlation_id,
+          transition_count,
+          replayed
+        from private.create_request_in_tx(
+          ${input.conversationId}::uuid,
+          ${input.assigneeParticipantId}::uuid,
+          ${input.title}::text,
+          ${input.body}::text,
+          ${inputJson}::jsonb,
+          ${input.requiresReview}::boolean,
+          ${input.expiresInSeconds}::integer,
+          ${input.threadRootMessageId}::uuid,
+          ${input.causationMessageId}::uuid,
+          ${input.idempotencyKey}::text
+        )`,
+    );
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const [row] = Array.from(rows);
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageFailure("corrupt create_request_in_tx response");
+  }
+
+  switch (row.outcome) {
+    case "ok":
+      break;
+    case "forbidden_scope":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "missing requests:write scope" },
+      };
+    case "forbidden_credential":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "credential revoked or expired" },
+      };
+    case "forbidden_connection":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "connection revoked" },
+      };
+    case "forbidden_contact":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "external contact revoked" },
+      };
+    case "forbidden_participant":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "participant revoked" },
+      };
+    case "forbidden_membership":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "participant is not an active conversation member",
+        },
+      };
+    case "conversation_archived":
+      return {
+        ok: false,
+        error: { _tag: "Conflict", reason: "conversation is archived" },
+      };
+    case "dm_peer_revoked":
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "direct message participant is revoked",
+        },
+      };
+    case "idempotency_conflict":
+      return {
+        ok: false,
+        error: {
+          _tag: "IdempotencyConflict",
+          reason: "idempotency key reused with different payload",
+        },
+      };
+    case "invalid_assignee":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "assignee must be an active conversation member other than the requester",
+        },
+      };
+    case "invalid_thread_root":
+      return {
+        ok: false,
+        error: {
+          _tag: "MessageUnavailable",
+          reason: "thread root message not found",
+        },
+      };
+    case "nested_thread_forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "cannot reply to a thread reply; threads are single-level",
+        },
+      };
+    case "deleted_thread_root":
+      return {
+        ok: false,
+        error: {
+          _tag: "MessageUnavailable",
+          reason: "cannot reply to a deleted message",
+        },
+      };
+    case "invalid_causation_message":
+      return {
+        ok: false,
+        error: {
+          _tag: "MessageUnavailable",
+          reason: "causation message not found",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: { _tag: "InvalidInput", reason: "invalid request payload" },
+      };
+    default:
+      return storageFailure(
+        `unexpected create_request_in_tx outcome "${row.outcome}"`,
+      );
+  }
+
+  const summary = parseRequestSummaryFromRow({
+    id: row.request_id,
+    conversationId: input.conversationId,
+    requesterParticipantId: principal.participantId,
+    assigneeParticipantId: input.assigneeParticipantId,
+    title: input.title.trim(),
+    status: row.status,
+    awaiting: row.awaiting,
+    requiresReview: input.requiresReview,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    terminalAt: row.terminal_at,
+    correlationId: row.correlation_id,
+    transitionCount: row.transition_count,
+  });
+  const messageId = parseRequiredId(
+    row.message_id,
+    parseMessageId,
+    "messageId",
+  );
+  const sequence = parseBigIntString(row.sequence);
+  const outboxId = parseOptionalId(row.outbox_id, parseOutboxId, "outboxId");
+
+  if (
+    !summary.ok ||
+    !messageId.ok ||
+    !sequence.ok ||
+    !outboxId.ok ||
+    typeof row.replayed !== "boolean"
+  ) {
+    return storageFailure("corrupt create_request_in_tx receipt");
+  }
+
+  return {
+    ok: true,
+    value: {
+      request: summary.value,
+      messageId: messageId.value,
+      sequence: sequence.value,
+      outboxId: outboxId.value,
+      replayed: row.replayed,
+    },
+  };
+}
+
+export async function createRequest(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: CreateRequestInputRecord,
+): Promise<
+  Result<CreatedRequestRecord, RequestMutationFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    createRequestInTx(tx, principal, input),
+  );
+}
+
+export async function transitionRequestInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: TransitionRequestInputRecord,
+): Promise<
+  Result<TransitionRequestTxOutcome, RequestMutationFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("requests:write")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing requests:write scope" },
+    };
+  }
+
+  let responseDataJson: string | null = null;
+  if (input.responseData !== null) {
+    try {
+      responseDataJson = JSON.stringify(input.responseData);
+    } catch {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "responseData must be JSON-serializable",
+        },
+      };
+    }
+  }
+
+  let rows: Iterable<unknown>;
+  try {
+    await applyRequestTxTimeouts(tx);
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          request_id,
+          conversation_id,
+          requester_participant_id,
+          assignee_participant_id,
+          title,
+          status,
+          awaiting,
+          requires_review,
+          expires_at,
+          created_at,
+          updated_at,
+          terminal_at,
+          correlation_id,
+          transition_count,
+          transition_seq,
+          message_id,
+          outbox_id,
+          response_id,
+          replayed,
+          current_status
+        from private.transition_request_in_tx(
+          ${input.requestId}::uuid,
+          ${input.action}::text,
+          ${input.idempotencyKey}::text,
+          ${input.note}::text,
+          ${input.responseText}::text,
+          ${responseDataJson}::jsonb,
+          ${input.expiresInSeconds}::integer
+        )`,
+    );
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const [row] = Array.from(rows);
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageFailure("corrupt transition_request_in_tx response");
+  }
+
+  switch (row.outcome) {
+    case "ok":
+      break;
+    case "request_expired":
+      return {
+        ok: true,
+        value: {
+          _tag: "Expired",
+          requestId: input.requestId,
+          reason: "request has expired",
+        },
+      };
+    case "forbidden_scope":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "missing requests:write scope" },
+      };
+    case "forbidden_credential":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "credential revoked or expired" },
+      };
+    case "forbidden_connection":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "connection revoked" },
+      };
+    case "forbidden_contact":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "external contact revoked" },
+      };
+    case "forbidden_participant":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "participant revoked" },
+      };
+    case "forbidden_actor":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "participant is not permitted to perform this request action",
+        },
+      };
+    case "request_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "RequestUnavailable",
+          reason: "request not found or not accessible",
+        },
+      };
+    case "idempotency_conflict":
+      return {
+        ok: false,
+        error: {
+          _tag: "IdempotencyConflict",
+          reason: "idempotency key reused with different payload",
+        },
+      };
+    case "conversation_archived":
+      return {
+        ok: false,
+        error: { _tag: "Conflict", reason: "conversation is archived" },
+      };
+    case "counterparty_inactive":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason:
+            "counterpart participant is no longer active in this conversation",
+        },
+      };
+    case "deadline_required":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "expiresInSeconds is required when remaining request deadline is 60 seconds or less",
+        },
+      };
+    case "invalid_transition": {
+      const currentStatus = isRequestStatus(row.current_status)
+        ? row.current_status
+        : undefined;
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidTransition",
+          reason:
+            currentStatus !== undefined
+              ? `cannot perform "${input.action}" while request is in status "${currentStatus}"`
+              : `cannot perform "${input.action}" in the current request status`,
+          currentStatus,
+        },
+      };
+    }
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid request transition payload",
+        },
+      };
+    default:
+      return storageFailure(
+        `unexpected transition_request_in_tx outcome "${row.outcome}"`,
+      );
+  }
+
+  const summary = parseRequestSummaryFromRow({
+    id: row.request_id,
+    conversationId: row.conversation_id,
+    requesterParticipantId: row.requester_participant_id,
+    assigneeParticipantId: row.assignee_participant_id,
+    title: row.title,
+    status: row.status,
+    awaiting: row.awaiting,
+    requiresReview: row.requires_review,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    terminalAt: row.terminal_at,
+    correlationId: row.correlation_id,
+    transitionCount: row.transition_count,
+  });
+  const transitionSeq = parseNonNegativeInt(row.transition_seq);
+  const messageId = parseOptionalId(
+    row.message_id,
+    parseMessageId,
+    "messageId",
+  );
+  const outboxId = parseOptionalId(row.outbox_id, parseOutboxId, "outboxId");
+  const responseId = parseOptionalId(
+    row.response_id,
+    parseRequestResponseId,
+    "responseId",
+  );
+
+  if (
+    !summary.ok ||
+    !transitionSeq.ok ||
+    !messageId.ok ||
+    !outboxId.ok ||
+    !responseId.ok ||
+    typeof row.replayed !== "boolean"
+  ) {
+    return storageFailure("corrupt transition_request_in_tx receipt");
+  }
+
+  return {
+    ok: true,
+    value: {
+      _tag: "Transitioned",
+      value: {
+        request: summary.value,
+        transitionSeq: transitionSeq.value,
+        messageId: messageId.value,
+        outboxId: outboxId.value,
+        responseId: responseId.value,
+        replayed: row.replayed,
+      },
+    },
+  };
+}
+
+export async function transitionRequest(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: TransitionRequestInputRecord,
+): Promise<
+  Result<TransitionRequestTxOutcome, RequestMutationFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    transitionRequestInTx(tx, principal, input),
+  );
+}
+
+export async function adminCancelRequestInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: AdminCancelRequestInputRecord,
+): Promise<
+  Result<AdminCancelRequestTxOutcome, RequestMutationFailure | StorageFailure>
+> {
+  if (principal.kind !== "human") {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "workspace admin access required" },
+    };
+  }
+
+  let rows: Iterable<unknown>;
+  try {
+    await applyRequestTxTimeouts(tx);
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          request_id,
+          status,
+          transition_seq,
+          outbox_id,
+          replayed,
+          current_status
+        from private.admin_cancel_request_in_tx(
+          ${input.requestId}::uuid,
+          ${input.reason}::text,
+          ${input.idempotencyKey}::text
+        )`,
+    );
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const [row] = Array.from(rows);
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageFailure("corrupt admin_cancel_request_in_tx response");
+  }
+
+  switch (row.outcome) {
+    case "ok":
+      break;
+    case "request_expired":
+      return {
+        ok: true,
+        value: {
+          _tag: "Expired",
+          requestId: input.requestId,
+          reason: "request has expired",
+        },
+      };
+    case "forbidden":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "workspace admin access required" },
+      };
+    case "request_unavailable":
+      return {
+        ok: false,
+        error: { _tag: "RequestUnavailable", reason: "request not found" },
+      };
+    case "idempotency_conflict":
+      return {
+        ok: false,
+        error: {
+          _tag: "IdempotencyConflict",
+          reason: "idempotency key reused with different payload",
+        },
+      };
+    case "invalid_transition": {
+      const currentStatus = isRequestStatus(row.current_status)
+        ? row.current_status
+        : undefined;
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidTransition",
+          reason:
+            currentStatus !== undefined
+              ? `cannot cancel request while in status "${currentStatus}"`
+              : "cannot cancel request in its current status",
+          currentStatus,
+        },
+      };
+    }
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid admin cancel payload",
+        },
+      };
+    default:
+      return storageFailure(
+        `unexpected admin_cancel_request_in_tx outcome "${row.outcome}"`,
+      );
+  }
+
+  const requestId = parseRequiredId(
+    row.request_id,
+    parseRequestId,
+    "requestId",
+  );
+  const transitionSeq = parseNonNegativeInt(row.transition_seq);
+  const outboxId = parseOptionalId(row.outbox_id, parseOutboxId, "outboxId");
+  if (
+    !requestId.ok ||
+    !isRequestStatus(row.status) ||
+    !transitionSeq.ok ||
+    !outboxId.ok ||
+    typeof row.replayed !== "boolean"
+  ) {
+    return storageFailure("corrupt admin_cancel_request_in_tx receipt");
+  }
+
+  return {
+    ok: true,
+    value: {
+      _tag: "Cancelled",
+      value: {
+        requestId: requestId.value,
+        status: row.status,
+        transitionSeq: transitionSeq.value,
+        outboxId: outboxId.value,
+        replayed: row.replayed,
+      },
+    },
+  };
+}
+
+export async function adminCancelRequest(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: AdminCancelRequestInputRecord,
+): Promise<
+  Result<AdminCancelRequestTxOutcome, RequestMutationFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    adminCancelRequestInTx(tx, principal, input),
+  );
+}
+
+export async function listRequestsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: ListRequestsQueryRecord,
+): Promise<
+  Result<ListRequestsResultRecord, RequestQueryFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("requests:read")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing requests:read scope" },
+    };
+  }
+  if (
+    !Number.isSafeInteger(query.limit) ||
+    query.limit < 1 ||
+    query.limit > MAX_REQUEST_LIST_LIMIT
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: `limit must be between 1 and ${MAX_REQUEST_LIST_LIMIT}`,
+      },
+    };
+  }
+
+  const conditions: SQL[] = [eq(requests.workspaceId, principal.workspaceId)];
+  switch (query.role) {
+    case "assignee":
+      conditions.push(
+        eq(requests.assigneeParticipantId, principal.participantId),
+      );
+      break;
+    case "requester":
+      conditions.push(
+        eq(requests.requesterParticipantId, principal.participantId),
+      );
+      break;
+    case "any":
+      break;
+    default: {
+      const unhandled: never = query.role;
+      return unhandled;
+    }
+  }
+
+  if (query.conversationId !== undefined) {
+    conditions.push(eq(requests.conversationId, query.conversationId));
+  }
+
+  if (query.status !== undefined) {
+    if (query.status === "open") {
+      conditions.push(inArray(requests.status, [...REQUEST_OPEN_STATUSES]));
+    } else if (query.status === "terminal") {
+      conditions.push(inArray(requests.status, [...REQUEST_TERMINAL_STATUSES]));
+    } else {
+      conditions.push(eq(requests.status, query.status));
+    }
+  }
+
+  if (query.cursor !== undefined) {
+    conditions.push(
+      sql`(${requests.createdAt}, ${requests.id}) < (${query.cursor.createdAt}::timestamptz, ${query.cursor.id}::uuid)`,
+    );
+  }
+
+  let rows: readonly {
+    readonly id: string;
+    readonly conversationId: string;
+    readonly requesterParticipantId: string;
+    readonly assigneeParticipantId: string;
+    readonly title: string;
+    readonly status: string;
+    readonly awaiting: string | null;
+    readonly requiresReview: boolean;
+    readonly expiresAt: Date;
+    readonly createdAt: Date;
+    readonly createdAtCursor: string;
+    readonly updatedAt: Date;
+    readonly terminalAt: Date | null;
+    readonly correlationId: string;
+    readonly transitionCount: number;
+  }[];
+
+  try {
+    await applyRequestTxTimeouts(tx);
+    rows = await tx
+      .select({
+        id: requests.id,
+        conversationId: requests.conversationId,
+        requesterParticipantId: requests.requesterParticipantId,
+        assigneeParticipantId: requests.assigneeParticipantId,
+        title: requests.title,
+        status: requests.status,
+        awaiting: requests.awaiting,
+        requiresReview: requests.requiresReview,
+        expiresAt: requests.expiresAt,
+        createdAt: requests.createdAt,
+        createdAtCursor: sql<string>`to_char(${requests.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        updatedAt: requests.updatedAt,
+        terminalAt: requests.terminalAt,
+        correlationId: requests.correlationId,
+        transitionCount: requests.transitionCount,
+      })
+      .from(requests)
+      .where(and(...conditions))
+      .orderBy(desc(requests.createdAt), desc(requests.id))
+      .limit(query.limit + 1);
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const hasMore = rows.length > query.limit;
+  const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+  const items: RequestSummaryRecord[] = [];
+  let lastCreatedAtCursor: string | null = null;
+  for (const row of pageRows) {
+    const parsed = parseRequestSummaryFromRow(row);
+    if (!parsed.ok) {
+      return storageFailure(parsed.error);
+    }
+    items.push(parsed.value);
+    lastCreatedAtCursor = row.createdAtCursor;
+  }
+
+  const last = items[items.length - 1];
+  const nextCursor: RequestListCursorRecord | null =
+    hasMore && last !== undefined && lastCreatedAtCursor !== null
+      ? { createdAt: lastCreatedAtCursor, id: last.id }
+      : null;
+
+  return {
+    ok: true,
+    value: {
+      requests: Object.freeze(items),
+      hasMore,
+      nextCursor,
+    },
+  };
+}
+
+export async function listRequests(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  query: ListRequestsQueryRecord,
+): Promise<
+  Result<ListRequestsResultRecord, RequestQueryFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    listRequestsInTx(tx, principal, query),
+  );
+}
+
+export async function getRequestStatusInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  requestId: RequestId,
+): Promise<
+  Result<RequestStatusResultRecord, RequestQueryFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("requests:read")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing requests:read scope" },
+    };
+  }
+
+  try {
+    await applyRequestTxTimeouts(tx);
+    const reqRows = await tx
+      .select({
+        id: requests.id,
+        conversationId: requests.conversationId,
+        requesterParticipantId: requests.requesterParticipantId,
+        assigneeParticipantId: requests.assigneeParticipantId,
+        title: requests.title,
+        body: requests.body,
+        input: requests.input,
+        status: requests.status,
+        awaiting: requests.awaiting,
+        requiresReview: requests.requiresReview,
+        expiresAt: requests.expiresAt,
+        createdAt: requests.createdAt,
+        updatedAt: requests.updatedAt,
+        terminalAt: requests.terminalAt,
+        correlationId: requests.correlationId,
+        transitionCount: requests.transitionCount,
+      })
+      .from(requests)
+      .where(
+        and(
+          eq(requests.workspaceId, principal.workspaceId),
+          eq(requests.id, requestId),
+        ),
+      )
+      .limit(1);
+
+    const reqRow = reqRows[0];
+    if (reqRow === undefined) {
+      return {
+        ok: false,
+        error: {
+          _tag: "RequestUnavailable",
+          reason: "request not found or not accessible",
+        },
+      };
+    }
+
+    const summary = parseRequestSummaryFromRow(reqRow);
+    const inputObj = parseJsonObject(reqRow.input, "request.input");
+    if (!summary.ok || !inputObj.ok) {
+      return storageFailure("corrupt request detail row");
+    }
+
+    const trRows = await tx
+      .select({
+        id: requestTransitions.id,
+        seq: requestTransitions.seq,
+        action: requestTransitions.action,
+        fromStatus: requestTransitions.fromStatus,
+        toStatus: requestTransitions.toStatus,
+        awaitingAfter: requestTransitions.awaitingAfter,
+        actorKind: requestTransitions.actorKind,
+        actorParticipantId: requestTransitions.actorParticipantId,
+        viaAdmin: requestTransitions.viaAdmin,
+        expiryTrigger: requestTransitions.expiryTrigger,
+        messageId: requestTransitions.messageId,
+        responseId: requestTransitions.responseId,
+        note: requestTransitions.note,
+        occurredAt: requestTransitions.occurredAt,
+      })
+      .from(requestTransitions)
+      .where(
+        and(
+          eq(requestTransitions.workspaceId, principal.workspaceId),
+          eq(requestTransitions.requestId, requestId),
+        ),
+      )
+      .orderBy(desc(requestTransitions.seq))
+      .limit(MAX_REQUEST_STATUS_TRANSITIONS + 1);
+
+    const historyTruncated = trRows.length > MAX_REQUEST_STATUS_TRANSITIONS;
+    const latestTrRows = historyTruncated
+      ? trRows.slice(0, MAX_REQUEST_STATUS_TRANSITIONS)
+      : trRows;
+    latestTrRows.reverse();
+
+    const transitions: RequestTransitionRecord[] = [];
+    for (const tr of latestTrRows) {
+      const trId = parseRequiredId(
+        tr.id,
+        parseRequestTransitionId,
+        "transitionId",
+      );
+      const seq = parseNonNegativeInt(tr.seq);
+      const actorParticipantId = parseOptionalId(
+        tr.actorParticipantId,
+        parseParticipantId,
+        "actorParticipantId",
+      );
+      const messageId = parseOptionalId(
+        tr.messageId,
+        parseMessageId,
+        "messageId",
+      );
+      const responseId = parseOptionalId(
+        tr.responseId,
+        parseRequestResponseId,
+        "responseId",
+      );
+      const occurredAt = parseRequiredDate(tr.occurredAt, "occurredAt");
+
+      if (
+        !trId.ok ||
+        !seq.ok ||
+        !isRequestAction(tr.action) ||
+        (tr.fromStatus !== null && !isRequestStatus(tr.fromStatus)) ||
+        !isRequestStatus(tr.toStatus) ||
+        (tr.awaitingAfter !== null && !isRequestAwaiting(tr.awaitingAfter)) ||
+        !isRequestActorKind(tr.actorKind) ||
+        !actorParticipantId.ok ||
+        typeof tr.viaAdmin !== "boolean" ||
+        (tr.expiryTrigger !== null &&
+          !isRequestExpiryTrigger(tr.expiryTrigger)) ||
+        !messageId.ok ||
+        !responseId.ok ||
+        !occurredAt.ok
+      ) {
+        return storageFailure("corrupt request_transitions row");
+      }
+
+      transitions.push({
+        id: trId.value,
+        seq: seq.value,
+        action: tr.action,
+        fromStatus: tr.fromStatus,
+        toStatus: tr.toStatus,
+        awaitingAfter: tr.awaitingAfter,
+        actorKind: tr.actorKind,
+        actorParticipantId: actorParticipantId.value,
+        viaAdmin: tr.viaAdmin,
+        expiryTrigger: tr.expiryTrigger,
+        messageId: messageId.value,
+        responseId: responseId.value,
+        note: tr.note,
+        occurredAt: occurredAt.value,
+      });
+    }
+
+    const respRows = await tx
+      .select({
+        id: requestResponses.id,
+        responderParticipantId: requestResponses.responderParticipantId,
+        attempt: requestResponses.attempt,
+        text: requestResponses.text,
+        data: requestResponses.data,
+        createdAt: requestResponses.createdAt,
+      })
+      .from(requestResponses)
+      .where(
+        and(
+          eq(requestResponses.workspaceId, principal.workspaceId),
+          eq(requestResponses.requestId, requestId),
+        ),
+      )
+      .orderBy(asc(requestResponses.attempt));
+
+    const responses: RequestResponseRecord[] = [];
+    for (const resp of respRows) {
+      const respId = parseRequiredId(
+        resp.id,
+        parseRequestResponseId,
+        "responseId",
+      );
+      const responderId = parseRequiredId(
+        resp.responderParticipantId,
+        parseParticipantId,
+        "responderParticipantId",
+      );
+      const attempt = parseNonNegativeInt(resp.attempt);
+      const dataObj = parseJsonObject(resp.data, "request_response.data");
+      const createdAt = parseRequiredDate(resp.createdAt, "createdAt");
+
+      if (
+        !respId.ok ||
+        !responderId.ok ||
+        !attempt.ok ||
+        attempt.value < 1 ||
+        !dataObj.ok ||
+        !createdAt.ok
+      ) {
+        return storageFailure("corrupt request_responses row");
+      }
+
+      responses.push({
+        id: respId.value,
+        responderParticipantId: responderId.value,
+        attempt: attempt.value,
+        text: resp.text,
+        data: dataObj.value,
+        createdAt: createdAt.value,
+      });
+    }
+
+    return {
+      ok: true,
+      value: {
+        request: {
+          ...summary.value,
+          body: reqRow.body,
+          input: inputObj.value,
+        },
+        transitions: Object.freeze(transitions),
+        responses: Object.freeze(responses),
+        historyTruncated,
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
+export async function getRequestStatus(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  requestId: RequestId,
+): Promise<
+  Result<RequestStatusResultRecord, RequestQueryFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    getRequestStatusInTx(tx, principal, requestId),
+  );
+}
+
+export async function listDueRequestsForWorker(
+  rlsDb: RlsDb,
+  options: ListDueRequestsOptions = {},
+): Promise<Result<readonly DueRequestTarget[], StorageFailure>> {
+  const limit = options.limit ?? DEFAULT_DUE_REQUESTS_LIMIT;
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > MAX_DUE_REQUESTS_LIMIT
+  ) {
+    return storageFailure(
+      `due requests limit must be between 1 and ${MAX_DUE_REQUESTS_LIMIT}`,
+    );
+  }
+  if (
+    (options.afterExpiresAt === undefined) !==
+    (options.afterId === undefined)
+  ) {
+    return storageFailure("afterExpiresAt and afterId must be paired");
+  }
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageFailure("unrecognized database handle rejected at boundary");
+  }
+
+  const afterExpiresAtIso =
+    options.afterExpiresAt === undefined
+      ? null
+      : typeof options.afterExpiresAt === "string"
+        ? options.afterExpiresAt
+        : options.afterExpiresAt.toISOString();
+  const afterId = options.afterId ?? null;
+
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          workspace_id,
+          request_id,
+          expires_at,
+          to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as expires_at_cursor
+        from private.list_due_requests_for_worker(
+          ${afterExpiresAtIso}::timestamptz,
+          ${afterId}::uuid,
+          ${limit}::integer
+        )`;
+    });
+    const targets: DueRequestTarget[] = [];
+    for (const row of rows) {
+      if (!isRecord(row)) {
+        return storageFailure("malformed due request row");
+      }
+      const ws = parseRequiredId(
+        row.workspace_id,
+        parseWorkspaceId,
+        "workspace_id",
+      );
+      const reqId = parseRequiredId(
+        row.request_id,
+        parseRequestId,
+        "request_id",
+      );
+      const expiresAt = parseRequiredDate(row.expires_at, "expires_at");
+      const expiresAtCursor =
+        typeof row.expires_at_cursor === "string"
+          ? row.expires_at_cursor
+          : null;
+      if (!ws.ok || !reqId.ok || !expiresAt.ok || expiresAtCursor === null) {
+        return storageFailure("corrupt due request row");
+      }
+      targets.push({
+        workspaceId: ws.value,
+        requestId: reqId.value,
+        expiresAt: expiresAt.value,
+        expiresAtCursor,
+      });
+    }
+    return { ok: true, value: Object.freeze(targets) };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
+export async function expireRequestInTx(
+  tx: RlsTx,
+  principal: RequestSweepWorkerPrincipal,
+  requestId: RequestId,
+): Promise<Result<ExpireRequestResult, StorageFailure>> {
+  if (principal.requestId !== requestId) {
+    return { ok: true, value: { kind: "forbidden" } };
+  }
+
+  let rows: Iterable<unknown>;
+  try {
+    await applyRequestTxTimeouts(tx);
+    rows = await tx.execute(
+      sql`select outcome from private.expire_request_in_tx(${requestId}::uuid)`,
+    );
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const [row] = Array.from(rows);
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageFailure("corrupt expire_request_in_tx response");
+  }
+
+  switch (row.outcome) {
+    case "expired":
+      return { ok: true, value: { kind: "expired" } };
+    case "busy":
+      return { ok: true, value: { kind: "busy" } };
+    case "not_due":
+      return { ok: true, value: { kind: "not_due" } };
+    case "already_terminal":
+      return { ok: true, value: { kind: "already_terminal" } };
+    case "forbidden":
+      return { ok: true, value: { kind: "forbidden" } };
+    default:
+      return storageFailure(
+        `unexpected expire_request_in_tx outcome "${row.outcome}"`,
+      );
+  }
+}
+
+export async function expireRequest(
+  rlsDb: RlsDb,
+  principal: RequestSweepWorkerPrincipal,
+  requestId: RequestId,
+): Promise<Result<ExpireRequestResult, StorageFailure>> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    expireRequestInTx(tx, principal, requestId),
+  );
+}

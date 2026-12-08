@@ -677,7 +677,6 @@ export {
   type RequestSummaryWire,
   type RequestSweepResult,
   type RequestTransitionCheck,
-  type RequestTransitionCommand,
   type RequestTransitionSnapshot,
   type RequestTransitionVerdict,
   type RequestTransitionWire,
@@ -685,5 +684,6 @@ export {
   type ReturnRequestInput,
   type TerminalRequestStatus,
   type TransitionedRequestSnapshot,
+  type TransitionRequestCommand,
   type TransitionRequestResponse,
 } from "./requests";
