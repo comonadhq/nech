@@ -34,6 +34,7 @@ import Link from "next/link";
 import * as React from "react";
 import {
   createLatestRequestGuard,
+  createSelectionDetailGuard,
   formatUtcDateTime,
   getAssigneeRequestActions,
   isRequestTerminal,
@@ -42,6 +43,7 @@ import {
   parseListRequestsResponse,
   realtimeStatusBadgeTone,
   requestStatusTone,
+  resolveActiveDetail,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError, readJsonSafe } from "../lib/shared";
@@ -103,8 +105,10 @@ export function M4RequestsClient({
     React.useState<readonly RequestSummaryDto[]>(initialRequests);
   const [roleFilter, setRoleFilter] = React.useState<RoleFilter>("any");
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
+  const initialSelection =
+    initialSelectedRequestId ?? initialRequests[0]?.id ?? null;
   const [selectedId, setSelectedId] = React.useState<string | null>(
-    initialSelectedRequestId ?? initialRequests[0]?.id ?? null,
+    initialSelection,
   );
   const [detail, setDetail] =
     React.useState<GetRequestStatusResponseDto | null>(null);
@@ -132,7 +136,20 @@ export function M4RequestsClient({
   const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const listGuardRef = React.useRef(createLatestRequestGuard());
-  const detailGuardRef = React.useRef(createLatestRequestGuard());
+  const detailGuardRef = React.useRef(
+    createSelectionDetailGuard(initialSelection),
+  );
+
+  const selectRequest = React.useCallback((nextId: string | null): void => {
+    if (detailGuardRef.current.currentId() === nextId) return;
+    detailGuardRef.current.select(nextId);
+    setSelectedId(nextId);
+    setDetail(null);
+    setActionError(null);
+    setActionNotice(null);
+    setTransitionNote("");
+    setResponseText("");
+  }, []);
 
   React.useEffect(() => {
     const listGuard = listGuardRef.current;
@@ -194,7 +211,9 @@ export function M4RequestsClient({
   const loadDetail = React.useCallback(
     async (requestId: string): Promise<void> => {
       const guard = detailGuardRef.current;
-      const { seq, signal } = guard.begin();
+      const started = guard.beginFor(requestId);
+      if (started === null) return;
+      const { seq, signal } = started;
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -207,13 +226,13 @@ export function M4RequestsClient({
             signal,
           },
         );
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, requestId)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, requestId)) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load request details."));
           setDetail(null);
@@ -226,10 +245,10 @@ export function M4RequestsClient({
         }
         setDetail(parsed);
       } catch {
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, requestId)) return;
         setActionError("Network error while loading request details.");
       } finally {
-        if (guard.isCurrent(seq)) {
+        if (guard.isCurrentFor(seq, requestId)) {
           setLoadingDetail(false);
         }
       }
@@ -249,10 +268,11 @@ export function M4RequestsClient({
 
   const refreshAll = React.useCallback((): void => {
     void loadList(roleFilter, statusFilter);
-    if (selectedId !== null) {
-      void loadDetail(selectedId);
+    const currentId = detailGuardRef.current.currentId();
+    if (currentId !== null) {
+      void loadDetail(currentId);
     }
-  }, [loadList, loadDetail, roleFilter, statusFilter, selectedId]);
+  }, [loadList, loadDetail, roleFilter, statusFilter]);
 
   const realtime = useWorkspaceRealtime({
     workspaceSlug,
@@ -324,12 +344,12 @@ export function M4RequestsClient({
       }
       setTitle("");
       setBody("");
-      setActionNotice(`Created request "${parsed.request.title}".`);
-      if (selectedId === parsed.request.id) {
+      if (detailGuardRef.current.matchesSelection(parsed.request.id)) {
         void loadDetail(parsed.request.id);
       } else {
-        setSelectedId(parsed.request.id);
+        selectRequest(parsed.request.id);
       }
+      setActionNotice(`Created request "${parsed.request.title}".`);
       await loadList(roleFilter, statusFilter);
     } catch {
       setCreateError("Network error while creating request.");
@@ -339,16 +359,22 @@ export function M4RequestsClient({
   }
 
   async function runTransition(
+    targetRequestId: string,
     action: string,
     extra: Readonly<Record<string, unknown>> = {},
   ): Promise<void> {
-    if (selectedId === null || busyAction) return;
+    if (
+      busyAction ||
+      !detailGuardRef.current.matchesSelection(targetRequestId)
+    ) {
+      return;
+    }
     setBusyAction(true);
     setActionError(null);
     setActionNotice(null);
     try {
       const res = await fetch(
-        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests/${encodeURIComponent(selectedId)}`,
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests/${encodeURIComponent(targetRequestId)}`,
         {
           method: "POST",
           headers: {
@@ -368,24 +394,37 @@ export function M4RequestsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
-        setActionError(readApiError(raw, `Unable to execute ${action}.`));
+        if (detailGuardRef.current.matchesSelection(targetRequestId)) {
+          setActionError(readApiError(raw, `Unable to execute ${action}.`));
+        }
         return;
       }
-      setTransitionNote("");
-      setResponseText("");
-      setActionNotice(`Action "${action}" recorded.`);
+      const stillSelected =
+        detailGuardRef.current.matchesSelection(targetRequestId);
+      if (stillSelected) {
+        setTransitionNote("");
+        setResponseText("");
+        setActionNotice(`Action "${action}" recorded.`);
+      }
       await Promise.all([
         loadList(roleFilter, statusFilter),
-        loadDetail(selectedId),
+        stillSelected ? loadDetail(targetRequestId) : Promise.resolve(),
       ]);
     } catch {
-      setActionError("Network error while updating request.");
+      if (detailGuardRef.current.matchesSelection(targetRequestId)) {
+        setActionError("Network error while updating request.");
+      }
     } finally {
       setBusyAction(false);
     }
   }
 
-  const req = detail?.request ?? null;
+  const activeDetail = resolveActiveDetail(
+    detail,
+    selectedId,
+    (d) => d.request.id,
+  );
+  const req = activeDetail?.request ?? null;
   const isRequester =
     req !== null && req.requesterParticipantId === viewerParticipantId;
   const isAssignee =
@@ -720,7 +759,7 @@ export function M4RequestsClient({
                             className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
                             data-testid="request-list-item"
                             data-request-id={item.id}
-                            onClick={() => setSelectedId(item.id)}
+                            onClick={() => selectRequest(item.id)}
                           >
                             <span className="flex w-full items-center justify-between gap-2">
                               <span className="truncate font-medium">
@@ -780,7 +819,7 @@ export function M4RequestsClient({
 
                 {loadingDetail ? (
                   <p className="text-sm text-ink-muted">Loading request...</p>
-                ) : req === null || detail === null ? (
+                ) : req === null || activeDetail === null ? (
                   <p className="text-sm text-ink-muted">
                     Select a request to inspect its timeline and perform
                     transitions.
@@ -856,7 +895,9 @@ export function M4RequestsClient({
                               variant="primary"
                               size="sm"
                               disabled={busyAction}
-                              onClick={() => void runTransition("accept")}
+                              onClick={() =>
+                                void runTransition(req.id, "accept")
+                              }
                             >
                               Accept
                             </Button>
@@ -871,6 +912,7 @@ export function M4RequestsClient({
                               disabled={busyAction}
                               onClick={() =>
                                 void runTransition(
+                                  req.id,
                                   "decline",
                                   transitionNote.trim() !== ""
                                     ? { reason: transitionNote.trim() }
@@ -893,7 +935,7 @@ export function M4RequestsClient({
                                 busyAction || responseText.trim() === ""
                               }
                               onClick={() =>
-                                void runTransition("respond", {
+                                void runTransition(req.id, "respond", {
                                   text: responseText.trim(),
                                 })
                               }
@@ -912,7 +954,7 @@ export function M4RequestsClient({
                                 busyAction || transitionNote.trim() === ""
                               }
                               onClick={() =>
-                                void runTransition("ask_input", {
+                                void runTransition(req.id, "ask_input", {
                                   question: transitionNote.trim(),
                                 })
                               }
@@ -930,6 +972,7 @@ export function M4RequestsClient({
                               disabled={busyAction}
                               onClick={() =>
                                 void runTransition(
+                                  req.id,
                                   "fail",
                                   transitionNote.trim() !== ""
                                     ? { reason: transitionNote.trim() }
@@ -950,7 +993,7 @@ export function M4RequestsClient({
                                 busyAction || transitionNote.trim() === ""
                               }
                               onClick={() =>
-                                void runTransition("provide_input", {
+                                void runTransition(req.id, "provide_input", {
                                   answer: transitionNote.trim(),
                                 })
                               }
@@ -968,6 +1011,7 @@ export function M4RequestsClient({
                                 disabled={busyAction}
                                 onClick={() =>
                                   void runTransition(
+                                    req.id,
                                     "complete",
                                     transitionNote.trim() !== ""
                                       ? { note: transitionNote.trim() }
@@ -985,7 +1029,7 @@ export function M4RequestsClient({
                                   busyAction || transitionNote.trim() === ""
                                 }
                                 onClick={() =>
-                                  void runTransition("return", {
+                                  void runTransition(req.id, "return", {
                                     feedback: transitionNote.trim(),
                                   })
                                 }
@@ -1003,6 +1047,7 @@ export function M4RequestsClient({
                               disabled={busyAction}
                               onClick={() =>
                                 void runTransition(
+                                  req.id,
                                   "cancel",
                                   transitionNote.trim() !== ""
                                     ? { reason: transitionNote.trim() }
@@ -1022,6 +1067,7 @@ export function M4RequestsClient({
                               disabled={busyAction}
                               onClick={() =>
                                 void runTransition(
+                                  req.id,
                                   "admin_cancel",
                                   transitionNote.trim() !== ""
                                     ? { reason: transitionNote.trim() }
@@ -1036,13 +1082,13 @@ export function M4RequestsClient({
                       </div>
                     ) : null}
 
-                    {detail.responses.length > 0 ? (
+                    {activeDetail.responses.length > 0 ? (
                       <div className="space-y-2">
                         <h2 className="text-sm font-semibold text-ink">
-                          Responses ({detail.responses.length})
+                          Responses ({activeDetail.responses.length})
                         </h2>
                         <ol className="space-y-2">
-                          {detail.responses.map((resp) => (
+                          {activeDetail.responses.map((resp) => (
                             <li
                               key={resp.id}
                               className="rounded-lg border border-edge bg-surface-subtle p-3 text-sm"
@@ -1064,10 +1110,10 @@ export function M4RequestsClient({
 
                     <div className="space-y-2">
                       <h2 className="text-sm font-semibold text-ink">
-                        Transition history ({detail.transitions.length})
+                        Transition history ({activeDetail.transitions.length})
                       </h2>
                       <ol className="space-y-2">
-                        {detail.transitions.map((tr) => (
+                        {activeDetail.transitions.map((tr) => (
                           <li
                             key={tr.id}
                             className="rounded-lg border border-edge p-2.5 text-xs"

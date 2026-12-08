@@ -10,6 +10,7 @@ import { POST as postRequestActionRoute } from "../src/app/api/workspaces/[works
 import { POST as postRequestRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/route";
 import {
   createLatestRequestGuard,
+  createSelectionDetailGuard,
   filterAttachableCleanArtefacts,
   getAssigneeRequestActions,
   getRecipientHandoffActions,
@@ -17,6 +18,7 @@ import {
   parseListArtefactsResponse,
   parseListRequestsResponse,
   realtimeStatusBadgeTone,
+  resolveActiveDetail,
 } from "../src/lib/m4-client-model";
 import {
   createPendingSubmission,
@@ -780,5 +782,34 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  test("keeps detail refreshes and rendered details bound to the active selection", () => {
+    const guard = createSelectionDetailGuard(HANDOFF_ID);
+    const first = guard.beginFor(HANDOFF_ID);
+    expect(first).not.toBeNull();
+    if (first === null) return;
+    expect(guard.isCurrentFor(first.seq, HANDOFF_ID)).toBe(true);
+
+    guard.select(REQ_ID);
+    expect(first.signal.aborted).toBe(true);
+    expect(guard.isCurrentFor(first.seq, HANDOFF_ID)).toBe(false);
+    expect(guard.matchesSelection(HANDOFF_ID)).toBe(false);
+    expect(guard.matchesSelection(REQ_ID)).toBe(true);
+
+    const second = guard.beginFor(REQ_ID);
+    expect(second).not.toBeNull();
+    if (second === null) return;
+
+    const staleRefresh = guard.beginFor(HANDOFF_ID);
+    expect(staleRefresh).toBeNull();
+    expect(second.signal.aborted).toBe(false);
+    expect(guard.isCurrentFor(second.seq, REQ_ID)).toBe(true);
+
+    const detailA = { id: HANDOFF_ID, title: "Handoff A" };
+    const detailB = { id: REQ_ID, title: "Handoff B" };
+    expect(resolveActiveDetail(detailA, REQ_ID, (d) => d.id)).toBeNull();
+    expect(resolveActiveDetail(detailB, REQ_ID, (d) => d.id)).toEqual(detailB);
+    expect(resolveActiveDetail(detailB, null, (d) => d.id)).toBeNull();
   });
 });

@@ -1342,6 +1342,53 @@ export function createLatestRequestGuard(): LatestRequestGuard {
   };
 }
 
+export interface SelectionDetailGuard {
+  readonly select: (id: string | null) => void;
+  readonly currentId: () => string | null;
+  readonly beginFor: (
+    targetId: string,
+  ) => { readonly seq: number; readonly signal: AbortSignal } | null;
+  readonly isCurrentFor: (seq: number, targetId: string) => boolean;
+  readonly matchesSelection: (targetId: string) => boolean;
+  readonly abort: () => void;
+}
+
+export function createSelectionDetailGuard(
+  initialSelectedId: string | null,
+): SelectionDetailGuard {
+  const inner = createLatestRequestGuard();
+  let selectedId = initialSelectedId;
+  return {
+    select: (id) => {
+      selectedId = id;
+      inner.abort();
+    },
+    currentId: () => selectedId,
+    beginFor: (targetId) => {
+      if (selectedId === null || selectedId !== targetId) {
+        return null;
+      }
+      return inner.begin();
+    },
+    isCurrentFor: (seq, targetId) =>
+      selectedId !== null && selectedId === targetId && inner.isCurrent(seq),
+    matchesSelection: (targetId) =>
+      selectedId !== null && selectedId === targetId,
+    abort: () => {
+      inner.abort();
+    },
+  };
+}
+
+export function resolveActiveDetail<T>(
+  detail: T | null,
+  selectedId: string | null,
+  readId: (value: T) => string,
+): T | null {
+  if (detail === null || selectedId === null) return null;
+  return readId(detail) === selectedId ? detail : null;
+}
+
 export interface AssigneeRequestActions {
   readonly canAccept: boolean;
   readonly canDecline: boolean;

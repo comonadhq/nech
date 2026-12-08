@@ -41,6 +41,7 @@ import * as React from "react";
 import {
   artefactScanTone,
   createLatestRequestGuard,
+  createSelectionDetailGuard,
   formatByteSize,
   formatUtcDateTime,
   getRecipientHandoffActions,
@@ -55,6 +56,7 @@ import {
   parseListRequestsResponse,
   parseNewlineItems,
   realtimeStatusBadgeTone,
+  resolveActiveDetail,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError, readJsonSafe } from "../lib/shared";
@@ -129,8 +131,10 @@ export function M4HandoffsClient({
     React.useState<readonly HandoffSummaryDto[]>(initialHandoffs);
   const [roleFilter, setRoleFilter] = React.useState<RoleFilter>("any");
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
+  const initialSelection =
+    initialSelectedHandoffId ?? initialHandoffs[0]?.id ?? null;
   const [selectedId, setSelectedId] = React.useState<string | null>(
-    initialSelectedHandoffId ?? initialHandoffs[0]?.id ?? null,
+    initialSelection,
   );
   const [detail, setDetail] = React.useState<GetHandoffResponseDto | null>(
     null,
@@ -173,9 +177,22 @@ export function M4HandoffsClient({
   );
 
   const listGuardRef = React.useRef(createLatestRequestGuard());
-  const detailGuardRef = React.useRef(createLatestRequestGuard());
+  const detailGuardRef = React.useRef(
+    createSelectionDetailGuard(initialSelection),
+  );
   const pickerArtefactsGuardRef = React.useRef(createLatestRequestGuard());
   const pickerRequestsGuardRef = React.useRef(createLatestRequestGuard());
+
+  const selectHandoff = React.useCallback((nextId: string | null): void => {
+    if (detailGuardRef.current.currentId() === nextId) return;
+    detailGuardRef.current.select(nextId);
+    setSelectedId(nextId);
+    setDetail(null);
+    setActionError(null);
+    setActionNotice(null);
+    setTransitionNote("");
+    setResultSummary("");
+  }, []);
 
   React.useEffect(() => {
     const listGuard = listGuardRef.current;
@@ -241,7 +258,9 @@ export function M4HandoffsClient({
   const loadDetail = React.useCallback(
     async (handoffId: string): Promise<void> => {
       const guard = detailGuardRef.current;
-      const { seq, signal } = guard.begin();
+      const started = guard.beginFor(handoffId);
+      if (started === null) return;
+      const { seq, signal } = started;
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -254,13 +273,13 @@ export function M4HandoffsClient({
             signal,
           },
         );
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, handoffId)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, handoffId)) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load handoff details."));
           setDetail(null);
@@ -273,10 +292,10 @@ export function M4HandoffsClient({
         }
         setDetail(parsed);
       } catch {
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, handoffId)) return;
         setActionError("Network error while loading handoff details.");
       } finally {
-        if (guard.isCurrent(seq)) {
+        if (guard.isCurrentFor(seq, handoffId)) {
           setLoadingDetail(false);
         }
       }
@@ -296,10 +315,11 @@ export function M4HandoffsClient({
 
   const refreshAll = React.useCallback((): void => {
     void loadList(roleFilter, statusFilter);
-    if (selectedId !== null) {
-      void loadDetail(selectedId);
+    const currentId = detailGuardRef.current.currentId();
+    if (currentId !== null) {
+      void loadDetail(currentId);
     }
-  }, [loadList, loadDetail, roleFilter, statusFilter, selectedId]);
+  }, [loadList, loadDetail, roleFilter, statusFilter]);
 
   const refreshPickerArtefacts = React.useCallback(async (): Promise<void> => {
     const guard = pickerArtefactsGuardRef.current;
@@ -478,12 +498,12 @@ export function M4HandoffsClient({
       setDecisionsText("");
       setConstraintsText("");
       setSelectedArtefactIds([]);
-      setActionNotice(`Created handoff "${parsed.handoff.title}".`);
-      if (selectedId === parsed.handoff.id) {
+      if (detailGuardRef.current.matchesSelection(parsed.handoff.id)) {
         void loadDetail(parsed.handoff.id);
       } else {
-        setSelectedId(parsed.handoff.id);
+        selectHandoff(parsed.handoff.id);
       }
+      setActionNotice(`Created handoff "${parsed.handoff.title}".`);
       await loadList(roleFilter, statusFilter);
     } catch {
       setCreateError("Network error while creating handoff.");
@@ -493,16 +513,22 @@ export function M4HandoffsClient({
   }
 
   async function runTransition(
+    targetHandoffId: string,
     action: string,
     extra: Readonly<Record<string, unknown>> = {},
   ): Promise<void> {
-    if (selectedId === null || busyAction) return;
+    if (
+      busyAction ||
+      !detailGuardRef.current.matchesSelection(targetHandoffId)
+    ) {
+      return;
+    }
     setBusyAction(true);
     setActionError(null);
     setActionNotice(null);
     try {
       const res = await fetch(
-        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/handoffs/${encodeURIComponent(selectedId)}`,
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/handoffs/${encodeURIComponent(targetHandoffId)}`,
         {
           method: "POST",
           headers: {
@@ -522,31 +548,44 @@ export function M4HandoffsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
-        setActionError(readApiError(raw, `Unable to execute ${action}.`));
+        if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
+          setActionError(readApiError(raw, `Unable to execute ${action}.`));
+        }
         return;
       }
-      setTransitionNote("");
-      setResultSummary("");
-      setActionNotice(`Handoff action "${action}" recorded.`);
+      const stillSelected =
+        detailGuardRef.current.matchesSelection(targetHandoffId);
+      if (stillSelected) {
+        setTransitionNote("");
+        setResultSummary("");
+        setActionNotice(`Handoff action "${action}" recorded.`);
+      }
       await Promise.all([
         loadList(roleFilter, statusFilter),
-        loadDetail(selectedId),
+        stillSelected ? loadDetail(targetHandoffId) : Promise.resolve(),
       ]);
     } catch {
-      setActionError("Network error while updating handoff.");
+      if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
+        setActionError("Network error while updating handoff.");
+      }
     } finally {
       setBusyAction(false);
     }
   }
 
-  async function handleExportZip(): Promise<void> {
-    if (selectedId === null || busyAction) return;
+  async function handleExportZip(targetHandoffId: string): Promise<void> {
+    if (
+      busyAction ||
+      !detailGuardRef.current.matchesSelection(targetHandoffId)
+    ) {
+      return;
+    }
     setBusyAction(true);
     setActionError(null);
     setActionNotice(null);
     try {
       const res = await fetch(
-        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/handoffs/${encodeURIComponent(selectedId)}/export`,
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/handoffs/${encodeURIComponent(targetHandoffId)}/export`,
         {
           method: "POST",
           headers: {
@@ -562,25 +601,38 @@ export function M4HandoffsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
-        setActionError(readApiError(raw, "Unable to request ZIP export."));
+        if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
+          setActionError(readApiError(raw, "Unable to request ZIP export."));
+        }
         return;
       }
       const parsed = parseExportHandoffResponse(raw);
       if (parsed === undefined) {
-        setActionError("Received an invalid export response.");
+        if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
+          setActionError("Received an invalid export response.");
+        }
         return;
       }
-      setDetailTab("exports");
-      setActionNotice(`ZIP export queued (${parsed.export.status}).`);
-      await loadDetail(selectedId);
+      if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
+        setDetailTab("exports");
+        setActionNotice(`ZIP export queued (${parsed.export.status}).`);
+        await loadDetail(targetHandoffId);
+      }
     } catch {
-      setActionError("Network error while requesting ZIP export.");
+      if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
+        setActionError("Network error while requesting ZIP export.");
+      }
     } finally {
       setBusyAction(false);
     }
   }
 
-  const ho = detail?.handoff ?? null;
+  const activeDetail = resolveActiveDetail(
+    detail,
+    selectedId,
+    (d) => d.handoff.id,
+  );
+  const ho = activeDetail?.handoff ?? null;
   const isSender =
     ho !== null && ho.senderParticipantId === viewerParticipantId;
   const isRecipient =
@@ -1009,7 +1061,7 @@ export function M4HandoffsClient({
                             className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
                             data-testid="handoff-list-item"
                             data-handoff-id={item.id}
-                            onClick={() => setSelectedId(item.id)}
+                            onClick={() => selectHandoff(item.id)}
                           >
                             <span className="flex w-full items-center justify-between gap-2">
                               <span className="truncate font-medium">
@@ -1058,7 +1110,7 @@ export function M4HandoffsClient({
                       size="sm"
                       disabled={busyAction}
                       data-testid="export-handoff-zip-button"
-                      onClick={() => void handleExportZip()}
+                      onClick={() => void handleExportZip(ho.id)}
                     >
                       <Package className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Export ZIP</span>
@@ -1080,7 +1132,7 @@ export function M4HandoffsClient({
 
                 {loadingDetail ? (
                   <p className="text-sm text-ink-muted">Loading handoff...</p>
-                ) : ho === null || detail === null ? (
+                ) : ho === null || activeDetail === null ? (
                   <p className="text-sm text-ink-muted">
                     Select a handoff to view live-evaluated evidence, preview
                     HANDOFF.md, or export a deterministic ZIP bundle.
@@ -1095,14 +1147,14 @@ export function M4HandoffsClient({
                         {ho.status}
                       </Badge>
                       <Badge tone="neutral">
-                        {detail.manifest.schemaVersion}
+                        {activeDetail.manifest.schemaVersion}
                       </Badge>
-                      {detail.manifest.redactedItemCount > 0 ? (
+                      {activeDetail.manifest.redactedItemCount > 0 ? (
                         <Badge
                           tone="warning"
                           data-testid="redacted-count-badge"
                         >
-                          {detail.manifest.redactedItemCount} redacted
+                          {activeDetail.manifest.redactedItemCount} redacted
                         </Badge>
                       ) : null}
                     </div>
@@ -1125,7 +1177,7 @@ export function M4HandoffsClient({
                         <TabsTab value="markdown">HANDOFF.md</TabsTab>
                         <TabsTab value="manifest">Manifest JSON</TabsTab>
                         <TabsTab value="exports">
-                          ZIP Exports ({detail.exports.length})
+                          ZIP Exports ({activeDetail.exports.length})
                         </TabsTab>
                       </TabsList>
 
@@ -1169,15 +1221,15 @@ export function M4HandoffsClient({
 
                         <div className="space-y-2">
                           <h2 className="text-sm font-semibold text-ink">
-                            Evidence items ({detail.items.length})
+                            Evidence items ({activeDetail.items.length})
                           </h2>
-                          {detail.items.length === 0 ? (
+                          {activeDetail.items.length === 0 ? (
                             <p className="text-xs text-ink-muted">
                               No bundled evidence items.
                             </p>
                           ) : (
                             <ol className="space-y-2">
-                              {detail.items.map((item) =>
+                              {activeDetail.items.map((item) =>
                                 item.redacted ? (
                                   <li
                                     key={item.itemId}
@@ -1305,6 +1357,7 @@ export function M4HandoffsClient({
                                   disabled={busyAction}
                                   onClick={() =>
                                     void runTransition(
+                                      ho.id,
                                       "accept",
                                       transitionNote.trim() !== ""
                                         ? { note: transitionNote.trim() }
@@ -1327,7 +1380,7 @@ export function M4HandoffsClient({
                                     busyAction || resultSummary.trim() === ""
                                   }
                                   onClick={() =>
-                                    void runTransition("return_result", {
+                                    void runTransition(ho.id, "return_result", {
                                       resultSummary: resultSummary.trim(),
                                       ...(transitionNote.trim() !== ""
                                         ? { note: transitionNote.trim() }
@@ -1350,9 +1403,13 @@ export function M4HandoffsClient({
                                     busyAction || transitionNote.trim() === ""
                                   }
                                   onClick={() =>
-                                    void runTransition("ask_clarification", {
-                                      note: transitionNote.trim(),
-                                    })
+                                    void runTransition(
+                                      ho.id,
+                                      "ask_clarification",
+                                      {
+                                        note: transitionNote.trim(),
+                                      },
+                                    )
                                   }
                                 >
                                   Ask clarification
@@ -1369,6 +1426,7 @@ export function M4HandoffsClient({
                                   disabled={busyAction}
                                   onClick={() =>
                                     void runTransition(
+                                      ho.id,
                                       "decline",
                                       transitionNote.trim() !== ""
                                         ? { note: transitionNote.trim() }
@@ -1391,6 +1449,7 @@ export function M4HandoffsClient({
                                   }
                                   onClick={() =>
                                     void runTransition(
+                                      ho.id,
                                       "provide_clarification",
                                       {
                                         note: transitionNote.trim(),
@@ -1410,6 +1469,7 @@ export function M4HandoffsClient({
                                   disabled={busyAction}
                                   onClick={() =>
                                     void runTransition(
+                                      ho.id,
                                       "complete",
                                       transitionNote.trim() !== ""
                                         ? { note: transitionNote.trim() }
@@ -1429,6 +1489,7 @@ export function M4HandoffsClient({
                                   disabled={busyAction}
                                   onClick={() =>
                                     void runTransition(
+                                      ho.id,
                                       "cancel",
                                       transitionNote.trim() !== ""
                                         ? { note: transitionNote.trim() }
@@ -1448,6 +1509,7 @@ export function M4HandoffsClient({
                                   disabled={busyAction}
                                   onClick={() =>
                                     void runTransition(
+                                      ho.id,
                                       "admin_cancel",
                                       transitionNote.trim() !== ""
                                         ? { reason: transitionNote.trim() }
@@ -1468,7 +1530,7 @@ export function M4HandoffsClient({
                           data-testid="handoff-markdown-preview"
                           className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
                         >
-                          {detail.markdown}
+                          {activeDetail.markdown}
                         </pre>
                       </TabsPanel>
 
@@ -1477,7 +1539,7 @@ export function M4HandoffsClient({
                           data-testid="handoff-manifest-preview"
                           className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
                         >
-                          {JSON.stringify(detail.manifest, null, 2)}
+                          {JSON.stringify(activeDetail.manifest, null, 2)}
                         </pre>
                       </TabsPanel>
 
@@ -1492,9 +1554,7 @@ export function M4HandoffsClient({
                             variant="secondary"
                             size="sm"
                             onClick={() => {
-                              if (selectedId !== null) {
-                                void loadDetail(selectedId);
-                              }
+                              void loadDetail(ho.id);
                             }}
                           >
                             <RefreshCw
@@ -1505,7 +1565,7 @@ export function M4HandoffsClient({
                           </Button>
                         </div>
 
-                        {detail.exports.length === 0 ? (
+                        {activeDetail.exports.length === 0 ? (
                           <p className="text-sm text-ink-muted">
                             No ZIP exports requested yet. Click &ldquo;Export
                             ZIP&rdquo; above to build a deterministic archive.
@@ -1515,7 +1575,7 @@ export function M4HandoffsClient({
                             className="space-y-2"
                             data-testid="handoff-exports-list"
                           >
-                            {detail.exports.map((exp) => {
+                            {activeDetail.exports.map((exp) => {
                               const downloadable =
                                 exp.status === "ready" &&
                                 exp.artefactId !== null &&

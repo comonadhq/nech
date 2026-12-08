@@ -40,12 +40,14 @@ import * as React from "react";
 import {
   artefactScanTone,
   createLatestRequestGuard,
+  createSelectionDetailGuard,
   formatByteSize,
   formatUtcDateTime,
   parseGetArtefactResponse,
   parseListArtefactsResponse,
   parsePublishArtefactResponse,
   realtimeStatusBadgeTone,
+  resolveActiveDetail,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError, readJsonSafe } from "../lib/shared";
@@ -80,8 +82,10 @@ export function M4ArtefactsClient({
   const [conversationFilter, setConversationFilter] =
     React.useState<string>("all");
   const [includeRevoked, setIncludeRevoked] = React.useState(false);
+  const initialSelection =
+    initialSelectedArtefactId ?? initialArtefacts[0]?.id ?? null;
   const [selectedId, setSelectedId] = React.useState<string | null>(
-    initialSelectedArtefactId ?? initialArtefacts[0]?.id ?? null,
+    initialSelection,
   );
   const [detail, setDetail] = React.useState<GetArtefactResponseDto | null>(
     null,
@@ -105,7 +109,19 @@ export function M4ArtefactsClient({
   const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const listGuardRef = React.useRef(createLatestRequestGuard());
-  const detailGuardRef = React.useRef(createLatestRequestGuard());
+  const detailGuardRef = React.useRef(
+    createSelectionDetailGuard(initialSelection),
+  );
+
+  const selectArtefact = React.useCallback((nextId: string | null): void => {
+    if (detailGuardRef.current.currentId() === nextId) return;
+    detailGuardRef.current.select(nextId);
+    setSelectedId(nextId);
+    setDetail(null);
+    setActionError(null);
+    setActionNotice(null);
+    setRevokeReason("");
+  }, []);
 
   React.useEffect(() => {
     const listGuard = listGuardRef.current;
@@ -171,7 +187,9 @@ export function M4ArtefactsClient({
   const loadDetail = React.useCallback(
     async (artefactId: string): Promise<void> => {
       const guard = detailGuardRef.current;
-      const { seq, signal } = guard.begin();
+      const started = guard.beginFor(artefactId);
+      if (started === null) return;
+      const { seq, signal } = started;
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -186,13 +204,13 @@ export function M4ArtefactsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, artefactId)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, artefactId)) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load artefact details."));
           setDetail(null);
@@ -205,10 +223,10 @@ export function M4ArtefactsClient({
         }
         setDetail(parsed);
       } catch {
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, artefactId)) return;
         setActionError("Network error while loading artefact details.");
       } finally {
-        if (guard.isCurrent(seq)) {
+        if (guard.isCurrentFor(seq, artefactId)) {
           setLoadingDetail(false);
         }
       }
@@ -228,10 +246,11 @@ export function M4ArtefactsClient({
 
   const refreshAll = React.useCallback((): void => {
     void loadList(conversationFilter, includeRevoked);
-    if (selectedId !== null) {
-      void loadDetail(selectedId);
+    const currentId = detailGuardRef.current.currentId();
+    if (currentId !== null) {
+      void loadDetail(currentId);
     }
-  }, [loadList, loadDetail, conversationFilter, includeRevoked, selectedId]);
+  }, [loadList, loadDetail, conversationFilter, includeRevoked]);
 
   const realtime = useWorkspaceRealtime({
     workspaceSlug,
@@ -305,14 +324,14 @@ export function M4ArtefactsClient({
       setUploadDescription("");
       setSelectedFile(null);
       setFileInputKey((k) => k + 1);
+      if (detailGuardRef.current.matchesSelection(parsed.artefact.id)) {
+        void loadDetail(parsed.artefact.id);
+      } else {
+        selectArtefact(parsed.artefact.id);
+      }
       setActionNotice(
         `Uploaded "${parsed.version.filename}" (v${parsed.version.versionNumber}, scan: ${parsed.version.scanStatus}).`,
       );
-      if (selectedId === parsed.artefact.id) {
-        void loadDetail(parsed.artefact.id);
-      } else {
-        setSelectedId(parsed.artefact.id);
-      }
       await loadList(conversationFilter, includeRevoked);
     } catch {
       setUploadError("Network error while uploading artefact.");
@@ -322,16 +341,22 @@ export function M4ArtefactsClient({
   }
 
   async function handleRevoke(
+    targetArtefactId: string,
     action: "revoke" | "admin_revoke",
     versionNumber?: number,
   ): Promise<void> {
-    if (selectedId === null || busyAction) return;
+    if (
+      busyAction ||
+      !detailGuardRef.current.matchesSelection(targetArtefactId)
+    ) {
+      return;
+    }
     setBusyAction(true);
     setActionError(null);
     setActionNotice(null);
     try {
       const res = await fetch(
-        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts/${encodeURIComponent(selectedId)}`,
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts/${encodeURIComponent(targetArtefactId)}`,
         {
           method: "POST",
           headers: {
@@ -353,27 +378,40 @@ export function M4ArtefactsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
-        setActionError(readApiError(raw, "Unable to revoke artefact."));
+        if (detailGuardRef.current.matchesSelection(targetArtefactId)) {
+          setActionError(readApiError(raw, "Unable to revoke artefact."));
+        }
         return;
       }
-      setRevokeReason("");
-      setActionNotice(
-        versionNumber !== undefined
-          ? `Revoked version v${versionNumber}.`
-          : "Revoked artefact.",
-      );
+      const stillSelected =
+        detailGuardRef.current.matchesSelection(targetArtefactId);
+      if (stillSelected) {
+        setRevokeReason("");
+        setActionNotice(
+          versionNumber !== undefined
+            ? `Revoked version v${versionNumber}.`
+            : "Revoked artefact.",
+        );
+      }
       await Promise.all([
         loadList(conversationFilter, includeRevoked),
-        loadDetail(selectedId),
+        stillSelected ? loadDetail(targetArtefactId) : Promise.resolve(),
       ]);
     } catch {
-      setActionError("Network error while revoking artefact.");
+      if (detailGuardRef.current.matchesSelection(targetArtefactId)) {
+        setActionError("Network error while revoking artefact.");
+      }
     } finally {
       setBusyAction(false);
     }
   }
 
-  const art = detail?.artefact ?? null;
+  const activeDetail = resolveActiveDetail(
+    detail,
+    selectedId,
+    (d) => d.artefact.id,
+  );
+  const art = activeDetail?.artefact ?? null;
   const isAuthor =
     art !== null && art.createdByParticipantId === viewerParticipantId;
 
@@ -652,7 +690,7 @@ export function M4ArtefactsClient({
                             className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
                             data-testid="artefact-list-item"
                             data-artefact-id={item.id}
-                            onClick={() => setSelectedId(item.id)}
+                            onClick={() => selectArtefact(item.id)}
                           >
                             <span className="flex w-full items-center justify-between gap-2">
                               <span className="truncate font-medium">
@@ -708,7 +746,7 @@ export function M4ArtefactsClient({
 
                 {loadingDetail ? (
                   <p className="text-sm text-ink-muted">Loading artefact...</p>
-                ) : art === null || detail === null ? (
+                ) : art === null || activeDetail === null ? (
                   <p className="text-sm text-ink-muted">
                     Select an artefact to inspect versions, scan status, inline
                     preview, and download links.
@@ -729,35 +767,36 @@ export function M4ArtefactsClient({
                       </span>
                     </div>
 
-                    {detail.content !== null ? (
+                    {activeDetail.content !== null ? (
                       <div
                         className="space-y-1.5"
                         data-testid="artefact-inline-preview"
                       >
                         <h2 className="text-sm font-semibold text-ink">
-                          Inline UTF-8 preview (v{detail.contentVersionNumber})
-                          {detail.contentTruncated ? " · truncated" : ""}
+                          Inline UTF-8 preview (v
+                          {activeDetail.contentVersionNumber})
+                          {activeDetail.contentTruncated ? " · truncated" : ""}
                         </h2>
                         <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink">
-                          {detail.content}
+                          {activeDetail.content}
                         </pre>
                       </div>
-                    ) : detail.previewUnavailableReason !== null ? (
+                    ) : activeDetail.previewUnavailableReason !== null ? (
                       <p
                         className="text-xs text-ink-muted"
                         data-testid="artefact-preview-unavailable"
                       >
                         Inline preview unavailable:{" "}
-                        {detail.previewUnavailableReason}
+                        {activeDetail.previewUnavailableReason}
                       </p>
                     ) : null}
 
                     <div className="space-y-2">
                       <h2 className="text-sm font-semibold text-ink">
-                        Versions ({detail.versions.length})
+                        Versions ({activeDetail.versions.length})
                       </h2>
                       <ol className="space-y-2">
-                        {detail.versions.map((ver) => {
+                        {activeDetail.versions.map((ver) => {
                           const verRevoked =
                             art.revokedAt !== null || ver.revokedAt !== null;
                           const canDownload =
@@ -822,6 +861,7 @@ export function M4ArtefactsClient({
                                     disabled={busyAction}
                                     onClick={() =>
                                       void handleRevoke(
+                                        art.id,
                                         isAuthor ? "revoke" : "admin_revoke",
                                         ver.versionNumber,
                                       )
@@ -866,7 +906,9 @@ export function M4ArtefactsClient({
                               variant="danger"
                               size="sm"
                               disabled={busyAction}
-                              onClick={() => void handleRevoke("revoke")}
+                              onClick={() =>
+                                void handleRevoke(art.id, "revoke")
+                              }
                             >
                               <ShieldOff
                                 className="h-3.5 w-3.5"
@@ -881,7 +923,9 @@ export function M4ArtefactsClient({
                               variant="danger"
                               size="sm"
                               disabled={busyAction}
-                              onClick={() => void handleRevoke("admin_revoke")}
+                              onClick={() =>
+                                void handleRevoke(art.id, "admin_revoke")
+                              }
                             >
                               <ShieldOff
                                 className="h-3.5 w-3.5"
