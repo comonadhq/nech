@@ -70,7 +70,7 @@ export const SecretPurposeSchema = Schema.Literals([
 ]);
 export const ParticipantScopeSchema = Schema.Literals([...PARTICIPANT_SCOPES]);
 
-const ProviderSlugSchema = Schema.String.check(
+export const ProviderSlugSchema = Schema.String.check(
   Schema.isMinCodePoints(1),
   Schema.isMaxCodePoints(64),
   Schema.isPattern(/^\s*[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\s*$/, {

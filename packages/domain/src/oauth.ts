@@ -14,6 +14,7 @@ import { Effect, Schema } from "effect";
 import {
   ConnectionParticipantKindSchema,
   ParticipantScopeSchema,
+  ProviderSlugSchema,
   type ConnectionParticipantKind,
 } from "./connections";
 import {
@@ -531,17 +532,13 @@ export const ApproveOAuthTargetCreateSchema = Schema.Struct({
   mode: Schema.Literal("create"),
   displayName: NonBlankNameSchema,
   participantKind: ConnectionParticipantKindSchema,
-  provider: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-  ),
+  provider: Schema.optionalKey(ProviderSlugSchema),
 });
 
 export const ApproveOAuthTargetCreateExistingParticipantSchema = Schema.Struct({
   mode: Schema.Literal("existing-participant"),
   participantId: UuidStringSchema,
-  provider: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-  ),
+  provider: Schema.optionalKey(ProviderSlugSchema),
 });
 
 export const ApproveOAuthTargetSchema = Schema.Union([

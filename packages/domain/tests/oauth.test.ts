@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { Effect } from "effect";
+import { Effect, Exit, Schema } from "effect";
 import {
+  ApproveOAuthInputSchema,
   canonicalizeOAuthResource,
   matchesRegisteredRedirectUri,
   parseApproveOAuthCommand,
@@ -204,6 +205,39 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       }),
     );
     expect(parsedApprove.target.mode).toBe("create");
+
+    const nulProviderCreate = Schema.decodeUnknownExit(ApproveOAuthInputSchema)(
+      {
+        clientId: randomUUID(),
+        redirectUri: "http://127.0.0.1:8787/callback",
+        codeChallenge: "A".repeat(43),
+        codeChallengeMethod: "S256",
+        scopes: ["messages:read"],
+        target: {
+          mode: "create",
+          displayName: "Claude Desktop",
+          participantKind: "agent",
+          provider: "p\u0000",
+        },
+      },
+    );
+    expect(Exit.isFailure(nulProviderCreate)).toBe(true);
+
+    const nulProviderExisting = Schema.decodeUnknownExit(
+      ApproveOAuthInputSchema,
+    )({
+      clientId: randomUUID(),
+      redirectUri: "http://127.0.0.1:8787/callback",
+      codeChallenge: "A".repeat(43),
+      codeChallengeMethod: "S256",
+      scopes: ["messages:read"],
+      target: {
+        mode: "existing-participant",
+        participantId: randomUUID(),
+        provider: "p\u0000",
+      },
+    });
+    expect(Exit.isFailure(nulProviderExisting)).toBe(true);
 
     const connId = randomUUID();
     const parsedListSecrets = await Effect.runPromise(
