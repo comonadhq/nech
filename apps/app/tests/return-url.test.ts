@@ -6,6 +6,8 @@ import {
   enqueueEphemeralSecret,
   isSelectedConnectionCurrent,
   runGuardedConnectionEffect,
+  runRedriveWithLiveFilterReload,
+  type DeliveryFilterState,
 } from "../src/lib/connections-model";
 import {
   handleRevokeCredentialPost,
@@ -620,5 +622,61 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     const q3 = dismissCurrentEphemeralSecret(q2);
     expect(q3).toEqual(["whsec_bravo"]);
     expect(dismissCurrentEphemeralSecret(q3)).toEqual([]);
+  });
+
+  test("runRedriveWithLiveFilterReload reloads with mid-flight filter changes and skips reload after tab switch or failure", async () => {
+    let activeTab: "connections" | "deliveries" = "deliveries";
+    let currentFilters: DeliveryFilterState = {
+      status: "dead_letter",
+      connectionId: "conn-a",
+    };
+    const reloadedFilters: DeliveryFilterState[] = [];
+
+    const reloaded = await runRedriveWithLiveFilterReload({
+      executeRedrive: async () => {
+        await Promise.resolve();
+        currentFilters = { status: "sent", connectionId: "conn-b" };
+        return true;
+      },
+      getActiveTab: () => activeTab,
+      getCurrentFilters: () => currentFilters,
+      reloadDeliveries: async (filters) => {
+        reloadedFilters.push(filters);
+      },
+    });
+    expect(reloaded).toEqual({ status: "sent", connectionId: "conn-b" });
+    expect(reloadedFilters).toEqual([
+      { status: "sent", connectionId: "conn-b" },
+    ]);
+
+    const afterTabSwitch = await runRedriveWithLiveFilterReload({
+      executeRedrive: async () => {
+        await Promise.resolve();
+        activeTab = "connections";
+        return true;
+      },
+      getActiveTab: () => activeTab,
+      getCurrentFilters: () => currentFilters,
+      reloadDeliveries: async (filters) => {
+        reloadedFilters.push(filters);
+      },
+    });
+    expect(afterTabSwitch).toBeNull();
+    expect(reloadedFilters).toHaveLength(1);
+
+    activeTab = "deliveries";
+    const afterFailure = await runRedriveWithLiveFilterReload({
+      executeRedrive: async () => {
+        await Promise.resolve();
+        return false;
+      },
+      getActiveTab: () => activeTab,
+      getCurrentFilters: () => currentFilters,
+      reloadDeliveries: async (filters) => {
+        reloadedFilters.push(filters);
+      },
+    });
+    expect(afterFailure).toBeNull();
+    expect(reloadedFilters).toHaveLength(1);
   });
 });

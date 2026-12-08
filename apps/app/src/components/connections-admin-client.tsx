@@ -68,6 +68,7 @@ import {
   parseListSigningSecretsResponse,
   parseRedriveDeliveriesResponse,
   runGuardedConnectionEffect,
+  runRedriveWithLiveFilterReload,
   type DeliveryFilterState,
   type DeliveryStatusFilter,
   type ParticipantScopeDto,
@@ -1330,37 +1331,44 @@ export function ConnectionsAdminClient({
     setDeliveriesError(null);
     setRedriveSummary(null);
     try {
-      const res = await fetch(
-        `/api/workspaces/${encodedSlug}/deliveries/redrive`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json",
-          },
-          body: JSON.stringify({ mode: "single", deliveryId }),
+      await runRedriveWithLiveFilterReload({
+        executeRedrive: async () => {
+          const res = await fetch(
+            `/api/workspaces/${encodedSlug}/deliveries/redrive`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                accept: "application/json",
+              },
+              body: JSON.stringify({ mode: "single", deliveryId }),
+            },
+          );
+          const data = await readJsonSafely(res);
+          if (!res.ok) {
+            setDeliveriesError(
+              readApiError(data, "Unable to redrive delivery."),
+            );
+            return false;
+          }
+          const parsed = parseRedriveDeliveriesResponse(data);
+          if (parsed !== undefined) {
+            setRedriveSummary(
+              `Redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
+            );
+          }
+          return true;
         },
-      );
-      const data = await readJsonSafely(res);
-      if (!res.ok) {
-        setDeliveriesError(readApiError(data, "Unable to redrive delivery."));
-        return;
-      }
-      const parsed = parseRedriveDeliveriesResponse(data);
-      if (parsed !== undefined) {
-        setRedriveSummary(
-          `Redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
-        );
-      }
-      if (activeTabRef.current === "deliveries") {
-        const currentFilters = deliveryFiltersRef.current;
-        await loadDeliveriesPage({
-          status: currentFilters.status,
-          connectionId: currentFilters.connectionId,
-          beforeDeliveryId: undefined,
-          append: false,
-        });
-      }
+        getActiveTab: () => activeTabRef.current,
+        getCurrentFilters: () => deliveryFiltersRef.current,
+        reloadDeliveries: (currentFilters) =>
+          loadDeliveriesPage({
+            status: currentFilters.status,
+            connectionId: currentFilters.connectionId,
+            beforeDeliveryId: undefined,
+            append: false,
+          }),
+      });
     } catch {
       setDeliveriesError("Network error while redriving delivery.");
     } finally {
@@ -1374,39 +1382,44 @@ export function ConnectionsAdminClient({
     setDeliveriesError(null);
     setRedriveSummary(null);
     try {
-      const res = await fetch(
-        `/api/workspaces/${encodedSlug}/deliveries/redrive`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json",
-          },
-          body: JSON.stringify({ mode: "batch", connectionId, limit: 50 }),
+      await runRedriveWithLiveFilterReload({
+        executeRedrive: async () => {
+          const res = await fetch(
+            `/api/workspaces/${encodedSlug}/deliveries/redrive`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                accept: "application/json",
+              },
+              body: JSON.stringify({ mode: "batch", connectionId, limit: 50 }),
+            },
+          );
+          const data = await readJsonSafely(res);
+          if (!res.ok) {
+            setDeliveriesError(
+              readApiError(data, "Unable to batch redrive deliveries."),
+            );
+            return false;
+          }
+          const parsed = parseRedriveDeliveriesResponse(data);
+          if (parsed !== undefined) {
+            setRedriveSummary(
+              `Batch redrive complete — redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
+            );
+          }
+          return true;
         },
-      );
-      const data = await readJsonSafely(res);
-      if (!res.ok) {
-        setDeliveriesError(
-          readApiError(data, "Unable to batch redrive deliveries."),
-        );
-        return;
-      }
-      const parsed = parseRedriveDeliveriesResponse(data);
-      if (parsed !== undefined) {
-        setRedriveSummary(
-          `Batch redrive complete — redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
-        );
-      }
-      if (activeTabRef.current === "deliveries") {
-        const currentFilters = deliveryFiltersRef.current;
-        await loadDeliveriesPage({
-          status: currentFilters.status,
-          connectionId: currentFilters.connectionId,
-          beforeDeliveryId: undefined,
-          append: false,
-        });
-      }
+        getActiveTab: () => activeTabRef.current,
+        getCurrentFilters: () => deliveryFiltersRef.current,
+        reloadDeliveries: (currentFilters) =>
+          loadDeliveriesPage({
+            status: currentFilters.status,
+            connectionId: currentFilters.connectionId,
+            beforeDeliveryId: undefined,
+            append: false,
+          }),
+      });
     } catch {
       setDeliveriesError("Network error while batch redriving deliveries.");
     } finally {
@@ -2350,14 +2363,15 @@ export function ConnectionsAdminClient({
                       type="button"
                       variant="secondary"
                       disabled={loadingDeliveries}
-                      onClick={() =>
+                      onClick={() => {
+                        const currentFilters = deliveryFiltersRef.current;
                         void loadDeliveriesPage({
-                          status: deliveryStatusFilter,
-                          connectionId: deliveryConnectionFilter,
+                          status: currentFilters.status,
+                          connectionId: currentFilters.connectionId,
                           beforeDeliveryId: nextDeliveryCursor,
                           append: true,
-                        })
-                      }
+                        });
+                      }}
                     >
                       <span>Load older deliveries</span>
                     </Button>

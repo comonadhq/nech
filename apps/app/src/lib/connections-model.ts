@@ -428,6 +428,21 @@ export function areDeliveryFiltersEqual(
   );
 }
 
+export async function runRedriveWithLiveFilterReload(params: {
+  readonly executeRedrive: () => Promise<boolean>;
+  readonly getActiveTab: () => "connections" | "deliveries";
+  readonly getCurrentFilters: () => DeliveryFilterState;
+  readonly reloadDeliveries: (filters: DeliveryFilterState) => Promise<void>;
+}): Promise<DeliveryFilterState | null> {
+  const succeeded = await params.executeRedrive();
+  if (!succeeded || params.getActiveTab() !== "deliveries") {
+    return null;
+  }
+  const currentFilters = params.getCurrentFilters();
+  await params.reloadDeliveries(currentFilters);
+  return currentFilters;
+}
+
 export function enqueueEphemeralSecret<T>(
   queue: readonly T[],
   next: T,
