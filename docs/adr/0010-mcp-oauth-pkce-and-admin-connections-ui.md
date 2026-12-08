@@ -23,7 +23,7 @@ Three new `FORCE ROW LEVEL SECURITY` tables (`private.oauth_clients`, `private.o
 `nech_connection_writer` remains pinned strictly to its four `ADR 0008` tables (`participants`, `connections`, `private.credentials`, `private.connection_secrets`).
 `nech_oauth_writer` RLS allows `private.current_workspace_id() IS NULL` for unauthenticated `nech_runtime` token RPCs and enforces `workspace_id = private.current_workspace_id()` when set.
 `private.credentials` widens `credentials_token_prefix_check` to `('nech_pat_', 'nech_mcp_')` and adds `oauth_resource text` constrained to non-null if and only if `token_prefix = 'nech_mcp_'`.
-`private.credentials` RLS for `nech_oauth_writer` allows only `usage = 'bearer'`, `token_prefix = 'nech_mcp_'`, `principal_kind = 'machine'`, non-null `connection_id`, null `contact_id`, and non-identity `UPDATE` columns (`revoked_at`, `expires_at`, `updated_at`).
+`private.credentials` RLS for `nech_oauth_writer` allows only `usage = 'bearer'`, `token_prefix = 'nech_mcp_'`, `principal_kind = 'machine'`, non-null `connection_id`, null `contact_id`, and column `UPDATE` grants (`revoked_at`, `expires_at`, `revoked_by_participant_id`, `revoke_reason`).
 
 `private.rotate_credential_in_tx` rejects any row where `token_prefix = 'nech_mcp_'`, so PAT rotation can never convert `nech_mcp_` into `nech_pat_`.
 Only active human Workspace `owner` and `admin` roles can approve consent (`private.issue_oauth_authorization_code_in_tx`) on an active `public.connections` row (`transport = 'mcp'`).
