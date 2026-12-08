@@ -182,11 +182,19 @@ function resolveClientIp(
       ? env.remoteAddress.trim()
       : undefined;
   if (trustProxy) {
+    const flyClientIp = request.headers.get("fly-client-ip")?.trim();
+    if (flyClientIp !== undefined && flyClientIp !== "") {
+      return flyClientIp;
+    }
     const forwarded = request.headers.get("x-forwarded-for");
     if (forwarded !== null) {
-      const leftmost = forwarded.split(",")[0]?.trim();
-      if (leftmost !== undefined && leftmost !== "") {
-        return leftmost;
+      const hops = forwarded
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== "");
+      const rightmost = hops[hops.length - 1];
+      if (rightmost !== undefined) {
+        return rightmost;
       }
     }
   }

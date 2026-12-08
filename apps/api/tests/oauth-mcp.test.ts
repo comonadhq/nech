@@ -458,20 +458,46 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     });
     const proxyHandler = createBunApiFetchHandler(proxyApp);
     const p1 = await proxyHandler(
-      makeRegReq("203.0.113.7, 10.0.0.1"),
+      makeRegReq("1.1.1.1, 203.0.113.7"),
       fakeServer("10.0.0.1"),
     );
     expect(p1.status).toBe(201);
     const p2 = await proxyHandler(
-      makeRegReq("203.0.113.7, 10.0.0.2"),
+      makeRegReq("2.2.2.2, 203.0.113.7"),
       fakeServer("10.0.0.2"),
     );
     expect(p2.status).toBe(429);
     const p3 = await proxyHandler(
-      makeRegReq("203.0.113.8, 10.0.0.1"),
+      makeRegReq("1.1.1.1, 203.0.113.8"),
       fakeServer("10.0.0.1"),
     );
     expect(p3.status).toBe(201);
+    const makeFlyRegReq = (flyClientIp: string, xff: string) =>
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/register`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "fly-client-ip": flyClientIp,
+          "x-forwarded-for": xff,
+        },
+        body: JSON.stringify({
+          client_name: "Fly Proxy Client",
+          redirect_uris: ["http://127.0.0.1/cb"],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+        }),
+      });
+    const f1 = await proxyHandler(
+      makeFlyRegReq("198.51.100.77", "9.9.9.1, 10.0.0.1"),
+      fakeServer("10.0.0.1"),
+    );
+    expect(f1.status).toBe(201);
+    const f2 = await proxyHandler(
+      makeFlyRegReq("198.51.100.77", "9.9.9.2, 10.0.0.2"),
+      fakeServer("10.0.0.2"),
+    );
+    expect(f2.status).toBe(429);
 
     const confidentialRes = await registerClient(app, {
       token_endpoint_auth_method: "client_secret_basic",
