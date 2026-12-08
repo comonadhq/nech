@@ -247,6 +247,46 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       expect(retryWithCorrectVerifier.value._tag).toBe("CodeReplayed");
     }
 
+    const issuedSentinelChallenge = await issueCode(rlsDb, ownerA, {
+      clientId: client.clientId,
+      connectionId: conn.connectionId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeChallenge: "0".repeat(43),
+      scopes: ["messages:read"],
+    });
+    expect(issuedSentinelChallenge.ok).toBe(true);
+    if (!issuedSentinelChallenge.ok) {
+      throw new Error(issuedSentinelChallenge.error.reason);
+    }
+
+    const malformedVerifierExchange = await exchangeCode(rlsDb, {
+      code: issuedSentinelChallenge.value.code,
+      clientId: client.clientId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeVerifier: "x",
+    });
+    expect(malformedVerifierExchange).toEqual({
+      ok: true,
+      value: {
+        _tag: "InvalidGrant",
+        reason: "authorization code is invalid, expired, or mismatched",
+      },
+    });
+
+    const retryAfterMalformedVerifier = await exchangeCode(rlsDb, {
+      code: issuedSentinelChallenge.value.code,
+      clientId: client.clientId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeVerifier: makeVerifier().verifier,
+    });
+    expect(retryAfterMalformedVerifier.ok).toBe(true);
+    if (retryAfterMalformedVerifier.ok) {
+      expect(retryAfterMalformedVerifier.value._tag).toBe("CodeReplayed");
+    }
+
     const pkceGood = makeVerifier();
     const issuedGood = await issueCode(rlsDb, ownerA, {
       clientId: client.clientId,

@@ -559,7 +559,7 @@ export async function exchangeCode(
   }
   const computedChallenge = isValidPkceVerifier(input.codeVerifier)
     ? computePkceS256Challenge(input.codeVerifier)
-    : "0".repeat(43);
+    : null;
   const codeHash = hashBearerToken(input.code);
   const generatedAccess = generateOAuthToken(MCP_ACCESS_TOKEN_PREFIX);
   const generatedRefresh = generateOAuthToken(OAUTH_REFRESH_TOKEN_PREFIX);

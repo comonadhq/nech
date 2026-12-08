@@ -1077,8 +1077,6 @@ begin
      or p_client_id is null
      or p_redirect_uri is null
      or p_resource is null
-     or p_computed_code_challenge is null
-     or p_computed_code_challenge !~ '^[A-Za-z0-9_-]{43}$'
      or p_access_token_hash is null
      or p_access_token_hash !~ '^[0-9a-f]{64}$'
      or p_access_token_hint is null
@@ -1168,6 +1166,8 @@ begin
      or v_code.expires_at <= v_now
      or v_code.client_id <> p_client_id
      or v_code.redirect_uri <> p_redirect_uri
+     or p_computed_code_challenge is null
+     or p_computed_code_challenge !~ '^[A-Za-z0-9_-]{43}$'
      or v_code.code_challenge <> p_computed_code_challenge then
     update private.oauth_authorization_codes ac
        set consumed_at = v_now,
