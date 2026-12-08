@@ -236,6 +236,34 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       ).toString("base64url"),
       Buffer.from(
         JSON.stringify({
+          createdAt: "2026-02-31T00:00:00Z",
+          id: parsedId.value,
+        }),
+        "utf8",
+      ).toString("base64url"),
+      Buffer.from(
+        JSON.stringify({
+          createdAt: "2026-04-31T00:00:00Z",
+          id: parsedId.value,
+        }),
+        "utf8",
+      ).toString("base64url"),
+      Buffer.from(
+        JSON.stringify({
+          createdAt: "2025-02-29T00:00:00Z",
+          id: parsedId.value,
+        }),
+        "utf8",
+      ).toString("base64url"),
+      Buffer.from(
+        JSON.stringify({
+          createdAt: "0000-01-01T00:00:00Z",
+          id: parsedId.value,
+        }),
+        "utf8",
+      ).toString("base64url"),
+      Buffer.from(
+        JSON.stringify({
           createdAt,
           id: parsedId.value,
           extra: 1,
@@ -245,6 +273,18 @@ describe("B11 pure Request domain and correlated message contracts", () => {
     ]) {
       expect(decodeRequestListCursor(bad).ok).toBe(false);
     }
+
+    const leapEncoded = encodeRequestListCursor({
+      createdAt: "2024-02-29T23:59:59.999999Z",
+      id: parsedId.value,
+    });
+    expect(decodeRequestListCursor(leapEncoded)).toEqual({
+      ok: true,
+      value: {
+        createdAt: "2024-02-29T23:59:59.999999Z",
+        id: parsedId.value,
+      },
+    });
 
     const badCursorExit = Effect.runSyncExit(
       parseListRequestsQuery({ cursor: "not-a-cursor" }),
