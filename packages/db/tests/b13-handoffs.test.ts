@@ -1178,4 +1178,120 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
     expect(okRace.filter((r) => !r.value.replayed)).toHaveLength(1);
     expect(okRace.filter((r) => r.value.replayed)).toHaveLength(7);
   });
+
+  test("returns persisted server fields on write-only handoff replay and send-only message edit", async () => {
+    const writeOnlyPartId = must(parseParticipantId(randomUUID()));
+    const writeOnlyConnId = randomUUID();
+    const writeOnlyCredId = randomUUID();
+    const writeOnlyToken = `nech_pat_${randomUUID().replace(/-/g, "")}123456`;
+
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${writeOnlyPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Write Only Agent')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${writeOnlyConnId}::uuid, ${wsAId}::uuid, ${writeOnlyPartId}::uuid, 'mcp', 'chatgpt')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${writeOnlyCredId}::uuid, ${wsAId}::uuid, ${writeOnlyPartId}::uuid, ${writeOnlyConnId}::uuid, 'machine', ${hashBearerToken(writeOnlyToken)}, array['handoffs:write', 'messages:send', 'artefacts:read'])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${returnConvId}::uuid, ${writeOnlyPartId}::uuid, 'member')`;
+
+    const writeOnlyAuth = await authenticateBearerToken(
+      lookupStore,
+      writeOnlyToken,
+      wsAId,
+    );
+    expect(writeOnlyAuth.ok).toBe(true);
+    if (!writeOnlyAuth.ok) return;
+
+    const replayKey = must(parseIdempotencyKey(`wo-ho-${randomUUID()}`));
+    const woCreate = await createHandoff(rlsDb, writeOnlyAuth.value, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Write-only replay test",
+      objective: "Preserve closedAt and resultSummary on replay",
+      summary: "Summary",
+      expectedResult: "Done",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [],
+      idempotencyKey: replayKey,
+    });
+    expect(woCreate.ok).toBe(true);
+    if (!woCreate.ok) return;
+
+    const retRes = await transitionHandoff(rlsDb, recipient, {
+      handoffId: woCreate.value.handoff.id,
+      action: "return_result",
+      note: null,
+      resultSummary: "Verified write-only result",
+      idempotencyKey: must(parseIdempotencyKey(`wo-ret-${randomUUID()}`)),
+    });
+    expect(retRes.ok).toBe(true);
+
+    const compRes = await transitionHandoff(rlsDb, writeOnlyAuth.value, {
+      handoffId: woCreate.value.handoff.id,
+      action: "complete",
+      note: "Closed",
+      resultSummary: null,
+      idempotencyKey: must(parseIdempotencyKey(`wo-comp-${randomUUID()}`)),
+    });
+    expect(compRes.ok).toBe(true);
+
+    const woReplay = await createHandoff(rlsDb, writeOnlyAuth.value, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Write-only replay test",
+      objective: "Preserve closedAt and resultSummary on replay",
+      summary: "Summary",
+      expectedResult: "Done",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [],
+      idempotencyKey: replayKey,
+    });
+    expect(woReplay.ok).toBe(true);
+    if (woReplay.ok) {
+      expect(woReplay.value.replayed).toBe(true);
+      expect(woReplay.value.handoff.status).toBe("completed");
+      expect(woReplay.value.handoff.resultSummary).toBe(
+        "Verified write-only result",
+      );
+      expect(woReplay.value.handoff.closedAt).not.toBeNull();
+    }
+
+    const cleanArt = await seedCleanArtefact(
+      owner,
+      returnConvId,
+      "wo-attach.txt",
+      "clean attachment body",
+    );
+    const woSend = await appendMessage(rlsDb, writeOnlyAuth.value, {
+      conversationId: returnConvId,
+      idempotencyKey: must(parseIdempotencyKey(`wo-msg-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "Initial text" }],
+      artefactVersionIds: [cleanArt.versionId],
+    });
+    expect(woSend.ok).toBe(true);
+    if (!woSend.ok) return;
+
+    const woEdit = await editMessage(rlsDb, writeOnlyAuth.value, {
+      conversationId: returnConvId,
+      messageId: woSend.value.id,
+      blocks: [{ type: "text", text: "Edited text" }],
+    });
+    expect(woEdit.ok).toBe(true);
+    if (woEdit.ok) {
+      expect(woEdit.value.blocks).toHaveLength(2);
+      expect(woEdit.value.blocks[0]).toEqual({
+        type: "text",
+        text: "Edited text",
+      });
+      expect(woEdit.value.blocks[1]?.type).toBe("artefact_ref");
+    }
+  });
 });

@@ -1424,7 +1424,8 @@ export async function editMessageInTx(
         posted_at,
         thread_root_message_id,
         broadcast_to_channel,
-        sender_participant_id
+        sender_participant_id,
+        blocks
       from private.edit_message_in_tx(
         ${input.conversationId}::uuid,
         ${input.messageId}::uuid,
@@ -1613,35 +1614,18 @@ export async function editMessageInTx(
     };
   }
 
-  let finalBlocks: readonly [StoredBlock, ...StoredBlock[]] =
-    parsedBlocks.value;
-  if (principal.scopes.includes("messages:read")) {
-    const savedRows = await tx
-      .select({ blocks: messages.blocks })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.workspaceId, principal.workspaceId),
-          eq(messages.conversationId, input.conversationId),
-          eq(messages.id, parsedId.value),
-        ),
-      )
-      .limit(1);
-    const savedRow = savedRows[0];
-    if (savedRow !== undefined) {
-      const parsedSaved = parseStoredBlocks(savedRow.blocks);
-      if (!parsedSaved.ok) {
-        return {
-          ok: false,
-          error: {
-            _tag: "StorageUnavailable",
-            reason: parsedSaved.error,
-          },
-        };
-      }
-      finalBlocks = parsedSaved.value;
-    }
+  const parsedSaved = parseStoredBlocks(row.blocks);
+  if (!parsedSaved.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: parsedSaved.error,
+      },
+    };
   }
+  const finalBlocks: readonly [StoredBlock, ...StoredBlock[]] =
+    parsedSaved.value;
 
   return {
     ok: true,

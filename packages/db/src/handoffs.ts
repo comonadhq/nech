@@ -879,7 +879,9 @@ export async function createHandoffInTx(
         inbox_count,
         created_at,
         updated_at,
-        replayed
+        replayed,
+        closed_at,
+        result_summary
       from private.create_handoff_in_tx(
         ${input.conversationId}::uuid,
         ${input.recipientParticipantId}::uuid,
@@ -1035,6 +1037,8 @@ export async function createHandoffInTx(
   const inboxCount = parseSafeInt(row.inbox_count);
   const createdAt = parseRequiredDate(row.created_at);
   const updatedAt = parseRequiredDate(row.updated_at);
+  const closedAt = parseOptionalDate(row.closed_at);
+  const resultSummary = parseOptionalString(row.result_summary);
 
   if (
     !handoffId.ok ||
@@ -1046,6 +1050,8 @@ export async function createHandoffInTx(
     !inboxCount.ok ||
     !createdAt.ok ||
     !updatedAt.ok ||
+    !closedAt.ok ||
+    !resultSummary.ok ||
     typeof row.replayed !== "boolean"
   ) {
     return {
@@ -1059,29 +1065,6 @@ export async function createHandoffInTx(
     principal.workspaceId,
     [principal.participantId, input.recipientParticipantId],
   );
-
-  let closedAt: Date | null = null;
-  let resultSummary: string | null = null;
-  if (row.replayed && principal.scopes.includes("handoffs:read")) {
-    const existingRows = await tx
-      .select({
-        closedAt: handoffs.closedAt,
-        resultSummary: handoffs.resultSummary,
-      })
-      .from(handoffs)
-      .where(
-        and(
-          eq(handoffs.workspaceId, principal.workspaceId),
-          eq(handoffs.id, handoffId.value),
-        ),
-      )
-      .limit(1);
-    const existing = existingRows[0];
-    if (existing !== undefined) {
-      closedAt = existing.closedAt;
-      resultSummary = existing.resultSummary;
-    }
-  }
 
   return {
     ok: true,
@@ -1105,10 +1088,10 @@ export async function createHandoffInTx(
         constraints: input.constraints,
         openQuestions: input.openQuestions,
         citations: input.citations,
-        resultSummary,
+        resultSummary: resultSummary.value,
         originMessageId: originMsgId.value,
         latestMessageId: latestMsgId.value,
-        closedAt,
+        closedAt: closedAt.value,
         createdAt: createdAt.value,
         updatedAt: updatedAt.value,
       },
