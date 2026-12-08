@@ -1,0 +1,212 @@
+import { describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
+import {
+  canonicalizeOAuthResource,
+  matchesRegisteredRedirectUri,
+  parseApproveOAuthCommand,
+  parseCanonicalPublicOrigin,
+  parseListSigningSecretsCommand,
+  parseOAuthScopeString,
+  validateOAuthRedirectUri,
+} from "../src";
+
+describe("B10 pure OAuth 2.1 domain rules", () => {
+  test("[control:b10-oauth-redirect] validates RFC 8252 loopback and public HTTPS redirect URIs and rejects obfuscated IPs, wildcards, fragments, and custom schemes", () => {
+    const validCases: readonly {
+      readonly uri: string;
+      readonly kind: "loopback_ip" | "loopback_localhost" | "https";
+    }[] = [
+      { uri: "http://127.0.0.1:8787/callback", kind: "loopback_ip" },
+      { uri: "http://[::1]:54321/oauth/cb", kind: "loopback_ip" },
+      { uri: "http://localhost:3000/callback", kind: "loopback_localhost" },
+      { uri: "https://client.example.com/oauth/callback", kind: "https" },
+      { uri: "https://chat.openai.com/aip/callback?source=mcp", kind: "https" },
+    ];
+    for (const item of validCases) {
+      const res = validateOAuthRedirectUri(item.uri);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.value.kind).toBe(item.kind);
+      }
+    }
+
+    const rejected = [
+      "",
+      "http://example.com/cb",
+      "http://0.0.0.0:8080/cb",
+      "http://127.0.0.2:8080/cb",
+      "http://0x7f000001/cb",
+      "http://2130706433/cb",
+      "http://0177.0.0.1/cb",
+      "http://127.1/cb",
+      "http://[::ffff:127.0.0.1]/cb",
+      "https://169.254.169.254/cb",
+      "https://10.0.0.1/cb",
+      "https://[2001:db8::1]/cb",
+      "https://*.example.com/cb",
+      "https://client.example.com/cb#frag",
+      "https://user:pass@client.example.com/cb",
+      "https://intranet/cb",
+      "https://app.local/cb",
+      "https://app.localhost/cb",
+      "javascript:alert(1)",
+      "cursor://oauth/callback",
+    ];
+    for (const bad of rejected) {
+      const res = validateOAuthRedirectUri(bad);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("invalid_redirect_uri");
+      }
+    }
+
+    const registered = [
+      "http://127.0.0.1:8787/callback",
+      "http://[::1]:8787/cb",
+      "http://localhost:8787/local",
+      "https://client.example.com/cb",
+    ];
+    expect(
+      matchesRegisteredRedirectUri(
+        registered,
+        "http://127.0.0.1:59999/callback",
+        "authorize",
+      ),
+    ).toBe(true);
+    expect(
+      matchesRegisteredRedirectUri(
+        registered,
+        "http://[::1]:59999/cb",
+        "authorize",
+      ),
+    ).toBe(true);
+    expect(
+      matchesRegisteredRedirectUri(
+        registered,
+        "http://127.0.0.1:59999/callback",
+        "token",
+      ),
+    ).toBe(false);
+    expect(
+      matchesRegisteredRedirectUri(
+        registered,
+        "http://127.0.0.1:59999/other",
+        "authorize",
+      ),
+    ).toBe(false);
+    expect(
+      matchesRegisteredRedirectUri(
+        registered,
+        "http://localhost:59999/local",
+        "authorize",
+      ),
+    ).toBe(false);
+    expect(
+      matchesRegisteredRedirectUri(
+        registered,
+        "https://client.example.com:8443/cb",
+        "authorize",
+      ),
+    ).toBe(false);
+  });
+
+  test("[control:b10-oauth-resource] canonicalizes RFC 8707 resource with omitted default, case and trailing-slash normalization, and rejects fragments, queries, and wrong targets", () => {
+    const expected = "https://api.nech.ai/mcp";
+    expect(canonicalizeOAuthResource(undefined, expected)).toEqual({
+      ok: true,
+      value: expected,
+    });
+    expect(
+      canonicalizeOAuthResource("https://API.NECH.AI/mcp/", expected),
+    ).toEqual({
+      ok: true,
+      value: expected,
+    });
+    expect(
+      canonicalizeOAuthResource("https://api.nech.ai:443/mcp", expected),
+    ).toEqual({
+      ok: true,
+      value: expected,
+    });
+
+    for (const bad of [
+      "",
+      "https://api.nech.ai/mcp#frag",
+      "https://api.nech.ai/mcp?x=1",
+      "https://api.nech.ai/v1/messages",
+      "https://evil.example.com/mcp",
+      "http://api.nech.ai/mcp",
+    ]) {
+      const res = canonicalizeOAuthResource(bad, expected);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("invalid_target");
+      }
+    }
+  });
+
+  test("[control:b10-oauth-scopes-and-origins] validates participant scopes, public origins, and command parsers", async () => {
+    expect(
+      parseOAuthScopeString("messages:read messages:send messages:read"),
+    ).toEqual({
+      ok: true,
+      value: ["messages:read", "messages:send"],
+    });
+    expect(parseOAuthScopeString("messages:read connections:admin").ok).toBe(
+      false,
+    );
+    expect(parseOAuthScopeString("   ").ok).toBe(false);
+
+    expect(
+      parseCanonicalPublicOrigin(
+        "https://api.nech.ai",
+        "NECH_PUBLIC_API_URL",
+        true,
+      ),
+    ).toEqual({ ok: true, value: "https://api.nech.ai" });
+    expect(
+      parseCanonicalPublicOrigin(
+        "https://api.nech.ai/",
+        "NECH_PUBLIC_API_URL",
+        true,
+      ).ok,
+    ).toBe(false);
+    expect(
+      parseCanonicalPublicOrigin(
+        "http://127.0.0.1:3701",
+        "NECH_PUBLIC_API_URL",
+        true,
+      ).ok,
+    ).toBe(false);
+    expect(
+      parseCanonicalPublicOrigin(
+        "http://127.0.0.1:3701",
+        "NECH_PUBLIC_API_URL",
+        false,
+      ),
+    ).toEqual({ ok: true, value: "http://127.0.0.1:3701" });
+
+    const parsedApprove = await Effect.runPromise(
+      parseApproveOAuthCommand({
+        clientId: randomUUID(),
+        redirectUri: "http://127.0.0.1:8787/callback",
+        codeChallenge: "A".repeat(43),
+        codeChallengeMethod: "S256",
+        scopes: ["messages:read"],
+        target: {
+          mode: "create",
+          displayName: "Claude Desktop",
+          participantKind: "agent",
+        },
+      }),
+    );
+    expect(parsedApprove.target.mode).toBe("create");
+
+    const connId = randomUUID();
+    const parsedListSecrets = await Effect.runPromise(
+      parseListSigningSecretsCommand({ connectionId: connId }),
+    );
+    expect(String(parsedListSecrets.connectionId)).toBe(connId);
+  });
+});

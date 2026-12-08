@@ -285,160 +285,200 @@ export function sendPinned(
   request: PinnedHttpRequest,
   options?: SendPinnedOptions,
 ): Effect.Effect<PinnedHttpResponse, EgressFailure> {
-  const socketTimeoutMs =
-    options?.socketTimeoutMs ?? DEFAULT_EGRESS_SOCKET_TIMEOUT_MS;
-  const totalTimeoutMs =
-    options?.totalTimeoutMs ?? DEFAULT_EGRESS_TOTAL_TIMEOUT_MS;
-  const maxResponseBytes =
-    options?.maxResponseBytes ?? DEFAULT_MAX_EGRESS_RESPONSE_BYTES;
+  return Effect.suspend(() => {
+    const ipCheck = classifyIpAddress(pinned.pinnedIp, {
+      allowLoopback:
+        pinned.allowLoopback && pinned.destination.hostname === "localhost",
+    });
+    if (!ipCheck.allowed) {
+      return Effect.fail(
+        new DestinationRejected({
+          reason: "address",
+          message: "destination address rejected",
+        }),
+      );
+    }
 
-  const ipCheck = classifyIpAddress(pinned.pinnedIp, {
-    allowLoopback:
-      pinned.allowLoopback && pinned.destination.hostname === "localhost",
-  });
-  if (!ipCheck.allowed) {
-    return Effect.fail(
-      new DestinationRejected({
-        reason: "address",
-        message: "destination address rejected",
-      }),
+    const deadlineMs = options?.deadlineMs;
+    const readNow = options?.nowMs ?? (() => Date.now());
+    const remainingMs =
+      deadlineMs === undefined ? undefined : Math.floor(deadlineMs - readNow());
+    if (
+      remainingMs !== undefined &&
+      (!Number.isFinite(remainingMs) || remainingMs <= 0)
+    ) {
+      return Effect.fail(new EgressTimeout({ phase: "total" }));
+    }
+
+    const baseSocketTimeoutMs =
+      options?.socketTimeoutMs ?? DEFAULT_EGRESS_SOCKET_TIMEOUT_MS;
+    const baseTotalTimeoutMs =
+      options?.totalTimeoutMs ?? DEFAULT_EGRESS_TOTAL_TIMEOUT_MS;
+    const socketTimeoutMs =
+      remainingMs === undefined
+        ? baseSocketTimeoutMs
+        : Math.min(baseSocketTimeoutMs, remainingMs);
+    const totalTimeoutMs =
+      remainingMs === undefined
+        ? baseTotalTimeoutMs
+        : Math.min(baseTotalTimeoutMs, remainingMs);
+    const maxResponseBytes =
+      options?.maxResponseBytes ?? DEFAULT_MAX_EGRESS_RESPONSE_BYTES;
+
+    const bodyBuffer =
+      request.body === undefined
+        ? undefined
+        : Buffer.isBuffer(request.body)
+          ? request.body
+          : Buffer.from(request.body, "utf8");
+    const headers = buildPinnedHeaders(
+      pinned.destination,
+      request.headers,
+      bodyBuffer,
     );
-  }
+    const path = `${pinned.destination.pathname}${pinned.destination.search}`;
 
-  const bodyBuffer =
-    request.body === undefined
-      ? undefined
-      : Buffer.isBuffer(request.body)
-        ? request.body
-        : Buffer.from(request.body, "utf8");
-  const headers = buildPinnedHeaders(
-    pinned.destination,
-    request.headers,
-    bodyBuffer,
-  );
-  const path = `${pinned.destination.pathname}${pinned.destination.search}`;
+    return Effect.callback<PinnedHttpResponse, EgressFailure>((resume) => {
+      let settled = false;
+      let timeoutPhase: "socket" | "total" | undefined;
+      let req: ReturnType<typeof https.request> | undefined;
+      const abortController = new AbortController();
 
-  return Effect.callback<PinnedHttpResponse, EgressFailure>((resume) => {
-    let settled = false;
-    let timeoutPhase: "socket" | "total" | undefined;
-    let req: ReturnType<typeof https.request> | undefined;
-    const abortController = new AbortController();
-
-    const finish = (
-      effect: Effect.Effect<PinnedHttpResponse, EgressFailure>,
-    ): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(totalTimer);
-      resume(effect);
-    };
-
-    const totalTimer = setTimeout(() => {
-      timeoutPhase = "total";
-      req?.destroy();
-      abortController.abort();
-      finish(Effect.fail(new EgressTimeout({ phase: "total" })));
-    }, totalTimeoutMs);
-
-    try {
-      const caOption: string | Buffer | (string | Buffer)[] | undefined =
-        options?.ca === undefined
-          ? undefined
-          : typeof options.ca === "string" || Buffer.isBuffer(options.ca)
-            ? options.ca
-            : [...options.ca];
-      const requestOptions: https.RequestOptions = {
-        host: ipCheck.normalizedIp,
-        port: pinned.destination.port,
-        path,
-        method: request.method,
-        servername: pinned.destination.hostname,
-        headers,
-        agent: false,
-        rejectUnauthorized: true,
-        checkServerIdentity: (_host, cert) =>
-          tls.checkServerIdentity(pinned.destination.hostname, cert),
-        lookup: (_hostname, _opts, callback) => {
-          callback(
-            new Error("pinned egress forbids runtime DNS lookup"),
-            "",
-            4,
-          );
-        },
-        signal: abortController.signal,
-        ...(caOption !== undefined ? { ca: caOption } : {}),
+      const finish = (
+        effect: Effect.Effect<PinnedHttpResponse, EgressFailure>,
+      ): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(totalTimer);
+        resume(effect);
       };
 
-      req = https.request(requestOptions, (res) => {
-        const status = res.statusCode ?? 0;
-        if (status >= 300 && status < 400) {
-          res.destroy();
-          req?.destroy();
-          finish(Effect.fail(new RedirectRefused({ status })));
-          return;
-        }
+      const totalTimer = setTimeout(() => {
+        timeoutPhase = "total";
+        req?.destroy();
+        abortController.abort();
+        finish(Effect.fail(new EgressTimeout({ phase: "total" })));
+      }, totalTimeoutMs);
 
-        const rawContentLength = res.headers["content-length"];
-        if (typeof rawContentLength === "string") {
-          const declared = Number.parseInt(rawContentLength, 10);
-          if (Number.isFinite(declared) && declared > maxResponseBytes) {
+      try {
+        const caOption: string | Buffer | (string | Buffer)[] | undefined =
+          options?.ca === undefined
+            ? undefined
+            : typeof options.ca === "string" || Buffer.isBuffer(options.ca)
+              ? options.ca
+              : [...options.ca];
+        const requestOptions: https.RequestOptions = {
+          host: ipCheck.normalizedIp,
+          port: pinned.destination.port,
+          path,
+          method: request.method,
+          servername: pinned.destination.hostname,
+          headers,
+          agent: false,
+          rejectUnauthorized: true,
+          checkServerIdentity: (_host, cert) =>
+            tls.checkServerIdentity(pinned.destination.hostname, cert),
+          lookup: (_hostname, _opts, callback) => {
+            callback(
+              new Error("pinned egress forbids runtime DNS lookup"),
+              "",
+              4,
+            );
+          },
+          signal: abortController.signal,
+          ...(caOption !== undefined ? { ca: caOption } : {}),
+        };
+
+        req = https.request(requestOptions, (res) => {
+          const status = res.statusCode ?? 0;
+          if (status >= 300 && status < 400) {
             res.destroy();
             req?.destroy();
+            finish(Effect.fail(new RedirectRefused({ status })));
+            return;
+          }
+
+          const rawContentLength = res.headers["content-length"];
+          if (typeof rawContentLength === "string") {
+            const declared = Number.parseInt(rawContentLength, 10);
+            if (Number.isFinite(declared) && declared > maxResponseBytes) {
+              res.destroy();
+              req?.destroy();
+              finish(
+                Effect.fail(
+                  new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                ),
+              );
+              return;
+            }
+          }
+
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+
+          res.on("data", (chunk: Buffer | string) => {
+            if (settled) return;
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            totalBytes += buf.length;
+            if (totalBytes > maxResponseBytes) {
+              res.destroy();
+              req?.destroy();
+              finish(
+                Effect.fail(
+                  new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                ),
+              );
+              return;
+            }
+            chunks.push(buf);
+          });
+
+          res.on("end", () => {
             finish(
-              Effect.fail(
-                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
-              ),
-            );
-            return;
-          }
-        }
-
-        const chunks: Buffer[] = [];
-        let totalBytes = 0;
-
-        res.on("data", (chunk: Buffer | string) => {
-          if (settled) return;
-          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          totalBytes += buf.length;
-          if (totalBytes > maxResponseBytes) {
-            res.destroy();
-            req?.destroy();
-            finish(
-              Effect.fail(
-                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
-              ),
-            );
-            return;
-          }
-          chunks.push(buf);
-        });
-
-        res.on("end", () => {
-          finish(
-            Effect.succeed({
-              status,
-              headers: flattenResponseHeaders(res.headers),
-              body: Buffer.concat(chunks),
-            }),
-          );
-        });
-
-        res.on("close", () => {
-          if (settled || res.complete) return;
-          if (timeoutPhase !== undefined) {
-            finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
-            return;
-          }
-          finish(
-            Effect.fail(
-              new EgressTransportError({
-                reason: "response stream closed before completion",
+              Effect.succeed({
+                status,
+                headers: flattenResponseHeaders(res.headers),
+                body: Buffer.concat(chunks),
               }),
-            ),
-          );
+            );
+          });
+
+          res.on("close", () => {
+            if (settled || res.complete) return;
+            if (timeoutPhase !== undefined) {
+              finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
+              return;
+            }
+            finish(
+              Effect.fail(
+                new EgressTransportError({
+                  reason: "response stream closed before completion",
+                }),
+              ),
+            );
+          });
+
+          res.on("error", (err) => {
+            if (timeoutPhase !== undefined) {
+              finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
+              return;
+            }
+            finish(
+              Effect.fail(
+                new EgressTransportError({
+                  reason: err instanceof Error ? err.message : String(err),
+                }),
+              ),
+            );
+          });
         });
 
-        res.on("error", (err) => {
+        req.setTimeout(socketTimeoutMs, () => {
+          timeoutPhase = "socket";
+          req?.destroy(new Error("socket timeout"));
+        });
+
+        req.on("error", (err) => {
           if (timeoutPhase !== undefined) {
             finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
             return;
@@ -451,18 +491,12 @@ export function sendPinned(
             ),
           );
         });
-      });
 
-      req.setTimeout(socketTimeoutMs, () => {
-        timeoutPhase = "socket";
-        req?.destroy(new Error("socket timeout"));
-      });
-
-      req.on("error", (err) => {
-        if (timeoutPhase !== undefined) {
-          finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
-          return;
+        if (bodyBuffer !== undefined) {
+          req.write(bodyBuffer);
         }
+        req.end();
+      } catch (err) {
         finish(
           Effect.fail(
             new EgressTransportError({
@@ -470,27 +504,14 @@ export function sendPinned(
             }),
           ),
         );
-      });
-
-      if (bodyBuffer !== undefined) {
-        req.write(bodyBuffer);
       }
-      req.end();
-    } catch (err) {
-      finish(
-        Effect.fail(
-          new EgressTransportError({
-            reason: err instanceof Error ? err.message : String(err),
-          }),
-        ),
-      );
-    }
 
-    return Effect.sync(() => {
-      settled = true;
-      clearTimeout(totalTimer);
-      abortController.abort();
-      req?.destroy();
+      return Effect.sync(() => {
+        settled = true;
+        clearTimeout(totalTimer);
+        abortController.abort();
+        req?.destroy();
+      });
     });
   });
 }
@@ -517,44 +538,31 @@ export function deliverToStoredDestination(
     ) {
       return Effect.fail(new EgressTimeout({ phase: "total" }));
     }
+    const dnsTimeoutCap = options?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS;
+    const dnsBudgetBound =
+      remainingForDns !== undefined && remainingForDns <= dnsTimeoutCap;
     const dnsOptions: ResolveDestinationOptions | undefined =
       remainingForDns === undefined
         ? options
         : {
             ...options,
-            timeoutMs: Math.min(
-              options?.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS,
-              remainingForDns,
-            ),
+            timeoutMs: Math.min(dnsTimeoutCap, remainingForDns),
           };
     return resolveDestination(parsed.value, dnsOptions).pipe(
-      Effect.flatMap((pinned) => {
-        const remainingForHttp =
-          deadlineMs === undefined
-            ? undefined
-            : Math.floor(deadlineMs - readNow());
-        if (
-          remainingForHttp !== undefined &&
-          (!Number.isFinite(remainingForHttp) || remainingForHttp <= 0)
-        ) {
-          return Effect.fail(new EgressTimeout({ phase: "total" }));
-        }
-        const sendOptions: SendPinnedOptions | undefined =
-          remainingForHttp === undefined
-            ? options
-            : {
-                ...options,
-                socketTimeoutMs: Math.min(
-                  options?.socketTimeoutMs ?? DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
-                  remainingForHttp,
-                ),
-                totalTimeoutMs: Math.min(
-                  options?.totalTimeoutMs ?? DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
-                  remainingForHttp,
-                ),
-              };
-        return sendPinned(pinned, request, sendOptions);
-      }),
+      Effect.catchTag(
+        "EgressDnsError",
+        (err): Effect.Effect<never, EgressDnsError | EgressTimeout> => {
+          if (
+            deadlineMs !== undefined &&
+            err.phase === "timeout" &&
+            (dnsBudgetBound || readNow() >= deadlineMs)
+          ) {
+            return Effect.fail(new EgressTimeout({ phase: "total" }));
+          }
+          return Effect.fail(err);
+        },
+      ),
+      Effect.flatMap((pinned) => sendPinned(pinned, request, options)),
     );
   });
 }

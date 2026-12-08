@@ -295,6 +295,33 @@ export const RevokeSigningSecretResponseSchema = Schema.Struct({
   revokedAt: IsoUtcTimestampSchema,
 });
 
+export const SigningSecretStatusSchema = Schema.Literals([
+  "active",
+  "overlapping",
+  "expired",
+  "revoked",
+]);
+
+export const ListSigningSecretsInputSchema = Schema.Struct({
+  connectionId: UuidStringSchema,
+});
+
+export const SigningSecretMetadataWireSchema = Schema.Struct({
+  secretId: UuidStringSchema,
+  workspaceId: UuidStringSchema,
+  connectionId: UuidStringSchema,
+  purpose: SecretPurposeSchema,
+  version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  status: SigningSecretStatusSchema,
+  expiresAt: Schema.NullOr(IsoUtcTimestampSchema),
+  createdAt: IsoUtcTimestampSchema,
+  revokedAt: Schema.NullOr(IsoUtcTimestampSchema),
+});
+
+export const ListSigningSecretsResponseSchema = Schema.Struct({
+  secrets: Schema.Array(SigningSecretMetadataWireSchema),
+});
+
 export type CreateConnectionInput = Schema.Schema.Type<
   typeof CreateConnectionInputSchema
 >;
@@ -355,6 +382,34 @@ export type RevokeSigningSecretInput = Schema.Schema.Type<
 export type RevokeSigningSecretResponse = Schema.Schema.Type<
   typeof RevokeSigningSecretResponseSchema
 >;
+export type SigningSecretStatus = Schema.Schema.Type<
+  typeof SigningSecretStatusSchema
+>;
+export type ListSigningSecretsInput = Schema.Schema.Type<
+  typeof ListSigningSecretsInputSchema
+>;
+export type SigningSecretMetadataWire = Schema.Schema.Type<
+  typeof SigningSecretMetadataWireSchema
+>;
+export type ListSigningSecretsResponse = Schema.Schema.Type<
+  typeof ListSigningSecretsResponseSchema
+>;
+
+export interface ListSigningSecretsCommand {
+  readonly connectionId: ConnectionId;
+}
+
+export interface SigningSecretMetadataSnapshot {
+  readonly secretId: ConnectionSecretId;
+  readonly workspaceId: WorkspaceId;
+  readonly connectionId: ConnectionId;
+  readonly purpose: SecretPurpose;
+  readonly version: number;
+  readonly status: SigningSecretStatus;
+  readonly expiresAt: Date | null;
+  readonly createdAt: Date;
+  readonly revokedAt: Date | null;
+}
 
 export type ConnectionTransport = "mcp" | "webhook" | "rest" | "a2a";
 export type ConnectionStatus = "active" | "revoked";
@@ -1061,5 +1116,40 @@ export function toRevokedSigningSecretWireRecord(
   return {
     secretId: snapshot.secretId,
     revokedAt: snapshot.revokedAt.toISOString(),
+  };
+}
+
+export function parseListSigningSecretsCommand(
+  input: ListSigningSecretsInput,
+): Effect.Effect<ListSigningSecretsCommand, InvalidInput> {
+  return Effect.suspend(() => {
+    const connectionId = parseConnectionId(input.connectionId);
+    if (!connectionId.ok) {
+      return Effect.fail(
+        new InvalidInput({
+          reason: connectionId.error,
+          issues: [connectionId.error],
+        }),
+      );
+    }
+    return Effect.succeed({ connectionId: connectionId.value });
+  });
+}
+
+export function toListSigningSecretsWireRecord(
+  snapshots: readonly SigningSecretMetadataSnapshot[],
+): ListSigningSecretsResponse {
+  return {
+    secrets: snapshots.map((item) => ({
+      secretId: item.secretId,
+      workspaceId: item.workspaceId,
+      connectionId: item.connectionId,
+      purpose: item.purpose,
+      version: item.version,
+      status: item.status,
+      expiresAt: item.expiresAt === null ? null : item.expiresAt.toISOString(),
+      createdAt: item.createdAt.toISOString(),
+      revokedAt: item.revokedAt === null ? null : item.revokedAt.toISOString(),
+    })),
   };
 }
