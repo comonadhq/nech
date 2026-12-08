@@ -296,6 +296,56 @@ describe("B12 Artefact pure domain rules", () => {
         "image/png",
       ),
     ).toBe("image/svg+xml");
+    expect(
+      detectMimeFromBytes(
+        Buffer.from(
+          '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"><svg onload="alert(1)"/>',
+          "utf8",
+        ),
+        "text/plain",
+      ),
+    ).toBe("image/svg+xml");
+    expect(
+      detectMimeFromBytes(
+        Buffer.from(
+          `<!-- ${"x".repeat(5000)} --><script>alert(1)</script>`,
+          "utf8",
+        ),
+        "text/plain",
+      ),
+    ).toBe("text/html");
+    expect(
+      detectMimeFromBytes(
+        Buffer.from(
+          `<?xml version="1.0"?><!-- ${"x".repeat(5000)} --><svg/>`,
+          "utf8",
+        ),
+        "text/plain",
+      ),
+    ).toBe("image/svg+xml");
+    expect(
+      detectMimeFromBytes(
+        Buffer.from(`<!-- unclosed comment ${"x".repeat(64)}`, "utf8"),
+        "text/plain",
+      ),
+    ).toBe("text/html");
+
+    const fatMacho64Be = Buffer.from([
+      0xca, 0xfe, 0xba, 0xbf, 0x00, 0x00, 0x00, 0x01,
+    ]);
+    const fatMacho64Le = Buffer.from([
+      0xbf, 0xba, 0xfe, 0xca, 0x01, 0x00, 0x00, 0x00,
+    ]);
+    expect(detectMimeFromBytes(fatMacho64Be)).toBe("application/x-mach-binary");
+    expect(detectMimeFromBytes(fatMacho64Le)).toBe("application/x-mach-binary");
+    expect(
+      scanner.scan({
+        bytes: fatMacho64Be,
+        filename: "fat64",
+        declaredMimeType: "application/octet-stream",
+        detectedMimeType: "application/x-mach-binary",
+      }).kind,
+    ).toBe("quarantined");
 
     expect(
       scanner.scan({
@@ -418,6 +468,19 @@ describe("B12 Artefact pure domain rules", () => {
     );
     expect(okBase64.ok).toBe(true);
     expect(decodeStrictBase64("aGVsbG8", 1024).ok).toBe(false);
+
+    const blankMimeExit = Effect.runSyncExit(
+      parsePublishArtefactCommand({
+        conversationId: "00000000-0000-4000-8000-000000000001",
+        title: "Blank mime",
+        filename: "note.txt",
+        mimeType: "   ",
+        encoding: "utf8",
+        content: "hello",
+        idempotencyKey: "blank-mime-1",
+      }),
+    );
+    expect(Exit.isFailure(blankMimeExit)).toBe(true);
     expect(decodeStrictBase64("aGVs bG8=", 1024).ok).toBe(false);
     expect(decodeStrictBase64("AB==", 1024).ok).toBe(false);
     const oversizedBase64 = decodeStrictBase64(

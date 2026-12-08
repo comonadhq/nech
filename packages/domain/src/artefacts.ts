@@ -603,8 +603,9 @@ export function extractBoundedUtf8Preview(
   maxBytes: number = MAX_ARTEFACT_PREVIEW_BYTES,
 ): Result<BoundedUtf8Preview, "invalid_utf8"> {
   const decoder = new TextDecoder("utf-8", { fatal: true });
+  let fullText: string;
   try {
-    decoder.decode(bytes);
+    fullText = decoder.decode(bytes);
   } catch {
     return { ok: false, error: "invalid_utf8" };
   }
@@ -612,7 +613,7 @@ export function extractBoundedUtf8Preview(
     return {
       ok: true,
       value: {
-        content: decoder.decode(bytes),
+        content: fullText,
         truncated: false,
       },
     };
@@ -696,7 +697,9 @@ export function detectExecutableKind(bytes: Uint8Array): ExecutableKind | null {
     startsWithBytes(bytes, [0xfe, 0xed, 0xfa, 0xcf]) ||
     startsWithBytes(bytes, [0xcf, 0xfa, 0xed, 0xfe]) ||
     startsWithBytes(bytes, [0xca, 0xfe, 0xba, 0xbe]) ||
-    startsWithBytes(bytes, [0xbe, 0xba, 0xfe, 0xca])
+    startsWithBytes(bytes, [0xbe, 0xba, 0xfe, 0xca]) ||
+    startsWithBytes(bytes, [0xca, 0xfe, 0xba, 0xbf]) ||
+    startsWithBytes(bytes, [0xbf, 0xba, 0xfe, 0xca])
   ) {
     return "MACH_O";
   }
@@ -713,19 +716,27 @@ export function detectExecutableKind(bytes: Uint8Array): ExecutableKind | null {
 
 const HTML_LEADING_TAG_PATTERN =
   /^(?:<!doctype\s+html\b|<html[\s>/]|<head[\s>/]|<body[\s>/]|<script[\s>/]|<iframe[\s>/]|<style[\s>/]|<meta[\s>/]|<object[\s>/]|<embed[\s>/])/i;
-const SVG_LEADING_TAG_PATTERN = /^<svg(?:[\s>/]|$)/i;
+const SVG_LEADING_TAG_PATTERN = /^(?:<!doctype\s+svg\b|<svg(?:[\s>/]|$))/i;
 const SVG_INNER_TAG_PATTERN = /<svg(?:[\s>/]|$)/i;
+const MAX_LEADING_MARKUP_COMMENTS = 64;
 
-function stripLeadingMarkupComments(input: string): string {
+function stripLeadingMarkupComments(
+  input: string,
+): { readonly ok: true; readonly remainder: string } | { readonly ok: false } {
   let cursor = input;
+  let count = 0;
   while (cursor.startsWith("<!--")) {
-    const closeIdx = cursor.indexOf("-->");
+    count += 1;
+    if (count > MAX_LEADING_MARKUP_COMMENTS) {
+      return { ok: false };
+    }
+    const closeIdx = cursor.indexOf("-->", 4);
     if (closeIdx < 0) {
-      break;
+      return { ok: false };
     }
     cursor = cursor.slice(closeIdx + 3).trimStart();
   }
-  return cursor;
+  return { ok: true, remainder: cursor };
 }
 
 function isValidJsonText(input: string): boolean {
@@ -798,13 +809,32 @@ export function detectMimeFromBytes(
   }
 
   const trimmed = text.replace(/^\uFEFF/, "").trimStart();
-  const sample = stripLeadingMarkupComments(trimmed.slice(0, 4096));
+  const stripped = stripLeadingMarkupComments(trimmed);
+  if (!stripped.ok) {
+    return "text/html";
+  }
+  const sample = stripped.remainder.slice(0, 4096);
 
   if (SVG_LEADING_TAG_PATTERN.test(sample)) {
     return "image/svg+xml";
   }
   if (sample.toLowerCase().startsWith("<?xml")) {
-    if (SVG_INNER_TAG_PATTERN.test(sample)) {
+    const xmlDeclEnd = stripped.remainder.indexOf("?>");
+    if (xmlDeclEnd >= 0) {
+      const afterXml = stripLeadingMarkupComments(
+        stripped.remainder.slice(xmlDeclEnd + 2).trimStart(),
+      );
+      if (!afterXml.ok) {
+        return "image/svg+xml";
+      }
+      const afterXmlSample = afterXml.remainder.slice(0, 4096);
+      if (
+        SVG_LEADING_TAG_PATTERN.test(afterXmlSample) ||
+        SVG_INNER_TAG_PATTERN.test(afterXmlSample)
+      ) {
+        return "image/svg+xml";
+      }
+    } else if (SVG_INNER_TAG_PATTERN.test(sample)) {
       return "image/svg+xml";
     }
     return "application/xml";
@@ -959,12 +989,22 @@ export function scanBytesWithLocalScanner(
 
   const executableKind = detectExecutableKind(input.bytes);
   if (executableKind !== null) {
-    const code =
-      executableKind === "PE"
-        ? "MALWARE_EXECUTABLE_PE"
-        : executableKind === "ELF"
-          ? "MALWARE_EXECUTABLE_ELF"
-          : "MALWARE_EXECUTABLE_MACHO";
+    let code: string;
+    switch (executableKind) {
+      case "PE":
+        code = "MALWARE_EXECUTABLE_PE";
+        break;
+      case "ELF":
+        code = "MALWARE_EXECUTABLE_ELF";
+        break;
+      case "MACH_O":
+        code = "MALWARE_EXECUTABLE_MACHO";
+        break;
+      default: {
+        const unhandled: never = executableKind;
+        return unhandled;
+      }
+    }
     return {
       kind: "quarantined",
       engine: LOCAL_MALWARE_SCANNER_ENGINE,
@@ -1093,6 +1133,9 @@ const ArtefactFilenameSchema = Schema.String.check(
 const ArtefactMimeSchema = Schema.String.check(
   Schema.isMinLength(1),
   Schema.isMaxLength(MAX_ARTEFACT_MIME_LENGTH),
+  Schema.isPattern(NON_BLANK_PATTERN, {
+    toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
+  }),
 );
 
 const Sha256HexSchema = Schema.String.check(
@@ -1588,7 +1631,7 @@ export function buildPublishArtefactCommand(
   }
 
   let declaredMimeType = "application/octet-stream";
-  if (metadata.mimeType !== undefined && metadata.mimeType.trim().length > 0) {
+  if (metadata.mimeType !== undefined) {
     const parsedMime = normalizeMimeType(metadata.mimeType);
     if (!parsedMime.ok) {
       return failInvalid(parsedMime.error);
