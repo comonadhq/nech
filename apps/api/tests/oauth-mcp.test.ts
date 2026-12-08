@@ -874,6 +874,25 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       "invalid_client_metadata",
     );
 
+    const longStateValidateRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/oauth/authorize/validate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          redirect_uri: dynamicRedirect,
+          response_type: "code",
+          code_challenge: pkce.challenge,
+          code_challenge_method: "S256",
+          state: "s".repeat(513),
+        }),
+      }),
+    );
+    expect(longStateValidateRes.status).toBe(200);
+    const longStateBody = await readJsonObj(longStateValidateRes);
+    expect(longStateBody.valid).toBe(false);
+    expect(longStateBody.error).toBe("invalid_request");
+
     const nulPkce = makePkcePair();
     const nulApprove = await approveCode({
       clientId,

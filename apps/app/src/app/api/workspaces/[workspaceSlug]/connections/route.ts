@@ -100,6 +100,12 @@ export async function POST(
   } else if (typeof body.destinationUrl === "string") {
     destinationUrl =
       body.destinationUrl.trim() === "" ? null : body.destinationUrl.trim();
+  } else if (body.destinationUrl !== undefined) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "destinationUrl must be a string or null",
+    );
   }
 
   const result = await createConnection(

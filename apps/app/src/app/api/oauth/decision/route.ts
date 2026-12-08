@@ -21,7 +21,23 @@ import {
 import { isRecord } from "../../../../lib/shared";
 import { getAccessToken } from "../../../../lib/supabase-server";
 
-function readOptionalString(
+function readStrictOptionalString(
+  record: Readonly<Record<string, unknown>>,
+  key: string,
+):
+  | { readonly ok: true; readonly value: string | undefined }
+  | { readonly ok: false } {
+  const value = record[key];
+  if (value === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (typeof value !== "string" || value === "") {
+    return { ok: false };
+  }
+  return { ok: true, value };
+}
+
+function readRequiredString(
   record: Readonly<Record<string, unknown>>,
   key: string,
 ): string | undefined {
@@ -51,32 +67,35 @@ function parseInlineOAuthParams(
   raw: unknown,
 ): PendingOAuthRequestParams | undefined {
   if (!isRecord(raw)) return undefined;
-  const clientId = readOptionalString(raw, "client_id");
-  const redirectUri = readOptionalString(raw, "redirect_uri");
-  const responseType = readOptionalString(raw, "response_type");
-  const codeChallenge = readOptionalString(raw, "code_challenge");
-  const codeChallengeMethod = readOptionalString(raw, "code_challenge_method");
+  const clientId = readRequiredString(raw, "client_id");
+  const redirectUri = readRequiredString(raw, "redirect_uri");
+  const responseType = readRequiredString(raw, "response_type");
+  const codeChallenge = readRequiredString(raw, "code_challenge");
+  const codeChallengeMethod = readRequiredString(raw, "code_challenge_method");
+  const scope = readStrictOptionalString(raw, "scope");
+  const resource = readStrictOptionalString(raw, "resource");
+  const state = readStrictOptionalString(raw, "state");
   if (
     clientId === undefined ||
     redirectUri === undefined ||
     responseType === undefined ||
     codeChallenge === undefined ||
-    codeChallengeMethod === undefined
+    codeChallengeMethod === undefined ||
+    !scope.ok ||
+    !resource.ok ||
+    !state.ok
   ) {
     return undefined;
   }
-  const scope = readOptionalString(raw, "scope");
-  const resource = readOptionalString(raw, "resource");
-  const state = readOptionalString(raw, "state");
   return {
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: responseType,
     code_challenge: codeChallenge,
     code_challenge_method: codeChallengeMethod,
-    ...(scope !== undefined ? { scope } : {}),
-    ...(resource !== undefined ? { resource } : {}),
-    ...(state !== undefined ? { state } : {}),
+    ...(scope.value !== undefined ? { scope: scope.value } : {}),
+    ...(resource.value !== undefined ? { resource: resource.value } : {}),
+    ...(state.value !== undefined ? { state: state.value } : {}),
   };
 }
 

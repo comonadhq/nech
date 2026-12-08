@@ -122,12 +122,20 @@ export async function POST(
     );
   }
 
-  const expiresAt =
-    body.expiresAt === null
-      ? null
-      : typeof body.expiresAt === "string" && body.expiresAt.trim() !== ""
-        ? body.expiresAt.trim()
-        : undefined;
+  let expiresAt: string | null | undefined;
+  if (body.expiresAt === null) {
+    expiresAt = null;
+  } else if (typeof body.expiresAt === "string") {
+    expiresAt =
+      body.expiresAt.trim() === "" ? undefined : body.expiresAt.trim();
+  } else if (body.expiresAt !== undefined) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "expiresAt must be an ISO timestamp string or null",
+      SECRET_RESPONSE_HEADERS,
+    );
+  }
 
   const result = await issueConnectionCredential(
     resolved.accessToken,

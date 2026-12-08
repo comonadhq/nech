@@ -118,6 +118,7 @@ export async function readOptionalJsonBody(
 export async function resolveWorkspaceRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
+  extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<
   | {
       readonly ok: true;
@@ -138,12 +139,18 @@ export async function resolveWorkspaceRouteContext(
           503,
           "STORAGE_UNAVAILABLE",
           "authentication service temporarily unavailable",
+          extraHeaders,
         ),
       };
     }
     return {
       ok: false,
-      response: jsonError(401, "UNAUTHENTICATED", "authentication required"),
+      response: jsonError(
+        401,
+        "UNAUTHENTICATED",
+        "authentication required",
+        extraHeaders,
+      ),
     };
   }
 
@@ -155,6 +162,7 @@ export async function resolveWorkspaceRouteContext(
         discovered.status,
         discovered.code,
         discovered.message,
+        extraHeaders,
       ),
     };
   }
@@ -169,6 +177,7 @@ export async function resolveWorkspaceRouteContext(
         404,
         "CONVERSATION_UNAVAILABLE",
         "workspace not found",
+        extraHeaders,
       ),
     };
   }
@@ -198,7 +207,11 @@ export async function resolveWorkspaceAdminRouteContext(
     }
   | { readonly ok: false; readonly response: NextResponse }
 > {
-  const resolved = await resolveWorkspaceRouteContext(workspaceSlug, signal);
+  const resolved = await resolveWorkspaceRouteContext(
+    workspaceSlug,
+    signal,
+    extraHeaders,
+  );
   if (!resolved.ok) {
     return resolved;
   }

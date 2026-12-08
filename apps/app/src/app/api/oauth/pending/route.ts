@@ -13,7 +13,23 @@ import {
 } from "../../../../lib/route-helpers";
 import { isRecord } from "../../../../lib/shared";
 
-function readOptionalString(
+function readStrictOptionalString(
+  record: Readonly<Record<string, unknown>>,
+  key: string,
+):
+  | { readonly ok: true; readonly value: string | undefined }
+  | { readonly ok: false } {
+  const value = record[key];
+  if (value === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (typeof value !== "string" || value === "") {
+    return { ok: false };
+  }
+  return { ok: true, value };
+}
+
+function readRequiredString(
   record: Readonly<Record<string, unknown>>,
   key: string,
 ): string | undefined {
@@ -36,29 +52,32 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const clientId = readOptionalString(parsed.body, "client_id");
-  const redirectUri = readOptionalString(parsed.body, "redirect_uri");
-  const responseType = readOptionalString(parsed.body, "response_type");
-  const codeChallenge = readOptionalString(parsed.body, "code_challenge");
-  const codeChallengeMethod = readOptionalString(
+  const clientId = readRequiredString(parsed.body, "client_id");
+  const redirectUri = readRequiredString(parsed.body, "redirect_uri");
+  const responseType = readRequiredString(parsed.body, "response_type");
+  const codeChallenge = readRequiredString(parsed.body, "code_challenge");
+  const codeChallengeMethod = readRequiredString(
     parsed.body,
     "code_challenge_method",
   );
-  const scope = readOptionalString(parsed.body, "scope");
-  const resource = readOptionalString(parsed.body, "resource");
-  const state = readOptionalString(parsed.body, "state");
+  const scope = readStrictOptionalString(parsed.body, "scope");
+  const resource = readStrictOptionalString(parsed.body, "resource");
+  const state = readStrictOptionalString(parsed.body, "state");
 
   if (
     clientId === undefined ||
     redirectUri === undefined ||
     responseType === undefined ||
     codeChallenge === undefined ||
-    codeChallengeMethod === undefined
+    codeChallengeMethod === undefined ||
+    !scope.ok ||
+    !resource.ok ||
+    !state.ok
   ) {
     return jsonError(
       400,
       "INVALID_INPUT",
-      "missing required OAuth authorization parameters",
+      "missing or invalid OAuth authorization parameters",
       OAUTH_SECURITY_HEADERS,
     );
   }
@@ -70,9 +89,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       response_type: responseType,
       code_challenge: codeChallenge,
       code_challenge_method: codeChallengeMethod,
-      ...(scope !== undefined ? { scope } : {}),
-      ...(resource !== undefined ? { resource } : {}),
-      ...(state !== undefined ? { state } : {}),
+      ...(scope.value !== undefined ? { scope: scope.value } : {}),
+      ...(resource.value !== undefined ? { resource: resource.value } : {}),
+      ...(state.value !== undefined ? { state: state.value } : {}),
     },
     { signal: request.signal },
   );
@@ -105,9 +124,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     response_type: responseType,
     code_challenge: codeChallenge,
     code_challenge_method: codeChallengeMethod,
-    ...(scope !== undefined ? { scope } : {}),
-    ...(resource !== undefined ? { resource } : {}),
-    ...(state !== undefined ? { state } : {}),
+    ...(scope.value !== undefined ? { scope: scope.value } : {}),
+    ...(resource.value !== undefined ? { resource: resource.value } : {}),
+    ...(state.value !== undefined ? { state: state.value } : {}),
     issuedAtMs: Date.now(),
   });
   if (encoded === undefined) {

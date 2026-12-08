@@ -427,17 +427,26 @@ export const OAuthServiceLive: Layer.Layer<
               | "invalid_scope"
               | "invalid_target",
             errorDescription: string,
+            includeState = true,
           ): OAuthAuthorizeValidationOutcome => ({
             valid: false,
             redirectAllowed: true,
             redirectTo: buildRedirectWithParams(verifiedRedirectUri, {
               error,
               error_description: errorDescription,
-              state: input.state,
+              ...(includeState ? { state: input.state } : {}),
             }),
             error,
             errorDescription,
           });
+
+          if (input.state !== undefined && input.state.length > 512) {
+            return redirectError(
+              "invalid_request",
+              "state exceeds maximum length of 512 characters",
+              false,
+            );
+          }
 
           if (input.responseType !== "code") {
             return redirectError(
