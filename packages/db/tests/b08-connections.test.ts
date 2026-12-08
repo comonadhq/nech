@@ -1113,14 +1113,6 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
       );
       expect(upgOwner.ok).toBe(true);
       if (upgOwner.ok) {
-        const shell = await loadWorkspaceShell(upgRlsDb, upgOwner.value, {
-          messageLimit: 20,
-        });
-        expect(shell.ok).toBe(true);
-        if (shell.ok) {
-          expect(shell.value.channels[0]?.lastReadSequence).toBe(3n);
-        }
-
         const rotated = await rotateCredential(upgRlsDb, upgOwner.value, {
           credentialId: uCredId,
           overlapSeconds: 3600,
@@ -1130,6 +1122,25 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           expect(rotated.value.rawToken).toMatch(
             /^nech_pat_[A-Za-z0-9_-]{43}$/,
           );
+        }
+
+        const postB08Migrations = [
+          "20261209000100_b09_outbox_delivery_and_inbox_cursor.sql",
+          "20261210000100_b10_oauth_pkce_and_signing_secrets.sql",
+          "20261211000100_b11_requests.sql",
+        ];
+        for (const file of postB08Migrations) {
+          await upgAdmin.unsafe(
+            readFileSync(join(migrationsDir, file), "utf8"),
+          );
+        }
+
+        const shell = await loadWorkspaceShell(upgRlsDb, upgOwner.value, {
+          messageLimit: 20,
+        });
+        expect(shell.ok).toBe(true);
+        if (shell.ok) {
+          expect(shell.value.channels[0]?.lastReadSequence).toBe(3n);
         }
       }
     } finally {

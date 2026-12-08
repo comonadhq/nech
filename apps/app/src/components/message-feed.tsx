@@ -1,6 +1,6 @@
 "use client";
 
-import type { ConversationMessageDto } from "@nech/contracts";
+import type { RequestRefBlockDto, TextBlockDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -25,8 +25,81 @@ import {
   canViewerDeleteMessage,
   parseDeleteMessageResponse,
   parseEditMessageResponse,
+  type WebConversationMessage,
+  type WebStoredBlock,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
+
+function requestStatusBadgeTone(
+  status: RequestRefBlockDto["status"],
+): "neutral" | "accent" | "success" | "warning" | "danger" {
+  switch (status) {
+    case "completed":
+      return "success";
+    case "requested":
+    case "accepted":
+    case "submitted":
+      return "accent";
+    case "needs_input":
+      return "warning";
+    case "declined":
+    case "failed":
+    case "expired":
+      return "danger";
+    case "cancelled":
+      return "neutral";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+function renderMessageBlock(
+  messageId: string,
+  block: WebStoredBlock,
+  index: number,
+): React.JSX.Element {
+  switch (block.type) {
+    case "text":
+      return (
+        <p
+          key={`${messageId}-${index}`}
+          className="whitespace-pre-wrap break-words"
+        >
+          {block.text}
+        </p>
+      );
+    case "request_ref":
+      return (
+        <div key={`${messageId}-${index}`} className="pt-1">
+          <Badge
+            tone={requestStatusBadgeTone(block.status)}
+            data-testid="request-badge"
+            data-request-id={block.requestId}
+            data-request-action={block.action}
+            data-request-status={block.status}
+          >
+            Request · {block.status} (at send)
+          </Badge>
+        </div>
+      );
+    case "unsupported":
+      return (
+        <p
+          key={`${messageId}-${index}`}
+          data-testid="unsupported-block"
+          className="text-xs italic text-ink-muted"
+        >
+          Unsupported content block ({block.rawType}).
+        </p>
+      );
+    default: {
+      const unhandled: never = block;
+      return unhandled;
+    }
+  }
+}
 
 export interface ActiveMemberOption {
   readonly participantId: string;
@@ -110,7 +183,7 @@ export function MentionPicker({
 interface MessageCardProps {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
-  readonly message: ConversationMessageDto;
+  readonly message: WebConversationMessage;
   readonly members: readonly ActiveMemberOption[];
   readonly inThreadView?: boolean | undefined;
   readonly onOpenThread?: ((rootMessageId: string) => void) | undefined;
@@ -132,7 +205,11 @@ export function MessageCard({
     view.activeChannel !== null && view.activeChannel.archivedAt !== null;
   const isAuthor = message.senderParticipantId === view.viewer.participantId;
   const canEdit =
-    message.status === "live" && isAuthor && view.viewer.canSend && !isArchived;
+    message.status === "live" &&
+    message.kind === "message" &&
+    isAuthor &&
+    view.viewer.canSend &&
+    !isArchived;
   const canDelete = canViewerDeleteMessage(view, message);
 
   const [isEditing, setIsEditing] = React.useState(false);
@@ -161,10 +238,19 @@ export function MessageCard({
   }, [message.id]);
 
   function startEdit(): void {
-    if (message.status !== "live") return;
-    setEditText(message.blocks.map((block) => block.text).join("\n"));
+    if (message.status !== "live" || message.kind !== "message") return;
+    const textBlocks: TextBlockDto[] = [];
+    for (const block of message.blocks) {
+      if (block.type === "text") {
+        textBlocks.push(block);
+      }
+    }
+    const [firstText, ...restText] = textBlocks;
+    setEditText(textBlocks.map((block) => block.text).join("\n"));
     setEditMentions(message.mentions.map((mention) => mention.participantId));
-    setEditOriginalBlocks(message.blocks);
+    setEditOriginalBlocks(
+      firstText === undefined ? null : [firstText, ...restText],
+    );
     setEditExpectedRevision(message.revisionCount);
     setActionError(null);
     setConfirmingDelete(false);
@@ -175,7 +261,7 @@ export function MessageCard({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (message.status !== "live" || busy) return;
+    if (message.status !== "live" || message.kind !== "message" || busy) return;
     const builtBlocks = buildEditedMessageBlocks(
       editText,
       editOriginalBlocks ?? undefined,
@@ -382,14 +468,9 @@ export function MessageCard({
           ) : (
             <>
               <div className="mt-1.5 space-y-1 text-sm leading-relaxed text-ink-secondary">
-                {message.blocks.map((block, index) => (
-                  <p
-                    key={`${message.id}-${index}`}
-                    className="whitespace-pre-wrap break-words"
-                  >
-                    {block.text}
-                  </p>
-                ))}
+                {message.blocks.map((block, index) =>
+                  renderMessageBlock(message.id, block, index),
+                )}
               </div>
               {message.mentions.length > 0 ? (
                 <div

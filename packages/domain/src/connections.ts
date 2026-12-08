@@ -173,7 +173,7 @@ export const RevokeConnectionResponseSchema = Schema.Struct({
 export const IssueCredentialInputSchema = Schema.Struct({
   connectionId: UuidStringSchema,
   scopes: Schema.NonEmptyArray(ParticipantScopeSchema).check(
-    Schema.isMaxLength(4),
+    Schema.isMaxLength(PARTICIPANT_SCOPES.length),
   ),
   expiresAt: Schema.optionalKey(Schema.NullOr(IsoUtcTimestampSchema)),
 });
@@ -193,7 +193,7 @@ export const IssueCredentialResponseSchema = Schema.Struct({
   ),
   scopes: Schema.Array(ParticipantScopeSchema).check(
     Schema.isMinLength(1),
-    Schema.isMaxLength(4),
+    Schema.isMaxLength(PARTICIPANT_SCOPES.length),
   ),
   expiresAt: Schema.NullOr(IsoUtcTimestampSchema),
   createdAt: IsoUtcTimestampSchema,
@@ -214,7 +214,9 @@ export const CredentialSummaryWireSchema = Schema.Struct({
   tokenHint: Schema.NullOr(
     Schema.String.check(Schema.isMinLength(4), Schema.isMaxLength(4)),
   ),
-  scopes: Schema.Array(ParticipantScopeSchema).check(Schema.isMaxLength(4)),
+  scopes: Schema.Array(ParticipantScopeSchema).check(
+    Schema.isMaxLength(PARTICIPANT_SCOPES.length),
+  ),
   rotatedFromCredentialId: Schema.NullOr(UuidStringSchema),
   rotatedAt: Schema.NullOr(IsoUtcTimestampSchema),
   expiresAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -248,7 +250,7 @@ export const RotateCredentialResponseSchema = Schema.Struct({
   ),
   scopes: Schema.Array(ParticipantScopeSchema).check(
     Schema.isMinLength(1),
-    Schema.isMaxLength(4),
+    Schema.isMaxLength(PARTICIPANT_SCOPES.length),
   ),
   oldExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
   oldRevokedAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -754,7 +756,7 @@ export function parseIssueCredentialCommand(
     ) {
       return Effect.fail(
         new InvalidInput({
-          reason: "scopes must contain 1 to 4 unique participant scopes",
+          reason: `scopes must contain 1 to ${PARTICIPANT_SCOPES.length} unique participant scopes`,
           issues: ["invalid or duplicate scopes"],
         }),
       );

@@ -31,7 +31,6 @@ import {
   type ListMessageRevisionsResponseDto,
   type ListSigningSecretsResponseDto,
   type ListThreadMessagesInputDto,
-  type ListThreadMessagesResponseDto,
   type ListWorkspaceInvitesResponseDto,
   type MarkConversationReadInputDto,
   type MarkConversationReadResponseDto,
@@ -50,7 +49,6 @@ import {
   type RotateCredentialInputDto,
   type RotateCredentialResponseDto,
   type SearchMessagesInputDto,
-  type SearchMessagesResponseDto,
   type SendMessageInputDto,
   type SendMessageResponseDto,
   type SetSigningSecretInputDto,
@@ -61,7 +59,6 @@ import {
   type UpdateConnectionResponseDto,
   type WorkspaceInviteSummaryDto,
   type WorkspaceShellInputDto,
-  type WorkspaceShellResponseDto,
 } from "@nech/contracts";
 import {
   isConnectionTransport,
@@ -87,6 +84,9 @@ import {
   parseSearchMessagesResponse,
   parseSendMessageResponse,
   parseWorkspaceShellResponse,
+  type WebListThreadMessagesResponse,
+  type WebSearchMessagesResponse,
+  type WebWorkspaceShellResponse,
 } from "./workspace-shell-model";
 
 export type ApiCallResult<T> =
@@ -551,7 +551,7 @@ export async function loadShell(
   workspaceId: string,
   query?: WorkspaceShellInputDto,
   options?: { readonly signal?: AbortSignal | undefined },
-): Promise<ApiCallResult<WorkspaceShellResponseDto>> {
+): Promise<ApiCallResult<WebWorkspaceShellResponse>> {
   return callApi({
     method: "GET",
     path: "/v1/workspace-shell",
@@ -631,7 +631,7 @@ export async function listThreadMessages(
   workspaceId: string,
   input: ListThreadMessagesInputDto,
   options?: { readonly signal?: AbortSignal | undefined },
-): Promise<ApiCallResult<ListThreadMessagesResponseDto>> {
+): Promise<ApiCallResult<WebListThreadMessagesResponse>> {
   return callApi({
     method: "GET",
     path: "/v1/messages/thread",
@@ -673,7 +673,7 @@ export async function searchMessages(
   workspaceId: string,
   input: SearchMessagesInputDto,
   options?: { readonly signal?: AbortSignal | undefined },
-): Promise<ApiCallResult<SearchMessagesResponseDto>> {
+): Promise<ApiCallResult<WebSearchMessagesResponse>> {
   return callApi({
     method: "GET",
     path: "/v1/messages/search",

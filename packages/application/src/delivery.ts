@@ -2,8 +2,8 @@ import type {
   ConnectionId,
   ConnectionSecretId,
   DeliveryId,
+  DeliveryWorkerPrincipal,
   OutboxId,
-  WorkerPrincipal,
   WorkspaceId,
 } from "@nech/auth";
 import {
@@ -83,15 +83,15 @@ export interface WorkerUnitOfWorkService {
   readonly authorizeWorker: (
     workspaceId: WorkspaceId,
     outboxId: OutboxId,
-  ) => Effect.Effect<WorkerPrincipal, Forbidden | StorageUnavailable>;
+  ) => Effect.Effect<DeliveryWorkerPrincipal, Forbidden | StorageUnavailable>;
   readonly expandOutbox: (
-    principal: WorkerPrincipal,
+    principal: DeliveryWorkerPrincipal,
   ) => Effect.Effect<ExpandOutboxOutcome, StorageUnavailable>;
   readonly claimAndLoadDelivery: (
-    principal: WorkerPrincipal,
+    principal: DeliveryWorkerPrincipal,
   ) => Effect.Effect<ClaimedDeliveryWork, StorageUnavailable>;
   readonly completeDelivery: (
-    principal: WorkerPrincipal,
+    principal: DeliveryWorkerPrincipal,
     input: CompleteDeliveryCommand,
   ) => Effect.Effect<CompleteDeliveryOutcome, StorageUnavailable>;
   readonly listDueOutbox: (

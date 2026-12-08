@@ -58,6 +58,7 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import {
+  ALL_PARTICIPANT_SCOPES,
   areDeliveryFiltersEqual,
   dismissCurrentEphemeralSecret,
   enqueueEphemeralSecret,
@@ -74,13 +75,6 @@ import {
   type ParticipantScopeDto,
 } from "../lib/connections-model";
 import { isRecord, readApiError } from "../lib/shared";
-
-const ALL_SCOPES: readonly ParticipantScopeDto[] = [
-  "messages:read",
-  "messages:send",
-  "channels:write",
-  "conversations:write",
-];
 
 interface EphemeralSecretModalState {
   readonly title: string;
@@ -1853,7 +1847,7 @@ export function ConnectionsAdminClient({
                                 Issue new PAT scopes
                               </legend>
                               <div className="flex flex-wrap gap-4">
-                                {ALL_SCOPES.map((scope) => {
+                                {ALL_PARTICIPANT_SCOPES.map((scope) => {
                                   const id = `pat-scope-${scope.replace(":", "-")}`;
                                   return (
                                     <div

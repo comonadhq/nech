@@ -1,7 +1,28 @@
+export type ParticipantScopeDto = "messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write";
+
 export interface TextBlockDto {
   readonly text: string;
   readonly type: "text";
 }
+
+export interface RequestRefBlockDto {
+  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+  readonly requestId: string;
+  readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly type: "request_ref";
+}
+
+export type StoredBlockDto = {
+  readonly text: string;
+  readonly type: "text";
+} | {
+  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+  readonly requestId: string;
+  readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly type: "request_ref";
+};
+
+export type MessageKindDto = "message" | "request" | "response" | "event";
 
 export interface MessageMentionDto {
   readonly displayName: string;
@@ -12,15 +33,28 @@ export type ConversationMessageDto = {
   readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
   })[]];
   readonly broadcastToChannel: boolean;
+  readonly causationId: string | null;
   readonly conversationId: string;
+  readonly correlationId: string | null;
   readonly deletedAt: null;
   readonly editedAt: string | null;
   readonly id: string;
+  readonly kind: "message" | "request" | "response" | "event";
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
@@ -28,6 +62,7 @@ export type ConversationMessageDto = {
   })[];
   readonly postedAt: string;
   readonly replyCount: number;
+  readonly requestId: string | null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderParticipantId: string;
@@ -37,14 +72,18 @@ export type ConversationMessageDto = {
 } | {
   readonly blocks: readonly [];
   readonly broadcastToChannel: boolean;
+  readonly causationId: null;
   readonly conversationId: string;
+  readonly correlationId: null;
   readonly deletedAt: string;
   readonly editedAt: string | null;
   readonly id: string;
+  readonly kind: "message";
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
   readonly replyCount: number;
+  readonly requestId: null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderParticipantId: string;
@@ -142,15 +181,28 @@ export interface ListThreadMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     })[]];
     readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
     readonly conversationId: string;
+    readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -158,6 +210,7 @@ export interface ListThreadMessagesResponseDto {
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -167,14 +220,18 @@ export interface ListThreadMessagesResponseDto {
   } | {
     readonly blocks: readonly [];
     readonly broadcastToChannel: boolean;
+    readonly causationId: null;
     readonly conversationId: string;
+    readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -186,15 +243,28 @@ export interface ListThreadMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     })[]];
     readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
     readonly conversationId: string;
+    readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -202,6 +272,7 @@ export interface ListThreadMessagesResponseDto {
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -211,14 +282,18 @@ export interface ListThreadMessagesResponseDto {
   } | {
     readonly blocks: readonly [];
     readonly broadcastToChannel: boolean;
+    readonly causationId: null;
     readonly conversationId: string;
+    readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -280,22 +355,36 @@ export interface SearchMessageHitDto {
   readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
   })[]];
   readonly broadcastToChannel: boolean;
+  readonly causationId: string | null;
   readonly channelName: string | null;
   readonly channelSlug: string | null;
   readonly conversationId: string;
   readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  readonly correlationId: string | null;
   readonly editedAt: string | null;
+  readonly kind: "message" | "request" | "response" | "event";
   readonly mentions: readonly ({
     readonly displayName: string;
     readonly participantId: string;
   })[];
   readonly messageId: string;
   readonly postedAt: string;
+  readonly requestId: string | null;
   readonly senderDisplayName: string;
   readonly senderParticipantId: string;
   readonly sequence: string;
@@ -315,22 +404,36 @@ export interface SearchMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     })[]];
     readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
     readonly channelName: string | null;
     readonly channelSlug: string | null;
     readonly conversationId: string;
     readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    readonly correlationId: string | null;
     readonly editedAt: string | null;
+    readonly kind: "message" | "request" | "response" | "event";
     readonly mentions: readonly ({
       readonly displayName: string;
       readonly participantId: string;
     })[];
     readonly messageId: string;
     readonly postedAt: string;
+    readonly requestId: string | null;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
     readonly sequence: string;
@@ -745,15 +848,28 @@ export type WorkspaceShellMessageDto = {
   readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
   })[]];
   readonly broadcastToChannel: boolean;
+  readonly causationId: string | null;
   readonly conversationId: string;
+  readonly correlationId: string | null;
   readonly deletedAt: null;
   readonly editedAt: string | null;
   readonly id: string;
+  readonly kind: "message" | "request" | "response" | "event";
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
@@ -761,6 +877,7 @@ export type WorkspaceShellMessageDto = {
   })[];
   readonly postedAt: string;
   readonly replyCount: number;
+  readonly requestId: string | null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderParticipantId: string;
@@ -770,14 +887,18 @@ export type WorkspaceShellMessageDto = {
 } | {
   readonly blocks: readonly [];
   readonly broadcastToChannel: boolean;
+  readonly causationId: null;
   readonly conversationId: string;
+  readonly correlationId: null;
   readonly deletedAt: string;
   readonly editedAt: string | null;
   readonly id: string;
+  readonly kind: "message";
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
   readonly replyCount: number;
+  readonly requestId: null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
   readonly senderParticipantId: string;
@@ -907,15 +1028,28 @@ export interface WorkspaceShellResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     })[]];
     readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
     readonly conversationId: string;
+    readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -923,6 +1057,7 @@ export interface WorkspaceShellResponseDto {
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -932,14 +1067,18 @@ export interface WorkspaceShellResponseDto {
   } | {
     readonly blocks: readonly [];
     readonly broadcastToChannel: boolean;
+    readonly causationId: null;
     readonly conversationId: string;
+    readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -1054,7 +1193,7 @@ export interface RevokeConnectionResponseDto {
 export interface IssueCredentialInputDto {
   readonly connectionId: string;
   readonly expiresAt?: string | null;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[]];
 }
 
 export interface IssueCredentialResponseDto {
@@ -1064,7 +1203,7 @@ export interface IssueCredentialResponseDto {
   readonly expiresAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }
@@ -1083,7 +1222,7 @@ export interface CredentialSummaryDto {
   readonly revokedAt: string | null;
   readonly rotatedAt: string | null;
   readonly rotatedFromCredentialId: string | null;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
   readonly tokenHint: string | null;
   readonly tokenPrefix: string | null;
   readonly workspaceId: string;
@@ -1100,7 +1239,7 @@ export interface ListConnectionCredentialsResponseDto {
     readonly revokedAt: string | null;
     readonly rotatedAt: string | null;
     readonly rotatedFromCredentialId: string | null;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
     readonly tokenHint: string | null;
     readonly tokenPrefix: string | null;
     readonly workspaceId: string;
@@ -1121,7 +1260,7 @@ export interface RotateCredentialResponseDto {
   readonly oldRevokedAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }
@@ -1200,7 +1339,7 @@ export interface ApproveOAuthInputDto {
   readonly codeChallengeMethod: "S256";
   readonly redirectUri: string;
   readonly resource?: string;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write")[]];
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[]];
   readonly state?: string;
   readonly target: {
     readonly connectionId: string;
@@ -1222,7 +1361,7 @@ export interface ApproveOAuthResponseDto {
   readonly connectionId: string;
   readonly expiresAt: string;
   readonly redirectTo: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
 }
 
 export interface InboxPollInputDto {
@@ -1240,15 +1379,28 @@ export interface InboxItemDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
     })[]];
     readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
     readonly conversationId: string;
+    readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -1256,6 +1408,7 @@ export interface InboxItemDto {
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -1265,14 +1418,18 @@ export interface InboxItemDto {
   } | {
     readonly blocks: readonly [];
     readonly broadcastToChannel: boolean;
+    readonly causationId: null;
     readonly conversationId: string;
+    readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
     readonly id: string;
+    readonly kind: "message";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
     readonly replyCount: number;
+    readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
     readonly senderParticipantId: string;
@@ -1294,15 +1451,28 @@ export interface InboxPollResponseDto {
       readonly blocks: readonly [{
         readonly text: string;
         readonly type: "text";
+      } | {
+        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+        readonly requestId: string;
+        readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+        readonly type: "request_ref";
       }, ...({
         readonly text: string;
         readonly type: "text";
+      } | {
+        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+        readonly requestId: string;
+        readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+        readonly type: "request_ref";
       })[]];
       readonly broadcastToChannel: boolean;
+      readonly causationId: string | null;
       readonly conversationId: string;
+      readonly correlationId: string | null;
       readonly deletedAt: null;
       readonly editedAt: string | null;
       readonly id: string;
+      readonly kind: "message" | "request" | "response" | "event";
       readonly latestReplyAt: string | null;
       readonly mentions: readonly ({
         readonly displayName: string;
@@ -1310,6 +1480,7 @@ export interface InboxPollResponseDto {
       })[];
       readonly postedAt: string;
       readonly replyCount: number;
+      readonly requestId: string | null;
       readonly revisionCount: number;
       readonly senderDisplayName: string;
       readonly senderParticipantId: string;
@@ -1319,14 +1490,18 @@ export interface InboxPollResponseDto {
     } | {
       readonly blocks: readonly [];
       readonly broadcastToChannel: boolean;
+      readonly causationId: null;
       readonly conversationId: string;
+      readonly correlationId: null;
       readonly deletedAt: string;
       readonly editedAt: string | null;
       readonly id: string;
+      readonly kind: "message";
       readonly latestReplyAt: string | null;
       readonly mentions: readonly [];
       readonly postedAt: string;
       readonly replyCount: number;
+      readonly requestId: null;
       readonly revisionCount: number;
       readonly senderDisplayName: string;
       readonly senderParticipantId: string;
@@ -1412,6 +1587,279 @@ export interface RedriveDeliveriesResponseDto {
   readonly skippedInactive: number;
 }
 
+export interface RequestSummaryDto {
+  readonly assigneeParticipantId: string;
+  readonly awaiting: "requester" | "assignee" | null;
+  readonly conversationId: string;
+  readonly correlationId: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly id: string;
+  readonly overdue: boolean;
+  readonly requesterParticipantId: string;
+  readonly requiresReview: boolean;
+  readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly terminalAt: string | null;
+  readonly title: string;
+  readonly transitionCount: number;
+  readonly updatedAt: string;
+}
+
+export interface RequestDetailDto {
+  readonly assigneeParticipantId: string;
+  readonly awaiting: "requester" | "assignee" | null;
+  readonly body: string;
+  readonly conversationId: string;
+  readonly correlationId: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly id: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly overdue: boolean;
+  readonly requesterParticipantId: string;
+  readonly requiresReview: boolean;
+  readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly terminalAt: string | null;
+  readonly title: string;
+  readonly transitionCount: number;
+  readonly updatedAt: string;
+}
+
+export interface RequestTransitionDto {
+  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+  readonly actorKind: "participant" | "system_worker";
+  readonly actorParticipantId: string | null;
+  readonly awaitingAfter: "requester" | "assignee" | null;
+  readonly expiryTrigger: "lazy" | "sweep" | null;
+  readonly fromStatus: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | null;
+  readonly id: string;
+  readonly messageId: string | null;
+  readonly note: string | null;
+  readonly occurredAt: string;
+  readonly responseId: string | null;
+  readonly seq: number;
+  readonly toStatus: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly viaAdmin: boolean;
+}
+
+export interface RequestResponseDto {
+  readonly attempt: number;
+  readonly createdAt: string;
+  readonly data: Readonly<Record<string, unknown>>;
+  readonly id: string;
+  readonly responderParticipantId: string;
+  readonly text: string;
+}
+
+export interface CreateRequestInputDto {
+  readonly assigneeParticipantId: string;
+  readonly body: string;
+  readonly causationMessageId?: string;
+  readonly conversationId: string;
+  readonly expiresInSeconds?: number;
+  readonly idempotencyKey: string;
+  readonly input?: Readonly<Record<string, unknown>>;
+  readonly requiresReview?: boolean;
+  readonly threadRootMessageId?: string;
+  readonly title: string;
+}
+
+export interface CreateRequestResponseDto {
+  readonly messageId: string;
+  readonly replayed: boolean;
+  readonly request: {
+    readonly assigneeParticipantId: string;
+    readonly awaiting: "requester" | "assignee" | null;
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly overdue: boolean;
+    readonly requesterParticipantId: string;
+    readonly requiresReview: boolean;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly transitionCount: number;
+    readonly updatedAt: string;
+  };
+  readonly sequence: string;
+}
+
+export interface ListRequestsInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly role?: "assignee" | "requester" | "any";
+  readonly status?: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | "open" | "terminal";
+}
+
+export interface ListRequestsResponseDto {
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+  readonly requests: readonly ({
+    readonly assigneeParticipantId: string;
+    readonly awaiting: "requester" | "assignee" | null;
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly overdue: boolean;
+    readonly requesterParticipantId: string;
+    readonly requiresReview: boolean;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly transitionCount: number;
+    readonly updatedAt: string;
+  })[];
+}
+
+export interface GetRequestStatusInputDto {
+  readonly requestId: string;
+}
+
+export interface GetRequestStatusResponseDto {
+  readonly historyTruncated: boolean;
+  readonly request: {
+    readonly assigneeParticipantId: string;
+    readonly awaiting: "requester" | "assignee" | null;
+    readonly body: string;
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly input: Readonly<Record<string, unknown>>;
+    readonly overdue: boolean;
+    readonly requesterParticipantId: string;
+    readonly requiresReview: boolean;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly transitionCount: number;
+    readonly updatedAt: string;
+  };
+  readonly responses: readonly ({
+    readonly attempt: number;
+    readonly createdAt: string;
+    readonly data: Readonly<Record<string, unknown>>;
+    readonly id: string;
+    readonly responderParticipantId: string;
+    readonly text: string;
+  })[];
+  readonly transitions: readonly ({
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly actorKind: "participant" | "system_worker";
+    readonly actorParticipantId: string | null;
+    readonly awaitingAfter: "requester" | "assignee" | null;
+    readonly expiryTrigger: "lazy" | "sweep" | null;
+    readonly fromStatus: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | null;
+    readonly id: string;
+    readonly messageId: string | null;
+    readonly note: string | null;
+    readonly occurredAt: string;
+    readonly responseId: string | null;
+    readonly seq: number;
+    readonly toStatus: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly viaAdmin: boolean;
+  })[];
+}
+
+export interface AcceptRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly requestId: string;
+}
+
+export interface DeclineRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly reason?: string;
+  readonly requestId: string;
+}
+
+export interface AskRequestInputInputDto {
+  readonly idempotencyKey: string;
+  readonly question: string;
+  readonly requestId: string;
+}
+
+export interface ProvideRequestInputInputDto {
+  readonly answer: string;
+  readonly idempotencyKey: string;
+  readonly requestId: string;
+}
+
+export interface RespondToRequestInputDto {
+  readonly data?: Readonly<Record<string, unknown>>;
+  readonly idempotencyKey: string;
+  readonly requestId: string;
+  readonly text: string;
+}
+
+export interface CompleteRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly note?: string;
+  readonly requestId: string;
+}
+
+export interface ReturnRequestInputDto {
+  readonly expiresInSeconds?: number;
+  readonly feedback: string;
+  readonly idempotencyKey: string;
+  readonly requestId: string;
+}
+
+export interface FailRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly reason?: string;
+  readonly requestId: string;
+}
+
+export interface CancelRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly reason?: string;
+  readonly requestId: string;
+}
+
+export interface TransitionRequestResponseDto {
+  readonly messageId: string | null;
+  readonly replayed: boolean;
+  readonly request: {
+    readonly assigneeParticipantId: string;
+    readonly awaiting: "requester" | "assignee" | null;
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly overdue: boolean;
+    readonly requesterParticipantId: string;
+    readonly requiresReview: boolean;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly transitionCount: number;
+    readonly updatedAt: string;
+  };
+  readonly responseId: string | null;
+  readonly transitionSeq: number;
+}
+
+export interface AdminCancelRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly reason?: string;
+  readonly requestId: string;
+}
+
+export interface AdminCancelRequestResponseDto {
+  readonly replayed: boolean;
+  readonly requestId: string;
+  readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly transitionSeq: number;
+}
+
 export const API_ERROR_CODES = [
   "INVALID_INPUT",
   "DESTINATION_REJECTED",
@@ -1424,7 +1872,10 @@ export const API_ERROR_CODES = [
   "CREDENTIAL_UNAVAILABLE",
   "SECRET_UNAVAILABLE",
   "DELIVERY_UNAVAILABLE",
+  "REQUEST_UNAVAILABLE",
   "CONFLICT",
+  "INVALID_TRANSITION",
+  "REQUEST_EXPIRED",
   "IDEMPOTENCY_CONFLICT",
   "RATE_LIMITED",
   "STORAGE_UNAVAILABLE",
@@ -2407,49 +2858,163 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "properties": {
               "blocks": {
                 "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "text": {
-                      "maxLength": 16000,
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": {
-                      "enum": [
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "text": {
+                          "maxLength": 16000,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "text"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
                         "text"
                       ],
-                      "type": "string"
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "create",
+                            "accept",
+                            "decline",
+                            "ask_input",
+                            "provide_input",
+                            "respond",
+                            "complete",
+                            "return",
+                            "fail",
+                            "cancel",
+                            "expire"
+                          ],
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "requested",
+                            "accepted",
+                            "needs_input",
+                            "submitted",
+                            "completed",
+                            "declined",
+                            "failed",
+                            "cancelled",
+                            "expired"
+                          ],
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "request_ref"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "requestId",
+                        "action",
+                        "status"
+                      ],
+                      "type": "object"
                     }
-                  },
-                  "required": [
-                    "type",
-                    "text"
-                  ],
-                  "type": "object"
+                  ]
                 },
                 "maxItems": 64,
                 "minItems": 1,
                 "prefixItems": [
                   {
-                    "additionalProperties": false,
-                    "properties": {
-                      "text": {
-                        "maxLength": 16000,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "type": {
-                        "enum": [
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "text": {
+                            "maxLength": 16000,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "text"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
                           "text"
                         ],
-                        "type": "string"
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "enum": [
+                              "create",
+                              "accept",
+                              "decline",
+                              "ask_input",
+                              "provide_input",
+                              "respond",
+                              "complete",
+                              "return",
+                              "fail",
+                              "cancel",
+                              "expire"
+                            ],
+                            "type": "string"
+                          },
+                          "requestId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "requested",
+                              "accepted",
+                              "needs_input",
+                              "submitted",
+                              "completed",
+                              "declined",
+                              "failed",
+                              "cancelled",
+                              "expired"
+                            ],
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "request_ref"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "requestId",
+                          "action",
+                          "status"
+                        ],
+                        "type": "object"
                       }
-                    },
-                    "required": [
-                      "type",
-                      "text"
-                    ],
-                    "type": "object"
+                    ]
                   }
                 ],
                 "type": "array"
@@ -2457,10 +3022,34 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "broadcastToChannel": {
                 "type": "boolean"
               },
+              "causationId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "conversationId": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "type": "string"
+              },
+              "correlationId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "deletedAt": {
                 "type": "null"
@@ -2479,6 +3068,15 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "id": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "message",
+                  "request",
+                  "response",
+                  "event"
+                ],
                 "type": "string"
               },
               "latestReplyAt": {
@@ -2526,6 +3124,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "minimum": 0,
                 "type": "integer"
               },
+              "requestId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "revisionCount": {
                 "maximum": 2147483647,
                 "minimum": 0,
@@ -2572,6 +3182,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "senderParticipantId",
               "senderDisplayName",
               "sequence",
+              "kind",
+              "requestId",
+              "correlationId",
+              "causationId",
               "postedAt",
               "threadRootMessageId",
               "broadcastToChannel",
@@ -2595,10 +3209,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "broadcastToChannel": {
                 "type": "boolean"
               },
+              "causationId": {
+                "type": "null"
+              },
               "conversationId": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "type": "string"
+              },
+              "correlationId": {
+                "type": "null"
               },
               "deletedAt": {
                 "format": "date-time",
@@ -2618,6 +3238,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "id": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "message"
+                ],
                 "type": "string"
               },
               "latestReplyAt": {
@@ -2643,6 +3269,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "maximum": 2147483647,
                 "minimum": 0,
                 "type": "integer"
+              },
+              "requestId": {
+                "type": "null"
               },
               "revisionCount": {
                 "maximum": 2147483647,
@@ -2690,6 +3319,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "senderParticipantId",
               "senderDisplayName",
               "sequence",
+              "kind",
+              "requestId",
+              "correlationId",
+              "causationId",
               "postedAt",
               "threadRootMessageId",
               "broadcastToChannel",

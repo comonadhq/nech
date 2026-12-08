@@ -7,6 +7,7 @@ import {
   parseParticipantId,
   type ConnectionId,
   type ConversationId,
+  type DeliveryWorkerPrincipal,
   type IdempotencyKey,
   type MessageId,
   type MessageRevisionId,
@@ -14,7 +15,6 @@ import {
   type ParticipantId,
   type ParticipantPrincipal,
   type Result,
-  type WorkerPrincipal,
   type WorkspaceId,
 } from "@nech/auth";
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -47,10 +47,45 @@ export const DEFAULT_SEARCH_LIMIT = 20;
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_SNIPPET_CODE_POINTS = 240;
 
+export type MessageKind = "message" | "request" | "response" | "event";
+
+export type StoredRequestAction =
+  | "create"
+  | "accept"
+  | "decline"
+  | "ask_input"
+  | "provide_input"
+  | "respond"
+  | "complete"
+  | "return"
+  | "fail"
+  | "cancel"
+  | "expire";
+
+export type StoredRequestStatus =
+  | "requested"
+  | "accepted"
+  | "needs_input"
+  | "submitted"
+  | "completed"
+  | "declined"
+  | "failed"
+  | "cancelled"
+  | "expired";
+
 export interface TextBlock {
   readonly type: "text";
   readonly text: string;
 }
+
+export interface RequestRefBlock {
+  readonly type: "request_ref";
+  readonly requestId: string;
+  readonly action: StoredRequestAction;
+  readonly status: StoredRequestStatus;
+}
+
+export type StoredBlock = TextBlock | RequestRefBlock;
 
 export interface MessageMentionRecord {
   readonly participantId: ParticipantId;
@@ -64,6 +99,10 @@ export interface LiveConversationMessageRecord {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly sequence: bigint;
+  readonly kind: MessageKind;
+  readonly requestId: string | null;
+  readonly correlationId: string | null;
+  readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -72,7 +111,7 @@ export interface LiveConversationMessageRecord {
   readonly revisionCount: number;
   readonly editedAt: Date | null;
   readonly deletedAt: null;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly mentions: readonly MessageMentionRecord[];
 }
 
@@ -83,6 +122,10 @@ export interface DeletedConversationMessageRecord {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly sequence: bigint;
+  readonly kind: "message";
+  readonly requestId: null;
+  readonly correlationId: null;
+  readonly causationId: null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -221,12 +264,16 @@ export interface SearchMessageHitRecord {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly sequence: bigint;
+  readonly kind: MessageKind;
+  readonly requestId: string | null;
+  readonly correlationId: string | null;
+  readonly causationId: string | null;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
   readonly postedAt: Date;
   readonly editedAt: Date | null;
   readonly snippet: string;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly mentions: readonly MessageMentionRecord[];
 }
 
@@ -314,6 +361,48 @@ function toPgUuidArrayLiteral(ids: readonly ParticipantId[]): string {
   return `{${ids.join(",")}}`;
 }
 
+const STORED_UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isMessageKind(value: unknown): value is MessageKind {
+  return (
+    value === "message" ||
+    value === "request" ||
+    value === "response" ||
+    value === "event"
+  );
+}
+
+function isStoredRequestAction(value: unknown): value is StoredRequestAction {
+  return (
+    value === "create" ||
+    value === "accept" ||
+    value === "decline" ||
+    value === "ask_input" ||
+    value === "provide_input" ||
+    value === "respond" ||
+    value === "complete" ||
+    value === "return" ||
+    value === "fail" ||
+    value === "cancel" ||
+    value === "expire"
+  );
+}
+
+function isStoredRequestStatus(value: unknown): value is StoredRequestStatus {
+  return (
+    value === "requested" ||
+    value === "accepted" ||
+    value === "needs_input" ||
+    value === "submitted" ||
+    value === "completed" ||
+    value === "declined" ||
+    value === "failed" ||
+    value === "cancelled" ||
+    value === "expired"
+  );
+}
+
 export function parseStoredLiveBlocks(
   value: unknown,
 ): Result<readonly [TextBlock, ...TextBlock[]], string> {
@@ -331,6 +420,55 @@ export function parseStoredLiveBlocks(
       return { ok: false, error: "corrupt stored message block" };
     }
     parsed.push({ type: "text", text: item.text });
+  }
+  const [first, ...rest] = parsed;
+  if (first === undefined) {
+    return { ok: false, error: "stored message blocks must not be empty" };
+  }
+  return { ok: true, value: [first, ...rest] };
+}
+
+export function parseStoredBlocks(
+  value: unknown,
+): Result<readonly [StoredBlock, ...StoredBlock[]], string> {
+  if (!Array.isArray(value)) {
+    return { ok: false, error: "stored message blocks must be an array" };
+  }
+  const parsed: StoredBlock[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) {
+      return { ok: false, error: "corrupt stored message block" };
+    }
+    if (item.type === "text") {
+      if (
+        Object.keys(item).length !== 2 ||
+        typeof item.text !== "string" ||
+        item.text.length === 0
+      ) {
+        return { ok: false, error: "corrupt stored text block" };
+      }
+      parsed.push({ type: "text", text: item.text });
+      continue;
+    }
+    if (item.type === "request_ref") {
+      if (
+        Object.keys(item).length !== 4 ||
+        typeof item.requestId !== "string" ||
+        !STORED_UUID_PATTERN.test(item.requestId) ||
+        !isStoredRequestAction(item.action) ||
+        !isStoredRequestStatus(item.status)
+      ) {
+        return { ok: false, error: "corrupt stored request_ref block" };
+      }
+      parsed.push({
+        type: "request_ref",
+        requestId: item.requestId,
+        action: item.action,
+        status: item.status,
+      });
+      continue;
+    }
+    return { ok: false, error: "corrupt stored message block" };
   }
   const [first, ...rest] = parsed;
   if (first === undefined) {
@@ -365,8 +503,9 @@ function parseNonNegativeInt(value: unknown): Result<number, string> {
   return { ok: false, error: "invalid non-negative integer value" };
 }
 
-function buildSearchSnippet(blocks: readonly TextBlock[]): string {
+function buildSearchSnippet(blocks: readonly StoredBlock[]): string {
   const joined = blocks
+    .filter((block): block is TextBlock => block.type === "text")
     .map((block) => block.text.replace(/\s+/g, " ").trim())
     .filter((part) => part.length > 0)
     .join(" ");
@@ -394,6 +533,10 @@ export interface RawStoredMessageRow {
   readonly senderParticipantId: string;
   readonly senderDisplayName: string | null;
   readonly sequence: bigint;
+  readonly kind: string;
+  readonly requestId: string | null;
+  readonly correlationId: string | null;
+  readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: string | null;
   readonly broadcastToChannel: boolean;
@@ -534,7 +677,31 @@ export function assembleConversationMessages(
       parsedRootId === null ? (replyStats?.latestAt ?? null) : null;
     const senderDisplayName = row.senderDisplayName ?? "Former Member";
 
+    if (!isMessageKind(row.kind)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `corrupt stored message kind "${row.kind}"`,
+        },
+      };
+    }
+
     if (row.deletedAt !== null) {
+      if (
+        row.kind !== "message" ||
+        row.requestId !== null ||
+        row.correlationId !== null ||
+        row.causationId !== null
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt deleted message correlation metadata",
+          },
+        };
+      }
       hydrated.push({
         status: "deleted",
         id: parsedId.value,
@@ -542,6 +709,10 @@ export function assembleConversationMessages(
         senderParticipantId: parsedSenderId.value,
         senderDisplayName,
         sequence: row.sequence,
+        kind: "message",
+        requestId: null,
+        correlationId: null,
+        causationId: null,
         postedAt: row.postedAt,
         threadRootMessageId: parsedRootId,
         broadcastToChannel: row.broadcastToChannel,
@@ -556,7 +727,7 @@ export function assembleConversationMessages(
       continue;
     }
 
-    const parsedBlocks = parseStoredLiveBlocks(row.blocks);
+    const parsedBlocks = parseStoredBlocks(row.blocks);
     if (!parsedBlocks.ok) {
       return {
         ok: false,
@@ -580,6 +751,10 @@ export function assembleConversationMessages(
       senderParticipantId: parsedSenderId.value,
       senderDisplayName,
       sequence: row.sequence,
+      kind: row.kind,
+      requestId: row.requestId,
+      correlationId: row.correlationId,
+      causationId: row.causationId,
       postedAt: row.postedAt,
       threadRootMessageId: parsedRootId,
       broadcastToChannel: row.broadcastToChannel,
@@ -1096,6 +1271,14 @@ export async function editMessageInTx(
           reason: "message not found",
         },
       };
+    case "message_immutable":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "request messages cannot be edited",
+        },
+      };
     case "message_deleted":
       return {
         ok: false,
@@ -1317,6 +1500,14 @@ export async function deleteMessageInTx(
           reason: "direct message participant is revoked",
         },
       };
+    case "message_immutable":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "request messages cannot be deleted",
+        },
+      };
     case "message_unavailable":
       return {
         ok: false,
@@ -1443,6 +1634,10 @@ export async function listThreadMessagesInTx(
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
       sequence: messages.sequence,
+      kind: messages.kind,
+      requestId: messages.requestId,
+      correlationId: messages.correlationId,
+      causationId: messages.causationId,
       postedAt: messages.postedAt,
       threadRootMessageId: messages.threadRootMessageId,
       broadcastToChannel: messages.broadcastToChannel,
@@ -1495,6 +1690,10 @@ export async function listThreadMessagesInTx(
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
       sequence: messages.sequence,
+      kind: messages.kind,
+      requestId: messages.requestId,
+      correlationId: messages.correlationId,
+      causationId: messages.causationId,
       postedAt: messages.postedAt,
       threadRootMessageId: messages.threadRootMessageId,
       broadcastToChannel: messages.broadcastToChannel,
@@ -1618,6 +1817,7 @@ export async function listMessageRevisionsInTx(
   const messageRows = await tx
     .select({
       id: messages.id,
+      kind: messages.kind,
       revisionCount: messages.revisionCount,
       editedAt: messages.editedAt,
       deletedAt: messages.deletedAt,
@@ -1634,7 +1834,11 @@ export async function listMessageRevisionsInTx(
     .limit(1);
 
   const msgRow = messageRows[0];
-  if (msgRow === undefined || msgRow.deletedAt !== null) {
+  if (
+    msgRow === undefined ||
+    msgRow.deletedAt !== null ||
+    msgRow.kind !== "message"
+  ) {
     return {
       ok: false,
       error: {
@@ -1851,6 +2055,10 @@ export async function searchMessagesInTx(
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
       sequence: messages.sequence,
+      kind: messages.kind,
+      requestId: messages.requestId,
+      correlationId: messages.correlationId,
+      causationId: messages.causationId,
       threadRootMessageId: messages.threadRootMessageId,
       broadcastToChannel: messages.broadcastToChannel,
       postedAt: messages.postedAt,
@@ -1913,12 +2121,13 @@ export async function searchMessagesInTx(
     const parsedMsgId = parseMessageId(row.id);
     const parsedConvId = parseConversationId(row.conversationId);
     const parsedSenderId = parseParticipantId(row.senderParticipantId);
-    const parsedBlocks = parseStoredLiveBlocks(row.blocks);
+    const parsedBlocks = parseStoredBlocks(row.blocks);
     if (
       !parsedMsgId.ok ||
       !parsedConvId.ok ||
       !parsedSenderId.ok ||
       !parsedBlocks.ok ||
+      !isMessageKind(row.kind) ||
       !isSearchConversationKind(row.conversationKind)
     ) {
       return {
@@ -1954,6 +2163,10 @@ export async function searchMessagesInTx(
       senderParticipantId: parsedSenderId.value,
       senderDisplayName: row.senderDisplayName ?? "Former Member",
       sequence: row.sequence,
+      kind: row.kind,
+      requestId: row.requestId,
+      correlationId: row.correlationId,
+      causationId: row.causationId,
       threadRootMessageId: parsedRootId,
       broadcastToChannel: row.broadcastToChannel,
       postedAt: row.postedAt,
@@ -2143,7 +2356,7 @@ export async function markConversationRead(
 
 export async function loadOutboxForWorker(
   rlsDb: RlsDb,
-  principal: WorkerPrincipal,
+  principal: DeliveryWorkerPrincipal,
 ): Promise<Result<PendingDeliveryRecord, DeliveryLoadFailure>> {
   return withRlsTransaction<PendingDeliveryRecord, DeliveryLoadFailure>(
     rlsDb,
@@ -2274,6 +2487,10 @@ export async function pollInboxInTx(
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
       sequence: messages.sequence,
+      kind: messages.kind,
+      requestId: messages.requestId,
+      correlationId: messages.correlationId,
+      causationId: messages.causationId,
       postedAt: messages.postedAt,
       threadRootMessageId: messages.threadRootMessageId,
       broadcastToChannel: messages.broadcastToChannel,

@@ -1,6 +1,5 @@
 "use client";
 
-import type { ListThreadMessagesResponseDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -21,6 +20,7 @@ import { readApiError } from "../lib/shared";
 import {
   parseListThreadMessagesResponse,
   parseSendMessageResponse,
+  type WebListThreadMessagesResponse,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import {
@@ -31,9 +31,9 @@ import {
 import { usePendingThreadReply } from "./providers";
 
 function preferNewerThreadRoot(
-  prev: ListThreadMessagesResponseDto["root"],
-  next: ListThreadMessagesResponseDto["root"],
-): ListThreadMessagesResponseDto["root"] {
+  prev: WebListThreadMessagesResponse["root"],
+  next: WebListThreadMessagesResponse["root"],
+): WebListThreadMessagesResponse["root"] {
   if (prev.status === "deleted") return prev;
   if (next.status === "deleted") return next;
   return prev.revisionCount > next.revisionCount ? prev : next;
@@ -75,7 +75,7 @@ export function ThreadDrawer({
   const [error, setError] = React.useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
   const [thread, setThread] =
-    React.useState<ListThreadMessagesResponseDto | null>(null);
+    React.useState<WebListThreadMessagesResponse | null>(null);
   const threadIdentityKey = `${workspaceSlug}:${conversationId}:${threadRootMessageId}`;
   const drawerRef = React.useRef<HTMLElement | null>(null);
   const loadMoreAbortRef = React.useRef<AbortController | null>(null);
@@ -92,7 +92,7 @@ export function ThreadDrawer({
   const loadMoreErrorRef = React.useRef<string | null>(null);
   loadMoreErrorRef.current = loadMoreError;
   const lastTargetAttemptRef = React.useRef<string | null>(null);
-  const threadRef = React.useRef<ListThreadMessagesResponseDto | null>(null);
+  const threadRef = React.useRef<WebListThreadMessagesResponse | null>(null);
   threadRef.current = thread;
   const currentThreadMatchesIdentity =
     thread !== null &&
@@ -215,7 +215,7 @@ export function ThreadDrawer({
 
     async function fetchPage(
       afterSequence?: string,
-    ): Promise<ListThreadMessagesResponseDto | null> {
+    ): Promise<WebListThreadMessagesResponse | null> {
       const url = new URL(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages/thread`,
         window.location.origin,
@@ -287,7 +287,7 @@ export function ThreadDrawer({
               !seen.has(wantedTargetId)))
         ) {
           const prevCursor = nextAfterSequence;
-          let nextPage: ListThreadMessagesResponseDto | null;
+          let nextPage: WebListThreadMessagesResponse | null;
           try {
             nextPage = await fetchPage(nextAfterSequence);
           } catch (err: unknown) {

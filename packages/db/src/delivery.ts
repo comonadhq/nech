@@ -11,12 +11,12 @@ import {
   type ConnectionSecretId,
   type ConversationId,
   type DeliveryId,
+  type DeliveryWorkerPrincipal,
   type MessageId,
   type OutboxId,
   type ParticipantId,
   type ParticipantPrincipal,
   type Result,
-  type WorkerPrincipal,
   type WorkspaceId,
 } from "@nech/auth";
 import { sql } from "drizzle-orm";
@@ -491,7 +491,7 @@ export async function expandOutboxInTx(
 
 export async function expandOutbox(
   rlsDb: RlsDb,
-  principal: WorkerPrincipal,
+  principal: DeliveryWorkerPrincipal,
   outboxId: OutboxId,
 ): Promise<Result<ExpandOutboxResult, StorageFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
@@ -616,7 +616,7 @@ export async function claimDeliveryInTx(
 
 export async function claimDelivery(
   rlsDb: RlsDb,
-  principal: WorkerPrincipal,
+  principal: DeliveryWorkerPrincipal,
   outboxId: OutboxId,
 ): Promise<Result<ClaimDeliveryResult, StorageFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
@@ -705,6 +705,11 @@ export async function loadDeliveryPayloadInTx(
     typeof rawMsg.senderParticipantId !== "string" ||
     (rawMsg.senderDisplayName !== null &&
       typeof rawMsg.senderDisplayName !== "string") ||
+    typeof rawMsg.kind !== "string" ||
+    (rawMsg.requestId !== null && typeof rawMsg.requestId !== "string") ||
+    (rawMsg.correlationId !== null &&
+      typeof rawMsg.correlationId !== "string") ||
+    (rawMsg.causationId !== null && typeof rawMsg.causationId !== "string") ||
     (rawMsg.threadRootMessageId !== null &&
       typeof rawMsg.threadRootMessageId !== "string") ||
     typeof rawMsg.broadcastToChannel !== "boolean" ||
@@ -723,6 +728,10 @@ export async function loadDeliveryPayloadInTx(
     senderParticipantId: rawMsg.senderParticipantId,
     senderDisplayName: rawMsg.senderDisplayName,
     sequence: msgSequence.value,
+    kind: rawMsg.kind,
+    requestId: rawMsg.requestId,
+    correlationId: rawMsg.correlationId,
+    causationId: rawMsg.causationId,
     postedAt: msgPostedAt.value,
     threadRootMessageId: rawMsg.threadRootMessageId,
     broadcastToChannel: rawMsg.broadcastToChannel,
@@ -815,7 +824,7 @@ export async function loadDeliveryPayloadInTx(
 
 export async function loadDeliveryPayload(
   rlsDb: RlsDb,
-  principal: WorkerPrincipal,
+  principal: DeliveryWorkerPrincipal,
   deliveryId: DeliveryId,
   leaseToken: bigint,
 ): Promise<Result<DeliveryPayloadRecord | null, StorageFailure>> {
@@ -911,7 +920,7 @@ export async function completeDeliveryInTx(
 
 export async function completeDelivery(
   rlsDb: RlsDb,
-  principal: WorkerPrincipal,
+  principal: DeliveryWorkerPrincipal,
   input: CompleteDeliveryInput,
 ): Promise<Result<CompleteDeliveryResult, StorageFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>

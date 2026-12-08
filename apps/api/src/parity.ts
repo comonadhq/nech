@@ -21,6 +21,10 @@ export interface DoorParityFixture {
   readonly readOnlyToken: string;
   readonly sendOnlyToken?: string | undefined;
   readonly externalContactToken?: string | undefined;
+  readonly preB11AgentToken?: string | undefined;
+  readonly requestAssigneeParticipantId?: string | undefined;
+  readonly otherWorkspaceRequestId?: string | undefined;
+  readonly expiredRequestId?: string | undefined;
   readonly channelSlug?: string | undefined;
   readonly privateChannelSlug?: string | undefined;
   readonly unprefixedSentinel?: string | undefined;
@@ -58,6 +62,7 @@ export interface DoorParityReport {
   readonly openApiHasB08Paths: boolean;
   readonly openApiHasB09Paths: boolean;
   readonly openApiHasB10Paths: boolean;
+  readonly openApiHasB11Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -1197,6 +1202,156 @@ export async function runDoorParitySuite(
       );
     });
 
+  const b11ParticipantOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post";
+    readonly operationId: string;
+    readonly scope: "requests:read" | "requests:write";
+    readonly mcpTool: string;
+  }[] = [
+    {
+      path: "/v1/requests",
+      method: "post",
+      operationId: "requests.create",
+      scope: "requests:write",
+      mcpTool: "send_request",
+    },
+    {
+      path: "/v1/requests",
+      method: "get",
+      operationId: "requests.list",
+      scope: "requests:read",
+      mcpTool: "list_requests",
+    },
+    {
+      path: "/v1/requests/status",
+      method: "get",
+      operationId: "requests.status",
+      scope: "requests:read",
+      mcpTool: "get_request_status",
+    },
+    {
+      path: "/v1/requests/accept",
+      method: "post",
+      operationId: "requests.accept",
+      scope: "requests:write",
+      mcpTool: "accept_request",
+    },
+    {
+      path: "/v1/requests/decline",
+      method: "post",
+      operationId: "requests.decline",
+      scope: "requests:write",
+      mcpTool: "decline_request",
+    },
+    {
+      path: "/v1/requests/ask-input",
+      method: "post",
+      operationId: "requests.askInput",
+      scope: "requests:write",
+      mcpTool: "ask_request_input",
+    },
+    {
+      path: "/v1/requests/provide-input",
+      method: "post",
+      operationId: "requests.provideInput",
+      scope: "requests:write",
+      mcpTool: "provide_request_input",
+    },
+    {
+      path: "/v1/requests/respond",
+      method: "post",
+      operationId: "requests.respond",
+      scope: "requests:write",
+      mcpTool: "respond_to_request",
+    },
+    {
+      path: "/v1/requests/complete",
+      method: "post",
+      operationId: "requests.complete",
+      scope: "requests:write",
+      mcpTool: "complete_request",
+    },
+    {
+      path: "/v1/requests/return",
+      method: "post",
+      operationId: "requests.return",
+      scope: "requests:write",
+      mcpTool: "return_request",
+    },
+    {
+      path: "/v1/requests/fail",
+      method: "post",
+      operationId: "requests.fail",
+      scope: "requests:write",
+      mcpTool: "fail_request",
+    },
+    {
+      path: "/v1/requests/cancel",
+      method: "post",
+      operationId: "requests.cancel",
+      scope: "requests:write",
+      mcpTool: "cancel_request",
+    },
+  ];
+  const b11AdminCancelOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/requests/admin-cancel"]) &&
+    isRecord(openApiPaths["/v1/requests/admin-cancel"].post)
+      ? openApiPaths["/v1/requests/admin-cancel"].post
+      : undefined;
+  const openApiHasB11AdminCancel =
+    b11AdminCancelOp !== undefined &&
+    b11AdminCancelOp.operationId === "requests.adminCancel" &&
+    b11AdminCancelOp["x-nech-access"] === "workspace-admin" &&
+    !("x-nech-mcp-tool" in b11AdminCancelOp) &&
+    !("x-nech-scope" in b11AdminCancelOp) &&
+    !("x-nech-secret-response" in b11AdminCancelOp) &&
+    "requestBody" in b11AdminCancelOp &&
+    Array.isArray(b11AdminCancelOp.parameters) &&
+    b11AdminCancelOp.parameters.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "header" &&
+        param.name === "x-nech-workspace-id" &&
+        param.required === true,
+    ) &&
+    Array.isArray(b11AdminCancelOp.security) &&
+    b11AdminCancelOp.security.some(
+      (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+    ) &&
+    Array.isArray(b11AdminCancelOp["x-nech-roles"]) &&
+    b11AdminCancelOp["x-nech-roles"].includes("owner") &&
+    b11AdminCancelOp["x-nech-roles"].includes("admin");
+  const openApiHasB11Paths =
+    openApiRes.ok &&
+    openApiHasHumanJwtAuth &&
+    openApiPaths !== undefined &&
+    openApiHasB11AdminCancel &&
+    b11ParticipantOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const queryOnlyOk =
+        spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-scope"] === spec.scope &&
+        op["x-nech-mcp-tool"] === spec.mcpTool &&
+        hasWorkspaceHeader &&
+        queryOnlyOk
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1284,6 +1439,8 @@ export async function runDoorParitySuite(
     "connections.listSigningSecrets",
     "oauth_approve",
     "oauth.approve",
+    "requests_admin_cancel",
+    "requests.adminCancel",
   ];
   const adminMcpDirectCallOutcomes = await Promise.all(
     adminToolProbes.flatMap((toolName) => [
@@ -1313,7 +1470,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /connection|deliver|oauth/i.test(tool.name),
+        /admin|connection|deliver|oauth/i.test(tool.name),
     ) &&
     humanMcpListRes.ok &&
     isRecord(humanMcpListDoc) &&
@@ -1323,7 +1480,7 @@ export async function runDoorParitySuite(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /connection|deliver|oauth/i.test(tool.name),
+        /admin|connection|deliver|oauth/i.test(tool.name),
     ) &&
     adminMcpDirectCallOutcomes.every(
       (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",
@@ -1738,6 +1895,28 @@ export async function runDoorParitySuite(
           rawTexts,
         )
       : ["messages_send", "messages_edit", "messages_delete"];
+  const preB11ToolNames =
+    fixture.preB11AgentToken !== undefined
+      ? await listMcpToolNames(
+          app,
+          buildAuthHeaders(fixture.preB11AgentToken, fixture.workspaceId),
+          rawTexts,
+        )
+      : undefined;
+  const allRequestMcpTools = [
+    "send_request",
+    "list_requests",
+    "get_request_status",
+    "accept_request",
+    "decline_request",
+    "ask_request_input",
+    "provide_request_input",
+    "respond_to_request",
+    "complete_request",
+    "return_request",
+    "fail_request",
+    "cancel_request",
+  ] as const;
   const mcpScopeFiltered =
     readOnlyToolNames.includes("workspaces_shell") &&
     readOnlyToolNames.includes("get_channel_instructions") &&
@@ -1751,6 +1930,7 @@ export async function runDoorParitySuite(
     !readOnlyToolNames.includes("messages_delete") &&
     !readOnlyToolNames.includes("channels_create") &&
     !readOnlyToolNames.includes("conversations_create_dm") &&
+    allRequestMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
     sendOnlyToolNames.includes("messages_edit") &&
     sendOnlyToolNames.includes("messages_delete") &&
@@ -1761,6 +1941,11 @@ export async function runDoorParitySuite(
     !sendOnlyToolNames.includes("messages_search") &&
     !sendOnlyToolNames.includes("conversations_mark_read") &&
     !sendOnlyToolNames.includes("inbox_poll") &&
+    allRequestMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
+    (preB11ToolNames === undefined ||
+      (preB11ToolNames.includes("messages_send") &&
+        preB11ToolNames.includes("inbox_poll") &&
+        allRequestMcpTools.every((tool) => !preB11ToolNames.includes(tool)))) &&
     humanToolNames.includes("get_channel_instructions") &&
     humanToolNames.includes("messages_list_thread") &&
     humanToolNames.includes("messages_list_revisions") &&
@@ -1772,7 +1957,8 @@ export async function runDoorParitySuite(
     humanToolNames.includes("channels_create") &&
     humanToolNames.includes("channels_update") &&
     humanToolNames.includes("channels_archive") &&
-    humanToolNames.includes("conversations_create_dm");
+    humanToolNames.includes("conversations_create_dm") &&
+    allRequestMcpTools.every((tool) => humanToolNames.includes(tool));
 
   const instructionsReadInitial = {
     trpc: await callGenericTrpcDoor(
@@ -2676,6 +2862,284 @@ export async function runDoorParitySuite(
     });
   }
 
+  const missingRequestId = fixture.otherWorkspaceRequestId ?? randomUUID();
+  const missingRequestStatusOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "requests.status",
+      humanHeaders,
+      { requestId: missingRequestId },
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/requests/status",
+      humanHeaders,
+      { requestId: missingRequestId },
+    ),
+    mcp: await callGenericMcpDoor(app, "get_request_status", humanHeaders, {
+      requestId: missingRequestId,
+    }),
+  };
+  rawTexts.push(
+    missingRequestStatusOutcomes.trpc.rawText,
+    missingRequestStatusOutcomes.rest.rawText,
+    missingRequestStatusOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b11-request-unavailable-parity",
+      "REQUEST_UNAVAILABLE",
+      missingRequestStatusOutcomes,
+    ),
+  );
+
+  if (fixture.expiredRequestId !== undefined) {
+    const expiredAcceptOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "requests.accept",
+        agentHeaders,
+        {
+          requestId: fixture.expiredRequestId,
+          idempotencyKey: `parity-exp-trpc-${randomUUID()}`,
+        },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/requests/accept",
+        agentHeaders,
+        {
+          requestId: fixture.expiredRequestId,
+          idempotencyKey: `parity-exp-rest-${randomUUID()}`,
+        },
+      ),
+      mcp: await callGenericMcpDoor(app, "accept_request", agentHeaders, {
+        requestId: fixture.expiredRequestId,
+        idempotencyKey: `parity-exp-mcp-${randomUUID()}`,
+      }),
+    };
+    rawTexts.push(
+      expiredAcceptOutcomes.trpc.rawText,
+      expiredAcceptOutcomes.rest.rawText,
+      expiredAcceptOutcomes.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "b11-request-expired-parity",
+        "REQUEST_EXPIRED",
+        expiredAcceptOutcomes,
+      ),
+    );
+  }
+
+  const preB11Headers =
+    fixture.preB11AgentToken !== undefined
+      ? buildAuthHeaders(fixture.preB11AgentToken, fixture.workspaceId)
+      : readOnlyHeaders;
+  const preB11ListOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "requests.list",
+      preB11Headers,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/requests",
+      preB11Headers,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(app, "list_requests", preB11Headers, {}),
+  };
+  rawTexts.push(
+    preB11ListOutcomes.trpc.rawText,
+    preB11ListOutcomes.rest.rawText,
+    preB11ListOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b11-pre-b11-token-denied-requests-list",
+      "FORBIDDEN",
+      preB11ListOutcomes,
+    ),
+  );
+
+  if (fixture.requestAssigneeParticipantId !== undefined) {
+    const createReqKey = `parity-req-${randomUUID()}`;
+    const createReqPayload = {
+      conversationId: fixture.conversationId,
+      assigneeParticipantId: fixture.requestAssigneeParticipantId,
+      title: "Parity review request",
+      body: "Verify create replay across tRPC, REST, and MCP",
+      requiresReview: true,
+      idempotencyKey: createReqKey,
+    };
+    const trpcReqCreate = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "requests.create",
+      humanHeaders,
+      createReqPayload,
+    );
+    const restReqCreate = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/requests",
+      humanHeaders,
+      createReqPayload,
+    );
+    const mcpReqCreate = await callGenericMcpDoor(
+      app,
+      "send_request",
+      humanHeaders,
+      createReqPayload,
+    );
+    rawTexts.push(
+      trpcReqCreate.rawText,
+      restReqCreate.rawText,
+      mcpReqCreate.rawText,
+    );
+    const createdRequestId =
+      trpcReqCreate.ok &&
+      isRecord(trpcReqCreate.body) &&
+      isRecord(trpcReqCreate.body.request) &&
+      typeof trpcReqCreate.body.request.id === "string"
+        ? trpcReqCreate.body.request.id
+        : undefined;
+    const reqCreateMatched =
+      trpcReqCreate.ok &&
+      restReqCreate.ok &&
+      mcpReqCreate.ok &&
+      createdRequestId !== undefined &&
+      isRecord(trpcReqCreate.body) &&
+      isRecord(restReqCreate.body) &&
+      isRecord(mcpReqCreate.body) &&
+      trpcReqCreate.body.replayed === false &&
+      restReqCreate.body.replayed === true &&
+      mcpReqCreate.body.replayed === true &&
+      isRecord(restReqCreate.body.request) &&
+      isRecord(mcpReqCreate.body.request) &&
+      restReqCreate.body.request.id === createdRequestId &&
+      mcpReqCreate.body.request.id === createdRequestId &&
+      trpcReqCreate.body.messageId === restReqCreate.body.messageId &&
+      trpcReqCreate.body.messageId === mcpReqCreate.body.messageId;
+    cases.push({
+      name: "b11-request-create-and-replay-parity",
+      matched: reqCreateMatched,
+      outcomes: {
+        trpc: trpcReqCreate,
+        rest: restReqCreate,
+        mcp: mcpReqCreate,
+      },
+      detail: reqCreateMatched
+        ? "all 3 doors converged on one Request id and messageId with replay"
+        : "mismatch across doors on requests.create replay",
+    });
+
+    if (createdRequestId !== undefined) {
+      const invalidCompletePayload = {
+        requestId: createdRequestId,
+        idempotencyKey: `parity-bad-complete-${randomUUID()}`,
+      };
+      const invalidTransitionOutcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "requests.complete",
+          humanHeaders,
+          invalidCompletePayload,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/requests/complete",
+          humanHeaders,
+          invalidCompletePayload,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          "complete_request",
+          humanHeaders,
+          invalidCompletePayload,
+        ),
+      };
+      rawTexts.push(
+        invalidTransitionOutcomes.trpc.rawText,
+        invalidTransitionOutcomes.rest.rawText,
+        invalidTransitionOutcomes.mcp.rawText,
+      );
+      cases.push(
+        checkErrorParity(
+          "b11-request-invalid-transition-parity",
+          "INVALID_TRANSITION",
+          invalidTransitionOutcomes,
+        ),
+      );
+
+      const adminCancelPayload = {
+        requestId: createdRequestId,
+        idempotencyKey: `parity-admin-cancel-${randomUUID()}`,
+        reason: "Parity cleanup",
+      };
+      const trpcAdminCancel = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "requests.adminCancel",
+        humanHeaders,
+        adminCancelPayload,
+      );
+      const restAdminCancel = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/requests/admin-cancel",
+        humanHeaders,
+        adminCancelPayload,
+      );
+      const mcpAdminCancel = await callGenericMcpDoor(
+        app,
+        "requests_admin_cancel",
+        humanHeaders,
+        adminCancelPayload,
+      );
+      rawTexts.push(
+        trpcAdminCancel.rawText,
+        restAdminCancel.rawText,
+        mcpAdminCancel.rawText,
+      );
+      const adminCancelMatched =
+        trpcAdminCancel.ok &&
+        restAdminCancel.ok &&
+        isRecord(trpcAdminCancel.body) &&
+        isRecord(restAdminCancel.body) &&
+        trpcAdminCancel.body.requestId === createdRequestId &&
+        restAdminCancel.body.requestId === createdRequestId &&
+        trpcAdminCancel.body.status === "cancelled" &&
+        restAdminCancel.body.status === "cancelled" &&
+        trpcAdminCancel.body.replayed === false &&
+        restAdminCancel.body.replayed === true &&
+        !mcpAdminCancel.ok &&
+        mcpAdminCancel.code === "INVALID_INPUT";
+      cases.push({
+        name: "b11-request-admin-cancel-parity",
+        matched: adminCancelMatched,
+        outcomes: {
+          trpc: trpcAdminCancel,
+          rest: restAdminCancel,
+          mcp: mcpAdminCancel,
+        },
+        detail: adminCancelMatched
+          ? "owner REST and tRPC matched on requests.adminCancel while MCP rejected requests_admin_cancel"
+          : "mismatch on requests.adminCancel or MCP exclusion",
+      });
+    }
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -2686,6 +3150,7 @@ export async function runDoorParitySuite(
     openApiHasB08Paths &&
     openApiHasB09Paths &&
     openApiHasB10Paths &&
+    openApiHasB11Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -2705,6 +3170,7 @@ export async function runDoorParitySuite(
     openApiHasB08Paths,
     openApiHasB09Paths,
     openApiHasB10Paths,
+    openApiHasB11Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

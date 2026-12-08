@@ -7,6 +7,7 @@ import type {
   LoadWorkspaceShellFailure,
   MessageOperationFailure,
   PostMessageFailure,
+  RequestOperationFailure,
   WorkspaceOperationFailure,
 } from "@nech/domain";
 import { isRecord, redactSecrets } from "@nech/runtime";
@@ -69,7 +70,8 @@ export function mapDomainFailureToApiError(
     | WorkspaceOperationFailure
     | IssueStreamTicketFailure
     | ConnectionAdminDomainFailure
-    | DeliveryAdminDomainFailure,
+    | DeliveryAdminDomainFailure
+    | RequestOperationFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -152,9 +154,30 @@ export function mapDomainFailureToApiError(
         httpStatus: 404,
         trpcCode: "NOT_FOUND",
       };
+    case "RequestUnavailable":
+      return {
+        code: "REQUEST_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
     case "Conflict":
       return {
         code: "CONFLICT",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "InvalidTransition":
+      return {
+        code: "INVALID_TRANSITION",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "RequestExpired":
+      return {
+        code: "REQUEST_EXPIRED",
         message: redactSecrets(error.reason),
         httpStatus: 409,
         trpcCode: "CONFLICT",

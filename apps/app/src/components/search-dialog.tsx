@@ -1,6 +1,5 @@
 "use client";
 
-import type { SearchMessageHitDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -21,13 +20,16 @@ import {
 import { Search } from "lucide-react";
 import * as React from "react";
 import { readApiError } from "../lib/shared";
-import { parseSearchMessagesResponse } from "../lib/workspace-shell-model";
+import {
+  parseSearchMessagesResponse,
+  type WebSearchMessageHit,
+} from "../lib/workspace-shell-model";
 
 interface SearchDialogProps {
   readonly workspaceSlug: string;
   readonly activeConversationId: string | null;
   readonly activeConversationLabel: string;
-  readonly onSelectHit: (hit: SearchMessageHitDto) => void;
+  readonly onSelectHit: (hit: WebSearchMessageHit) => void;
 }
 
 export function SearchDialog({
@@ -41,7 +43,7 @@ export function SearchDialog({
   const [currentRoomOnly, setCurrentRoomOnly] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [hits, setHits] = React.useState<readonly SearchMessageHitDto[] | null>(
+  const [hits, setHits] = React.useState<readonly WebSearchMessageHit[] | null>(
     null,
   );
 

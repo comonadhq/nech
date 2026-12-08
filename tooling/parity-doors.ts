@@ -31,19 +31,24 @@ async function main(): Promise<number> {
   const partAHumanId = randomUUID();
   const partAMemberId = randomUUID();
   const partAAgentId = randomUUID();
+  const partAPreB11AgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
   const partASendOnlyId = randomUUID();
   const partBHumanId = randomUUID();
+  const partBAssigneeId = randomUUID();
   const connAAgentId = randomUUID();
+  const connAPreB11AgentId = randomUUID();
   const connAReadOnlyId = randomUUID();
   const connASendOnlyId = randomUUID();
   const credAAgentId = randomUUID();
+  const credAPreB11AgentId = randomUUID();
   const credAReadOnlyId = randomUUID();
   const credASendOnlyId = randomUUID();
   const convAId = randomUUID();
   const convAPrivateId = randomUUID();
   const convBId = randomUUID();
   const agentToken = `nech_parity_agent_${randomUUID()}`;
+  const preB11AgentToken = `nech_parity_preb11_${randomUUID()}`;
   const readOnlyToken = `nech_parity_ro_${randomUUID()}`;
   const sendOnlyToken = `nech_parity_so_${randomUUID()}`;
 
@@ -75,15 +80,19 @@ async function main(): Promise<number> {
       (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
       (${partAMemberId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userMemberId}::uuid, 'Eve Member'),
       (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partAPreB11AgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'PreB11 Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
-      (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
+      (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob'),
+      (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Bob Agent')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
+      (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
       (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write']),
+      (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
@@ -97,10 +106,25 @@ async function main(): Promise<number> {
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
+
+    const otherWorkspaceRequestId = randomUUID();
+    await admin`insert into public.requests (
+      id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id,
+      title, body, input, status, awaiting, requires_review, expires_at, correlation_id,
+      create_idempotency_key, create_payload_hash
+    ) values (
+      ${otherWorkspaceRequestId}::uuid, ${wsBId}::uuid, ${convBId}::uuid,
+      ${partBHumanId}::uuid, ${partBAssigneeId}::uuid,
+      'Foreign Workspace Request', 'Must return 404 REQUEST_UNAVAILABLE across all doors',
+      '{}'::jsonb, 'requested', null, false, now() + interval '1 hour', ${randomUUID()}::uuid,
+      ${`parity-other-${randomUUID()}`}, '0000000000000000000000000000000000000000000000000000000000000000'
+    )`;
 
     const app = createApiApp({
       runtime,
@@ -113,6 +137,42 @@ async function main(): Promise<number> {
       }),
     });
 
+    const expSeedRes = await app.fetch(
+      new Request("http://localhost/v1/requests", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          assigneeParticipantId: partAAgentId,
+          title: "Parity expired request",
+          body: "Backdated to verify 409 REQUEST_EXPIRED parity",
+          idempotencyKey: `parity-exp-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    const expSeedBody: unknown = await expSeedRes.json();
+    const expiredRequestId =
+      typeof expSeedBody === "object" &&
+      expSeedBody !== null &&
+      "request" in expSeedBody &&
+      typeof expSeedBody.request === "object" &&
+      expSeedBody.request !== null &&
+      "id" in expSeedBody.request &&
+      typeof expSeedBody.request.id === "string"
+        ? expSeedBody.request.id
+        : undefined;
+    if (expiredRequestId === undefined) {
+      throw new Error("failed to seed expired parity request");
+    }
+    await admin`
+      update public.requests
+         set expires_at = created_at + interval '1 microsecond'
+       where id = ${expiredRequestId}::uuid`;
+
     const report = await runDoorParitySuite(app, {
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
@@ -121,6 +181,10 @@ async function main(): Promise<number> {
       humanJwt,
       memberHumanJwt,
       agentToken,
+      preB11AgentToken,
+      requestAssigneeParticipantId: partAAgentId,
+      otherWorkspaceRequestId,
+      expiredRequestId,
       readOnlyToken,
       sendOnlyToken,
       channelSlug: "general",
@@ -129,6 +193,7 @@ async function main(): Promise<number> {
       invalidBearerSentinel: "nech_sentinel_cli_888222",
       sentinels: [
         agentToken,
+        preB11AgentToken,
         readOnlyToken,
         sendOnlyToken,
         humanJwt,

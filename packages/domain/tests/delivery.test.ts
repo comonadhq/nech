@@ -218,6 +218,10 @@ describe("packages/domain pure delivery classifier, backoff, webhook payload, an
         senderParticipantId: senderId,
         senderDisplayName: "Alice",
         sequence: 9007199254740993n,
+        kind: "message",
+        requestId: null,
+        correlationId: null,
+        causationId: null,
         postedAt,
         threadRootMessageId: null,
         broadcastToChannel: false,
@@ -234,9 +238,60 @@ describe("packages/domain pure delivery classifier, backoff, webhook payload, an
       livePayload,
     );
     expect(decodedLive.data.message.sequence).toBe("9007199254740993");
+    expect(decodedLive.data.message.kind).toBe("message");
     expect(JSON.stringify(decodedLive)).toContain(
       '"sequence":"9007199254740993"',
     );
+
+    const reqId = "99999999-9999-4999-8999-999999999999";
+    const requestPayload = toMessageAppendedWebhookPayload({
+      workspaceId: wsId,
+      deliveryId: delId,
+      connectionId: connId,
+      recipientParticipantId: recId,
+      conversation: {
+        id: convId,
+        kind: "public_channel",
+        channelSlug: "general",
+        channelName: "General",
+      },
+      message: {
+        status: "live",
+        id: msgId,
+        conversationId: convId,
+        senderParticipantId: senderId,
+        senderDisplayName: "Alice",
+        sequence: 9007199254740994n,
+        kind: "request",
+        requestId: reqId,
+        correlationId: reqId,
+        causationId: null,
+        postedAt,
+        threadRootMessageId: null,
+        broadcastToChannel: false,
+        replyCount: 0,
+        latestReplyAt: null,
+        revisionCount: 0,
+        editedAt: null,
+        deletedAt: null,
+        blocks: [
+          { type: "text", text: "Request: Deploy\n\nPlease ship." },
+          {
+            type: "request_ref",
+            requestId: reqId,
+            action: "create",
+            status: "requested",
+          },
+        ],
+        mentions: [],
+      },
+    });
+    const decodedRequest = Schema.decodeUnknownSync(
+      MessageAppendedWebhookSchema,
+    )(requestPayload);
+    expect(decodedRequest.data.message.kind).toBe("request");
+    expect(decodedRequest.data.message.requestId).toBe(reqId);
+    expect(decodedRequest.data.message.blocks.length).toBe(2);
 
     const deletedPayload = toMessageAppendedWebhookPayload({
       workspaceId: wsId,
@@ -256,6 +311,10 @@ describe("packages/domain pure delivery classifier, backoff, webhook payload, an
         senderParticipantId: senderId,
         senderDisplayName: "Former Member",
         sequence: 9007199254740993n,
+        kind: "message",
+        requestId: null,
+        correlationId: null,
+        causationId: null,
         postedAt,
         threadRootMessageId: null,
         broadcastToChannel: false,

@@ -1,32 +1,86 @@
 import type {
   ChannelInstructionVersionDto,
-  ConversationMessageDto,
   DeleteMessageResponseDto,
   EditMessageResponseDto,
   GetChannelInstructionsResponseDto,
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
   ListMessageRevisionsResponseDto,
-  ListThreadMessagesResponseDto,
   MarkConversationReadResponseDto,
+  MessageKindDto,
   MessageMentionDto,
   MessageRevisionDto,
+  RequestRefBlockDto,
   SearchMessageHitDto,
-  SearchMessagesResponseDto,
   SendMessageInputDto,
   SendMessageResponseDto,
+  StoredBlockDto,
   TextBlockDto,
   WorkspaceShellActiveConversationDto,
   WorkspaceShellChannelDto,
   WorkspaceShellDirectMessageDto,
   WorkspaceShellDiscoverableChannelDto,
-  WorkspaceShellMessageDto,
   WorkspaceShellParticipantDto,
   WorkspaceShellResponseDto,
 } from "@nech/contracts";
 import { isRecord } from "./shared";
 
-export interface WorkspaceShellView {
+export interface UnsupportedBlock {
+  readonly type: "unsupported";
+  readonly rawType: string;
+}
+
+export type WebStoredBlock = StoredBlockDto | UnsupportedBlock;
+
+export type WebMessageKind = MessageKindDto | "unknown";
+
+export type WebConversationMessage =
+  | {
+      readonly status: "live";
+      readonly id: string;
+      readonly conversationId: string;
+      readonly senderParticipantId: string;
+      readonly senderDisplayName: string;
+      readonly sequence: string;
+      readonly postedAt: string;
+      readonly threadRootMessageId: string | null;
+      readonly broadcastToChannel: boolean;
+      readonly replyCount: number;
+      readonly latestReplyAt: string | null;
+      readonly revisionCount: number;
+      readonly editedAt: string | null;
+      readonly deletedAt: null;
+      readonly kind: WebMessageKind;
+      readonly requestId: string | null;
+      readonly correlationId: string | null;
+      readonly causationId: string | null;
+      readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
+      readonly mentions: readonly MessageMentionDto[];
+    }
+  | {
+      readonly status: "deleted";
+      readonly id: string;
+      readonly conversationId: string;
+      readonly senderParticipantId: string;
+      readonly senderDisplayName: string;
+      readonly sequence: string;
+      readonly postedAt: string;
+      readonly threadRootMessageId: string | null;
+      readonly broadcastToChannel: boolean;
+      readonly replyCount: number;
+      readonly latestReplyAt: string | null;
+      readonly revisionCount: number;
+      readonly editedAt: string | null;
+      readonly deletedAt: string;
+      readonly kind: "message";
+      readonly requestId: null;
+      readonly correlationId: null;
+      readonly causationId: null;
+      readonly blocks: readonly [];
+      readonly mentions: readonly [];
+    };
+
+export interface WebWorkspaceShellResponse {
   readonly workspace: WorkspaceShellResponseDto["workspace"];
   readonly viewer: WorkspaceShellResponseDto["viewer"];
   readonly channels: WorkspaceShellResponseDto["channels"];
@@ -35,8 +89,31 @@ export interface WorkspaceShellView {
   readonly participants: WorkspaceShellResponseDto["participants"];
   readonly activeChannel: WorkspaceShellResponseDto["activeChannel"];
   readonly activeConversation: WorkspaceShellResponseDto["activeConversation"];
-  readonly messages: WorkspaceShellResponseDto["messages"];
+  readonly messages: readonly WebConversationMessage[];
+}
+
+export interface WorkspaceShellView extends WebWorkspaceShellResponse {
   readonly memberships: readonly HumanWorkspaceMembershipDto[];
+}
+
+export interface WebListThreadMessagesResponse {
+  readonly root: WebConversationMessage;
+  readonly replies: readonly WebConversationMessage[];
+  readonly hasMore: boolean;
+  readonly nextAfterSequence: string | null;
+}
+
+export interface WebSearchMessageHit extends Omit<
+  SearchMessageHitDto,
+  "blocks" | "kind"
+> {
+  readonly kind: WebMessageKind;
+  readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
+}
+
+export interface WebSearchMessagesResponse {
+  readonly query: string;
+  readonly hits: readonly WebSearchMessageHit[];
 }
 
 function isParticipantKind(
@@ -82,6 +159,67 @@ function isNonNegativeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+const REQUEST_ACTIONS: Readonly<Record<RequestRefBlockDto["action"], true>> = {
+  create: true,
+  accept: true,
+  decline: true,
+  ask_input: true,
+  provide_input: true,
+  respond: true,
+  complete: true,
+  return: true,
+  fail: true,
+  cancel: true,
+  expire: true,
+};
+
+const REQUEST_STATUSES: Readonly<Record<RequestRefBlockDto["status"], true>> = {
+  requested: true,
+  accepted: true,
+  needs_input: true,
+  submitted: true,
+  completed: true,
+  declined: true,
+  failed: true,
+  cancelled: true,
+  expired: true,
+};
+
+function isRequestAction(
+  value: unknown,
+): value is RequestRefBlockDto["action"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(REQUEST_ACTIONS, value)
+  );
+}
+
+function isRequestStatus(
+  value: unknown,
+): value is RequestRefBlockDto["status"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(REQUEST_STATUSES, value)
+  );
+}
+
+function parseMessageKind(value: unknown): WebMessageKind | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
+  if (
+    value === "message" ||
+    value === "request" ||
+    value === "response" ||
+    value === "event"
+  ) {
+    return value;
+  }
+  return "unknown";
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
 function parseNonEmptyTextBlocks(
   raw: unknown,
 ): readonly [TextBlockDto, ...TextBlockDto[]] | undefined {
@@ -96,6 +234,41 @@ function parseNonEmptyTextBlocks(
       return undefined;
     }
     blocks.push({ type: "text", text: item.text });
+  }
+  const [first, ...rest] = blocks;
+  return first === undefined ? undefined : [first, ...rest];
+}
+
+function parseStoredBlocks(
+  raw: unknown,
+): readonly [WebStoredBlock, ...WebStoredBlock[]] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const blocks: WebStoredBlock[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.type !== "string" || item.type === "") {
+      return undefined;
+    }
+    if (item.type === "text") {
+      if (typeof item.text !== "string") return undefined;
+      blocks.push({ type: "text", text: item.text });
+    } else if (item.type === "request_ref") {
+      if (
+        typeof item.requestId === "string" &&
+        isRequestAction(item.action) &&
+        isRequestStatus(item.status)
+      ) {
+        blocks.push({
+          type: "request_ref",
+          requestId: item.requestId,
+          action: item.action,
+          status: item.status,
+        });
+      } else {
+        blocks.push({ type: "unsupported", rawType: "request_ref" });
+      }
+    } else {
+      blocks.push({ type: "unsupported", rawType: item.type });
+    }
   }
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
@@ -316,7 +489,7 @@ function parseActiveConversation(
 
 export function parseConversationMessage(
   value: unknown,
-): ConversationMessageDto | undefined {
+): WebConversationMessage | undefined {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -336,8 +509,18 @@ export function parseConversationMessage(
     return undefined;
   }
 
+  const kind = parseMessageKind(value.kind);
+  if (
+    kind === undefined ||
+    !isNullableString(value.requestId) ||
+    !isNullableString(value.correlationId) ||
+    !isNullableString(value.causationId)
+  ) {
+    return undefined;
+  }
+
   if (value.status === "live") {
-    const blocks = parseNonEmptyTextBlocks(value.blocks);
+    const blocks = parseStoredBlocks(value.blocks);
     const mentions = parseMentionList(value.mentions);
     if (
       value.deletedAt !== null ||
@@ -361,6 +544,10 @@ export function parseConversationMessage(
       revisionCount: value.revisionCount,
       editedAt: value.editedAt,
       deletedAt: null,
+      kind,
+      requestId: value.requestId,
+      correlationId: value.correlationId,
+      causationId: value.causationId,
       blocks,
       mentions,
     };
@@ -369,6 +556,10 @@ export function parseConversationMessage(
   if (value.status === "deleted") {
     if (
       typeof value.deletedAt !== "string" ||
+      kind !== "message" ||
+      value.requestId !== null ||
+      value.correlationId !== null ||
+      value.causationId !== null ||
       !Array.isArray(value.blocks) ||
       value.blocks.length !== 0 ||
       !Array.isArray(value.mentions) ||
@@ -391,6 +582,10 @@ export function parseConversationMessage(
       revisionCount: value.revisionCount,
       editedAt: value.editedAt,
       deletedAt: value.deletedAt,
+      kind: "message",
+      requestId: null,
+      correlationId: null,
+      causationId: null,
       blocks: [],
       mentions: [],
     };
@@ -401,7 +596,7 @@ export function parseConversationMessage(
 
 export function parseWorkspaceShellResponse(
   raw: unknown,
-): WorkspaceShellResponseDto | undefined {
+): WebWorkspaceShellResponse | undefined {
   if (
     !isRecord(raw) ||
     !isRecord(raw.workspace) ||
@@ -456,7 +651,7 @@ export function parseWorkspaceShellResponse(
   const parsedActiveConv = parseActiveConversation(raw.activeConversation);
   if (!parsedActiveConv.ok) return undefined;
 
-  const messages: WorkspaceShellMessageDto[] = [];
+  const messages: WebConversationMessage[] = [];
   for (const msg of raw.messages) {
     const parsedMsg = parseConversationMessage(msg);
     if (parsedMsg === undefined) return undefined;
@@ -614,7 +809,7 @@ export function parseDeleteMessageResponse(
 
 export function parseListThreadMessagesResponse(
   raw: unknown,
-): ListThreadMessagesResponseDto | undefined {
+): WebListThreadMessagesResponse | undefined {
   if (
     !isRecord(raw) ||
     !Array.isArray(raw.replies) ||
@@ -627,7 +822,7 @@ export function parseListThreadMessagesResponse(
   }
   const root = parseConversationMessage(raw.root);
   if (root === undefined) return undefined;
-  const replies: ConversationMessageDto[] = [];
+  const replies: WebConversationMessage[] = [];
   for (const item of raw.replies) {
     const parsed = parseConversationMessage(item);
     if (parsed === undefined) return undefined;
@@ -693,7 +888,7 @@ export function parseListMessageRevisionsResponse(
 
 export function parseSearchMessagesResponse(
   raw: unknown,
-): SearchMessagesResponseDto | undefined {
+): WebSearchMessagesResponse | undefined {
   if (
     !isRecord(raw) ||
     typeof raw.query !== "string" ||
@@ -701,7 +896,7 @@ export function parseSearchMessagesResponse(
   ) {
     return undefined;
   }
-  const hits: SearchMessageHitDto[] = [];
+  const hits: WebSearchMessageHit[] = [];
   for (const item of raw.hits) {
     if (
       !isRecord(item) ||
@@ -722,9 +917,19 @@ export function parseSearchMessagesResponse(
     ) {
       return undefined;
     }
-    const blocks = parseNonEmptyTextBlocks(item.blocks);
+    const kind = parseMessageKind(item.kind);
+    const blocks = parseStoredBlocks(item.blocks);
     const mentions = parseMentionList(item.mentions);
-    if (blocks === undefined || mentions === undefined) return undefined;
+    if (
+      kind === undefined ||
+      !isNullableString(item.requestId) ||
+      !isNullableString(item.correlationId) ||
+      !isNullableString(item.causationId) ||
+      blocks === undefined ||
+      mentions === undefined
+    ) {
+      return undefined;
+    }
     hits.push({
       messageId: item.messageId,
       conversationId: item.conversationId,
@@ -738,6 +943,10 @@ export function parseSearchMessagesResponse(
       broadcastToChannel: item.broadcastToChannel,
       postedAt: item.postedAt,
       editedAt: item.editedAt,
+      kind,
+      requestId: item.requestId,
+      correlationId: item.correlationId,
+      causationId: item.causationId,
       snippet: item.snippet,
       blocks,
       mentions,
@@ -780,7 +989,7 @@ export function activeConversationIdOf(
 }
 
 export function resolveLoadedReadSequence(
-  messages: readonly WorkspaceShellMessageDto[],
+  messages: readonly WebConversationMessage[],
   loadedThreadSequences: readonly string[] = [],
   feedSnapshotLastSequence?: string | null,
 ): string | null {
@@ -820,9 +1029,10 @@ export function resolveLoadedReadSequence(
 
 export function canViewerDeleteMessage(
   view: WorkspaceShellView,
-  message: WorkspaceShellMessageDto,
+  message: WebConversationMessage,
 ): boolean {
   if (message.status === "deleted") return false;
+  if (message.kind !== "message") return false;
   if (view.activeChannel !== null && view.activeChannel.archivedAt !== null) {
     return false;
   }

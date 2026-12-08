@@ -9,6 +9,7 @@ import {
   parseParticipantId,
   parseScopes,
   parseWorkspaceId,
+  PARTICIPANT_SCOPES,
   type ConnectionId,
   type ConnectionSecretId,
   type CredentialId,
@@ -893,7 +894,7 @@ export async function issueCredentialInTx(
       ok: false,
       error: {
         _tag: "InvalidInput",
-        reason: "scopes must contain 1 to 4 unique valid participant scopes",
+        reason: `scopes must contain 1 to ${PARTICIPANT_SCOPES.length} unique valid participant scopes`,
       },
     };
   }

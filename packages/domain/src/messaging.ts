@@ -67,6 +67,45 @@ const NonBlankDisplayNameSchema = Schema.String.check(
   }),
 );
 
+export const REQUEST_STATUS_VALUES = [
+  "requested",
+  "accepted",
+  "needs_input",
+  "submitted",
+  "completed",
+  "declined",
+  "failed",
+  "cancelled",
+  "expired",
+] as const;
+export const RequestStatusSchema = Schema.Literals([...REQUEST_STATUS_VALUES]);
+export type RequestStatus = (typeof REQUEST_STATUS_VALUES)[number];
+
+export const REQUEST_ACTION_VALUES = [
+  "create",
+  "accept",
+  "decline",
+  "ask_input",
+  "provide_input",
+  "respond",
+  "complete",
+  "return",
+  "fail",
+  "cancel",
+  "expire",
+] as const;
+export const RequestActionSchema = Schema.Literals([...REQUEST_ACTION_VALUES]);
+export type RequestAction = (typeof REQUEST_ACTION_VALUES)[number];
+
+export const MESSAGE_KIND_VALUES = [
+  "message",
+  "request",
+  "response",
+  "event",
+] as const;
+export const MessageKindSchema = Schema.Literals([...MESSAGE_KIND_VALUES]);
+export type MessageKind = (typeof MESSAGE_KIND_VALUES)[number];
+
 export const TextBlockSchema = Schema.Struct({
   type: Schema.Literal("text"),
   text: Schema.String.check(
@@ -75,7 +114,23 @@ export const TextBlockSchema = Schema.Struct({
   ),
 });
 
+export const RequestRefBlockSchema = Schema.Struct({
+  type: Schema.Literal("request_ref"),
+  requestId: UuidStringSchema,
+  action: RequestActionSchema,
+  status: RequestStatusSchema,
+});
+
+export const StoredBlockSchema = Schema.Union([
+  TextBlockSchema,
+  RequestRefBlockSchema,
+]);
+
 export const LiveBlocksSchema = Schema.NonEmptyArray(TextBlockSchema).check(
+  Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
+);
+
+export const StoredBlocksSchema = Schema.NonEmptyArray(StoredBlockSchema).check(
   Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
 );
 
@@ -91,6 +146,10 @@ export const LiveConversationMessageSchema = Schema.Struct({
   senderParticipantId: UuidStringSchema,
   senderDisplayName: NonBlankDisplayNameSchema,
   sequence: SequenceStringSchema,
+  kind: MessageKindSchema,
+  requestId: Schema.NullOr(UuidStringSchema),
+  correlationId: Schema.NullOr(UuidStringSchema),
+  causationId: Schema.NullOr(UuidStringSchema),
   postedAt: IsoUtcTimestampSchema,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
   broadcastToChannel: Schema.Boolean,
@@ -99,7 +158,7 @@ export const LiveConversationMessageSchema = Schema.Struct({
   revisionCount: NonNegativeIntSchema,
   editedAt: Schema.NullOr(IsoUtcTimestampSchema),
   deletedAt: Schema.Null,
-  blocks: LiveBlocksSchema,
+  blocks: StoredBlocksSchema,
   mentions: Schema.Array(MessageMentionSchema).check(
     Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
   ),
@@ -112,6 +171,10 @@ export const DeletedConversationMessageSchema = Schema.Struct({
   senderParticipantId: UuidStringSchema,
   senderDisplayName: NonBlankDisplayNameSchema,
   sequence: SequenceStringSchema,
+  kind: Schema.Literal("message"),
+  requestId: Schema.Null,
+  correlationId: Schema.Null,
+  causationId: Schema.Null,
   postedAt: IsoUtcTimestampSchema,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
   broadcastToChannel: Schema.Boolean,
@@ -288,12 +351,16 @@ export const SearchMessageHitSchema = Schema.Struct({
   senderParticipantId: UuidStringSchema,
   senderDisplayName: NonBlankDisplayNameSchema,
   sequence: SequenceStringSchema,
+  kind: MessageKindSchema,
+  requestId: Schema.NullOr(UuidStringSchema),
+  correlationId: Schema.NullOr(UuidStringSchema),
+  causationId: Schema.NullOr(UuidStringSchema),
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
   broadcastToChannel: Schema.Boolean,
   postedAt: IsoUtcTimestampSchema,
   editedAt: Schema.NullOr(IsoUtcTimestampSchema),
   snippet: Schema.String,
-  blocks: LiveBlocksSchema,
+  blocks: StoredBlocksSchema,
   mentions: Schema.Array(MessageMentionSchema).check(
     Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
   ),
@@ -321,6 +388,8 @@ export const MarkConversationReadResponseSchema = Schema.Struct({
 });
 
 export type TextBlock = Schema.Schema.Type<typeof TextBlockSchema>;
+export type RequestRefBlock = Schema.Schema.Type<typeof RequestRefBlockSchema>;
+export type StoredBlock = Schema.Schema.Type<typeof StoredBlockSchema>;
 export type MessageMention = Schema.Schema.Type<typeof MessageMentionSchema>;
 export type LiveConversationMessage = Schema.Schema.Type<
   typeof LiveConversationMessageSchema
@@ -490,6 +559,10 @@ export interface LiveConversationMessageSnapshot {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly sequence: bigint;
+  readonly kind: MessageKind;
+  readonly requestId: string | null;
+  readonly correlationId: string | null;
+  readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -498,7 +571,7 @@ export interface LiveConversationMessageSnapshot {
   readonly revisionCount: number;
   readonly editedAt: Date | null;
   readonly deletedAt: null;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly mentions: readonly MessageMentionSnapshot[];
 }
 
@@ -509,6 +582,10 @@ export interface DeletedConversationMessageSnapshot {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly sequence: bigint;
+  readonly kind: "message";
+  readonly requestId: null;
+  readonly correlationId: null;
+  readonly causationId: null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -655,12 +732,16 @@ export interface SearchMessageHitSnapshot {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly sequence: bigint;
+  readonly kind: MessageKind;
+  readonly requestId: string | null;
+  readonly correlationId: string | null;
+  readonly causationId: string | null;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
   readonly postedAt: Date;
   readonly editedAt: Date | null;
   readonly snippet: string;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly mentions: readonly MessageMentionSnapshot[];
 }
 
@@ -1064,6 +1145,10 @@ export function toConversationMessageWireRecord(
         senderParticipantId: message.senderParticipantId,
         senderDisplayName: message.senderDisplayName,
         sequence: message.sequence.toString(),
+        kind: message.kind,
+        requestId: message.requestId,
+        correlationId: message.correlationId,
+        causationId: message.causationId,
         postedAt: message.postedAt.toISOString(),
         threadRootMessageId: message.threadRootMessageId,
         broadcastToChannel: message.broadcastToChannel,
@@ -1090,6 +1175,10 @@ export function toConversationMessageWireRecord(
         senderParticipantId: message.senderParticipantId,
         senderDisplayName: message.senderDisplayName,
         sequence: message.sequence.toString(),
+        kind: "message",
+        requestId: null,
+        correlationId: null,
+        causationId: null,
         postedAt: message.postedAt.toISOString(),
         threadRootMessageId: message.threadRootMessageId,
         broadcastToChannel: message.broadcastToChannel,
@@ -1210,6 +1299,10 @@ export function toSearchMessagesWireRecord(
       senderParticipantId: hit.senderParticipantId,
       senderDisplayName: hit.senderDisplayName,
       sequence: hit.sequence.toString(),
+      kind: hit.kind,
+      requestId: hit.requestId,
+      correlationId: hit.correlationId,
+      causationId: hit.causationId,
       threadRootMessageId: hit.threadRootMessageId,
       broadcastToChannel: hit.broadcastToChannel,
       postedAt: hit.postedAt.toISOString(),

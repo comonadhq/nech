@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  SearchMessageHitDto,
-  WorkspaceShellDirectMessageDto,
-} from "@nech/contracts";
+import type { WorkspaceShellDirectMessageDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -61,6 +58,7 @@ import {
   parseSendMessageResponse,
   parseWorkspaceShellView,
   resolveLoadedReadSequence,
+  type WebSearchMessageHit,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import {
@@ -461,7 +459,7 @@ export function WorkspaceShellClient({
     }
   }
 
-  function handleSelectSearchHit(hit: SearchMessageHitDto): void {
+  function handleSelectSearchHit(hit: WebSearchMessageHit): void {
     const targetThreadRootId = hit.threadRootMessageId ?? hit.messageId;
     const targetMessageId =
       hit.threadRootMessageId !== null ? hit.messageId : null;

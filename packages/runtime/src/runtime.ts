@@ -11,6 +11,9 @@ import {
   ParticipantInvocation,
   RealtimeService,
   RealtimeServiceLive,
+  RequestService,
+  RequestServiceLive,
+  RequestUnitOfWork,
   UnitOfWork,
   WorkspaceBootstrap,
   WorkspaceService,
@@ -37,16 +40,19 @@ import {
   StorageUnavailable,
   Unauthenticated,
   type ConnectionAdminDomainFailure,
+  type AdminCancelRequestResponse,
   type ApproveOAuthResponse,
   type ConversationLifecycleDomainFailure,
   type ConversationMembershipResponse,
   type CreateConnectionResponse,
+  type CreateRequestResponse,
   type CreateWorkspaceResponse,
   type DeleteMessageResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
   type EditMessageResponse,
   type GetChannelInstructionsResponse,
+  type GetRequestStatusResponse,
   type InboxPollResponse,
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
@@ -60,6 +66,7 @@ import {
   type ListConnectionsResponse,
   type ListDeliveriesResponse,
   type ListMessageRevisionsResponse,
+  type ListRequestsResponse,
   type ListSigningSecretsResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -71,6 +78,7 @@ import {
   type PublishChannelInstructionsResponse,
   type RedeemWorkspaceInviteResponse,
   type RedriveDeliveriesResponse,
+  type RequestOperationFailure,
   type RevokeConnectionResponse,
   type RevokeCredentialResponse,
   type RevokeSigningSecretResponse,
@@ -80,6 +88,8 @@ import {
   type SendMessage,
   type SendMessageResponse,
   type SetSigningSecretResponse,
+  type TransitionRequestCommand,
+  type TransitionRequestResponse,
   type UpdateConnectionResponse,
   type WebhookEventClaim,
   type WorkspaceCreateDomainFailure,
@@ -87,16 +97,25 @@ import {
 } from "@nech/domain";
 import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import {
+  decodeAcceptRequestInput,
   decodeAddConversationMemberInput,
+  decodeAdminCancelRequestInput,
   decodeApproveOAuthInput,
   decodeArchiveChannelInput,
+  decodeAskRequestInput,
+  decodeCancelRequestInput,
+  decodeCompleteRequestInput,
   decodeCreateChannelInput,
   decodeCreateConnectionInput,
   decodeCreateDirectMessageInput,
+  decodeCreateRequestInput,
   decodeCreateWorkspaceInput,
+  decodeDeclineRequestInput,
   decodeDeleteMessageInput,
   decodeEditMessageInput,
+  decodeFailRequestInput,
   decodeGetChannelInstructionsInput,
+  decodeGetRequestStatusInput,
   decodeInboxPollInput,
   decodeIssueCredentialInput,
   decodeIssueStreamTicketInput,
@@ -106,14 +125,18 @@ import {
   decodeListConnectionCredentialsInput,
   decodeListDeliveriesInput,
   decodeListMessageRevisionsInput,
+  decodeListRequestsInput,
   decodeListSigningSecretsInput,
   decodeListThreadMessagesInput,
   decodeMarkConversationReadInput,
   decodePreviewWorkspaceInviteInput,
+  decodeProvideRequestInput,
   decodePublishChannelInstructionsInput,
   decodeRedeemWorkspaceInviteInput,
   decodeRedriveDeliveriesInput,
   decodeRemoveConversationMemberInput,
+  decodeRespondToRequestInput,
+  decodeReturnRequestInput,
   decodeRevokeConnectionInput,
   decodeRevokeCredentialInput,
   decodeRevokeSigningSecretInput,
@@ -126,15 +149,18 @@ import {
   decodeUpdateChannelMemberRoleInput,
   decodeUpdateConnectionInput,
   decodeWorkspaceShellInput,
+  encodeAdminCancelRequest,
   encodeChannelInstructions,
   encodeApproveOAuth,
   encodeConnectionCredentialsList,
   encodeConnectionsList,
   encodeConversationMembership,
   encodeCreatedConnection,
+  encodeCreateRequest,
   encodeCreatedWorkspace,
   encodeDeletedMessage,
   encodeEditedMessage,
+  encodeGetRequestStatus,
   encodeInboxPoll,
   encodeIssuedCredential,
   encodeIssuedStreamTicket,
@@ -142,6 +168,7 @@ import {
   encodeLeftConversation,
   encodeListDeliveries,
   encodeListMessageRevisions,
+  encodeListRequests,
   encodeListSigningSecrets,
   encodeListThreadMessages,
   encodeMarkConversationRead,
@@ -157,6 +184,7 @@ import {
   encodeRotatedCredential,
   encodeSearchMessages,
   encodeSetSigningSecret,
+  encodeTransitionRequest,
   encodeUpdatedConnection,
   encodeWorkspaceInvitesList,
   encodeWorkspaceShell,
@@ -172,6 +200,7 @@ import { redactSecrets } from "./redaction";
 import {
   makeConnectionUnitOfWorkLayer,
   makeOAuthStoreLayer,
+  makeRequestUnitOfWorkLayer,
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
 } from "./rls";
@@ -209,11 +238,13 @@ export type ProcessRuntimeServices =
   | ConnectionUnitOfWork
   | DestinationResolver
   | OAuthStore
+  | RequestUnitOfWork
   | MessagingService
   | WorkspaceService
   | RealtimeService
   | ConnectionService
-  | OAuthService;
+  | OAuthService
+  | RequestService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -273,6 +304,16 @@ const unavailableOAuthStoreLayer: Layer.Layer<OAuthStore> = Layer.succeed(
   },
 );
 
+const unavailableRequestUnitOfWorkLayer: Layer.Layer<RequestUnitOfWork> =
+  Layer.succeed(RequestUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "request unit of work service unavailable",
+        }),
+      ),
+  });
+
 export interface CreateRlsProcessLayerOptions {
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
@@ -285,6 +326,7 @@ export function createProcessLayer(
   connectionUnitOfWorkLayer: Layer.Layer<ConnectionUnitOfWork> = unavailableConnectionUnitOfWorkLayer,
   destinationResolverLayer: Layer.Layer<DestinationResolver> = makeDestinationResolverLayer(),
   oauthStoreLayer: Layer.Layer<OAuthStore> = unavailableOAuthStoreLayer,
+  requestUnitOfWorkLayer: Layer.Layer<RequestUnitOfWork> = unavailableRequestUnitOfWorkLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
@@ -301,11 +343,16 @@ export function createProcessLayer(
   );
   const oauthDeps = Layer.merge(oauthStoreLayer, connectionUnitOfWorkLayer);
   const oauthServices = Layer.provideMerge(OAuthServiceLive, oauthDeps);
+  const requestServices = Layer.provideMerge(
+    RequestServiceLive,
+    requestUnitOfWorkLayer,
+  );
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
     connectionServices,
     oauthServices,
+    requestServices,
   );
 }
 
@@ -322,6 +369,7 @@ export function createRlsProcessLayer(
       lookup: options?.dnsLookup,
     }),
     makeOAuthStoreLayer(rlsDb),
+    makeRequestUnitOfWorkLayer(rlsDb),
   );
 }
 
@@ -631,6 +679,71 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<RedriveDeliveriesResponse, DeliveryAdminDomainFailure>>;
+  readonly runCreateRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CreateRequestResponse, RequestOperationFailure>>;
+  readonly runListRequests: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListRequestsResponse, RequestOperationFailure>>;
+  readonly runGetRequestStatus: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetRequestStatusResponse, RequestOperationFailure>>;
+  readonly runAcceptRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runDeclineRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runAskRequestInput: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runProvideRequestInput: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runRespondToRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runCompleteRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runReturnRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runFailRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runCancelRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runAdminCancelRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<AdminCancelRequestResponse, RequestOperationFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -807,6 +920,37 @@ export function createProcessRuntime(
         ),
       ).pipe(Effect.asVoid);
     });
+  };
+
+  const runRequestTransition = (
+    principal: ParticipantPrincipal,
+    decoded: Effect.Effect<TransitionRequestCommand, RequestOperationFailure>,
+    options?: RunInvocationOptions,
+  ): Promise<Result<TransitionRequestResponse, RequestOperationFailure>> => {
+    const program = decoded.pipe(
+      Effect.flatMap((command) =>
+        Effect.gen(function* () {
+          const requests = yield* RequestService;
+          return yield* requests.transition(command);
+        }),
+      ),
+      Effect.tap((transitioned) =>
+        !transitioned.replayed && transitioned.outboxId !== null
+          ? enqueueDeliveryNotification({
+              workspaceId: principal.workspaceId,
+              outboxId: transitioned.outboxId,
+              idempotencyKey: `outbox:${transitioned.outboxId}`,
+            })
+          : Effect.void,
+      ),
+      Effect.flatMap((transitioned) => encodeTransitionRequest(transitioned)),
+    );
+    return runTenant(
+      principal,
+      program,
+      "request transition interrupted or failed",
+      options,
+    );
   };
 
   return {
@@ -1633,6 +1777,155 @@ export function createProcessRuntime(
         principal,
         program,
         "delivery redrive interrupted or failed",
+        options,
+      );
+    },
+
+    runCreateRequest: (principal, rawInput, options) => {
+      const program = decodeCreateRequestInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const requests = yield* RequestService;
+            return yield* requests.create(command);
+          }),
+        ),
+        Effect.tap((created) =>
+          !created.replayed && created.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: created.outboxId,
+                idempotencyKey: `outbox:${created.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap((created) => encodeCreateRequest(created)),
+      );
+      return runTenant(
+        principal,
+        program,
+        "request creation interrupted or failed",
+        options,
+      );
+    },
+
+    runListRequests: (principal, rawInput, options) => {
+      const program = decodeListRequestsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const requests = yield* RequestService;
+            return yield* requests.list(query);
+          }),
+        ),
+        Effect.flatMap((snapshot) => encodeListRequests(snapshot)),
+      );
+      return runTenant(
+        principal,
+        program,
+        "request listing interrupted or failed",
+        options,
+      );
+    },
+
+    runGetRequestStatus: (principal, rawInput, options) => {
+      const program = decodeGetRequestStatusInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const requests = yield* RequestService;
+            return yield* requests.status(query);
+          }),
+        ),
+        Effect.flatMap((snapshot) => encodeGetRequestStatus(snapshot)),
+      );
+      return runTenant(
+        principal,
+        program,
+        "request status load interrupted or failed",
+        options,
+      );
+    },
+
+    runAcceptRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeAcceptRequestInput(rawInput),
+        options,
+      ),
+
+    runDeclineRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeDeclineRequestInput(rawInput),
+        options,
+      ),
+
+    runAskRequestInput: (principal, rawInput, options) =>
+      runRequestTransition(principal, decodeAskRequestInput(rawInput), options),
+
+    runProvideRequestInput: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeProvideRequestInput(rawInput),
+        options,
+      ),
+
+    runRespondToRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeRespondToRequestInput(rawInput),
+        options,
+      ),
+
+    runCompleteRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeCompleteRequestInput(rawInput),
+        options,
+      ),
+
+    runReturnRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeReturnRequestInput(rawInput),
+        options,
+      ),
+
+    runFailRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeFailRequestInput(rawInput),
+        options,
+      ),
+
+    runCancelRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeCancelRequestInput(rawInput),
+        options,
+      ),
+
+    runAdminCancelRequest: (principal, rawInput, options) => {
+      const program = decodeAdminCancelRequestInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const requests = yield* RequestService;
+            return yield* requests.adminCancel(command);
+          }),
+        ),
+        Effect.tap((cancelled) =>
+          !cancelled.replayed && cancelled.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: cancelled.outboxId,
+                idempotencyKey: `outbox:${cancelled.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodeAdminCancelRequest),
+      );
+      return runTenant(
+        principal,
+        program,
+        "admin request cancel interrupted or failed",
         options,
       );
     },

@@ -6,6 +6,7 @@ import {
   createSecretCipher,
   hashBearerToken,
   parseSecretKeyRing,
+  PARTICIPANT_SCOPES,
 } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
@@ -335,12 +336,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
         resource: CANONICAL_RESOURCE,
         authorization_servers: [PUBLIC_API_ORIGIN],
         bearer_methods_supported: ["header"],
-        scopes_supported: [
-          "messages:send",
-          "messages:read",
-          "channels:write",
-          "conversations:write",
-        ],
+        scopes_supported: [...PARTICIPANT_SCOPES],
       });
     }
 
@@ -363,12 +359,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
-      scopes_supported: [
-        "messages:send",
-        "messages:read",
-        "channels:write",
-        "conversations:write",
-      ],
+      scopes_supported: [...PARTICIPANT_SCOPES],
     });
   });
 

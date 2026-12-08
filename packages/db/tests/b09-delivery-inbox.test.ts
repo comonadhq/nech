@@ -17,11 +17,11 @@ import {
   type ConnectionId,
   type ConversationId,
   type DeliveryId,
+  type DeliveryWorkerPrincipal,
   type HumanPrincipal,
   type OutboxId,
   type ParticipantId,
   type SecretCipher,
-  type WorkerPrincipal,
   type WorkspaceId,
 } from "@nech/auth";
 import { sql } from "drizzle-orm";
@@ -123,7 +123,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
   async function authWorker(
     workspaceId: WorkspaceId,
     outboxId: OutboxId,
-  ): Promise<WorkerPrincipal> {
+  ): Promise<DeliveryWorkerPrincipal> {
     const auth = await authorizeWorkerOutbox(
       workerLookup,
       workspaceId,
@@ -1664,11 +1664,17 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           "utf8",
         ),
       );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261211000100_b11_requests.sql"),
+          "utf8",
+        ),
+      );
 
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 24, drizzleTables: 16, liveChecked: true },
+        value: { sqlTables: 27, drizzleTables: 19, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });
@@ -1849,6 +1855,10 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           senderParticipantId: formerSenderId,
           senderDisplayName: null,
           sequence: 1n,
+          kind: "message",
+          requestId: null,
+          correlationId: null,
+          causationId: null,
           postedAt: new Date(),
           threadRootMessageId: null,
           broadcastToChannel: false,
