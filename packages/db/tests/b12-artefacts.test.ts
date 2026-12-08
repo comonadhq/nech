@@ -306,8 +306,10 @@ describe("B12 PostgreSQL Artefacts RPCs, fencing CAS, quarantine purge, revocati
 
     const workerPrincipal = await authScanWorker(wsAId, verId);
     const claim1 = await claimArtefactScan(singleWorkerDb, workerPrincipal, 90);
-    expect(claim1.ok).toBe(true);
-    if (!claim1.ok || claim1.value.kind !== "claimed") return;
+    expect(claim1.ok && claim1.value.kind === "claimed").toBe(true);
+    if (!claim1.ok || claim1.value.kind !== "claimed") {
+      throw new Error("expected claim1 to succeed with kind=claimed");
+    }
     const lease1 = claim1.value.claim.scanLeaseToken;
     expect(claim1.value.claim.scanAttempt).toBe(1);
 
@@ -327,8 +329,10 @@ describe("B12 PostgreSQL Artefacts RPCs, fencing CAS, quarantine purge, revocati
        where id = ${verId}::uuid`;
 
     const claim2 = await claimArtefactScan(workerDb, workerPrincipal, 90);
-    expect(claim2.ok).toBe(true);
-    if (!claim2.ok || claim2.value.kind !== "claimed") return;
+    expect(claim2.ok && claim2.value.kind === "claimed").toBe(true);
+    if (!claim2.ok || claim2.value.kind !== "claimed") {
+      throw new Error("expected claim2 to succeed with kind=claimed");
+    }
     const lease2 = claim2.value.claim.scanLeaseToken;
     expect(lease2).not.toBe(lease1);
     expect(claim2.value.claim.scanAttempt).toBe(2);
@@ -429,8 +433,10 @@ describe("B12 PostgreSQL Artefacts RPCs, fencing CAS, quarantine purge, revocati
 
     const workerPrincipal = await authScanWorker(wsAId, verId);
     const claimed = await claimArtefactScan(workerDb, workerPrincipal, 90);
-    expect(claimed.ok).toBe(true);
-    if (!claimed.ok || claimed.value.kind !== "claimed") return;
+    expect(claimed.ok && claimed.value.kind === "claimed").toBe(true);
+    if (!claimed.ok || claimed.value.kind !== "claimed") {
+      throw new Error("expected claimed to succeed with kind=claimed");
+    }
 
     const committed = await completeArtefactScan(workerDb, workerPrincipal, {
       artefactVersionId: verId,

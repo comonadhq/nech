@@ -494,7 +494,6 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
     );
     expect(v1UploadRes.status).toBe(201);
     const v1Body: unknown = await v1UploadRes.json();
-    expect(isRecord(v1Body)).toBe(true);
     if (
       !isRecord(v1Body) ||
       !isRecord(v1Body.artefact) ||
@@ -502,7 +501,9 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
       typeof v1Body.artefact.id !== "string" ||
       typeof v1Body.version.id !== "string"
     ) {
-      return;
+      throw new Error(
+        "expected v1 upload response with artefact.id and version.id",
+      );
     }
     const artefactId = v1Body.artefact.id;
     const v1VersionId = v1Body.version.id;
@@ -697,13 +698,12 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
     );
     expect(v2UploadRes.status).toBe(201);
     const v2Body: unknown = await v2UploadRes.json();
-    expect(isRecord(v2Body) && isRecord(v2Body.version)).toBe(true);
     if (
       !isRecord(v2Body) ||
       !isRecord(v2Body.version) ||
       typeof v2Body.version.id !== "string"
     ) {
-      return;
+      throw new Error("expected v2 upload response with version.id");
     }
     const v2VersionId = v2Body.version.id;
     expect(v2Body.version.versionNumber).toBe(2);
@@ -1047,9 +1047,8 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
     );
     expect(previewRes.status).toBe(200);
     const previewBody: unknown = await previewRes.json();
-    expect(isRecord(previewBody)).toBe(true);
     if (!isRecord(previewBody) || typeof previewBody.content !== "string") {
-      return;
+      throw new Error("expected clean text preview with string content");
     }
     expect(previewBody.contentEncoding).toBe("utf8");
     expect(previewBody.contentTruncated).toBe(true);
