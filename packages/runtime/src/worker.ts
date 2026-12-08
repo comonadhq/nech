@@ -3,17 +3,25 @@ import {
   DeliveryService,
   DeliveryServiceLive,
   OutboundWebhookSender,
+  RequestSweepEnvironment,
+  RequestSweepService,
+  RequestSweepServiceLive,
+  RequestSweepUnitOfWork,
   WorkerUnitOfWork,
   type ClaimedDeliveryWork,
   type CompleteDeliveryOutcome,
   type DeliveryEnvironmentService,
   type ExecuteDeliveryOptions,
   type ExpandOutboxOutcome,
+  type RequestSweepEnvironmentService,
+  type RequestSweepUnitOfWorkService,
   type RunDeliverySweepOptions,
+  type RunRequestSweepOptions,
   type WorkerUnitOfWorkService,
 } from "@nech/application";
 import {
   authorizeWorkerOutbox,
+  authorizeWorkerRequest,
   isVerifiedPrincipal,
   type AuthFailure,
   type Result,
@@ -23,9 +31,12 @@ import {
   claimDeliveryInTx,
   completeDelivery,
   createPgCredentialLookupStore,
+  createPgRequestSweepLookupStore,
   createRlsDb,
   expandOutbox,
+  expireRequest,
   listDueOutboxForWorker,
+  listDueRequestsForWorker,
   loadDeliveryPayloadInTx,
   withRlsTransaction,
   type CompleteDeliveryVerdict,
@@ -38,12 +49,15 @@ import {
   Forbidden,
   InvalidInput,
   parseDeliveryJobCommand,
+  REQUEST_SWEEP_BUDGET_MS,
+  REQUEST_SWEEP_PAGE_SIZE,
   StorageUnavailable,
   type AttemptVerdict,
   type DeliveryJobCommand,
   type DeliveryJobFailure,
   type DeliveryJobResult,
   type DeliverySweepResult,
+  type RequestSweepResult,
 } from "@nech/domain";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
 import {
@@ -504,6 +518,165 @@ export function createWorkerRuntime(
         ok: false,
         error: new StorageUnavailable({
           reason: "worker delivery sweep failed unexpectedly",
+        }),
+      };
+    },
+    dispose: () => managed.dispose(),
+  };
+}
+
+export function makeRequestSweepUnitOfWorkService(
+  workerDb: RlsDb,
+): RequestSweepUnitOfWorkService {
+  const lookupStore = createPgRequestSweepLookupStore(workerDb);
+  return {
+    listDueRequests: (input) =>
+      Effect.tryPromise({
+        try: () =>
+          listDueRequestsForWorker(workerDb, {
+            afterExpiresAt: input.afterExpiresAt,
+            afterId: input.afterId,
+            limit: input.limit,
+          }),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      ),
+
+    authorizeWorkerRequest: (workspaceId, requestId) =>
+      Effect.tryPromise({
+        try: () => authorizeWorkerRequest(lookupStore, workspaceId, requestId),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapWorkerAuthFailure(result.error)),
+        ),
+      ),
+
+    expireRequest: (principal, requestId) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => expireRequest(workerDb, principal, requestId),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+  };
+}
+
+export function makeRequestSweepUnitOfWorkLayer(
+  workerDb: RlsDb,
+): Layer.Layer<RequestSweepUnitOfWork> {
+  return Layer.succeed(
+    RequestSweepUnitOfWork,
+    makeRequestSweepUnitOfWorkService(workerDb),
+  );
+}
+
+export interface CreateRequestSweepRuntimeOptions {
+  readonly nowMs?: (() => number) | undefined;
+  readonly pageSize?: number | undefined;
+  readonly budgetMs?: number | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
+}
+
+export type RequestSweepProcessServices =
+  RequestSweepUnitOfWork | RequestSweepEnvironment | RequestSweepService;
+
+export function createRequestSweepLayer(
+  workerDb: RlsDb,
+  options?: CreateRequestSweepRuntimeOptions,
+): Layer.Layer<RequestSweepProcessServices> {
+  const envService: RequestSweepEnvironmentService = {
+    nowMs: options?.nowMs ?? (() => Date.now()),
+    defaultPageSize: options?.pageSize ?? REQUEST_SWEEP_PAGE_SIZE,
+    defaultBudgetMs: options?.budgetMs ?? REQUEST_SWEEP_BUDGET_MS,
+  };
+  const depsLayer = Layer.merge(
+    makeRequestSweepUnitOfWorkLayer(workerDb),
+    Layer.succeed(RequestSweepEnvironment, envService),
+  );
+  return Layer.provideMerge(RequestSweepServiceLive, depsLayer);
+}
+
+export interface RequestSweepProcessRuntime {
+  readonly runRequestSweep: (
+    options?: RunRequestSweepOptions,
+  ) => Promise<Result<RequestSweepResult, StorageUnavailable>>;
+  readonly dispose: () => Promise<void>;
+}
+
+export function createRequestSweepRuntime(
+  workerDb: RlsDb,
+  options?: CreateRequestSweepRuntimeOptions,
+): RequestSweepProcessRuntime {
+  const managed = ManagedRuntime.make(
+    createRequestSweepLayer(workerDb, options),
+  );
+  return {
+    runRequestSweep: async (
+      sweepOptions?: RunRequestSweepOptions,
+    ): Promise<Result<RequestSweepResult, StorageUnavailable>> => {
+      const effectiveOptions: RunRequestSweepOptions = {
+        ...sweepOptions,
+        onTargetError:
+          sweepOptions?.onTargetError ??
+          (options?.onWarning !== undefined
+            ? (target, error) => {
+                options.onWarning?.(
+                  `request expiry sweep target ${target.requestId} failed (${error._tag}): ${redactSecrets(error.reason)}`,
+                );
+              }
+            : undefined),
+      };
+      const program = Effect.gen(function* () {
+        const service = yield* RequestSweepService;
+        return yield* service.sweep(effectiveOptions);
+      });
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "request expiry sweep failed unexpectedly",
         }),
       };
     },

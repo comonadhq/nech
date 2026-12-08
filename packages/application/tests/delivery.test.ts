@@ -7,8 +7,8 @@ import {
   parseOutboxId,
   parseWorkspaceId,
   type CredentialLookupStore,
+  type DeliveryWorkerPrincipal,
   type OutboxId,
-  type WorkerPrincipal,
   type WorkspaceId,
 } from "@nech/auth";
 import { Effect, Layer } from "effect";
@@ -56,7 +56,7 @@ const workerLookupStore: CredentialLookupStore = {
 function makeWorker(
   workspaceId: WorkspaceId,
   outboxId: OutboxId,
-): Effect.Effect<WorkerPrincipal> {
+): Effect.Effect<DeliveryWorkerPrincipal> {
   return Effect.promise(async () => {
     const auth = await authorizeWorkerOutbox(
       workerLookupStore,

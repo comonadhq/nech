@@ -5,23 +5,35 @@ import {
 } from "@nech/application";
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
+  AcceptRequestInputSchema,
   AddConversationMemberInputSchema,
+  AdminCancelRequestInputSchema,
+  AdminCancelRequestResponseSchema,
   ApproveOAuthInputSchema,
   ApproveOAuthResponseSchema,
   ArchiveChannelInputSchema,
+  AskRequestInputInputSchema,
+  CancelRequestInputSchema,
+  CompleteRequestInputSchema,
   ConversationMembershipResponseSchema,
   CreateChannelInputSchema,
   CreateConnectionInputSchema,
   CreateConnectionResponseSchema,
   CreateDirectMessageInputSchema,
+  CreateRequestInputSchema,
+  CreateRequestResponseSchema,
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
+  DeclineRequestInputSchema,
   DeleteMessageInputSchema,
   DeleteMessageResponseSchema,
   EditMessageInputSchema,
   EditMessageResponseSchema,
+  FailRequestInputSchema,
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
+  GetRequestStatusInputSchema,
+  GetRequestStatusResponseSchema,
   HumanWorkspacesResponseSchema,
   InboxPollInputSchema,
   InboxPollResponseSchema,
@@ -43,6 +55,8 @@ import {
   ListDeliveriesResponseSchema,
   ListMessageRevisionsInputSchema,
   ListMessageRevisionsResponseSchema,
+  ListRequestsInputSchema,
+  ListRequestsResponseSchema,
   ListSigningSecretsInputSchema,
   ListSigningSecretsResponseSchema,
   ListThreadMessagesInputSchema,
@@ -52,15 +66,24 @@ import {
   MarkConversationReadInputSchema,
   MarkConversationReadResponseSchema,
   OutputEncodingFailure,
+  parseAcceptRequestCommand,
   parseAddConversationMemberCommand,
+  parseAdminCancelRequestCommand,
   parseApproveOAuthCommand,
+  parseAskRequestInputCommand,
+  parseCancelRequestCommand,
+  parseCompleteRequestCommand,
   parseConversationTargetCommand,
   parseCreateChannelCommand,
   parseCreateConnectionCommand,
   parseCreateDirectMessageCommand,
+  parseCreateRequestCommand,
   parseCreateWorkspaceCommand,
+  parseDeclineRequestCommand,
   parseDeleteMessageCommand,
   parseEditMessageCommand,
+  parseFailRequestCommand,
+  parseGetRequestStatusQuery,
   parseInboxPollQuery,
   parseIssueCredentialCommand,
   parseIssueStreamTicketCommand,
@@ -68,14 +91,18 @@ import {
   parseListConnectionCredentialsCommand,
   parseListDeliveriesQuery,
   parseListMessageRevisionsQuery,
+  parseListRequestsQuery,
   parseListSigningSecretsCommand,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
   parsePreviewWorkspaceInviteCommand,
+  parseProvideRequestInputCommand,
   parsePublishChannelInstructionsCommand,
   parseRedeemWorkspaceInviteCommand,
   parseRedriveDeliveriesCommand,
   parseRemoveConversationMemberCommand,
+  parseRespondToRequestCommand,
+  parseReturnRequestCommand,
   parseRevokeConnectionCommand,
   parseRevokeCredentialCommand,
   parseRevokeSigningSecretCommand,
@@ -90,6 +117,7 @@ import {
   parseWorkspaceShellQuery,
   PreviewWorkspaceInviteInputSchema,
   PreviewWorkspaceInviteResponseSchema,
+  ProvideRequestInputInputSchema,
   PublishChannelInstructionsInputSchema,
   PublishChannelInstructionsResponseSchema,
   RedeemWorkspaceInviteInputSchema,
@@ -97,6 +125,9 @@ import {
   RedriveDeliveriesInputSchema,
   RedriveDeliveriesResponseSchema,
   RemoveConversationMemberInputSchema,
+  RequestRefBlockSchema,
+  RespondToRequestInputSchema,
+  ReturnRequestInputSchema,
   RevokeConnectionInputSchema,
   RevokeConnectionResponseSchema,
   RevokeCredentialInputSchema,
@@ -113,13 +144,16 @@ import {
   SendMessageResponseSchema,
   SetSigningSecretInputSchema,
   SetSigningSecretResponseSchema,
+  toAdminCancelRequestWireRecord,
   toChannelInstructionsWireRecord,
   toChannelInstructionVersionWireRecord,
   toConversationMembershipWireRecord,
   toCreatedConnectionWireRecord,
+  toCreateRequestWireRecord,
   toCreateWorkspaceWireRecord,
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
+  toGetRequestStatusWireRecord,
   toInboxPollWireRecord,
   toIssuedCredentialWireRecord,
   toIssueStreamTicketWireRecord,
@@ -128,6 +162,7 @@ import {
   toListConnectionsWireRecord,
   toListDeliveriesWireRecord,
   toListMessageRevisionsWireRecord,
+  toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
@@ -141,23 +176,33 @@ import {
   toSearchMessagesWireRecord,
   toSendMessageWireRecord,
   toSetSigningSecretWireRecord,
+  toTransitionRequestWireRecord,
   toUpdatedConnectionWireRecord,
   toWorkspaceInviteSummaryWireRecord,
   toWorkspaceShellWireRecord,
+  TransitionRequestResponseSchema,
   UpdateChannelInputSchema,
   UpdateChannelMemberRoleInputSchema,
   UpdateConnectionInputSchema,
   UpdateConnectionResponseSchema,
   WorkspaceShellInputSchema,
   WorkspaceShellResponseSchema,
+  type AcceptRequestInput,
   type AddConversationMemberCommand,
   type AddConversationMemberInput,
+  type AdminCancelledRequestSnapshot,
+  type AdminCancelRequestCommand,
+  type AdminCancelRequestInput,
+  type AdminCancelRequestResponse,
   type ApproveOAuthCommand,
   type ApproveOAuthInput,
   type ApproveOAuthResponse,
   type ArchiveChannelInput,
+  type AskRequestInputInput,
+  type CancelRequestInput,
   type ChannelInstructionsSnapshot,
   type ChannelInstructionVersionSnapshot,
+  type CompleteRequestInput,
   type ConnectionSummarySnapshot,
   type ConversationMembershipResponse,
   type ConversationMembershipSnapshot,
@@ -171,11 +216,16 @@ import {
   type CreatedConnectionSnapshot,
   type CreateDirectMessageCommand,
   type CreateDirectMessageInput,
+  type CreatedRequestSnapshot,
   type CreatedWorkspaceSnapshot,
+  type CreateRequestCommand,
+  type CreateRequestInput,
+  type CreateRequestResponse,
   type CreateWorkspaceCommand,
   type CreateWorkspaceInput,
   type CreateWorkspaceResponse,
   type CredentialSummarySnapshot,
+  type DeclineRequestInput,
   type DeletedMessageSnapshot,
   type DeleteMessageCommand,
   type DeleteMessageInput,
@@ -186,8 +236,12 @@ import {
   type EditMessageCommand,
   type EditMessageInput,
   type EditMessageResponse,
+  type FailRequestInput,
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
+  type GetRequestStatusInput,
+  type GetRequestStatusQuery,
+  type GetRequestStatusResponse,
   type HumanWorkspacesResponse,
   type InboxPollInput,
   type InboxPollQuery,
@@ -221,6 +275,10 @@ import {
   type ListMessageRevisionsInput,
   type ListMessageRevisionsQuery,
   type ListMessageRevisionsResponse,
+  type ListRequestsInput,
+  type ListRequestsQuery,
+  type ListRequestsResponse,
+  type ListRequestsSnapshot,
   type ListSigningSecretsCommand,
   type ListSigningSecretsInput,
   type ListSigningSecretsResponse,
@@ -240,6 +298,7 @@ import {
   type PreviewWorkspaceInviteCommand,
   type PreviewWorkspaceInviteInput,
   type PreviewWorkspaceInviteResponse,
+  type ProvideRequestInputInput,
   type PublishChannelInstructionsCommand,
   type PublishChannelInstructionsInput,
   type PublishChannelInstructionsResponse,
@@ -251,6 +310,10 @@ import {
   type RedriveDeliveriesInput,
   type RedriveDeliveriesResponse,
   type RedriveDeliveriesSnapshot,
+  type RequestStatusSnapshot,
+  type RequestSummarySnapshot,
+  type RespondToRequestInput,
+  type ReturnRequestInput,
   type RevokeConnectionCommand,
   type RevokeConnectionInput,
   type RevokeConnectionResponse,
@@ -289,6 +352,9 @@ import {
   type SendMessageInput,
   type SendMessageResponse,
   type ThreadMessagesSnapshot,
+  type TransitionedRequestSnapshot,
+  type TransitionRequestCommand,
+  type TransitionRequestResponse,
   type UpdateChannelCommand,
   type UpdateChannelInput,
   type UpdateChannelMemberRoleCommand,
@@ -982,6 +1048,175 @@ export const redriveDeliveriesContract: ContractBridge<
   {
     input: "RedriveDeliveriesInput",
     output: "RedriveDeliveriesResponse",
+  },
+);
+
+export const createRequestContract: ContractBridge<
+  CreateRequestInput,
+  CreateRequestResponse
+> = createContractBridge(
+  "requests.create",
+  CreateRequestInputSchema,
+  CreateRequestResponseSchema,
+  {
+    input: "CreateRequestInput",
+    output: "CreateRequestResponse",
+  },
+);
+
+export const listRequestsContract: ContractBridge<
+  ListRequestsInput,
+  ListRequestsResponse
+> = createContractBridge(
+  "requests.list",
+  ListRequestsInputSchema,
+  ListRequestsResponseSchema,
+  {
+    input: "ListRequestsInput",
+    output: "ListRequestsResponse",
+  },
+);
+
+export const getRequestStatusContract: ContractBridge<
+  GetRequestStatusInput,
+  GetRequestStatusResponse
+> = createContractBridge(
+  "requests.status",
+  GetRequestStatusInputSchema,
+  GetRequestStatusResponseSchema,
+  {
+    input: "GetRequestStatusInput",
+    output: "GetRequestStatusResponse",
+  },
+);
+
+export const acceptRequestContract: ContractBridge<
+  AcceptRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.accept",
+  AcceptRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "AcceptRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const declineRequestContract: ContractBridge<
+  DeclineRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.decline",
+  DeclineRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "DeclineRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const askRequestInputContract: ContractBridge<
+  AskRequestInputInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.askInput",
+  AskRequestInputInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "AskRequestInputInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const provideRequestInputContract: ContractBridge<
+  ProvideRequestInputInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.provideInput",
+  ProvideRequestInputInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "ProvideRequestInputInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const respondToRequestContract: ContractBridge<
+  RespondToRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.respond",
+  RespondToRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "RespondToRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const completeRequestContract: ContractBridge<
+  CompleteRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.complete",
+  CompleteRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "CompleteRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const returnRequestContract: ContractBridge<
+  ReturnRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.return",
+  ReturnRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "ReturnRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const failRequestContract: ContractBridge<
+  FailRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.fail",
+  FailRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "FailRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const cancelRequestContract: ContractBridge<
+  CancelRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.cancel",
+  CancelRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "CancelRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const adminCancelRequestContract: ContractBridge<
+  AdminCancelRequestInput,
+  AdminCancelRequestResponse
+> = createContractBridge(
+  "requests.adminCancel",
+  AdminCancelRequestInputSchema,
+  AdminCancelRequestResponseSchema,
+  {
+    input: "AdminCancelRequestInput",
+    output: "AdminCancelRequestResponse",
   },
 );
 
@@ -1878,6 +2113,211 @@ export function encodeRedriveDeliveries(
   );
 }
 
+function isValidRequestSummary(summary: RequestSummarySnapshot): boolean {
+  return (
+    isValidDate(summary.expiresAt) &&
+    isValidDate(summary.createdAt) &&
+    isValidDate(summary.updatedAt) &&
+    isValidDate(summary.terminalAt)
+  );
+}
+
+export function decodeCreateRequestInput(
+  raw: unknown,
+): Effect.Effect<CreateRequestCommand, InvalidInput> {
+  return createRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateRequestCommand));
+}
+
+export function encodeCreateRequest(
+  snapshot: CreatedRequestSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<CreateRequestResponse, OutputEncodingFailure> {
+  if (!isValidRequestSummary(snapshot.request)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "created request contains invalid timestamp",
+      }),
+    );
+  }
+  return createRequestContract.encodeOutput(
+    toCreateRequestWireRecord(snapshot, now),
+  );
+}
+
+export function decodeListRequestsInput(
+  raw: unknown,
+): Effect.Effect<ListRequestsQuery, InvalidInput> {
+  return listRequestsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListRequestsQuery));
+}
+
+export function encodeListRequests(
+  snapshot: ListRequestsSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<ListRequestsResponse, OutputEncodingFailure> {
+  for (const req of snapshot.requests) {
+    if (!isValidRequestSummary(req)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "request list contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listRequestsContract.encodeOutput(
+    toListRequestsWireRecord(snapshot, now),
+  );
+}
+
+export function decodeGetRequestStatusInput(
+  raw: unknown,
+): Effect.Effect<GetRequestStatusQuery, InvalidInput> {
+  return getRequestStatusContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseGetRequestStatusQuery));
+}
+
+export function encodeGetRequestStatus(
+  snapshot: RequestStatusSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<GetRequestStatusResponse, OutputEncodingFailure> {
+  if (!isValidRequestSummary(snapshot.request)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "request detail contains invalid timestamp",
+      }),
+    );
+  }
+  for (const tr of snapshot.transitions) {
+    if (!isValidDate(tr.occurredAt)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "request transition contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  for (const resp of snapshot.responses) {
+    if (!isValidDate(resp.createdAt)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "request response contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return getRequestStatusContract.encodeOutput(
+    toGetRequestStatusWireRecord(snapshot, now),
+  );
+}
+
+export function decodeAcceptRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return acceptRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAcceptRequestCommand));
+}
+
+export function decodeDeclineRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return declineRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseDeclineRequestCommand));
+}
+
+export function decodeAskRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return askRequestInputContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAskRequestInputCommand));
+}
+
+export function decodeProvideRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return provideRequestInputContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseProvideRequestInputCommand));
+}
+
+export function decodeRespondToRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return respondToRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRespondToRequestCommand));
+}
+
+export function decodeCompleteRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return completeRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCompleteRequestCommand));
+}
+
+export function decodeReturnRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return returnRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseReturnRequestCommand));
+}
+
+export function decodeFailRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return failRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseFailRequestCommand));
+}
+
+export function decodeCancelRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return cancelRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCancelRequestCommand));
+}
+
+export function encodeTransitionRequest(
+  snapshot: TransitionedRequestSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<TransitionRequestResponse, OutputEncodingFailure> {
+  if (!isValidRequestSummary(snapshot.request)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "transitioned request contains invalid timestamp",
+      }),
+    );
+  }
+  return acceptRequestContract.encodeOutput(
+    toTransitionRequestWireRecord(snapshot, now),
+  );
+}
+
+export function decodeAdminCancelRequestInput(
+  raw: unknown,
+): Effect.Effect<AdminCancelRequestCommand, InvalidInput> {
+  return adminCancelRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAdminCancelRequestCommand));
+}
+
+export function encodeAdminCancelRequest(
+  snapshot: AdminCancelledRequestSnapshot,
+): Effect.Effect<AdminCancelRequestResponse, OutputEncodingFailure> {
+  return adminCancelRequestContract.encodeOutput(
+    toAdminCancelRequestWireRecord(snapshot),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -2088,11 +2528,44 @@ export function renderContractsGeneratedSource(): string {
   const redriveDefs = isRecord(redriveDeliveriesContract.outputJsonSchema.$defs)
     ? redriveDeliveriesContract.outputJsonSchema.$defs
     : {};
+  const requestStatusDefs = isRecord(
+    getRequestStatusContract.outputJsonSchema.$defs,
+  )
+    ? getRequestStatusContract.outputJsonSchema.$defs
+    : {};
+  const listRequestsDefs = isRecord(listRequestsContract.outputJsonSchema.$defs)
+    ? listRequestsContract.outputJsonSchema.$defs
+    : {};
+  const requestRefBlockSchema = toPublishedJsonSchema(
+    RequestRefBlockSchema,
+    "RequestRefBlock",
+  );
 
   const declarations: readonly string[] = [
     renderNamedInterface(
+      "ParticipantScopeDto",
+      extractArrayItemSchema(issueCredentialContract.inputJsonSchema, "scopes"),
+    ),
+    renderNamedInterface(
       "TextBlockDto",
       extractArrayItemSchema(sendMessageContract.inputJsonSchema, "blocks"),
+    ),
+    renderNamedInterface("RequestRefBlockDto", requestRefBlockSchema),
+    renderNamedInterface(
+      "StoredBlockDto",
+      extractArrayItemSchema(
+        extractArrayItemSchema(searchMessagesContract.outputJsonSchema, "hits"),
+        "blocks",
+      ),
+      searchDefs,
+    ),
+    renderNamedInterface(
+      "MessageKindDto",
+      extractPropertySchema(
+        extractArrayItemSchema(searchMessagesContract.outputJsonSchema, "hits"),
+        "kind",
+      ),
+      searchDefs,
     ),
     renderNamedInterface(
       "MessageMentionDto",
@@ -2542,6 +3015,107 @@ export function renderContractsGeneratedSource(): string {
       "RedriveDeliveriesResponseDto",
       redriveDeliveriesContract.outputJsonSchema,
     ),
+    renderNamedInterface(
+      "RequestSummaryDto",
+      extractArrayItemSchema(listRequestsContract.outputJsonSchema, "requests"),
+      listRequestsDefs,
+    ),
+    renderNamedInterface(
+      "RequestDetailDto",
+      extractPropertySchema(
+        getRequestStatusContract.outputJsonSchema,
+        "request",
+      ),
+      requestStatusDefs,
+    ),
+    renderNamedInterface(
+      "RequestTransitionDto",
+      extractArrayItemSchema(
+        getRequestStatusContract.outputJsonSchema,
+        "transitions",
+      ),
+      requestStatusDefs,
+    ),
+    renderNamedInterface(
+      "RequestResponseDto",
+      extractArrayItemSchema(
+        getRequestStatusContract.outputJsonSchema,
+        "responses",
+      ),
+      requestStatusDefs,
+    ),
+    renderNamedInterface(
+      "CreateRequestInputDto",
+      createRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateRequestResponseDto",
+      createRequestContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListRequestsInputDto",
+      listRequestsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListRequestsResponseDto",
+      listRequestsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetRequestStatusInputDto",
+      getRequestStatusContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetRequestStatusResponseDto",
+      getRequestStatusContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AcceptRequestInputDto",
+      acceptRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DeclineRequestInputDto",
+      declineRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AskRequestInputInputDto",
+      askRequestInputContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ProvideRequestInputInputDto",
+      provideRequestInputContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RespondToRequestInputDto",
+      respondToRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CompleteRequestInputDto",
+      completeRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ReturnRequestInputDto",
+      returnRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "FailRequestInputDto",
+      failRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelRequestInputDto",
+      cancelRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "TransitionRequestResponseDto",
+      acceptRequestContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AdminCancelRequestInputDto",
+      adminCancelRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AdminCancelRequestResponseDto",
+      adminCancelRequestContract.outputJsonSchema,
+    ),
   ];
 
   const jsonSchemaConsts: readonly string[] = [
@@ -2593,7 +3167,10 @@ export function renderContractsGeneratedSource(): string {
     '  "CREDENTIAL_UNAVAILABLE",',
     '  "SECRET_UNAVAILABLE",',
     '  "DELIVERY_UNAVAILABLE",',
+    '  "REQUEST_UNAVAILABLE",',
     '  "CONFLICT",',
+    '  "INVALID_TRANSITION",',
+    '  "REQUEST_EXPIRED",',
     '  "IDEMPOTENCY_CONFLICT",',
     '  "RATE_LIMITED",',
     '  "STORAGE_UNAVAILABLE",',

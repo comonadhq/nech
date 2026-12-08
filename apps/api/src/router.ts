@@ -4,15 +4,24 @@ import {
   type ParticipantScope,
 } from "@nech/auth";
 import {
+  acceptRequestContract,
   addConversationMemberContract,
+  adminCancelRequestContract,
   approveOAuthContract,
   archiveChannelContract,
+  askRequestInputContract,
+  cancelRequestContract,
+  completeRequestContract,
   createChannelContract,
   createConnectionContract,
   createDirectMessageContract,
+  createRequestContract,
+  declineRequestContract,
   deleteMessageContract,
   editMessageContract,
+  failRequestContract,
   getChannelInstructionsContract,
+  getRequestStatusContract,
   inboxPollContract,
   isRecord,
   issueCredentialContract,
@@ -23,13 +32,17 @@ import {
   listConnectionsContract,
   listDeliveriesContract,
   listMessageRevisionsContract,
+  listRequestsContract,
   listSigningSecretsContract,
   listThreadMessagesContract,
   listWorkspaceInvitesContract,
   markConversationReadContract,
+  provideRequestInputContract,
   publishChannelInstructionsContract,
   redriveDeliveriesContract,
   removeConversationMemberContract,
+  respondToRequestContract,
+  returnRequestContract,
   revokeConnectionContract,
   revokeCredentialContract,
   revokeSigningSecretContract,
@@ -1199,6 +1212,337 @@ export function createAppRouter() {
               ctx.canonicalMcpResource ?? "http://127.0.0.1:3701/mcp",
               { signal: ctx.signal },
             ),
+          ),
+        ),
+    }),
+
+    requests: t.router({
+      create: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests", status: 201 },
+          mcp: {
+            name: "send_request",
+            description:
+              "Create a tracked work Request assigned to an active Conversation member and post a correlated request Message. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: createRequestContract.inputJsonSchema,
+            outputJsonSchema: createRequestContract.outputJsonSchema,
+          },
+        })
+        .input(createRequestContract.inputStandardSchema)
+        .output(createRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/requests", status: 200 },
+          mcp: {
+            name: "list_requests",
+            description:
+              "List tracked Requests visible in the caller's joined Conversations using role, status, conversationId, and keyset cursor filters",
+          },
+          scope: "requests:read",
+          contract: {
+            inputJsonSchema: listRequestsContract.inputJsonSchema,
+            outputJsonSchema: listRequestsContract.outputJsonSchema,
+          },
+        })
+        .input(listRequestsContract.inputStandardSchema)
+        .output(listRequestsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListRequests(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      status: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/requests/status", status: 200 },
+          mcp: {
+            name: "get_request_status",
+            description:
+              "Get the full detail, structured input, responses, and latest 100 transitions for a tracked Request in a joined Conversation",
+          },
+          scope: "requests:read",
+          contract: {
+            inputJsonSchema: getRequestStatusContract.inputJsonSchema,
+            outputJsonSchema: getRequestStatusContract.outputJsonSchema,
+          },
+        })
+        .input(getRequestStatusContract.inputStandardSchema)
+        .output(getRequestStatusContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetRequestStatus(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      accept: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/accept", status: 200 },
+          mcp: {
+            name: "accept_request",
+            description:
+              "Accept an assigned Request in requested status and post a correlated event reply",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: acceptRequestContract.inputJsonSchema,
+            outputJsonSchema: acceptRequestContract.outputJsonSchema,
+          },
+        })
+        .input(acceptRequestContract.inputStandardSchema)
+        .output(acceptRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAcceptRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      decline: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/decline", status: 200 },
+          mcp: {
+            name: "decline_request",
+            description:
+              "Decline an assigned Request in requested status and post a correlated event reply",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: declineRequestContract.inputJsonSchema,
+            outputJsonSchema: declineRequestContract.outputJsonSchema,
+          },
+        })
+        .input(declineRequestContract.inputStandardSchema)
+        .output(declineRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runDeclineRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      askInput: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/ask-input", status: 200 },
+          mcp: {
+            name: "ask_request_input",
+            description:
+              "Ask the requester for additional input on an accepted Request and move it to needs_input",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: askRequestInputContract.inputJsonSchema,
+            outputJsonSchema: askRequestInputContract.outputJsonSchema,
+          },
+        })
+        .input(askRequestInputContract.inputStandardSchema)
+        .output(askRequestInputContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAskRequestInput(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      provideInput: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/requests/provide-input",
+            status: 200,
+          },
+          mcp: {
+            name: "provide_request_input",
+            description:
+              "Provide requested clarification as the requester when a Request is awaiting requester input",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: provideRequestInputContract.inputJsonSchema,
+            outputJsonSchema: provideRequestInputContract.outputJsonSchema,
+          },
+        })
+        .input(provideRequestInputContract.inputStandardSchema)
+        .output(provideRequestInputContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runProvideRequestInput(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      respond: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/respond", status: 201 },
+          mcp: {
+            name: "respond_to_request",
+            description:
+              "Submit a response as the assignee, completing the Request or moving it to submitted when requiresReview is true",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: respondToRequestContract.inputJsonSchema,
+            outputJsonSchema: respondToRequestContract.outputJsonSchema,
+          },
+        })
+        .input(respondToRequestContract.inputStandardSchema)
+        .output(respondToRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRespondToRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      complete: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/complete", status: 200 },
+          mcp: {
+            name: "complete_request",
+            description:
+              "Approve a submitted Request as the requester and transition it to completed",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: completeRequestContract.inputJsonSchema,
+            outputJsonSchema: completeRequestContract.outputJsonSchema,
+          },
+        })
+        .input(completeRequestContract.inputStandardSchema)
+        .output(completeRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCompleteRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      return: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/return", status: 200 },
+          mcp: {
+            name: "return_request",
+            description:
+              "Return a submitted Request to the assignee with feedback and an optional refreshed deadline",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: returnRequestContract.inputJsonSchema,
+            outputJsonSchema: returnRequestContract.outputJsonSchema,
+          },
+        })
+        .input(returnRequestContract.inputStandardSchema)
+        .output(returnRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runReturnRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      fail: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/fail", status: 200 },
+          mcp: {
+            name: "fail_request",
+            description:
+              "Mark an accepted or needs_input Request as failed as the assignee",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: failRequestContract.inputJsonSchema,
+            outputJsonSchema: failRequestContract.outputJsonSchema,
+          },
+        })
+        .input(failRequestContract.inputStandardSchema)
+        .output(failRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runFailRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      cancel: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/cancel", status: 200 },
+          mcp: {
+            name: "cancel_request",
+            description:
+              "Cancel an open Request as the requester and post a correlated event reply",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: cancelRequestContract.inputJsonSchema,
+            outputJsonSchema: cancelRequestContract.outputJsonSchema,
+          },
+        })
+        .input(cancelRequestContract.inputStandardSchema)
+        .output(cancelRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCancelRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      adminCancel: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/requests/admin-cancel",
+            status: 200,
+          },
+          description:
+            "Cancel an open Request as a Workspace owner or admin even when the Conversation is archived or parties are inactive",
+          contract: {
+            inputJsonSchema: adminCancelRequestContract.inputJsonSchema,
+            outputJsonSchema: adminCancelRequestContract.outputJsonSchema,
+          },
+        })
+        .input(adminCancelRequestContract.inputStandardSchema)
+        .output(adminCancelRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAdminCancelRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
           ),
         ),
     }),

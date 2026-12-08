@@ -45,15 +45,18 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   const partAHumanId = randomUUID();
   const partAMemberId = randomUUID();
   const partAAgentId = randomUUID();
+  const partAPreB11AgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
   const partASendOnlyId = randomUUID();
   const partAGuestId = randomUUID();
   const partBHumanId = randomUUID();
   const connAAgentId = randomUUID();
+  const connAPreB11AgentId = randomUUID();
   const connAReadOnlyId = randomUUID();
   const connASendOnlyId = randomUUID();
   const contactAGuestId = randomUUID();
   const credAAgentId = randomUUID();
+  const credAPreB11AgentId = randomUUID();
   const credAReadOnlyId = randomUUID();
   const credASendOnlyId = randomUUID();
   const credAGuestId = randomUUID();
@@ -61,6 +64,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   const convAPrivateId = randomUUID();
   const convBId = randomUUID();
   const agentToken = `nech_door_agent_${randomUUID()}`;
+  const preB11AgentToken = `nech_door_preb11_${randomUUID()}`;
   const readOnlyToken = `nech_door_ro_${randomUUID()}`;
   const sendOnlyToken = `nech_door_so_${randomUUID()}`;
   const guestToken = `nech_door_guest_${randomUUID()}`;
@@ -111,18 +115,21 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${partAHumanId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${userAId}::uuid, 'Alice'),
       (${partAMemberId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userMemberId}::uuid, 'Member A'),
       (${partAAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
+      (${partAPreB11AgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'PreB11 Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
       (${partAGuestId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
+      (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
       (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
       (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'door-guest@external.test', array['messages:read'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write']),
+      (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, null, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, null, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, null, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
       (${credAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, null, ${contactAGuestId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read'])`;
@@ -137,6 +144,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest'),
@@ -175,12 +183,15 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       readOnlyToken,
       sendOnlyToken,
       externalContactToken: guestToken,
+      preB11AgentToken,
+      requestAssigneeParticipantId: partAAgentId,
       channelSlug: "general",
       privateChannelSlug: "founders",
       unprefixedSentinel: "raw-unprefixed-door-sentinel-445566",
       invalidBearerSentinel: "nech_sentinel_bearer_888222",
       sentinels: [
         agentToken,
+        preB11AgentToken,
         readOnlyToken,
         sendOnlyToken,
         guestToken,
@@ -198,6 +209,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasB08Paths).toBe(true);
     expect(report.openApiHasB09Paths).toBe(true);
     expect(report.openApiHasB10Paths).toBe(true);
+    expect(report.openApiHasB11Paths).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.mcpListsShellTool).toBe(true);
     expect(report.mcpExcludesAdminTools).toBe(true);

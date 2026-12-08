@@ -7,6 +7,7 @@ import {
   type ConversationId,
   type IdempotencyKey,
   type MessageId,
+  type OutboxId,
   type ParticipantId,
   type RequestId,
   type RequestResponseId,
@@ -1052,7 +1053,7 @@ export interface CreatedRequestSnapshot {
   readonly request: RequestSummarySnapshot;
   readonly messageId: MessageId;
   readonly sequence: bigint;
-  readonly outboxId: string | null;
+  readonly outboxId: OutboxId | null;
   readonly replayed: boolean;
 }
 
@@ -1073,7 +1074,7 @@ export interface TransitionedRequestSnapshot {
   readonly request: RequestSummarySnapshot;
   readonly transitionSeq: number;
   readonly messageId: MessageId | null;
-  readonly outboxId: string | null;
+  readonly outboxId: OutboxId | null;
   readonly responseId: RequestResponseId | null;
   readonly replayed: boolean;
 }
@@ -1082,7 +1083,7 @@ export interface AdminCancelledRequestSnapshot {
   readonly requestId: RequestId;
   readonly status: RequestStatus;
   readonly transitionSeq: number;
-  readonly outboxId: string | null;
+  readonly outboxId: OutboxId | null;
   readonly replayed: boolean;
 }
 

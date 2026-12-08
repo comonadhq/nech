@@ -1,8 +1,10 @@
 import {
   ConnectionUnitOfWork,
   OAuthStore,
+  RequestUnitOfWork,
   UnitOfWork,
   WorkspaceBootstrap,
+  type AdminCancelOutcome,
   type BootstrapInvitePreviewFailure,
   type BootstrapInviteRedeemFailure,
   type BootstrapWorkspaceCreateFailure,
@@ -17,21 +19,29 @@ import {
   type MessageTransactionScope,
   type OAuthStoreService,
   type RealtimeTicketTxFailure,
+  type RequestMutationTxFailure,
+  type RequestQueryTxFailure,
+  type RequestRepository,
+  type RequestTransitionOutcome,
+  type RequestUnitOfWorkService,
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
 } from "@nech/application";
 import type { ParticipantPrincipal, SecretCipher, UserId } from "@nech/auth";
 import {
   addConversationMemberInTx,
+  adminCancelRequestInTx,
   appendMessageInTx,
   archiveChannelInTx,
   createChannelInTx,
   createConnectionInTx,
   createDirectMessageInTx,
+  createRequestInTx,
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   editMessageInTx,
   exchangeCode,
+  getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
   issueStreamTicketInTx,
@@ -44,6 +54,7 @@ import {
   listConnectionSigningSecretsInTx,
   listDeliveriesInTx,
   listMessageRevisionsInTx,
+  listRequestsInTx,
   listThreadMessagesInTx,
   listWorkspaceConnectionsInTx,
   listWorkspaceInvitesInTx,
@@ -66,6 +77,7 @@ import {
   rotateCredentialInTx,
   searchMessagesInTx,
   setConnectionSecretInTx,
+  transitionRequestInTx,
   updateChannelInTx,
   updateChannelMemberRoleInTx,
   updateConnectionDestinationInTx,
@@ -80,6 +92,8 @@ import {
   type MessageMutationFailure as DbMessageMutationFailure,
   type MessageQueryFailure as DbMessageQueryFailure,
   type RealtimeTicketFailure as DbRealtimeTicketFailure,
+  type RequestMutationFailure as DbRequestMutationFailure,
+  type RequestQueryFailure as DbRequestQueryFailure,
   type RlsDb,
   type RlsTx,
   type StorageFailure,
@@ -95,9 +109,11 @@ import {
   Forbidden,
   IdempotencyConflict,
   InvalidInput,
+  InvalidTransition,
   InviteUnavailable,
   MessageUnavailable,
   RateLimited,
+  RequestUnavailable,
   SecretUnavailable,
   StorageUnavailable,
   Unauthenticated,
@@ -1268,4 +1284,213 @@ export function makeOAuthStoreService(rlsDb: RlsDb): OAuthStoreService {
 
 export function makeOAuthStoreLayer(rlsDb: RlsDb): Layer.Layer<OAuthStore> {
   return Layer.succeed(OAuthStore, makeOAuthStoreService(rlsDb));
+}
+
+function mapRequestMutationFailure(
+  error: DbRequestMutationFailure | StorageFailure,
+): RequestMutationTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
+    case "RequestUnavailable":
+      return new RequestUnavailable({ reason: error.reason });
+    case "InvalidTransition":
+      return new InvalidTransition({
+        reason: error.reason,
+        currentStatus: error.currentStatus,
+      });
+    case "IdempotencyConflict":
+      return new IdempotencyConflict({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapRequestQueryFailure(
+  error: DbRequestQueryFailure | StorageFailure,
+): RequestQueryTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "RequestUnavailable":
+      return new RequestUnavailable({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function createRequestRepositoryScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): RequestRepository {
+  return {
+    createRequest: (command) =>
+      runDbCall(
+        () =>
+          createRequestInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            assigneeParticipantId: command.assigneeParticipantId,
+            title: command.title,
+            body: command.body,
+            input: command.input,
+            requiresReview: command.requiresReview,
+            expiresInSeconds: command.expiresInSeconds,
+            threadRootMessageId: command.threadRootMessageId,
+            causationMessageId: command.causationMessageId,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        mapRequestMutationFailure,
+      ),
+
+    listRequests: (query) =>
+      runDbCall(
+        () =>
+          listRequestsInTx(rlsTx, principal, {
+            role: query.role,
+            status: query.status,
+            conversationId: query.conversationId,
+            cursor: query.cursor,
+            limit: query.limit,
+          }),
+        mapRequestQueryFailure,
+      ),
+
+    getRequestStatus: (query) =>
+      runDbCall(
+        () => getRequestStatusInTx(rlsTx, principal, query.requestId),
+        mapRequestQueryFailure,
+      ),
+
+    transitionRequest: (command) =>
+      runDbCall<
+        RequestTransitionOutcome,
+        DbRequestMutationFailure | StorageFailure,
+        RequestMutationTxFailure
+      >(
+        () =>
+          transitionRequestInTx(rlsTx, principal, {
+            requestId: command.requestId,
+            action: command.action,
+            idempotencyKey: command.idempotencyKey,
+            note: command.note,
+            responseText: command.responseText,
+            responseData: command.responseData,
+            expiresInSeconds: command.expiresInSeconds,
+          }),
+        mapRequestMutationFailure,
+      ),
+
+    adminCancelRequest: (command) =>
+      runDbCall<
+        AdminCancelOutcome,
+        DbRequestMutationFailure | StorageFailure,
+        RequestMutationTxFailure
+      >(
+        () =>
+          adminCancelRequestInTx(rlsTx, principal, {
+            requestId: command.requestId,
+            idempotencyKey: command.idempotencyKey,
+            reason: command.reason,
+          }),
+        mapRequestMutationFailure,
+      ),
+  };
+}
+
+export function makeRequestUnitOfWorkService(
+  rlsDb: RlsDb,
+): RequestUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (repo: RequestRepository) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const repo = createRequestRepositoryScope(rlsTx, principal);
+              const childFiber = runForkWith(run(repo));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(
+                Effect.fail(
+                  new StorageUnavailable({ reason: result.error.reason }),
+                ),
+              );
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeRequestUnitOfWorkLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<RequestUnitOfWork> {
+  return Layer.succeed(RequestUnitOfWork, makeRequestUnitOfWorkService(rlsDb));
 }

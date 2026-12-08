@@ -5,12 +5,14 @@ import {
   authenticateHumanJwt,
   authorizeWorkerOutbox,
   authorizeWorkerRequest,
+  createSecretCipher,
   hashBearerToken,
   parseConnectionId,
   parseConversationId,
   parseIdempotencyKey,
   parseParticipantId,
   parseRequestId,
+  parseSecretKeyRing,
   parseWorkspaceId,
   PARTICIPANT_SCOPES,
   type HumanPrincipal,
@@ -49,6 +51,7 @@ import {
   loadDeliveryPayloadInTx,
   pollInbox,
   searchMessages,
+  setConnectionSecret,
   transitionRequest,
   withRlsTransaction,
   type RlsDb,
@@ -231,6 +234,26 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
       throw new Error("failed to auth writeOnly machine");
     }
     machineWriteOnly = authWriteOnly.value;
+
+    const ring = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `b11db:${randomBytes(32).toString("base64")}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "b11db",
+    });
+    if (!ring.ok) {
+      throw new Error(ring.error.reason);
+    }
+    const seededSecret = await setConnectionSecret(
+      rlsDb,
+      owner,
+      createSecretCipher(ring.value),
+      {
+        connectionId: webhookConnId,
+        purpose: "outbound_sign",
+      },
+    );
+    if (!seededSecret.ok) {
+      throw new Error(`setConnectionSecret failed: ${seededSecret.error._tag}`);
+    }
   });
 
   afterAll(async () => {
@@ -759,7 +782,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
           workerAuth.value,
           originOutboxId,
         );
-        expect(claimed.ok).toBe(true);
+        expect(claimed.ok && claimed.value.kind === "claimed").toBe(true);
         if (claimed.ok && claimed.value.kind === "claimed") {
           const dlv = claimed.value.delivery;
           const payload = await withRlsTransaction(
@@ -767,7 +790,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
             workerAuth.value,
             (tx) => loadDeliveryPayloadInTx(tx, dlv.deliveryId, dlv.leaseToken),
           );
-          expect(payload.ok).toBe(true);
+          expect(payload.ok && payload.value !== null).toBe(true);
           if (payload.ok && payload.value !== null) {
             expect(payload.value.rawMessage.kind).toBe("request");
             expect(payload.value.rawMessage.requestId).toBe(reqId);

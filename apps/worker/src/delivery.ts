@@ -29,6 +29,22 @@ export {
   type WorkerProcessRuntime,
 };
 
+export interface ParsedWorkerDatabaseEnv {
+  readonly workerDatabaseUrl: string;
+}
+
+export function parseWorkerDatabaseEnv(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ParsedWorkerDatabaseEnv {
+  const workerDbUrl = env.WORKER_DATABASE_URL?.trim();
+  if (workerDbUrl === undefined || workerDbUrl === "") {
+    throw new Error(
+      "WORKER_DATABASE_URL is required for apps/worker (nech_worker_runtime)",
+    );
+  }
+  return { workerDatabaseUrl: workerDbUrl };
+}
+
 export interface ParsedWorkerEnv {
   readonly workerDatabaseUrl: string;
   readonly cipher: SecretCipher;
@@ -38,12 +54,7 @@ export interface ParsedWorkerEnv {
 export function parseWorkerRuntimeEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): ParsedWorkerEnv {
-  const workerDbUrl = env.WORKER_DATABASE_URL?.trim();
-  if (workerDbUrl === undefined || workerDbUrl === "") {
-    throw new Error(
-      "WORKER_DATABASE_URL is required for apps/worker (nech_worker_runtime)",
-    );
-  }
+  const { workerDatabaseUrl } = parseWorkerDatabaseEnv(env);
   const keyRingResult = parseSecretKeyRing(env);
   if (!keyRingResult.ok) {
     throw new Error(redactSecrets(keyRingResult.error.reason));
@@ -53,7 +64,7 @@ export function parseWorkerRuntimeEnv(
     throw new Error(redactSecrets(egressPolicyResult.error.reason));
   }
   return {
-    workerDatabaseUrl: workerDbUrl,
+    workerDatabaseUrl,
     cipher: createSecretCipher(keyRingResult.value),
     egressPolicy: egressPolicyResult.value,
   };

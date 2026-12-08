@@ -1,8 +1,8 @@
 import type {
+  DeliveryWorkerPrincipal,
   OutboxId,
   ParticipantPrincipal,
   Result,
-  WorkerPrincipal,
 } from "@nech/auth";
 import {
   claimDelivery,
@@ -46,7 +46,7 @@ type AssertNotAssignable<Target, Source> = [Source] extends [Target]
 export type ExpandOutboxWitness = AssertAssignable<
   (
     rlsDb: RlsDb,
-    principal: WorkerPrincipal,
+    principal: DeliveryWorkerPrincipal,
     outboxId: OutboxId,
   ) => Promise<Result<ExpandOutboxResult, StorageFailure>>,
   typeof expandOutbox
@@ -55,7 +55,7 @@ export type ExpandOutboxWitness = AssertAssignable<
 export type ClaimDeliveryWitness = AssertAssignable<
   (
     rlsDb: RlsDb,
-    principal: WorkerPrincipal,
+    principal: DeliveryWorkerPrincipal,
     outboxId: OutboxId,
   ) => Promise<Result<ClaimDeliveryResult, StorageFailure>>,
   typeof claimDelivery
@@ -64,7 +64,7 @@ export type ClaimDeliveryWitness = AssertAssignable<
 export type CompleteDeliveryWitness = AssertAssignable<
   (
     rlsDb: RlsDb,
-    principal: WorkerPrincipal,
+    principal: DeliveryWorkerPrincipal,
     input: CompleteDeliveryInput,
   ) => Promise<Result<CompleteDeliveryResult, StorageFailure>>,
   typeof completeDelivery
