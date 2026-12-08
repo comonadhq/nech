@@ -278,6 +278,8 @@ async function main(): Promise<number> {
           process.env.NECH_SECRET_KEYS ?? `e2e1:${e2eSecretKey}`,
         NECH_SECRET_ACTIVE_KEY_ID:
           process.env.NECH_SECRET_ACTIVE_KEY_ID ?? "e2e1",
+        SUPABASE_URL: supa.apiUrl,
+        SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
         SUPABASE_JWT_ISSUER: `${supa.apiUrl}/auth/v1`,
         SUPABASE_JWKS_URL: `${supa.apiUrl}/auth/v1/.well-known/jwks.json`,
         SUPABASE_JWT_AUDIENCE: "authenticated",

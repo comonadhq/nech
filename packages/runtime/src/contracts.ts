@@ -9,6 +9,8 @@ import {
   AddConversationMemberInputSchema,
   AdminCancelRequestInputSchema,
   AdminCancelRequestResponseSchema,
+  AdminRevokeArtefactInputSchema,
+  AdminRevokeArtefactResponseSchema,
   ApproveOAuthInputSchema,
   ApproveOAuthResponseSchema,
   ArchiveChannelInputSchema,
@@ -30,6 +32,8 @@ import {
   EditMessageInputSchema,
   EditMessageResponseSchema,
   FailRequestInputSchema,
+  GetArtefactInputSchema,
+  GetArtefactResponseSchema,
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
   GetRequestStatusInputSchema,
@@ -47,6 +51,8 @@ import {
   JoinChannelInputSchema,
   LeaveConversationInputSchema,
   LeaveConversationResponseSchema,
+  ListArtefactsInputSchema,
+  ListArtefactsResponseSchema,
   ListConnectionCredentialsInputSchema,
   ListConnectionCredentialsResponseSchema,
   ListConnectionsInputSchema,
@@ -69,6 +75,7 @@ import {
   parseAcceptRequestCommand,
   parseAddConversationMemberCommand,
   parseAdminCancelRequestCommand,
+  parseAdminRevokeArtefactCommand,
   parseApproveOAuthCommand,
   parseAskRequestInputCommand,
   parseCancelRequestCommand,
@@ -83,11 +90,13 @@ import {
   parseDeleteMessageCommand,
   parseEditMessageCommand,
   parseFailRequestCommand,
+  parseGetArtefactQuery,
   parseGetRequestStatusQuery,
   parseInboxPollQuery,
   parseIssueCredentialCommand,
   parseIssueStreamTicketCommand,
   parseIssueWorkspaceInviteCommand,
+  parseListArtefactsQuery,
   parseListConnectionCredentialsCommand,
   parseListDeliveriesQuery,
   parseListMessageRevisionsQuery,
@@ -97,12 +106,14 @@ import {
   parseMarkConversationReadCommand,
   parsePreviewWorkspaceInviteCommand,
   parseProvideRequestInputCommand,
+  parsePublishArtefactCommand,
   parsePublishChannelInstructionsCommand,
   parseRedeemWorkspaceInviteCommand,
   parseRedriveDeliveriesCommand,
   parseRemoveConversationMemberCommand,
   parseRespondToRequestCommand,
   parseReturnRequestCommand,
+  parseRevokeArtefactCommand,
   parseRevokeConnectionCommand,
   parseRevokeCredentialCommand,
   parseRevokeSigningSecretCommand,
@@ -118,6 +129,8 @@ import {
   PreviewWorkspaceInviteInputSchema,
   PreviewWorkspaceInviteResponseSchema,
   ProvideRequestInputInputSchema,
+  PublishArtefactInputSchema,
+  PublishArtefactResponseSchema,
   PublishChannelInstructionsInputSchema,
   PublishChannelInstructionsResponseSchema,
   RedeemWorkspaceInviteInputSchema,
@@ -128,6 +141,8 @@ import {
   RequestRefBlockSchema,
   RespondToRequestInputSchema,
   ReturnRequestInputSchema,
+  RevokeArtefactInputSchema,
+  RevokeArtefactResponseSchema,
   RevokeConnectionInputSchema,
   RevokeConnectionResponseSchema,
   RevokeCredentialInputSchema,
@@ -145,6 +160,10 @@ import {
   SetSigningSecretInputSchema,
   SetSigningSecretResponseSchema,
   toAdminCancelRequestWireRecord,
+  toGetArtefactWireRecord,
+  toListArtefactsWireRecord,
+  toPublishArtefactWireRecord,
+  toRevokeArtefactWireRecord,
   toChannelInstructionsWireRecord,
   toChannelInstructionVersionWireRecord,
   toConversationMembershipWireRecord,
@@ -194,6 +213,28 @@ import {
   type AdminCancelRequestCommand,
   type AdminCancelRequestInput,
   type AdminCancelRequestResponse,
+  type AdminRevokeArtefactCommand,
+  type AdminRevokeArtefactInput,
+  type AdminRevokeArtefactResponse,
+  type ArtefactSummarySnapshot,
+  type ArtefactVersionSnapshot,
+  type GetArtefactInput,
+  type GetArtefactQuery,
+  type GetArtefactResponse,
+  type GetArtefactSnapshot,
+  type ListArtefactsInput,
+  type ListArtefactsQuery,
+  type ListArtefactsResponse,
+  type ListArtefactsSnapshot,
+  type PayloadTooLarge,
+  type PublishArtefactCommand,
+  type PublishArtefactInput,
+  type PublishArtefactResponse,
+  type PublishedArtefactSnapshot,
+  type RevokeArtefactCommand,
+  type RevokeArtefactInput,
+  type RevokeArtefactResponse,
+  type RevokedArtefactSnapshot,
   type ApproveOAuthCommand,
   type ApproveOAuthInput,
   type ApproveOAuthResponse,
@@ -1217,6 +1258,71 @@ export const adminCancelRequestContract: ContractBridge<
   {
     input: "AdminCancelRequestInput",
     output: "AdminCancelRequestResponse",
+  },
+);
+
+export const publishArtefactContract: ContractBridge<
+  PublishArtefactInput,
+  PublishArtefactResponse
+> = createContractBridge(
+  "artefacts.publish",
+  PublishArtefactInputSchema,
+  PublishArtefactResponseSchema,
+  {
+    input: "PublishArtefactInput",
+    output: "PublishArtefactResponse",
+  },
+);
+
+export const listArtefactsContract: ContractBridge<
+  ListArtefactsInput,
+  ListArtefactsResponse
+> = createContractBridge(
+  "artefacts.list",
+  ListArtefactsInputSchema,
+  ListArtefactsResponseSchema,
+  {
+    input: "ListArtefactsInput",
+    output: "ListArtefactsResponse",
+  },
+);
+
+export const getArtefactContract: ContractBridge<
+  GetArtefactInput,
+  GetArtefactResponse
+> = createContractBridge(
+  "artefacts.get",
+  GetArtefactInputSchema,
+  GetArtefactResponseSchema,
+  {
+    input: "GetArtefactInput",
+    output: "GetArtefactResponse",
+  },
+);
+
+export const revokeArtefactContract: ContractBridge<
+  RevokeArtefactInput,
+  RevokeArtefactResponse
+> = createContractBridge(
+  "artefacts.revoke",
+  RevokeArtefactInputSchema,
+  RevokeArtefactResponseSchema,
+  {
+    input: "RevokeArtefactInput",
+    output: "RevokeArtefactResponse",
+  },
+);
+
+export const adminRevokeArtefactContract: ContractBridge<
+  AdminRevokeArtefactInput,
+  AdminRevokeArtefactResponse
+> = createContractBridge(
+  "artefacts.adminRevoke",
+  AdminRevokeArtefactInputSchema,
+  AdminRevokeArtefactResponseSchema,
+  {
+    input: "AdminRevokeArtefactInput",
+    output: "AdminRevokeArtefactResponse",
   },
 );
 
@@ -2318,6 +2424,137 @@ export function encodeAdminCancelRequest(
   );
 }
 
+function isValidArtefactVersionDates(
+  version: ArtefactVersionSnapshot,
+): boolean {
+  return (
+    isValidDate(version.scannedAt) &&
+    isValidDate(version.revokedAt) &&
+    isValidDate(version.createdAt) &&
+    isValidDate(version.updatedAt)
+  );
+}
+
+function isValidArtefactSummaryDates(
+  summary: ArtefactSummarySnapshot,
+): boolean {
+  return (
+    isValidDate(summary.revokedAt) &&
+    isValidDate(summary.createdAt) &&
+    isValidDate(summary.updatedAt)
+  );
+}
+
+export function decodePublishArtefactInput(
+  raw: unknown,
+): Effect.Effect<PublishArtefactCommand, InvalidInput | PayloadTooLarge> {
+  return publishArtefactContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parsePublishArtefactCommand));
+}
+
+export function encodePublishedArtefact(
+  snapshot: PublishedArtefactSnapshot,
+): Effect.Effect<PublishArtefactResponse, OutputEncodingFailure> {
+  if (
+    !isValidArtefactSummaryDates(snapshot.artefact) ||
+    !isValidArtefactVersionDates(snapshot.version)
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "published artefact contains invalid timestamp",
+      }),
+    );
+  }
+  return publishArtefactContract.encodeOutput(
+    toPublishArtefactWireRecord(snapshot),
+  );
+}
+
+export function decodeListArtefactsInput(
+  raw: unknown,
+): Effect.Effect<ListArtefactsQuery, InvalidInput> {
+  return listArtefactsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListArtefactsQuery));
+}
+
+export function encodeListArtefacts(
+  snapshot: ListArtefactsSnapshot,
+): Effect.Effect<ListArtefactsResponse, OutputEncodingFailure> {
+  for (const item of snapshot.artefacts) {
+    if (
+      !isValidArtefactSummaryDates(item) ||
+      (item.latestVersion !== null &&
+        !isValidArtefactVersionDates(item.latestVersion))
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "artefact list item contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listArtefactsContract.encodeOutput(
+    toListArtefactsWireRecord(snapshot),
+  );
+}
+
+export function decodeGetArtefactInput(
+  raw: unknown,
+): Effect.Effect<GetArtefactQuery, InvalidInput> {
+  return getArtefactContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseGetArtefactQuery));
+}
+
+export function encodeGetArtefact(
+  snapshot: GetArtefactSnapshot,
+): Effect.Effect<GetArtefactResponse, OutputEncodingFailure> {
+  if (
+    !isValidArtefactSummaryDates(snapshot.artefact) ||
+    !snapshot.versions.every(isValidArtefactVersionDates)
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "artefact detail contains invalid timestamp",
+      }),
+    );
+  }
+  return getArtefactContract.encodeOutput(toGetArtefactWireRecord(snapshot));
+}
+
+export function decodeRevokeArtefactInput(
+  raw: unknown,
+): Effect.Effect<RevokeArtefactCommand, InvalidInput> {
+  return revokeArtefactContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRevokeArtefactCommand));
+}
+
+export function decodeAdminRevokeArtefactInput(
+  raw: unknown,
+): Effect.Effect<AdminRevokeArtefactCommand, InvalidInput> {
+  return adminRevokeArtefactContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAdminRevokeArtefactCommand));
+}
+
+export function encodeRevokedArtefact(
+  snapshot: RevokedArtefactSnapshot,
+): Effect.Effect<RevokeArtefactResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.revokedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "revoked artefact contains invalid timestamp",
+      }),
+    );
+  }
+  return revokeArtefactContract.encodeOutput(
+    toRevokeArtefactWireRecord(snapshot),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -2535,6 +2772,14 @@ export function renderContractsGeneratedSource(): string {
     : {};
   const listRequestsDefs = isRecord(listRequestsContract.outputJsonSchema.$defs)
     ? listRequestsContract.outputJsonSchema.$defs
+    : {};
+  const listArtefactsDefs = isRecord(
+    listArtefactsContract.outputJsonSchema.$defs,
+  )
+    ? listArtefactsContract.outputJsonSchema.$defs
+    : {};
+  const getArtefactDefs = isRecord(getArtefactContract.outputJsonSchema.$defs)
+    ? getArtefactContract.outputJsonSchema.$defs
     : {};
   const requestRefBlockSchema = toPublishedJsonSchema(
     RequestRefBlockSchema,
@@ -3116,6 +3361,64 @@ export function renderContractsGeneratedSource(): string {
       "AdminCancelRequestResponseDto",
       adminCancelRequestContract.outputJsonSchema,
     ),
+    renderNamedInterface(
+      "ArtefactSummaryDto",
+      extractPropertySchema(getArtefactContract.outputJsonSchema, "artefact"),
+      getArtefactDefs,
+    ),
+    renderNamedInterface(
+      "ArtefactVersionDto",
+      extractArrayItemSchema(getArtefactContract.outputJsonSchema, "versions"),
+      getArtefactDefs,
+    ),
+    renderNamedInterface(
+      "ArtefactListItemDto",
+      extractArrayItemSchema(
+        listArtefactsContract.outputJsonSchema,
+        "artefacts",
+      ),
+      listArtefactsDefs,
+    ),
+    renderNamedInterface(
+      "PublishArtefactInputDto",
+      publishArtefactContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PublishArtefactResponseDto",
+      publishArtefactContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListArtefactsInputDto",
+      listArtefactsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListArtefactsResponseDto",
+      listArtefactsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetArtefactInputDto",
+      getArtefactContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetArtefactResponseDto",
+      getArtefactContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeArtefactInputDto",
+      revokeArtefactContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeArtefactResponseDto",
+      revokeArtefactContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AdminRevokeArtefactInputDto",
+      adminRevokeArtefactContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AdminRevokeArtefactResponseDto",
+      adminRevokeArtefactContract.outputJsonSchema,
+    ),
   ];
 
   const jsonSchemaConsts: readonly string[] = [
@@ -3168,9 +3471,15 @@ export function renderContractsGeneratedSource(): string {
     '  "SECRET_UNAVAILABLE",',
     '  "DELIVERY_UNAVAILABLE",',
     '  "REQUEST_UNAVAILABLE",',
+    '  "ARTEFACT_UNAVAILABLE",',
+    '  "PAYLOAD_TOO_LARGE",',
     '  "CONFLICT",',
     '  "INVALID_TRANSITION",',
     '  "REQUEST_EXPIRED",',
+    '  "ARTEFACT_NOT_READY",',
+    '  "ARTEFACT_QUARANTINED",',
+    '  "ARTEFACT_SCAN_FAILED",',
+    '  "ARTEFACT_REVOKED",',
     '  "IDEMPOTENCY_CONFLICT",',
     '  "RATE_LIMITED",',
     '  "STORAGE_UNAVAILABLE",',

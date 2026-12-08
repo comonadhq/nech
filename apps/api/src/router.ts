@@ -7,6 +7,7 @@ import {
   acceptRequestContract,
   addConversationMemberContract,
   adminCancelRequestContract,
+  adminRevokeArtefactContract,
   approveOAuthContract,
   archiveChannelContract,
   askRequestInputContract,
@@ -20,6 +21,7 @@ import {
   deleteMessageContract,
   editMessageContract,
   failRequestContract,
+  getArtefactContract,
   getChannelInstructionsContract,
   getRequestStatusContract,
   inboxPollContract,
@@ -28,6 +30,7 @@ import {
   issueWorkspaceInviteContract,
   joinChannelContract,
   leaveConversationContract,
+  listArtefactsContract,
   listConnectionCredentialsContract,
   listConnectionsContract,
   listDeliveriesContract,
@@ -38,11 +41,13 @@ import {
   listWorkspaceInvitesContract,
   markConversationReadContract,
   provideRequestInputContract,
+  publishArtefactContract,
   publishChannelInstructionsContract,
   redriveDeliveriesContract,
   removeConversationMemberContract,
   respondToRequestContract,
   returnRequestContract,
+  revokeArtefactContract,
   revokeConnectionContract,
   revokeCredentialContract,
   revokeSigningSecretContract,
@@ -1541,6 +1546,133 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runAdminCancelRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    artefacts: t.router({
+      publish: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/artefacts", status: 201 },
+          mcp: {
+            name: "publish_artefact",
+            description:
+              "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline",
+          },
+          scope: "artefacts:write",
+          contract: {
+            inputJsonSchema: publishArtefactContract.inputJsonSchema,
+            outputJsonSchema: publishArtefactContract.outputJsonSchema,
+          },
+        })
+        .input(publishArtefactContract.inputStandardSchema)
+        .output(publishArtefactContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runPublishArtefact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/artefacts", status: 200 },
+          mcp: {
+            name: "list_artefacts",
+            description:
+              "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters",
+          },
+          scope: "artefacts:read",
+          contract: {
+            inputJsonSchema: listArtefactsContract.inputJsonSchema,
+            outputJsonSchema: listArtefactsContract.outputJsonSchema,
+          },
+        })
+        .input(listArtefactsContract.inputStandardSchema)
+        .output(listArtefactsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListArtefacts(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      get: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/artefacts/detail", status: 200 },
+          mcp: {
+            name: "get_artefact",
+            description:
+              "Read an Artefact's metadata, version history, and optional bounded UTF-8 inline preview for clean allowlisted text types",
+          },
+          scope: "artefacts:read",
+          contract: {
+            inputJsonSchema: getArtefactContract.inputJsonSchema,
+            outputJsonSchema: getArtefactContract.outputJsonSchema,
+          },
+        })
+        .input(getArtefactContract.inputStandardSchema)
+        .output(getArtefactContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetArtefact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      revoke: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/artefacts/revoke", status: 200 },
+          mcp: {
+            name: "revoke_artefact",
+            description:
+              "Immediately and irreversibly revoke an Artefact or a specific version so downloads and previews are denied",
+          },
+          scope: "artefacts:write",
+          contract: {
+            inputJsonSchema: revokeArtefactContract.inputJsonSchema,
+            outputJsonSchema: revokeArtefactContract.outputJsonSchema,
+          },
+        })
+        .input(revokeArtefactContract.inputStandardSchema)
+        .output(revokeArtefactContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeArtefact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      adminRevoke: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/artefacts/admin-revoke",
+            status: 200,
+          },
+          description:
+            "Revoke any Workspace Artefact or version as a Workspace owner or admin even without Conversation membership or when archived",
+          contract: {
+            inputJsonSchema: adminRevokeArtefactContract.inputJsonSchema,
+            outputJsonSchema: adminRevokeArtefactContract.outputJsonSchema,
+          },
+        })
+        .input(adminRevokeArtefactContract.inputStandardSchema)
+        .output(adminRevokeArtefactContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAdminRevokeArtefact(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

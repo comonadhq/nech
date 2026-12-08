@@ -1,4 +1,8 @@
 import {
+  ArtefactObjectStore,
+  ArtefactService,
+  ArtefactServiceLive,
+  ArtefactUnitOfWork,
   ConnectionService,
   ConnectionServiceLive,
   ConnectionUnitOfWork,
@@ -18,6 +22,7 @@ import {
   WorkspaceBootstrap,
   WorkspaceService,
   WorkspaceServiceLive,
+  type DownloadedArtefactPayload,
   type OAuthAuthorizeValidationOutcome,
   type OAuthAuthorizeValidationRequest,
   type OAuthRegisterClientOutcome,
@@ -27,6 +32,8 @@ import {
 } from "@nech/application";
 import {
   isVerifiedPrincipal,
+  parseArtefactId,
+  type ArtefactVersionId,
   type OAuthClientId,
   type OutboxId,
   type ParticipantPrincipal,
@@ -37,11 +44,16 @@ import {
 } from "@nech/auth";
 import type { RlsDb } from "@nech/db";
 import {
+  buildPublishArtefactCommand,
+  InvalidInput,
+  MAX_ARTEFACT_UPLOAD_BYTES,
   StorageUnavailable,
   Unauthenticated,
-  type ConnectionAdminDomainFailure,
   type AdminCancelRequestResponse,
+  type AdminRevokeArtefactResponse,
   type ApproveOAuthResponse,
+  type ArtefactOperationFailure,
+  type ConnectionAdminDomainFailure,
   type ConversationLifecycleDomainFailure,
   type ConversationMembershipResponse,
   type CreateConnectionResponse,
@@ -51,6 +63,7 @@ import {
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
   type EditMessageResponse,
+  type GetArtefactResponse,
   type GetChannelInstructionsResponse,
   type GetRequestStatusResponse,
   type InboxPollResponse,
@@ -62,6 +75,7 @@ import {
   type IssueStreamTicketResponse,
   type IssueWorkspaceInviteResponse,
   type LeaveConversationResponse,
+  type ListArtefactsResponse,
   type ListConnectionCredentialsResponse,
   type ListConnectionsResponse,
   type ListDeliveriesResponse,
@@ -75,10 +89,12 @@ import {
   type MessageOperationFailure,
   type PostMessageFailure,
   type PreviewWorkspaceInviteResponse,
+  type PublishArtefactResponse,
   type PublishChannelInstructionsResponse,
   type RedeemWorkspaceInviteResponse,
   type RedriveDeliveriesResponse,
   type RequestOperationFailure,
+  type RevokeArtefactResponse,
   type RevokeConnectionResponse,
   type RevokeCredentialResponse,
   type RevokeSigningSecretResponse,
@@ -91,6 +107,7 @@ import {
   type TransitionRequestCommand,
   type TransitionRequestResponse,
   type UpdateConnectionResponse,
+  type UploadArtefactMetadataInput,
   type WebhookEventClaim,
   type WorkspaceCreateDomainFailure,
   type WorkspaceShellResponse,
@@ -100,6 +117,7 @@ import {
   decodeAcceptRequestInput,
   decodeAddConversationMemberInput,
   decodeAdminCancelRequestInput,
+  decodeAdminRevokeArtefactInput,
   decodeApproveOAuthInput,
   decodeArchiveChannelInput,
   decodeAskRequestInput,
@@ -114,6 +132,7 @@ import {
   decodeDeleteMessageInput,
   decodeEditMessageInput,
   decodeFailRequestInput,
+  decodeGetArtefactInput,
   decodeGetChannelInstructionsInput,
   decodeGetRequestStatusInput,
   decodeInboxPollInput,
@@ -122,6 +141,7 @@ import {
   decodeIssueWorkspaceInviteInput,
   decodeJoinChannelInput,
   decodeLeaveConversationInput,
+  decodeListArtefactsInput,
   decodeListConnectionCredentialsInput,
   decodeListDeliveriesInput,
   decodeListMessageRevisionsInput,
@@ -131,12 +151,14 @@ import {
   decodeMarkConversationReadInput,
   decodePreviewWorkspaceInviteInput,
   decodeProvideRequestInput,
+  decodePublishArtefactInput,
   decodePublishChannelInstructionsInput,
   decodeRedeemWorkspaceInviteInput,
   decodeRedriveDeliveriesInput,
   decodeRemoveConversationMemberInput,
   decodeRespondToRequestInput,
   decodeReturnRequestInput,
+  decodeRevokeArtefactInput,
   decodeRevokeConnectionInput,
   decodeRevokeCredentialInput,
   decodeRevokeSigningSecretInput,
@@ -150,8 +172,12 @@ import {
   decodeUpdateConnectionInput,
   decodeWorkspaceShellInput,
   encodeAdminCancelRequest,
-  encodeChannelInstructions,
   encodeApproveOAuth,
+  encodeChannelInstructions,
+  encodeGetArtefact,
+  encodeListArtefacts,
+  encodePublishedArtefact,
+  encodeRevokedArtefact,
   encodeConnectionCredentialsList,
   encodeConnectionsList,
   encodeConversationMembership,
@@ -198,12 +224,15 @@ import {
 } from "./egress";
 import { redactSecrets } from "./redaction";
 import {
+  makeArtefactObjectStoreLayer,
+  makeArtefactUnitOfWorkLayer,
   makeConnectionUnitOfWorkLayer,
   makeOAuthStoreLayer,
   makeRequestUnitOfWorkLayer,
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
 } from "./rls";
+import type { ArtefactObjectStoreClient } from "./storage-client";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
 
@@ -239,12 +268,15 @@ export type ProcessRuntimeServices =
   | DestinationResolver
   | OAuthStore
   | RequestUnitOfWork
+  | ArtefactUnitOfWork
+  | ArtefactObjectStore
   | MessagingService
   | WorkspaceService
   | RealtimeService
   | ConnectionService
   | OAuthService
-  | RequestService;
+  | RequestService
+  | ArtefactService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -314,10 +346,49 @@ const unavailableRequestUnitOfWorkLayer: Layer.Layer<RequestUnitOfWork> =
       ),
   });
 
+const unavailableArtefactUnitOfWorkLayer: Layer.Layer<ArtefactUnitOfWork> =
+  Layer.succeed(ArtefactUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "artefact unit of work service unavailable",
+        }),
+      ),
+  });
+
+const unavailableArtefactObjectStoreLayer: Layer.Layer<ArtefactObjectStore> =
+  Layer.succeed(ArtefactObjectStore, {
+    ensurePrivateBucket: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "artefact object store not configured",
+        }),
+      ),
+    putObject: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "artefact object store not configured",
+        }),
+      ),
+    getObject: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "artefact object store not configured",
+        }),
+      ),
+    deleteObject: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "artefact object store not configured",
+        }),
+      ),
+  });
+
 export interface CreateRlsProcessLayerOptions {
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
   readonly dnsLookup?: DnsLookupFn | undefined;
+  readonly artefactObjectStore?: ArtefactObjectStoreClient | undefined;
 }
 
 export function createProcessLayer(
@@ -327,6 +398,8 @@ export function createProcessLayer(
   destinationResolverLayer: Layer.Layer<DestinationResolver> = makeDestinationResolverLayer(),
   oauthStoreLayer: Layer.Layer<OAuthStore> = unavailableOAuthStoreLayer,
   requestUnitOfWorkLayer: Layer.Layer<RequestUnitOfWork> = unavailableRequestUnitOfWorkLayer,
+  artefactUnitOfWorkLayer: Layer.Layer<ArtefactUnitOfWork> = unavailableArtefactUnitOfWorkLayer,
+  artefactObjectStoreLayer: Layer.Layer<ArtefactObjectStore> = unavailableArtefactObjectStoreLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
@@ -347,12 +420,21 @@ export function createProcessLayer(
     RequestServiceLive,
     requestUnitOfWorkLayer,
   );
+  const artefactDeps = Layer.merge(
+    artefactUnitOfWorkLayer,
+    artefactObjectStoreLayer,
+  );
+  const artefactServices = Layer.provideMerge(
+    ArtefactServiceLive,
+    artefactDeps,
+  );
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
     connectionServices,
     oauthServices,
     requestServices,
+    artefactServices,
   );
 }
 
@@ -370,6 +452,10 @@ export function createRlsProcessLayer(
     }),
     makeOAuthStoreLayer(rlsDb),
     makeRequestUnitOfWorkLayer(rlsDb),
+    makeArtefactUnitOfWorkLayer(rlsDb),
+    options?.artefactObjectStore !== undefined
+      ? makeArtefactObjectStoreLayer(options.artefactObjectStore)
+      : unavailableArtefactObjectStoreLayer,
   );
 }
 
@@ -744,6 +830,45 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<AdminCancelRequestResponse, RequestOperationFailure>>;
+  readonly runPublishArtefact: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<PublishArtefactResponse, ArtefactOperationFailure>>;
+  readonly runUploadArtefact: (
+    principal: ParticipantPrincipal,
+    metadata: UploadArtefactMetadataInput,
+    bytes: Uint8Array,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<PublishArtefactResponse, ArtefactOperationFailure>>;
+  readonly runListArtefacts: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListArtefactsResponse, ArtefactOperationFailure>>;
+  readonly runGetArtefact: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetArtefactResponse, ArtefactOperationFailure>>;
+  readonly runDownloadArtefact: (
+    principal: ParticipantPrincipal,
+    input: {
+      readonly artefactId: string;
+      readonly versionNumber?: number | undefined;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<Result<DownloadedArtefactPayload, ArtefactOperationFailure>>;
+  readonly runRevokeArtefact: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RevokeArtefactResponse, ArtefactOperationFailure>>;
+  readonly runAdminRevokeArtefact: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<AdminRevokeArtefactResponse, ArtefactOperationFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -778,9 +903,21 @@ export type DeliveryNotifier = (
 const DEFAULT_DELIVERY_NOTIFY_TIMEOUT_MS = 3_000;
 const DEFAULT_MAX_IN_FLIGHT_DELIVERY_NOTIFICATIONS = 16;
 
+export interface ArtefactScanNotification {
+  readonly workspaceId: WorkspaceId;
+  readonly artefactVersionId: ArtefactVersionId;
+  readonly idempotencyKey: string;
+}
+
+export type ArtefactScanNotifier = (
+  notification: ArtefactScanNotification,
+  signal?: AbortSignal,
+) => Promise<void>;
+
 export interface CreateProcessRuntimeOptions {
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
   readonly deliveryNotifier?: DeliveryNotifier | undefined;
+  readonly artefactScanNotifier?: ArtefactScanNotifier | undefined;
   readonly deliveryNotifyTimeoutMs?: number | undefined;
   readonly maxInFlightDeliveryNotifications?: number | undefined;
   readonly onDeliveryNotifyError?: ((reason: string) => void) | undefined;
@@ -793,6 +930,7 @@ export function createProcessRuntime(
   const managed = ManagedRuntime.make(layer);
   const destinationPolicy = runtimeOptions?.destinationPolicy;
   const deliveryNotifier = runtimeOptions?.deliveryNotifier;
+  const artefactScanNotifier = runtimeOptions?.artefactScanNotifier;
   const deliveryNotifyTimeoutMs =
     runtimeOptions?.deliveryNotifyTimeoutMs !== undefined &&
     Number.isFinite(runtimeOptions.deliveryNotifyTimeoutMs) &&
@@ -893,6 +1031,66 @@ export function createProcessRuntime(
             });
             const notifyPromise = Promise.resolve().then(() =>
               deliveryNotifier(notification, controller.signal),
+            );
+            notifyPromise
+              .catch(() => undefined)
+              .finally(() => {
+                activeNotifyControllers.delete(controller);
+              });
+            try {
+              await Promise.race([notifyPromise, timeoutPromise]);
+            } finally {
+              if (timer !== undefined) {
+                clearTimeout(timer);
+              }
+            }
+          },
+          catch: (error) =>
+            redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+        }).pipe(
+          Effect.catch((redacted) =>
+            Effect.sync(() => {
+              onDeliveryNotifyError?.(redacted);
+            }),
+          ),
+        ),
+      ).pipe(Effect.asVoid);
+    });
+  };
+
+  const enqueueArtefactScanNotification = (
+    notification: ArtefactScanNotification,
+  ): Effect.Effect<void> => {
+    if (artefactScanNotifier === undefined) {
+      return Effect.void;
+    }
+    return Effect.suspend(() => {
+      if (activeNotifyControllers.size >= maxInFlightDeliveryNotifications) {
+        onDeliveryNotifyError?.(
+          "artefact scan notification concurrency limit reached; deferred to sweeper",
+        );
+        return Effect.void;
+      }
+      const controller = new AbortController();
+      activeNotifyControllers.add(controller);
+      return Effect.forkDetach(
+        Effect.tryPromise({
+          try: async () => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const timeoutPromise = new Promise<never>((_resolve, reject) => {
+              timer = setTimeout(() => {
+                controller.abort();
+                reject(
+                  new Error(
+                    `artefact scan notification timed out after ${deliveryNotifyTimeoutMs}ms`,
+                  ),
+                );
+              }, deliveryNotifyTimeoutMs);
+            });
+            const notifyPromise = Promise.resolve().then(() =>
+              artefactScanNotifier(notification, controller.signal),
             );
             notifyPromise
               .catch(() => undefined)
@@ -1926,6 +2124,169 @@ export function createProcessRuntime(
         principal,
         program,
         "admin request cancel interrupted or failed",
+        options,
+      );
+    },
+
+    runPublishArtefact: (principal, rawInput, options) => {
+      const program = decodePublishArtefactInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.publish(command);
+          }),
+        ),
+        Effect.tap((published) =>
+          !published.replayed
+            ? enqueueArtefactScanNotification({
+                workspaceId: principal.workspaceId,
+                artefactVersionId: published.version.id,
+                idempotencyKey: `artefact-scan:${published.version.id}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodePublishedArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact publish interrupted or failed",
+        options,
+      );
+    },
+
+    runUploadArtefact: (principal, metadata, bytes, options) => {
+      const program = buildPublishArtefactCommand(
+        metadata,
+        bytes,
+        MAX_ARTEFACT_UPLOAD_BYTES,
+      ).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.publish(command);
+          }),
+        ),
+        Effect.tap((published) =>
+          !published.replayed
+            ? enqueueArtefactScanNotification({
+                workspaceId: principal.workspaceId,
+                artefactVersionId: published.version.id,
+                idempotencyKey: `artefact-scan:${published.version.id}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodePublishedArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact upload interrupted or failed",
+        options,
+      );
+    },
+
+    runListArtefacts: (principal, rawInput, options) => {
+      const program = decodeListArtefactsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.list(query);
+          }),
+        ),
+        Effect.flatMap(encodeListArtefacts),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact listing interrupted or failed",
+        options,
+      );
+    },
+
+    runGetArtefact: (principal, rawInput, options) => {
+      const program = decodeGetArtefactInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.get(query);
+          }),
+        ),
+        Effect.flatMap(encodeGetArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact load interrupted or failed",
+        options,
+      );
+    },
+
+    runDownloadArtefact: (principal, input, options) => {
+      const parsedArtId = parseArtefactId(input.artefactId);
+      const program = !parsedArtId.ok
+        ? Effect.fail(
+            new InvalidInput({
+              reason: "invalid artefactId",
+              issues: ["invalid artefactId"],
+            }),
+          )
+        : input.versionNumber !== undefined &&
+            (!Number.isSafeInteger(input.versionNumber) ||
+              input.versionNumber < 1)
+          ? Effect.fail(
+              new InvalidInput({
+                reason: "versionNumber must be a positive integer",
+                issues: ["versionNumber must be a positive integer"],
+              }),
+            )
+          : Effect.gen(function* () {
+              const artefacts = yield* ArtefactService;
+              return yield* artefacts.download({
+                artefactId: parsedArtId.value,
+                versionNumber: input.versionNumber ?? null,
+              });
+            });
+      return runTenant(
+        principal,
+        program,
+        "artefact download interrupted or failed",
+        options,
+      );
+    },
+
+    runRevokeArtefact: (principal, rawInput, options) => {
+      const program = decodeRevokeArtefactInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.revoke(command);
+          }),
+        ),
+        Effect.flatMap(encodeRevokedArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact revocation interrupted or failed",
+        options,
+      );
+    },
+
+    runAdminRevokeArtefact: (principal, rawInput, options) => {
+      const program = decodeAdminRevokeArtefactInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.adminRevoke(command);
+          }),
+        ),
+        Effect.flatMap(encodeRevokedArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "admin artefact revocation interrupted or failed",
         options,
       );
     },

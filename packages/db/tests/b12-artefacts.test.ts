@@ -225,7 +225,7 @@ describe("B12 PostgreSQL Artefacts RPCs, fencing CAS, quarantine purge, revocati
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b12-fencing-cas] enforces leased claim, busy lock, stale lease rejection, retry backoff, attempt-5 exhaustion, write-only scope publish, and worker pool GUC reset", async () => {
+  test("[control:b12-fencing-cas] [control:b12-scan-fencing] enforces leased claim, busy lock, stale lease rejection, retry backoff, attempt-5 exhaustion, write-only scope publish, and worker pool GUC reset", async () => {
     const payload = Buffer.from("fencing test payload", "utf8");
     const sha = computeSha256Hex(payload);
     const artId = generateArtefactId();
@@ -394,7 +394,7 @@ describe("B12 PostgreSQL Artefacts RPCs, fencing CAS, quarantine purge, revocati
     });
   });
 
-  test("[control:b12-quarantine-purge] scans already-revoked pending uploads, commits quarantined without clearing revoked_at, purges quarantined blob, and refuses purging clean versions", async () => {
+  test("[control:b12-quarantine-purge] [control:b12-malware-quarantine] scans already-revoked pending uploads, commits quarantined without clearing revoked_at, purges quarantined blob, and refuses purging clean versions", async () => {
     const payload = Buffer.from("malicious payload fixture", "utf8");
     const sha = computeSha256Hex(payload);
     const artId = generateArtefactId();
@@ -535,7 +535,7 @@ describe("B12 PostgreSQL Artefacts RPCs, fencing CAS, quarantine purge, revocati
     });
   });
 
-  test("[control:b12-race-linearize] enforces no silent downgrade, member v2 append, archived revoke vs upload denial, admin revoke, credential revoke denial, and 0 deadlocks under concurrent stress", async () => {
+  test("[control:b12-race-linearize] [control:b12-no-deadlock] enforces no silent downgrade, member v2 append, archived revoke vs upload denial, admin revoke, credential revoke denial, and 0 deadlocks under concurrent stress", async () => {
     const artId = generateArtefactId();
     const v1Id = generateArtefactVersionId();
     const v2Id = generateArtefactVersionId();

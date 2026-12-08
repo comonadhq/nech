@@ -6,7 +6,11 @@ import {
 } from "@nech/api";
 import { hashBearerToken } from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
-import { createProcessRuntime, createRlsProcessLayer } from "@nech/runtime";
+import {
+  createMemoryArtefactObjectStore,
+  createProcessRuntime,
+  createRlsProcessLayer,
+} from "@nech/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import postgres from "postgres";
 
@@ -22,7 +26,11 @@ const AUDIENCE = "authenticated";
 async function main(): Promise<number> {
   const admin = postgres(ADMIN_URL, { max: 2, prepare: false });
   const runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
-  const runtime = createProcessRuntime(createRlsProcessLayer(runtimeDb));
+  const runtime = createProcessRuntime(
+    createRlsProcessLayer(runtimeDb, {
+      artefactObjectStore: createMemoryArtefactObjectStore(),
+    }),
+  );
 
   const wsAId = randomUUID();
   const wsBId = randomUUID();
@@ -91,7 +99,7 @@ async function main(): Promise<number> {
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
       (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;
@@ -114,6 +122,7 @@ async function main(): Promise<number> {
       (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
 
     const otherWorkspaceRequestId = randomUUID();
+    const otherWorkspaceArtefactId = randomUUID();
     await admin`insert into public.requests (
       id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id,
       title, body, input, status, awaiting, requires_review, expires_at, correlation_id,
@@ -124,6 +133,12 @@ async function main(): Promise<number> {
       'Foreign Workspace Request', 'Must return 404 REQUEST_UNAVAILABLE across all doors',
       '{}'::jsonb, 'requested', null, false, now() + interval '1 hour', ${randomUUID()}::uuid,
       ${`parity-other-${randomUUID()}`}, '0000000000000000000000000000000000000000000000000000000000000000'
+    )`;
+    await admin`insert into public.artefacts (
+      id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number
+    ) values (
+      ${otherWorkspaceArtefactId}::uuid, ${wsBId}::uuid, ${convBId}::uuid,
+      ${partBHumanId}::uuid, 'Foreign Workspace Artefact', 0
     )`;
 
     const app = createApiApp({
@@ -184,6 +199,7 @@ async function main(): Promise<number> {
       preB11AgentToken,
       requestAssigneeParticipantId: partAAgentId,
       otherWorkspaceRequestId,
+      otherWorkspaceArtefactId,
       expiredRequestId,
       readOnlyToken,
       sendOnlyToken,

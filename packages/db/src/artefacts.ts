@@ -56,7 +56,7 @@ export interface ArtefactVersionRecord {
   readonly filename: string;
   readonly declaredMimeType: string;
   readonly detectedMimeType: string;
-  readonly sizeBytes: number | bigint;
+  readonly sizeBytes: number;
   readonly sha256: string;
   readonly scanStatus: ArtefactScanStatus;
   readonly scanVerdict: string | null;
@@ -106,7 +106,7 @@ export interface PreflightPublishArtefactInputRecord {
   readonly filename: string;
   readonly declaredMimeType: string;
   readonly detectedMimeType: string;
-  readonly sizeBytes: number | bigint;
+  readonly sizeBytes: number;
   readonly sha256: string;
   readonly idempotencyKey: IdempotencyKey;
 }
@@ -129,7 +129,7 @@ export interface ResolvedArtefactDownloadRecord {
   readonly filename: string;
   readonly declaredMimeType: string;
   readonly detectedMimeType: string;
-  readonly sizeBytes: number | bigint;
+  readonly sizeBytes: number;
   readonly sha256: string;
 }
 
@@ -193,7 +193,7 @@ export interface ClaimedArtefactScanRecord {
   readonly filename: string;
   readonly declaredMimeType: string;
   readonly detectedMimeType: string;
-  readonly sizeBytes: number | bigint;
+  readonly sizeBytes: number;
   readonly sha256: string;
   readonly scanLeaseToken: string;
   readonly scanAttempt: number;
