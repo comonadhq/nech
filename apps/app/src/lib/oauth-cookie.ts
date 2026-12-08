@@ -171,11 +171,15 @@ export function decodePendingOAuthCookie(
   if (signingKey === undefined) {
     return { ok: false, reason: "malformed" };
   }
-  const expectedSignature = signPendingOAuthPayload(encodedPayload, signingKey);
-  const providedSignature = Buffer.from(encodedSignature, "base64url");
+  const expectedSignature = signPendingOAuthPayload(
+    encodedPayload,
+    signingKey,
+  ).toString("base64url");
+  const expectedBuf = Buffer.from(expectedSignature, "utf8");
+  const providedBuf = Buffer.from(encodedSignature, "utf8");
   if (
-    providedSignature.length !== expectedSignature.length ||
-    !timingSafeEqual(providedSignature, expectedSignature)
+    providedBuf.length !== expectedBuf.length ||
+    !timingSafeEqual(providedBuf, expectedBuf)
   ) {
     return { ok: false, reason: "malformed" };
   }
