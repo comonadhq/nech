@@ -865,6 +865,49 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
     const authOnlyTokenJson = await readJsonObj(authOnlyTokenRes);
     expect(String(authOnlyTokenJson.access_token)).toStartWith("nech_mcp_");
     expect(authOnlyTokenJson.refresh_token).toBeUndefined();
+
+    const nulClientNameRes = await registerClient(app, {
+      client_name: "bot\u0000x",
+    });
+    expect(nulClientNameRes.status).toBe(400);
+    expect((await readJsonObj(nulClientNameRes)).error).toBe(
+      "invalid_client_metadata",
+    );
+
+    const nulPkce = makePkcePair();
+    const nulApprove = await approveCode({
+      clientId,
+      redirectUri: dynamicRedirect,
+      codeChallenge: nulPkce.challenge,
+      scopes: ["messages:read"],
+    });
+    expect(nulApprove.status).toBe(201);
+    const nulCode = String((await readJsonObj(nulApprove)).code);
+    const nulRedirectExchange = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: nulCode,
+        redirect_uri: `${dynamicRedirect}\u0000`,
+        code_verifier: nulPkce.verifier,
+      }),
+    );
+    expect(nulRedirectExchange.status).toBe(400);
+    expect((await readJsonObj(nulRedirectExchange)).error).toBe(
+      "invalid_grant",
+    );
+
+    const retryAfterNulBurn = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code: nulCode,
+        redirect_uri: dynamicRedirect,
+        code_verifier: nulPkce.verifier,
+      }),
+    );
+    expect(retryAfterNulBurn.status).toBe(400);
+    expect((await readJsonObj(retryAfterNulBurn)).error).toBe("invalid_grant");
     expect(mcpAfterCodeReplay.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${PUBLIC_API_ORIGIN}/.well-known/oauth-protected-resource/mcp", error="invalid_token"`,
     );

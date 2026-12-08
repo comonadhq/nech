@@ -163,12 +163,11 @@ export function validateOAuthRedirectUri(
     return rejectRedirect("redirect_uri must not contain wildcards");
   }
 
-  const lowerPrefix = raw.slice(0, 8).toLowerCase();
-  const isHttpsPrefix = lowerPrefix === "https://";
-  const isHttpPrefix = raw.slice(0, 7).toLowerCase() === "http://";
+  const isHttpsPrefix = raw.startsWith("https://");
+  const isHttpPrefix = raw.startsWith("http://");
   if (!isHttpsPrefix && !isHttpPrefix) {
     return rejectRedirect(
-      "redirect_uri must use https:// or RFC 8252 http:// loopback",
+      "redirect_uri must use lowercase https:// or RFC 8252 http:// loopback",
     );
   }
 

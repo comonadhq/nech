@@ -236,6 +236,16 @@ function buildRedirectWithParams(
   return url.toString();
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const OAuthServiceLive: Layer.Layer<
   OAuthService,
   never,
@@ -250,11 +260,15 @@ export const OAuthServiceLive: Layer.Layer<
       registerClient: (input) =>
         Effect.gen(function* () {
           const trimmedName = input.clientName.trim();
-          if (trimmedName.length < 1 || trimmedName.length > 120) {
+          if (
+            trimmedName.length < 1 ||
+            trimmedName.length > 120 ||
+            hasControlChar(trimmedName)
+          ) {
             return {
               _tag: "Error" as const,
               error: "invalid_client_metadata" as const,
-              description: "client_name must be between 1 and 120 characters",
+              description: "client_name must be 1 to 120 printable characters",
             };
           }
           if (input.tokenEndpointAuthMethod !== "none") {
@@ -609,10 +623,13 @@ export const OAuthServiceLive: Layer.Layer<
             input.canonicalResource,
           );
           const effectiveResource = resourceCheck.ok ? resourceCheck.value : "";
+          const safeRedirectUri = input.redirectUri.includes("\u0000")
+            ? ""
+            : input.redirectUri;
           const outcome = yield* store.exchangeCode({
             code: input.code,
             clientId: input.clientId,
-            redirectUri: input.redirectUri,
+            redirectUri: safeRedirectUri,
             resource: effectiveResource,
             codeVerifier: input.codeVerifier,
           });

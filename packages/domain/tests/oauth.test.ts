@@ -52,6 +52,8 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       "https://app.localhost/cb",
       "javascript:alert(1)",
       "cursor://oauth/callback",
+      "HTTP://127.0.0.1:49000/callback",
+      "HTTPS://client.example.com/cb",
     ];
     for (const bad of rejected) {
       const res = validateOAuthRedirectUri(bad);
