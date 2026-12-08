@@ -2,6 +2,7 @@ import {
   ArtefactObjectStore,
   ArtefactUnitOfWork,
   ConnectionUnitOfWork,
+  HandoffUnitOfWork,
   OAuthStore,
   ObjectAlreadyExists,
   ObjectNotFound,
@@ -24,6 +25,10 @@ import {
   type ConnectionUnitOfWorkService,
   type ConversationScopeFailure,
   type DeliveryAdminScopeFailure,
+  type HandoffMutationTxFailure,
+  type HandoffQueryTxFailure,
+  type HandoffRepository,
+  type HandoffUnitOfWorkService,
   type InviteScopeFailure,
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
@@ -42,6 +47,7 @@ import {
 import type { ParticipantPrincipal, SecretCipher, UserId } from "@nech/auth";
 import {
   addConversationMemberInTx,
+  adminCancelHandoffInTx,
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
   appendMessageInTx,
@@ -49,12 +55,15 @@ import {
   createChannelInTx,
   createConnectionInTx,
   createDirectMessageInTx,
+  createHandoffInTx,
   createRequestInTx,
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   editMessageInTx,
   exchangeCode,
   getArtefactInTx,
+  getHandoffExportInTx,
+  getHandoffInTx,
   getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
@@ -68,6 +77,7 @@ import {
   listConnectionCredentialsInTx,
   listConnectionSigningSecretsInTx,
   listDeliveriesInTx,
+  listHandoffsInTx,
   listMessageRevisionsInTx,
   listRequestsInTx,
   listThreadMessagesInTx,
@@ -86,6 +96,7 @@ import {
   refreshToken,
   registerOAuthClient,
   removeConversationMemberInTx,
+  requestHandoffExportInTx,
   resolveArtefactDownloadInTx,
   revokeArtefactInTx,
   revokeConnectionInTx,
@@ -96,6 +107,7 @@ import {
   rotateCredentialInTx,
   searchMessagesInTx,
   setConnectionSecretInTx,
+  transitionHandoffInTx,
   transitionRequestInTx,
   updateChannelInTx,
   updateChannelMemberRoleInTx,
@@ -106,6 +118,7 @@ import {
   type ConnectionAdminFailure as DbConnectionAdminFailure,
   type ConversationLifecycleFailure as DbConversationFailure,
   type DeliveryAdminFailure as DbDeliveryAdminFailure,
+  type HandoffDbFailure,
   type InviteManageFailure as DbInviteManageFailure,
   type InviteRedeemFailure as DbInviteRedeemFailure,
   type IssueOAuthCodeFailure as DbIssueOAuthCodeFailure,
@@ -131,7 +144,10 @@ import {
   ConversationUnavailable,
   CredentialUnavailable,
   DeliveryUnavailable,
+  encodeHandoffListCursor,
   Forbidden,
+  HandoffExportUnavailable,
+  HandoffUnavailable,
   IdempotencyConflict,
   InvalidInput,
   InvalidTransition,
@@ -206,6 +222,8 @@ function mapDbFailure(
       return new ConversationUnavailable({ reason: error.reason });
     case "MessageUnavailable":
       return new MessageUnavailable({ reason: error.reason });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({ reason: error.reason });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
     case "StorageUnavailable":
@@ -426,6 +444,9 @@ function createMessageTransactionScope(
               : {}),
             ...(command.mentionParticipantIds !== undefined
               ? { mentionParticipantIds: command.mentionParticipantIds }
+              : {}),
+            ...(command.artefactVersionIds !== undefined
+              ? { artefactVersionIds: command.artefactVersionIds }
               : {}),
             ...(command.webhookEvent !== undefined
               ? { webhookEvent: command.webhookEvent }
@@ -1880,4 +1901,245 @@ export function makeArtefactObjectStoreLayer(
     ArtefactObjectStore,
     makeArtefactObjectStoreService(client),
   );
+}
+
+function mapHandoffMutationFailure(
+  error: HandoffDbFailure,
+): HandoffMutationTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "RequestUnavailable":
+      return new RequestUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({ reason: error.reason });
+    case "HandoffUnavailable":
+      return new HandoffUnavailable({ reason: error.reason });
+    case "IdempotencyConflict":
+      return new IdempotencyConflict({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "HandoffExportUnavailable":
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapHandoffQueryFailure(
+  error: HandoffDbFailure,
+): HandoffQueryTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "HandoffUnavailable":
+      return new HandoffUnavailable({ reason: error.reason });
+    case "HandoffExportUnavailable":
+      return new HandoffExportUnavailable({ reason: error.reason });
+    case "ConversationUnavailable":
+    case "RequestUnavailable":
+    case "MessageUnavailable":
+    case "ArtefactUnavailable":
+    case "IdempotencyConflict":
+    case "Conflict":
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function createHandoffRepositoryScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): HandoffRepository {
+  return {
+    createHandoff: (command) =>
+      runDbCall(
+        () =>
+          createHandoffInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            recipientParticipantId: command.recipientParticipantId,
+            requestId: command.requestId,
+            title: command.title,
+            objective: command.objective,
+            summary: command.summary,
+            expectedResult: command.expectedResult,
+            decisions: command.decisions,
+            constraints: command.constraints,
+            openQuestions: command.openQuestions,
+            citations: command.citations,
+            items: command.items,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        mapHandoffMutationFailure,
+      ),
+
+    listHandoffs: (query) =>
+      runDbCall(
+        () =>
+          listHandoffsInTx(rlsTx, principal, {
+            conversationId: query.conversationId,
+            role: query.role,
+            status: query.status,
+            limit: query.limit,
+            cursor: query.cursor,
+          }),
+        mapHandoffQueryFailure,
+      ).pipe(
+        Effect.map((result) => ({
+          handoffs: result.handoffs,
+          hasMore: result.hasMore,
+          nextCursor:
+            result.nextCursor === null
+              ? null
+              : encodeHandoffListCursor(result.nextCursor),
+        })),
+      ),
+
+    getHandoff: (query) =>
+      runDbCall(
+        () => getHandoffInTx(rlsTx, principal, query.handoffId),
+        mapHandoffQueryFailure,
+      ),
+
+    transitionHandoff: (command) =>
+      runDbCall(
+        () =>
+          transitionHandoffInTx(rlsTx, principal, {
+            handoffId: command.handoffId,
+            action: command.action,
+            note: command.note,
+            resultSummary: command.resultSummary,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        mapHandoffMutationFailure,
+      ),
+
+    adminCancelHandoff: (command) =>
+      runDbCall(
+        () =>
+          adminCancelHandoffInTx(rlsTx, principal, {
+            handoffId: command.handoffId,
+            reason: command.reason,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        mapHandoffMutationFailure,
+      ),
+
+    requestHandoffExport: (command) =>
+      runDbCall(
+        () =>
+          requestHandoffExportInTx(rlsTx, principal, {
+            handoffId: command.handoffId,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        mapHandoffMutationFailure,
+      ),
+
+    getHandoffExport: (query) =>
+      runDbCall(
+        () =>
+          getHandoffExportInTx(
+            rlsTx,
+            principal,
+            query.handoffId,
+            query.exportId,
+          ),
+        mapHandoffQueryFailure,
+      ),
+  };
+}
+
+export function makeHandoffUnitOfWorkService(
+  rlsDb: RlsDb,
+): HandoffUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (repo: HandoffRepository) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const repo = createHandoffRepositoryScope(rlsTx, principal);
+              const childFiber = runForkWith(run(repo));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(
+                Effect.fail(
+                  new StorageUnavailable({ reason: result.error.reason }),
+                ),
+              );
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeHandoffUnitOfWorkLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<HandoffUnitOfWork> {
+  return Layer.succeed(HandoffUnitOfWork, makeHandoffUnitOfWorkService(rlsDb));
 }

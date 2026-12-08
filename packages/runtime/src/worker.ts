@@ -7,6 +7,10 @@ import {
   DeliveryEnvironment,
   DeliveryService,
   DeliveryServiceLive,
+  HandoffExportEnvironment,
+  HandoffExportService,
+  HandoffExportServiceLive,
+  HandoffExportUnitOfWork,
   LocalMalwareScannerLive,
   MalwareScanner,
   OutboundWebhookSender,
@@ -22,20 +26,25 @@ import {
   type DeliveryEnvironmentService,
   type ExecuteDeliveryOptions,
   type ExpandOutboxOutcome,
+  type HandoffExportEnvironmentService,
+  type HandoffExportUnitOfWorkService,
   type MalwareScannerService,
   type RequestSweepEnvironmentService,
   type RequestSweepUnitOfWorkService,
   type RunArtefactSweepOptions,
   type RunDeliverySweepOptions,
+  type RunHandoffExportSweepOptions,
   type RunRequestSweepOptions,
   type WorkerUnitOfWorkService,
 } from "@nech/application";
 import {
   authorizeWorkerArtefactScan,
+  authorizeWorkerHandoffExport,
   authorizeWorkerOutbox,
   authorizeWorkerRequest,
   isVerifiedPrincipal,
   parseArtefactVersionId,
+  parseHandoffExportId,
   parseWorkspaceId,
   type AuthFailure,
   type Result,
@@ -44,18 +53,23 @@ import {
 import {
   claimArtefactScan,
   claimDeliveryInTx,
+  claimHandoffExport,
   completeArtefactScan,
   completeDelivery,
+  completeHandoffExport,
   createPgArtefactScanLookupStore,
   createPgCredentialLookupStore,
+  createPgHandoffExportLookupStore,
   createPgRequestSweepLookupStore,
   createRlsDb,
   expandOutbox,
   expireRequest,
   listDueArtefactWorkForWorker,
+  listDueHandoffExportsForWorker,
   listDueOutboxForWorker,
   listDueRequestsForWorker,
   loadDeliveryPayloadInTx,
+  loadHandoffExportContext,
   lookupQuarantinedBlobForPurge,
   markArtefactStorageDeleted,
   withRlsTransaction,
@@ -70,6 +84,9 @@ import {
   DELIVERY_CLAIM_CUTOFF_MS,
   DeliveryJobSchema,
   Forbidden,
+  HANDOFF_EXPORT_LEASE_SECONDS,
+  HANDOFF_EXPORT_SWEEP_BUDGET_MS,
+  HANDOFF_EXPORT_SWEEP_PAGE_SIZE,
   InvalidInput,
   parseDeliveryJobCommand,
   REQUEST_SWEEP_BUDGET_MS,
@@ -82,6 +99,9 @@ import {
   type DeliveryJobFailure,
   type DeliveryJobResult,
   type DeliverySweepResult,
+  type ExportHandoffZipInput,
+  type ExportHandoffZipResult,
+  type HandoffExportSweepResult,
   type RequestSweepResult,
   type ScanArtefactVersionInput,
   type ScanArtefactVersionResult,
@@ -1041,6 +1061,311 @@ export function createArtefactScanRuntime(
         ok: false,
         error: new StorageUnavailable({
           reason: "artefact scan sweep failed unexpectedly",
+        }),
+      };
+    },
+    dispose: () => managed.dispose(),
+  };
+}
+
+const HandoffExportJobSchema = Schema.Struct({
+  workspaceId: UuidStringSchema,
+  handoffExportId: UuidStringSchema,
+});
+
+const handoffExportJobStandardSchema = Schema.toStandardSchemaV1(
+  HandoffExportJobSchema,
+  { parseOptions: { onExcessProperty: "error" } },
+);
+
+export function decodeHandoffExportJob(
+  raw: unknown,
+): Effect.Effect<ExportHandoffZipInput, InvalidInput> {
+  return Effect.tryPromise({
+    try: () =>
+      Promise.resolve(
+        handoffExportJobStandardSchema["~standard"].validate(raw),
+      ),
+    catch: () =>
+      new InvalidInput({
+        reason: "invalid handoff export job payload",
+        issues: ["invalid handoff export job payload"],
+      }),
+  }).pipe(
+    Effect.flatMap((validated) => {
+      if ("issues" in validated && validated.issues !== undefined) {
+        return Effect.fail(
+          new InvalidInput({
+            reason: "invalid handoff export job payload",
+            issues: ["invalid handoff export job payload"],
+          }),
+        );
+      }
+      const ws = parseWorkspaceId(validated.value.workspaceId);
+      const exp = parseHandoffExportId(validated.value.handoffExportId);
+      if (!ws.ok || !exp.ok) {
+        return Effect.fail(
+          new InvalidInput({
+            reason: "invalid handoff export job identifiers",
+            issues: ["invalid handoff export job identifiers"],
+          }),
+        );
+      }
+      return Effect.succeed({
+        workspaceId: ws.value,
+        handoffExportId: exp.value,
+      });
+    }),
+  );
+}
+
+export function makeHandoffExportUnitOfWorkService(
+  workerDb: RlsDb,
+): HandoffExportUnitOfWorkService {
+  const lookupStore = createPgHandoffExportLookupStore(workerDb);
+  return {
+    listDueExports: (input) =>
+      Effect.tryPromise({
+        try: () =>
+          listDueHandoffExportsForWorker(workerDb, {
+            before: input.before,
+            afterId: input.afterId,
+            limit: input.limit,
+          }),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      ),
+
+    authorizeWorkerHandoffExport: (workspaceId, handoffExportId) =>
+      Effect.tryPromise({
+        try: () =>
+          authorizeWorkerHandoffExport(
+            lookupStore,
+            workspaceId,
+            handoffExportId,
+          ),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapWorkerAuthFailure(result.error)),
+        ),
+      ),
+
+    claimHandoffExport: (principal, leaseSeconds) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => claimHandoffExport(workerDb, principal, leaseSeconds),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+
+    loadHandoffExportContext: (principal, leaseToken) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => loadHandoffExportContext(workerDb, principal, leaseToken),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+
+    completeHandoffExport: (principal, command) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () => completeHandoffExport(workerDb, principal, command),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+  };
+}
+
+export function makeHandoffExportUnitOfWorkLayer(
+  workerDb: RlsDb,
+): Layer.Layer<HandoffExportUnitOfWork> {
+  return Layer.succeed(
+    HandoffExportUnitOfWork,
+    makeHandoffExportUnitOfWorkService(workerDb),
+  );
+}
+
+export interface CreateHandoffExportRuntimeOptions {
+  readonly objectStore: ArtefactObjectStoreClient;
+  readonly nowMs?: (() => number) | undefined;
+  readonly leaseSeconds?: number | undefined;
+  readonly pageSize?: number | undefined;
+  readonly budgetMs?: number | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
+}
+
+export type HandoffExportProcessServices =
+  | HandoffExportUnitOfWork
+  | ArtefactObjectStore
+  | HandoffExportEnvironment
+  | HandoffExportService;
+
+export function createHandoffExportLayer(
+  workerDb: RlsDb,
+  options: CreateHandoffExportRuntimeOptions,
+): Layer.Layer<HandoffExportProcessServices> {
+  const envService: HandoffExportEnvironmentService = {
+    nowMs: options.nowMs ?? (() => Date.now()),
+    leaseSeconds: options.leaseSeconds ?? HANDOFF_EXPORT_LEASE_SECONDS,
+    defaultPageSize: options.pageSize ?? HANDOFF_EXPORT_SWEEP_PAGE_SIZE,
+    defaultBudgetMs: options.budgetMs ?? HANDOFF_EXPORT_SWEEP_BUDGET_MS,
+  };
+  const depsLayer = Layer.mergeAll(
+    makeHandoffExportUnitOfWorkLayer(workerDb),
+    makeArtefactObjectStoreLayer(options.objectStore),
+    Layer.succeed(HandoffExportEnvironment, envService),
+  );
+  return Layer.provideMerge(HandoffExportServiceLive, depsLayer);
+}
+
+export interface HandoffExportProcessRuntime {
+  readonly runExportZip: (
+    raw: unknown,
+  ) => Promise<
+    Result<ExportHandoffZipResult, InvalidInput | StorageUnavailable>
+  >;
+  readonly runExportSweep: (
+    options?: RunHandoffExportSweepOptions,
+  ) => Promise<Result<HandoffExportSweepResult, StorageUnavailable>>;
+  readonly dispose: () => Promise<void>;
+}
+
+export function createHandoffExportRuntime(
+  workerDb: RlsDb,
+  options: CreateHandoffExportRuntimeOptions,
+): HandoffExportProcessRuntime {
+  const managed = ManagedRuntime.make(
+    createHandoffExportLayer(workerDb, options),
+  );
+  return {
+    runExportZip: async (
+      raw: unknown,
+    ): Promise<
+      Result<ExportHandoffZipResult, InvalidInput | StorageUnavailable>
+    > => {
+      const program = decodeHandoffExportJob(raw).pipe(
+        Effect.flatMap((input) =>
+          Effect.gen(function* () {
+            const service = yield* HandoffExportService;
+            return yield* service.exportZip(input);
+          }),
+        ),
+      );
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "handoff export job failed unexpectedly",
+        }),
+      };
+    },
+    runExportSweep: async (
+      sweepOptions?: RunHandoffExportSweepOptions,
+    ): Promise<Result<HandoffExportSweepResult, StorageUnavailable>> => {
+      const effectiveOptions: RunHandoffExportSweepOptions = {
+        ...sweepOptions,
+        onTargetError:
+          sweepOptions?.onTargetError ??
+          (options.onWarning !== undefined
+            ? (target, error) => {
+                options.onWarning?.(
+                  `handoff export sweep target ${target.handoffExportId} failed (${error._tag}): ${redactSecrets(error.reason)}`,
+                );
+              }
+            : undefined),
+      };
+      const program = Effect.gen(function* () {
+        const service = yield* HandoffExportService;
+        return yield* service.sweep(effectiveOptions);
+      });
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "handoff export sweep failed unexpectedly",
         }),
       };
     },

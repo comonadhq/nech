@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import {
+  PARTICIPANT_SCOPES,
   authenticateBearerToken,
   authenticateHumanJwt,
   generateStreamTicket,
@@ -362,7 +363,7 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
     if (win !== undefined && win.ok) {
       expect(win.value.principal.participantId).toBe(alicePartId);
       expect(win.value.conversationId).toBe(generalAId);
-      expect(win.value.principal.scopes).toEqual(["messages:read"]);
+      expect(win.value.principal.scopes).toEqual([...PARTICIPANT_SCOPES]);
     }
 
     const oldHash = generateStreamTicket().tokenHash;

@@ -1676,11 +1676,17 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           "utf8",
         ),
       );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261213000100_b13_handoffs.sql"),
+          "utf8",
+        ),
+      );
 
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 29, drizzleTables: 21, liveChecked: true },
+        value: { sqlTables: 33, drizzleTables: 25, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });

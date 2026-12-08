@@ -15,6 +15,7 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { Data, Effect, Schema } from "effect";
+import type { ArtefactUnavailable } from "./artefacts";
 
 export const MAX_MESSAGE_MENTIONS = 50;
 export const MAX_RAW_MESSAGE_MENTIONS = 200;
@@ -596,6 +597,7 @@ export type AppendFailure =
   | Forbidden
   | ConversationUnavailable
   | MessageUnavailable
+  | ArtefactUnavailable
   | IdempotencyConflict;
 
 export type SendFailure = Unauthenticated | AppendFailure | StorageUnavailable;

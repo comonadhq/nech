@@ -27,6 +27,7 @@ import {
   type ArtefactObjectStoreClient,
   type ArtefactScanNotifier,
   type DeliveryNotifier,
+  type HandoffExportNotifier,
   type JsonSchemaObject,
   type NechProcessRuntime,
 } from "@nech/runtime";
@@ -951,6 +952,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
   const triggerSecretKey = env.TRIGGER_SECRET_KEY?.trim();
   let deliveryNotifier: DeliveryNotifier | undefined;
   let artefactScanNotifier: ArtefactScanNotifier | undefined;
+  let handoffExportNotifier: HandoffExportNotifier | undefined;
   if (triggerSecretKey !== undefined && triggerSecretKey !== "") {
     configureTriggerSdk({ secretKey: triggerSecretKey });
     deliveryNotifier = async (notification) => {
@@ -985,6 +987,22 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
         },
       );
     };
+    handoffExportNotifier = async (notification) => {
+      await triggerTasks.trigger(
+        "export-handoff-zip",
+        {
+          workspaceId: notification.workspaceId,
+          handoffExportId: notification.handoffExportId,
+        },
+        {
+          idempotencyKey: notification.idempotencyKey,
+          idempotencyKeyTTL: "1h",
+        },
+        {
+          retry: { maxAttempts: 1 },
+        },
+      );
+    };
   }
   const runtime = createProcessRuntime(
     createRlsProcessLayer(rlsDb, {
@@ -1009,6 +1027,15 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       onArtefactScanNotifyError: (reason) => {
         console.error(
           `artefact scan notification failed: ${redactSecrets(reason, [
+            ...(triggerSecretKey ? [triggerSecretKey] : []),
+            ...storageSentinels,
+          ])}`,
+        );
+      },
+      handoffExportNotifier,
+      onHandoffExportNotifyError: (reason) => {
+        console.error(
+          `handoff export notification failed: ${redactSecrets(reason, [
             ...(triggerSecretKey ? [triggerSecretKey] : []),
             ...storageSentinels,
           ])}`,

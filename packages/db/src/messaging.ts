@@ -5,6 +5,7 @@ import {
   parseMessageRevisionId,
   parseOutboxId,
   parseParticipantId,
+  type ArtefactVersionId,
   type ConnectionId,
   type ConversationId,
   type DeliveryWorkerPrincipal,
@@ -41,13 +42,34 @@ export const DEFAULT_INBOX_POLL_LIMIT = 50;
 export const MAX_INBOX_POLL_LIMIT = 100;
 
 export const MAX_MESSAGE_MENTIONS = 50;
+export const MAX_MESSAGE_ARTEFACT_ATTACHMENTS = 10;
 export const DEFAULT_THREAD_REPLY_LIMIT = 50;
 export const MAX_THREAD_REPLY_LIMIT = 100;
 export const DEFAULT_SEARCH_LIMIT = 20;
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_SNIPPET_CODE_POINTS = 240;
 
-export type MessageKind = "message" | "request" | "response" | "event";
+export type MessageKind =
+  "message" | "request" | "response" | "event" | "handoff";
+
+export type StoredHandoffAction =
+  | "create"
+  | "accept"
+  | "ask_clarification"
+  | "provide_clarification"
+  | "return_result"
+  | "complete"
+  | "decline"
+  | "cancel";
+
+export type StoredHandoffStatus =
+  | "open"
+  | "accepted"
+  | "needs_clarification"
+  | "returned"
+  | "completed"
+  | "declined"
+  | "cancelled";
 
 export type StoredRequestAction =
   | "create"
@@ -85,7 +107,26 @@ export interface RequestRefBlock {
   readonly status: StoredRequestStatus;
 }
 
-export type StoredBlock = TextBlock | RequestRefBlock;
+export interface ArtefactRefBlock {
+  readonly type: "artefact_ref";
+  readonly artefactId: string;
+  readonly versionId: string;
+  readonly versionNumber: number;
+  readonly filename: string;
+  readonly detectedMimeType: string;
+  readonly sizeBytes: number;
+  readonly sha256: string;
+}
+
+export interface HandoffRefBlock {
+  readonly type: "handoff_ref";
+  readonly handoffId: string;
+  readonly action: StoredHandoffAction;
+  readonly status: StoredHandoffStatus;
+}
+
+export type StoredBlock =
+  TextBlock | RequestRefBlock | ArtefactRefBlock | HandoffRefBlock;
 
 export interface MessageMentionRecord {
   readonly participantId: ParticipantId;
@@ -101,6 +142,7 @@ export interface LiveConversationMessageRecord {
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
+  readonly handoffId: string | null;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -124,6 +166,7 @@ export interface DeletedConversationMessageRecord {
   readonly sequence: bigint;
   readonly kind: "message";
   readonly requestId: null;
+  readonly handoffId: null;
   readonly correlationId: null;
   readonly causationId: null;
   readonly postedAt: Date;
@@ -154,6 +197,7 @@ export interface MessageToAppend {
   readonly threadRootMessageId?: MessageId | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
+  readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
   readonly webhookEvent?: WebhookEventToClaim | undefined;
 }
 
@@ -175,6 +219,7 @@ export type AppendFailure =
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
   | { readonly _tag: "MessageUnavailable"; readonly reason: string }
+  | { readonly _tag: "ArtefactUnavailable"; readonly reason: string }
   | { readonly _tag: "IdempotencyConflict"; readonly reason: string };
 
 export interface EditMessageInput {
@@ -195,7 +240,7 @@ export interface EditedMessageRecord {
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly mentionParticipantIds: readonly ParticipantId[] | null;
 }
 
@@ -223,7 +268,7 @@ export type MessageMutationFailure =
 export interface MessageRevisionRecord {
   readonly id: MessageRevisionId;
   readonly revisionNumber: number;
-  readonly previousBlocks: readonly [TextBlock, ...TextBlock[]];
+  readonly previousBlocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly editedByParticipantId: ParticipantId;
   readonly editedByDisplayName: string;
   readonly createdAt: Date;
@@ -233,7 +278,7 @@ export interface MessageRevisionsListRecord {
   readonly messageId: MessageId;
   readonly conversationId: ConversationId;
   readonly revisionCount: number;
-  readonly currentBlocks: readonly [TextBlock, ...TextBlock[]];
+  readonly currentBlocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly editedAt: Date | null;
   readonly revisions: readonly MessageRevisionRecord[];
 }
@@ -266,6 +311,7 @@ export interface SearchMessageHitRecord {
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
+  readonly handoffId: string | null;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly threadRootMessageId: MessageId | null;
@@ -317,6 +363,7 @@ export interface MessagePayloadHashOptions {
   readonly threadRootMessageId?: MessageId | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
+  readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
 }
 
 function normalizeMentionIds(
@@ -324,6 +371,21 @@ function normalizeMentionIds(
 ): readonly ParticipantId[] {
   if (ids === undefined || ids.length === 0) return [];
   return [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function normalizeArtefactVersionIds(
+  ids: readonly ArtefactVersionId[] | undefined,
+): readonly ArtefactVersionId[] {
+  if (ids === undefined || ids.length === 0) return [];
+  const ordered: ArtefactVersionId[] = [];
+  const seen = new Set<ArtefactVersionId>();
+  for (const id of ids) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  }
+  return ordered;
 }
 
 export function hashMessagePayload(
@@ -337,39 +399,89 @@ export function hashMessagePayload(
   const rootId = options?.threadRootMessageId ?? null;
   const broadcast = options?.broadcastToChannel === true;
   const mentions = normalizeMentionIds(options?.mentionParticipantIds);
+  const artefactVersions = normalizeArtefactVersionIds(
+    options?.artefactVersionIds,
+  );
 
-  if (rootId === null && !broadcast && mentions.length === 0) {
+  if (
+    rootId === null &&
+    !broadcast &&
+    mentions.length === 0 &&
+    artefactVersions.length === 0
+  ) {
     return createHash("sha256")
       .update(JSON.stringify(canonicalBlocks))
+      .digest("hex");
+  }
+
+  if (artefactVersions.length === 0) {
+    return createHash("sha256")
+      .update(
+        JSON.stringify({
+          v: 2,
+          blocks: canonicalBlocks,
+          threadRootMessageId: rootId,
+          broadcastToChannel: broadcast,
+          mentionParticipantIds: mentions,
+        }),
+      )
       .digest("hex");
   }
 
   return createHash("sha256")
     .update(
       JSON.stringify({
-        v: 2,
+        v: 3,
         blocks: canonicalBlocks,
         threadRootMessageId: rootId,
         broadcastToChannel: broadcast,
         mentionParticipantIds: mentions,
+        artefactVersionIds: artefactVersions,
       }),
     )
     .digest("hex");
 }
 
-function toPgUuidArrayLiteral(ids: readonly ParticipantId[]): string {
+function toPgUuidArrayLiteral(ids: readonly string[]): string {
   return `{${ids.join(",")}}`;
 }
 
 const STORED_UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STORED_SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 function isMessageKind(value: unknown): value is MessageKind {
   return (
     value === "message" ||
     value === "request" ||
     value === "response" ||
-    value === "event"
+    value === "event" ||
+    value === "handoff"
+  );
+}
+
+function isStoredHandoffAction(value: unknown): value is StoredHandoffAction {
+  return (
+    value === "create" ||
+    value === "accept" ||
+    value === "ask_clarification" ||
+    value === "provide_clarification" ||
+    value === "return_result" ||
+    value === "complete" ||
+    value === "decline" ||
+    value === "cancel"
+  );
+}
+
+function isStoredHandoffStatus(value: unknown): value is StoredHandoffStatus {
+  return (
+    value === "open" ||
+    value === "accepted" ||
+    value === "needs_clarification" ||
+    value === "returned" ||
+    value === "completed" ||
+    value === "declined" ||
+    value === "cancelled"
   );
 }
 
@@ -468,6 +580,59 @@ export function parseStoredBlocks(
       });
       continue;
     }
+    if (item.type === "artefact_ref") {
+      if (
+        Object.keys(item).length !== 8 ||
+        typeof item.artefactId !== "string" ||
+        !STORED_UUID_PATTERN.test(item.artefactId) ||
+        typeof item.versionId !== "string" ||
+        !STORED_UUID_PATTERN.test(item.versionId) ||
+        typeof item.versionNumber !== "number" ||
+        !Number.isSafeInteger(item.versionNumber) ||
+        item.versionNumber < 1 ||
+        typeof item.filename !== "string" ||
+        item.filename.length === 0 ||
+        typeof item.detectedMimeType !== "string" ||
+        item.detectedMimeType.length === 0 ||
+        typeof item.sizeBytes !== "number" ||
+        !Number.isSafeInteger(item.sizeBytes) ||
+        item.sizeBytes < 1 ||
+        item.sizeBytes > 104_857_600 ||
+        typeof item.sha256 !== "string" ||
+        !STORED_SHA256_PATTERN.test(item.sha256)
+      ) {
+        return { ok: false, error: "corrupt stored artefact_ref block" };
+      }
+      parsed.push({
+        type: "artefact_ref",
+        artefactId: item.artefactId,
+        versionId: item.versionId,
+        versionNumber: item.versionNumber,
+        filename: item.filename,
+        detectedMimeType: item.detectedMimeType,
+        sizeBytes: item.sizeBytes,
+        sha256: item.sha256,
+      });
+      continue;
+    }
+    if (item.type === "handoff_ref") {
+      if (
+        Object.keys(item).length !== 4 ||
+        typeof item.handoffId !== "string" ||
+        !STORED_UUID_PATTERN.test(item.handoffId) ||
+        !isStoredHandoffAction(item.action) ||
+        !isStoredHandoffStatus(item.status)
+      ) {
+        return { ok: false, error: "corrupt stored handoff_ref block" };
+      }
+      parsed.push({
+        type: "handoff_ref",
+        handoffId: item.handoffId,
+        action: item.action,
+        status: item.status,
+      });
+      continue;
+    }
     return { ok: false, error: "corrupt stored message block" };
   }
   const [first, ...rest] = parsed;
@@ -535,6 +700,7 @@ export interface RawStoredMessageRow {
   readonly sequence: bigint;
   readonly kind: string;
   readonly requestId: string | null;
+  readonly handoffId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -691,6 +857,7 @@ export function assembleConversationMessages(
       if (
         row.kind !== "message" ||
         row.requestId !== null ||
+        (row.handoffId ?? null) !== null ||
         row.correlationId !== null ||
         row.causationId !== null
       ) {
@@ -711,6 +878,7 @@ export function assembleConversationMessages(
         sequence: row.sequence,
         kind: "message",
         requestId: null,
+        handoffId: null,
         correlationId: null,
         causationId: null,
         postedAt: row.postedAt,
@@ -753,6 +921,7 @@ export function assembleConversationMessages(
       sequence: row.sequence,
       kind: row.kind,
       requestId: row.requestId,
+      handoffId: row.handoffId ?? null,
       correlationId: row.correlationId,
       causationId: row.causationId,
       postedAt: row.postedAt,
@@ -865,6 +1034,31 @@ export async function appendMessageInTx(
     };
   }
 
+  const normalizedArtefactVersions = normalizeArtefactVersionIds(
+    input.artefactVersionIds,
+  );
+  if (normalizedArtefactVersions.length > MAX_MESSAGE_ARTEFACT_ATTACHMENTS) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: `at most ${MAX_MESSAGE_ARTEFACT_ATTACHMENTS} artefact attachments are allowed per message`,
+      },
+    };
+  }
+  if (
+    normalizedArtefactVersions.length > 0 &&
+    !principal.scopes.includes("artefacts:read")
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "missing artefacts:read scope for artefact attachments",
+      },
+    };
+  }
+
   const broadcastToChannel = input.broadcastToChannel === true;
   if (broadcastToChannel && input.threadRootMessageId === undefined) {
     return {
@@ -880,15 +1074,22 @@ export async function appendMessageInTx(
     threadRootMessageId: input.threadRootMessageId,
     broadcastToChannel,
     mentionParticipantIds: normalizedMentions,
+    artefactVersionIds: normalizedArtefactVersions,
   });
 
   const blocksJson = JSON.stringify(
     input.blocks.map((block) => ({ type: block.type, text: block.text })),
   );
   const mentionLiteral = toPgUuidArrayLiteral(normalizedMentions);
+  const artefactVersionLiteral =
+    normalizedArtefactVersions.length > 0
+      ? toPgUuidArrayLiteral(normalizedArtefactVersions)
+      : null;
 
-  const rows = await tx.execute(
-    sql`select
+  const rows =
+    artefactVersionLiteral === null
+      ? await tx.execute(
+          sql`select
         outcome,
         message_id,
         sequence::text as sequence,
@@ -910,7 +1111,32 @@ export async function appendMessageInTx(
         ${input.webhookEvent?.connectionId ?? null}::uuid,
         ${input.webhookEvent?.eventId ?? null}::text
       )`,
-  );
+        )
+      : await tx.execute(
+          sql`select
+        outcome,
+        message_id,
+        sequence::text as sequence,
+        posted_at,
+        outbox_id,
+        inbox_count,
+        replayed,
+        thread_root_message_id,
+        broadcast_to_channel
+      from private.append_message_in_tx(
+        ${input.conversationId}::uuid,
+        ${input.idempotencyKey}::text,
+        ${payloadHash}::text,
+        ${blocksJson}::jsonb,
+        ${input.threadRootMessageId ?? null}::uuid,
+        ${broadcastToChannel}::boolean,
+        ${mentionLiteral}::uuid[],
+        ${input.webhookEvent?.provider ?? null}::text,
+        ${input.webhookEvent?.connectionId ?? null}::uuid,
+        ${input.webhookEvent?.eventId ?? null}::text,
+        ${artefactVersionLiteral}::uuid[]
+      )`,
+        );
 
   const row = rows[0];
   if (!isRecord(row) || typeof row.outcome !== "string") {
@@ -1041,6 +1267,23 @@ export async function appendMessageInTx(
         error: {
           _tag: "InvalidInput",
           reason: `at most ${MAX_MESSAGE_MENTIONS} mentions are allowed per message`,
+        },
+      };
+    case "artefact_limit_exceeded":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: `at most ${MAX_MESSAGE_ARTEFACT_ATTACHMENTS} artefact attachments are allowed per message`,
+        },
+      };
+    case "artefact_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ArtefactUnavailable",
+          reason:
+            "attached artefact version must be clean, unrevoked, unrestricted, and in this conversation",
         },
       };
     case "invalid_blocks":
@@ -1370,6 +1613,36 @@ export async function editMessageInTx(
     };
   }
 
+  let finalBlocks: readonly [StoredBlock, ...StoredBlock[]] =
+    parsedBlocks.value;
+  if (principal.scopes.includes("messages:read")) {
+    const savedRows = await tx
+      .select({ blocks: messages.blocks })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.workspaceId, principal.workspaceId),
+          eq(messages.conversationId, input.conversationId),
+          eq(messages.id, parsedId.value),
+        ),
+      )
+      .limit(1);
+    const savedRow = savedRows[0];
+    if (savedRow !== undefined) {
+      const parsedSaved = parseStoredBlocks(savedRow.blocks);
+      if (!parsedSaved.ok) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: parsedSaved.error,
+          },
+        };
+      }
+      finalBlocks = parsedSaved.value;
+    }
+  }
+
   return {
     ok: true,
     value: {
@@ -1382,7 +1655,7 @@ export async function editMessageInTx(
       postedAt: parsedPostedAt.value,
       threadRootMessageId: parsedRoot.value,
       broadcastToChannel: row.broadcast_to_channel,
-      blocks: parsedBlocks.value,
+      blocks: finalBlocks,
       mentionParticipantIds: replaceMentions ? normalizedMentions : null,
     },
   };
@@ -1636,6 +1909,7 @@ export async function listThreadMessagesInTx(
       sequence: messages.sequence,
       kind: messages.kind,
       requestId: messages.requestId,
+      handoffId: messages.handoffId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       postedAt: messages.postedAt,
@@ -1692,6 +1966,7 @@ export async function listThreadMessagesInTx(
       sequence: messages.sequence,
       kind: messages.kind,
       requestId: messages.requestId,
+      handoffId: messages.handoffId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       postedAt: messages.postedAt,
@@ -1848,7 +2123,7 @@ export async function listMessageRevisionsInTx(
     };
   }
 
-  const currentBlocks = parseStoredLiveBlocks(msgRow.blocks);
+  const currentBlocks = parseStoredBlocks(msgRow.blocks);
   if (!currentBlocks.ok) {
     return {
       ok: false,
@@ -1889,7 +2164,7 @@ export async function listMessageRevisionsInTx(
   for (const row of revRows) {
     const parsedRevId = parseMessageRevisionId(row.id);
     const parsedEditorId = parseParticipantId(row.editedByParticipantId);
-    const parsedPrevBlocks = parseStoredLiveBlocks(row.previousBlocks);
+    const parsedPrevBlocks = parseStoredBlocks(row.previousBlocks);
     if (!parsedRevId.ok || !parsedEditorId.ok || !parsedPrevBlocks.ok) {
       return {
         ok: false,
@@ -2057,6 +2332,7 @@ export async function searchMessagesInTx(
       sequence: messages.sequence,
       kind: messages.kind,
       requestId: messages.requestId,
+      handoffId: messages.handoffId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       threadRootMessageId: messages.threadRootMessageId,
@@ -2165,6 +2441,7 @@ export async function searchMessagesInTx(
       sequence: row.sequence,
       kind: row.kind,
       requestId: row.requestId,
+      handoffId: row.handoffId ?? null,
       correlationId: row.correlationId,
       causationId: row.causationId,
       threadRootMessageId: parsedRootId,
@@ -2489,6 +2766,7 @@ export async function pollInboxInTx(
       sequence: messages.sequence,
       kind: messages.kind,
       requestId: messages.requestId,
+      handoffId: messages.handoffId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       postedAt: messages.postedAt,

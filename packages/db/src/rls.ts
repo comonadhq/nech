@@ -7,6 +7,8 @@ import {
   type ConnectionId,
   type CredentialLookupRow,
   type CredentialLookupStore,
+  type HandoffExportId,
+  type HandoffExportLookupStore,
   type HumanLookupRow,
   type HumanWorkspaceLookupRow,
   type OAuthAccessCredentialLookupRow,
@@ -20,6 +22,7 @@ import {
   type WebhookBindingCandidateRow,
   type WebhookBindingLookupStore,
   type WorkerArtefactVersionLookupRow,
+  type WorkerHandoffExportLookupRow,
   type WorkerOutboxLookupRow,
   type WorkerRequestLookupRow,
   type WorkspaceId,
@@ -1217,6 +1220,73 @@ export function createPgArtefactScanLookupStore(
           value: {
             workspaceId: wsId,
             artefactVersionId: foundVersionId,
+          },
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { _tag: "AuthUnavailable", reason: errorMessage(error) },
+        };
+      }
+    },
+  };
+}
+
+export function createPgHandoffExportLookupStore(
+  rlsDb: RlsDb,
+): HandoffExportLookupStore {
+  return {
+    async lookupHandoffExportForWorker(
+      workspaceId: WorkspaceId,
+      handoffExportId: HandoffExportId,
+    ): Promise<Result<WorkerHandoffExportLookupRow | undefined, AuthFailure>> {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined) {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      }
+      try {
+        const rows = await internal.client.begin(async (tx) => {
+          await tx`set local statement_timeout = '5s'`;
+          await tx`set local lock_timeout = '2s'`;
+          return tx`
+            select
+              workspace_id,
+              handoff_export_id
+            from private.lookup_handoff_export_for_worker(${workspaceId}::uuid, ${handoffExportId}::uuid)`;
+        });
+        const first = rows[0];
+        if (first === undefined) return { ok: true, value: undefined };
+        if (!isRecord(first)) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "malformed handoff export lookup result",
+            },
+          };
+        }
+        const wsId = first.workspace_id;
+        const foundExportId = first.handoff_export_id;
+        if (typeof wsId !== "string" || typeof foundExportId !== "string") {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "unexpected handoff export lookup column types",
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            workspaceId: wsId,
+            handoffExportId: foundExportId,
           },
         };
       } catch (error) {

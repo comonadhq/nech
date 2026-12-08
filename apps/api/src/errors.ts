@@ -4,6 +4,7 @@ import type {
   ArtefactOperationFailure,
   ConnectionAdminDomainFailure,
   DeliveryAdminDomainFailure,
+  HandoffOperationFailure,
   IssueStreamTicketFailure,
   LoadWorkspaceShellFailure,
   MessageOperationFailure,
@@ -73,7 +74,8 @@ export function mapDomainFailureToApiError(
     | ConnectionAdminDomainFailure
     | DeliveryAdminDomainFailure
     | RequestOperationFailure
-    | ArtefactOperationFailure,
+    | ArtefactOperationFailure
+    | HandoffOperationFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -166,6 +168,20 @@ export function mapDomainFailureToApiError(
     case "ArtefactUnavailable":
       return {
         code: "ARTEFACT_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "HandoffUnavailable":
+      return {
+        code: "HANDOFF_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "HandoffExportUnavailable":
+      return {
+        code: "HANDOFF_EXPORT_UNAVAILABLE",
         message: redactSecrets(error.reason),
         httpStatus: 404,
         trpcCode: "NOT_FOUND",

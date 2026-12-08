@@ -7,6 +7,9 @@ import {
   ConnectionServiceLive,
   ConnectionUnitOfWork,
   DestinationResolver,
+  HandoffService,
+  HandoffServiceLive,
+  HandoffUnitOfWork,
   MessagingService,
   MessagingServiceLive,
   OAuthService,
@@ -34,6 +37,7 @@ import {
   isVerifiedPrincipal,
   parseArtefactId,
   type ArtefactVersionId,
+  type HandoffExportId,
   type OAuthClientId,
   type OutboxId,
   type ParticipantPrincipal,
@@ -57,15 +61,20 @@ import {
   type ConversationLifecycleDomainFailure,
   type ConversationMembershipResponse,
   type CreateConnectionResponse,
+  type CreateHandoffResponse,
   type CreateRequestResponse,
   type CreateWorkspaceResponse,
   type DeleteMessageResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
   type EditMessageResponse,
+  type ExportHandoffResponse,
   type GetArtefactResponse,
   type GetChannelInstructionsResponse,
+  type GetHandoffExportResponse,
+  type GetHandoffResponse,
   type GetRequestStatusResponse,
+  type HandoffOperationFailure,
   type InboxPollResponse,
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
@@ -79,6 +88,7 @@ import {
   type ListConnectionCredentialsResponse,
   type ListConnectionsResponse,
   type ListDeliveriesResponse,
+  type ListHandoffsResponse,
   type ListMessageRevisionsResponse,
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
@@ -104,6 +114,8 @@ import {
   type SendMessage,
   type SendMessageResponse,
   type SetSigningSecretResponse,
+  type TransitionHandoffCommand,
+  type TransitionHandoffResponse,
   type TransitionRequestCommand,
   type TransitionRequestResponse,
   type UpdateConnectionResponse,
@@ -114,26 +126,36 @@ import {
 } from "@nech/domain";
 import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import {
+  decodeAcceptHandoffInput,
   decodeAcceptRequestInput,
   decodeAddConversationMemberInput,
+  decodeAdminCancelHandoffInput,
   decodeAdminCancelRequestInput,
   decodeAdminRevokeArtefactInput,
   decodeApproveOAuthInput,
   decodeArchiveChannelInput,
+  decodeAskHandoffClarificationInput,
   decodeAskRequestInput,
+  decodeCancelHandoffInput,
   decodeCancelRequestInput,
+  decodeCompleteHandoffInput,
   decodeCompleteRequestInput,
   decodeCreateChannelInput,
   decodeCreateConnectionInput,
   decodeCreateDirectMessageInput,
+  decodeCreateHandoffInput,
   decodeCreateRequestInput,
   decodeCreateWorkspaceInput,
+  decodeDeclineHandoffInput,
   decodeDeclineRequestInput,
   decodeDeleteMessageInput,
   decodeEditMessageInput,
+  decodeExportHandoffInput,
   decodeFailRequestInput,
   decodeGetArtefactInput,
   decodeGetChannelInstructionsInput,
+  decodeGetHandoffExportInput,
+  decodeGetHandoffInput,
   decodeGetRequestStatusInput,
   decodeInboxPollInput,
   decodeIssueCredentialInput,
@@ -144,12 +166,14 @@ import {
   decodeListArtefactsInput,
   decodeListConnectionCredentialsInput,
   decodeListDeliveriesInput,
+  decodeListHandoffsInput,
   decodeListMessageRevisionsInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
   decodeListThreadMessagesInput,
   decodeMarkConversationReadInput,
   decodePreviewWorkspaceInviteInput,
+  decodeProvideHandoffClarificationInput,
   decodeProvideRequestInput,
   decodePublishArtefactInput,
   decodePublishChannelInstructionsInput,
@@ -157,6 +181,7 @@ import {
   decodeRedriveDeliveriesInput,
   decodeRemoveConversationMemberInput,
   decodeRespondToRequestInput,
+  decodeReturnHandoffResultInput,
   decodeReturnRequestInput,
   decodeRevokeArtefactInput,
   decodeRevokeConnectionInput,
@@ -174,25 +199,28 @@ import {
   encodeAdminCancelRequest,
   encodeApproveOAuth,
   encodeChannelInstructions,
-  encodeGetArtefact,
-  encodeListArtefacts,
-  encodePublishedArtefact,
-  encodeRevokedArtefact,
   encodeConnectionCredentialsList,
   encodeConnectionsList,
   encodeConversationMembership,
   encodeCreatedConnection,
-  encodeCreateRequest,
   encodeCreatedWorkspace,
+  encodeCreateHandoff,
+  encodeCreateRequest,
   encodeDeletedMessage,
   encodeEditedMessage,
+  encodeExportHandoff,
+  encodeGetArtefact,
+  encodeGetHandoff,
+  encodeGetHandoffExport,
   encodeGetRequestStatus,
   encodeInboxPoll,
   encodeIssuedCredential,
   encodeIssuedStreamTicket,
   encodeIssuedWorkspaceInvite,
   encodeLeftConversation,
+  encodeListArtefacts,
   encodeListDeliveries,
+  encodeListHandoffs,
   encodeListMessageRevisions,
   encodeListRequests,
   encodeListSigningSecrets,
@@ -200,9 +228,11 @@ import {
   encodeMarkConversationRead,
   encodePosted,
   encodePreviewWorkspaceInvite,
+  encodePublishedArtefact,
   encodePublishedChannelInstruction,
   encodeRedeemWorkspaceInvite,
   encodeRedriveDeliveries,
+  encodeRevokedArtefact,
   encodeRevokedConnection,
   encodeRevokedCredential,
   encodeRevokedSigningSecret,
@@ -210,6 +240,7 @@ import {
   encodeRotatedCredential,
   encodeSearchMessages,
   encodeSetSigningSecret,
+  encodeTransitionHandoff,
   encodeTransitionRequest,
   encodeUpdatedConnection,
   encodeWorkspaceInvitesList,
@@ -227,6 +258,7 @@ import {
   makeArtefactObjectStoreLayer,
   makeArtefactUnitOfWorkLayer,
   makeConnectionUnitOfWorkLayer,
+  makeHandoffUnitOfWorkLayer,
   makeOAuthStoreLayer,
   makeRequestUnitOfWorkLayer,
   makeUnitOfWorkLayer,
@@ -270,13 +302,15 @@ export type ProcessRuntimeServices =
   | RequestUnitOfWork
   | ArtefactUnitOfWork
   | ArtefactObjectStore
+  | HandoffUnitOfWork
   | MessagingService
   | WorkspaceService
   | RealtimeService
   | ConnectionService
   | OAuthService
   | RequestService
-  | ArtefactService;
+  | ArtefactService
+  | HandoffService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -384,6 +418,16 @@ const unavailableArtefactObjectStoreLayer: Layer.Layer<ArtefactObjectStore> =
       ),
   });
 
+const unavailableHandoffUnitOfWorkLayer: Layer.Layer<HandoffUnitOfWork> =
+  Layer.succeed(HandoffUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "handoff unit of work service unavailable",
+        }),
+      ),
+  });
+
 export interface CreateRlsProcessLayerOptions {
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
@@ -400,6 +444,7 @@ export function createProcessLayer(
   requestUnitOfWorkLayer: Layer.Layer<RequestUnitOfWork> = unavailableRequestUnitOfWorkLayer,
   artefactUnitOfWorkLayer: Layer.Layer<ArtefactUnitOfWork> = unavailableArtefactUnitOfWorkLayer,
   artefactObjectStoreLayer: Layer.Layer<ArtefactObjectStore> = unavailableArtefactObjectStoreLayer,
+  handoffUnitOfWorkLayer: Layer.Layer<HandoffUnitOfWork> = unavailableHandoffUnitOfWorkLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
@@ -428,6 +473,10 @@ export function createProcessLayer(
     ArtefactServiceLive,
     artefactDeps,
   );
+  const handoffServices = Layer.provideMerge(
+    HandoffServiceLive,
+    handoffUnitOfWorkLayer,
+  );
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
@@ -435,6 +484,7 @@ export function createProcessLayer(
     oauthServices,
     requestServices,
     artefactServices,
+    handoffServices,
   );
 }
 
@@ -456,6 +506,7 @@ export function createRlsProcessLayer(
     options?.artefactObjectStore !== undefined
       ? makeArtefactObjectStoreLayer(options.artefactObjectStore)
       : unavailableArtefactObjectStoreLayer,
+    makeHandoffUnitOfWorkLayer(rlsDb),
   );
 }
 
@@ -869,6 +920,71 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<AdminRevokeArtefactResponse, ArtefactOperationFailure>>;
+  readonly runCreateHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CreateHandoffResponse, HandoffOperationFailure>>;
+  readonly runListHandoffs: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListHandoffsResponse, HandoffOperationFailure>>;
+  readonly runGetHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetHandoffResponse, HandoffOperationFailure>>;
+  readonly runAcceptHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runAskHandoffClarification: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runProvideHandoffClarification: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runReturnHandoffResult: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runCompleteHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runDeclineHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runCancelHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runAdminCancelHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>>;
+  readonly runExportHandoff: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ExportHandoffResponse, HandoffOperationFailure>>;
+  readonly runGetHandoffExport: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetHandoffExportResponse, HandoffOperationFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -914,14 +1030,27 @@ export type ArtefactScanNotifier = (
   signal?: AbortSignal,
 ) => Promise<void>;
 
+export interface HandoffExportNotification {
+  readonly workspaceId: WorkspaceId;
+  readonly handoffExportId: HandoffExportId;
+  readonly idempotencyKey: string;
+}
+
+export type HandoffExportNotifier = (
+  notification: HandoffExportNotification,
+  signal?: AbortSignal,
+) => Promise<void>;
+
 export interface CreateProcessRuntimeOptions {
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
   readonly deliveryNotifier?: DeliveryNotifier | undefined;
   readonly artefactScanNotifier?: ArtefactScanNotifier | undefined;
+  readonly handoffExportNotifier?: HandoffExportNotifier | undefined;
   readonly deliveryNotifyTimeoutMs?: number | undefined;
   readonly maxInFlightDeliveryNotifications?: number | undefined;
   readonly onDeliveryNotifyError?: ((reason: string) => void) | undefined;
   readonly onArtefactScanNotifyError?: ((reason: string) => void) | undefined;
+  readonly onHandoffExportNotifyError?: ((reason: string) => void) | undefined;
 }
 
 export function createProcessRuntime(
@@ -932,6 +1061,7 @@ export function createProcessRuntime(
   const destinationPolicy = runtimeOptions?.destinationPolicy;
   const deliveryNotifier = runtimeOptions?.deliveryNotifier;
   const artefactScanNotifier = runtimeOptions?.artefactScanNotifier;
+  const handoffExportNotifier = runtimeOptions?.handoffExportNotifier;
   const deliveryNotifyTimeoutMs =
     runtimeOptions?.deliveryNotifyTimeoutMs !== undefined &&
     Number.isFinite(runtimeOptions.deliveryNotifyTimeoutMs) &&
@@ -947,6 +1077,8 @@ export function createProcessRuntime(
   const onDeliveryNotifyError = runtimeOptions?.onDeliveryNotifyError;
   const onArtefactScanNotifyError =
     runtimeOptions?.onArtefactScanNotifyError ?? onDeliveryNotifyError;
+  const onHandoffExportNotifyError =
+    runtimeOptions?.onHandoffExportNotifyError ?? onDeliveryNotifyError;
   const activeNotifyControllers = new Set<AbortController>();
 
   const runEffect = async <A, E>(
@@ -1084,6 +1216,47 @@ export function createProcessRuntime(
       onArtefactScanNotifyError,
       notification,
     );
+
+  const enqueueHandoffExportNotification = (
+    notification: HandoffExportNotification,
+  ): Effect.Effect<void> =>
+    enqueuePostCommitNotification(
+      "handoff export notification",
+      handoffExportNotifier,
+      onHandoffExportNotifyError,
+      notification,
+    );
+
+  const runHandoffTransition = (
+    principal: ParticipantPrincipal,
+    decoded: Effect.Effect<TransitionHandoffCommand, HandoffOperationFailure>,
+    options?: RunInvocationOptions,
+  ): Promise<Result<TransitionHandoffResponse, HandoffOperationFailure>> => {
+    const program = decoded.pipe(
+      Effect.flatMap((command) =>
+        Effect.gen(function* () {
+          const handoffs = yield* HandoffService;
+          return yield* handoffs.transition(command);
+        }),
+      ),
+      Effect.tap((transitioned) =>
+        !transitioned.replayed && transitioned.outboxId !== null
+          ? enqueueDeliveryNotification({
+              workspaceId: principal.workspaceId,
+              outboxId: transitioned.outboxId,
+              idempotencyKey: `outbox:${transitioned.outboxId}`,
+            })
+          : Effect.void,
+      ),
+      Effect.flatMap(encodeTransitionHandoff),
+    );
+    return runTenant(
+      principal,
+      program,
+      "handoff transition interrupted or failed",
+      options,
+    );
+  };
 
   const runRequestTransition = (
     principal: ParticipantPrincipal,
@@ -2253,6 +2426,190 @@ export function createProcessRuntime(
         principal,
         program,
         "admin artefact revocation interrupted or failed",
+        options,
+      );
+    },
+
+    runCreateHandoff: (principal, rawInput, options) => {
+      const program = decodeCreateHandoffInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const handoffs = yield* HandoffService;
+            return yield* handoffs.create(command);
+          }),
+        ),
+        Effect.tap((created) =>
+          !created.replayed && created.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: created.outboxId,
+                idempotencyKey: `outbox:${created.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodeCreateHandoff),
+      );
+      return runTenant(
+        principal,
+        program,
+        "handoff creation interrupted or failed",
+        options,
+      );
+    },
+
+    runListHandoffs: (principal, rawInput, options) => {
+      const program = decodeListHandoffsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const handoffs = yield* HandoffService;
+            return yield* handoffs.list(query);
+          }),
+        ),
+        Effect.flatMap(encodeListHandoffs),
+      );
+      return runTenant(
+        principal,
+        program,
+        "handoff listing interrupted or failed",
+        options,
+      );
+    },
+
+    runGetHandoff: (principal, rawInput, options) => {
+      const program = decodeGetHandoffInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const handoffs = yield* HandoffService;
+            return yield* handoffs.get(query);
+          }),
+        ),
+        Effect.flatMap(encodeGetHandoff),
+      );
+      return runTenant(
+        principal,
+        program,
+        "handoff load interrupted or failed",
+        options,
+      );
+    },
+
+    runAcceptHandoff: (principal, rawInput, options) =>
+      runHandoffTransition(
+        principal,
+        decodeAcceptHandoffInput(rawInput),
+        options,
+      ),
+
+    runAskHandoffClarification: (principal, rawInput, options) =>
+      runHandoffTransition(
+        principal,
+        decodeAskHandoffClarificationInput(rawInput),
+        options,
+      ),
+
+    runProvideHandoffClarification: (principal, rawInput, options) =>
+      runHandoffTransition(
+        principal,
+        decodeProvideHandoffClarificationInput(rawInput),
+        options,
+      ),
+
+    runReturnHandoffResult: (principal, rawInput, options) =>
+      runHandoffTransition(
+        principal,
+        decodeReturnHandoffResultInput(rawInput),
+        options,
+      ),
+
+    runCompleteHandoff: (principal, rawInput, options) =>
+      runHandoffTransition(
+        principal,
+        decodeCompleteHandoffInput(rawInput),
+        options,
+      ),
+
+    runDeclineHandoff: (principal, rawInput, options) =>
+      runHandoffTransition(
+        principal,
+        decodeDeclineHandoffInput(rawInput),
+        options,
+      ),
+
+    runCancelHandoff: (principal, rawInput, options) =>
+      runHandoffTransition(
+        principal,
+        decodeCancelHandoffInput(rawInput),
+        options,
+      ),
+
+    runAdminCancelHandoff: (principal, rawInput, options) => {
+      const program = decodeAdminCancelHandoffInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const handoffs = yield* HandoffService;
+            return yield* handoffs.adminCancel(command);
+          }),
+        ),
+        Effect.tap((cancelled) =>
+          !cancelled.replayed && cancelled.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: cancelled.outboxId,
+                idempotencyKey: `outbox:${cancelled.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodeTransitionHandoff),
+      );
+      return runTenant(
+        principal,
+        program,
+        "admin handoff cancel interrupted or failed",
+        options,
+      );
+    },
+
+    runExportHandoff: (principal, rawInput, options) => {
+      const program = decodeExportHandoffInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const handoffs = yield* HandoffService;
+            return yield* handoffs.requestExport(command);
+          }),
+        ),
+        Effect.tap((requested) =>
+          !requested.replayed
+            ? enqueueHandoffExportNotification({
+                workspaceId: principal.workspaceId,
+                handoffExportId: requested.export.id,
+                idempotencyKey: `handoff-export:${requested.export.id}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodeExportHandoff),
+      );
+      return runTenant(
+        principal,
+        program,
+        "handoff export request interrupted or failed",
+        options,
+      );
+    },
+
+    runGetHandoffExport: (principal, rawInput, options) => {
+      const program = decodeGetHandoffExportInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const handoffs = yield* HandoffService;
+            return yield* handoffs.getExport(query);
+          }),
+        ),
+        Effect.flatMap(encodeGetHandoffExport),
+      );
+      return runTenant(
+        principal,
+        program,
+        "handoff export load interrupted or failed",
         options,
       );
     },

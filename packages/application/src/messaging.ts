@@ -1,4 +1,5 @@
 import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
+import { Forbidden } from "@nech/domain";
 import type {
   AddConversationMemberCommand,
   AppendFailure,
@@ -14,7 +15,6 @@ import type {
   DeleteMessageCommand,
   EditedMessageSnapshot,
   EditMessageCommand,
-  Forbidden,
   InboxPollQuery,
   InboxPollSnapshot,
   InvalidInput,
@@ -211,6 +211,15 @@ export function sendMessage(
   return Effect.gen(function* () {
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
+    if (
+      command.artefactVersionIds !== undefined &&
+      command.artefactVersionIds.length > 0 &&
+      !principal.scopes.includes("artefacts:read")
+    ) {
+      return yield* Effect.fail(
+        new Forbidden({ reason: "missing artefacts:read scope" }),
+      );
+    }
     const unitOfWork = yield* UnitOfWork;
     return yield* unitOfWork.transaction(principal, (tx) =>
       tx.appendMessage(command),

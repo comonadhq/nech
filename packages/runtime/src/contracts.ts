@@ -5,8 +5,10 @@ import {
 } from "@nech/application";
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
+  AcceptHandoffInputSchema,
   AcceptRequestInputSchema,
   AddConversationMemberInputSchema,
+  AdminCancelHandoffInputSchema,
   AdminCancelRequestInputSchema,
   AdminCancelRequestResponseSchema,
   AdminRevokeArtefactInputSchema,
@@ -14,30 +16,44 @@ import {
   ApproveOAuthInputSchema,
   ApproveOAuthResponseSchema,
   ArchiveChannelInputSchema,
+  ArtefactRefBlockSchema,
+  AskHandoffClarificationInputSchema,
   AskRequestInputInputSchema,
+  CancelHandoffInputSchema,
   CancelRequestInputSchema,
+  CompleteHandoffInputSchema,
   CompleteRequestInputSchema,
   ConversationMembershipResponseSchema,
   CreateChannelInputSchema,
   CreateConnectionInputSchema,
   CreateConnectionResponseSchema,
   CreateDirectMessageInputSchema,
+  CreateHandoffInputSchema,
+  CreateHandoffResponseSchema,
   CreateRequestInputSchema,
   CreateRequestResponseSchema,
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
+  DeclineHandoffInputSchema,
   DeclineRequestInputSchema,
   DeleteMessageInputSchema,
   DeleteMessageResponseSchema,
   EditMessageInputSchema,
   EditMessageResponseSchema,
+  ExportHandoffInputSchema,
+  ExportHandoffResponseSchema,
   FailRequestInputSchema,
   GetArtefactInputSchema,
   GetArtefactResponseSchema,
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
+  GetHandoffExportInputSchema,
+  GetHandoffExportResponseSchema,
+  GetHandoffInputSchema,
+  GetHandoffResponseSchema,
   GetRequestStatusInputSchema,
   GetRequestStatusResponseSchema,
+  HandoffRefBlockSchema,
   HumanWorkspacesResponseSchema,
   InboxPollInputSchema,
   InboxPollResponseSchema,
@@ -59,6 +75,8 @@ import {
   ListConnectionsResponseSchema,
   ListDeliveriesInputSchema,
   ListDeliveriesResponseSchema,
+  ListHandoffsInputSchema,
+  ListHandoffsResponseSchema,
   ListMessageRevisionsInputSchema,
   ListMessageRevisionsResponseSchema,
   ListRequestsInputSchema,
@@ -74,6 +92,7 @@ import {
   OutputEncodingFailure,
   parseAcceptRequestCommand,
   parseAddConversationMemberCommand,
+  parseAdminCancelHandoffCommand,
   parseAdminCancelRequestCommand,
   parseAdminRevokeArtefactCommand,
   parseApproveOAuthCommand,
@@ -84,6 +103,7 @@ import {
   parseCreateChannelCommand,
   parseCreateConnectionCommand,
   parseCreateDirectMessageCommand,
+  parseCreateHandoffCommand,
   parseCreateRequestCommand,
   parseCreateWorkspaceCommand,
   parseDeclineRequestCommand,
@@ -91,6 +111,8 @@ import {
   parseEditMessageCommand,
   parseFailRequestCommand,
   parseGetArtefactQuery,
+  parseGetHandoffExportQuery,
+  parseGetHandoffQuery,
   parseGetRequestStatusQuery,
   parseInboxPollQuery,
   parseIssueCredentialCommand,
@@ -99,6 +121,7 @@ import {
   parseListArtefactsQuery,
   parseListConnectionCredentialsCommand,
   parseListDeliveriesQuery,
+  parseListHandoffsQuery,
   parseListMessageRevisionsQuery,
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
@@ -111,6 +134,7 @@ import {
   parseRedeemWorkspaceInviteCommand,
   parseRedriveDeliveriesCommand,
   parseRemoveConversationMemberCommand,
+  parseRequestHandoffExportCommand,
   parseRespondToRequestCommand,
   parseReturnRequestCommand,
   parseRevokeArtefactCommand,
@@ -122,12 +146,14 @@ import {
   parseSearchMessagesQuery,
   parseSendMessageCommand,
   parseSetSigningSecretCommand,
+  parseTransitionHandoffCommand,
   parseUpdateChannelCommand,
   parseUpdateChannelMemberRoleCommand,
   parseUpdateConnectionCommand,
   parseWorkspaceShellQuery,
   PreviewWorkspaceInviteInputSchema,
   PreviewWorkspaceInviteResponseSchema,
+  ProvideHandoffClarificationInputSchema,
   ProvideRequestInputInputSchema,
   PublishArtefactInputSchema,
   PublishArtefactResponseSchema,
@@ -140,6 +166,7 @@ import {
   RemoveConversationMemberInputSchema,
   RequestRefBlockSchema,
   RespondToRequestInputSchema,
+  ReturnHandoffResultInputSchema,
   ReturnRequestInputSchema,
   RevokeArtefactInputSchema,
   RevokeArtefactResponseSchema,
@@ -160,34 +187,39 @@ import {
   SetSigningSecretInputSchema,
   SetSigningSecretResponseSchema,
   toAdminCancelRequestWireRecord,
-  toGetArtefactWireRecord,
-  toListArtefactsWireRecord,
-  toPublishArtefactWireRecord,
-  toRevokeArtefactWireRecord,
   toChannelInstructionsWireRecord,
   toChannelInstructionVersionWireRecord,
   toConversationMembershipWireRecord,
   toCreatedConnectionWireRecord,
+  toCreateHandoffWireRecord,
   toCreateRequestWireRecord,
   toCreateWorkspaceWireRecord,
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
+  toExportHandoffWireRecord,
+  toGetArtefactWireRecord,
+  toGetHandoffExportWireRecord,
+  toGetHandoffWireRecord,
   toGetRequestStatusWireRecord,
   toInboxPollWireRecord,
   toIssuedCredentialWireRecord,
   toIssueStreamTicketWireRecord,
   toIssueWorkspaceInviteWireRecord,
+  toListArtefactsWireRecord,
   toListConnectionCredentialsWireRecord,
   toListConnectionsWireRecord,
   toListDeliveriesWireRecord,
+  toListHandoffsWireRecord,
   toListMessageRevisionsWireRecord,
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
   toPreviewWorkspaceInviteWireRecord,
+  toPublishArtefactWireRecord,
   toRedeemWorkspaceInviteWireRecord,
   toRedriveDeliveriesWireRecord,
+  toRevokeArtefactWireRecord,
   toRevokedConnectionWireRecord,
   toRevokedCredentialWireRecord,
   toRevokedSigningSecretWireRecord,
@@ -195,10 +227,12 @@ import {
   toSearchMessagesWireRecord,
   toSendMessageWireRecord,
   toSetSigningSecretWireRecord,
+  toTransitionHandoffWireRecord,
   toTransitionRequestWireRecord,
   toUpdatedConnectionWireRecord,
   toWorkspaceInviteSummaryWireRecord,
   toWorkspaceShellWireRecord,
+  TransitionHandoffResponseSchema,
   TransitionRequestResponseSchema,
   UpdateChannelInputSchema,
   UpdateChannelMemberRoleInputSchema,
@@ -206,9 +240,12 @@ import {
   UpdateConnectionResponseSchema,
   WorkspaceShellInputSchema,
   WorkspaceShellResponseSchema,
+  type AcceptHandoffInput,
   type AcceptRequestInput,
   type AddConversationMemberCommand,
   type AddConversationMemberInput,
+  type AdminCancelHandoffCommand,
+  type AdminCancelHandoffInput,
   type AdminCancelledRequestSnapshot,
   type AdminCancelRequestCommand,
   type AdminCancelRequestInput,
@@ -216,33 +253,19 @@ import {
   type AdminRevokeArtefactCommand,
   type AdminRevokeArtefactInput,
   type AdminRevokeArtefactResponse,
-  type ArtefactSummarySnapshot,
-  type ArtefactVersionSnapshot,
-  type GetArtefactInput,
-  type GetArtefactQuery,
-  type GetArtefactResponse,
-  type GetArtefactSnapshot,
-  type ListArtefactsInput,
-  type ListArtefactsQuery,
-  type ListArtefactsResponse,
-  type ListArtefactsSnapshot,
-  type PayloadTooLarge,
-  type PublishArtefactCommand,
-  type PublishArtefactInput,
-  type PublishArtefactResponse,
-  type PublishedArtefactSnapshot,
-  type RevokeArtefactCommand,
-  type RevokeArtefactInput,
-  type RevokeArtefactResponse,
-  type RevokedArtefactSnapshot,
   type ApproveOAuthCommand,
   type ApproveOAuthInput,
   type ApproveOAuthResponse,
   type ArchiveChannelInput,
+  type ArtefactSummarySnapshot,
+  type ArtefactVersionSnapshot,
+  type AskHandoffClarificationInput,
   type AskRequestInputInput,
+  type CancelHandoffInput,
   type CancelRequestInput,
   type ChannelInstructionsSnapshot,
   type ChannelInstructionVersionSnapshot,
+  type CompleteHandoffInput,
   type CompleteRequestInput,
   type ConnectionSummarySnapshot,
   type ConversationMembershipResponse,
@@ -257,8 +280,12 @@ import {
   type CreatedConnectionSnapshot,
   type CreateDirectMessageCommand,
   type CreateDirectMessageInput,
+  type CreatedHandoffSnapshot,
   type CreatedRequestSnapshot,
   type CreatedWorkspaceSnapshot,
+  type CreateHandoffCommand,
+  type CreateHandoffInput,
+  type CreateHandoffResponse,
   type CreateRequestCommand,
   type CreateRequestInput,
   type CreateRequestResponse,
@@ -266,6 +293,7 @@ import {
   type CreateWorkspaceInput,
   type CreateWorkspaceResponse,
   type CredentialSummarySnapshot,
+  type DeclineHandoffInput,
   type DeclineRequestInput,
   type DeletedMessageSnapshot,
   type DeleteMessageCommand,
@@ -277,12 +305,28 @@ import {
   type EditMessageCommand,
   type EditMessageInput,
   type EditMessageResponse,
+  type ExportHandoffInput,
+  type ExportHandoffResponse,
   type FailRequestInput,
+  type GetArtefactInput,
+  type GetArtefactQuery,
+  type GetArtefactResponse,
+  type GetArtefactSnapshot,
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
+  type GetHandoffExportInput,
+  type GetHandoffExportQuery,
+  type GetHandoffExportResponse,
+  type GetHandoffInput,
+  type GetHandoffQuery,
+  type GetHandoffResponse,
   type GetRequestStatusInput,
   type GetRequestStatusQuery,
   type GetRequestStatusResponse,
+  type HandoffDetailSnapshot,
+  type HandoffExportSnapshot,
+  type HandoffSummarySnapshot,
+  type HandoffTransitionSnapshot,
   type HumanWorkspacesResponse,
   type InboxPollInput,
   type InboxPollQuery,
@@ -298,6 +342,30 @@ import {
   type IssueStreamTicketInput,
   type IssueStreamTicketResponse,
   type IssueWorkspaceInviteCommand,
+  type ListArtefactsInput,
+  type ListArtefactsQuery,
+  type ListArtefactsResponse,
+  type ListArtefactsSnapshot,
+  type ListHandoffsInput,
+  type ListHandoffsQuery,
+  type ListHandoffsResponse,
+  type ListHandoffsSnapshot,
+  type PayloadTooLarge,
+  type ProvideHandoffClarificationInput,
+  type PublishArtefactCommand,
+  type PublishArtefactInput,
+  type PublishArtefactResponse,
+  type PublishedArtefactSnapshot,
+  type RequestedHandoffExportSnapshot,
+  type RequestHandoffExportCommand,
+  type ReturnHandoffResultInput,
+  type RevokeArtefactCommand,
+  type RevokeArtefactInput,
+  type RevokeArtefactResponse,
+  type RevokedArtefactSnapshot,
+  type TransitionedHandoffSnapshot,
+  type TransitionHandoffCommand,
+  type TransitionHandoffResponse,
   type IssueWorkspaceInviteInput,
   type IssueWorkspaceInviteResponse,
   type JoinChannelInput,
@@ -1323,6 +1391,175 @@ export const adminRevokeArtefactContract: ContractBridge<
   {
     input: "AdminRevokeArtefactInput",
     output: "AdminRevokeArtefactResponse",
+  },
+);
+
+export const createHandoffContract: ContractBridge<
+  CreateHandoffInput,
+  CreateHandoffResponse
+> = createContractBridge(
+  "handoffs.create",
+  CreateHandoffInputSchema,
+  CreateHandoffResponseSchema,
+  {
+    input: "CreateHandoffInput",
+    output: "CreateHandoffResponse",
+  },
+);
+
+export const listHandoffsContract: ContractBridge<
+  ListHandoffsInput,
+  ListHandoffsResponse
+> = createContractBridge(
+  "handoffs.list",
+  ListHandoffsInputSchema,
+  ListHandoffsResponseSchema,
+  {
+    input: "ListHandoffsInput",
+    output: "ListHandoffsResponse",
+  },
+);
+
+export const getHandoffContract: ContractBridge<
+  GetHandoffInput,
+  GetHandoffResponse
+> = createContractBridge(
+  "handoffs.get",
+  GetHandoffInputSchema,
+  GetHandoffResponseSchema,
+  {
+    input: "GetHandoffInput",
+    output: "GetHandoffResponse",
+  },
+);
+
+export const acceptHandoffContract: ContractBridge<
+  AcceptHandoffInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.accept",
+  AcceptHandoffInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "AcceptHandoffInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const askHandoffClarificationContract: ContractBridge<
+  AskHandoffClarificationInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.askClarification",
+  AskHandoffClarificationInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "AskHandoffClarificationInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const provideHandoffClarificationContract: ContractBridge<
+  ProvideHandoffClarificationInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.provideClarification",
+  ProvideHandoffClarificationInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "ProvideHandoffClarificationInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const returnHandoffResultContract: ContractBridge<
+  ReturnHandoffResultInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.returnResult",
+  ReturnHandoffResultInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "ReturnHandoffResultInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const completeHandoffContract: ContractBridge<
+  CompleteHandoffInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.complete",
+  CompleteHandoffInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "CompleteHandoffInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const declineHandoffContract: ContractBridge<
+  DeclineHandoffInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.decline",
+  DeclineHandoffInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "DeclineHandoffInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const cancelHandoffContract: ContractBridge<
+  CancelHandoffInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.cancel",
+  CancelHandoffInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "CancelHandoffInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const adminCancelHandoffContract: ContractBridge<
+  AdminCancelHandoffInput,
+  TransitionHandoffResponse
+> = createContractBridge(
+  "handoffs.adminCancel",
+  AdminCancelHandoffInputSchema,
+  TransitionHandoffResponseSchema,
+  {
+    input: "AdminCancelHandoffInput",
+    output: "TransitionHandoffResponse",
+  },
+);
+
+export const exportHandoffContract: ContractBridge<
+  ExportHandoffInput,
+  ExportHandoffResponse
+> = createContractBridge(
+  "handoffs.export",
+  ExportHandoffInputSchema,
+  ExportHandoffResponseSchema,
+  {
+    input: "ExportHandoffInput",
+    output: "ExportHandoffResponse",
+  },
+);
+
+export const getHandoffExportContract: ContractBridge<
+  GetHandoffExportInput,
+  GetHandoffExportResponse
+> = createContractBridge(
+  "handoffs.getExport",
+  GetHandoffExportInputSchema,
+  GetHandoffExportResponseSchema,
+  {
+    input: "GetHandoffExportInput",
+    output: "GetHandoffExportResponse",
   },
 );
 
@@ -2555,6 +2792,246 @@ export function encodeRevokedArtefact(
   );
 }
 
+function isValidHandoffSummaryDates(summary: HandoffSummarySnapshot): boolean {
+  return (
+    isValidDate(summary.closedAt) &&
+    isValidDate(summary.createdAt) &&
+    isValidDate(summary.updatedAt)
+  );
+}
+
+function isValidHandoffTransitionDates(
+  transition: HandoffTransitionSnapshot,
+): boolean {
+  return isValidDate(transition.createdAt);
+}
+
+function isValidHandoffExportDates(exp: HandoffExportSnapshot): boolean {
+  return (
+    isValidDate(exp.completedAt) &&
+    isValidDate(exp.createdAt) &&
+    isValidDate(exp.updatedAt)
+  );
+}
+
+export function decodeCreateHandoffInput(
+  raw: unknown,
+): Effect.Effect<CreateHandoffCommand, InvalidInput> {
+  return createHandoffContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateHandoffCommand));
+}
+
+export function encodeCreateHandoff(
+  snapshot: CreatedHandoffSnapshot,
+): Effect.Effect<CreateHandoffResponse, OutputEncodingFailure> {
+  if (!isValidHandoffSummaryDates(snapshot.handoff)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "created handoff contains invalid timestamp",
+      }),
+    );
+  }
+  return createHandoffContract.encodeOutput(
+    toCreateHandoffWireRecord(snapshot),
+  );
+}
+
+export function decodeListHandoffsInput(
+  raw: unknown,
+): Effect.Effect<ListHandoffsQuery, InvalidInput> {
+  return listHandoffsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListHandoffsQuery));
+}
+
+export function encodeListHandoffs(
+  snapshot: ListHandoffsSnapshot,
+): Effect.Effect<ListHandoffsResponse, OutputEncodingFailure> {
+  if (!snapshot.handoffs.every(isValidHandoffSummaryDates)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "handoff list contains invalid timestamp",
+      }),
+    );
+  }
+  return listHandoffsContract.encodeOutput(toListHandoffsWireRecord(snapshot));
+}
+
+export function decodeGetHandoffInput(
+  raw: unknown,
+): Effect.Effect<GetHandoffQuery, InvalidInput> {
+  return getHandoffContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseGetHandoffQuery));
+}
+
+export function encodeGetHandoff(
+  snapshot: HandoffDetailSnapshot,
+): Effect.Effect<GetHandoffResponse, OutputEncodingFailure> {
+  if (
+    !isValidHandoffSummaryDates(snapshot.handoff) ||
+    !snapshot.transitions.every(isValidHandoffTransitionDates) ||
+    !snapshot.exports.every(isValidHandoffExportDates)
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "handoff detail contains invalid timestamp",
+      }),
+    );
+  }
+  return getHandoffContract.encodeOutput(toGetHandoffWireRecord(snapshot));
+}
+
+export function decodeAcceptHandoffInput(
+  raw: unknown,
+): Effect.Effect<TransitionHandoffCommand, InvalidInput> {
+  return acceptHandoffContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) => parseTransitionHandoffCommand("accept", input)),
+    );
+}
+
+export function decodeAskHandoffClarificationInput(
+  raw: unknown,
+): Effect.Effect<TransitionHandoffCommand, InvalidInput> {
+  return askHandoffClarificationContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) =>
+        parseTransitionHandoffCommand("ask_clarification", input),
+      ),
+    );
+}
+
+export function decodeProvideHandoffClarificationInput(
+  raw: unknown,
+): Effect.Effect<TransitionHandoffCommand, InvalidInput> {
+  return provideHandoffClarificationContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) =>
+        parseTransitionHandoffCommand("provide_clarification", input),
+      ),
+    );
+}
+
+export function decodeReturnHandoffResultInput(
+  raw: unknown,
+): Effect.Effect<TransitionHandoffCommand, InvalidInput> {
+  return returnHandoffResultContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) =>
+        parseTransitionHandoffCommand("return_result", input),
+      ),
+    );
+}
+
+export function decodeCompleteHandoffInput(
+  raw: unknown,
+): Effect.Effect<TransitionHandoffCommand, InvalidInput> {
+  return completeHandoffContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) =>
+        parseTransitionHandoffCommand("complete", input),
+      ),
+    );
+}
+
+export function decodeDeclineHandoffInput(
+  raw: unknown,
+): Effect.Effect<TransitionHandoffCommand, InvalidInput> {
+  return declineHandoffContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) =>
+        parseTransitionHandoffCommand("decline", input),
+      ),
+    );
+}
+
+export function decodeCancelHandoffInput(
+  raw: unknown,
+): Effect.Effect<TransitionHandoffCommand, InvalidInput> {
+  return cancelHandoffContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) => parseTransitionHandoffCommand("cancel", input)),
+    );
+}
+
+export function decodeAdminCancelHandoffInput(
+  raw: unknown,
+): Effect.Effect<AdminCancelHandoffCommand, InvalidInput> {
+  return adminCancelHandoffContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAdminCancelHandoffCommand));
+}
+
+export function encodeTransitionHandoff(
+  snapshot: TransitionedHandoffSnapshot,
+): Effect.Effect<TransitionHandoffResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.closedAt) || !isValidDate(snapshot.updatedAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "transitioned handoff contains invalid timestamp",
+      }),
+    );
+  }
+  return acceptHandoffContract.encodeOutput(
+    toTransitionHandoffWireRecord(snapshot),
+  );
+}
+
+export function decodeExportHandoffInput(
+  raw: unknown,
+): Effect.Effect<RequestHandoffExportCommand, InvalidInput> {
+  return exportHandoffContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRequestHandoffExportCommand));
+}
+
+export function encodeExportHandoff(
+  snapshot: RequestedHandoffExportSnapshot,
+): Effect.Effect<ExportHandoffResponse, OutputEncodingFailure> {
+  if (!isValidHandoffExportDates(snapshot.export)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "handoff export contains invalid timestamp",
+      }),
+    );
+  }
+  return exportHandoffContract.encodeOutput(
+    toExportHandoffWireRecord(snapshot),
+  );
+}
+
+export function decodeGetHandoffExportInput(
+  raw: unknown,
+): Effect.Effect<GetHandoffExportQuery, InvalidInput> {
+  return getHandoffExportContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseGetHandoffExportQuery));
+}
+
+export function encodeGetHandoffExport(
+  snapshot: HandoffExportSnapshot,
+): Effect.Effect<GetHandoffExportResponse, OutputEncodingFailure> {
+  if (!isValidHandoffExportDates(snapshot)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "handoff export contains invalid timestamp",
+      }),
+    );
+  }
+  return getHandoffExportContract.encodeOutput(
+    toGetHandoffExportWireRecord(snapshot),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -2781,9 +3258,20 @@ export function renderContractsGeneratedSource(): string {
   const getArtefactDefs = isRecord(getArtefactContract.outputJsonSchema.$defs)
     ? getArtefactContract.outputJsonSchema.$defs
     : {};
+  const getHandoffDefs = isRecord(getHandoffContract.outputJsonSchema.$defs)
+    ? getHandoffContract.outputJsonSchema.$defs
+    : {};
   const requestRefBlockSchema = toPublishedJsonSchema(
     RequestRefBlockSchema,
     "RequestRefBlock",
+  );
+  const artefactRefBlockSchema = toPublishedJsonSchema(
+    ArtefactRefBlockSchema,
+    "ArtefactRefBlock",
+  );
+  const handoffRefBlockSchema = toPublishedJsonSchema(
+    HandoffRefBlockSchema,
+    "HandoffRefBlock",
   );
 
   const declarations: readonly string[] = [
@@ -2796,6 +3284,8 @@ export function renderContractsGeneratedSource(): string {
       extractArrayItemSchema(sendMessageContract.inputJsonSchema, "blocks"),
     ),
     renderNamedInterface("RequestRefBlockDto", requestRefBlockSchema),
+    renderNamedInterface("ArtefactRefBlockDto", artefactRefBlockSchema),
+    renderNamedInterface("HandoffRefBlockDto", handoffRefBlockSchema),
     renderNamedInterface(
       "StoredBlockDto",
       extractArrayItemSchema(
@@ -3419,6 +3909,118 @@ export function renderContractsGeneratedSource(): string {
       "AdminRevokeArtefactResponseDto",
       adminRevokeArtefactContract.outputJsonSchema,
     ),
+    renderNamedInterface(
+      "HandoffSummaryDto",
+      extractPropertySchema(getHandoffContract.outputJsonSchema, "handoff"),
+      getHandoffDefs,
+    ),
+    renderNamedInterface(
+      "HandoffReturnConversationDto",
+      extractPropertySchema(
+        getHandoffContract.outputJsonSchema,
+        "returnConversation",
+      ),
+      getHandoffDefs,
+    ),
+    renderNamedInterface(
+      "HandoffManifestItemDto",
+      extractArrayItemSchema(getHandoffContract.outputJsonSchema, "items"),
+      getHandoffDefs,
+    ),
+    renderNamedInterface(
+      "HandoffTransitionDto",
+      extractArrayItemSchema(
+        getHandoffContract.outputJsonSchema,
+        "transitions",
+      ),
+      getHandoffDefs,
+    ),
+    renderNamedInterface(
+      "HandoffExportDto",
+      extractArrayItemSchema(getHandoffContract.outputJsonSchema, "exports"),
+      getHandoffDefs,
+    ),
+    renderNamedInterface(
+      "HandoffManifestDto",
+      extractPropertySchema(getHandoffContract.outputJsonSchema, "manifest"),
+      getHandoffDefs,
+    ),
+    renderNamedInterface(
+      "CreateHandoffInputDto",
+      createHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateHandoffResponseDto",
+      createHandoffContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListHandoffsInputDto",
+      listHandoffsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListHandoffsResponseDto",
+      listHandoffsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetHandoffInputDto",
+      getHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetHandoffResponseDto",
+      getHandoffContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AcceptHandoffInputDto",
+      acceptHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AskHandoffClarificationInputDto",
+      askHandoffClarificationContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ProvideHandoffClarificationInputDto",
+      provideHandoffClarificationContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ReturnHandoffResultInputDto",
+      returnHandoffResultContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CompleteHandoffInputDto",
+      completeHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DeclineHandoffInputDto",
+      declineHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelHandoffInputDto",
+      cancelHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AdminCancelHandoffInputDto",
+      adminCancelHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "TransitionHandoffResponseDto",
+      acceptHandoffContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ExportHandoffInputDto",
+      exportHandoffContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ExportHandoffResponseDto",
+      exportHandoffContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetHandoffExportInputDto",
+      getHandoffExportContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetHandoffExportResponseDto",
+      getHandoffExportContract.outputJsonSchema,
+    ),
   ];
 
   const jsonSchemaConsts: readonly string[] = [
@@ -3472,6 +4074,8 @@ export function renderContractsGeneratedSource(): string {
     '  "DELIVERY_UNAVAILABLE",',
     '  "REQUEST_UNAVAILABLE",',
     '  "ARTEFACT_UNAVAILABLE",',
+    '  "HANDOFF_UNAVAILABLE",',
+    '  "HANDOFF_EXPORT_UNAVAILABLE",',
     '  "PAYLOAD_TOO_LARGE",',
     '  "CONFLICT",',
     '  "INVALID_TRANSITION",',

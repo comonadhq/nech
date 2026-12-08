@@ -1,0 +1,819 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  authenticateBearerToken,
+  authenticateHumanJwt,
+  authorizeWorkerArtefactScan,
+  authorizeWorkerHandoffExport,
+  computeSha256Hex,
+  generateArtefactId,
+  generateArtefactVersionId,
+  hashBearerToken,
+  parseConversationId,
+  parseHandoffExportId,
+  parseIdempotencyKey,
+  parseParticipantId,
+  parseWorkspaceId,
+  type ConversationId,
+  type HumanPrincipal,
+  type MachinePrincipal,
+} from "@nech/auth";
+import postgres from "postgres";
+import {
+  adminCancelHandoff,
+  appendMessage,
+  archiveChannelInTx,
+  claimArtefactScan,
+  claimHandoffExport,
+  completeArtefactScan,
+  completeHandoffExport,
+  createPgArtefactScanLookupStore,
+  createPgCredentialLookupStore,
+  createPgHandoffExportLookupStore,
+  createRealtimeListener,
+  createRlsDb,
+  deleteMessage,
+  editMessage,
+  getArtefact,
+  getHandoff,
+  getHandoffExport,
+  listArtefacts,
+  listDueHandoffExportsForWorker,
+  listHandoffs,
+  listMessageRevisions,
+  loadHandoffExportContext,
+  parseRealtimeNotification,
+  publishArtefactVersion,
+  requestHandoffExport,
+  resolveArtefactDownload,
+  revokeArtefact,
+  transitionHandoff,
+  createHandoff,
+  withRlsTransaction,
+  type RealtimeNotification,
+  type RlsDb,
+} from "../src";
+import {
+  ADMIN_URL,
+  RUNTIME_URL,
+  WORKER_RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
+
+const jwtVerifier = createTestHumanJwtVerifier();
+
+function must<T>(
+  result:
+    | { readonly ok: true; readonly value: T }
+    | { readonly ok: false; readonly error: string },
+): T {
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+}
+
+describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction, requester-scoped ZIP exports, message artefact_ref attachments, M4 NOTIFY, and zero-deadlock stress", () => {
+  let admin: postgres.Sql;
+  let rlsDb: RlsDb;
+  let workerDb: RlsDb;
+  let lookupStore: ReturnType<typeof createPgCredentialLookupStore>;
+  let exportLookup: ReturnType<typeof createPgHandoffExportLookupStore>;
+  let scanLookup: ReturnType<typeof createPgArtefactScanLookupStore>;
+
+  const wsAId = must(parseWorkspaceId(randomUUID()));
+  const wsBId = must(parseWorkspaceId(randomUUID()));
+  const ownerUserId = randomUUID();
+  const recipientUserId = randomUUID();
+  const thirdMemberUserId = randomUUID();
+  const outsiderUserId = randomUUID();
+
+  const ownerPartId = must(parseParticipantId(randomUUID()));
+  const recipientPartId = must(parseParticipantId(randomUUID()));
+  const thirdMemberPartId = must(parseParticipantId(randomUUID()));
+  const outsiderPartId = must(parseParticipantId(randomUUID()));
+  const noMsgScopePartId = must(parseParticipantId(randomUUID()));
+  const noMsgConnId = randomUUID();
+  const noMsgCredId = randomUUID();
+  const noMsgToken = `nech_pat_b13_nomsg_${randomBytes(16).toString("hex")}`;
+
+  const returnConvId = must(parseConversationId(randomUUID()));
+  const privateSrcConvId = must(parseConversationId(randomUUID()));
+  const archivedSrcConvId = must(parseConversationId(randomUUID()));
+  const foreignConvId = must(parseConversationId(randomUUID()));
+
+  let owner: HumanPrincipal;
+  let recipient: HumanPrincipal;
+  let thirdMember: HumanPrincipal;
+  let noMsgScopeAgent: MachinePrincipal;
+
+  async function seedCleanArtefact(
+    caller: HumanPrincipal,
+    conversationId: ConversationId,
+    filename: string,
+    bodyText: string,
+  ) {
+    const bytes = Buffer.from(bodyText, "utf8");
+    const sha256 = computeSha256Hex(bytes);
+    const artId = generateArtefactId();
+    const verId = generateArtefactVersionId();
+    const pub = await publishArtefactVersion(rlsDb, caller, {
+      conversationId,
+      artefactId: artId,
+      versionId: verId,
+      isNewArtefact: true,
+      requestId: null,
+      sourceMessageId: null,
+      title: `Title ${filename}`,
+      description: null,
+      filename,
+      declaredMimeType: "text/plain",
+      detectedMimeType: "text/plain",
+      sizeBytes: bytes.byteLength,
+      sha256,
+      idempotencyKey: must(parseIdempotencyKey(`seed-art-${randomUUID()}`)),
+    });
+    expect(pub.ok).toBe(true);
+    if (!pub.ok) throw new Error(pub.error.reason);
+
+    const wPrincipal = await authorizeWorkerArtefactScan(
+      scanLookup,
+      wsAId,
+      pub.value.version.id,
+    );
+    expect(wPrincipal.ok).toBe(true);
+    if (!wPrincipal.ok) throw new Error(wPrincipal.error.reason);
+
+    const claimed = await claimArtefactScan(workerDb, wPrincipal.value, 90);
+    expect(claimed.ok).toBe(true);
+    if (!claimed.ok || claimed.value.kind !== "claimed") {
+      throw new Error("failed to claim artefact scan");
+    }
+    const completed = await completeArtefactScan(workerDb, wPrincipal.value, {
+      artefactVersionId: pub.value.version.id,
+      leaseToken: claimed.value.claim.scanLeaseToken,
+      resultStatus: "clean",
+      scanEngine: "test-av",
+      scanVerdict: "clean",
+      retryDelaySeconds: 15,
+    });
+    expect(completed.ok).toBe(true);
+    return {
+      artefactId: pub.value.artefact.id,
+      versionId: pub.value.version.id,
+      sha256,
+      sizeBytes: bytes.byteLength,
+    };
+  }
+
+  beforeAll(async () => {
+    admin = postgres(ADMIN_URL, { max: 4, prepare: false, onnotice: () => {} });
+    rlsDb = createRlsDb({ connectionString: RUNTIME_URL, max: 12 });
+    workerDb = createRlsDb({ connectionString: WORKER_RUNTIME_URL, max: 6 });
+    lookupStore = createPgCredentialLookupStore(rlsDb);
+    exportLookup = createPgHandoffExportLookupStore(workerDb);
+    scanLookup = createPgArtefactScanLookupStore(workerDb);
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsAId}::uuid, ${`b13-db-a-${wsAId.slice(0, 8)}`}, 'B13 DB WS A'),
+      (${wsBId}::uuid, ${`b13-db-b-${wsBId.slice(0, 8)}`}, 'B13 DB WS B')`;
+
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${ownerPartId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Alice Owner'),
+      (${recipientPartId}::uuid, ${wsAId}::uuid, 'human', 'member', ${recipientUserId}::uuid, 'Bob Recipient'),
+      (${thirdMemberPartId}::uuid, ${wsAId}::uuid, 'human', 'member', ${thirdMemberUserId}::uuid, 'Carol Third'),
+      (${noMsgScopePartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'HandoffOnly Agent'),
+      (${outsiderPartId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${outsiderUserId}::uuid, 'Dave Outsider')`;
+
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${noMsgConnId}::uuid, ${wsAId}::uuid, ${noMsgScopePartId}::uuid, 'mcp', 'chatgpt')`;
+
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${noMsgCredId}::uuid, ${wsAId}::uuid, ${noMsgScopePartId}::uuid, ${noMsgConnId}::uuid, 'machine', ${hashBearerToken(noMsgToken)}, array['handoffs:read', 'handoffs:write'])`;
+
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${returnConvId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${privateSrcConvId}::uuid, ${wsAId}::uuid, 'private_channel'),
+      (${archivedSrcConvId}::uuid, ${wsAId}::uuid, 'private_channel'),
+      (${foreignConvId}::uuid, ${wsBId}::uuid, 'public_channel')`;
+
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${returnConvId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Return channel'),
+      (${privateSrcConvId}::uuid, ${wsAId}::uuid, 'vault', 'Vault', 'Private evidence'),
+      (${archivedSrcConvId}::uuid, ${wsAId}::uuid, 'legacy-src', 'Legacy Source', 'Archived source'),
+      (${foreignConvId}::uuid, ${wsBId}::uuid, 'general', 'Foreign', 'WS B')`;
+
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${returnConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${returnConvId}::uuid, ${recipientPartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${returnConvId}::uuid, ${thirdMemberPartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${returnConvId}::uuid, ${noMsgScopePartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${privateSrcConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${privateSrcConvId}::uuid, ${recipientPartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${privateSrcConvId}::uuid, ${noMsgScopePartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${archivedSrcConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${archivedSrcConvId}::uuid, ${recipientPartId}::uuid, 'member'),
+      (${wsBId}::uuid, ${foreignConvId}::uuid, ${outsiderPartId}::uuid, 'owner')`;
+
+    const ownerAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      lookupStore,
+      signHumanTestJwt(ownerUserId),
+      wsAId,
+    );
+    const recipientAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      lookupStore,
+      signHumanTestJwt(recipientUserId),
+      wsAId,
+    );
+    const thirdAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      lookupStore,
+      signHumanTestJwt(thirdMemberUserId),
+      wsAId,
+    );
+    const noMsgAuth = await authenticateBearerToken(
+      lookupStore,
+      noMsgToken,
+      wsAId,
+    );
+    if (
+      !ownerAuth.ok ||
+      !recipientAuth.ok ||
+      !thirdAuth.ok ||
+      !noMsgAuth.ok ||
+      noMsgAuth.value.kind !== "machine"
+    ) {
+      throw new Error("failed to authenticate B13 DB test principals");
+    }
+    owner = ownerAuth.value;
+    recipient = recipientAuth.value;
+    thirdMember = thirdAuth.value;
+    noMsgScopeAgent = noMsgAuth.value;
+  });
+
+  afterAll(async () => {
+    await rlsDb.close();
+    await workerDb.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  test("enforces dual-party source membership, supports archived read-only source evidence, and applies access_lost-first redaction over deleted/revoked/quarantined", async () => {
+    const privMsg = await appendMessage(rlsDb, owner, {
+      conversationId: privateSrcConvId,
+      idempotencyKey: must(parseIdempotencyKey(`priv-msg-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "TOP SECRET PRIVATE EVIDENCE" }],
+    });
+    expect(privMsg.ok).toBe(true);
+    if (!privMsg.ok) return;
+
+    const archMsg = await appendMessage(rlsDb, owner, {
+      conversationId: archivedSrcConvId,
+      idempotencyKey: must(parseIdempotencyKey(`arch-msg-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "Archived evidence line" }],
+    });
+    expect(archMsg.ok).toBe(true);
+    if (!archMsg.ok) return;
+
+    const archivedRes = await withRlsTransaction(rlsDb, owner, (tx) =>
+      archiveChannelInTx(tx, owner, archivedSrcConvId),
+    );
+    expect(archivedRes.ok).toBe(true);
+
+    const privArt = await seedCleanArtefact(
+      owner,
+      privateSrcConvId,
+      "secret-plan.txt",
+      "private artefact bytes",
+    );
+
+    const rejectedThirdParty = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: thirdMemberPartId,
+      requestId: null,
+      title: "Must reject non-member recipient",
+      objective: "Fail closed",
+      summary: "Carol is not in privateSrcConvId",
+      expectedResult: "Rejected",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: privateSrcConvId,
+          messageId: privMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`ho-reject-${randomUUID()}`)),
+    });
+    expect(rejectedThirdParty.ok).toBe(false);
+    if (!rejectedThirdParty.ok) {
+      expect(rejectedThirdParty.error._tag).toBe("ConversationUnavailable");
+    }
+
+    const created = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Cross-channel handoff",
+      objective: "Transfer evidence from vault and archive",
+      summary: "Both Alice and Bob are in vault and archived legacy-src",
+      expectedResult: "Bob confirms review",
+      decisions: ["Keep vault private"],
+      constraints: ["Redact on membership loss"],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: privateSrcConvId,
+          messageId: privMsg.value.id,
+          note: "Key finding",
+        },
+        {
+          itemKind: "artefact_version",
+          sourceConversationId: privateSrcConvId,
+          artefactId: privArt.artefactId,
+          artefactVersionId: privArt.versionId,
+          note: "Spec file",
+        },
+        {
+          itemKind: "message",
+          sourceConversationId: archivedSrcConvId,
+          messageId: archMsg.value.id,
+          note: "Historical context",
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`ho-ok-${randomUUID()}`)),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.replayed).toBe(false);
+    const handoffId = created.value.handoff.id;
+
+    const bobInitial = await getHandoff(rlsDb, recipient, handoffId);
+    expect(bobInitial.ok).toBe(true);
+    if (!bobInitial.ok) return;
+    expect(bobInitial.value.items.every((i) => !i.redacted)).toBe(true);
+
+    const carolView = await getHandoff(rlsDb, thirdMember, handoffId);
+    expect(carolView.ok).toBe(true);
+    if (!carolView.ok) return;
+    for (const item of carolView.value.items) {
+      expect(item.redacted).toBe(true);
+      if (item.redacted) {
+        expect(item.reason).toBe("access_lost");
+        expect(item.sourceConversationId).toBeUndefined();
+        expect(item.messageId).toBeUndefined();
+        expect(item.artefactId).toBeUndefined();
+        expect(item.artefactVersionId).toBeUndefined();
+      }
+    }
+    expect(JSON.stringify(carolView.value)).not.toContain(
+      "TOP SECRET PRIVATE EVIDENCE",
+    );
+    expect(JSON.stringify(carolView.value)).not.toContain("secret-plan.txt");
+
+    const noMsgView = await getHandoff(rlsDb, noMsgScopeAgent, handoffId);
+    expect(noMsgView.ok).toBe(true);
+    if (!noMsgView.ok) return;
+    for (const item of noMsgView.value.items) {
+      expect(item.redacted).toBe(true);
+      if (item.redacted) {
+        expect(item.reason).toBe("access_lost");
+        expect(item.sourceConversationId).toBeUndefined();
+      }
+    }
+
+    const delMsg = await deleteMessage(rlsDb, owner, {
+      conversationId: privateSrcConvId,
+      messageId: privMsg.value.id,
+    });
+    expect(delMsg.ok).toBe(true);
+    const revArt = await revokeArtefact(rlsDb, owner, {
+      artefactId: privArt.artefactId,
+      versionNumber: null,
+      reason: "superseded",
+    });
+    expect(revArt.ok).toBe(true);
+
+    const bobAfterDeleteAndRevoke = await getHandoff(
+      rlsDb,
+      recipient,
+      handoffId,
+    );
+    expect(bobAfterDeleteAndRevoke.ok).toBe(true);
+    if (!bobAfterDeleteAndRevoke.ok) return;
+    const item1 = bobAfterDeleteAndRevoke.value.items[0];
+    const item2 = bobAfterDeleteAndRevoke.value.items[1];
+    expect(item1?.redacted).toBe(true);
+    if (item1?.redacted) {
+      expect(item1.reason).toBe("deleted");
+      expect(item1.messageId).toBe(privMsg.value.id);
+    }
+    expect(item2?.redacted).toBe(true);
+    if (item2?.redacted) {
+      expect(item2.reason).toBe("revoked");
+      expect(item2.artefactId).toBe(privArt.artefactId);
+    }
+
+    const carolAfterDeleteAndRevoke = await getHandoff(
+      rlsDb,
+      thirdMember,
+      handoffId,
+    );
+    expect(carolAfterDeleteAndRevoke.ok).toBe(true);
+    if (!carolAfterDeleteAndRevoke.ok) return;
+    for (const item of carolAfterDeleteAndRevoke.value.items) {
+      expect(item.redacted).toBe(true);
+      if (item.redacted) {
+        expect(item.reason).toBe("access_lost");
+        expect(item.sourceConversationId).toBeUndefined();
+        expect(item.messageId).toBeUndefined();
+        expect(item.artefactId).toBeUndefined();
+      }
+    }
+  });
+
+  test("executes full 7-state lifecycle, server-built artefact_ref message attachments preserved on text edit, requester-scoped export completion, M4 NOTIFY <= 220B, and 0-deadlock concurrent multi-conversation handoffs", async () => {
+    const notifications: { raw: string; parsed: RealtimeNotification }[] = [];
+    const listener = await createRealtimeListener({
+      connectionString: RUNTIME_URL,
+      onNotification: (raw) => {
+        const parsed = parseRealtimeNotification(raw);
+        if (parsed.ok) {
+          notifications.push({ raw, parsed: parsed.value });
+        }
+      },
+    });
+    expect(listener.ok).toBe(true);
+    if (!listener.ok) return;
+
+    try {
+      const cleanArt = await seedCleanArtefact(
+        owner,
+        returnConvId,
+        "report.txt",
+        "clean attachment body",
+      );
+
+      const attachedMsg = await appendMessage(rlsDb, owner, {
+        conversationId: returnConvId,
+        idempotencyKey: must(parseIdempotencyKey(`attach-msg-${randomUUID()}`)),
+        blocks: [{ type: "text", text: "See attached report" }],
+        artefactVersionIds: [cleanArt.versionId],
+      });
+      expect(attachedMsg.ok).toBe(true);
+      if (!attachedMsg.ok) return;
+
+      const conflictAttach = await appendMessage(rlsDb, owner, {
+        conversationId: returnConvId,
+        idempotencyKey: must(parseIdempotencyKey(`attach-msg-conflict`)),
+        blocks: [{ type: "text", text: "First" }],
+        artefactVersionIds: [cleanArt.versionId],
+      });
+      expect(conflictAttach.ok).toBe(true);
+      const conflictAttach2 = await appendMessage(rlsDb, owner, {
+        conversationId: returnConvId,
+        idempotencyKey: must(parseIdempotencyKey(`attach-msg-conflict`)),
+        blocks: [{ type: "text", text: "First" }],
+      });
+      expect(conflictAttach2.ok).toBe(false);
+      if (!conflictAttach2.ok) {
+        expect(conflictAttach2.error._tag).toBe("IdempotencyConflict");
+      }
+
+      const edited = await editMessage(rlsDb, owner, {
+        conversationId: returnConvId,
+        messageId: attachedMsg.value.id,
+        blocks: [{ type: "text", text: "Updated caption text" }],
+      });
+      expect(edited.ok).toBe(true);
+      if (!edited.ok) return;
+      expect(edited.value.blocks).toHaveLength(2);
+      expect(edited.value.blocks[0]).toEqual({
+        type: "text",
+        text: "Updated caption text",
+      });
+      expect(edited.value.blocks[1]?.type).toBe("artefact_ref");
+
+      const revs = await listMessageRevisions(
+        rlsDb,
+        owner,
+        returnConvId,
+        attachedMsg.value.id,
+      );
+      expect(revs.ok).toBe(true);
+      if (!revs.ok) return;
+      expect(revs.value.revisions[0]?.previousBlocks).toHaveLength(2);
+      expect(revs.value.revisions[0]?.previousBlocks[1]?.type).toBe(
+        "artefact_ref",
+      );
+
+      const created = await createHandoff(rlsDb, owner, {
+        conversationId: returnConvId,
+        recipientParticipantId: recipientPartId,
+        requestId: null,
+        title: "Full lifecycle handoff",
+        objective: "Walk all states",
+        summary: "Summary",
+        expectedResult: "Done",
+        decisions: [],
+        constraints: [],
+        openQuestions: [],
+        citations: [],
+        items: [
+          {
+            itemKind: "artefact_version",
+            sourceConversationId: returnConvId,
+            artefactId: cleanArt.artefactId,
+            artefactVersionId: cleanArt.versionId,
+            note: null,
+          },
+        ],
+        idempotencyKey: must(parseIdempotencyKey(`ho-life-${randomUUID()}`)),
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+      const handoffId = created.value.handoff.id;
+
+      const t1 = await transitionHandoff(rlsDb, recipient, {
+        handoffId,
+        action: "accept",
+        note: "On it",
+        resultSummary: null,
+        idempotencyKey: must(parseIdempotencyKey(`t1-${randomUUID()}`)),
+      });
+      expect(t1.ok && t1.value.toStatus === "accepted").toBe(true);
+
+      const t2 = await transitionHandoff(rlsDb, recipient, {
+        handoffId,
+        action: "ask_clarification",
+        note: "Confirm window?",
+        resultSummary: null,
+        idempotencyKey: must(parseIdempotencyKey(`t2-${randomUUID()}`)),
+      });
+      expect(t2.ok && t2.value.toStatus === "needs_clarification").toBe(true);
+
+      const t3 = await transitionHandoff(rlsDb, owner, {
+        handoffId,
+        action: "provide_clarification",
+        note: "02:00 UTC",
+        resultSummary: null,
+        idempotencyKey: must(parseIdempotencyKey(`t3-${randomUUID()}`)),
+      });
+      expect(t3.ok && t3.value.toStatus === "accepted").toBe(true);
+
+      const t4 = await transitionHandoff(rlsDb, recipient, {
+        handoffId,
+        action: "return_result",
+        note: "Completed rollout",
+        resultSummary: "All checks green in production",
+        idempotencyKey: must(parseIdempotencyKey(`t4-${randomUUID()}`)),
+      });
+      expect(t4.ok && t4.value.toStatus === "returned").toBe(true);
+
+      const t5 = await transitionHandoff(rlsDb, owner, {
+        handoffId,
+        action: "complete",
+        note: "Verified",
+        resultSummary: null,
+        idempotencyKey: must(parseIdempotencyKey(`t5-${randomUUID()}`)),
+      });
+      expect(t5.ok && t5.value.toStatus === "completed").toBe(true);
+
+      const terminalBlocked = await adminCancelHandoff(rlsDb, owner, {
+        handoffId,
+        reason: "Too late",
+        idempotencyKey: must(parseIdempotencyKey(`ac-late-${randomUUID()}`)),
+      });
+      expect(terminalBlocked.ok).toBe(false);
+      if (!terminalBlocked.ok) {
+        expect(terminalBlocked.error._tag).toBe("Conflict");
+      }
+
+      const listed = await listHandoffs(rlsDb, recipient, {
+        conversationId: returnConvId,
+        role: "recipient",
+        status: "terminal",
+        limit: 20,
+        cursor: null,
+      });
+      expect(listed.ok).toBe(true);
+      if (listed.ok) {
+        expect(listed.value.handoffs.some((h) => h.id === handoffId)).toBe(
+          true,
+        );
+      }
+
+      const expReq = await requestHandoffExport(rlsDb, recipient, {
+        handoffId,
+        idempotencyKey: must(parseIdempotencyKey(`exp-${randomUUID()}`)),
+      });
+      expect(expReq.ok).toBe(true);
+      if (!expReq.ok) return;
+      const exportId = expReq.value.export.id;
+
+      const carolDeniedExport = await getHandoffExport(
+        rlsDb,
+        thirdMember,
+        handoffId,
+        exportId,
+      );
+      expect(carolDeniedExport.ok).toBe(false);
+      if (!carolDeniedExport.ok) {
+        expect(carolDeniedExport.error._tag).toBe("HandoffExportUnavailable");
+      }
+
+      const due = await listDueHandoffExportsForWorker(workerDb, { limit: 50 });
+      expect(due.ok).toBe(true);
+      if (due.ok) {
+        expect(due.value.some((d) => d.handoffExportId === exportId)).toBe(
+          true,
+        );
+      }
+
+      const expWorkerAuth = await authorizeWorkerHandoffExport(
+        exportLookup,
+        wsAId,
+        must(parseHandoffExportId(exportId)),
+      );
+      expect(expWorkerAuth.ok).toBe(true);
+      if (!expWorkerAuth.ok) return;
+
+      const claimed = await claimHandoffExport(
+        workerDb,
+        expWorkerAuth.value,
+        90,
+      );
+      expect(claimed.ok && claimed.value.kind === "claimed").toBe(true);
+      if (!claimed.ok || claimed.value.kind !== "claimed") return;
+
+      const busy = await claimHandoffExport(workerDb, expWorkerAuth.value, 90);
+      expect(busy.ok && busy.value.kind === "busy").toBe(true);
+
+      const loadedCtx = await loadHandoffExportContext(
+        workerDb,
+        expWorkerAuth.value,
+        claimed.value.claim.leaseToken,
+      );
+      expect(loadedCtx.ok && loadedCtx.value.kind === "ok").toBe(true);
+
+      const staleAttempt = await completeHandoffExport(
+        workerDb,
+        expWorkerAuth.value,
+        {
+          handoffExportId: exportId,
+          leaseToken: randomUUID(),
+          resultStatus: "ready",
+          artefactId: generateArtefactId(),
+          versionId: generateArtefactVersionId(),
+          title: "Stale export",
+          filename: "handoff.zip",
+          manifestSha256: "a".repeat(64),
+          archiveSha256: "b".repeat(64),
+          archiveSizeBytes: 128,
+          redactedItemCount: 0,
+          errorReason: null,
+          retryDelaySeconds: 15,
+        },
+      );
+      expect(staleAttempt.ok && staleAttempt.value.kind === "stale_lease").toBe(
+        true,
+      );
+
+      const zipArtId = generateArtefactId();
+      const zipVerId = generateArtefactVersionId();
+      const committed = await completeHandoffExport(
+        workerDb,
+        expWorkerAuth.value,
+        {
+          handoffExportId: exportId,
+          leaseToken: claimed.value.claim.leaseToken,
+          resultStatus: "ready",
+          artefactId: zipArtId,
+          versionId: zipVerId,
+          title: "Handoff export: Full lifecycle handoff",
+          filename: `handoff-${handoffId.slice(0, 8)}.zip`,
+          manifestSha256: "c".repeat(64),
+          archiveSha256: "d".repeat(64),
+          archiveSizeBytes: 256,
+          redactedItemCount: 0,
+          errorReason: null,
+          retryDelaySeconds: 15,
+        },
+      );
+      expect(committed.ok).toBe(true);
+      if (!committed.ok) return;
+      expect(committed.value.kind).toBe("committed");
+      expect(committed.value.status).toBe("ready");
+      expect(committed.value.artefactId).toBe(zipArtId);
+      expect(committed.value.artefactVersionId).toBe(zipVerId);
+
+      const bobArt = await getArtefact(rlsDb, recipient, zipArtId);
+      expect(bobArt.ok).toBe(true);
+      const carolArt = await getArtefact(rlsDb, thirdMember, zipArtId);
+      expect(carolArt.ok).toBe(false);
+      const carolArtList = await listArtefacts(rlsDb, thirdMember, {
+        conversationId: returnConvId,
+        includeRevoked: true,
+        limit: 50,
+      });
+      expect(carolArtList.ok).toBe(true);
+      if (carolArtList.ok) {
+        expect(
+          carolArtList.value.artefacts.some((a) => a.id === zipArtId),
+        ).toBe(false);
+      }
+
+      const bobPendingDl = await resolveArtefactDownload(rlsDb, recipient, {
+        artefactId: zipArtId,
+        versionNumber: null,
+        recordAudit: false,
+      });
+      expect(bobPendingDl.ok).toBe(false);
+      if (!bobPendingDl.ok) {
+        expect(bobPendingDl.error._tag).toBe("ArtefactNotReady");
+      }
+
+      const oppositeMsgA = await appendMessage(rlsDb, owner, {
+        conversationId: returnConvId,
+        idempotencyKey: must(parseIdempotencyKey(`opp-a-${randomUUID()}`)),
+        blocks: [{ type: "text", text: "Conv A evidence" }],
+      });
+      const oppositeMsgB = await appendMessage(rlsDb, owner, {
+        conversationId: privateSrcConvId,
+        idempotencyKey: must(parseIdempotencyKey(`opp-b-${randomUUID()}`)),
+        blocks: [{ type: "text", text: "Conv B evidence" }],
+      });
+      expect(oppositeMsgA.ok && oppositeMsgB.ok).toBe(true);
+      if (!oppositeMsgA.ok || !oppositeMsgB.ok) return;
+
+      const stressRuns = await Promise.all(
+        Array.from({ length: 8 }, (_, idx) => {
+          const forward = idx % 2 === 0;
+          return createHandoff(rlsDb, forward ? owner : recipient, {
+            conversationId: forward ? returnConvId : privateSrcConvId,
+            recipientParticipantId: forward ? recipientPartId : ownerPartId,
+            requestId: null,
+            title: `Stress handoff ${idx}`,
+            objective: "Verify 0 deadlocks across opposite convs",
+            summary: "Concurrent lock order stress",
+            expectedResult: "0 deadlocks",
+            decisions: [],
+            constraints: [],
+            openQuestions: [],
+            citations: [],
+            items: [
+              {
+                itemKind: "message",
+                sourceConversationId: forward ? privateSrcConvId : returnConvId,
+                messageId: forward
+                  ? oppositeMsgB.value.id
+                  : oppositeMsgA.value.id,
+                note: null,
+              },
+            ],
+            idempotencyKey: must(
+              parseIdempotencyKey(`stress-ho-${idx}-${randomUUID()}`),
+            ),
+          });
+        }),
+      );
+      for (const res of stressRuns) {
+        expect(res.ok).toBe(true);
+      }
+
+      await Bun.sleep(150);
+      const m4Notes = notifications.filter(
+        (n) =>
+          n.parsed.t === "handoff.updated" || n.parsed.t === "artefact.updated",
+      );
+      expect(m4Notes.length).toBeGreaterThan(0);
+      for (const note of m4Notes) {
+        expect(Buffer.byteLength(note.raw, "utf8")).toBeLessThanOrEqual(220);
+      }
+      expect(
+        m4Notes.some(
+          (n) =>
+            n.parsed.t === "artefact.updated" &&
+            n.parsed.a === zipArtId &&
+            n.parsed.p === recipientPartId,
+        ),
+      ).toBe(true);
+      expect(
+        m4Notes.some(
+          (n) =>
+            n.parsed.t === "handoff.updated" &&
+            n.parsed.h === handoffId &&
+            n.parsed.p === recipientPartId,
+        ),
+      ).toBe(true);
+    } finally {
+      await listener.value.close();
+    }
+  });
+});

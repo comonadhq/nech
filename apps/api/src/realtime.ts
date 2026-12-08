@@ -216,9 +216,13 @@ export interface RealtimeBroker {
   readonly handleStreamRequest: (request: Request) => Promise<Response>;
 }
 
+type RequiredRealtimeScope =
+  "messages:read" | "requests:read" | "artefacts:read" | "handoffs:read";
+
 interface OutboundSseFrame {
   readonly frame: string;
   readonly conversationId: ConversationId | null;
+  readonly requiredScope: RequiredRealtimeScope | null;
 }
 
 interface StreamSubscription {
@@ -588,6 +592,7 @@ export function createRealtimeBroker(
     sub: StreamSubscription,
     frame: string,
     conversationId: ConversationId | null = null,
+    requiredScope: RequiredRealtimeScope | null = null,
   ): void => {
     if (sub.state !== "open") return;
     if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
@@ -620,7 +625,7 @@ export function createRealtimeBroker(
       sub.resyncPending = true;
       return;
     }
-    sub.outboundQueue.push({ frame, conversationId });
+    sub.outboundQueue.push({ frame, conversationId, requiredScope });
   };
 
   const pushPendingNotification = (
@@ -726,11 +731,30 @@ export function createRealtimeBroker(
         return;
       }
 
+      const hasLiveScope = (scope: RequiredRealtimeScope | null): boolean => {
+        if (scope === null || scope === "messages:read") {
+          return verified.value.active;
+        }
+        switch (scope) {
+          case "requests:read":
+            return verified.value.canReadRequests;
+          case "artefacts:read":
+            return verified.value.canReadArtefacts;
+          case "handoffs:read":
+            return verified.value.canReadHandoffs;
+          default: {
+            const unhandled: never = scope;
+            return unhandled;
+          }
+        }
+      };
+
       if (sub.outboundQueue.length > 0) {
         sub.outboundQueue = sub.outboundQueue.filter(
           (item) =>
-            item.conversationId === null ||
-            verified.value.allowed.has(item.conversationId),
+            (item.conversationId === null ||
+              verified.value.allowed.has(item.conversationId)) &&
+            hasLiveScope(item.requiredScope),
         );
       }
       sub.verifyInFlight = false;
@@ -757,6 +781,7 @@ export function createRealtimeBroker(
                   sequence: evt.s,
                 }),
                 evt.c,
+                "messages:read",
               );
             }
             break;
@@ -774,6 +799,7 @@ export function createRealtimeBroker(
                     : {}),
                 }),
                 evt.c,
+                "messages:read",
               );
             }
             break;
@@ -790,6 +816,7 @@ export function createRealtimeBroker(
                   participantId: evt.p,
                 }),
                 evt.c,
+                "messages:read",
               );
             }
             break;
@@ -803,6 +830,7 @@ export function createRealtimeBroker(
                   participantId: evt.p,
                 }),
                 evt.c,
+                "messages:read",
               );
             } else if (
               evt.p === sub.participantId &&
@@ -824,6 +852,60 @@ export function createRealtimeBroker(
                   conversationId: evt.c,
                 }),
                 evt.c,
+                "messages:read",
+              );
+            }
+            break;
+          case "request.updated":
+            if (
+              verified.value.canReadRequests &&
+              verified.value.allowed.has(evt.c)
+            ) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("request.updated", {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  requestId: evt.q,
+                }),
+                evt.c,
+                "requests:read",
+              );
+            }
+            break;
+          case "artefact.updated":
+            if (
+              verified.value.canReadArtefacts &&
+              verified.value.allowed.has(evt.c) &&
+              (evt.p === undefined || evt.p === sub.participantId)
+            ) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("artefact.updated", {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  artefactId: evt.a,
+                }),
+                evt.c,
+                "artefacts:read",
+              );
+            }
+            break;
+          case "handoff.updated":
+            if (
+              verified.value.canReadHandoffs &&
+              verified.value.allowed.has(evt.c) &&
+              (evt.p === undefined || evt.p === sub.participantId)
+            ) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("handoff.updated", {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  handoffId: evt.h,
+                }),
+                evt.c,
+                "handoffs:read",
               );
             }
             break;
@@ -926,6 +1008,13 @@ export function createRealtimeBroker(
       if (
         sub.scopedConversationId !== null &&
         sub.scopedConversationId !== event.c
+      ) {
+        continue;
+      }
+      if (
+        (event.t === "artefact.updated" || event.t === "handoff.updated") &&
+        event.p !== undefined &&
+        sub.participantId !== event.p
       ) {
         continue;
       }

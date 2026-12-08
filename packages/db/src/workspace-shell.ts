@@ -813,6 +813,7 @@ export async function loadWorkspaceShellInTx(
         sequence: messages.sequence,
         kind: messages.kind,
         requestId: messages.requestId,
+        handoffId: messages.handoffId,
         correlationId: messages.correlationId,
         causationId: messages.causationId,
         postedAt: messages.postedAt,
