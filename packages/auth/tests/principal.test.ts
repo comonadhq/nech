@@ -388,14 +388,15 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     if (!parsedReqId.ok) return;
 
     const sweepStore: RequestSweepLookupStore = {
-      async lookupRequestForWorker(workspaceId, requestId) {
+      async lookupRequestForWorker(_workspaceId, requestId) {
+        if (requestId !== parsedReqId.value) {
+          return { ok: true, value: undefined };
+        }
         const row: WorkerRequestLookupRow = {
           workspaceId: WORKSPACE_A,
           requestId: parsedReqId.value,
         };
-        return workspaceId === WORKSPACE_A && requestId === parsedReqId.value
-          ? { ok: true, value: row }
-          : { ok: true, value: row };
+        return { ok: true, value: row };
       },
     };
     const sweepPrincipal = await authorizeWorkerRequest(

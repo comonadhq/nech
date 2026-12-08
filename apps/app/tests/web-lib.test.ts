@@ -1543,7 +1543,7 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     expect(timerCalls).toBe(1);
   });
 
-  test("[control:b11-web-model] parses request_ref blocks, maps unknown block types to unsupported without poisoning shell/thread/search payloads, defaults unknown kinds to message, and blocks deletion on non-message kinds", () => {
+  test("[control:b11-web-model] parses request_ref blocks, maps unknown block types to unsupported without poisoning shell/thread/search payloads, maps unknown kinds to read-only unknown, and blocks deletion on non-message kinds", () => {
     const reqId = "77777777-7777-4777-8777-777777777777";
     const corrId = "66666666-6666-4666-8666-666666666666";
     const reqMsgRaw = {
@@ -1621,7 +1621,8 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     const parsedFuture = parseConversationMessage(futureBlockMsgRaw);
     expect(parsedFuture?.status).toBe("live");
     if (parsedFuture !== undefined && parsedFuture.status === "live") {
-      expect(parsedFuture.kind).toBe("message");
+      expect(parsedFuture.kind).toBe("unknown");
+      expect(canViewerDeleteMessage(SAMPLE_VIEW, parsedFuture)).toBe(false);
       expect(parsedFuture.blocks).toEqual([
         { type: "text", text: "Attached artefact" },
         { type: "unsupported", rawType: "artefact_ref" },

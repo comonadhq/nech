@@ -32,6 +32,8 @@ export interface UnsupportedBlock {
 
 export type WebStoredBlock = StoredBlockDto | UnsupportedBlock;
 
+export type WebMessageKind = MessageKindDto | "unknown";
+
 export type WebConversationMessage =
   | {
       readonly status: "live";
@@ -48,7 +50,7 @@ export type WebConversationMessage =
       readonly revisionCount: number;
       readonly editedAt: string | null;
       readonly deletedAt: null;
-      readonly kind: MessageKindDto;
+      readonly kind: WebMessageKind;
       readonly requestId: string | null;
       readonly correlationId: string | null;
       readonly causationId: string | null;
@@ -103,8 +105,9 @@ export interface WebListThreadMessagesResponse {
 
 export interface WebSearchMessageHit extends Omit<
   SearchMessageHitDto,
-  "blocks"
+  "blocks" | "kind"
 > {
+  readonly kind: WebMessageKind;
   readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
 }
 
@@ -200,8 +203,8 @@ function isRequestStatus(
   );
 }
 
-function parseMessageKind(value: unknown): MessageKindDto | undefined {
-  if (typeof value !== "string") return undefined;
+function parseMessageKind(value: unknown): WebMessageKind | undefined {
+  if (typeof value !== "string" || value.length === 0) return undefined;
   if (
     value === "message" ||
     value === "request" ||
@@ -210,7 +213,7 @@ function parseMessageKind(value: unknown): MessageKindDto | undefined {
   ) {
     return value;
   }
-  return "message";
+  return "unknown";
 }
 
 function isNullableString(value: unknown): value is string | null {
