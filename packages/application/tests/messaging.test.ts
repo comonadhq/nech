@@ -56,6 +56,9 @@ async function makeVerifiedMachinePrincipal(): Promise<ParticipantPrincipal> {
     async lookupHumanParticipant() {
       return { ok: true, value: undefined };
     },
+    async lookupOAuthAccessCredentialByHash() {
+      return { ok: true, value: undefined };
+    },
     async listHumanWorkspaces() {
       return { ok: true, value: [] };
     },

@@ -25,7 +25,7 @@ Three new `FORCE ROW LEVEL SECURITY` tables (`private.oauth_clients`, `private.o
 `private.credentials` widens `credentials_token_prefix_check` to `('nech_pat_', 'nech_mcp_')` and adds `oauth_resource text` constrained to non-null if and only if `token_prefix = 'nech_mcp_'`.
 `private.credentials` RLS for `nech_oauth_writer` allows only `usage = 'bearer'`, `token_prefix = 'nech_mcp_'`, `principal_kind = 'machine'`, non-null `connection_id`, null `contact_id`, and non-identity `UPDATE` columns (`revoked_at`, `expires_at`, `updated_at`).
 
-`private.rotate_credential_in_tx` rejects any row where `token_prefix IS DISTINCT FROM 'nech_pat_'`, so PAT rotation can never convert `nech_mcp_` into `nech_pat_`.
+`private.rotate_credential_in_tx` rejects any row where `token_prefix = 'nech_mcp_'`, so PAT rotation can never convert `nech_mcp_` into `nech_pat_`.
 Only active human Workspace `owner` and `admin` roles can approve consent (`private.issue_oauth_authorization_code_in_tx`) on an active `public.connections` row (`transport = 'mcp'`).
 Consent binds an existing or atomically created agent or service Participant and grants only approved `PARTICIPANT_SCOPES` (never `workspace-admin` doors).
 `private.lookup_credential` filters `c.token_prefix IS DISTINCT FROM 'nech_mcp_'` so `NULL`-prefix External Contact rows keep working while `nech_mcp_` fails on `/v1/*`, `/trpc/*`, and `/v1/realtime/*`.
@@ -52,7 +52,7 @@ Refresh replay, revoked connection or participant state, or `POST /oauth/revoke`
 Synchronous admin `connections.revokeCredential` on any `nech_mcp_` token also revokes that full family and every active `nech_mcp_` credential in it.
 Every code burn, family revocation, and `private.record_oauth_audit` row commits in PostgreSQL before returning OAuth `400` responses.
 Transactions roll back only on storage faults.
-Global lock order places OAuth tables before `private.credentials` (`oauth_clients` `FOR SHARE` -> `oauth_authorization_codes` -> sorted `oauth_refresh_tokens` -> sorted `private.credentials` -> `public.connections` -> sorted `public.participants` -> dependent rows).
+Global lock order places `oauth_authorization_codes` and `pg_advisory_xact_lock(9091, hashtext(family_id))` before `oauth_refresh_tokens`, `private.credentials`, `public.connections`, and `public.participants`.
 `revoke_connection_in_tx` never sweeps OAuth tables because every OAuth RPC and `/mcp` lookup verifies live active connection and participant state, avoiding AB-BA deadlocks.
 
 ### D3. Split OAuth API and web consent cleanly and expose admin Connections and Delivery controls

@@ -37,6 +37,20 @@ export const MAX_OVERLAP_SECONDS = 604_800;
 export type ConnectionTransport = "mcp" | "webhook" | "rest" | "a2a";
 export type ConnectionStatus = "active" | "revoked";
 export type ConnectionParticipantKind = "agent" | "service";
+export type SigningSecretStatus =
+  "active" | "overlapping" | "expired" | "revoked";
+
+export interface SigningSecretMetadata {
+  readonly secretId: ConnectionSecretId;
+  readonly workspaceId: WorkspaceId;
+  readonly connectionId: ConnectionId;
+  readonly purpose: SecretPurpose;
+  readonly version: number;
+  readonly status: SigningSecretStatus;
+  readonly expiresAt: Date | null;
+  readonly createdAt: Date;
+  readonly revokedAt: Date | null;
+}
 
 export type ConnectionAdminFailure =
   | { readonly _tag: "Forbidden"; readonly reason: string }
@@ -1317,6 +1331,57 @@ export async function revokeCredentialInTx(
   const humanCheck = requireHumanPrincipal(principal, "revoke credentials");
   if (!humanCheck.ok) return humanCheck;
 
+  const oauthRows = await tx.execute(
+    sql`select
+      outcome,
+      family_id,
+      revoked_at
+    from private.revoke_oauth_family_for_credential_in_tx(
+      ${input.credentialId}::uuid,
+      ${input.reason ?? null}
+    )`,
+  );
+  const oauthRow = oauthRows[0];
+  if (!isRecord(oauthRow) || typeof oauthRow.outcome !== "string") {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason:
+          "revoke_oauth_family_for_credential_in_tx returned empty result",
+      },
+    };
+  }
+  switch (oauthRow.outcome) {
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "workspace admin authority required to revoke credentials",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid credential revocation input",
+        },
+      };
+    case "not_oauth":
+    case "revoked":
+      break;
+    default:
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: `unexpected revoke_oauth_family_for_credential_in_tx outcome "${oauthRow.outcome}"`,
+        },
+      };
+  }
+
   const rows = await tx.execute(
     sql`select
       outcome,
@@ -2102,6 +2167,122 @@ export async function revokeConnectionSecret(
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     revokeConnectionSecretInTx(tx, principal, input),
+  );
+}
+
+export async function listConnectionSigningSecretsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  connectionId: ConnectionId,
+): Promise<
+  Result<
+    readonly SigningSecretMetadata[],
+    ConnectionAdminFailure | StorageFailure
+  >
+> {
+  const existingConn = await getWorkspaceConnectionInTx(
+    tx,
+    principal,
+    connectionId,
+  );
+  if (!existingConn.ok) return existingConn;
+
+  const rows = await tx.execute(
+    sql`select
+      secret_id,
+      workspace_id,
+      connection_id,
+      purpose,
+      version,
+      status,
+      expires_at,
+      created_at,
+      revoked_at
+    from private.list_connection_signing_secrets(${connectionId}::uuid)`,
+  );
+
+  const secrets: SigningSecretMetadata[] = [];
+  for (const row of rows) {
+    if (!isRecord(row)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt signing secret metadata row",
+        },
+      };
+    }
+    if (
+      typeof row.secret_id !== "string" ||
+      typeof row.workspace_id !== "string" ||
+      typeof row.connection_id !== "string" ||
+      (row.purpose !== "inbound_verify" && row.purpose !== "outbound_sign") ||
+      typeof row.version !== "number" ||
+      !Number.isSafeInteger(row.version) ||
+      (row.status !== "active" &&
+        row.status !== "overlapping" &&
+        row.status !== "expired" &&
+        row.status !== "revoked")
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "unexpected signing secret metadata column types",
+        },
+      };
+    }
+    const secretId = parseConnectionSecretId(row.secret_id);
+    const wsId = parseWorkspaceId(row.workspace_id);
+    const connId = parseConnectionId(row.connection_id);
+    const expiresAt = parseOptionalDate(row.expires_at);
+    const createdAt = parseOptionalDate(row.created_at);
+    const revokedAt = parseOptionalDate(row.revoked_at);
+    if (
+      !secretId.ok ||
+      !wsId.ok ||
+      !connId.ok ||
+      !expiresAt.ok ||
+      !createdAt.ok ||
+      createdAt.value === null ||
+      !revokedAt.ok
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt signing secret metadata identifiers or timestamps",
+        },
+      };
+    }
+    secrets.push({
+      secretId: secretId.value,
+      workspaceId: wsId.value,
+      connectionId: connId.value,
+      purpose: row.purpose,
+      version: row.version,
+      status: row.status,
+      expiresAt: expiresAt.value,
+      createdAt: createdAt.value,
+      revokedAt: revokedAt.value,
+    });
+  }
+
+  return { ok: true, value: secrets };
+}
+
+export async function listSigningSecrets(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  connectionId: ConnectionId,
+): Promise<
+  Result<
+    readonly SigningSecretMetadata[],
+    ConnectionAdminFailure | StorageFailure
+  >
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    listConnectionSigningSecretsInTx(tx, principal, connectionId),
   );
 }
 

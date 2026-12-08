@@ -1645,10 +1645,30 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         select outbox_id from private.list_due_outbox_for_worker(10)`;
       expect(dueAfterUpgrade.map((row) => row.outbox_id)).toContain(upgOutbox);
 
+      const b09RlsCount = await tempAdmin<{ readonly count: number }[]>`
+        select count(*)::integer as count
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname in ('public', 'private')
+          and c.relkind = 'r'
+          and c.relrowsecurity = true
+          and c.relforcerowsecurity = true`;
+      expect(b09RlsCount[0]?.count).toBe(21);
+
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(
+            migrationsDir,
+            "20261210000100_b10_oauth_pkce_and_signing_secrets.sql",
+          ),
+          "utf8",
+        ),
+      );
+
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 21, drizzleTables: 16, liveChecked: true },
+        value: { sqlTables: 24, drizzleTables: 16, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });

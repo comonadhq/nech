@@ -1,0 +1,801 @@
+import {
+  computePkceS256Challenge,
+  generateOAuthToken,
+  hashBearerToken,
+  isValidPkceVerifier,
+  MCP_ACCESS_TOKEN_PREFIX,
+  OAUTH_CODE_PREFIX,
+  OAUTH_REFRESH_TOKEN_PREFIX,
+  parseConnectionId,
+  parseCredentialId,
+  parseOAuthClientId,
+  parseOAuthFamilyId,
+  parseParticipantId,
+  parseScopes,
+  parseWorkspaceId,
+  type ConnectionId,
+  type CredentialId,
+  type OAuthClientId,
+  type OAuthFamilyId,
+  type ParticipantId,
+  type ParticipantPrincipal,
+  type ParticipantScope,
+  type Result,
+  type WorkspaceId,
+} from "@nech/auth";
+import { sql } from "drizzle-orm";
+import {
+  getInternalRlsClient,
+  isRecord,
+  parseOptionalDate,
+  withRlsTransaction,
+  type RlsDb,
+  type RlsTx,
+  type StorageFailure,
+} from "./rls";
+
+export type OAuthGrantType = "authorization_code" | "refresh_token";
+export type OAuthResponseType = "code";
+export type OAuthAuthMethod = "none";
+
+export interface OAuthClientRecord {
+  readonly clientId: OAuthClientId;
+  readonly clientName: string;
+  readonly redirectUris: readonly string[];
+  readonly grantTypes: readonly OAuthGrantType[];
+  readonly responseTypes: readonly OAuthResponseType[];
+  readonly tokenEndpointAuthMethod: OAuthAuthMethod;
+  readonly scopes: readonly ParticipantScope[];
+  readonly createdAt: Date;
+  readonly revokedAt: Date | null;
+}
+
+export interface RegisterOAuthClientInput {
+  readonly clientName: string;
+  readonly redirectUris: readonly string[];
+  readonly grantTypes: readonly OAuthGrantType[];
+  readonly responseTypes: readonly OAuthResponseType[];
+  readonly scopes: readonly ParticipantScope[];
+}
+
+export type RegisterOAuthClientOutcome =
+  | { readonly _tag: "Registered"; readonly client: OAuthClientRecord }
+  | { readonly _tag: "InvalidClientMetadata"; readonly reason: string };
+
+export interface IssueOAuthCodeInput {
+  readonly clientId: OAuthClientId;
+  readonly connectionId: ConnectionId;
+  readonly redirectUri: string;
+  readonly resource: string;
+  readonly codeChallenge: string;
+  readonly scopes: readonly ParticipantScope[];
+}
+
+export interface IssuedOAuthCode {
+  readonly code: string;
+  readonly workspaceId: WorkspaceId;
+  readonly connectionId: ConnectionId;
+  readonly scopes: readonly ParticipantScope[];
+  readonly expiresAt: Date;
+}
+
+export type IssueOAuthCodeFailure =
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "InvalidClient"; readonly reason: string }
+  | { readonly _tag: "InvalidScope"; readonly reason: string }
+  | { readonly _tag: "ConnectionUnavailable"; readonly reason: string };
+
+export interface ExchangeOAuthCodeInput {
+  readonly code: string;
+  readonly clientId: OAuthClientId;
+  readonly redirectUri: string;
+  readonly resource: string;
+  readonly codeVerifier: string;
+}
+
+export interface RefreshOAuthTokenInput {
+  readonly refreshToken: string;
+  readonly clientId: OAuthClientId;
+  readonly resource: string;
+  readonly requestedScopes?: readonly ParticipantScope[] | undefined;
+}
+
+export interface OAuthTokenFamily {
+  readonly workspaceId: WorkspaceId;
+  readonly connectionId: ConnectionId;
+  readonly participantId: ParticipantId;
+  readonly credentialId: CredentialId;
+  readonly familyId: OAuthFamilyId;
+  readonly scopes: readonly ParticipantScope[];
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly tokenType: "Bearer";
+  readonly expiresIn: number;
+}
+
+export type OAuthTokenResult =
+  | { readonly _tag: "Issued"; readonly token: OAuthTokenFamily }
+  | { readonly _tag: "InvalidGrant"; readonly reason: string }
+  | {
+      readonly _tag: "CodeReplayed";
+      readonly familyId: OAuthFamilyId | null;
+      readonly reason: string;
+    }
+  | {
+      readonly _tag: "RefreshReplayed";
+      readonly familyId: OAuthFamilyId;
+      readonly reason: string;
+    }
+  | { readonly _tag: "InvalidTarget"; readonly reason: string }
+  | { readonly _tag: "InvalidScope"; readonly reason: string };
+
+export interface RevokeOAuthTokenInput {
+  readonly token: string;
+  readonly clientId: OAuthClientId;
+}
+
+export type OAuthRevokeOutcome =
+  | { readonly _tag: "Revoked"; readonly familyId: OAuthFamilyId }
+  | { readonly _tag: "Noop" };
+
+function storageError(reason: string): Result<never, StorageFailure> {
+  return {
+    ok: false,
+    error: { _tag: "StorageUnavailable", reason },
+  };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function parsePgTextArray(raw: unknown): readonly string[] | undefined {
+  if (Array.isArray(raw)) {
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item !== "string") return undefined;
+      out.push(item);
+    }
+    return out;
+  }
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "{}") return [];
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return undefined;
+  const inner = trimmed.slice(1, -1);
+  const out: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  let escaped = false;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inQuotes) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if (ch === "," && !inQuotes) {
+      out.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (inQuotes || escaped) return undefined;
+  out.push(current);
+  return out;
+}
+
+function parseGrantTypes(
+  raw: readonly string[],
+): readonly OAuthGrantType[] | undefined {
+  const out: OAuthGrantType[] = [];
+  for (const item of raw) {
+    if (item !== "authorization_code" && item !== "refresh_token") {
+      return undefined;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+function parseResponseTypes(
+  raw: readonly string[],
+): readonly OAuthResponseType[] | undefined {
+  const out: OAuthResponseType[] = [];
+  for (const item of raw) {
+    if (item !== "code") return undefined;
+    out.push(item);
+  }
+  return out;
+}
+
+function parseClientRow(
+  row: Readonly<Record<string, unknown>>,
+): Result<OAuthClientRecord, StorageFailure> {
+  const rawRedirectUris = parsePgTextArray(row.redirect_uris);
+  const rawGrantTypes = parsePgTextArray(row.grant_types);
+  const rawResponseTypes = parsePgTextArray(row.response_types);
+  const rawScopes = parsePgTextArray(row.scopes);
+  if (
+    typeof row.client_id !== "string" ||
+    typeof row.client_name !== "string" ||
+    rawRedirectUris === undefined ||
+    rawGrantTypes === undefined ||
+    rawResponseTypes === undefined ||
+    row.token_endpoint_auth_method !== "none" ||
+    rawScopes === undefined
+  ) {
+    return storageError("unexpected oauth client row column types");
+  }
+  const clientId = parseOAuthClientId(row.client_id);
+  const grantTypes = parseGrantTypes(rawGrantTypes);
+  const responseTypes = parseResponseTypes(rawResponseTypes);
+  const scopes = parseScopes(rawScopes);
+  const createdAt = parseOptionalDate(row.created_at);
+  const revokedAt = parseOptionalDate(row.revoked_at ?? null);
+  if (
+    !clientId.ok ||
+    grantTypes === undefined ||
+    responseTypes === undefined ||
+    !scopes.ok ||
+    !createdAt.ok ||
+    createdAt.value === null ||
+    !revokedAt.ok
+  ) {
+    return storageError("corrupt oauth client row metadata");
+  }
+  return {
+    ok: true,
+    value: {
+      clientId: clientId.value,
+      clientName: row.client_name,
+      redirectUris: Object.freeze([...rawRedirectUris]),
+      grantTypes: Object.freeze([...grantTypes]),
+      responseTypes: Object.freeze([...responseTypes]),
+      tokenEndpointAuthMethod: "none",
+      scopes: scopes.value,
+      createdAt: createdAt.value,
+      revokedAt: revokedAt.value,
+    },
+  };
+}
+
+export async function registerOAuthClient(
+  rlsDb: RlsDb,
+  input: RegisterOAuthClientInput,
+): Promise<Result<RegisterOAuthClientOutcome, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          outcome,
+          client_id,
+          client_name,
+          redirect_uris,
+          grant_types,
+          response_types,
+          token_endpoint_auth_method,
+          scopes,
+          created_at
+        from private.register_oauth_client(
+          ${input.clientName}::text,
+          ${[...input.redirectUris]}::text[],
+          ${[...input.grantTypes]}::text[],
+          ${[...input.responseTypes]}::text[],
+          ${[...input.scopes]}::text[]
+        )`;
+    });
+    const row = rows[0];
+    if (!isRecord(row) || typeof row.outcome !== "string") {
+      return storageError("register_oauth_client returned empty result");
+    }
+    if (row.outcome === "invalid_input") {
+      return {
+        ok: true,
+        value: {
+          _tag: "InvalidClientMetadata",
+          reason: "invalid OAuth client registration metadata",
+        },
+      };
+    }
+    if (row.outcome !== "ok") {
+      return storageError(
+        `unexpected register_oauth_client outcome "${row.outcome}"`,
+      );
+    }
+    const parsed = parseClientRow(row);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: { _tag: "Registered", client: parsed.value } };
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
+
+export async function lookupOAuthClient(
+  rlsDb: RlsDb,
+  clientId: OAuthClientId,
+): Promise<Result<OAuthClientRecord | undefined, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          client_id,
+          client_name,
+          redirect_uris,
+          grant_types,
+          response_types,
+          token_endpoint_auth_method,
+          scopes,
+          created_at,
+          revoked_at
+        from private.lookup_oauth_client(${clientId}::uuid)`;
+    });
+    const row = rows[0];
+    if (row === undefined) return { ok: true, value: undefined };
+    if (!isRecord(row)) {
+      return storageError("malformed lookup_oauth_client row");
+    }
+    const parsed = parseClientRow(row);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: parsed.value };
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
+
+export async function issueOAuthAuthorizationCodeInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: IssueOAuthCodeInput,
+): Promise<Result<IssuedOAuthCode, IssueOAuthCodeFailure | StorageFailure>> {
+  if (principal.kind !== "human") {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "workspace human admin required to authorize MCP OAuth clients",
+      },
+    };
+  }
+  const generatedCode = generateOAuthToken(OAUTH_CODE_PREFIX);
+  const rows = await tx.execute(
+    sql`select
+      outcome,
+      workspace_id,
+      connection_id,
+      scopes,
+      expires_at
+    from private.issue_oauth_authorization_code_in_tx(
+      ${generatedCode.tokenHash},
+      ${input.clientId}::uuid,
+      ${input.connectionId}::uuid,
+      ${input.redirectUri},
+      ${input.resource},
+      ${input.codeChallenge},
+      array[${sql.join(
+        input.scopes.map((scope) => sql`${scope}`),
+        sql`, `,
+      )}]::text[]
+    )`,
+  );
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageError(
+      "issue_oauth_authorization_code_in_tx returned empty result",
+    );
+  }
+  switch (row.outcome) {
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "workspace owner or admin role required for MCP OAuth",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid OAuth authorization code request",
+        },
+      };
+    case "invalid_client":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidClient",
+          reason: "unknown or revoked OAuth client",
+        },
+      };
+    case "invalid_scope":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidScope",
+          reason: "requested scopes are outside allowed client scopes",
+        },
+      };
+    case "connection_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ConnectionUnavailable",
+          reason: "target MCP connection or participant is unavailable",
+        },
+      };
+    case "ok": {
+      const rawScopes = parsePgTextArray(row.scopes);
+      if (
+        typeof row.workspace_id !== "string" ||
+        typeof row.connection_id !== "string" ||
+        rawScopes === undefined
+      ) {
+        return storageError("corrupt issued OAuth code row");
+      }
+      const wsId = parseWorkspaceId(row.workspace_id);
+      const connId = parseConnectionId(row.connection_id);
+      const scopes = parseScopes(rawScopes);
+      const expiresAt = parseOptionalDate(row.expires_at);
+      if (
+        !wsId.ok ||
+        !connId.ok ||
+        !scopes.ok ||
+        !expiresAt.ok ||
+        expiresAt.value === null
+      ) {
+        return storageError("corrupt issued OAuth code identifiers");
+      }
+      return {
+        ok: true,
+        value: {
+          code: generatedCode.rawToken,
+          workspaceId: wsId.value,
+          connectionId: connId.value,
+          scopes: scopes.value,
+          expiresAt: expiresAt.value,
+        },
+      };
+    }
+    default:
+      return storageError(
+        `unexpected issue_oauth_authorization_code_in_tx outcome "${row.outcome}"`,
+      );
+  }
+}
+
+export async function issueCode(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: IssueOAuthCodeInput,
+): Promise<Result<IssuedOAuthCode, IssueOAuthCodeFailure | StorageFailure>> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    issueOAuthAuthorizationCodeInTx(tx, principal, input),
+  );
+}
+
+function parseIssuedTokenRow(
+  row: Readonly<Record<string, unknown>>,
+  rawAccessToken: string,
+  rawRefreshToken: string,
+): Result<OAuthTokenFamily, StorageFailure> {
+  const rawScopes = parsePgTextArray(row.scopes);
+  if (
+    typeof row.workspace_id !== "string" ||
+    typeof row.connection_id !== "string" ||
+    typeof row.participant_id !== "string" ||
+    typeof row.credential_id !== "string" ||
+    typeof row.family_id !== "string" ||
+    rawScopes === undefined ||
+    typeof row.expires_in !== "number" ||
+    !Number.isSafeInteger(row.expires_in) ||
+    row.expires_in <= 0
+  ) {
+    return storageError("unexpected OAuth token result column types");
+  }
+  const wsId = parseWorkspaceId(row.workspace_id);
+  const connId = parseConnectionId(row.connection_id);
+  const partId = parseParticipantId(row.participant_id);
+  const credId = parseCredentialId(row.credential_id);
+  const familyId = parseOAuthFamilyId(row.family_id);
+  const scopes = parseScopes(rawScopes);
+  if (
+    !wsId.ok ||
+    !connId.ok ||
+    !partId.ok ||
+    !credId.ok ||
+    !familyId.ok ||
+    !scopes.ok
+  ) {
+    return storageError("corrupt OAuth token identifiers");
+  }
+  return {
+    ok: true,
+    value: {
+      workspaceId: wsId.value,
+      connectionId: connId.value,
+      participantId: partId.value,
+      credentialId: credId.value,
+      familyId: familyId.value,
+      scopes: scopes.value,
+      accessToken: rawAccessToken,
+      refreshToken: rawRefreshToken,
+      tokenType: "Bearer",
+      expiresIn: row.expires_in,
+    },
+  };
+}
+
+export async function exchangeCode(
+  rlsDb: RlsDb,
+  input: ExchangeOAuthCodeInput,
+): Promise<Result<OAuthTokenResult, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  const computedChallenge = isValidPkceVerifier(input.codeVerifier)
+    ? computePkceS256Challenge(input.codeVerifier)
+    : "0".repeat(43);
+  const codeHash = hashBearerToken(input.code);
+  const generatedAccess = generateOAuthToken(MCP_ACCESS_TOKEN_PREFIX);
+  const generatedRefresh = generateOAuthToken(OAUTH_REFRESH_TOKEN_PREFIX);
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          outcome,
+          workspace_id,
+          connection_id,
+          participant_id,
+          credential_id,
+          family_id,
+          scopes,
+          expires_in
+        from private.exchange_oauth_code_in_tx(
+          ${codeHash}::text,
+          ${input.clientId}::uuid,
+          ${input.redirectUri}::text,
+          ${input.resource}::text,
+          ${computedChallenge}::text,
+          ${generatedAccess.tokenHash}::text,
+          ${generatedAccess.tokenHint}::text,
+          ${generatedRefresh.tokenHash}::text
+        )`;
+    });
+    const row = rows[0];
+    if (!isRecord(row) || typeof row.outcome !== "string") {
+      return storageError("exchange_oauth_code_in_tx returned empty result");
+    }
+    switch (row.outcome) {
+      case "ok": {
+        const parsed = parseIssuedTokenRow(
+          row,
+          generatedAccess.rawToken,
+          generatedRefresh.rawToken,
+        );
+        if (!parsed.ok) return parsed;
+        return { ok: true, value: { _tag: "Issued", token: parsed.value } };
+      }
+      case "code_replayed": {
+        let familyId: OAuthFamilyId | null = null;
+        if (typeof row.family_id === "string") {
+          const parsedFamily = parseOAuthFamilyId(row.family_id);
+          if (!parsedFamily.ok) {
+            return storageError("corrupt replayed family_id");
+          }
+          familyId = parsedFamily.value;
+        }
+        return {
+          ok: true,
+          value: {
+            _tag: "CodeReplayed",
+            familyId,
+            reason: "authorization code was already used",
+          },
+        };
+      }
+      case "invalid_target":
+        return {
+          ok: true,
+          value: {
+            _tag: "InvalidTarget",
+            reason: "resource does not match the authorized target",
+          },
+        };
+      case "invalid_grant":
+        return {
+          ok: true,
+          value: {
+            _tag: "InvalidGrant",
+            reason: "authorization code is invalid, expired, or mismatched",
+          },
+        };
+      default:
+        return storageError(
+          `unexpected exchange_oauth_code_in_tx outcome "${row.outcome}"`,
+        );
+    }
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
+
+export async function refreshToken(
+  rlsDb: RlsDb,
+  input: RefreshOAuthTokenInput,
+): Promise<Result<OAuthTokenResult, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  const refreshHash = hashBearerToken(input.refreshToken);
+  const generatedAccess = generateOAuthToken(MCP_ACCESS_TOKEN_PREFIX);
+  const generatedRefresh = generateOAuthToken(OAUTH_REFRESH_TOKEN_PREFIX);
+  const requestedScopesParam =
+    input.requestedScopes === undefined ? null : [...input.requestedScopes];
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          outcome,
+          workspace_id,
+          connection_id,
+          participant_id,
+          credential_id,
+          family_id,
+          scopes,
+          expires_in
+        from private.refresh_oauth_token_in_tx(
+          ${refreshHash}::text,
+          ${input.clientId}::uuid,
+          ${input.resource}::text,
+          ${requestedScopesParam}::text[],
+          ${generatedAccess.tokenHash}::text,
+          ${generatedAccess.tokenHint}::text,
+          ${generatedRefresh.tokenHash}::text
+        )`;
+    });
+    const row = rows[0];
+    if (!isRecord(row) || typeof row.outcome !== "string") {
+      return storageError("refresh_oauth_token_in_tx returned empty result");
+    }
+    switch (row.outcome) {
+      case "ok": {
+        const parsed = parseIssuedTokenRow(
+          row,
+          generatedAccess.rawToken,
+          generatedRefresh.rawToken,
+        );
+        if (!parsed.ok) return parsed;
+        return { ok: true, value: { _tag: "Issued", token: parsed.value } };
+      }
+      case "refresh_replayed": {
+        if (typeof row.family_id !== "string") {
+          return storageError("refresh_replayed missing family_id");
+        }
+        const parsedFamily = parseOAuthFamilyId(row.family_id);
+        if (!parsedFamily.ok) {
+          return storageError("corrupt refresh_replayed family_id");
+        }
+        return {
+          ok: true,
+          value: {
+            _tag: "RefreshReplayed",
+            familyId: parsedFamily.value,
+            reason: "refresh token reuse detected; token family revoked",
+          },
+        };
+      }
+      case "invalid_target":
+        return {
+          ok: true,
+          value: {
+            _tag: "InvalidTarget",
+            reason: "resource does not match the granted target",
+          },
+        };
+      case "invalid_scope":
+        return {
+          ok: true,
+          value: {
+            _tag: "InvalidScope",
+            reason: "requested scope exceeds granted OAuth scopes",
+          },
+        };
+      case "invalid_grant":
+        return {
+          ok: true,
+          value: {
+            _tag: "InvalidGrant",
+            reason: "refresh token is invalid, expired, or revoked",
+          },
+        };
+      default:
+        return storageError(
+          `unexpected refresh_oauth_token_in_tx outcome "${row.outcome}"`,
+        );
+    }
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
+
+export async function revokeToken(
+  rlsDb: RlsDb,
+  input: RevokeOAuthTokenInput,
+): Promise<Result<OAuthRevokeOutcome, StorageFailure>> {
+  const client = getInternalRlsClient(rlsDb);
+  if (client === undefined) {
+    return storageError("unrecognized database handle rejected at boundary");
+  }
+  const tokenHash = hashBearerToken(input.token);
+  try {
+    const rows = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return tx`
+        select
+          outcome,
+          family_id
+        from private.revoke_oauth_token_in_tx(
+          ${tokenHash}::text,
+          ${input.clientId}::uuid
+        )`;
+    });
+    const row = rows[0];
+    if (!isRecord(row) || typeof row.outcome !== "string") {
+      return storageError("revoke_oauth_token_in_tx returned empty result");
+    }
+    switch (row.outcome) {
+      case "revoked": {
+        if (typeof row.family_id !== "string") {
+          return storageError("revoke_oauth_token_in_tx missing family_id");
+        }
+        const parsedFamily = parseOAuthFamilyId(row.family_id);
+        if (!parsedFamily.ok) {
+          return storageError("corrupt revoked family_id");
+        }
+        return {
+          ok: true,
+          value: { _tag: "Revoked", familyId: parsedFamily.value },
+        };
+      }
+      case "noop":
+        return { ok: true, value: { _tag: "Noop" } };
+      default:
+        return storageError(
+          `unexpected revoke_oauth_token_in_tx outcome "${row.outcome}"`,
+        );
+    }
+  } catch (error) {
+    return storageError(errorMessage(error));
+  }
+}
