@@ -416,15 +416,20 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
     const parsedId = parseHandoffId(randomUUID());
     expect(parsedId.ok).toBe(true);
     if (parsedId.ok) {
-      const now = new Date("2026-12-08T18:00:00.000Z");
+      const microTs = "2026-12-08T18:00:00.123456Z";
       const encoded = encodeHandoffListCursor({
-        createdAt: now,
+        createdAt: microTs,
         id: parsedId.value,
       });
       expect(decodeHandoffListCursor(encoded)).toEqual({
         ok: true,
-        value: { createdAt: now, id: parsedId.value },
+        value: { createdAt: microTs, id: parsedId.value },
       });
+      const invalidDateCursor = Buffer.from(
+        JSON.stringify({ c: "2026-02-30T18:00:00.000000Z", i: parsedId.value }),
+        "utf8",
+      ).toString("base64url");
+      expect(decodeHandoffListCursor(invalidDateCursor).ok).toBe(false);
       expect(decodeHandoffListCursor("not-valid").ok).toBe(false);
     }
   });

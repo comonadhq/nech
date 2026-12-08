@@ -1234,13 +1234,45 @@ export type GetHandoffExportResponse = Schema.Schema.Type<
 >;
 
 export interface HandoffListCursor {
-  readonly createdAt: Date;
+  readonly createdAt: string;
   readonly id: HandoffId;
+}
+
+const HANDOFF_CURSOR_BASE64URL_PATTERN = /^[A-Za-z0-9_-]{1,512}$/;
+const HANDOFF_CURSOR_ISO_UTC_PATTERN =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?Z$/;
+
+function isValidHandoffCursorTimestamp(value: string): boolean {
+  const match = HANDOFF_CURSOR_ISO_UTC_PATTERN.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  if (hour > 23 || minute > 59 || second > 59) {
+    return false;
+  }
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  date.setUTCFullYear(year);
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    date.getUTCHours() === hour &&
+    date.getUTCMinutes() === minute &&
+    date.getUTCSeconds() === second
+  );
 }
 
 export function encodeHandoffListCursor(cursor: HandoffListCursor): string {
   return Buffer.from(
-    JSON.stringify({ c: cursor.createdAt.toISOString(), i: cursor.id }),
+    JSON.stringify({ c: cursor.createdAt, i: cursor.id }),
     "utf8",
   ).toString("base64url");
 }
@@ -1248,13 +1280,17 @@ export function encodeHandoffListCursor(cursor: HandoffListCursor): string {
 export function decodeHandoffListCursor(
   raw: string,
 ): Result<HandoffListCursor, string> {
+  if (!HANDOFF_CURSOR_BASE64URL_PATTERN.test(raw)) {
+    return { ok: false, error: "malformed handoff cursor" };
+  }
   try {
     const decoded = Buffer.from(raw, "base64url").toString("utf8");
     const parsed: unknown = JSON.parse(decoded);
     if (
       typeof parsed !== "object" ||
       parsed === null ||
-      Array.isArray(parsed)
+      Array.isArray(parsed) ||
+      Object.keys(parsed).length !== 2
     ) {
       return { ok: false, error: "invalid handoff cursor" };
     }
@@ -1263,15 +1299,14 @@ export function decodeHandoffListCursor(
     if (typeof cVal !== "string" || typeof iVal !== "string") {
       return { ok: false, error: "invalid handoff cursor fields" };
     }
-    const ts = new Date(cVal);
-    if (Number.isNaN(ts.getTime()) || ts.toISOString() !== cVal) {
+    if (!isValidHandoffCursorTimestamp(cVal)) {
       return { ok: false, error: "invalid handoff cursor timestamp" };
     }
     const id = parseHandoffId(iVal);
     if (!id.ok) {
       return { ok: false, error: "invalid handoff cursor identifier" };
     }
-    return { ok: true, value: { createdAt: ts, id: id.value } };
+    return { ok: true, value: { createdAt: cVal, id: id.value } };
   } catch {
     return { ok: false, error: "malformed handoff cursor" };
   }

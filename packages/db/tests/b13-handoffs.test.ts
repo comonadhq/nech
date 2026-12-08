@@ -1614,4 +1614,65 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
       expect(commitMixedRevoked.value.artefactId).toBeNull();
     }
   });
+
+  test("preserves microsecond timestamp precision across handoff pagination cursors", async () => {
+    const pageConvId = must(parseConversationId(randomUUID()));
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${pageConvId}::uuid, ${wsAId}::uuid, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${pageConvId}::uuid, ${wsAId}::uuid, ${`cursor-us-${randomUUID().slice(0, 8)}`}, 'Cursor Microseconds', 'Pagination precision test')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${pageConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${pageConvId}::uuid, ${recipientPartId}::uuid, 'member')`;
+
+    const idHigh = randomUUID();
+    const idMid = randomUUID();
+    const idLow = randomUUID();
+    const rows = [
+      { id: idHigh, title: "High us", ts: "2026-12-08T19:00:00.123600Z" },
+      { id: idMid, title: "Mid us", ts: "2026-12-08T19:00:00.123500Z" },
+      { id: idLow, title: "Low us", ts: "2026-12-08T19:00:00.123400Z" },
+    ];
+    for (const row of rows) {
+      await admin`insert into public.handoffs (
+        id, workspace_id, conversation_id, request_id,
+        sender_participant_id, recipient_participant_id, status,
+        title, objective, summary, expected_result,
+        decisions, constraints, open_questions, citations,
+        result_summary, origin_message_id, latest_message_id,
+        idempotency_key, payload_hash, closed_at, created_at, updated_at
+      ) values (
+        ${row.id}::uuid, ${wsAId}::uuid, ${pageConvId}::uuid, null,
+        ${ownerPartId}::uuid, ${recipientPartId}::uuid, 'open',
+        ${row.title}, 'Objective', 'Summary', 'Expected',
+        '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb,
+        null, null, null,
+        ${`us-key-${row.id}`}, ${"a".repeat(64)}, null,
+        ${row.ts}::timestamptz, ${row.ts}::timestamptz
+      )`;
+    }
+
+    const collectedIds: string[] = [];
+    let cursor = null;
+    for (let page = 0; page < 5; page += 1) {
+      const listed = await listHandoffs(rlsDb, owner, {
+        conversationId: pageConvId,
+        role: "any",
+        status: null,
+        limit: 1,
+        cursor,
+      });
+      expect(listed.ok).toBe(true);
+      if (!listed.ok) return;
+      for (const h of listed.value.handoffs) {
+        collectedIds.push(h.id);
+      }
+      if (!listed.value.hasMore || listed.value.nextCursor === null) {
+        break;
+      }
+      cursor = listed.value.nextCursor;
+    }
+
+    expect(collectedIds).toEqual([idHigh, idMid, idLow]);
+  });
 });

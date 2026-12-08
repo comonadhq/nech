@@ -287,7 +287,7 @@ export interface CreatedHandoffRecord {
 }
 
 export interface HandoffListCursorRecord {
-  readonly createdAt: Date;
+  readonly createdAt: string;
   readonly id: HandoffId;
 }
 
@@ -1170,10 +1170,8 @@ export async function listHandoffsInTx(
     }
   }
   if (query.cursor !== null) {
-    const cursorIso = query.cursor.createdAt.toISOString();
-    const cursorId = query.cursor.id;
     conditions.push(
-      sql`(${handoffs.createdAt} < ${cursorIso}::timestamptz or (${handoffs.createdAt} = ${cursorIso}::timestamptz and ${handoffs.id} < ${cursorId}::uuid))`,
+      sql`(${handoffs.createdAt}, ${handoffs.id}) < (${query.cursor.createdAt}::timestamptz, ${query.cursor.id}::uuid)`,
     );
   }
 
@@ -1199,6 +1197,7 @@ export async function listHandoffsInTx(
       latestMessageId: handoffs.latestMessageId,
       closedAt: handoffs.closedAt,
       createdAt: handoffs.createdAt,
+      createdAtCursor: sql<string>`pg_catalog.to_char(${handoffs.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       updatedAt: handoffs.updatedAt,
     })
     .from(handoffs)
@@ -1219,16 +1218,19 @@ export async function listHandoffsInTx(
   );
 
   const summaries: HandoffSummaryRecord[] = [];
+  const cursorStrings: string[] = [];
   for (const row of pageRows) {
     const parsed = parseHandoffSummaryRow(row, displayNames);
     if (!parsed.ok) return parsed;
     summaries.push(parsed.value);
+    cursorStrings.push(row.createdAtCursor);
   }
 
   const last = summaries[summaries.length - 1];
+  const lastCursorStr = cursorStrings[cursorStrings.length - 1];
   const nextCursor: HandoffListCursorRecord | null =
-    hasMore && last !== undefined
-      ? { createdAt: last.createdAt, id: last.id }
+    hasMore && last !== undefined && lastCursorStr !== undefined
+      ? { createdAt: lastCursorStr, id: last.id }
       : null;
 
   return {
