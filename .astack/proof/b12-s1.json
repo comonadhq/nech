@@ -111,7 +111,7 @@
     "carrier": {
       "kind": "promise-result",
       "error": "ArtefactOperationFailure | StorageFailure",
-      "observation": "PostgreSQL 29-table FORCE RLS across 15 restricted roles (391 pgTAP assertions), live private Supabase Storage isolation blocking anon and authenticated direct access, multi-worker fencing CAS and async quarantine purge tests, concurrent publish/revoke/leave/claim race stress with 0 PostgreSQL 40P01 deadlocks, hardened binary upload and download proxy tests, 45-case door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 13 Playwright E2E specs",
+      "observation": "PostgreSQL 29-table FORCE RLS across 15 restricted roles (393 pgTAP assertions), live private Supabase Storage isolation blocking anon and authenticated direct access, multi-worker fencing CAS and async quarantine purge tests, concurrent publish/revoke/leave/claim race stress with 0 PostgreSQL 40P01 deadlocks, hardened binary upload and download proxy tests, 45-case door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 13 Playwright E2E specs",
       "rejection": "Non-clean versions return 409 ARTEFACT_NOT_READY, ARTEFACT_QUARANTINED, or ARTEFACT_SCAN_FAILED, revoked artefacts or versions return 409 ARTEFACT_REVOKED, cross-workspace or non-member lookups return uniform 404 ARTEFACT_UNAVAILABLE, oversized payloads return 413 PAYLOAD_TOO_LARGE, corrupted Storage blobs fail closed with 503 STORAGE_UNAVAILABLE, HEAD returns 405, and query or nech_mcp_ tokens return 401"
     },
     "objects": [
@@ -290,7 +290,7 @@
           "path": "packages/db/src/artefacts.ts",
           "symbol": "resolveArtefactDownload"
         },
-        "modelAction": "DownloadAttempt"
+        "modelAction": "ResolveDownloadLatest"
       }
     ],
     "omitted": [
@@ -302,7 +302,7 @@
     "config": "formal/B12Artefacts.cfg",
     "dependencies": [],
     "bounds": [
-      "Workers = {w1, w2}, MaxAttempts = 3 modeling concurrent worker lease claims, lease expiration and stale-token takeover, fencing CAS verdicts (clean, quarantined, scan_failed, retry with exhaustion), async quarantine blob purge, artefact/version/credential/membership revocation, Storage blob corruption, and gated downloads"
+      "Workers = {w1, w2}, MaxAttempts = 5 modeling concurrent worker lease claims, lease expiration and stale-token takeover, split blob scan and SHA-256 verification before fencing CAS commit (clean, quarantined, scan_failed, retry with attempt-5 exhaustion), async quarantine blob purge, artefact/version/credential/membership revocation, Storage blob corruption, multi-version no-silent-downgrade vs explicit v1, and two-step resolve-then-serve downloads"
     ],
     "fairness": [
       "Weak fairness on ExpireLease, per-worker ClaimScan(w), and PurgeQuarantinedBlob guarantees every pending upload terminates in a terminal scan verdict and every quarantined version has its Storage blob purged"
@@ -310,12 +310,12 @@
     "invariants": [
       "TypeOK",
       "OnlyCleanDownloadable",
-      "InstantRevocation",
-      "StaleLeaseCannotCommit",
       "QuarantinePurgeSafety",
       "AttemptBoundsInv"
     ],
     "properties": [
+      "InstantRevocation",
+      "StaleLeaseCannotCommit",
       "CleanAndQuarantinedAbsorbing",
       "RevocationIrreversible",
       "PurgeIrreversible",
@@ -325,10 +325,10 @@
   },
   "negative": {
     "file": "formal/B12Artefacts.tla",
-    "action": "DownloadAttempt",
+    "action": "ResolveDownloadLatest",
     "original": "  /\\ scanStatus = \"clean\"\n",
     "replacement": "",
-    "defect": "Removing the scanStatus = \"clean\" guard inside DownloadAttempt permits downloads of pending, scanning, quarantined, or scan_failed versions, violating OnlyCleanDownloadable",
+    "defect": "Removing the scanStatus = \"clean\" guard inside ResolveDownloadLatest permits downloads of pending, scanning, quarantined, or scan_failed versions, violating OnlyCleanDownloadable",
     "expect": {
       "kind": "invariant",
       "name": "OnlyCleanDownloadable"
