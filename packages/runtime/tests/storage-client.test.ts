@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { ARTEFACT_BUCKET } from "@nech/domain";
+import {
+  ARTEFACT_BUCKET,
+  MAX_ARTEFACT_STORAGE_BYTES,
+  MAX_ARTEFACT_UPLOAD_BYTES,
+} from "@nech/domain";
 import {
   readLocalSupabaseJwtSecret,
   readLocalSupabaseStorageEnv,
@@ -10,6 +14,8 @@ import { Cause, Effect, Exit } from "effect";
 import {
   createMemoryArtefactObjectStore,
   createSupabaseArtefactObjectStore,
+  DEFAULT_MAX_STORAGE_RESPONSE_BYTES,
+  DEFAULT_STORAGE_TOTAL_TIMEOUT_MS,
   makeArtefactObjectStoreService,
   parseConfiguredStorageOrigin,
   resolveSupabaseStorageConfigFromEnv,
@@ -428,6 +434,40 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
         ok: true,
         value: undefined,
       });
+    }
+  });
+
+  test("[control:b13-storage-100mib] raises default Storage read cap to 100 MiB with 45s timeout while preserving HTTP upload 25 MiB separation", async () => {
+    expect(DEFAULT_STORAGE_TOTAL_TIMEOUT_MS).toBe(45_000);
+    expect(DEFAULT_MAX_STORAGE_RESPONSE_BYTES).toBe(
+      MAX_ARTEFACT_STORAGE_BYTES + 65_536,
+    );
+    expect(MAX_ARTEFACT_STORAGE_BYTES).toBe(104_857_600);
+    expect(MAX_ARTEFACT_UPLOAD_BYTES).toBe(26_214_400);
+
+    const mem = createMemoryArtefactObjectStore();
+    const aboveHttpUploadCap = Buffer.alloc(
+      MAX_ARTEFACT_UPLOAD_BYTES + 1024,
+      0x5a,
+    );
+    const key = `${randomUUID()}/${randomUUID()}/${randomUUID()}`;
+    expect(
+      (
+        await mem.putObject({
+          bucket: ARTEFACT_BUCKET,
+          objectKey: key,
+          bytes: aboveHttpUploadCap,
+          contentType: "application/zip",
+        })
+      ).ok,
+    ).toBe(true);
+
+    const fetched = await mem.getObject(ARTEFACT_BUCKET, key);
+    expect(fetched.ok).toBe(true);
+    if (fetched.ok) {
+      expect(fetched.value.bytes.byteLength).toBe(
+        MAX_ARTEFACT_UPLOAD_BYTES + 1024,
+      );
     }
   });
 });

@@ -33,6 +33,7 @@ import {
   isSafePreviewMimeType,
   LOCAL_MALWARE_SCANNER_ENGINE,
   MAX_ARTEFACT_PREVIEW_BYTES,
+  MAX_ARTEFACT_STORAGE_BYTES,
   MAX_ARTEFACT_UPLOAD_BYTES,
   MessageUnavailable,
   PayloadTooLarge,
@@ -657,7 +658,7 @@ export const ArtefactServiceLive: Layer.Layer<
             .getObject(
               resolved.storageBucket,
               resolved.storageObjectKey,
-              MAX_ARTEFACT_UPLOAD_BYTES,
+              MAX_ARTEFACT_STORAGE_BYTES,
             )
             .pipe(
               Effect.mapError((error) => {
@@ -901,7 +902,7 @@ export function claimAndScanArtefact(
       objectStore.getObject(
         claim.storageBucket,
         claim.storageObjectKey,
-        MAX_ARTEFACT_UPLOAD_BYTES,
+        MAX_ARTEFACT_STORAGE_BYTES,
       ),
     );
     if (fetched._tag === "Failure") {

@@ -1,9 +1,5 @@
 import type { Result } from "@nech/auth";
-import {
-  ARTEFACT_BUCKET,
-  MAX_ARTEFACT_STORAGE_BYTES,
-  MAX_ARTEFACT_UPLOAD_BYTES,
-} from "@nech/domain";
+import { ARTEFACT_BUCKET, MAX_ARTEFACT_STORAGE_BYTES } from "@nech/domain";
 import {
   parseConfiguredStorageOrigin,
   runConfiguredStorageRequest,
@@ -442,7 +438,7 @@ export function createSupabaseArtefactObjectStore(
     async getObject(
       bucket: string,
       objectKey: string,
-      maxBytes: number = MAX_ARTEFACT_UPLOAD_BYTES,
+      maxBytes: number = MAX_ARTEFACT_STORAGE_BYTES,
     ): Promise<Result<GetArtefactObjectResult, ArtefactObjectStoreError>> {
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
@@ -590,7 +586,7 @@ export function createMemoryArtefactObjectStore(): MemoryArtefactObjectStore {
     async getObject(
       bucket: string,
       objectKey: string,
-      maxBytes: number = MAX_ARTEFACT_UPLOAD_BYTES,
+      maxBytes: number = MAX_ARTEFACT_STORAGE_BYTES,
     ): Promise<Result<GetArtefactObjectResult, ArtefactObjectStoreError>> {
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;

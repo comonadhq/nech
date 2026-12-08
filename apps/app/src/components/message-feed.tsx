@@ -84,6 +84,33 @@ function renderMessageBlock(
           </Badge>
         </div>
       );
+    case "artefact_ref":
+      return (
+        <div key={`${messageId}-${index}`} className="pt-1">
+          <Badge
+            tone="accent"
+            data-testid="artefact-badge"
+            data-artefact-id={block.artefactId}
+            data-version-id={block.versionId}
+          >
+            Artefact · {block.filename} (v{block.versionNumber})
+          </Badge>
+        </div>
+      );
+    case "handoff_ref":
+      return (
+        <div key={`${messageId}-${index}`} className="pt-1">
+          <Badge
+            tone="accent"
+            data-testid="handoff-badge"
+            data-handoff-id={block.handoffId}
+            data-handoff-action={block.action}
+            data-handoff-status={block.status}
+          >
+            Handoff · {block.status} ({block.action})
+          </Badge>
+        </div>
+      );
     case "unsupported":
       return (
         <p

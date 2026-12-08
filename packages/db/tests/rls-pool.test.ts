@@ -193,6 +193,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       outboxId: null,
       requestId: null,
       artefactVersionId: null,
+      handoffExportId: null,
       authMode: null,
     };
     const expectCleanIdle = async (

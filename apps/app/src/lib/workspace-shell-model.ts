@@ -945,6 +945,7 @@ export function parseSearchMessagesResponse(
       editedAt: item.editedAt,
       kind,
       requestId: item.requestId,
+      handoffId: typeof item.handoffId === "string" ? item.handoffId : null,
       correlationId: item.correlationId,
       causationId: item.causationId,
       snippet: item.snippet,

@@ -6,6 +6,7 @@ import {
   authenticateStreamTicket,
   authenticateWebhookBinding,
   authorizeWorkerArtefactScan,
+  authorizeWorkerHandoffExport,
   authorizeWorkerOutbox,
   authorizeWorkerRequest,
   computeSha256Hex,
@@ -25,6 +26,10 @@ import {
   parseConnectionId,
   parseConnectionSecretId,
   parseConversationId,
+  parseHandoffExportId,
+  parseHandoffId,
+  parseHandoffItemId,
+  parseHandoffTransitionId,
   parseOutboxId,
   parseParticipantId,
   parseRequestId,
@@ -34,12 +39,14 @@ import {
   type ArtefactScanLookupStore,
   type CredentialLookupRow,
   type CredentialLookupStore,
+  type HandoffExportLookupStore,
   type HumanLookupRow,
   type HumanWorkspaceLookupRow,
   type RequestSweepLookupStore,
   type StreamTicketConsumeRow,
   type WebhookBindingLookupStore,
   type WorkerArtefactVersionLookupRow,
+  type WorkerHandoffExportLookupRow,
   type WorkerOutboxLookupRow,
   type WorkerRequestLookupRow,
 } from "../src/principal";
@@ -199,6 +206,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         outboxId: "",
         requestId: "",
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "participant-token",
       });
     }
@@ -223,6 +231,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         outboxId: "",
         requestId: "",
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "external-contact-token",
       });
     }
@@ -360,6 +369,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         outboxId: "",
         requestId: "",
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "supabase-jwt",
       });
       expect(human.value.scopes).toEqual([...PARTICIPANT_SCOPES]);
@@ -384,6 +394,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         outboxId: OUTBOX_A,
         requestId: "",
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "worker-task",
       });
     }
@@ -432,6 +443,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         outboxId: "",
         requestId: parsedReqId.value,
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "worker-task",
       });
     }
@@ -593,7 +605,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     expect(firstUse.ok).toBe(true);
     if (firstUse.ok) {
       expect(isVerifiedPrincipal(firstUse.value.principal)).toBe(true);
-      expect(firstUse.value.principal.scopes).toEqual(["messages:read"]);
+      expect(firstUse.value.principal.scopes).toEqual([...PARTICIPANT_SCOPES]);
       expect(firstUse.value.conversationId).toBe(convA.value);
     }
 
@@ -983,6 +995,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         outboxId: "",
         requestId: "",
         artefactVersionId: verId,
+        handoffExportId: "",
         authMode: "worker-task",
       });
     }
@@ -1009,6 +1022,104 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     ).toEqual({
       ok: false,
       error: { _tag: "Forbidden", reason: "artefact version row not found" },
+    });
+  });
+
+  test("[control:b13-worker-auth] parses Handoff IDs and seals export-handoff-zip WorkerPrincipal", async () => {
+    const wsA = parseWorkspaceId(WORKSPACE_A);
+    const wsB = parseWorkspaceId(WORKSPACE_B);
+    const hfId = parseHandoffId("aaaaaaaa-1111-4111-8111-111111111111");
+    const itemId = parseHandoffItemId("bbbbbbbb-2222-4222-8222-222222222222");
+    const transId = parseHandoffTransitionId(
+      "cccccccc-3333-4333-8333-333333333333",
+    );
+    const expId = parseHandoffExportId("dddddddd-4444-4444-8444-444444444444");
+    expect(
+      wsA.ok && wsB.ok && hfId.ok && itemId.ok && transId.ok && expId.ok,
+    ).toBe(true);
+    if (
+      !wsA.ok ||
+      !wsB.ok ||
+      !hfId.ok ||
+      !itemId.ok ||
+      !transId.ok ||
+      !expId.ok
+    ) {
+      return;
+    }
+
+    expect(parseHandoffId("bad").ok).toBe(false);
+    expect(parseHandoffItemId("bad").ok).toBe(false);
+    expect(parseHandoffTransitionId("bad").ok).toBe(false);
+    expect(parseHandoffExportId("bad").ok).toBe(false);
+
+    const exportStore: HandoffExportLookupStore = {
+      async lookupHandoffExportForWorker(_workspaceId, handoffExportId) {
+        if (handoffExportId !== expId.value) {
+          return { ok: true, value: undefined };
+        }
+        const row: WorkerHandoffExportLookupRow = {
+          workspaceId: WORKSPACE_A,
+          handoffExportId: expId.value,
+        };
+        return { ok: true, value: row };
+      },
+    };
+
+    const exportPrincipal = await authorizeWorkerHandoffExport(
+      exportStore,
+      wsA.value,
+      expId.value,
+    );
+    expect(exportPrincipal.ok).toBe(true);
+    if (exportPrincipal.ok) {
+      expect(isVerifiedPrincipal(exportPrincipal.value)).toBe(true);
+      expect(
+        isVerifiedPrincipal({
+          ...exportPrincipal.value,
+          workspaceId: wsB.value,
+        }),
+      ).toBe(false);
+      expect(exportPrincipal.value.task).toBe("export-handoff-zip");
+      expect(toRlsBinding(exportPrincipal.value)).toEqual({
+        role: "nech_worker",
+        workspaceId: wsA.value,
+        principalKind: "worker",
+        participantId: "",
+        userId: "",
+        credentialId: "",
+        connectionId: "",
+        contactId: "",
+        outboxId: "",
+        requestId: "",
+        artefactVersionId: "",
+        handoffExportId: expId.value,
+        authMode: "worker-task",
+      });
+    }
+
+    expect(
+      await authorizeWorkerHandoffExport(exportStore, wsB.value, expId.value),
+    ).toEqual({
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "handoff export workspace mismatch",
+      },
+    });
+    expect(
+      await authorizeWorkerHandoffExport(
+        {
+          async lookupHandoffExportForWorker() {
+            return { ok: true, value: undefined };
+          },
+        },
+        wsA.value,
+        expId.value,
+      ),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Forbidden", reason: "handoff export row not found" },
     });
   });
 });

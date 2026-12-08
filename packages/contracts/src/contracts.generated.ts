@@ -20,9 +20,23 @@ export type StoredBlockDto = {
   readonly requestId: string;
   readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
   readonly type: "request_ref";
+} | {
+  readonly artefactId: string;
+  readonly detectedMimeType: string;
+  readonly filename: string;
+  readonly sha256: string;
+  readonly sizeBytes: number;
+  readonly type: "artefact_ref";
+  readonly versionId: string;
+  readonly versionNumber: number;
+} | {
+  readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+  readonly handoffId: string;
+  readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+  readonly type: "handoff_ref";
 };
 
-export type MessageKindDto = "message" | "request" | "response" | "event";
+export type MessageKindDto = "message" | "request" | "response" | "event" | "handoff";
 
 export interface MessageMentionDto {
   readonly displayName: string;
@@ -38,6 +52,20 @@ export type ConversationMessageDto = {
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
@@ -46,6 +74,20 @@ export type ConversationMessageDto = {
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly causationId: string | null;
@@ -53,8 +95,9 @@ export type ConversationMessageDto = {
   readonly correlationId: string | null;
   readonly deletedAt: null;
   readonly editedAt: string | null;
+  readonly handoffId: string | null;
   readonly id: string;
-  readonly kind: "message" | "request" | "response" | "event";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff";
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
@@ -77,6 +120,7 @@ export type ConversationMessageDto = {
   readonly correlationId: null;
   readonly deletedAt: string;
   readonly editedAt: string | null;
+  readonly handoffId: null;
   readonly id: string;
   readonly kind: "message";
   readonly latestReplyAt: string | null;
@@ -93,6 +137,7 @@ export type ConversationMessageDto = {
 };
 
 export interface SendMessageInputDto {
+  readonly artefactVersionIds?: readonly (string)[];
   readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
@@ -137,9 +182,47 @@ export interface EditMessageResponseDto {
   readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly conversationId: string;
@@ -186,6 +269,20 @@ export interface ListThreadMessagesResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
@@ -194,6 +291,20 @@ export interface ListThreadMessagesResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -201,8 +312,9 @@ export interface ListThreadMessagesResponseDto {
     readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
+    readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -225,6 +337,7 @@ export interface ListThreadMessagesResponseDto {
     readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
+    readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
     readonly latestReplyAt: string | null;
@@ -248,6 +361,20 @@ export interface ListThreadMessagesResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
@@ -256,6 +383,20 @@ export interface ListThreadMessagesResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -263,8 +404,9 @@ export interface ListThreadMessagesResponseDto {
     readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
+    readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -287,6 +429,7 @@ export interface ListThreadMessagesResponseDto {
     readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
+    readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
     readonly latestReplyAt: string | null;
@@ -311,9 +454,47 @@ export interface MessageRevisionDto {
   readonly previousBlocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   })[]];
   readonly revisionNumber: number;
 }
@@ -328,9 +509,47 @@ export interface ListMessageRevisionsResponseDto {
   readonly currentBlocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly requestId: string;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   })[]];
   readonly editedAt: string | null;
   readonly messageId: string;
@@ -343,9 +562,47 @@ export interface ListMessageRevisionsResponseDto {
     readonly previousBlocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     })[]];
     readonly revisionNumber: number;
   })[];
@@ -360,6 +617,20 @@ export interface SearchMessageHitDto {
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
@@ -368,6 +639,20 @@ export interface SearchMessageHitDto {
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly causationId: string | null;
@@ -377,7 +662,8 @@ export interface SearchMessageHitDto {
   readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
   readonly correlationId: string | null;
   readonly editedAt: string | null;
-  readonly kind: "message" | "request" | "response" | "event";
+  readonly handoffId: string | null;
+  readonly kind: "message" | "request" | "response" | "event" | "handoff";
   readonly mentions: readonly ({
     readonly displayName: string;
     readonly participantId: string;
@@ -409,6 +695,20 @@ export interface SearchMessagesResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
@@ -417,6 +717,20 @@ export interface SearchMessagesResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -426,7 +740,8 @@ export interface SearchMessagesResponseDto {
     readonly conversationKind: "public_channel" | "private_channel" | "dm" | "group_dm";
     readonly correlationId: string | null;
     readonly editedAt: string | null;
-    readonly kind: "message" | "request" | "response" | "event";
+    readonly handoffId: string | null;
+    readonly kind: "message" | "request" | "response" | "event" | "handoff";
     readonly mentions: readonly ({
       readonly displayName: string;
       readonly participantId: string;
@@ -853,6 +1168,20 @@ export type WorkspaceShellMessageDto = {
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
@@ -861,6 +1190,20 @@ export type WorkspaceShellMessageDto = {
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
+  } | {
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+    readonly handoffId: string;
+    readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+    readonly type: "handoff_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly causationId: string | null;
@@ -868,8 +1211,9 @@ export type WorkspaceShellMessageDto = {
   readonly correlationId: string | null;
   readonly deletedAt: null;
   readonly editedAt: string | null;
+  readonly handoffId: string | null;
   readonly id: string;
-  readonly kind: "message" | "request" | "response" | "event";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff";
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
@@ -892,6 +1236,7 @@ export type WorkspaceShellMessageDto = {
   readonly correlationId: null;
   readonly deletedAt: string;
   readonly editedAt: string | null;
+  readonly handoffId: null;
   readonly id: string;
   readonly kind: "message";
   readonly latestReplyAt: string | null;
@@ -1033,6 +1378,20 @@ export interface WorkspaceShellResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
@@ -1041,6 +1400,20 @@ export interface WorkspaceShellResponseDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -1048,8 +1421,9 @@ export interface WorkspaceShellResponseDto {
     readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
+    readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -1072,6 +1446,7 @@ export interface WorkspaceShellResponseDto {
     readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
+    readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
     readonly latestReplyAt: string | null;
@@ -1384,6 +1759,20 @@ export interface InboxItemDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
@@ -1392,6 +1781,20 @@ export interface InboxItemDto {
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -1399,8 +1802,9 @@ export interface InboxItemDto {
     readonly correlationId: string | null;
     readonly deletedAt: null;
     readonly editedAt: string | null;
+    readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff";
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -1423,6 +1827,7 @@ export interface InboxItemDto {
     readonly correlationId: null;
     readonly deletedAt: string;
     readonly editedAt: string | null;
+    readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
     readonly latestReplyAt: string | null;
@@ -1456,6 +1861,20 @@ export interface InboxPollResponseDto {
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
         readonly type: "request_ref";
+      } | {
+        readonly artefactId: string;
+        readonly detectedMimeType: string;
+        readonly filename: string;
+        readonly sha256: string;
+        readonly sizeBytes: number;
+        readonly type: "artefact_ref";
+        readonly versionId: string;
+        readonly versionNumber: number;
+      } | {
+        readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+        readonly handoffId: string;
+        readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+        readonly type: "handoff_ref";
       }, ...({
         readonly text: string;
         readonly type: "text";
@@ -1464,6 +1883,20 @@ export interface InboxPollResponseDto {
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
         readonly type: "request_ref";
+      } | {
+        readonly artefactId: string;
+        readonly detectedMimeType: string;
+        readonly filename: string;
+        readonly sha256: string;
+        readonly sizeBytes: number;
+        readonly type: "artefact_ref";
+        readonly versionId: string;
+        readonly versionNumber: number;
+      } | {
+        readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+        readonly handoffId: string;
+        readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+        readonly type: "handoff_ref";
       })[]];
       readonly broadcastToChannel: boolean;
       readonly causationId: string | null;
@@ -1471,8 +1904,9 @@ export interface InboxPollResponseDto {
       readonly correlationId: string | null;
       readonly deletedAt: null;
       readonly editedAt: string | null;
+      readonly handoffId: string | null;
       readonly id: string;
-      readonly kind: "message" | "request" | "response" | "event";
+      readonly kind: "message" | "request" | "response" | "event" | "handoff";
       readonly latestReplyAt: string | null;
       readonly mentions: readonly ({
         readonly displayName: string;
@@ -1495,6 +1929,7 @@ export interface InboxPollResponseDto {
       readonly correlationId: null;
       readonly deletedAt: string;
       readonly editedAt: string | null;
+      readonly handoffId: null;
       readonly id: string;
       readonly kind: "message";
       readonly latestReplyAt: string | null;
@@ -2160,6 +2595,16 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "artefactVersionIds": {
+      "description": "at most 10 deduplicated artefact version attachments",
+      "items": {
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+        "type": "string"
+      },
+      "maxItems": 40,
+      "type": "array"
+    },
     "blocks": {
       "items": {
         "additionalProperties": false,
@@ -3190,10 +3635,114 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                         "status"
                       ],
                       "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "artefactId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "type": "string"
+                        },
+                        "detectedMimeType": {
+                          "maxLength": 128,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "filename": {
+                          "maxLength": 255,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "sizeBytes": {
+                          "maximum": 104857600,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "type": {
+                          "enum": [
+                            "artefact_ref"
+                          ],
+                          "type": "string"
+                        },
+                        "versionId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "type": "string"
+                        },
+                        "versionNumber": {
+                          "maximum": 2147483647,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "artefactId",
+                        "versionId",
+                        "versionNumber",
+                        "filename",
+                        "detectedMimeType",
+                        "sizeBytes",
+                        "sha256"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "create",
+                            "accept",
+                            "ask_clarification",
+                            "provide_clarification",
+                            "return_result",
+                            "complete",
+                            "decline",
+                            "cancel"
+                          ],
+                          "type": "string"
+                        },
+                        "handoffId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "open",
+                            "accepted",
+                            "needs_clarification",
+                            "returned",
+                            "completed",
+                            "declined",
+                            "cancelled"
+                          ],
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "handoff_ref"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "handoffId",
+                        "action",
+                        "status"
+                      ],
+                      "type": "object"
                     }
                   ]
                 },
-                "maxItems": 64,
+                "maxItems": 74,
                 "minItems": 1,
                 "prefixItems": [
                   {
@@ -3271,6 +3820,110 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           "status"
                         ],
                         "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "artefactId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "type": "string"
+                          },
+                          "detectedMimeType": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "filename": {
+                            "maxLength": 255,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "pattern": "^[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "sizeBytes": {
+                            "maximum": 104857600,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "type": {
+                            "enum": [
+                              "artefact_ref"
+                            ],
+                            "type": "string"
+                          },
+                          "versionId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "type": "string"
+                          },
+                          "versionNumber": {
+                            "maximum": 2147483647,
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "artefactId",
+                          "versionId",
+                          "versionNumber",
+                          "filename",
+                          "detectedMimeType",
+                          "sizeBytes",
+                          "sha256"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "enum": [
+                              "create",
+                              "accept",
+                              "ask_clarification",
+                              "provide_clarification",
+                              "return_result",
+                              "complete",
+                              "decline",
+                              "cancel"
+                            ],
+                            "type": "string"
+                          },
+                          "handoffId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "open",
+                              "accepted",
+                              "needs_clarification",
+                              "returned",
+                              "completed",
+                              "declined",
+                              "cancelled"
+                            ],
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "handoff_ref"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "handoffId",
+                          "action",
+                          "status"
+                        ],
+                        "type": "object"
                       }
                     ]
                   }
@@ -3323,6 +3976,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "handoffId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "id": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -3333,7 +3998,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "message",
                   "request",
                   "response",
-                  "event"
+                  "event",
+                  "handoff"
                 ],
                 "type": "string"
               },
@@ -3442,6 +4108,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "sequence",
               "kind",
               "requestId",
+              "handoffId",
               "correlationId",
               "causationId",
               "postedAt",
@@ -3492,6 +4159,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "type": "null"
                   }
                 ]
+              },
+              "handoffId": {
+                "type": "null"
               },
               "id": {
                 "format": "uuid",
@@ -3579,6 +4249,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "sequence",
               "kind",
               "requestId",
+              "handoffId",
               "correlationId",
               "causationId",
               "postedAt",
