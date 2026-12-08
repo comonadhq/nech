@@ -1,6 +1,6 @@
 begin;
 
-select plan(340);
+select plan(391);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  27,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] all 27 tables enable and force RLS'
+  29,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] all 29 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  14,
-  'all 14 restricted roles lack superuser, bypassrls, and inherit'
+  15,
+  'all 15 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -93,10 +93,20 @@ select is(
 
 select is(
   (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_artefact_writer'
+  ),
+  false,
+  'nech_artefact_writer cannot log in directly'
+);
+
+select is(
+  (
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -109,7 +119,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -154,7 +164,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -328,6 +338,11 @@ select is(
   'nech_runtime is not a member of nech_request_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_artefact_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_artefact_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -376,6 +391,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_request_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_request_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_artefact_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_artefact_writer'
 );
 
 set local role nech_runtime;
@@ -1547,7 +1567,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'stream_tickets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   '[control:b07-ticket-writer-sql] only nech_ticket_writer holds privileges on private.stream_tickets'
@@ -1572,7 +1592,7 @@ select is(
   (
     select count(*)::integer
     from (
-      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer']) as role_name
+      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer']) as role_name
     ) r
     where (
       (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE')))
@@ -1580,7 +1600,7 @@ select is(
     )
   ),
   0,
-  'realtime trigger functions revoke EXECUTE from all 17 audited roles'
+  'realtime trigger functions revoke EXECUTE from all 18 audited roles'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -1789,7 +1809,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'connection_secrets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   '[control:b08-connection-writer-sql] only nech_connection_writer holds privileges on private.connection_secrets'
@@ -2111,7 +2131,7 @@ select is(
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
       and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   '[control:b09-attempt-immutability] no audited role holds UPDATE, DELETE, or TRUNCATE on private.delivery_attempts'
@@ -2123,7 +2143,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   'only nech_delivery_writer holds privileges on private.delivery_attempts'
@@ -2385,7 +2405,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name in ('oauth_clients', 'oauth_authorization_codes', 'oauth_refresh_tokens')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer', 'nech_artefact_writer')
   ),
   0,
   '[control:b10-oauth-rls-context] only nech_oauth_writer holds privileges on private OAuth tables'
@@ -3583,6 +3603,471 @@ select is(
   'create_request_in_tx rejects whitespace-only tab/newline title'
 );
 reset role;
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'public'
+      and table_name in ('artefacts', 'artefact_versions')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+  ),
+  0,
+  '[control:b12-artefact-writer-grants] only nech_tenant and nech_artefact_writer hold privileges on artefact tables'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_artefact_writer'
+      and (table_schema, table_name) not in (
+        ('public', 'artefacts'),
+        ('public', 'artefact_versions'),
+        ('public', 'participants'),
+        ('public', 'contacts'),
+        ('public', 'conversations'),
+        ('public', 'conversation_members'),
+        ('public', 'requests'),
+        ('public', 'messages')
+      )
+  ),
+  0,
+  'nech_artefact_writer holds zero privileges outside artefact tables and locked upstream tables'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from unnest(array['storage_bucket', 'storage_object_key', 'scan_lease_token', 'scan_lease_expires_at', 'next_scan_at', 'scan_attempt', 'storage_deleted_at', 'idempotency_key', 'payload_hash']) as col
+    where has_column_privilege('nech_tenant', 'public.artefact_versions', col, 'SELECT')
+  ),
+  0,
+  'nech_tenant lacks SELECT privilege on all 9 internal storage, lease, and idempotency columns of artefact_versions'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+grant usage on schema extensions to nech_artefact_writer;
+set local role nech_artefact_writer;
+select throws_ok(
+  $$update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_artefact_writer lock-only policy blocks updating public.participants'
+);
+select throws_ok(
+  $$update public.contacts set revoked_at = now() where id = '50000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_artefact_writer lock-only policy blocks updating public.contacts'
+);
+select throws_ok(
+  $$update public.conversations set updated_at = now() where id = '70000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_artefact_writer lock-only policy blocks updating public.conversations'
+);
+select throws_ok(
+  $$update public.conversation_members set revoked_at = now() where conversation_id = '70000000-0000-4000-8000-000000000001' and participant_id = '20000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_artefact_writer lock-only policy blocks updating public.conversation_members'
+);
+select throws_ok(
+  $$update public.requests set updated_at = now() where id = current_setting('pgtap.b11_req_id')::uuid$$,
+  '42501',
+  null,
+  'nech_artefact_writer lock-only policy blocks updating public.requests'
+);
+select throws_ok(
+  $$update public.messages set edited_at = now() where id = '80000000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'nech_artefact_writer lock-only policy blocks updating public.messages'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select throws_ok($$select * from private.claim_artefact_scan_in_tx(gen_random_uuid(), 90)$$, '42501', null, 'nech_tenant cannot execute claim_artefact_scan_in_tx');
+select throws_ok($$select * from private.complete_artefact_scan_in_tx(gen_random_uuid(), gen_random_uuid(), 'clean', 'local', 'ok', 15)$$, '42501', null, 'nech_tenant cannot execute complete_artefact_scan_in_tx');
+select throws_ok($$select * from private.lookup_quarantined_blob_for_purge_in_tx(gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute lookup_quarantined_blob_for_purge_in_tx');
+select throws_ok($$select * from private.mark_artefact_storage_deleted_in_tx(gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute mark_artefact_storage_deleted_in_tx');
+select throws_ok($$select * from private.list_due_artefact_work_for_worker(null, null, 10)$$, '42501', null, 'nech_tenant cannot execute list_due_artefact_work_for_worker');
+select throws_ok($$select * from private.lookup_artefact_version_for_worker('10000000-0000-4000-8000-000000000001'::uuid, gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute lookup_artefact_version_for_worker');
+select throws_ok($$select private.record_artefact_download_audit('10000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, gen_random_uuid(), gen_random_uuid(), 1, repeat('a', 64))$$, '42501', null, 'nech_tenant cannot execute record_artefact_download_audit');
+select throws_ok($$select private.record_artefact_audit()$$, '42501', null, 'nech_tenant cannot execute record_artefact_audit');
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.principal_kind', '', true);
+set local role nech_runtime;
+select throws_ok($$select * from private.publish_artefact_version_in_tx(gen_random_uuid(), gen_random_uuid(), true, '70000000-0000-4000-8000-000000000001'::uuid, null, null, 'T', null, 'a.txt', 'text/plain', 'text/plain', 5, repeat('a', 64), 'k')$$, '42501', null, 'nech_runtime cannot execute publish_artefact_version_in_tx');
+select throws_ok($$select * from private.resolve_artefact_download_in_tx(gen_random_uuid(), null, true)$$, '42501', null, 'nech_runtime cannot execute resolve_artefact_download_in_tx');
+select throws_ok($$select * from private.claim_artefact_scan_in_tx(gen_random_uuid(), 90)$$, '42501', null, 'nech_runtime cannot execute claim_artefact_scan_in_tx');
+select throws_ok($$select * from private.list_due_artefact_work_for_worker(null, null, 10)$$, '42501', null, 'nech_runtime cannot execute list_due_artefact_work_for_worker');
+reset role;
+
+set local role nech_worker;
+select throws_ok($$select * from private.publish_artefact_version_in_tx(gen_random_uuid(), gen_random_uuid(), true, '70000000-0000-4000-8000-000000000001'::uuid, null, null, 'T', null, 'a.txt', 'text/plain', 'text/plain', 5, repeat('a', 64), 'k')$$, '42501', null, 'nech_worker cannot execute publish_artefact_version_in_tx');
+select throws_ok($$select * from private.resolve_artefact_download_in_tx(gen_random_uuid(), null, true)$$, '42501', null, 'nech_worker cannot execute resolve_artefact_download_in_tx');
+select throws_ok($$select * from private.list_due_artefact_work_for_worker(null, null, 10)$$, '42501', null, 'nech_worker cannot execute list_due_artefact_work_for_worker');
+reset role;
+
+select throws_ok(
+  $$insert into public.artefacts (workspace_id, conversation_id, created_by_participant_id, title, revoked_at, revoked_by_participant_id)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'Bad revoke', now(), null)$$,
+  '23514',
+  null,
+  '[control:b12-immutability] artefacts_revoked_pair_check rejects revoked_at with null revoked_by_participant_id'
+);
+
+select throws_ok(
+  $$insert into public.artefacts (workspace_id, conversation_id, request_id, created_by_participant_id, title)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', current_setting('pgtap.b11_req_id')::uuid, '20000000-0000-4000-8000-000000000001', 'Wrong conv request')$$,
+  '23503',
+  null,
+  'artefacts_workspace_request_fkey rejects request_id from another conversation'
+);
+
+select throws_ok(
+  $$insert into public.artefacts (workspace_id, conversation_id, source_message_id, created_by_participant_id, title)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001', 'Wrong conv message')$$,
+  '23503',
+  null,
+  'artefacts_workspace_source_message_fkey rejects source_message_id from another conversation'
+);
+
+select set_config('pgtap.b12_art_id', '91000000-0000-4000-8000-000000000001', true);
+select set_config('pgtap.b12_ver_id', '92000000-0000-4000-8000-000000000001', true);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome = 'ok' and version_number = 1 and scan_status = 'pending' and not replayed
+    from private.publish_artefact_version_in_tx(
+      current_setting('pgtap.b12_art_id')::uuid,
+      current_setting('pgtap.b12_ver_id')::uuid,
+      true,
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      current_setting('pgtap.b11_req_id')::uuid,
+      null,
+      'Release Evidence',
+      'Initial report',
+      'report.txt',
+      'text/plain',
+      'text/plain',
+      128,
+      repeat('a', 64),
+      'pgtap-art-1'
+    )
+  ),
+  true,
+  'publish_artefact_version_in_tx creates artefact and pending v1'
+);
+
+select is(
+  (
+    select outcome
+    from private.resolve_artefact_download_in_tx(current_setting('pgtap.b12_art_id')::uuid, null, true)
+  ),
+  'artefact_not_ready',
+  'resolve_artefact_download_in_tx blocks download while scan_status is pending'
+);
+reset role;
+
+select throws_ok(
+  $$update public.artefact_versions set storage_deleted_at = now() where id = current_setting('pgtap.b12_ver_id')::uuid$$,
+  '42501',
+  'only quarantined artefact blobs can be purged',
+  'guard_artefact_version_update rejects storage_deleted_at on non-quarantined row'
+);
+
+select throws_ok(
+  $$update public.artefact_versions set sha256 = repeat('b', 64) where id = current_setting('pgtap.b12_ver_id')::uuid$$,
+  '42501',
+  'immutable artefact version column cannot change',
+  'guard_artefact_version_update freezes sha256 provenance column'
+);
+
+select set_config('nech.workspace_id', '', true);
+select throws_ok(
+  $$delete from public.artefact_versions where id = current_setting('pgtap.b12_ver_id')::uuid$$,
+  '42501',
+  'artefact_versions cannot be deleted directly',
+  'prevent_artefact_delete blocks direct DELETE on artefact_versions with NULL workspace GUC'
+);
+
+select throws_ok(
+  $$delete from public.artefacts where id = current_setting('pgtap.b12_art_id')::uuid$$,
+  '42501',
+  'artefacts cannot be deleted directly',
+  'prevent_artefact_delete blocks direct DELETE on artefacts with NULL workspace GUC'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.artefact_version_id', current_setting('pgtap.b12_ver_id'), true);
+set local role nech_worker;
+
+select set_config(
+  'pgtap.b12_lease_tok',
+  (
+    select scan_lease_token::text
+    from private.claim_artefact_scan_in_tx(current_setting('pgtap.b12_ver_id')::uuid, 90)
+    where outcome = 'claimed' and scan_attempt = 1
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b12_lease_tok') ~ '^[0-9a-f-]{36}$',
+  true,
+  'claim_artefact_scan_in_tx claims pending version as nech_worker and returns lease token'
+);
+
+select is(
+  (
+    select outcome = 'committed' and scan_status = 'clean'
+    from private.complete_artefact_scan_in_tx(
+      current_setting('pgtap.b12_ver_id')::uuid,
+      current_setting('pgtap.b12_lease_tok')::uuid,
+      'clean',
+      'local-m4',
+      'clean',
+      15
+    )
+  ),
+  true,
+  'complete_artefact_scan_in_tx commits clean verdict with matching lease token'
+);
+
+select is(
+  (
+    select outcome
+    from private.complete_artefact_scan_in_tx(
+      current_setting('pgtap.b12_ver_id')::uuid,
+      current_setting('pgtap.b12_lease_tok')::uuid,
+      'quarantined',
+      'local-m4',
+      'stale-overwrite',
+      15
+    )
+  ),
+  'stale_lease',
+  'complete_artefact_scan_in_tx rejects stale lease token after terminal commit'
+);
+
+select is(
+  (
+    select outcome
+    from private.mark_artefact_storage_deleted_in_tx(current_setting('pgtap.b12_ver_id')::uuid)
+  ),
+  'not_quarantined',
+  'mark_artefact_storage_deleted_in_tx refuses clean artefact version'
+);
+reset role;
+
+select throws_ok(
+  $$update public.artefact_versions set scan_status = 'quarantined', scan_verdict = 'tampered' where id = current_setting('pgtap.b12_ver_id')::uuid$$,
+  '42501',
+  'terminal artefact scan verdict is immutable',
+  'guard_artefact_version_update blocks changing terminal clean scan_status'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.artefact_version_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome = 'ok' and storage_bucket = 'artefacts' and storage_object_key = ('10000000-0000-4000-8000-000000000001/' || current_setting('pgtap.b12_art_id') || '/' || current_setting('pgtap.b12_ver_id'))
+    from private.resolve_artefact_download_in_tx(current_setting('pgtap.b12_art_id')::uuid, null, true)
+  ),
+  true,
+  'resolve_artefact_download_in_tx resolves clean version and records download audit'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000002', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000004', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000002', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from public.artefacts) + (select count(*)::integer from public.artefact_versions),
+  0,
+  '[control:b12-artefact-rls] cross-workspace tenant reads 0 rows from artefacts and artefact_versions'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from public.artefacts where id = current_setting('pgtap.b12_art_id')::uuid),
+  0,
+  'external contact without artefacts:read reads 0 artefact rows'
+);
+reset role;
+
+update public.contacts set scopes = array['messages:send', 'messages:read', 'artefacts:read'] where id = '50000000-0000-4000-8000-000000000001';
+update private.credentials set scopes = array['messages:send', 'messages:read', 'artefacts:read'] where id = '60000000-0000-4000-8000-000000000002';
+
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from public.artefacts where id = current_setting('pgtap.b12_art_id')::uuid),
+  1,
+  'active external contact with artefacts:read reads artefact in shared conversation'
+);
+reset role;
+
+update public.contacts set revoked_at = now() where id = '50000000-0000-4000-8000-000000000001';
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from public.artefacts where id = current_setting('pgtap.b12_art_id')::uuid),
+  0,
+  'revoked external contact reads 0 artefact rows'
+);
+reset role;
+
+update public.contacts set revoked_at = null, scopes = array['messages:send', 'messages:read'] where id = '50000000-0000-4000-8000-000000000001';
+update private.credentials set scopes = array['messages:send', 'messages:read'] where id = '60000000-0000-4000-8000-000000000002';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select private.revoke_artefact_in_tx(current_setting('pgtap.b12_art_id')::uuid, null, 'Superseded');
+select private.revoke_artefact_in_tx(current_setting('pgtap.b12_art_id')::uuid, null, 'Superseded');
+
+select is(
+  (
+    select outcome
+    from private.resolve_artefact_download_in_tx(current_setting('pgtap.b12_art_id')::uuid, null, true)
+  ),
+  'artefact_revoked',
+  'post-revoke resolve_artefact_download_in_tx returns artefact_revoked immediately'
+);
+reset role;
+
+select is(
+  (
+    select
+      (select count(*)::integer from public.audit_events where entity_type = 'artefact' and entity_id = current_setting('pgtap.b12_art_id')::uuid and event_type = 'artefact.revoked') = 1
+      and (select count(*)::integer from public.audit_events where entity_type = 'artefact_version' and entity_id = current_setting('pgtap.b12_ver_id')::uuid and event_type = 'artefact.version_published') = 1
+      and (select count(*)::integer from public.audit_events where entity_type = 'artefact_version' and entity_id = current_setting('pgtap.b12_ver_id')::uuid and event_type = 'artefact.scan_clean' and actor_kind = 'system_worker' and actor_participant_id is null) = 1
+      and (select count(*)::integer from public.audit_events where entity_type = 'artefact_version' and entity_id = current_setting('pgtap.b12_ver_id')::uuid and event_type = 'artefact.downloaded') = 1
+  ),
+  true,
+  '[control:b12-audit] artefact lifecycle writes exact single audit rows with system_worker for scan verdicts'
+);
+
+insert into public.conversations (id, workspace_id, kind, last_sequence) values
+  ('70000000-0000-4000-8000-000000000097', '10000000-0000-4000-8000-000000000001', 'private_channel', 0);
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-000000000097', '10000000-0000-4000-8000-000000000001', 'art-cascade', 'Artefact Cascade');
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000097', '20000000-0000-4000-8000-000000000001', 'owner');
+
+select set_config('pgtap.b12_q_art_id', '91000000-0000-4000-8000-000000000002', true);
+select set_config('pgtap.b12_q_ver_id', '92000000-0000-4000-8000-000000000002', true);
+
+set local role nech_tenant;
+select private.publish_artefact_version_in_tx(
+  current_setting('pgtap.b12_q_art_id')::uuid,
+  current_setting('pgtap.b12_q_ver_id')::uuid,
+  true,
+  '70000000-0000-4000-8000-000000000097'::uuid,
+  null,
+  null,
+  'Malware Probe',
+  null,
+  'eicar.txt',
+  'text/plain',
+  'text/plain',
+  68,
+  repeat('c', 64),
+  'pgtap-art-q-1'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.artefact_version_id', current_setting('pgtap.b12_q_ver_id'), true);
+set local role nech_worker;
+select set_config(
+  'pgtap.b12_q_lease',
+  (select scan_lease_token::text from private.claim_artefact_scan_in_tx(current_setting('pgtap.b12_q_ver_id')::uuid, 90) where outcome = 'claimed'),
+  true
+);
+select private.complete_artefact_scan_in_tx(current_setting('pgtap.b12_q_ver_id')::uuid, current_setting('pgtap.b12_q_lease')::uuid, 'quarantined', 'local-m4', 'EICAR signature detected', 15);
+select is(
+  (select outcome from private.mark_artefact_storage_deleted_in_tx(current_setting('pgtap.b12_q_ver_id')::uuid)),
+  'marked',
+  'mark_artefact_storage_deleted_in_tx marks purged quarantined blob'
+);
+reset role;
+
+delete from public.conversations where id = '70000000-0000-4000-8000-000000000097';
+select is(
+  (select count(*)::integer from public.artefacts where conversation_id = '70000000-0000-4000-8000-000000000097')
+    + (select count(*)::integer from public.artefact_versions where conversation_id = '70000000-0000-4000-8000-000000000097'),
+  0,
+  'single-statement DELETE FROM public.conversations cascades artefacts and artefact_versions cleanly'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname in (
+        'preflight_publish_artefact_in_tx',
+        'publish_artefact_version_in_tx',
+        'resolve_artefact_download_in_tx',
+        'revoke_artefact_in_tx',
+        'admin_revoke_artefact_in_tx',
+        'list_due_artefact_work_for_worker',
+        'lookup_artefact_version_for_worker',
+        'claim_artefact_scan_in_tx',
+        'complete_artefact_scan_in_tx',
+        'lookup_quarantined_blob_for_purge_in_tx',
+        'mark_artefact_storage_deleted_in_tx'
+      )
+      and p.provolatile = 'v'
+  ),
+  11,
+  'all 11 B12 artefact RPCs are declared volatile'
+);
 
 select * from finish();
 
