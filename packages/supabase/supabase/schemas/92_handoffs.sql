@@ -5257,13 +5257,19 @@ declare
   v_conversation_id uuid;
   v_handoff public.handoffs%rowtype;
   v_existing public.handoff_transitions%rowtype;
+  v_caller_ok boolean := false;
   v_transition_id uuid;
   v_now timestamptz;
 begin
   if v_workspace_id is null
      or v_caller_id is null
-     or v_principal_kind is null
-     or p_handoff_id is null
+     or v_principal_kind is distinct from 'human'
+     or not private.is_workspace_admin() then
+    return query select 'forbidden_admin'::text, null::uuid, null::uuid, null::text, null::text, null::timestamptz, null::timestamptz, false;
+    return;
+  end if;
+
+  if p_handoff_id is null
      or p_idempotency_key is null
      or pg_catalog.char_length(p_idempotency_key) < 1
      or pg_catalog.char_length(p_idempotency_key) > 256
@@ -5284,12 +5290,17 @@ begin
     return;
   end if;
 
-  if not private.lock_active_participant(v_workspace_id, v_caller_id) then
-    return query select 'forbidden_participant'::text, null::uuid, null::uuid, null::text, null::text, null::timestamptz, null::timestamptz, false;
-    return;
-  end if;
+  select true
+    into v_caller_ok
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = v_caller_id
+     and p.kind = 'human'
+     and p.role in ('owner', 'admin')
+     and p.revoked_at is null
+   for share;
 
-  if not private.is_workspace_admin() then
+  if coalesce(v_caller_ok, false) is false then
     return query select 'forbidden_admin'::text, null::uuid, null::uuid, null::text, null::text, null::timestamptz, null::timestamptz, false;
     return;
   end if;

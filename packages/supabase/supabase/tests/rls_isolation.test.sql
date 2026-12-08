@@ -1,6 +1,6 @@
 begin;
 
-select plan(456);
+select plan(457);
 
 select is(
   (
@@ -4835,6 +4835,18 @@ select set_config(
   ),
   true
 );
+
+reset role;
+select set_config('nech.principal_kind', 'machine', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.admin_cancel_handoff_in_tx(current_setting('pgtap.b13_hf_cancel_id')::uuid, 'Non-human denied', 'pgtap-hf-admin-cancel-non-human')),
+  'forbidden_admin',
+  'admin_cancel_handoff_in_tx enforces inline human principal guard before scope or credential checks'
+);
+reset role;
+select set_config('nech.principal_kind', 'human', true);
+set local role nech_tenant;
 
 select is(
   (select outcome || ':' || to_status from private.admin_cancel_handoff_in_tx(current_setting('pgtap.b13_hf_cancel_id')::uuid, 'Policy cancel', 'pgtap-hf-admin-cancel')),
