@@ -43,12 +43,15 @@ import {
   createSelectionDetailGuard,
   formatByteSize,
   formatUtcDateTime,
+  isAmbiguousSubmissionStatus,
   mergePaginatedItemsById,
   parseGetArtefactResponse,
   parseListArtefactsResponse,
   parsePublishArtefactResponse,
   realtimeStatusBadgeTone,
   resolveActiveDetail,
+  resolveSubmissionKey,
+  type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError, readJsonSafe } from "../lib/shared";
@@ -122,6 +125,7 @@ export function M4ArtefactsClient({
   const detailGuardRef = React.useRef(
     createSelectionDetailGuard(initialSelection),
   );
+  const pendingUploadRef = React.useRef<PendingSubmissionKey | null>(null);
 
   const selectArtefact = React.useCallback((nextId: string | null): void => {
     if (detailGuardRef.current.currentId() === nextId) return;
@@ -319,6 +323,22 @@ export function M4ArtefactsClient({
       setUploadError("Choose a file to upload.");
       return;
     }
+    const uploadSignature = JSON.stringify({
+      conversationId: uploadConversationId,
+      title: uploadTitle.trim(),
+      description: uploadDescription.trim(),
+      fileName: selectedFile.name,
+      fileSize: selectedFile.size,
+      fileType: selectedFile.type,
+      fileLastModified: selectedFile.lastModified,
+    });
+    const submission = resolveSubmissionKey(
+      pendingUploadRef.current,
+      uploadSignature,
+      () => crypto.randomUUID(),
+    );
+    pendingUploadRef.current = submission;
+
     setUploading(true);
     setUploadError(null);
     setActionNotice(null);
@@ -326,7 +346,7 @@ export function M4ArtefactsClient({
       const formData = new FormData();
       formData.append("file", selectedFile);
       formData.append("conversationId", uploadConversationId);
-      formData.append("idempotencyKey", crypto.randomUUID());
+      formData.append("idempotencyKey", submission.key);
       if (uploadTitle.trim() !== "") {
         formData.append("title", uploadTitle.trim());
       }
@@ -347,6 +367,9 @@ export function M4ArtefactsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
+        if (!isAmbiguousSubmissionStatus(res.status)) {
+          pendingUploadRef.current = null;
+        }
         setUploadError(readApiError(raw, "Unable to upload artefact."));
         return;
       }
@@ -355,6 +378,7 @@ export function M4ArtefactsClient({
         setUploadError("Received an invalid upload response.");
         return;
       }
+      pendingUploadRef.current = null;
       setUploadTitle("");
       setUploadDescription("");
       setSelectedFile(null);

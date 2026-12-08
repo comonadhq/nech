@@ -37,6 +37,7 @@ import {
   createSelectionDetailGuard,
   formatUtcDateTime,
   getAssigneeRequestActions,
+  isAmbiguousSubmissionStatus,
   isRequestTerminal,
   mergePaginatedItemsById,
   parseCreateRequestResponse,
@@ -45,6 +46,8 @@ import {
   realtimeStatusBadgeTone,
   requestStatusTone,
   resolveActiveDetail,
+  resolveSubmissionKey,
+  type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError, readJsonSafe } from "../lib/shared";
@@ -149,6 +152,8 @@ export function M4RequestsClient({
   const detailGuardRef = React.useRef(
     createSelectionDetailGuard(initialSelection),
   );
+  const pendingCreateRef = React.useRef<PendingSubmissionKey | null>(null);
+  const pendingTransitionRef = React.useRef<PendingSubmissionKey | null>(null);
 
   const selectRequest = React.useCallback((nextId: string | null): void => {
     if (detailGuardRef.current.currentId() === nextId) return;
@@ -339,6 +344,20 @@ export function M4RequestsClient({
       setCreateError("Title and request details are required.");
       return;
     }
+    const payload = {
+      conversationId,
+      assigneeParticipantId: assigneeId,
+      title: title.trim(),
+      body: body.trim(),
+      requiresReview,
+    };
+    const submission = resolveSubmissionKey(
+      pendingCreateRef.current,
+      JSON.stringify(payload),
+      () => crypto.randomUUID(),
+    );
+    pendingCreateRef.current = submission;
+
     setCreating(true);
     setCreateError(null);
     setActionNotice(null);
@@ -352,12 +371,8 @@ export function M4RequestsClient({
             accept: "application/json",
           },
           body: JSON.stringify({
-            conversationId,
-            assigneeParticipantId: assigneeId,
-            title: title.trim(),
-            body: body.trim(),
-            requiresReview,
-            idempotencyKey: crypto.randomUUID(),
+            ...payload,
+            idempotencyKey: submission.key,
           }),
         },
       );
@@ -367,6 +382,9 @@ export function M4RequestsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
+        if (!isAmbiguousSubmissionStatus(res.status)) {
+          pendingCreateRef.current = null;
+        }
         setCreateError(readApiError(raw, "Unable to create request."));
         return;
       }
@@ -375,6 +393,7 @@ export function M4RequestsClient({
         setCreateError("Received an invalid create request response.");
         return;
       }
+      pendingCreateRef.current = null;
       setTitle("");
       setBody("");
       if (detailGuardRef.current.matchesSelection(parsed.request.id)) {
@@ -402,6 +421,14 @@ export function M4RequestsClient({
     ) {
       return;
     }
+    const signature = JSON.stringify({ targetRequestId, action, extra });
+    const submission = resolveSubmissionKey(
+      pendingTransitionRef.current,
+      signature,
+      () => crypto.randomUUID(),
+    );
+    pendingTransitionRef.current = submission;
+
     setBusyAction(true);
     setActionError(null);
     setActionNotice(null);
@@ -416,7 +443,7 @@ export function M4RequestsClient({
           },
           body: JSON.stringify({
             action,
-            idempotencyKey: crypto.randomUUID(),
+            idempotencyKey: submission.key,
             ...extra,
           }),
         },
@@ -427,11 +454,15 @@ export function M4RequestsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
+        if (!isAmbiguousSubmissionStatus(res.status)) {
+          pendingTransitionRef.current = null;
+        }
         if (detailGuardRef.current.matchesSelection(targetRequestId)) {
           setActionError(readApiError(raw, `Unable to execute ${action}.`));
         }
         return;
       }
+      pendingTransitionRef.current = null;
       const stillSelected =
         detailGuardRef.current.matchesSelection(targetRequestId);
       if (stillSelected) {

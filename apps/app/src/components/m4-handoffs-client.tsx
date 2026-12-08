@@ -47,6 +47,7 @@ import {
   getRecipientHandoffActions,
   handoffExportTone,
   handoffStatusTone,
+  isAmbiguousSubmissionStatus,
   isHandoffTerminal,
   mergePaginatedItemsById,
   parseCreateHandoffResponse,
@@ -58,6 +59,8 @@ import {
   parseNewlineItems,
   realtimeStatusBadgeTone,
   resolveActiveDetail,
+  resolveSubmissionKey,
+  type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError, readJsonSafe } from "../lib/shared";
@@ -192,6 +195,9 @@ export function M4HandoffsClient({
   );
   const pickerArtefactsGuardRef = React.useRef(createLatestRequestGuard());
   const pickerRequestsGuardRef = React.useRef(createLatestRequestGuard());
+  const pendingCreateRef = React.useRef<PendingSubmissionKey | null>(null);
+  const pendingTransitionRef = React.useRef<PendingSubmissionKey | null>(null);
+  const pendingExportRef = React.useRef<PendingSubmissionKey | null>(null);
 
   const selectHandoff = React.useCallback((nextId: string | null): void => {
     if (detailGuardRef.current.currentId() === nextId) return;
@@ -484,6 +490,25 @@ export function M4HandoffsClient({
       }
     }
 
+    const payload = {
+      conversationId,
+      recipientParticipantId: recipientId,
+      ...(linkedRequestId !== "none" ? { requestId: linkedRequestId } : {}),
+      title: title.trim(),
+      objective: objective.trim(),
+      summary: summary.trim(),
+      expectedResult: expectedResult.trim(),
+      decisions: parseNewlineItems(decisionsText),
+      constraints: parseNewlineItems(constraintsText),
+      items,
+    };
+    const submission = resolveSubmissionKey(
+      pendingCreateRef.current,
+      JSON.stringify(payload),
+      () => crypto.randomUUID(),
+    );
+    pendingCreateRef.current = submission;
+
     try {
       const res = await fetch(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/handoffs`,
@@ -494,19 +519,8 @@ export function M4HandoffsClient({
             accept: "application/json",
           },
           body: JSON.stringify({
-            conversationId,
-            recipientParticipantId: recipientId,
-            ...(linkedRequestId !== "none"
-              ? { requestId: linkedRequestId }
-              : {}),
-            title: title.trim(),
-            objective: objective.trim(),
-            summary: summary.trim(),
-            expectedResult: expectedResult.trim(),
-            decisions: parseNewlineItems(decisionsText),
-            constraints: parseNewlineItems(constraintsText),
-            items,
-            idempotencyKey: crypto.randomUUID(),
+            ...payload,
+            idempotencyKey: submission.key,
           }),
         },
       );
@@ -516,6 +530,9 @@ export function M4HandoffsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
+        if (!isAmbiguousSubmissionStatus(res.status)) {
+          pendingCreateRef.current = null;
+        }
         setCreateError(readApiError(raw, "Unable to create handoff."));
         return;
       }
@@ -524,6 +541,7 @@ export function M4HandoffsClient({
         setCreateError("Received an invalid create handoff response.");
         return;
       }
+      pendingCreateRef.current = null;
       setTitle("");
       setObjective("");
       setSummary("");
@@ -556,6 +574,13 @@ export function M4HandoffsClient({
     ) {
       return;
     }
+    const submission = resolveSubmissionKey(
+      pendingTransitionRef.current,
+      JSON.stringify({ targetHandoffId, action, extra }),
+      () => crypto.randomUUID(),
+    );
+    pendingTransitionRef.current = submission;
+
     setBusyAction(true);
     setActionError(null);
     setActionNotice(null);
@@ -570,7 +595,7 @@ export function M4HandoffsClient({
           },
           body: JSON.stringify({
             action,
-            idempotencyKey: crypto.randomUUID(),
+            idempotencyKey: submission.key,
             ...extra,
           }),
         },
@@ -581,11 +606,15 @@ export function M4HandoffsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
+        if (!isAmbiguousSubmissionStatus(res.status)) {
+          pendingTransitionRef.current = null;
+        }
         if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
           setActionError(readApiError(raw, `Unable to execute ${action}.`));
         }
         return;
       }
+      pendingTransitionRef.current = null;
       const stillSelected =
         detailGuardRef.current.matchesSelection(targetHandoffId);
       if (stillSelected) {
@@ -613,6 +642,13 @@ export function M4HandoffsClient({
     ) {
       return;
     }
+    const submission = resolveSubmissionKey(
+      pendingExportRef.current,
+      targetHandoffId,
+      () => crypto.randomUUID(),
+    );
+    pendingExportRef.current = submission;
+
     setBusyAction(true);
     setActionError(null);
     setActionNotice(null);
@@ -625,7 +661,7 @@ export function M4HandoffsClient({
             "content-type": "application/json",
             accept: "application/json",
           },
-          body: JSON.stringify({ idempotencyKey: crypto.randomUUID() }),
+          body: JSON.stringify({ idempotencyKey: submission.key }),
         },
       );
       if (res.status === 401) {
@@ -634,6 +670,9 @@ export function M4HandoffsClient({
       }
       const raw = await readJsonSafe(res);
       if (!res.ok) {
+        if (!isAmbiguousSubmissionStatus(res.status)) {
+          pendingExportRef.current = null;
+        }
         if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
           setActionError(readApiError(raw, "Unable to request ZIP export."));
         }
@@ -646,6 +685,7 @@ export function M4HandoffsClient({
         }
         return;
       }
+      pendingExportRef.current = null;
       if (detailGuardRef.current.matchesSelection(targetHandoffId)) {
         setDetailTab("exports");
         setActionNotice(`ZIP export queued (${parsed.export.status}).`);

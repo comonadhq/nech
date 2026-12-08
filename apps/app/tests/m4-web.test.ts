@@ -14,12 +14,14 @@ import {
   filterAttachableCleanArtefacts,
   getAssigneeRequestActions,
   getRecipientHandoffActions,
+  isAmbiguousSubmissionStatus,
   mergePaginatedItemsById,
   parseGetHandoffResponse,
   parseListArtefactsResponse,
   parseListRequestsResponse,
   realtimeStatusBadgeTone,
   resolveActiveDetail,
+  resolveSubmissionKey,
 } from "../src/lib/m4-client-model";
 import {
   createPendingSubmission,
@@ -829,5 +831,36 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
       { id: "c", status: "open" },
     ]);
     expect(mergePaginatedItemsById(page1, [])).toBe(page1);
+  });
+
+  test("reuses submission idempotency keys across ambiguous retries and rotates on new payloads", () => {
+    let counter = 0;
+    const nextKey = (): string => {
+      counter += 1;
+      return `key-${counter}`;
+    };
+
+    const first = resolveSubmissionKey(null, '{"title":"A"}', nextKey);
+    expect(first).toEqual({ signature: '{"title":"A"}', key: "key-1" });
+
+    const retrySame = resolveSubmissionKey(first, '{"title":"A"}', nextKey);
+    expect(retrySame).toBe(first);
+    expect(counter).toBe(1);
+
+    const editedPayload = resolveSubmissionKey(first, '{"title":"B"}', nextKey);
+    expect(editedPayload).toEqual({ signature: '{"title":"B"}', key: "key-2" });
+
+    const afterReset = resolveSubmissionKey(null, '{"title":"A"}', nextKey);
+    expect(afterReset).toEqual({ signature: '{"title":"A"}', key: "key-3" });
+
+    expect(isAmbiguousSubmissionStatus(null)).toBe(true);
+    expect(isAmbiguousSubmissionStatus(408)).toBe(true);
+    expect(isAmbiguousSubmissionStatus(429)).toBe(true);
+    expect(isAmbiguousSubmissionStatus(500)).toBe(true);
+    expect(isAmbiguousSubmissionStatus(503)).toBe(true);
+    expect(isAmbiguousSubmissionStatus(400)).toBe(false);
+    expect(isAmbiguousSubmissionStatus(403)).toBe(false);
+    expect(isAmbiguousSubmissionStatus(409)).toBe(false);
+    expect(isAmbiguousSubmissionStatus(413)).toBe(false);
   });
 });

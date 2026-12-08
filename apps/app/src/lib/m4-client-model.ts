@@ -1412,6 +1412,27 @@ export function mergePaginatedItemsById<T extends { readonly id: string }>(
   return merged;
 }
 
+export interface PendingSubmissionKey {
+  readonly signature: string;
+  readonly key: string;
+}
+
+export function resolveSubmissionKey(
+  pending: PendingSubmissionKey | null,
+  signature: string,
+  generate: () => string,
+): PendingSubmissionKey {
+  if (pending !== null && pending.signature === signature) {
+    return pending;
+  }
+  return { signature, key: generate() };
+}
+
+export function isAmbiguousSubmissionStatus(status: number | null): boolean {
+  if (status === null) return true;
+  return status === 408 || status === 429 || status >= 500;
+}
+
 export interface AssigneeRequestActions {
   readonly canAccept: boolean;
   readonly canDecline: boolean;
