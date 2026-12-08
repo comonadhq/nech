@@ -3940,6 +3940,7 @@ begin
       pg_catalog.convert_to(
         pg_catalog.jsonb_build_object(
           'v', 1,
+          'viaAdmin', false,
           'action', p_action,
           'note', p_note,
           'responseText', p_response_text,
@@ -4078,6 +4079,23 @@ begin
 
   v_now := pg_catalog.clock_timestamp();
 
+  if v_caller_id = v_req.requester_participant_id then
+    v_actor_role := 'requester';
+    v_counterpart_id := v_req.assignee_participant_id;
+  elsif v_caller_id = v_req.assignee_participant_id then
+    v_actor_role := 'assignee';
+    v_counterpart_id := v_req.requester_participant_id;
+  else
+    return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status;
+    return;
+  end if;
+
+  if (p_action in ('accept', 'decline', 'ask_input', 'respond', 'fail') and v_actor_role <> 'assignee')
+     or (p_action in ('provide_input', 'complete', 'return', 'cancel') and v_actor_role <> 'requester') then
+    return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status;
+    return;
+  end if;
+
   select *
     into v_existing_tr
     from public.request_transitions rt
@@ -4088,7 +4106,8 @@ begin
    limit 1;
 
   if found then
-    if v_existing_tr.payload_hash <> v_payload_hash then
+    if v_existing_tr.via_admin is distinct from false
+       or v_existing_tr.payload_hash <> v_payload_hash then
       return query select 'idempotency_conflict'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status;
       return;
     end if;
@@ -4116,23 +4135,6 @@ begin
         v_existing_tr.response_id,
         true,
         v_req.status;
-    return;
-  end if;
-
-  if v_caller_id = v_req.requester_participant_id then
-    v_actor_role := 'requester';
-    v_counterpart_id := v_req.assignee_participant_id;
-  elsif v_caller_id = v_req.assignee_participant_id then
-    v_actor_role := 'assignee';
-    v_counterpart_id := v_req.requester_participant_id;
-  else
-    return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status;
-    return;
-  end if;
-
-  if (p_action in ('accept', 'decline', 'ask_input', 'respond', 'fail') and v_actor_role <> 'assignee')
-     or (p_action in ('provide_input', 'complete', 'return', 'cancel') and v_actor_role <> 'requester') then
-    return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status;
     return;
   end if;
 
@@ -4534,6 +4536,7 @@ begin
       pg_catalog.convert_to(
         pg_catalog.jsonb_build_object(
           'v', 1,
+          'viaAdmin', true,
           'action', 'cancel',
           'note', p_reason,
           'responseText', null,
@@ -4623,7 +4626,8 @@ begin
    limit 1;
 
   if found then
-    if v_existing_tr.payload_hash <> v_payload_hash then
+    if v_existing_tr.via_admin is distinct from true
+       or v_existing_tr.payload_hash <> v_payload_hash then
       return query select 'idempotency_conflict'::text, v_req.id, v_req.status, null::integer, null::uuid, false, v_req.status;
       return;
     end if;

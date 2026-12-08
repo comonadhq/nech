@@ -702,6 +702,84 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
     if (!squatMsg.ok) {
       expect(squatMsg.error._tag).toBe("IdempotencyConflict");
     }
+
+    const crossDoorReq1 = await createRequest(rlsDb, requester, {
+      conversationId: mainChannelId,
+      assigneeParticipantId: assigneePartId,
+      title: "Cross-door admin cancel replay guard",
+      body: "Owner is member but not requester",
+      input: {},
+      requiresReview: false,
+      expiresInSeconds: 3600,
+      threadRootMessageId: null,
+      causationMessageId: null,
+      idempotencyKey: must(parseIdempotencyKey(`xd-c1-${randomUUID()}`)),
+    });
+    expect(crossDoorReq1.ok).toBe(true);
+    if (!crossDoorReq1.ok) return;
+
+    const xdKey1 = must(parseIdempotencyKey(`xd-k1-${randomUUID()}`));
+    const ownerAdminCancel = await adminCancelRequest(rlsDb, owner, {
+      requestId: crossDoorReq1.value.request.id,
+      reason: "Governance stop",
+      idempotencyKey: xdKey1,
+    });
+    expect(
+      ownerAdminCancel.ok && ownerAdminCancel.value._tag === "Cancelled",
+    ).toBe(true);
+
+    const ownerParticipantCancel = await transitionRequest(rlsDb, owner, {
+      requestId: crossDoorReq1.value.request.id,
+      action: "cancel",
+      idempotencyKey: xdKey1,
+      note: "Governance stop",
+      responseText: null,
+      responseData: null,
+      expiresInSeconds: null,
+    });
+    expect(ownerParticipantCancel.ok).toBe(false);
+    if (!ownerParticipantCancel.ok) {
+      expect(ownerParticipantCancel.error._tag).toBe("Forbidden");
+    }
+
+    const crossDoorReq2 = await createRequest(rlsDb, owner, {
+      conversationId: mainChannelId,
+      assigneeParticipantId: assigneePartId,
+      title: "Cross-door owner-requester cancel guard",
+      body: "Owner is both requester and workspace admin",
+      input: {},
+      requiresReview: false,
+      expiresInSeconds: 3600,
+      threadRootMessageId: null,
+      causationMessageId: null,
+      idempotencyKey: must(parseIdempotencyKey(`xd-c2-${randomUUID()}`)),
+    });
+    expect(crossDoorReq2.ok).toBe(true);
+    if (!crossDoorReq2.ok) return;
+
+    const xdKey2 = must(parseIdempotencyKey(`xd-k2-${randomUUID()}`));
+    const ownerNormalCancel = await transitionRequest(rlsDb, owner, {
+      requestId: crossDoorReq2.value.request.id,
+      action: "cancel",
+      idempotencyKey: xdKey2,
+      note: "Requester cancel",
+      responseText: null,
+      responseData: null,
+      expiresInSeconds: null,
+    });
+    expect(
+      ownerNormalCancel.ok && ownerNormalCancel.value._tag === "Transitioned",
+    ).toBe(true);
+
+    const ownerAdminReplay = await adminCancelRequest(rlsDb, owner, {
+      requestId: crossDoorReq2.value.request.id,
+      reason: "Requester cancel",
+      idempotencyKey: xdKey2,
+    });
+    expect(ownerAdminReplay.ok).toBe(false);
+    if (!ownerAdminReplay.ok) {
+      expect(ownerAdminReplay.error._tag).toBe("IdempotencyConflict");
+    }
   });
 
   test("[control:b11-core-append] [control:b11-liveness-admin] full requiresReview lifecycle, return deadline rules, conditional mentions, immutability, delivery payload, max lengths, list/status pagination, and adminCancel privacy", async () => {
