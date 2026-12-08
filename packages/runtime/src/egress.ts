@@ -1,4 +1,5 @@
 import * as dns from "node:dns";
+import * as http from "node:http";
 import * as https from "node:https";
 import * as tls from "node:tls";
 import { DestinationResolver } from "@nech/application";
@@ -6,10 +7,12 @@ import type { Result } from "@nech/auth";
 import {
   classifyIpAddress,
   DestinationRejected,
+  MAX_ARTEFACT_UPLOAD_BYTES,
   parseDestinationUrl,
   type CanonicalDestinationUrl,
 } from "@nech/domain";
 import { Cause, Data, Effect, Exit, Layer } from "effect";
+import { redactSecrets } from "./redaction";
 
 export const MAX_DNS_ADDRESSES = 16;
 export const DEFAULT_DNS_TIMEOUT_MS = 2_000;
@@ -605,4 +608,501 @@ export function makeDestinationResolverLayer(
         Effect.asVoid,
       ),
   });
+}
+
+export const DEFAULT_STORAGE_SOCKET_TIMEOUT_MS = 15_000;
+export const DEFAULT_STORAGE_TOTAL_TIMEOUT_MS = 30_000;
+export const DEFAULT_MAX_STORAGE_RESPONSE_BYTES =
+  MAX_ARTEFACT_UPLOAD_BYTES + 65_536;
+
+export interface ConfiguredStorageOrigin {
+  readonly protocol: "http:" | "https:";
+  readonly hostname: string;
+  readonly port: number;
+  readonly basePath: string;
+  readonly isLoopback: boolean;
+}
+
+export interface ParseConfiguredStorageOriginOptions {
+  readonly nodeEnv?: string | undefined;
+}
+
+export interface ConfiguredStorageRequest {
+  readonly method: "GET" | "POST" | "PUT" | "DELETE";
+  readonly path: string;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
+  readonly body?: Uint8Array | Buffer | string | undefined;
+  readonly secretSentinels?: readonly string[] | undefined;
+}
+
+export interface SendConfiguredStorageOptions {
+  readonly socketTimeoutMs?: number | undefined;
+  readonly totalTimeoutMs?: number | undefined;
+  readonly maxResponseBytes?: number | undefined;
+  readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
+}
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isStorageLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "127.0.0.1" ||
+    lower === "localhost" ||
+    lower === "::1" ||
+    lower === "[::1]"
+  );
+}
+
+const FORBIDDEN_ENCODED_PATH_PATTERN = /%(?:00|2e|2f|5c)/i;
+
+export function parseConfiguredStorageOrigin(
+  rawUrl: string,
+  options?: ParseConfiguredStorageOriginOptions,
+): Result<ConfiguredStorageOrigin, EgressConfigError> {
+  const trimmed = rawUrl.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 2048 ||
+    hasControlChar(trimmed)
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL is empty or invalid",
+      },
+    };
+  }
+  const schemeEnd = trimmed.indexOf("://");
+  const rawAfterAuthority =
+    schemeEnd >= 0 ? trimmed.indexOf("/", schemeEnd + 3) : -1;
+  const rawPathPart =
+    rawAfterAuthority >= 0 ? trimmed.slice(rawAfterAuthority) : "";
+  if (
+    rawPathPart.includes("..") ||
+    rawPathPart.includes("\\") ||
+    FORBIDDEN_ENCODED_PATH_PATTERN.test(rawPathPart)
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL contains forbidden path traversal",
+      },
+    };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL failed URL parsing",
+      },
+    };
+  }
+  if (
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason:
+          "configured Storage URL must not include credentials, query, or fragment",
+      },
+    };
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL must use https or loopback http",
+      },
+    };
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (hostname.length === 0) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL missing hostname",
+      },
+    };
+  }
+  const isLoopback = isStorageLoopbackHost(hostname);
+  const effectiveNodeEnv = options?.nodeEnv ?? process.env.NODE_ENV;
+  if (parsed.protocol === "http:") {
+    if (!isLoopback || effectiveNodeEnv === "production") {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidEgressConfig",
+          reason:
+            "http Storage URL is permitted only on explicit loopback outside production",
+        },
+      };
+    }
+  }
+  if (
+    parsed.pathname.includes("..") ||
+    parsed.pathname.includes("\\") ||
+    FORBIDDEN_ENCODED_PATH_PATTERN.test(parsed.pathname)
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL contains forbidden path traversal",
+      },
+    };
+  }
+  const basePath = parsed.pathname.replace(/\/+$/, "");
+  const defaultPort = parsed.protocol === "https:" ? 443 : 80;
+  const port =
+    parsed.port === "" ? defaultPort : Number.parseInt(parsed.port, 10);
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL has invalid port",
+      },
+    };
+  }
+  return {
+    ok: true,
+    value: {
+      protocol: parsed.protocol,
+      hostname,
+      port,
+      basePath,
+      isLoopback,
+    },
+  };
+}
+
+export function validateStorageRequestPath(
+  path: string,
+): Result<string, EgressTransportError> {
+  if (
+    !path.startsWith("/storage/v1/") ||
+    hasControlChar(path) ||
+    path.includes("?") ||
+    path.includes("#") ||
+    path.includes("\\") ||
+    path.includes("//") ||
+    FORBIDDEN_ENCODED_PATH_PATTERN.test(path)
+  ) {
+    return {
+      ok: false,
+      error: new EgressTransportError({
+        reason: "storage request path rejected by traversal policy",
+      }),
+    };
+  }
+  const segments = path.split("/");
+  for (const segment of segments) {
+    if (segment === "." || segment === "..") {
+      return {
+        ok: false,
+        error: new EgressTransportError({
+          reason: "storage request path rejected by traversal policy",
+        }),
+      };
+    }
+  }
+  return { ok: true, value: path };
+}
+
+export function sendConfiguredStorageRequest(
+  origin: ConfiguredStorageOrigin,
+  request: ConfiguredStorageRequest,
+  options?: SendConfiguredStorageOptions,
+): Effect.Effect<PinnedHttpResponse, EgressFailure> {
+  return Effect.suspend(() => {
+    const checkedPath = validateStorageRequestPath(request.path);
+    if (!checkedPath.ok) {
+      return Effect.fail(checkedPath.error);
+    }
+
+    const socketTimeoutMs =
+      options?.socketTimeoutMs ?? DEFAULT_STORAGE_SOCKET_TIMEOUT_MS;
+    const totalTimeoutMs =
+      options?.totalTimeoutMs ?? DEFAULT_STORAGE_TOTAL_TIMEOUT_MS;
+    const maxResponseBytes =
+      options?.maxResponseBytes ?? DEFAULT_MAX_STORAGE_RESPONSE_BYTES;
+    const sentinels = request.secretSentinels;
+
+    const bodyBuffer =
+      request.body === undefined
+        ? undefined
+        : Buffer.isBuffer(request.body)
+          ? request.body
+          : typeof request.body === "string"
+            ? Buffer.from(request.body, "utf8")
+            : Buffer.from(
+                request.body.buffer,
+                request.body.byteOffset,
+                request.body.byteLength,
+              );
+
+    const headers: Record<string, string> = {};
+    if (request.headers !== undefined) {
+      for (const [key, value] of Object.entries(request.headers)) {
+        if (key.toLowerCase() === "host") continue;
+        headers[key] = value;
+      }
+    }
+    const defaultPort = origin.protocol === "https:" ? 443 : 80;
+    headers.Host =
+      origin.port === defaultPort
+        ? origin.hostname
+        : `${origin.hostname}:${origin.port}`;
+    if (
+      bodyBuffer !== undefined &&
+      !Object.keys(headers).some(
+        (key) => key.toLowerCase() === "content-length",
+      )
+    ) {
+      headers["Content-Length"] = String(bodyBuffer.length);
+    }
+
+    const fullPath = `${origin.basePath}${checkedPath.value}`;
+    const connectHost =
+      origin.hostname.startsWith("[") && origin.hostname.endsWith("]")
+        ? origin.hostname.slice(1, -1)
+        : origin.hostname;
+
+    return Effect.callback<PinnedHttpResponse, EgressFailure>((resume) => {
+      let settled = false;
+      let timeoutPhase: "socket" | "total" | undefined;
+      let req: http.ClientRequest | undefined;
+      const abortController = new AbortController();
+
+      const finish = (
+        effect: Effect.Effect<PinnedHttpResponse, EgressFailure>,
+      ): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(totalTimer);
+        resume(effect);
+      };
+
+      const totalTimer = setTimeout(() => {
+        timeoutPhase = "total";
+        req?.destroy();
+        abortController.abort();
+        finish(Effect.fail(new EgressTimeout({ phase: "total" })));
+      }, totalTimeoutMs);
+
+      const handleResponse = (res: http.IncomingMessage): void => {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400) {
+          res.destroy();
+          req?.destroy();
+          finish(Effect.fail(new RedirectRefused({ status })));
+          return;
+        }
+
+        const rawContentLength = res.headers["content-length"];
+        if (typeof rawContentLength === "string") {
+          const declared = Number.parseInt(rawContentLength, 10);
+          if (Number.isFinite(declared) && declared > maxResponseBytes) {
+            res.destroy();
+            req?.destroy();
+            finish(
+              Effect.fail(
+                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+              ),
+            );
+            return;
+          }
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+
+        res.on("data", (chunk: Buffer | string) => {
+          if (settled) return;
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.length;
+          if (totalBytes > maxResponseBytes) {
+            res.destroy();
+            req?.destroy();
+            finish(
+              Effect.fail(
+                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+              ),
+            );
+            return;
+          }
+          chunks.push(buf);
+        });
+
+        res.on("end", () => {
+          finish(
+            Effect.succeed({
+              status,
+              headers: flattenResponseHeaders(res.headers),
+              body: Buffer.concat(chunks),
+            }),
+          );
+        });
+
+        res.on("close", () => {
+          if (settled || res.complete) return;
+          if (timeoutPhase !== undefined) {
+            finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
+            return;
+          }
+          finish(
+            Effect.fail(
+              new EgressTransportError({
+                reason: "storage response stream closed before completion",
+              }),
+            ),
+          );
+        });
+
+        res.on("error", (err) => {
+          if (timeoutPhase !== undefined) {
+            finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
+            return;
+          }
+          finish(
+            Effect.fail(
+              new EgressTransportError({
+                reason: redactSecrets(
+                  err instanceof Error ? err.message : String(err),
+                  sentinels,
+                ),
+              }),
+            ),
+          );
+        });
+      };
+
+      try {
+        if (origin.protocol === "https:") {
+          const caOption: string | Buffer | (string | Buffer)[] | undefined =
+            options?.ca === undefined
+              ? undefined
+              : typeof options.ca === "string" || Buffer.isBuffer(options.ca)
+                ? options.ca
+                : [...options.ca];
+          req = https.request(
+            {
+              host: connectHost,
+              port: origin.port,
+              path: fullPath,
+              method: request.method,
+              servername: connectHost,
+              headers,
+              agent: false,
+              rejectUnauthorized: true,
+              signal: abortController.signal,
+              ...(caOption !== undefined ? { ca: caOption } : {}),
+            },
+            handleResponse,
+          );
+        } else {
+          req = http.request(
+            {
+              host: connectHost,
+              port: origin.port,
+              path: fullPath,
+              method: request.method,
+              headers,
+              agent: false,
+              signal: abortController.signal,
+            },
+            handleResponse,
+          );
+        }
+
+        req.setTimeout(socketTimeoutMs, () => {
+          timeoutPhase = "socket";
+          req?.destroy(new Error("storage socket timeout"));
+        });
+
+        req.on("error", (err) => {
+          if (timeoutPhase !== undefined) {
+            finish(Effect.fail(new EgressTimeout({ phase: timeoutPhase })));
+            return;
+          }
+          finish(
+            Effect.fail(
+              new EgressTransportError({
+                reason: redactSecrets(
+                  err instanceof Error ? err.message : String(err),
+                  sentinels,
+                ),
+              }),
+            ),
+          );
+        });
+
+        if (bodyBuffer !== undefined) {
+          req.write(bodyBuffer);
+        }
+        req.end();
+      } catch (err) {
+        finish(
+          Effect.fail(
+            new EgressTransportError({
+              reason: redactSecrets(
+                err instanceof Error ? err.message : String(err),
+                sentinels,
+              ),
+            }),
+          ),
+        );
+      }
+
+      return Effect.sync(() => {
+        settled = true;
+        clearTimeout(totalTimer);
+        abortController.abort();
+        req?.destroy();
+      });
+    });
+  });
+}
+
+export async function runConfiguredStorageRequest(
+  origin: ConfiguredStorageOrigin,
+  request: ConfiguredStorageRequest,
+  options?: SendConfiguredStorageOptions,
+): Promise<Result<PinnedHttpResponse, EgressFailure>> {
+  const exit = await Effect.runPromiseExit(
+    sendConfiguredStorageRequest(origin, request, options),
+  );
+  if (Exit.isSuccess(exit)) {
+    return { ok: true, value: exit.value };
+  }
+  const failure = Cause.findFail(exit.cause);
+  if (failure._tag === "Success") {
+    return { ok: false, error: failure.success.error };
+  }
+  return {
+    ok: false,
+    error: new EgressTransportError({
+      reason: "configured storage request interrupted",
+    }),
+  };
 }

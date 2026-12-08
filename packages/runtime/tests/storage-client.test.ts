@@ -1,0 +1,386 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { ARTEFACT_BUCKET } from "@nech/domain";
+import {
+  readLocalSupabaseJwtSecret,
+  readLocalSupabaseStorageEnv,
+  signTestJwt,
+} from "../../db/tests/test-env";
+import {
+  createMemoryArtefactObjectStore,
+  createSupabaseArtefactObjectStore,
+  parseConfiguredStorageOrigin,
+  resolveSupabaseStorageConfigFromEnv,
+  runConfiguredStorageRequest,
+  validateStorageRequestPath,
+} from "../src";
+
+describe("B12 configured Storage egress transport and private Supabase Storage client", () => {
+  let stubServer: ReturnType<typeof Bun.serve> | undefined;
+  let stubPort = 0;
+
+  beforeAll(() => {
+    stubServer = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === "/storage/v1/redirect") {
+          return new Response(null, {
+            status: 302,
+            headers: { location: "https://evil.example/steal" },
+          });
+        }
+        if (url.pathname === "/storage/v1/object/artefacts/big") {
+          return new Response(Buffer.alloc(2048, 0x41), {
+            status: 200,
+            headers: { "content-type": "application/octet-stream" },
+          });
+        }
+        return new Response("ok", { status: 200 });
+      },
+    });
+    stubPort = stubServer.port ?? 0;
+  });
+
+  afterAll(() => {
+    stubServer?.stop(true);
+  });
+
+  test("[control:b12-storage-client] enforces configured Storage URL policy, path traversal rejection, redirect refusal, response cap, sentinel redaction, and memory store", async () => {
+    expect(
+      parseConfiguredStorageOrigin("https://abc.supabase.co", {
+        nodeEnv: "production",
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseConfiguredStorageOrigin("http://127.0.0.1:55321", {
+        nodeEnv: "test",
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseConfiguredStorageOrigin("http://localhost:55321", {
+        nodeEnv: "development",
+      }).ok,
+    ).toBe(true);
+    expect(
+      parseConfiguredStorageOrigin("http://[::1]:55321", {
+        nodeEnv: "test",
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      parseConfiguredStorageOrigin("http://127.0.0.1:55321", {
+        nodeEnv: "production",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseConfiguredStorageOrigin("http://abc.supabase.co", {
+        nodeEnv: "test",
+      }).ok,
+    ).toBe(false);
+    expect(
+      parseConfiguredStorageOrigin("https://user:pass@abc.supabase.co").ok,
+    ).toBe(false);
+    expect(parseConfiguredStorageOrigin("https://abc.supabase.co?x=1").ok).toBe(
+      false,
+    );
+    expect(
+      parseConfiguredStorageOrigin("https://abc.supabase.co/../etc").ok,
+    ).toBe(false);
+
+    expect(
+      validateStorageRequestPath("/storage/v1/object/artefacts/a/b/c").ok,
+    ).toBe(true);
+    expect(validateStorageRequestPath("/rest/v1/artefacts").ok).toBe(false);
+    expect(
+      validateStorageRequestPath("/storage/v1/object/artefacts/../secret").ok,
+    ).toBe(false);
+    expect(
+      validateStorageRequestPath("/storage/v1/object/artefacts/%2e%2e/secret")
+        .ok,
+    ).toBe(false);
+    expect(
+      validateStorageRequestPath("/storage/v1/object/artefacts/a?token=1").ok,
+    ).toBe(false);
+
+    const stubOrigin = parseConfiguredStorageOrigin(
+      `http://127.0.0.1:${stubPort}`,
+      { nodeEnv: "test" },
+    );
+    expect(stubOrigin.ok).toBe(true);
+    if (!stubOrigin.ok) return;
+
+    const redirectRes = await runConfiguredStorageRequest(stubOrigin.value, {
+      method: "GET",
+      path: "/storage/v1/redirect",
+    });
+    expect(redirectRes.ok).toBe(false);
+    if (!redirectRes.ok) {
+      expect(redirectRes.error._tag).toBe("RedirectRefused");
+    }
+
+    const fakeKey = "sb_secret_unit_test_redaction_sentinel_99999";
+    const stubStore = createSupabaseArtefactObjectStore({
+      origin: stubOrigin.value,
+      serviceRoleKey: fakeKey,
+    });
+    const tooLarge = await stubStore.getObject("artefacts", "big", 512);
+    expect(tooLarge).toEqual({
+      ok: false,
+      error: { _tag: "ObjectTooLarge", maxBytes: 512 },
+    });
+
+    const unreachableOrigin = parseConfiguredStorageOrigin(
+      "http://127.0.0.1:1",
+      { nodeEnv: "test" },
+    );
+    expect(unreachableOrigin.ok).toBe(true);
+    if (unreachableOrigin.ok) {
+      const unreachableStore = createSupabaseArtefactObjectStore({
+        origin: unreachableOrigin.value,
+        serviceRoleKey: fakeKey,
+      });
+      const failed = await unreachableStore.ensurePrivateBucket();
+      expect(failed.ok).toBe(false);
+      if (!failed.ok && failed.error._tag === "StorageUnavailable") {
+        expect(failed.error.reason).not.toContain(fakeKey);
+      }
+    }
+
+    expect(
+      resolveSupabaseStorageConfigFromEnv({
+        NODE_ENV: "test",
+        SUPABASE_URL: "http://127.0.0.1:55321",
+        SUPABASE_SERVICE_ROLE_KEY: fakeKey,
+      }).ok,
+    ).toBe(true);
+    expect(resolveSupabaseStorageConfigFromEnv({}).ok).toBe(false);
+
+    const mem = createMemoryArtefactObjectStore();
+    expect((await mem.ensurePrivateBucket()).ok).toBe(true);
+    const bytes = Buffer.from("hello memory store", "utf8");
+    expect(
+      (
+        await mem.putObject({
+          bucket: ARTEFACT_BUCKET,
+          objectKey: "w/a/v",
+          bytes,
+          contentType: "text/plain",
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      await mem.putObject({
+        bucket: ARTEFACT_BUCKET,
+        objectKey: "w/a/v",
+        bytes,
+        contentType: "text/plain",
+      }),
+    ).toEqual({
+      ok: false,
+      error: {
+        _tag: "ObjectAlreadyExists",
+        bucket: ARTEFACT_BUCKET,
+        objectKey: "w/a/v",
+      },
+    });
+    const got = await mem.getObject(ARTEFACT_BUCKET, "w/a/v");
+    expect(got.ok).toBe(true);
+    if (got.ok) {
+      expect(Buffer.from(got.value.bytes).toString("utf8")).toBe(
+        "hello memory store",
+      );
+    }
+    expect(await mem.getObject(ARTEFACT_BUCKET, "w/a/v", 4)).toEqual({
+      ok: false,
+      error: { _tag: "ObjectTooLarge", maxBytes: 4 },
+    });
+    expect((await mem.deleteObject(ARTEFACT_BUCKET, "w/a/v")).ok).toBe(true);
+    expect((await mem.deleteObject(ARTEFACT_BUCKET, "w/a/v")).ok).toBe(true);
+    expect(await mem.getObject(ARTEFACT_BUCKET, "w/a/v")).toEqual({
+      ok: false,
+      error: {
+        _tag: "ObjectNotFound",
+        bucket: ARTEFACT_BUCKET,
+        objectKey: "w/a/v",
+      },
+    });
+  });
+
+  test("[control:b12-bucket-private] provisions private artefacts bucket on live Supabase Storage, fails closed on public bucket, enforces x-upsert=false, and blocks anon and authenticated direct Storage access", async () => {
+    const localEnv = readLocalSupabaseStorageEnv();
+    const origin = parseConfiguredStorageOrigin(localEnv.url, {
+      nodeEnv: "test",
+    });
+    expect(origin.ok).toBe(true);
+    if (!origin.ok) return;
+
+    const store = createSupabaseArtefactObjectStore({
+      origin: origin.value,
+      serviceRoleKey: localEnv.serviceRoleKey,
+    });
+
+    const ensured = await Promise.all([
+      store.ensurePrivateBucket(ARTEFACT_BUCKET),
+      store.ensurePrivateBucket(ARTEFACT_BUCKET),
+    ]);
+    expect(ensured[0]).toEqual({ ok: true, value: undefined });
+    expect(ensured[1]).toEqual({ ok: true, value: undefined });
+
+    const tempPublicBucket = `nech-pub-probe-${randomUUID().slice(0, 8)}`;
+    try {
+      const createPub = await runConfiguredStorageRequest(origin.value, {
+        method: "POST",
+        path: "/storage/v1/bucket",
+        headers: {
+          apikey: localEnv.serviceRoleKey,
+          Authorization: `Bearer ${localEnv.serviceRoleKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id: tempPublicBucket,
+          name: tempPublicBucket,
+          public: true,
+        }),
+        secretSentinels: [localEnv.serviceRoleKey],
+      });
+      expect(createPub.ok).toBe(true);
+
+      const rejectedPublic = await store.ensurePrivateBucket(tempPublicBucket);
+      expect(rejectedPublic).toEqual({
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "configured artefacts bucket is not private",
+        },
+      });
+    } finally {
+      await runConfiguredStorageRequest(origin.value, {
+        method: "DELETE",
+        path: `/storage/v1/bucket/${tempPublicBucket}`,
+        headers: {
+          apikey: localEnv.serviceRoleKey,
+          Authorization: `Bearer ${localEnv.serviceRoleKey}`,
+        },
+        secretSentinels: [localEnv.serviceRoleKey],
+      });
+    }
+
+    const objectKey = `${randomUUID()}/${randomUUID()}/${randomUUID()}`;
+    const payload = Buffer.from("private artefact payload bytes", "utf8");
+
+    try {
+      expect(
+        await store.putObject({
+          bucket: ARTEFACT_BUCKET,
+          objectKey,
+          bytes: payload,
+          contentType: "text/plain",
+        }),
+      ).toEqual({ ok: true, value: undefined });
+
+      expect(
+        await store.putObject({
+          bucket: ARTEFACT_BUCKET,
+          objectKey,
+          bytes: payload,
+          contentType: "text/plain",
+        }),
+      ).toEqual({
+        ok: false,
+        error: {
+          _tag: "ObjectAlreadyExists",
+          bucket: ARTEFACT_BUCKET,
+          objectKey,
+        },
+      });
+
+      const downloaded = await store.getObject(ARTEFACT_BUCKET, objectKey);
+      expect(downloaded.ok).toBe(true);
+      if (downloaded.ok) {
+        expect(Buffer.from(downloaded.value.bytes).equals(payload)).toBe(true);
+      }
+
+      const tooSmallCap = await store.getObject(ARTEFACT_BUCKET, objectKey, 4);
+      expect(tooSmallCap).toEqual({
+        ok: false,
+        error: { _tag: "ObjectTooLarge", maxBytes: 4 },
+      });
+
+      const anonGet = await runConfiguredStorageRequest(origin.value, {
+        method: "GET",
+        path: `/storage/v1/object/${ARTEFACT_BUCKET}/${objectKey}`,
+        headers: {
+          apikey: localEnv.anonKey,
+          Authorization: `Bearer ${localEnv.anonKey}`,
+        },
+      });
+      expect(anonGet.ok).toBe(true);
+      if (anonGet.ok) {
+        expect(anonGet.value.status).not.toBe(200);
+      }
+
+      const anonPublicGet = await runConfiguredStorageRequest(origin.value, {
+        method: "GET",
+        path: `/storage/v1/object/public/${ARTEFACT_BUCKET}/${objectKey}`,
+      });
+      expect(anonPublicGet.ok).toBe(true);
+      if (anonPublicGet.ok) {
+        expect(anonPublicGet.value.status).not.toBe(200);
+      }
+
+      const supabaseJwtSecret = readLocalSupabaseJwtSecret();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const authJwt = signTestJwt(
+        {
+          sub: randomUUID(),
+          role: "authenticated",
+          aud: "authenticated",
+          iss: "supabase-demo",
+          iat: nowSec,
+          exp: nowSec + 3600,
+        },
+        supabaseJwtSecret,
+      );
+
+      const authGet = await runConfiguredStorageRequest(origin.value, {
+        method: "GET",
+        path: `/storage/v1/object/${ARTEFACT_BUCKET}/${objectKey}`,
+        headers: {
+          apikey: localEnv.anonKey,
+          Authorization: `Bearer ${authJwt}`,
+        },
+      });
+      expect(authGet.ok).toBe(true);
+      if (authGet.ok) {
+        expect(authGet.value.status).not.toBe(200);
+      }
+
+      const authPut = await runConfiguredStorageRequest(origin.value, {
+        method: "POST",
+        path: `/storage/v1/object/${ARTEFACT_BUCKET}/${randomUUID()}/${randomUUID()}/${randomUUID()}`,
+        headers: {
+          apikey: localEnv.anonKey,
+          Authorization: `Bearer ${authJwt}`,
+          "Content-Type": "text/plain",
+        },
+        body: "unauthorized direct upload",
+      });
+      expect(authPut.ok).toBe(true);
+      if (authPut.ok) {
+        expect(authPut.value.status).not.toBe(200);
+        expect(authPut.value.status).not.toBe(201);
+      }
+    } finally {
+      expect(await store.deleteObject(ARTEFACT_BUCKET, objectKey)).toEqual({
+        ok: true,
+        value: undefined,
+      });
+      expect(await store.deleteObject(ARTEFACT_BUCKET, objectKey)).toEqual({
+        ok: true,
+        value: undefined,
+      });
+    }
+  });
+});
