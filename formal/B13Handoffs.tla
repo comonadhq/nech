@@ -7,7 +7,9 @@ CONSTANTS
 
 VARIABLES
   handoffStatus,
+  lastActor,
   sourceMember,
+  sourceScope,
   sourceDefect,
   previewOutcome,
   exportStatus,
@@ -25,7 +27,9 @@ VARIABLES
 
 vars == <<
   handoffStatus,
+  lastActor,
   sourceMember,
+  sourceScope,
   sourceDefect,
   previewOutcome,
   exportStatus,
@@ -42,6 +46,8 @@ vars == <<
   dlState
 >>
 
+Actors == {"sender", "recipient", "admin"}
+LastActors == {"none", "sender", "recipient", "admin"}
 HandoffStatuses == {
   "open",
   "accepted",
@@ -63,12 +69,21 @@ VisibilityOutcomes == {
 }
 ExportStatuses == {"pending", "exporting", "ready", "failed"}
 ExportTerminal == {"ready", "failed"}
-BuildOutcomes == {"none", "built", "retry", "fail"}
+BuildOutcomes == {
+  "none",
+  "visible",
+  "redacted_access_lost",
+  "redacted_deleted",
+  "redacted_revoked",
+  "redacted_quarantined",
+  "retry",
+  "fail"
+}
 ZipScanStatuses == {"none", "pending", "clean", "quarantined", "scan_failed"}
 DownloadStates == {"idle", "downloaded_requester", "downloaded_other"}
 
-ComputeVisibility(isMember, defect) ==
-  IF ~isMember THEN "redacted_access_lost"
+ComputeVisibility(isMember, hasScope, defect) ==
+  IF ~isMember \/ ~hasScope THEN "redacted_access_lost"
   ELSE IF defect = "deleted" THEN "redacted_deleted"
   ELSE IF defect = "revoked" THEN "redacted_revoked"
   ELSE IF defect = "quarantined" THEN "redacted_quarantined"
@@ -76,8 +91,10 @@ ComputeVisibility(isMember, defect) ==
 
 Init ==
   /\ handoffStatus = "open"
-  /\ sourceMember \in BOOLEAN
-  /\ sourceDefect \in SourceDefects
+  /\ lastActor = "none"
+  /\ sourceMember = TRUE
+  /\ sourceScope = TRUE
+  /\ sourceDefect = "none"
   /\ previewOutcome = "idle"
   /\ exportStatus = "pending"
   /\ attempt = 0
@@ -92,74 +109,164 @@ Init ==
   /\ exportedItem = "idle"
   /\ dlState = "idle"
 
-AcceptHandoff ==
+AcceptHandoff(actor) ==
+  /\ actor = "recipient"
   /\ handoffStatus = "open"
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ previewOutcome = "idle"
   /\ handoffStatus' = "accepted"
+  /\ lastActor' = actor
   /\ UNCHANGED <<
-       sourceMember, sourceDefect, previewOutcome,
+       sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
-AskClarification ==
-  /\ handoffStatus = "accepted"
+AskClarification(actor) ==
+  /\ actor = "recipient"
+  /\ handoffStatus \in {"open", "accepted"}
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ previewOutcome = "idle"
   /\ handoffStatus' = "needs_clarification"
+  /\ lastActor' = actor
   /\ UNCHANGED <<
-       sourceMember, sourceDefect, previewOutcome,
+       sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
-ProvideClarification ==
+ProvideClarification(actor) ==
+  /\ actor = "sender"
   /\ handoffStatus = "needs_clarification"
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ previewOutcome = "idle"
   /\ handoffStatus' = "accepted"
+  /\ lastActor' = actor
   /\ UNCHANGED <<
-       sourceMember, sourceDefect, previewOutcome,
+       sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
-ReturnResult ==
-  /\ handoffStatus = "accepted"
+ReturnResult(actor) ==
+  /\ actor = "recipient"
+  /\ handoffStatus \in {"open", "accepted", "needs_clarification"}
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ previewOutcome = "idle"
   /\ handoffStatus' = "returned"
+  /\ lastActor' = actor
   /\ UNCHANGED <<
-       sourceMember, sourceDefect, previewOutcome,
+       sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
-CompleteHandoff ==
+CompleteHandoff(actor) ==
+  /\ actor = "sender"
   /\ handoffStatus = "returned"
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ previewOutcome = "idle"
   /\ handoffStatus' = "completed"
+  /\ lastActor' = actor
   /\ UNCHANGED <<
-       sourceMember, sourceDefect, previewOutcome,
+       sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
-DeclineHandoff ==
-  /\ handoffStatus = "open"
+DeclineHandoff(actor) ==
+  /\ actor = "recipient"
+  /\ handoffStatus \in {"open", "accepted", "needs_clarification"}
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ previewOutcome = "idle"
   /\ handoffStatus' = "declined"
+  /\ lastActor' = actor
   /\ UNCHANGED <<
-       sourceMember, sourceDefect, previewOutcome,
+       sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
-CancelHandoff ==
+CancelHandoff(actor) ==
+  /\ actor \in {"sender", "admin"}
   /\ handoffStatus \in {"open", "accepted", "needs_clarification", "returned"}
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ previewOutcome = "idle"
   /\ handoffStatus' = "cancelled"
+  /\ lastActor' = actor
   /\ UNCHANGED <<
-       sourceMember, sourceDefect, previewOutcome,
+       sourceMember, sourceScope, sourceDefect, previewOutcome,
+       exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
+       requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
+     >>
+
+RevokeSourceMember ==
+  /\ sourceMember
+  /\ sourceMember' = FALSE
+  /\ UNCHANGED <<
+       handoffStatus, lastActor, sourceScope, sourceDefect, previewOutcome,
+       exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
+       requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
+     >>
+
+DropSourceScope ==
+  /\ sourceScope
+  /\ sourceScope' = FALSE
+  /\ UNCHANGED <<
+       handoffStatus, lastActor, sourceMember, sourceDefect, previewOutcome,
+       exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
+       requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
+     >>
+
+MutateSourceDefect(defect) ==
+  /\ sourceDefect = "none"
+  /\ defect \in {"deleted", "revoked", "quarantined"}
+  /\ sourceDefect' = defect
+  /\ UNCHANGED <<
+       handoffStatus, lastActor, sourceMember, sourceScope, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
 EvaluatePreview ==
-  /\ previewOutcome = "idle"
-  /\ previewOutcome' = ComputeVisibility(sourceMember, sourceDefect)
+  /\ exportStatus = "ready"
+  /\ attempt = 1
+  /\ zipScanStatus = "clean"
+  /\ ~zipRevoked
+  /\ dlState = "idle"
+  /\ handoffStatus = "open"
+  /\ previewOutcome # ComputeVisibility(sourceMember, sourceScope, sourceDefect)
+  /\ previewOutcome' = ComputeVisibility(sourceMember, sourceScope, sourceDefect)
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
@@ -180,7 +287,7 @@ ClaimExport(w) ==
        /\ leaseExpired' = FALSE
        /\ UNCHANGED <<attempt, leaseToken, workerToken, workerBuilt>>
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect, previewOutcome,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
@@ -189,19 +296,24 @@ ExpireExportLease ==
   /\ ~leaseExpired
   /\ leaseExpired' = TRUE
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect, previewOutcome,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
 
-WorkerBuildZip(w, outcome) ==
+WorkerBuildZip(w, mode) ==
   /\ w \in Workers
-  /\ outcome \in {"built", "retry", "fail"}
+  /\ mode \in {"built", "retry", "fail"}
   /\ workerToken[w] > 0
   /\ workerBuilt[w] = "none"
-  /\ workerBuilt' = [workerBuilt EXCEPT ![w] = outcome]
+  /\ workerBuilt' = [
+       workerBuilt EXCEPT ![w] =
+         IF mode = "built"
+           THEN ComputeVisibility(sourceMember, sourceScope, sourceDefect)
+           ELSE mode
+     ]
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect, previewOutcome,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
@@ -214,17 +326,19 @@ CompleteExport(w) ==
        /\ workerToken' = [workerToken EXCEPT ![w] = 0]
        /\ workerBuilt' = [workerBuilt EXCEPT ![w] = "none"]
        /\ UNCHANGED <<
-            handoffStatus, sourceMember, sourceDefect, previewOutcome,
+            handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
             exportStatus, attempt, leaseToken, leaseExpired,
             requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
           >>
-     ELSE IF ~requesterActive \/ workerBuilt[w] = "fail" THEN
+     ELSE IF ~requesterActive
+             \/ workerBuilt[w] = "fail"
+             \/ (workerBuilt[w] = "visible" /\ ~sourceScope) THEN
        /\ exportStatus' = "failed"
        /\ leaseExpired' = FALSE
        /\ workerToken' = [workerToken EXCEPT ![w] = 0]
        /\ workerBuilt' = [workerBuilt EXCEPT ![w] = "none"]
        /\ UNCHANGED <<
-            handoffStatus, sourceMember, sourceDefect, previewOutcome,
+            handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
             attempt, leaseToken,
             requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
           >>
@@ -237,7 +351,7 @@ CompleteExport(w) ==
        /\ workerToken' = [workerToken EXCEPT ![w] = 0]
        /\ workerBuilt' = [workerBuilt EXCEPT ![w] = "none"]
        /\ UNCHANGED <<
-            handoffStatus, sourceMember, sourceDefect, previewOutcome,
+            handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
             attempt, leaseToken,
             requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
           >>
@@ -248,9 +362,9 @@ CompleteExport(w) ==
        /\ workerBuilt' = [workerBuilt EXCEPT ![w] = "none"]
        /\ zipArtefactPublished' = TRUE
        /\ zipScanStatus' = "pending"
-       /\ exportedItem' = ComputeVisibility(sourceMember, sourceDefect)
+       /\ exportedItem' = workerBuilt[w]
        /\ UNCHANGED <<
-            handoffStatus, sourceMember, sourceDefect, previewOutcome,
+            handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
             attempt, leaseToken, requesterActive, zipRevoked, dlState
           >>
 
@@ -260,7 +374,7 @@ ScanExportZip(verdict) ==
   /\ verdict \in {"clean", "quarantined", "scan_failed"}
   /\ zipScanStatus' = verdict
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect, previewOutcome,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipRevoked, exportedItem, dlState
      >>
@@ -269,7 +383,7 @@ RevokeRequesterAccess ==
   /\ requesterActive
   /\ requesterActive' = FALSE
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect, previewOutcome,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem, dlState
      >>
@@ -279,7 +393,7 @@ RevokeExportZip ==
   /\ ~zipRevoked
   /\ zipRevoked' = TRUE
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect, previewOutcome,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, exportedItem, dlState
      >>
@@ -295,7 +409,7 @@ DownloadExportZip(isRequester) ==
   /\ isRequester
   /\ dlState' = IF isRequester THEN "downloaded_requester" ELSE "downloaded_other"
   /\ UNCHANGED <<
-       handoffStatus, sourceMember, sourceDefect, previewOutcome,
+       handoffStatus, lastActor, sourceMember, sourceScope, sourceDefect, previewOutcome,
        exportStatus, attempt, leaseToken, leaseExpired, workerToken, workerBuilt,
        requesterActive, zipArtefactPublished, zipScanStatus, zipRevoked, exportedItem
      >>
@@ -306,17 +420,20 @@ StutterDone ==
   /\ UNCHANGED vars
 
 Next ==
-  \/ AcceptHandoff
-  \/ AskClarification
-  \/ ProvideClarification
-  \/ ReturnResult
-  \/ CompleteHandoff
-  \/ DeclineHandoff
-  \/ CancelHandoff
+  \/ \E a \in Actors : AcceptHandoff(a)
+  \/ \E a \in Actors : AskClarification(a)
+  \/ \E a \in Actors : ProvideClarification(a)
+  \/ \E a \in Actors : ReturnResult(a)
+  \/ \E a \in Actors : CompleteHandoff(a)
+  \/ \E a \in Actors : DeclineHandoff(a)
+  \/ \E a \in Actors : CancelHandoff(a)
+  \/ RevokeSourceMember
+  \/ DropSourceScope
+  \/ \E d \in {"deleted", "revoked", "quarantined"} : MutateSourceDefect(d)
   \/ EvaluatePreview
   \/ \E w \in Workers : ClaimExport(w)
   \/ ExpireExportLease
-  \/ \E w \in Workers, o \in {"built", "retry", "fail"} : WorkerBuildZip(w, o)
+  \/ \E w \in Workers, m \in {"built", "retry", "fail"} : WorkerBuildZip(w, m)
   \/ \E w \in Workers : CompleteExport(w)
   \/ \E v \in {"clean", "quarantined", "scan_failed"} : ScanExportZip(v)
   \/ RevokeRequesterAccess
@@ -333,7 +450,9 @@ Spec ==
 
 TypeOK ==
   /\ handoffStatus \in HandoffStatuses
+  /\ lastActor \in LastActors
   /\ sourceMember \in BOOLEAN
+  /\ sourceScope \in BOOLEAN
   /\ sourceDefect \in SourceDefects
   /\ previewOutcome \in VisibilityOutcomes
   /\ exportStatus \in ExportStatuses
@@ -358,31 +477,45 @@ AttemptBoundsInv ==
 ExportRequiresCleanScan ==
   /\ (dlState # "idle") =>
        (exportStatus = "ready" /\ zipArtefactPublished /\ zipScanStatus = "clean" /\ dlState = "downloaded_requester")
-  /\ zipArtefactPublished => (exportStatus = "ready" /\ zipScanStatus # "none")
+  /\ zipArtefactPublished => (exportStatus = "ready" /\ zipScanStatus # "none" /\ exportedItem # "idle")
   /\ (exportStatus = "failed") => ~zipArtefactPublished
 
-RedactionHidesInaccessible ==
-  /\ (previewOutcome # "idle") =>
-       (/\ (~sourceMember => previewOutcome = "redacted_access_lost")
-        /\ ((sourceMember /\ sourceDefect = "deleted") => previewOutcome = "redacted_deleted")
-        /\ ((sourceMember /\ sourceDefect = "revoked") => previewOutcome = "redacted_revoked")
-        /\ ((sourceMember /\ sourceDefect = "quarantined") => previewOutcome = "redacted_quarantined")
-        /\ ((sourceMember /\ sourceDefect = "none") => previewOutcome = "visible"))
-  /\ (exportStatus = "ready") =>
-       (/\ (~sourceMember => exportedItem = "redacted_access_lost")
-        /\ ((sourceMember /\ sourceDefect = "deleted") => exportedItem = "redacted_deleted")
-        /\ ((sourceMember /\ sourceDefect = "revoked") => exportedItem = "redacted_revoked")
-        /\ ((sourceMember /\ sourceDefect = "quarantined") => exportedItem = "redacted_quarantined")
-        /\ ((sourceMember /\ sourceDefect = "none") => exportedItem = "visible"))
+MatchesLiveVisibility(val) ==
+  /\ ((~sourceMember \/ ~sourceScope) => val = "redacted_access_lost")
+  /\ ((sourceMember /\ sourceScope /\ sourceDefect = "deleted") => val = "redacted_deleted")
+  /\ ((sourceMember /\ sourceScope /\ sourceDefect = "revoked") => val = "redacted_revoked")
+  /\ ((sourceMember /\ sourceScope /\ sourceDefect = "quarantined") => val = "redacted_quarantined")
+  /\ ((sourceMember /\ sourceScope /\ sourceDefect = "none") => val = "visible")
 
-LegalHandoffEdge(from, to) ==
-  \/ (from = "open" /\ to \in {"accepted", "declined", "cancelled"})
-  \/ (from = "accepted" /\ to \in {"needs_clarification", "returned", "cancelled"})
-  \/ (from = "needs_clarification" /\ to \in {"accepted", "cancelled"})
-  \/ (from = "returned" /\ to \in {"completed", "cancelled"})
+RedactionHidesInaccessible ==
+  [][
+    /\ (previewOutcome' # previewOutcome) => MatchesLiveVisibility(previewOutcome')
+    /\ \A w \in Workers :
+         (workerBuilt[w] = "none" /\ workerBuilt'[w] \in (VisibilityOutcomes \ {"idle"})) =>
+           MatchesLiveVisibility(workerBuilt'[w])
+    /\ (~zipArtefactPublished /\ zipArtefactPublished') =>
+         (exportedItem' # "idle" /\ (exportedItem' = "visible" => sourceScope))
+  ]_vars
+
+LegalHandoffTransition(from, to, actor) ==
+  \/ (from = "open" /\ to = "accepted" /\ actor = "recipient")
+  \/ (from = "open" /\ to = "needs_clarification" /\ actor = "recipient")
+  \/ (from = "open" /\ to = "returned" /\ actor = "recipient")
+  \/ (from = "open" /\ to = "declined" /\ actor = "recipient")
+  \/ (from = "open" /\ to = "cancelled" /\ actor \in {"sender", "admin"})
+  \/ (from = "accepted" /\ to = "needs_clarification" /\ actor = "recipient")
+  \/ (from = "accepted" /\ to = "returned" /\ actor = "recipient")
+  \/ (from = "accepted" /\ to = "declined" /\ actor = "recipient")
+  \/ (from = "accepted" /\ to = "cancelled" /\ actor \in {"sender", "admin"})
+  \/ (from = "needs_clarification" /\ to = "accepted" /\ actor = "sender")
+  \/ (from = "needs_clarification" /\ to = "returned" /\ actor = "recipient")
+  \/ (from = "needs_clarification" /\ to = "declined" /\ actor = "recipient")
+  \/ (from = "needs_clarification" /\ to = "cancelled" /\ actor \in {"sender", "admin"})
+  \/ (from = "returned" /\ to = "completed" /\ actor = "sender")
+  \/ (from = "returned" /\ to = "cancelled" /\ actor \in {"sender", "admin"})
 
 HandoffTransitionsValid ==
-  [][(handoffStatus' # handoffStatus) => LegalHandoffEdge(handoffStatus, handoffStatus')]_vars
+  [][(handoffStatus' # handoffStatus) => LegalHandoffTransition(handoffStatus, handoffStatus', lastActor')]_vars
 
 StaleExportLeaseCannotCommit ==
   [][
@@ -397,7 +530,7 @@ InactiveRequesterCannotPublish ==
   [][(~zipArtefactPublished /\ zipArtefactPublished') => requesterActive]_vars
 
 ExportTerminalAbsorbing ==
-  [][(exportStatus \in ExportTerminal) => (exportStatus' = exportStatus)]_vars
+  [][(exportStatus \in ExportTerminal) => (exportStatus' = exportStatus /\ exportedItem' = exportedItem)]_vars
 
 ExportTerminates ==
   <>(exportStatus \in ExportTerminal)

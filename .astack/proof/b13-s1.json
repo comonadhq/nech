@@ -112,7 +112,7 @@
     "carrier": {
       "kind": "promise-result",
       "error": "HandoffOperationFailure | StorageFailure",
-      "observation": "PostgreSQL 33-table FORCE RLS across 16 restricted roles (455 pgTAP assertions), dual-party source membership and access_lost-first redaction tests, concurrent sorted multi-conversation locking stress with 0 PostgreSQL 40P01 deadlocks, byte-deterministic node:zlib ZIP codec and requester-scoped export -> scan -> download integration tests, live-RLS scope-filtered M4 SSE with buffered frame pruning, 53-case 3-door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 14 Playwright E2E specs with 0 axe-core violations",
+      "observation": "PostgreSQL 33-table FORCE RLS across 16 restricted roles (457 pgTAP assertions), dual-party source membership and access_lost-first redaction tests, concurrent sorted multi-conversation locking stress with 0 PostgreSQL 40P01 deadlocks, byte-deterministic node:zlib ZIP codec and requester-scoped export -> scan -> download integration tests, live-RLS scope-filtered M4 SSE with buffered frame pruning, 53-case 3-door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 14 Playwright E2E specs with 0 axe-core violations",
       "rejection": "Non-member or foreign source conversations return uniform 404 CONVERSATION_UNAVAILABLE, forged client artefact_ref or handoff_ref blocks return 400 INVALID_INPUT, missing scopes return 403 FORBIDDEN, illegal transitions return 409 CONFLICT, bystanders attempting to view or download another requester's export or ZIP artefact receive uniform 404, non-clean ZIP exports return 409 ARTEFACT_NOT_READY, and stale worker leases abort without committing orphan artefacts"
     },
     "objects": [
@@ -303,18 +303,14 @@
     "config": "formal/B13Handoffs.cfg",
     "dependencies": [],
     "bounds": [
-      "Workers = {w1, w2}, MaxAttempts = 5 modeling the 7-state Handoff lifecycle with absorbing terminals, all 8 (sourceMember x sourceDefect) visibility combinations under access_lost-first redaction for both previews and exports, concurrent worker export lease claims, lease expiration and stale-token takeover, requester access loss before or after export commit, atomic ZIP artefact publication inside ready completion, B12 scan-artefact-version verdicts, artefact revocation, and requester-scoped download enforcement"
+      "Workers = {w1, w2}, MaxAttempts = 5 modeling all 15 legal role-checked 7-state Handoff transitions across sender/recipient/admin with absorbing terminals, dynamic RevokeSourceMember, DropSourceScope, and MutateSourceDefect transitions under access_lost-first redaction for both previews and exports, live build-to-commit scope TOCTOU checks, concurrent worker export lease claims, lease expiration and stale-token takeover, requester access loss before or after export commit, atomic ZIP artefact publication inside ready completion, B12 scan-artefact-version verdicts, artefact revocation, and requester-scoped download enforcement"
     ],
     "fairness": [
       "Weak fairness on ExpireExportLease and per-worker ClaimExport(w) guarantees every pending Handoff ZIP export terminates in ready or failed within MaxAttempts = 5"
     ],
-    "invariants": [
-      "TypeOK",
-      "AttemptBoundsInv",
-      "ExportRequiresCleanScan",
-      "RedactionHidesInaccessible"
-    ],
+    "invariants": ["TypeOK", "AttemptBoundsInv", "ExportRequiresCleanScan"],
     "properties": [
+      "RedactionHidesInaccessible",
       "HandoffTransitionsValid",
       "StaleExportLeaseCannotCommit",
       "InactiveRequesterCannotPublish",
@@ -325,8 +321,8 @@
   "negative": {
     "file": "formal/B13Handoffs.tla",
     "action": "DownloadExportZip",
-    "original": "  /\\ zipScanStatus = \"clean\"\n",
-    "replacement": "",
+    "original": "  /\\ zipArtefactPublished\n  /\\ zipScanStatus = \"clean\"\n",
+    "replacement": "  /\\ zipArtefactPublished\n",
     "defect": "Removing the zipScanStatus = \"clean\" guard inside DownloadExportZip permits downloads of pending, quarantined, or scan_failed Handoff export ZIPs, violating ExportRequiresCleanScan",
     "expect": {
       "kind": "invariant",
