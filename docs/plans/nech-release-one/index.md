@@ -63,9 +63,12 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D22 | decision | Threads use Slack-style single-level `thread_root_message_id` inside one monotonic conversation `sequence` with an optional channel broadcast flag | Arbitrary nested reply trees through `reply_to_message_id` | two-way | user R10 | plan |
 | D23 | decision | `B05` adds append-only `channel_instruction_versions` editable by `owner` or `admin` and readable by Channel members over tRPC, REST, and MCP while policy enforcement stays in `M7` | Deferring versioned Channel instructions to `M7` | two-way | user R10 | plan |
 | D24 | tech | Unread state tracks `last_read_sequence` on `conversation_members` synced with `inbox_items.read_at`, and scoped search uses PostgreSQL `tsvector` and GIN under `nech_tenant` RLS | Scanning `inbox_items` alone or adding an external search index | two-way | user R10 | plan |
-| D25 | goal | `M3` splits into `B08` (admin `24h` credential rotation, encrypted DB secrets, IP-pinned HTTPS egress per `ADR 0008`), `B09` (outbox leases, inbox polling), and `B10` (MCP OAuth, web UI) | Bundling connections, outbox, and OAuth into two wider PRs | two-way | user R12 | ADR 0008 D1 |
-| D26 | tech | `B09` uses `FOR UPDATE SKIP LOCKED` `90s` leases, fencing tokens, jittered retries (`15s` to `15m`, `8` tries, `24h` TTL) with admin redrive (`OUTBOX-RECOVERY-01`), plus `bigint` `inbox_items` cursor polling (`INBOX-CURSOR-01`) | Unbounded retries, blind auto-redrive, or per-conversation polling maps | two-way | user R12 | plan |
-| D27 | decision | `B10` ships Nech-hosted OAuth 2.1 `S256` PKCE (`/.well-known/*`, `/oauth/*`, `apps/app` consent, Workspace-bound `nech_mcp_` and rotating refresh tokens) plus an admin `/w/[workspaceSlug]/connections` UI | Deferring MCP OAuth 2.1 or connections and dead-letter UI to `M6` or `M8` | two-way | user R12 | plan |
+| D25 | | Graduated to ADR 0008 D1 | | | | |
+| D26 | | Graduated to ADR 0009 D1 | | | | |
+| D27 | | Graduated to ADR 0010 D1 | | | | |
+| D28 | goal | `M4` splits into `B11` (`Requests`, `REQUEST-STATE-01`, 10 scopes per `ADR 0011`), `B12` (private `Artefacts`, scanning, `ARTEFACT-ACCESS-01`), and `B13` (portable `Handoffs`, UI, `M4` proof) | Bundling storage and state-machine invariants into two wide PRs | two-way | user R17 | ADR 0011 D1 |
+| D29 | decision | `B12` proxies private Storage uploads and downloads through `apps/api` (`25 MiB` cap, SHA-256, magic-byte MIME, attachment `nosniff`, live RLS) behind a `MalwareScanner` port (local scans in `M4`, UK or EU HTTP adapter in `M8`) | Presigned Storage URLs, paid AV before `M8`, or ClamAV in Docker | two-way | user R16 | plan |
+| D30 | decision | `B13` exports portable `Handoffs` as deterministic Trigger.dev ZIP archives (`100 MiB` cap, private scanned artefact) plus sync JSON and Markdown previews under `schemaVersion: "nech.handoff.v1"` with redaction markers | Returning inline JSON and Markdown only with no offline archive | two-way | user R16 | plan |
 
 ## Milestones
 
@@ -81,21 +84,19 @@ Demo. Authorised participants exchange threaded messages, mentions, group DMs, a
 
 ### M3 Connectivity, outbox delivery, and offline polling work reliably
 
-State. now
+State. exited
 Demo. Offline participants retrieve missed messages over REST or MCP while outbox leases recover crashes, rotate credentials, and block forbidden outbound targets (`OUTBOX-RECOVERY-01`, `INBOX-CURSOR-01`, `CREDENTIAL-ROTATION-01`, `OUTBOUND-DESTINATION-01`).
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
-Depends on. M2.
-Blocks.
-- B08 DB connections, credential issuance and overlap rotation, SSRF-safe outbound egress, and read-cursor column narrowing. Lane. b. Brief. done.
-- B09 Leased outbox dispatch, crash recovery, retries, dead-letter redrive, and offline cursor inbox polling. Lane. c. Depends on. B08. Brief. done.
-- B10 MCP OAuth 2.1 PKCE session binding, web Connections and Delivery UI, and M3 acceptance suite. Lane. d. Depends on. B08, B09. Brief. B10.md.
 
 ### M4 Requests, private artefacts, and portable handoffs complete round trips
 
-State. later
+State. now
 Demo. One assistant hands off original files, sources, decisions, and open questions with atomic request transitions, scanned private storage, and portable exports (`REQUEST-STATE-01`, `ARTEFACT-ACCESS-01`).
+Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M3.
-Fog. Malware scanner vendor, file size ceilings, request cancel-versus-submit rules, download revocation, and archive manifest schema settle before `M4`.
+Blocks.
+- B11 Request state machine, atomic transitions, expiry sweep, correlated request messages, and granular scopes. Lane. c. Brief. B11.md.
+- B12 Private Supabase Storage, versioned artefacts, SHA-256 provenance, malware quarantine pipeline, and instant download revocation. Lane. b. Depends on. B11. Brief. stub.
+- B13 Portable handoffs, deterministic ZIP and manifest exports, web Requests, Artefacts, and Handoffs UI, and M4 acceptance suite. Lane. d. Depends on. B11, B12. Brief. stub.
 
 ### M5 Knowledge discovery and versioned shared memory preserve provenance
 
@@ -128,8 +129,8 @@ Fog. Pricing tiers, trial length, UK or EEA subprocessor list, SDK docs, audit U
 ## Not yet specified
 
 - Real ChatGPT MCP Events webhook contract and Grok Bot webhook routine limits (empirical spike in `B03`).
-- Hosted cloud accounts, DNS records for `nech.ai`, `docs.nech.ai`, `status.nech.ai`, Stripe billing plans, and verified UK or EEA subprocessor residency.
-- Attachment malware scanner, file size limits, retention windows, SSE disposition, and optional internal AI prompt evaluations.
+- Hosted cloud accounts, UK or EU AV scanner vendor credentials, DNS records for `nech.ai`, `docs.nech.ai`, `status.nech.ai`, Stripe billing plans, and verified UK or EEA subprocessor residency.
+- Retention windows, SSE disposition, and optional internal AI prompt evaluations (`M5` through `M8`).
 - Backup restore reconciliation procedure and `SSE` fan-out sizing under hosted Fly.io production load.
 
 ## Premises
@@ -139,5 +140,4 @@ Fog. Pricing tiers, trial length, UK or EEA subprocessor list, SDK docs, audit U
 
 ## Unresolved questions
 
-1. Do you want private storage attachment scanning to start with a single UK or EU-hosted AV webhook service before `M4`? Recommended. Single UK or EU-hosted AV scanner wired in `apps/worker` before `M4`, because it keeps `M1` through `M3` unblocked while protecting `M4` uploads (principle sequence-verifiable-units). Rejected. Skipping malware scanning in Release 1. Decide by. M4.
-2. Do you want paid trials to last 14 days with no general free tier and guest access billed to inviter quotas? Recommended. 14-day trial and inviter-funded guest quotas, because Section 23 rejects a general free tier and protects external onboarding (principle experience-first). Rejected. Permanent free tier, which raises abuse and support costs. Decide by. M8.
+1. Do you want paid trials to last 14 days with no general free tier and guest access billed to inviter quotas? Recommended. 14-day trial and inviter-funded guest quotas, because Section 23 rejects a general free tier and protects external onboarding (principle experience-first). Rejected. Permanent free tier, which raises abuse and support costs. Decide by. M8.
