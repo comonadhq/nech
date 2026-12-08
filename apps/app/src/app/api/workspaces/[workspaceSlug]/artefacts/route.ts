@@ -40,6 +40,22 @@ function parseJsonPublishBody(
   ) {
     return undefined;
   }
+  const optionalFields = [
+    raw.artefactId,
+    raw.requestId,
+    raw.sourceMessageId,
+    raw.title,
+    raw.description,
+    raw.mimeType,
+    raw.expectedSha256,
+  ];
+  if (
+    optionalFields.some(
+      (value) => value !== undefined && typeof value !== "string",
+    )
+  ) {
+    return undefined;
+  }
   return {
     conversationId: raw.conversationId,
     filename: raw.filename,

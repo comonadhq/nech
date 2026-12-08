@@ -75,6 +75,13 @@ export async function POST(
   }
   const idempotencyKey = body.idempotencyKey;
 
+  if (
+    (body.note !== undefined && typeof body.note !== "string") ||
+    (body.reason !== undefined && typeof body.reason !== "string")
+  ) {
+    return jsonError(400, "INVALID_INPUT", "invalid optional handoff field");
+  }
+
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) return ctx.response;
 

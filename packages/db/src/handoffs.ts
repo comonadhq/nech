@@ -3058,12 +3058,16 @@ export async function completeHandoffExportInTx(
       };
     }
 
-    const status =
-      first.status === null || first.status === undefined
-        ? null
-        : isHandoffExportStatus(first.status)
-          ? first.status
-          : null;
+    let status: HandoffExportStatusDb | null = null;
+    if (first.status !== null && first.status !== undefined) {
+      if (!isHandoffExportStatus(first.status)) {
+        return {
+          ok: false,
+          error: storageFailure("corrupt complete_handoff_export_in_tx status"),
+        };
+      }
+      status = first.status;
+    }
     const attempt = parseOptionalInt(first.attempt);
     const artefactId = parseOptionalUuid(first.artefact_id, parseArtefactId);
     const artefactVersionId = parseOptionalUuid(

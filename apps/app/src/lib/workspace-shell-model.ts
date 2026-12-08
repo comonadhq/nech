@@ -1024,6 +1024,7 @@ export function parseSearchMessagesResponse(
     if (
       kind === undefined ||
       !isNullableString(item.requestId) ||
+      (item.handoffId !== undefined && !isNullableString(item.handoffId)) ||
       !isNullableString(item.correlationId) ||
       !isNullableString(item.causationId) ||
       blocks === undefined ||

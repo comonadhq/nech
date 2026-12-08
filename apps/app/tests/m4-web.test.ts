@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as downloadArtefactRoute } from "../src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/download/route";
 import { POST as postArtefactRoute } from "../src/app/api/workspaces/[workspaceSlug]/artefacts/route";
+import { POST as postHandoffActionRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/[handoffId]/route";
 import { GET as getHandoffExportRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/[handoffId]/export/route";
 import { POST as postHandoffRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/route";
+import { POST as postRequestActionRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/[requestId]/route";
 import { POST as postRequestRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/route";
 import {
   filterAttachableCleanArtefacts,
@@ -26,6 +28,7 @@ import {
   parseConversationMessage,
   parseEditMessageResponse,
   parseListMessageRevisionsResponse,
+  parseSearchMessagesResponse,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
 
@@ -578,5 +581,85 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
       },
     );
     expect(missingExportId.status).toBe(400);
+
+    const invalidSearchHit = parseSearchMessagesResponse({
+      query: "test",
+      hits: [
+        {
+          messageId: MSG_ID,
+          conversationId: CONV_ID,
+          conversationKind: "public_channel",
+          channelSlug: "general",
+          channelName: "General",
+          senderParticipantId: USER_ID,
+          senderDisplayName: "Alice",
+          sequence: "1",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          postedAt: "2026-12-08T12:00:00.000Z",
+          editedAt: null,
+          kind: "message",
+          requestId: null,
+          handoffId: 123,
+          correlationId: null,
+          causationId: null,
+          snippet: "hello",
+          blocks: [{ type: "text", text: "hello" }],
+          mentions: [],
+        },
+      ],
+    });
+    expect(invalidSearchHit).toBeUndefined();
+
+    const badReqActionField = await postRequestActionRoute(
+      new NextRequest(
+        `http://localhost:3700/api/workspaces/acme-hq/requests/${REQ_ID}`,
+        {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3700",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            action: "return",
+            idempotencyKey: "k-1",
+            feedback: "Need details",
+            expiresInSeconds: "30",
+          }),
+        },
+      ),
+      {
+        params: Promise.resolve({
+          workspaceSlug: "acme-hq",
+          requestId: REQ_ID,
+        }),
+      },
+    );
+    expect(badReqActionField.status).toBe(400);
+
+    const badHandoffActionField = await postHandoffActionRoute(
+      new NextRequest(
+        `http://localhost:3700/api/workspaces/acme-hq/handoffs/${HANDOFF_ID}`,
+        {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3700",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            action: "accept",
+            idempotencyKey: "k-2",
+            note: 42,
+          }),
+        },
+      ),
+      {
+        params: Promise.resolve({
+          workspaceSlug: "acme-hq",
+          handoffId: HANDOFF_ID,
+        }),
+      },
+    );
+    expect(badHandoffActionField.status).toBe(400);
   });
 });

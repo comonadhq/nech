@@ -77,6 +77,17 @@ export async function POST(
   }
   const idempotencyKey = body.idempotencyKey;
 
+  if (
+    (body.reason !== undefined && typeof body.reason !== "string") ||
+    (body.note !== undefined && typeof body.note !== "string") ||
+    (body.data !== undefined && !isRecord(body.data)) ||
+    (body.expiresInSeconds !== undefined &&
+      (typeof body.expiresInSeconds !== "number" ||
+        !Number.isSafeInteger(body.expiresInSeconds)))
+  ) {
+    return jsonError(400, "INVALID_INPUT", "invalid optional request field");
+  }
+
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) return ctx.response;
 
