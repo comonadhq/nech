@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import {
+  areDeliveryFiltersEqual,
   isSelectedConnectionCurrent,
   runGuardedConnectionEffect,
 } from "../src/lib/connections-model";
@@ -548,5 +549,23 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     expect(revealedSecrets).toBe(2);
     expect(appliedDetailUpdates).toBe(1);
     expect(isSelectedConnectionCurrent(null, "conn-b")).toBe(false);
+    expect(
+      areDeliveryFiltersEqual(
+        { status: "dead_letter", connectionId: "conn-a" },
+        { status: "dead_letter", connectionId: "conn-a" },
+      ),
+    ).toBe(true);
+    expect(
+      areDeliveryFiltersEqual(
+        { status: "dead_letter", connectionId: "conn-a" },
+        { status: "sent", connectionId: "conn-a" },
+      ),
+    ).toBe(false);
+    expect(
+      areDeliveryFiltersEqual(
+        { status: "dead_letter", connectionId: "conn-a" },
+        { status: "dead_letter", connectionId: "conn-b" },
+      ),
+    ).toBe(false);
   });
 });

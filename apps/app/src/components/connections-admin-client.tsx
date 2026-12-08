@@ -58,6 +58,7 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import {
+  areDeliveryFiltersEqual,
   isSelectedConnectionCurrent,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
@@ -65,6 +66,8 @@ import {
   parseListSigningSecretsResponse,
   parseRedriveDeliveriesResponse,
   runGuardedConnectionEffect,
+  type DeliveryFilterState,
+  type DeliveryStatusFilter,
   type ParticipantScopeDto,
 } from "../lib/connections-model";
 import { isRecord, readApiError } from "../lib/shared";
@@ -263,9 +266,8 @@ export function ConnectionsAdminClient({
     readonly message: string;
   } | null>(null);
 
-  const [deliveryStatusFilter, setDeliveryStatusFilter] = React.useState<
-    "all" | "dead_letter" | "pending" | "leased" | "sent"
-  >("dead_letter");
+  const [deliveryStatusFilter, setDeliveryStatusFilter] =
+    React.useState<DeliveryStatusFilter>("dead_letter");
   const [deliveryConnectionFilter, setDeliveryConnectionFilter] =
     React.useState<string>("all");
   const [deliveries, setDeliveries] = React.useState<
@@ -284,6 +286,16 @@ export function ConnectionsAdminClient({
   );
   const [redrivingKey, setRedrivingKey] = React.useState<string | null>(null);
 
+  const activeTabRef = React.useRef<"connections" | "deliveries">(activeTab);
+  activeTabRef.current = activeTab;
+  const deliveryFiltersRef = React.useRef<DeliveryFilterState>({
+    status: deliveryStatusFilter,
+    connectionId: deliveryConnectionFilter,
+  });
+  deliveryFiltersRef.current = {
+    status: deliveryStatusFilter,
+    connectionId: deliveryConnectionFilter,
+  };
   const selectedConnectionIdRef = React.useRef<string | null>(
     selectedConnectionId,
   );
@@ -486,11 +498,20 @@ export function ConnectionsAdminClient({
 
   const loadDeliveriesPage = React.useCallback(
     async (params: {
-      readonly status: "all" | "dead_letter" | "pending" | "leased" | "sent";
+      readonly status: DeliveryStatusFilter;
       readonly connectionId: string;
       readonly beforeDeliveryId?: string | undefined;
       readonly append: boolean;
     }): Promise<void> => {
+      const requestedFilters: DeliveryFilterState = {
+        status: params.status,
+        connectionId: params.connectionId,
+      };
+      if (
+        !areDeliveryFiltersEqual(deliveryFiltersRef.current, requestedFilters)
+      ) {
+        return;
+      }
       deliveriesAbortRef.current?.abort();
       const controller = new AbortController();
       deliveriesAbortRef.current = controller;
@@ -522,7 +543,8 @@ export function ConnectionsAdminClient({
         const data = await readJsonSafely(res);
         if (
           controller.signal.aborted ||
-          requestSeq !== deliveriesRequestSeqRef.current
+          requestSeq !== deliveriesRequestSeqRef.current ||
+          !areDeliveryFiltersEqual(deliveryFiltersRef.current, requestedFilters)
         ) {
           return;
         }
@@ -546,7 +568,8 @@ export function ConnectionsAdminClient({
       } catch {
         if (
           controller.signal.aborted ||
-          requestSeq !== deliveriesRequestSeqRef.current
+          requestSeq !== deliveriesRequestSeqRef.current ||
+          !areDeliveryFiltersEqual(deliveryFiltersRef.current, requestedFilters)
         ) {
           return;
         }
@@ -593,6 +616,7 @@ export function ConnectionsAdminClient({
 
   function handleTabChange(nextTab: string | null): void {
     if (nextTab !== "connections" && nextTab !== "deliveries") return;
+    activeTabRef.current = nextTab;
     clearEphemeralSecret();
     setActiveTab(nextTab);
   }
@@ -607,12 +631,20 @@ export function ConnectionsAdminClient({
     ) {
       return;
     }
+    deliveryFiltersRef.current = {
+      status: next,
+      connectionId: deliveryFiltersRef.current.connectionId,
+    };
     setNextDeliveryCursor(null);
     setRedriveSummary(null);
     setDeliveryStatusFilter(next);
   }
 
   function handleConnectionFilterChange(next: string): void {
+    deliveryFiltersRef.current = {
+      status: deliveryFiltersRef.current.status,
+      connectionId: next,
+    };
     setNextDeliveryCursor(null);
     setRedriveSummary(null);
     setDeliveryConnectionFilter(next);
@@ -1265,12 +1297,15 @@ export function ConnectionsAdminClient({
           `Redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
         );
       }
-      await loadDeliveriesPage({
-        status: deliveryStatusFilter,
-        connectionId: deliveryConnectionFilter,
-        beforeDeliveryId: undefined,
-        append: false,
-      });
+      if (activeTabRef.current === "deliveries") {
+        const currentFilters = deliveryFiltersRef.current;
+        await loadDeliveriesPage({
+          status: currentFilters.status,
+          connectionId: currentFilters.connectionId,
+          beforeDeliveryId: undefined,
+          append: false,
+        });
+      }
     } catch {
       setDeliveriesError("Network error while redriving delivery.");
     } finally {
@@ -1308,12 +1343,15 @@ export function ConnectionsAdminClient({
           `Batch redrive complete — redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
         );
       }
-      await loadDeliveriesPage({
-        status: deliveryStatusFilter,
-        connectionId: deliveryConnectionFilter,
-        beforeDeliveryId: undefined,
-        append: false,
-      });
+      if (activeTabRef.current === "deliveries") {
+        const currentFilters = deliveryFiltersRef.current;
+        await loadDeliveriesPage({
+          status: currentFilters.status,
+          connectionId: currentFilters.connectionId,
+          beforeDeliveryId: undefined,
+          append: false,
+        });
+      }
     } catch {
       setDeliveriesError("Network error while batch redriving deliveries.");
     } finally {

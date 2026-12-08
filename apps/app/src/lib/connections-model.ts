@@ -410,3 +410,20 @@ export async function runGuardedConnectionEffect(params: {
   await params.onCurrentSelected();
   return true;
 }
+
+export type DeliveryStatusFilter =
+  "all" | "dead_letter" | "pending" | "leased" | "sent";
+
+export interface DeliveryFilterState {
+  readonly status: DeliveryStatusFilter;
+  readonly connectionId: string;
+}
+
+export function areDeliveryFiltersEqual(
+  left: DeliveryFilterState,
+  right: DeliveryFilterState,
+): boolean {
+  return (
+    left.status === right.status && left.connectionId === right.connectionId
+  );
+}
