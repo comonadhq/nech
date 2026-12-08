@@ -9,6 +9,7 @@ import { POST as postHandoffRoute } from "../src/app/api/workspaces/[workspaceSl
 import { POST as postRequestActionRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/[requestId]/route";
 import { POST as postRequestRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/route";
 import {
+  createFilterListGuard,
   createLatestRequestGuard,
   createSelectionDetailGuard,
   filterAttachableCleanArtefacts,
@@ -21,6 +22,7 @@ import {
   parseListRequestsResponse,
   realtimeStatusBadgeTone,
   resolveActiveDetail,
+  resolveCursorForFilter,
   resolveSubmissionKey,
 } from "../src/lib/m4-client-model";
 import {
@@ -862,5 +864,47 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     expect(isAmbiguousSubmissionStatus(403)).toBe(false);
     expect(isAmbiguousSubmissionStatus(409)).toBe(false);
     expect(isAmbiguousSubmissionStatus(413)).toBe(false);
+  });
+
+  test("binds list reloads and pagination cursors strictly to the live filter key", () => {
+    const serialize = (f: { readonly role: string; readonly status: string }) =>
+      `${f.role}:${f.status}`;
+    const initialFilter = { role: "any", status: "all" };
+    const nextFilter = { role: "any", status: "completed" };
+    const guard = createFilterListGuard(initialFilter, serialize);
+
+    const first = guard.beginFor(initialFilter);
+    expect(first).not.toBeNull();
+    if (first === null) return;
+    expect(guard.isCurrentFor(first.seq, first.filterKey)).toBe(true);
+
+    const boundCursorFromF1 = {
+      cursor: "cursor-from-unfiltered",
+      filterKey: first.filterKey,
+    };
+    expect(resolveCursorForFilter(boundCursorFromF1, guard.currentKey())).toBe(
+      "cursor-from-unfiltered",
+    );
+
+    guard.setFilter(nextFilter);
+    expect(first.signal.aborted).toBe(true);
+    expect(guard.isCurrentFor(first.seq, first.filterKey)).toBe(false);
+    expect(guard.currentFilter()).toEqual(nextFilter);
+    expect(guard.beginFor(initialFilter)).toBeNull();
+    expect(
+      resolveCursorForFilter(boundCursorFromF1, guard.currentKey()),
+    ).toBeNull();
+
+    const second = guard.beginFor(guard.currentFilter());
+    expect(second).not.toBeNull();
+    if (second === null) return;
+    expect(second.filterKey).toBe("any:completed");
+    expect(guard.isCurrentFor(second.seq, second.filterKey)).toBe(true);
+    expect(
+      resolveCursorForFilter(
+        { cursor: "cursor-from-completed", filterKey: second.filterKey },
+        guard.currentKey(),
+      ),
+    ).toBe("cursor-from-completed");
   });
 });

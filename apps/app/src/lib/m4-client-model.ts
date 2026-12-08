@@ -1389,6 +1389,66 @@ export function resolveActiveDetail<T>(
   return readId(detail) === selectedId ? detail : null;
 }
 
+export interface BoundListCursor {
+  readonly cursor: string;
+  readonly filterKey: string;
+}
+
+export interface FilterListGuard<F> {
+  readonly setFilter: (next: F) => string;
+  readonly currentFilter: () => F;
+  readonly currentKey: () => string;
+  readonly beginFor: (filter: F) => {
+    readonly seq: number;
+    readonly signal: AbortSignal;
+    readonly filterKey: string;
+  } | null;
+  readonly isCurrentFor: (seq: number, filterKey: string) => boolean;
+  readonly abort: () => void;
+}
+
+export function createFilterListGuard<F>(
+  initialFilter: F,
+  serializeFilter: (filter: F) => string,
+): FilterListGuard<F> {
+  const inner = createLatestRequestGuard();
+  let current = initialFilter;
+  let currentKey = serializeFilter(initialFilter);
+  return {
+    setFilter: (next) => {
+      current = next;
+      currentKey = serializeFilter(next);
+      inner.abort();
+      return currentKey;
+    },
+    currentFilter: () => current,
+    currentKey: () => currentKey,
+    beginFor: (filter) => {
+      const filterKey = serializeFilter(filter);
+      if (filterKey !== currentKey) {
+        return null;
+      }
+      const started = inner.begin();
+      return { seq: started.seq, signal: started.signal, filterKey };
+    },
+    isCurrentFor: (seq, filterKey) =>
+      filterKey === currentKey && inner.isCurrent(seq),
+    abort: () => {
+      inner.abort();
+    },
+  };
+}
+
+export function resolveCursorForFilter(
+  bound: BoundListCursor | null,
+  currentFilterKey: string,
+): string | null {
+  if (bound === null || bound.filterKey !== currentFilterKey) {
+    return null;
+  }
+  return bound.cursor;
+}
+
 export function mergePaginatedItemsById<T extends { readonly id: string }>(
   existing: readonly T[],
   incoming: readonly T[],

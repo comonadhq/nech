@@ -39,7 +39,7 @@ import Link from "next/link";
 import * as React from "react";
 import {
   artefactScanTone,
-  createLatestRequestGuard,
+  createFilterListGuard,
   createSelectionDetailGuard,
   formatByteSize,
   formatUtcDateTime,
@@ -50,7 +50,9 @@ import {
   parsePublishArtefactResponse,
   realtimeStatusBadgeTone,
   resolveActiveDetail,
+  resolveCursorForFilter,
   resolveSubmissionKey,
+  type BoundListCursor,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
@@ -67,6 +69,20 @@ interface M4ArtefactsClientProps {
   readonly initialHasMore?: boolean | undefined;
   readonly initialNextCursor?: string | null | undefined;
   readonly initialSelectedArtefactId: string | null;
+}
+
+interface ArtefactListFilter {
+  readonly conversationId: string;
+  readonly includeRevoked: boolean;
+}
+
+const INITIAL_ARTEFACT_FILTER: ArtefactListFilter = {
+  conversationId: "all",
+  includeRevoked: false,
+};
+
+function serializeArtefactFilter(filter: ArtefactListFilter): string {
+  return `${filter.conversationId}:${filter.includeRevoked ? "1" : "0"}`;
 }
 
 export function M4ArtefactsClient({
@@ -88,13 +104,22 @@ export function M4ArtefactsClient({
   const [artefacts, setArtefacts] =
     React.useState<readonly ArtefactListItemDto[]>(initialArtefacts);
   const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
-  const [nextCursor, setNextCursor] = React.useState<string | null>(
-    initialNextCursor,
-  );
+  const [nextCursorState, setNextCursorState] =
+    React.useState<BoundListCursor | null>(
+      initialHasMore && initialNextCursor !== null
+        ? {
+            cursor: initialNextCursor,
+            filterKey: serializeArtefactFilter(INITIAL_ARTEFACT_FILTER),
+          }
+        : null,
+    );
   const [loadingMore, setLoadingMore] = React.useState(false);
-  const [conversationFilter, setConversationFilter] =
-    React.useState<string>("all");
-  const [includeRevoked, setIncludeRevoked] = React.useState(false);
+  const [conversationFilter, setConversationFilter] = React.useState<string>(
+    INITIAL_ARTEFACT_FILTER.conversationId,
+  );
+  const [includeRevoked, setIncludeRevoked] = React.useState(
+    INITIAL_ARTEFACT_FILTER.includeRevoked,
+  );
   const initialSelection =
     initialSelectedArtefactId ?? initialArtefacts[0]?.id ?? null;
   const [selectedId, setSelectedId] = React.useState<string | null>(
@@ -121,7 +146,9 @@ export function M4ArtefactsClient({
   const [revokeReason, setRevokeReason] = React.useState("");
   const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
-  const listGuardRef = React.useRef(createLatestRequestGuard());
+  const listGuardRef = React.useRef(
+    createFilterListGuard(INITIAL_ARTEFACT_FILTER, serializeArtefactFilter),
+  );
   const detailGuardRef = React.useRef(
     createSelectionDetailGuard(initialSelection),
   );
@@ -148,12 +175,18 @@ export function M4ArtefactsClient({
 
   const loadList = React.useCallback(
     async (
-      convFilter: string,
-      showRevoked: boolean,
-      cursor: string | null = null,
+      filter: ArtefactListFilter,
+      boundCursor: BoundListCursor | null = null,
     ): Promise<void> => {
       const guard = listGuardRef.current;
-      const { seq, signal } = guard.begin();
+      const started = guard.beginFor(filter);
+      if (started === null) return;
+      const { seq, signal, filterKey } = started;
+      const cursor =
+        boundCursor !== null
+          ? resolveCursorForFilter(boundCursor, filterKey)
+          : null;
+      if (boundCursor !== null && cursor === null) return;
       const appending = cursor !== null;
       if (appending) {
         setLoadingMore(true);
@@ -161,7 +194,7 @@ export function M4ArtefactsClient({
         setLoadingList(true);
         setLoadingMore(false);
         setHasMore(false);
-        setNextCursor(null);
+        setNextCursorState(null);
       }
       setListError(null);
       try {
@@ -169,10 +202,10 @@ export function M4ArtefactsClient({
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts`,
           window.location.origin,
         );
-        if (convFilter !== "all") {
-          url.searchParams.set("conversationId", convFilter);
+        if (filter.conversationId !== "all") {
+          url.searchParams.set("conversationId", filter.conversationId);
         }
-        if (showRevoked) {
+        if (filter.includeRevoked) {
           url.searchParams.set("includeRevoked", "true");
         }
         if (cursor !== null) {
@@ -184,13 +217,13 @@ export function M4ArtefactsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, filterKey)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, filterKey)) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load artefacts."));
           return;
@@ -206,12 +239,16 @@ export function M4ArtefactsClient({
             : parsed.artefacts,
         );
         setHasMore(parsed.hasMore);
-        setNextCursor(parsed.nextCursor);
+        setNextCursorState(
+          parsed.hasMore && parsed.nextCursor !== null
+            ? { cursor: parsed.nextCursor, filterKey }
+            : null,
+        );
       } catch {
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, filterKey)) return;
         setListError("Network error while loading artefacts.");
       } finally {
-        if (guard.isCurrent(seq)) {
+        if (guard.isCurrentFor(seq, filterKey)) {
           if (appending) {
             setLoadingMore(false);
           } else {
@@ -221,6 +258,18 @@ export function M4ArtefactsClient({
       }
     },
     [workspaceSlug],
+  );
+
+  const applyFilter = React.useCallback(
+    (nextFilter: ArtefactListFilter): void => {
+      listGuardRef.current.setFilter(nextFilter);
+      setConversationFilter(nextFilter.conversationId);
+      setIncludeRevoked(nextFilter.includeRevoked);
+      setHasMore(false);
+      setNextCursorState(null);
+      void loadList(nextFilter);
+    },
+    [loadList],
   );
 
   const loadDetail = React.useCallback(
@@ -284,12 +333,12 @@ export function M4ArtefactsClient({
   }, [selectedId, loadDetail]);
 
   const refreshAll = React.useCallback((): void => {
-    void loadList(conversationFilter, includeRevoked);
+    void loadList(listGuardRef.current.currentFilter());
     const currentId = detailGuardRef.current.currentId();
     if (currentId !== null) {
       void loadDetail(currentId);
     }
-  }, [loadList, loadDetail, conversationFilter, includeRevoked]);
+  }, [loadList, loadDetail]);
 
   const realtime = useWorkspaceRealtime({
     workspaceSlug,
@@ -391,7 +440,7 @@ export function M4ArtefactsClient({
       setActionNotice(
         `Uploaded "${parsed.version.filename}" (v${parsed.version.versionNumber}, scan: ${parsed.version.scanStatus}).`,
       );
-      await loadList(conversationFilter, includeRevoked);
+      await loadList(listGuardRef.current.currentFilter());
     } catch {
       setUploadError("Network error while uploading artefact.");
     } finally {
@@ -453,7 +502,7 @@ export function M4ArtefactsClient({
         );
       }
       await Promise.all([
-        loadList(conversationFilter, includeRevoked),
+        loadList(listGuardRef.current.currentFilter()),
         stillSelected ? loadDetail(targetArtefactId) : Promise.resolve(),
       ]);
     } catch {
@@ -667,7 +716,7 @@ export function M4ArtefactsClient({
                     size="sm"
                     disabled={loadingList}
                     onClick={() =>
-                      void loadList(conversationFilter, includeRevoked)
+                      void loadList(listGuardRef.current.currentFilter())
                     }
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -682,8 +731,12 @@ export function M4ArtefactsClient({
                       value={conversationFilter}
                       onValueChange={(val) => {
                         if (typeof val === "string") {
-                          setConversationFilter(val);
-                          void loadList(val, includeRevoked);
+                          applyFilter({
+                            conversationId: val,
+                            includeRevoked:
+                              listGuardRef.current.currentFilter()
+                                .includeRevoked,
+                          });
                         }
                       }}
                     >
@@ -712,8 +765,11 @@ export function M4ArtefactsClient({
                       checked={includeRevoked}
                       onCheckedChange={(checked) => {
                         const next = checked === true;
-                        setIncludeRevoked(next);
-                        void loadList(conversationFilter, next);
+                        applyFilter({
+                          conversationId:
+                            listGuardRef.current.currentFilter().conversationId,
+                          includeRevoked: next,
+                        });
                       }}
                     />
                     <Label htmlFor="artefacts-include-revoked">
@@ -775,7 +831,14 @@ export function M4ArtefactsClient({
                   </ul>
                 )}
 
-                {hasMore && nextCursor !== null ? (
+                {hasMore &&
+                resolveCursorForFilter(
+                  nextCursorState,
+                  serializeArtefactFilter({
+                    conversationId: conversationFilter,
+                    includeRevoked,
+                  }),
+                ) !== null ? (
                   <Button
                     type="button"
                     variant="secondary"
@@ -784,12 +847,17 @@ export function M4ArtefactsClient({
                     disabled={loadingList || loadingMore}
                     data-testid="load-more-artefacts"
                     onClick={() => {
-                      if (!loadingList && !loadingMore && nextCursor !== null) {
-                        void loadList(
-                          conversationFilter,
-                          includeRevoked,
-                          nextCursor,
-                        );
+                      const liveFilter = listGuardRef.current.currentFilter();
+                      const liveKey = listGuardRef.current.currentKey();
+                      const cursor = resolveCursorForFilter(
+                        nextCursorState,
+                        liveKey,
+                      );
+                      if (!loadingList && !loadingMore && cursor !== null) {
+                        void loadList(liveFilter, {
+                          cursor,
+                          filterKey: liveKey,
+                        });
                       }
                     }}
                   >

@@ -33,7 +33,7 @@ import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import {
-  createLatestRequestGuard,
+  createFilterListGuard,
   createSelectionDetailGuard,
   formatUtcDateTime,
   getAssigneeRequestActions,
@@ -46,7 +46,9 @@ import {
   realtimeStatusBadgeTone,
   requestStatusTone,
   resolveActiveDetail,
+  resolveCursorForFilter,
   resolveSubmissionKey,
+  type BoundListCursor,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
@@ -81,6 +83,20 @@ type StatusFilter =
   | "cancelled"
   | "expired";
 
+interface RequestListFilter {
+  readonly role: RoleFilter;
+  readonly status: StatusFilter;
+}
+
+const INITIAL_REQUEST_FILTER: RequestListFilter = {
+  role: "any",
+  status: "all",
+};
+
+function serializeRequestFilter(filter: RequestListFilter): string {
+  return `${filter.role}:${filter.status}`;
+}
+
 export function M4RequestsClient({
   workspaceSlug,
   workspaceName,
@@ -112,12 +128,22 @@ export function M4RequestsClient({
   const [requests, setRequests] =
     React.useState<readonly RequestSummaryDto[]>(initialRequests);
   const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
-  const [nextCursor, setNextCursor] = React.useState<string | null>(
-    initialNextCursor,
-  );
+  const [nextCursorState, setNextCursorState] =
+    React.useState<BoundListCursor | null>(
+      initialHasMore && initialNextCursor !== null
+        ? {
+            cursor: initialNextCursor,
+            filterKey: serializeRequestFilter(INITIAL_REQUEST_FILTER),
+          }
+        : null,
+    );
   const [loadingMore, setLoadingMore] = React.useState(false);
-  const [roleFilter, setRoleFilter] = React.useState<RoleFilter>("any");
-  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
+  const [roleFilter, setRoleFilter] = React.useState<RoleFilter>(
+    INITIAL_REQUEST_FILTER.role,
+  );
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>(
+    INITIAL_REQUEST_FILTER.status,
+  );
   const initialSelection =
     initialSelectedRequestId ?? initialRequests[0]?.id ?? null;
   const [selectedId, setSelectedId] = React.useState<string | null>(
@@ -148,7 +174,9 @@ export function M4RequestsClient({
   const [responseText, setResponseText] = React.useState("");
   const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
-  const listGuardRef = React.useRef(createLatestRequestGuard());
+  const listGuardRef = React.useRef(
+    createFilterListGuard(INITIAL_REQUEST_FILTER, serializeRequestFilter),
+  );
   const detailGuardRef = React.useRef(
     createSelectionDetailGuard(initialSelection),
   );
@@ -177,12 +205,18 @@ export function M4RequestsClient({
 
   const loadList = React.useCallback(
     async (
-      role: RoleFilter,
-      status: StatusFilter,
-      cursor: string | null = null,
+      filter: RequestListFilter,
+      boundCursor: BoundListCursor | null = null,
     ): Promise<void> => {
       const guard = listGuardRef.current;
-      const { seq, signal } = guard.begin();
+      const started = guard.beginFor(filter);
+      if (started === null) return;
+      const { seq, signal, filterKey } = started;
+      const cursor =
+        boundCursor !== null
+          ? resolveCursorForFilter(boundCursor, filterKey)
+          : null;
+      if (boundCursor !== null && cursor === null) return;
       const appending = cursor !== null;
       if (appending) {
         setLoadingMore(true);
@@ -190,7 +224,7 @@ export function M4RequestsClient({
         setLoadingList(true);
         setLoadingMore(false);
         setHasMore(false);
-        setNextCursor(null);
+        setNextCursorState(null);
       }
       setListError(null);
       try {
@@ -198,8 +232,10 @@ export function M4RequestsClient({
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests`,
           window.location.origin,
         );
-        url.searchParams.set("role", role);
-        if (status !== "all") url.searchParams.set("status", status);
+        url.searchParams.set("role", filter.role);
+        if (filter.status !== "all") {
+          url.searchParams.set("status", filter.status);
+        }
         if (cursor !== null) url.searchParams.set("cursor", cursor);
         const res = await fetch(url.toString(), {
           method: "GET",
@@ -207,13 +243,13 @@ export function M4RequestsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, filterKey)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, filterKey)) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load requests."));
           return;
@@ -229,12 +265,16 @@ export function M4RequestsClient({
             : parsed.requests,
         );
         setHasMore(parsed.hasMore);
-        setNextCursor(parsed.nextCursor);
+        setNextCursorState(
+          parsed.hasMore && parsed.nextCursor !== null
+            ? { cursor: parsed.nextCursor, filterKey }
+            : null,
+        );
       } catch {
-        if (!guard.isCurrent(seq)) return;
+        if (!guard.isCurrentFor(seq, filterKey)) return;
         setListError("Network error while loading requests.");
       } finally {
-        if (guard.isCurrent(seq)) {
+        if (guard.isCurrentFor(seq, filterKey)) {
           if (appending) {
             setLoadingMore(false);
           } else {
@@ -244,6 +284,18 @@ export function M4RequestsClient({
       }
     },
     [workspaceSlug],
+  );
+
+  const applyFilter = React.useCallback(
+    (nextFilter: RequestListFilter): void => {
+      listGuardRef.current.setFilter(nextFilter);
+      setRoleFilter(nextFilter.role);
+      setStatusFilter(nextFilter.status);
+      setHasMore(false);
+      setNextCursorState(null);
+      void loadList(nextFilter);
+    },
+    [loadList],
   );
 
   const loadDetail = React.useCallback(
@@ -305,12 +357,12 @@ export function M4RequestsClient({
   }, [selectedId, loadDetail]);
 
   const refreshAll = React.useCallback((): void => {
-    void loadList(roleFilter, statusFilter);
+    void loadList(listGuardRef.current.currentFilter());
     const currentId = detailGuardRef.current.currentId();
     if (currentId !== null) {
       void loadDetail(currentId);
     }
-  }, [loadList, loadDetail, roleFilter, statusFilter]);
+  }, [loadList, loadDetail]);
 
   const realtime = useWorkspaceRealtime({
     workspaceSlug,
@@ -402,7 +454,7 @@ export function M4RequestsClient({
         selectRequest(parsed.request.id);
       }
       setActionNotice(`Created request "${parsed.request.title}".`);
-      await loadList(roleFilter, statusFilter);
+      await loadList(listGuardRef.current.currentFilter());
     } catch {
       setCreateError("Network error while creating request.");
     } finally {
@@ -471,7 +523,7 @@ export function M4RequestsClient({
         setActionNotice(`Action "${action}" recorded.`);
       }
       await Promise.all([
-        loadList(roleFilter, statusFilter),
+        loadList(listGuardRef.current.currentFilter()),
         stillSelected ? loadDetail(targetRequestId) : Promise.resolve(),
       ]);
     } catch {
@@ -712,7 +764,9 @@ export function M4RequestsClient({
                     variant="secondary"
                     size="sm"
                     disabled={loadingList}
-                    onClick={() => void loadList(roleFilter, statusFilter)}
+                    onClick={() =>
+                      void loadList(listGuardRef.current.currentFilter())
+                    }
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Refresh</span>
@@ -730,8 +784,10 @@ export function M4RequestsClient({
                           val === "requester" ||
                           val === "assignee"
                         ) {
-                          setRoleFilter(val);
-                          void loadList(val, statusFilter);
+                          applyFilter({
+                            role: val,
+                            status: listGuardRef.current.currentFilter().status,
+                          });
                         }
                       }}
                     >
@@ -768,8 +824,10 @@ export function M4RequestsClient({
                           val === "cancelled" ||
                           val === "expired"
                         ) {
-                          setStatusFilter(val);
-                          void loadList(roleFilter, val);
+                          applyFilter({
+                            role: listGuardRef.current.currentFilter().role,
+                            status: val,
+                          });
                         }
                       }}
                     >
@@ -846,7 +904,14 @@ export function M4RequestsClient({
                   </ul>
                 )}
 
-                {hasMore && nextCursor !== null ? (
+                {hasMore &&
+                resolveCursorForFilter(
+                  nextCursorState,
+                  serializeRequestFilter({
+                    role: roleFilter,
+                    status: statusFilter,
+                  }),
+                ) !== null ? (
                   <Button
                     type="button"
                     variant="secondary"
@@ -855,8 +920,17 @@ export function M4RequestsClient({
                     disabled={loadingList || loadingMore}
                     data-testid="load-more-requests"
                     onClick={() => {
-                      if (!loadingList && !loadingMore && nextCursor !== null) {
-                        void loadList(roleFilter, statusFilter, nextCursor);
+                      const liveFilter = listGuardRef.current.currentFilter();
+                      const liveKey = listGuardRef.current.currentKey();
+                      const cursor = resolveCursorForFilter(
+                        nextCursorState,
+                        liveKey,
+                      );
+                      if (!loadingList && !loadingMore && cursor !== null) {
+                        void loadList(liveFilter, {
+                          cursor,
+                          filterKey: liveKey,
+                        });
                       }
                     }}
                   >
