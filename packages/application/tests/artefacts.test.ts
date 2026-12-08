@@ -39,6 +39,7 @@ import {
   commitArtefactScan,
   DEFAULT_ARTEFACT_SCAN_ENVIRONMENT,
   LocalMalwareScannerLive,
+  ObjectAlreadyExists,
   ObjectNotFound,
   ParticipantInvocation,
   type ArtefactObjectStoreService,
@@ -557,6 +558,159 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     await Effect.runPromise(interruptProgram);
     expect(interruptStore.getDeleteCalls()).toBe(0);
     expect(interruptStore.blobs.size).toBe(1);
+
+    let releasePut: () => void = () => {};
+    let putStarted: () => void = () => {};
+    const putEntered = new Promise<void>((resolve) => {
+      putStarted = resolve;
+    });
+    const allowPut = new Promise<void>((resolve) => {
+      releasePut = resolve;
+    });
+    const putInterruptBlobs = new Map<string, Uint8Array>();
+    let putInterruptDeletes = 0;
+    let putInterruptCommits = 0;
+    const putInterruptObjectStore: ArtefactObjectStoreService = {
+      ensurePrivateBucket: () => Effect.void,
+      putObject: (input) =>
+        Effect.tryPromise({
+          try: async () => {
+            putStarted();
+            await allowPut;
+            putInterruptBlobs.set(
+              `${input.bucket}:${input.objectKey}`,
+              new Uint8Array(input.bytes),
+            );
+          },
+          catch: () => new StorageUnavailable({ reason: "put failed" }),
+        }),
+      getObject: () =>
+        Effect.fail(new StorageUnavailable({ reason: "unused" })),
+      deleteObject: (bucket, objectKey) =>
+        Effect.sync(() => {
+          putInterruptDeletes += 1;
+          putInterruptBlobs.delete(`${bucket}:${objectKey}`);
+        }),
+    };
+    const putInterruptUow: ArtefactUnitOfWorkService = {
+      transaction: (_p, fn) =>
+        fn({
+          preflightPublish: () => Effect.succeed({ _tag: "Ready" }),
+          publishVersion: (input) =>
+            Effect.sync(() => {
+              putInterruptCommits += 1;
+              return makeSnapshot(input.artefactId, input.versionId, {
+                replayed: false,
+              });
+            }),
+          resolveDownload: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          listArtefacts: () =>
+            Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),
+          getArtefact: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          revokeArtefact: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          adminRevokeArtefact: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+        }),
+    };
+    const putInterruptLayer = Layer.provideMerge(
+      ArtefactServiceLive,
+      Layer.mergeAll(
+        Layer.succeed(ArtefactUnitOfWork, putInterruptUow),
+        Layer.succeed(ArtefactObjectStore, putInterruptObjectStore),
+      ),
+    );
+    const putInterruptProgram = Effect.gen(function* () {
+      const svc = yield* ArtefactService;
+      const fiber = yield* Effect.forkChild(
+        svc.publish(interruptCmdExit.value),
+      );
+      yield* Effect.promise(() => putEntered);
+      const interruptFiber = yield* Effect.forkChild(Fiber.interrupt(fiber));
+      yield* Effect.promise(async () => {
+        await Bun.sleep(15);
+        releasePut();
+      });
+      yield* Fiber.join(interruptFiber);
+    }).pipe(
+      Effect.provideService(ParticipantInvocation, {
+        currentPrincipal: Effect.succeed(writePrincipal),
+      }),
+      Effect.provide(putInterruptLayer),
+    );
+    await Effect.runPromise(putInterruptProgram);
+    expect(putInterruptCommits).toBe(1);
+    expect(putInterruptDeletes).toBe(0);
+    expect(putInterruptBlobs.size).toBe(1);
+
+    const ambiguousBlobs = new Map<string, Uint8Array>();
+    let ambiguousDeletes = 0;
+    let ambiguousMode: "storage_timeout" | "already_exists" = "storage_timeout";
+    const ambiguousStore: ArtefactObjectStoreService = {
+      ensurePrivateBucket: () => Effect.void,
+      putObject: (input) =>
+        ambiguousMode === "storage_timeout"
+          ? Effect.suspend(() => {
+              ambiguousBlobs.set(
+                `${input.bucket}:${input.objectKey}`,
+                new Uint8Array(input.bytes),
+              );
+              return Effect.fail(
+                new StorageUnavailable({ reason: "storage put timed out" }),
+              );
+            })
+          : Effect.fail(
+              new ObjectAlreadyExists({
+                bucket: input.bucket,
+                objectKey: input.objectKey,
+              }),
+            ),
+      getObject: () =>
+        Effect.fail(new StorageUnavailable({ reason: "unused" })),
+      deleteObject: (bucket, objectKey) =>
+        Effect.sync(() => {
+          ambiguousDeletes += 1;
+          ambiguousBlobs.delete(`${bucket}:${objectKey}`);
+        }),
+    };
+    const ambiguousLayer = Layer.provideMerge(
+      ArtefactServiceLive,
+      Layer.mergeAll(
+        Layer.succeed(ArtefactUnitOfWork, putInterruptUow),
+        Layer.succeed(ArtefactObjectStore, ambiguousStore),
+      ),
+    );
+    const timeoutExit = await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const svc = yield* ArtefactService;
+        return yield* svc.publish(interruptCmdExit.value);
+      }).pipe(
+        Effect.provideService(ParticipantInvocation, {
+          currentPrincipal: Effect.succeed(writePrincipal),
+        }),
+        Effect.provide(ambiguousLayer),
+      ),
+    );
+    expect(Exit.isFailure(timeoutExit)).toBe(true);
+    expect(ambiguousDeletes).toBe(1);
+    expect(ambiguousBlobs.size).toBe(0);
+
+    ambiguousMode = "already_exists";
+    const existsExit = await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const svc = yield* ArtefactService;
+        return yield* svc.publish(interruptCmdExit.value);
+      }).pipe(
+        Effect.provideService(ParticipantInvocation, {
+          currentPrincipal: Effect.succeed(writePrincipal),
+        }),
+        Effect.provide(ambiguousLayer),
+      ),
+    );
+    expect(Exit.isFailure(existsExit)).toBe(true);
+    expect(ambiguousDeletes).toBe(1);
   });
 
   test("[control:b12-scan-pipeline] classifies clean, quarantines and purges EICAR, fails terminal on SHA-256 mismatch, and retries transient Storage outage", async () => {

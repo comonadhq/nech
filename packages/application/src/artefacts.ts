@@ -401,37 +401,44 @@ export const ArtefactServiceLive: Layer.Layer<
           );
 
           yield* ensureBucketReady();
-          yield* objectStore
-            .putObject({
-              bucket: ARTEFACT_BUCKET,
-              objectKey,
-              bytes: command.bytes,
-              contentType: command.detectedMimeType,
-            })
-            .pipe(
-              Effect.mapError((error) => {
-                switch (error._tag) {
-                  case "ObjectTooLarge":
-                    return new PayloadTooLarge({
-                      reason: `artefact content exceeds ${error.maxBytes} byte limit`,
-                      maxBytes: error.maxBytes,
-                    });
-                  case "ObjectAlreadyExists":
-                    return new StorageUnavailable({
-                      reason: "generated storage key already exists",
-                    });
-                  case "StorageUnavailable":
-                    return error;
-                  default: {
-                    const unhandled: never = error;
-                    return unhandled;
-                  }
-                }
-              }),
-            );
 
           return yield* Effect.uninterruptible(
             Effect.gen(function* () {
+              yield* objectStore
+                .putObject({
+                  bucket: ARTEFACT_BUCKET,
+                  objectKey,
+                  bytes: command.bytes,
+                  contentType: command.detectedMimeType,
+                })
+                .pipe(
+                  Effect.tapError((error) =>
+                    error._tag === "StorageUnavailable"
+                      ? cleanupOrphanBestEffort(objectKey)
+                      : Effect.void,
+                  ),
+                  Effect.tapDefect(() => cleanupOrphanBestEffort(objectKey)),
+                  Effect.mapError((error) => {
+                    switch (error._tag) {
+                      case "ObjectTooLarge":
+                        return new PayloadTooLarge({
+                          reason: `artefact content exceeds ${error.maxBytes} byte limit`,
+                          maxBytes: error.maxBytes,
+                        });
+                      case "ObjectAlreadyExists":
+                        return new StorageUnavailable({
+                          reason: "generated storage key already exists",
+                        });
+                      case "StorageUnavailable":
+                        return error;
+                      default: {
+                        const unhandled: never = error;
+                        return unhandled;
+                      }
+                    }
+                  }),
+                );
+
               const published = yield* uow
                 .transaction(principal, (repo) =>
                   repo.publishVersion({
