@@ -9,6 +9,7 @@ export interface PendingSubmission {
   readonly threadRootMessageId?: string | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
+  readonly artefactVersionIds?: readonly string[] | undefined;
   readonly errorMessage: string | null;
 }
 
@@ -21,6 +22,7 @@ export function createPendingSubmission(params: {
   readonly threadRootMessageId?: string | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
+  readonly artefactVersionIds?: readonly string[] | undefined;
 }): PendingSubmission {
   return {
     idempotencyKey: params.idempotencyKey,
@@ -35,6 +37,10 @@ export function createPendingSubmission(params: {
     ...(params.mentionParticipantIds !== undefined &&
     params.mentionParticipantIds.length > 0
       ? { mentionParticipantIds: [...params.mentionParticipantIds] }
+      : {}),
+    ...(params.artefactVersionIds !== undefined &&
+    params.artefactVersionIds.length > 0
+      ? { artefactVersionIds: [...params.artefactVersionIds] }
       : {}),
     errorMessage: null,
   };
@@ -56,6 +62,10 @@ export function toRetrySendInput(
     ...(pending.mentionParticipantIds !== undefined &&
     pending.mentionParticipantIds.length > 0
       ? { mentionParticipantIds: [...pending.mentionParticipantIds] }
+      : {}),
+    ...(pending.artefactVersionIds !== undefined &&
+    pending.artefactVersionIds.length > 0
+      ? { artefactVersionIds: [...pending.artefactVersionIds] }
       : {}),
   };
 }

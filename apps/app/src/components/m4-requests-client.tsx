@@ -1,0 +1,1045 @@
+"use client";
+
+import type {
+  GetRequestStatusResponseDto,
+  RequestSummaryDto,
+  WorkspaceShellParticipantDto,
+} from "@nech/contracts";
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Field,
+  FieldLabel,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectList,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+} from "@nech/ui";
+import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import * as React from "react";
+import {
+  formatUtcDateTime,
+  isRequestTerminal,
+  parseCreateRequestResponse,
+  parseGetRequestStatusResponse,
+  parseListRequestsResponse,
+  requestStatusTone,
+} from "../lib/m4-client-model";
+import type { M4ConversationOption } from "../lib/m4-page-context";
+import { readApiError } from "../lib/shared";
+import { useWorkspaceRealtime } from "./use-workspace-realtime";
+
+interface M4RequestsClientProps {
+  readonly workspaceSlug: string;
+  readonly workspaceName: string;
+  readonly viewerParticipantId: string;
+  readonly canManageWorkspace: boolean;
+  readonly conversations: readonly M4ConversationOption[];
+  readonly participants: readonly WorkspaceShellParticipantDto[];
+  readonly initialRequests: readonly RequestSummaryDto[];
+  readonly initialSelectedRequestId: string | null;
+}
+
+type RoleFilter = "any" | "requester" | "assignee";
+type StatusFilter =
+  | "all"
+  | "open"
+  | "terminal"
+  | "requested"
+  | "accepted"
+  | "needs_input"
+  | "submitted"
+  | "completed"
+  | "declined"
+  | "failed"
+  | "cancelled"
+  | "expired";
+
+async function readJsonSafe(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return undefined;
+  }
+}
+
+export function M4RequestsClient({
+  workspaceSlug,
+  workspaceName,
+  viewerParticipantId,
+  canManageWorkspace,
+  conversations,
+  participants,
+  initialRequests,
+  initialSelectedRequestId,
+}: M4RequestsClientProps): React.JSX.Element {
+  const activeConversations = React.useMemo(
+    () => conversations.filter((c) => !c.archived),
+    [conversations],
+  );
+  const eligibleAssignees = React.useMemo(
+    () => participants.filter((p) => p.participantId !== viewerParticipantId),
+    [participants, viewerParticipantId],
+  );
+  const participantNames = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of participants) {
+      map.set(p.participantId, p.displayName);
+    }
+    return map;
+  }, [participants]);
+
+  const [requests, setRequests] =
+    React.useState<readonly RequestSummaryDto[]>(initialRequests);
+  const [roleFilter, setRoleFilter] = React.useState<RoleFilter>("any");
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
+  const [selectedId, setSelectedId] = React.useState<string | null>(
+    initialSelectedRequestId ?? initialRequests[0]?.id ?? null,
+  );
+  const [detail, setDetail] =
+    React.useState<GetRequestStatusResponseDto | null>(null);
+  const [loadingList, setLoadingList] = React.useState(false);
+  const [loadingDetail, setLoadingDetail] = React.useState(false);
+  const [listError, setListError] = React.useState<string | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [actionNotice, setActionNotice] = React.useState<string | null>(null);
+  const [busyAction, setBusyAction] = React.useState(false);
+
+  const [conversationId, setConversationId] = React.useState<string>(
+    activeConversations[0]?.id ?? "",
+  );
+  const [assigneeId, setAssigneeId] = React.useState<string>(
+    eligibleAssignees[0]?.participantId ?? "",
+  );
+  const [title, setTitle] = React.useState("");
+  const [body, setBody] = React.useState("");
+  const [requiresReview, setRequiresReview] = React.useState(true);
+  const [creating, setCreating] = React.useState(false);
+  const [createError, setCreateError] = React.useState<string | null>(null);
+
+  const [transitionNote, setTransitionNote] = React.useState("");
+  const [responseText, setResponseText] = React.useState("");
+
+  const loadList = React.useCallback(
+    async (role: RoleFilter, status: StatusFilter): Promise<void> => {
+      setLoadingList(true);
+      setListError(null);
+      try {
+        const url = new URL(
+          `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests`,
+          window.location.origin,
+        );
+        url.searchParams.set("role", role);
+        if (status !== "all") url.searchParams.set("status", status);
+        const res = await fetch(url.toString(), {
+          method: "GET",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+        });
+        if (res.status === 401) {
+          window.location.assign("/login");
+          return;
+        }
+        const raw = await readJsonSafe(res);
+        if (!res.ok) {
+          setListError(readApiError(raw, "Unable to load requests."));
+          return;
+        }
+        const parsed = parseListRequestsResponse(raw);
+        if (parsed === undefined) {
+          setListError("Received an invalid requests list payload.");
+          return;
+        }
+        setRequests(parsed.requests);
+      } catch {
+        setListError("Network error while loading requests.");
+      } finally {
+        setLoadingList(false);
+      }
+    },
+    [workspaceSlug],
+  );
+
+  const loadDetail = React.useCallback(
+    async (requestId: string): Promise<void> => {
+      setLoadingDetail(true);
+      setActionError(null);
+      try {
+        const res = await fetch(
+          `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests/${encodeURIComponent(requestId)}`,
+          {
+            method: "GET",
+            cache: "no-store",
+            headers: { accept: "application/json" },
+          },
+        );
+        if (res.status === 401) {
+          window.location.assign("/login");
+          return;
+        }
+        const raw = await readJsonSafe(res);
+        if (!res.ok) {
+          setActionError(readApiError(raw, "Unable to load request details."));
+          setDetail(null);
+          return;
+        }
+        const parsed = parseGetRequestStatusResponse(raw);
+        if (parsed === undefined) {
+          setActionError("Received an invalid request detail payload.");
+          return;
+        }
+        setDetail(parsed);
+      } catch {
+        setActionError("Network error while loading request details.");
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [workspaceSlug],
+  );
+
+  React.useEffect(() => {
+    if (selectedId !== null) {
+      void loadDetail(selectedId);
+    } else {
+      setDetail(null);
+    }
+  }, [selectedId, loadDetail]);
+
+  const refreshAll = React.useCallback((): void => {
+    void loadList(roleFilter, statusFilter);
+    if (selectedId !== null) {
+      void loadDetail(selectedId);
+    }
+  }, [loadList, loadDetail, roleFilter, statusFilter, selectedId]);
+
+  const realtime = useWorkspaceRealtime({
+    workspaceSlug,
+    enabled: true,
+    activeConversationId: null,
+    activeThreadRootId: null,
+    revisionsMessageId: null,
+    onRefreshShell: () => undefined,
+    onRefreshRouter: () => undefined,
+    onRefreshThread: () => undefined,
+    onRefreshRevisions: () => undefined,
+    onRefreshRequests: refreshAll,
+    onRevoked: () => undefined,
+    onUnauthorized: () => {
+      window.location.assign("/login");
+    },
+  });
+
+  async function handleCreateRequest(
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    event.preventDefault();
+    if (creating) return;
+    if (conversationId === "" || assigneeId === "") {
+      setCreateError("Select both a conversation and an assignee.");
+      return;
+    }
+    if (title.trim() === "" || body.trim() === "") {
+      setCreateError("Title and request details are required.");
+      return;
+    }
+    setCreating(true);
+    setCreateError(null);
+    setActionNotice(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            conversationId,
+            assigneeParticipantId: assigneeId,
+            title: title.trim(),
+            body: body.trim(),
+            requiresReview,
+            idempotencyKey: crypto.randomUUID(),
+          }),
+        },
+      );
+      if (res.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      const raw = await readJsonSafe(res);
+      if (!res.ok) {
+        setCreateError(readApiError(raw, "Unable to create request."));
+        return;
+      }
+      const parsed = parseCreateRequestResponse(raw);
+      if (parsed === undefined) {
+        setCreateError("Received an invalid create request response.");
+        return;
+      }
+      setTitle("");
+      setBody("");
+      setActionNotice(`Created request "${parsed.request.title}".`);
+      setSelectedId(parsed.request.id);
+      await loadList(roleFilter, statusFilter);
+      await loadDetail(parsed.request.id);
+    } catch {
+      setCreateError("Network error while creating request.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function runTransition(
+    action: string,
+    extra: Readonly<Record<string, unknown>> = {},
+  ): Promise<void> {
+    if (selectedId === null || busyAction) return;
+    setBusyAction(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests/${encodeURIComponent(selectedId)}`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify({
+            action,
+            idempotencyKey: crypto.randomUUID(),
+            ...extra,
+          }),
+        },
+      );
+      if (res.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      const raw = await readJsonSafe(res);
+      if (!res.ok) {
+        setActionError(readApiError(raw, `Unable to execute ${action}.`));
+        return;
+      }
+      setTransitionNote("");
+      setResponseText("");
+      setActionNotice(`Action "${action}" recorded.`);
+      await Promise.all([
+        loadList(roleFilter, statusFilter),
+        loadDetail(selectedId),
+      ]);
+    } catch {
+      setActionError("Network error while updating request.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  const req = detail?.request ?? null;
+  const isRequester =
+    req !== null && req.requesterParticipantId === viewerParticipantId;
+  const isAssignee =
+    req !== null && req.assigneeParticipantId === viewerParticipantId;
+  const reqTerminal = req !== null && isRequestTerminal(req.status);
+
+  return (
+    <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                render={
+                  <Link href={`/w/${encodeURIComponent(workspaceSlug)}`} />
+                }
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Back to workspace</span>
+              </Button>
+              <Badge tone="neutral">{workspaceName}</Badge>
+              <Badge
+                tone={realtime.status === "connected" ? "success" : "neutral"}
+                data-testid="m4-realtime-status"
+              >
+                {realtime.status === "connected" ? "Live" : realtime.status}
+              </Badge>
+            </div>
+            <h1 className="text-2xl font-semibold text-ink">Requests</h1>
+            <p className="text-sm text-ink-muted">
+              Track structured work requests, review loops, and correlated feed
+              transitions.
+            </p>
+          </div>
+          <nav aria-label="Workflow views" className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              aria-current="page"
+              render={
+                <Link
+                  href={`/w/${encodeURIComponent(workspaceSlug)}/requests`}
+                />
+              }
+            >
+              Requests
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              render={
+                <Link
+                  href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts`}
+                />
+              }
+            >
+              Artefacts
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              render={
+                <Link
+                  href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs`}
+                />
+              }
+            >
+              Handoffs
+            </Button>
+          </nav>
+        </header>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Create request</CardTitle>
+            <CardDescription>
+              Assign a tracked request inside any active conversation you belong
+              to.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {createError !== null ? (
+              <div className="mb-4">
+                <Alert tone="danger">
+                  <AlertDescription>{createError}</AlertDescription>
+                </Alert>
+              </div>
+            ) : null}
+            <form
+              onSubmit={(e) => void handleCreateRequest(e)}
+              className="grid gap-4 md:grid-cols-2"
+            >
+              <div>
+                <Select
+                  value={conversationId}
+                  onValueChange={(value) => {
+                    if (typeof value === "string") setConversationId(value);
+                  }}
+                >
+                  <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                    Conversation
+                  </SelectLabel>
+                  <SelectTrigger disabled={creating}>
+                    <SelectValue placeholder="Select conversation" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectList>
+                      {activeConversations.map((conv) => (
+                        <SelectItem key={conv.id} value={conv.id}>
+                          {conv.label}
+                        </SelectItem>
+                      ))}
+                    </SelectList>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Select
+                  value={assigneeId}
+                  onValueChange={(value) => {
+                    if (typeof value === "string") setAssigneeId(value);
+                  }}
+                >
+                  <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                    Assignee
+                  </SelectLabel>
+                  <SelectTrigger disabled={creating}>
+                    <SelectValue placeholder="Select assignee" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectList>
+                      {eligibleAssignees.map((member) => (
+                        <SelectItem
+                          key={member.participantId}
+                          value={member.participantId}
+                        >
+                          {member.displayName} ({member.kind})
+                        </SelectItem>
+                      ))}
+                    </SelectList>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Field className="md:col-span-2">
+                <FieldLabel htmlFor="request-title-input">Title</FieldLabel>
+                <Input
+                  id="request-title-input"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Review release readiness checklist"
+                  maxLength={200}
+                  disabled={creating}
+                />
+              </Field>
+
+              <div className="space-y-1.5 md:col-span-2">
+                <Label htmlFor="request-body-input">Request details</Label>
+                <Textarea
+                  id="request-body-input"
+                  rows={3}
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  placeholder="Describe the expected deliverable and acceptance checks..."
+                  disabled={creating}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 md:col-span-2">
+                <Checkbox
+                  id="request-requires-review"
+                  checked={requiresReview}
+                  onCheckedChange={(checked) =>
+                    setRequiresReview(checked === true)
+                  }
+                  disabled={creating}
+                />
+                <Label htmlFor="request-requires-review">
+                  Require requester review before completion
+                </Label>
+              </div>
+
+              <div className="md:col-span-2">
+                <Button type="submit" variant="primary" disabled={creating}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>{creating ? "Creating..." : "Create request"}</span>
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          <section
+            aria-label="Workspace requests list"
+            className="space-y-4 lg:col-span-5"
+          >
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>All requests ({requests.length})</CardTitle>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={loadingList}
+                    onClick={() => void loadList(roleFilter, statusFilter)}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Refresh</span>
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Select
+                      value={roleFilter}
+                      onValueChange={(val) => {
+                        if (
+                          val === "any" ||
+                          val === "requester" ||
+                          val === "assignee"
+                        ) {
+                          setRoleFilter(val);
+                          void loadList(val, statusFilter);
+                        }
+                      }}
+                    >
+                      <SelectLabel className="mb-1 block text-xs font-medium text-ink">
+                        Role
+                      </SelectLabel>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectList>
+                          <SelectItem value="any">Any role</SelectItem>
+                          <SelectItem value="requester">Requester</SelectItem>
+                          <SelectItem value="assignee">Assignee</SelectItem>
+                        </SelectList>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Select
+                      value={statusFilter}
+                      onValueChange={(val) => {
+                        if (
+                          val === "all" ||
+                          val === "open" ||
+                          val === "terminal" ||
+                          val === "requested" ||
+                          val === "accepted" ||
+                          val === "needs_input" ||
+                          val === "submitted" ||
+                          val === "completed" ||
+                          val === "declined" ||
+                          val === "failed" ||
+                          val === "cancelled" ||
+                          val === "expired"
+                        ) {
+                          setStatusFilter(val);
+                          void loadList(roleFilter, val);
+                        }
+                      }}
+                    >
+                      <SelectLabel className="mb-1 block text-xs font-medium text-ink">
+                        Status
+                      </SelectLabel>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectList>
+                          <SelectItem value="all">All statuses</SelectItem>
+                          <SelectItem value="open">Open</SelectItem>
+                          <SelectItem value="terminal">Terminal</SelectItem>
+                          <SelectItem value="requested">Requested</SelectItem>
+                          <SelectItem value="accepted">Accepted</SelectItem>
+                          <SelectItem value="needs_input">
+                            Needs input
+                          </SelectItem>
+                          <SelectItem value="submitted">Submitted</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                          <SelectItem value="declined">Declined</SelectItem>
+                          <SelectItem value="failed">Failed</SelectItem>
+                          <SelectItem value="cancelled">Cancelled</SelectItem>
+                          <SelectItem value="expired">Expired</SelectItem>
+                        </SelectList>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {listError !== null ? (
+                  <Alert tone="danger">
+                    <AlertDescription>{listError}</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                {requests.length === 0 ? (
+                  <p className="text-sm text-ink-muted">
+                    No requests match the current filter.
+                  </p>
+                ) : (
+                  <ul className="space-y-2" data-testid="requests-list">
+                    {requests.map((item) => {
+                      const active = item.id === selectedId;
+                      return (
+                        <li key={item.id}>
+                          <Button
+                            type="button"
+                            variant={active ? "primary" : "secondary"}
+                            className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left"
+                            data-testid="request-list-item"
+                            data-request-id={item.id}
+                            onClick={() => setSelectedId(item.id)}
+                          >
+                            <span className="flex w-full items-center justify-between gap-2">
+                              <span className="truncate font-medium">
+                                {item.title}
+                              </span>
+                              <Badge tone={requestStatusTone(item.status)}>
+                                {item.status}
+                              </Badge>
+                            </span>
+                            <span className="text-xs opacity-80">
+                              Assignee:{" "}
+                              {participantNames.get(
+                                item.assigneeParticipantId,
+                              ) ?? item.assigneeParticipantId.slice(0, 8)}
+                            </span>
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          <section
+            aria-label="Selected request details"
+            className="space-y-4 lg:col-span-7"
+          >
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {req !== null ? req.title : "Request details"}
+                </CardTitle>
+                {req !== null ? (
+                  <CardDescription>
+                    Status: {req.status} · Requester:{" "}
+                    {participantNames.get(req.requesterParticipantId) ??
+                      req.requesterParticipantId}{" "}
+                    · Assignee:{" "}
+                    {participantNames.get(req.assigneeParticipantId) ??
+                      req.assigneeParticipantId}
+                  </CardDescription>
+                ) : null}
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {actionError !== null ? (
+                  <Alert tone="danger">
+                    <AlertDescription>{actionError}</AlertDescription>
+                  </Alert>
+                ) : null}
+                {actionNotice !== null ? (
+                  <Alert tone="success">
+                    <AlertDescription>{actionNotice}</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                {loadingDetail ? (
+                  <p className="text-sm text-ink-muted">Loading request...</p>
+                ) : req === null || detail === null ? (
+                  <p className="text-sm text-ink-muted">
+                    Select a request to inspect its timeline and perform
+                    transitions.
+                  </p>
+                ) : (
+                  <div className="space-y-4" data-testid="request-detail">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        tone={requestStatusTone(req.status)}
+                        data-testid="request-detail-status"
+                      >
+                        {req.status}
+                      </Badge>
+                      <Badge tone="neutral">
+                        {req.requiresReview
+                          ? "Review required"
+                          : "Direct completion"}
+                      </Badge>
+                      {req.awaiting !== null ? (
+                        <Badge tone="warning">Awaiting {req.awaiting}</Badge>
+                      ) : null}
+                      {req.overdue ? (
+                        <Badge tone="danger">Overdue</Badge>
+                      ) : null}
+                    </div>
+
+                    <p className="whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-3 text-sm text-ink">
+                      {req.body}
+                    </p>
+
+                    {!reqTerminal ? (
+                      <div className="space-y-3 rounded-lg border border-edge p-3">
+                        <h2 className="text-sm font-semibold text-ink">
+                          Transitions
+                        </h2>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="request-note-input">
+                            Note, question, answer, feedback, or reason
+                          </Label>
+                          <Input
+                            id="request-note-input"
+                            value={transitionNote}
+                            onChange={(e) => setTransitionNote(e.target.value)}
+                            placeholder="Optional note or required prompt..."
+                            disabled={busyAction}
+                          />
+                        </div>
+
+                        {isAssignee &&
+                        (req.status === "accepted" ||
+                          req.status === "needs_input") ? (
+                          <div className="space-y-1.5">
+                            <Label htmlFor="request-response-input">
+                              Response text
+                            </Label>
+                            <Textarea
+                              id="request-response-input"
+                              rows={2}
+                              value={responseText}
+                              onChange={(e) => setResponseText(e.target.value)}
+                              placeholder="Enter response deliverable..."
+                              disabled={busyAction}
+                            />
+                          </div>
+                        ) : null}
+
+                        <div className="flex flex-wrap gap-2">
+                          {isAssignee && req.status === "requested" ? (
+                            <>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={busyAction}
+                                onClick={() => void runTransition("accept")}
+                              >
+                                Accept
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                disabled={busyAction}
+                                onClick={() =>
+                                  void runTransition(
+                                    "decline",
+                                    transitionNote.trim() !== ""
+                                      ? { reason: transitionNote.trim() }
+                                      : {},
+                                  )
+                                }
+                              >
+                                Decline
+                              </Button>
+                            </>
+                          ) : null}
+
+                          {isAssignee && req.status === "accepted" ? (
+                            <>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={
+                                  busyAction || responseText.trim() === ""
+                                }
+                                onClick={() =>
+                                  void runTransition("respond", {
+                                    text: responseText.trim(),
+                                  })
+                                }
+                              >
+                                Submit response
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={
+                                  busyAction || transitionNote.trim() === ""
+                                }
+                                onClick={() =>
+                                  void runTransition("ask_input", {
+                                    question: transitionNote.trim(),
+                                  })
+                                }
+                              >
+                                Ask input
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="danger"
+                                size="sm"
+                                disabled={busyAction}
+                                onClick={() =>
+                                  void runTransition(
+                                    "fail",
+                                    transitionNote.trim() !== ""
+                                      ? { reason: transitionNote.trim() }
+                                      : {},
+                                  )
+                                }
+                              >
+                                Mark failed
+                              </Button>
+                            </>
+                          ) : null}
+
+                          {isRequester && req.status === "needs_input" ? (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={
+                                busyAction || transitionNote.trim() === ""
+                              }
+                              onClick={() =>
+                                void runTransition("provide_input", {
+                                  answer: transitionNote.trim(),
+                                })
+                              }
+                            >
+                              Provide input
+                            </Button>
+                          ) : null}
+
+                          {isRequester && req.status === "submitted" ? (
+                            <>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={busyAction}
+                                onClick={() =>
+                                  void runTransition(
+                                    "complete",
+                                    transitionNote.trim() !== ""
+                                      ? { note: transitionNote.trim() }
+                                      : {},
+                                  )
+                                }
+                              >
+                                Complete
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={
+                                  busyAction || transitionNote.trim() === ""
+                                }
+                                onClick={() =>
+                                  void runTransition("return", {
+                                    feedback: transitionNote.trim(),
+                                  })
+                                }
+                              >
+                                Return for changes
+                              </Button>
+                            </>
+                          ) : null}
+
+                          {isRequester ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={busyAction}
+                              onClick={() =>
+                                void runTransition(
+                                  "cancel",
+                                  transitionNote.trim() !== ""
+                                    ? { reason: transitionNote.trim() }
+                                    : {},
+                                )
+                              }
+                            >
+                              Cancel request
+                            </Button>
+                          ) : null}
+
+                          {canManageWorkspace && !isRequester ? (
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={busyAction}
+                              onClick={() =>
+                                void runTransition(
+                                  "admin_cancel",
+                                  transitionNote.trim() !== ""
+                                    ? { reason: transitionNote.trim() }
+                                    : {},
+                                )
+                              }
+                            >
+                              Admin cancel
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {detail.responses.length > 0 ? (
+                      <div className="space-y-2">
+                        <h2 className="text-sm font-semibold text-ink">
+                          Responses ({detail.responses.length})
+                        </h2>
+                        <ol className="space-y-2">
+                          {detail.responses.map((resp) => (
+                            <li
+                              key={resp.id}
+                              className="rounded-lg border border-edge bg-surface-subtle p-3 text-sm"
+                            >
+                              <div className="flex items-center justify-between text-xs text-ink-muted">
+                                <span>Attempt #{resp.attempt}</span>
+                                <span>
+                                  {formatUtcDateTime(resp.createdAt)} UTC
+                                </span>
+                              </div>
+                              <p className="mt-1 whitespace-pre-wrap text-ink">
+                                {resp.text}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    ) : null}
+
+                    <div className="space-y-2">
+                      <h2 className="text-sm font-semibold text-ink">
+                        Transition history ({detail.transitions.length})
+                      </h2>
+                      <ol className="space-y-2">
+                        {detail.transitions.map((tr) => (
+                          <li
+                            key={tr.id}
+                            className="rounded-lg border border-edge p-2.5 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-medium text-ink">
+                                #{tr.seq} · {tr.action} (
+                                {tr.fromStatus ?? "new"} -&gt; {tr.toStatus})
+                              </span>
+                              <span className="text-ink-muted">
+                                {formatUtcDateTime(tr.occurredAt)} UTC
+                              </span>
+                            </div>
+                            {tr.note !== null ? (
+                              <p className="mt-1 text-ink-secondary">
+                                {tr.note}
+                              </p>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}

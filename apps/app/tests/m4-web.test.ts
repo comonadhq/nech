@@ -1,0 +1,544 @@
+import { describe, expect, test } from "bun:test";
+import { NextRequest } from "next/server";
+import { GET as downloadArtefactRoute } from "../src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/download/route";
+import { POST as postArtefactRoute } from "../src/app/api/workspaces/[workspaceSlug]/artefacts/route";
+import { GET as getHandoffExportRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/[handoffId]/export/route";
+import { POST as postHandoffRoute } from "../src/app/api/workspaces/[workspaceSlug]/handoffs/route";
+import { POST as postRequestRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/route";
+import {
+  filterAttachableCleanArtefacts,
+  parseGetHandoffResponse,
+  parseListArtefactsResponse,
+  parseListRequestsResponse,
+} from "../src/lib/m4-client-model";
+import {
+  createPendingSubmission,
+  toRetrySendInput,
+} from "../src/lib/pending-send";
+import { parseRealtimeEventFrame } from "../src/lib/realtime-client";
+import {
+  DEFAULT_AUTH_RETURN_PATH,
+  sanitizeReturnUrl,
+} from "../src/lib/return-url";
+import {
+  canViewerDeleteMessage,
+  composeShellMessage,
+  parseConversationMessage,
+  parseEditMessageResponse,
+  parseListMessageRevisionsResponse,
+  type WorkspaceShellView,
+} from "../src/lib/workspace-shell-model";
+
+const WS_ID = "11111111-1111-4111-8111-111111111111";
+const CONV_ID = "22222222-2222-4222-8222-222222222222";
+const USER_ID = "33333333-3333-4333-8333-333333333333";
+const ART_ID = "44444444-4444-4444-8444-444444444444";
+const VER_ID = "55555555-5555-4555-8555-555555555555";
+const HANDOFF_ID = "66666666-6666-4666-8666-666666666666";
+const REQ_ID = "77777777-7777-4777-8777-777777777777";
+const MSG_ID = "88888888-8888-4888-8888-888888888888";
+
+const BASE_VIEW: WorkspaceShellView = {
+  workspace: { id: WS_ID, slug: "acme-hq", name: "Acme HQ" },
+  viewer: {
+    participantId: USER_ID,
+    displayName: "Alice",
+    kind: "human",
+    role: "member",
+    canSend: true,
+    canManageWorkspace: false,
+    canCreateChannel: true,
+    canCreateDm: true,
+  },
+  channels: [
+    {
+      conversationId: CONV_ID,
+      slug: "general",
+      name: "General",
+      purpose: "Main",
+      kind: "public_channel",
+      lastSequence: "2",
+      lastReadSequence: "2",
+      unreadCount: 0,
+      unreadMentionCount: 0,
+      instructionVersion: 0,
+      archivedAt: null,
+      viewerRole: "member",
+    },
+  ],
+  discoverableChannels: [],
+  directMessages: [],
+  participants: [],
+  activeChannel: {
+    conversationId: CONV_ID,
+    slug: "general",
+    name: "General",
+    purpose: "Main",
+    kind: "public_channel",
+    lastSequence: "2",
+    lastReadSequence: "2",
+    unreadCount: 0,
+    unreadMentionCount: 0,
+    instructionVersion: 0,
+    archivedAt: null,
+    viewerRole: "member",
+  },
+  activeConversation: null,
+  messages: [],
+  memberships: [],
+};
+
+describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments, and BFF guards", () => {
+  test("[control:b13-web-bff] sanitizeReturnUrl allows M4 workspace paths with canonical UUID query params and blocks traversal or arbitrary params", () => {
+    expect(sanitizeReturnUrl("/w/acme-hq/requests")).toBe(
+      "/w/acme-hq/requests",
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/artefacts")).toBe(
+      "/w/acme-hq/artefacts",
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/handoffs")).toBe(
+      "/w/acme-hq/handoffs",
+    );
+    expect(
+      sanitizeReturnUrl(
+        `/w/acme-hq/requests?requestId=${REQ_ID.toUpperCase()}&evil=1`,
+      ),
+    ).toBe(`/w/acme-hq/requests?requestId=${REQ_ID}`);
+    expect(sanitizeReturnUrl(`/w/acme-hq/artefacts?artefactId=${ART_ID}`)).toBe(
+      `/w/acme-hq/artefacts?artefactId=${ART_ID}`,
+    );
+    expect(
+      sanitizeReturnUrl(`/w/acme-hq/handoffs?handoffId=${HANDOFF_ID}`),
+    ).toBe(`/w/acme-hq/handoffs?handoffId=${HANDOFF_ID}`);
+    expect(sanitizeReturnUrl("/w/acme-hq/handoffs?handoffId=not-a-uuid")).toBe(
+      "/w/acme-hq/handoffs",
+    );
+    expect(sanitizeReturnUrl("/w/acme-hq/handoffs/../../evil")).toBe(
+      DEFAULT_AUTH_RETURN_PATH,
+    );
+  });
+
+  test("[control:b13-web-bff] parses M4 SSE frames, handoff/artefact message blocks, edit revisions with artefact_ref, and clean attachable artefacts", () => {
+    expect(
+      parseRealtimeEventFrame({
+        event: "request.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          requestId: REQ_ID,
+        }),
+      }),
+    ).toEqual({
+      type: "request.updated",
+      workspaceId: WS_ID,
+      conversationId: CONV_ID,
+      requestId: REQ_ID,
+    });
+    expect(
+      parseRealtimeEventFrame({
+        event: "artefact.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          artefactId: ART_ID,
+        }),
+      }),
+    ).toEqual({
+      type: "artefact.updated",
+      workspaceId: WS_ID,
+      conversationId: CONV_ID,
+      artefactId: ART_ID,
+    });
+    expect(
+      parseRealtimeEventFrame({
+        event: "handoff.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          handoffId: HANDOFF_ID,
+        }),
+      }),
+    ).toEqual({
+      type: "handoff.updated",
+      workspaceId: WS_ID,
+      conversationId: CONV_ID,
+      handoffId: HANDOFF_ID,
+    });
+
+    const handoffMsg = parseConversationMessage({
+      status: "live",
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: USER_ID,
+      senderDisplayName: "Alice",
+      sequence: "5",
+      postedAt: "2026-12-08T12:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "handoff",
+      requestId: null,
+      handoffId: HANDOFF_ID,
+      correlationId: HANDOFF_ID,
+      causationId: null,
+      blocks: [
+        { type: "text", text: "Handoff created" },
+        {
+          type: "handoff_ref",
+          handoffId: HANDOFF_ID,
+          action: "create",
+          status: "open",
+        },
+      ],
+      mentions: [],
+    });
+    expect(handoffMsg?.status).toBe("live");
+    if (handoffMsg?.status === "live") {
+      expect(handoffMsg.kind).toBe("handoff");
+      expect(handoffMsg.handoffId).toBe(HANDOFF_ID);
+      expect(canViewerDeleteMessage(BASE_VIEW, handoffMsg)).toBe(false);
+    }
+
+    const artefactRefBlock = {
+      type: "artefact_ref" as const,
+      artefactId: ART_ID,
+      versionId: VER_ID,
+      versionNumber: 1,
+      filename: "notes.txt",
+      detectedMimeType: "text/plain",
+      sizeBytes: 128,
+      sha256: "a".repeat(64),
+    };
+    const edited = parseEditMessageResponse({
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: USER_ID,
+      sequence: "6",
+      revisionCount: 1,
+      editedAt: "2026-12-08T12:05:00.000Z",
+      postedAt: "2026-12-08T12:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      blocks: [{ type: "text", text: "Updated text" }, artefactRefBlock],
+      mentionParticipantIds: [],
+    });
+    expect(edited?.blocks).toHaveLength(2);
+
+    const revisions = parseListMessageRevisionsResponse({
+      messageId: MSG_ID,
+      conversationId: CONV_ID,
+      revisionCount: 1,
+      currentBlocks: [{ type: "text", text: "Updated text" }, artefactRefBlock],
+      editedAt: "2026-12-08T12:05:00.000Z",
+      revisions: [
+        {
+          id: "99999999-9999-4999-8999-999999999999",
+          revisionNumber: 1,
+          previousBlocks: [
+            { type: "text", text: "Old text" },
+            artefactRefBlock,
+          ],
+          editedByParticipantId: USER_ID,
+          editedByDisplayName: "Alice",
+          createdAt: "2026-12-08T12:05:00.000Z",
+        },
+      ],
+    });
+    expect(revisions?.revisions[0]?.previousBlocks).toHaveLength(2);
+
+    const composed = composeShellMessage(BASE_VIEW, "With file", "idem-1", {
+      artefactVersionIds: [VER_ID, VER_ID],
+    });
+    expect(composed.ok).toBe(true);
+    if (composed.ok) {
+      expect(composed.input.artefactVersionIds).toEqual([VER_ID]);
+    }
+    const pending = createPendingSubmission({
+      idempotencyKey: "idem-1",
+      conversationId: CONV_ID,
+      channelSlug: "general",
+      channelName: "General",
+      text: "With file",
+      artefactVersionIds: [VER_ID],
+    });
+    expect(toRetrySendInput(pending).artefactVersionIds).toEqual([VER_ID]);
+
+    const parsedArtList = parseListArtefactsResponse({
+      artefacts: [
+        {
+          id: ART_ID,
+          conversationId: CONV_ID,
+          requestId: null,
+          sourceMessageId: null,
+          title: "Clean doc",
+          description: null,
+          latestVersionNumber: 1,
+          createdByParticipantId: USER_ID,
+          revokedAt: null,
+          revokedByParticipantId: null,
+          revokeReason: null,
+          createdAt: "2026-12-08T12:00:00.000Z",
+          updatedAt: "2026-12-08T12:00:00.000Z",
+          latestVersion: {
+            id: VER_ID,
+            artefactId: ART_ID,
+            versionNumber: 1,
+            filename: "notes.txt",
+            declaredMimeType: "text/plain",
+            detectedMimeType: "text/plain",
+            sizeBytes: 42,
+            sha256: "b".repeat(64),
+            scanStatus: "clean",
+            scanEngine: "builtin",
+            scanVerdict: "clean",
+            scannedAt: "2026-12-08T12:00:05.000Z",
+            uploadedByParticipantId: USER_ID,
+            revokedAt: null,
+            revokedByParticipantId: null,
+            revokeReason: null,
+            createdAt: "2026-12-08T12:00:00.000Z",
+            updatedAt: "2026-12-08T12:00:05.000Z",
+          },
+        },
+        {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          conversationId: CONV_ID,
+          requestId: null,
+          sourceMessageId: null,
+          title: "Pending doc",
+          description: null,
+          latestVersionNumber: 1,
+          createdByParticipantId: USER_ID,
+          revokedAt: null,
+          revokedByParticipantId: null,
+          revokeReason: null,
+          createdAt: "2026-12-08T12:00:00.000Z",
+          updatedAt: "2026-12-08T12:00:00.000Z",
+          latestVersion: {
+            id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            artefactId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            versionNumber: 1,
+            filename: "pending.txt",
+            declaredMimeType: "text/plain",
+            detectedMimeType: "text/plain",
+            sizeBytes: 10,
+            sha256: "c".repeat(64),
+            scanStatus: "pending",
+            scanEngine: null,
+            scanVerdict: null,
+            scannedAt: null,
+            uploadedByParticipantId: USER_ID,
+            revokedAt: null,
+            revokedByParticipantId: null,
+            revokeReason: null,
+            createdAt: "2026-12-08T12:00:00.000Z",
+            updatedAt: "2026-12-08T12:00:00.000Z",
+          },
+        },
+      ],
+      hasMore: false,
+      nextCursor: null,
+    });
+    expect(parsedArtList?.artefacts).toHaveLength(2);
+    expect(
+      filterAttachableCleanArtefacts(parsedArtList?.artefacts ?? []),
+    ).toHaveLength(1);
+
+    expect(
+      parseListRequestsResponse({
+        requests: [],
+        hasMore: false,
+        nextCursor: null,
+      }),
+    ).toBeDefined();
+
+    const redactedDetail = parseGetHandoffResponse({
+      handoff: {
+        id: HANDOFF_ID,
+        workspaceId: WS_ID,
+        conversationId: CONV_ID,
+        requestId: null,
+        senderParticipantId: USER_ID,
+        senderDisplayName: "Alice",
+        recipientParticipantId: "99999999-9999-4999-8999-999999999999",
+        recipientDisplayName: "Bob",
+        status: "open",
+        title: "Vault handoff",
+        objective: "Check",
+        summary: "Summary",
+        expectedResult: "Done",
+        decisions: [],
+        constraints: [],
+        openQuestions: [],
+        citations: [],
+        resultSummary: null,
+        originMessageId: MSG_ID,
+        latestMessageId: MSG_ID,
+        closedAt: null,
+        createdAt: "2026-12-08T12:00:00.000Z",
+        updatedAt: "2026-12-08T12:00:00.000Z",
+      },
+      returnConversation: {
+        id: CONV_ID,
+        kind: "public_channel",
+        slug: "general",
+        name: "General",
+      },
+      items: [
+        {
+          itemId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          position: 0,
+          itemKind: "message",
+          redacted: true,
+          reason: "access_lost",
+        },
+      ],
+      transitions: [],
+      exports: [],
+      manifest: {
+        schemaVersion: "nech.handoff.v1",
+        handoff: {
+          id: HANDOFF_ID,
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          requestId: null,
+          senderParticipantId: USER_ID,
+          senderDisplayName: "Alice",
+          recipientParticipantId: "99999999-9999-4999-8999-999999999999",
+          recipientDisplayName: "Bob",
+          status: "open",
+          title: "Vault handoff",
+          objective: "Check",
+          summary: "Summary",
+          expectedResult: "Done",
+          decisions: [],
+          constraints: [],
+          openQuestions: [],
+          citations: [],
+          resultSummary: null,
+          originMessageId: MSG_ID,
+          latestMessageId: MSG_ID,
+          closedAt: null,
+          createdAt: "2026-12-08T12:00:00.000Z",
+          updatedAt: "2026-12-08T12:00:00.000Z",
+        },
+        returnConversation: {
+          id: CONV_ID,
+          kind: "public_channel",
+          slug: "general",
+          name: "General",
+        },
+        items: [
+          {
+            itemId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            position: 0,
+            itemKind: "message",
+            redacted: true,
+            reason: "access_lost",
+          },
+        ],
+        transitions: [],
+        redactedItemCount: 1,
+        memories: [],
+      },
+      markdown: "# Vault handoff\n",
+    });
+    expect(redactedDetail?.items[0]?.redacted).toBe(true);
+  });
+
+  test("[control:b13-web-bff] M4 BFF routes enforce same-origin CSRF checks, UUID validation, and strict query parameter parsing", async () => {
+    const crossOriginReq = new NextRequest(
+      "http://localhost:3700/api/workspaces/acme-hq/requests",
+      {
+        method: "POST",
+        headers: {
+          origin: "https://evil.example",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      },
+    );
+    const reqDenied = await postRequestRoute(crossOriginReq, {
+      params: Promise.resolve({ workspaceSlug: "acme-hq" }),
+    });
+    expect(reqDenied.status).toBe(403);
+    expect(reqDenied.headers.get("cache-control")).toContain("no-store");
+
+    const artDenied = await postArtefactRoute(
+      new NextRequest(
+        "http://localhost:3700/api/workspaces/acme-hq/artefacts",
+        {
+          method: "POST",
+          headers: { origin: "https://evil.example" },
+        },
+      ),
+      { params: Promise.resolve({ workspaceSlug: "acme-hq" }) },
+    );
+    expect(artDenied.status).toBe(403);
+
+    const hoDenied = await postHandoffRoute(
+      new NextRequest("http://localhost:3700/api/workspaces/acme-hq/handoffs", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+      }),
+      { params: Promise.resolve({ workspaceSlug: "acme-hq" }) },
+    );
+    expect(hoDenied.status).toBe(403);
+
+    const badDownloadId = await downloadArtefactRoute(
+      new NextRequest(
+        "http://localhost:3700/api/workspaces/acme-hq/artefacts/not-a-uuid/download",
+      ),
+      {
+        params: Promise.resolve({
+          workspaceSlug: "acme-hq",
+          artefactId: "not-a-uuid",
+        }),
+      },
+    );
+    expect(badDownloadId.status).toBe(400);
+
+    const unknownDownloadQuery = await downloadArtefactRoute(
+      new NextRequest(
+        `http://localhost:3700/api/workspaces/acme-hq/artefacts/${ART_ID}/download?token=secret`,
+      ),
+      {
+        params: Promise.resolve({
+          workspaceSlug: "acme-hq",
+          artefactId: ART_ID,
+        }),
+      },
+    );
+    expect(unknownDownloadQuery.status).toBe(400);
+
+    const badDownloadVersion = await downloadArtefactRoute(
+      new NextRequest(
+        `http://localhost:3700/api/workspaces/acme-hq/artefacts/${ART_ID}/download?version=0`,
+      ),
+      {
+        params: Promise.resolve({
+          workspaceSlug: "acme-hq",
+          artefactId: ART_ID,
+        }),
+      },
+    );
+    expect(badDownloadVersion.status).toBe(400);
+
+    const missingExportId = await getHandoffExportRoute(
+      new NextRequest(
+        `http://localhost:3700/api/workspaces/acme-hq/handoffs/${HANDOFF_ID}/export`,
+      ),
+      {
+        params: Promise.resolve({
+          workspaceSlug: "acme-hq",
+          handoffId: HANDOFF_ID,
+        }),
+      },
+    );
+    expect(missingExportId.status).toBe(400);
+  });
+});

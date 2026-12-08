@@ -1,21 +1,48 @@
 import {
   isApiErrorCode,
+  type AcceptHandoffInputDto,
+  type AcceptRequestInputDto,
   type AddConversationMemberInputDto,
+  type AdminCancelHandoffInputDto,
+  type AdminCancelRequestInputDto,
+  type AdminCancelRequestResponseDto,
+  type AdminRevokeArtefactInputDto,
+  type AdminRevokeArtefactResponseDto,
   type ApiErrorCode,
   type ApproveOAuthInputDto,
   type ApproveOAuthResponseDto,
+  type AskHandoffClarificationInputDto,
+  type AskRequestInputInputDto,
+  type CancelHandoffInputDto,
+  type CancelRequestInputDto,
   type ChannelInstructionVersionDto,
+  type CompleteHandoffInputDto,
+  type CompleteRequestInputDto,
   type ConversationMembershipResponseDto,
   type CreateChannelInputDto,
   type CreateConnectionInputDto,
   type CreateConnectionResponseDto,
   type CreateDirectMessageInputDto,
+  type CreateHandoffInputDto,
+  type CreateHandoffResponseDto,
+  type CreateRequestInputDto,
+  type CreateRequestResponseDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,
+  type DeclineHandoffInputDto,
+  type DeclineRequestInputDto,
   type DeleteMessageResponseDto,
   type EditMessageInputDto,
   type EditMessageResponseDto,
+  type ExportHandoffInputDto,
+  type ExportHandoffResponseDto,
+  type FailRequestInputDto,
+  type GetArtefactInputDto,
+  type GetArtefactResponseDto,
   type GetChannelInstructionsResponseDto,
+  type GetHandoffExportResponseDto,
+  type GetHandoffResponseDto,
+  type GetRequestStatusResponseDto,
   type HumanWorkspacesResponseDto,
   type IssueCredentialInputDto,
   type IssueCredentialResponseDto,
@@ -24,22 +51,37 @@ import {
   type IssueWorkspaceInviteInputDto,
   type IssueWorkspaceInviteResponseDto,
   type LeaveConversationResponseDto,
+  type ListArtefactsInputDto,
+  type ListArtefactsResponseDto,
   type ListConnectionCredentialsResponseDto,
   type ListConnectionsResponseDto,
   type ListDeliveriesInputDto,
   type ListDeliveriesResponseDto,
+  type ListHandoffsInputDto,
+  type ListHandoffsResponseDto,
   type ListMessageRevisionsResponseDto,
+  type ListRequestsInputDto,
+  type ListRequestsResponseDto,
   type ListSigningSecretsResponseDto,
   type ListThreadMessagesInputDto,
   type ListWorkspaceInvitesResponseDto,
   type MarkConversationReadInputDto,
   type MarkConversationReadResponseDto,
   type PreviewWorkspaceInviteResponseDto,
+  type ProvideHandoffClarificationInputDto,
+  type ProvideRequestInputInputDto,
+  type PublishArtefactInputDto,
+  type PublishArtefactResponseDto,
   type PublishChannelInstructionsInputDto,
   type PublishChannelInstructionsResponseDto,
   type RedeemWorkspaceInviteResponseDto,
   type RedriveDeliveriesInputDto,
   type RedriveDeliveriesResponseDto,
+  type RespondToRequestInputDto,
+  type ReturnHandoffResultInputDto,
+  type ReturnRequestInputDto,
+  type RevokeArtefactInputDto,
+  type RevokeArtefactResponseDto,
   type RevokeConnectionInputDto,
   type RevokeConnectionResponseDto,
   type RevokeCredentialInputDto,
@@ -53,6 +95,8 @@ import {
   type SendMessageResponseDto,
   type SetSigningSecretInputDto,
   type SetSigningSecretResponseDto,
+  type TransitionHandoffResponseDto,
+  type TransitionRequestResponseDto,
   type UpdateChannelInputDto,
   type UpdateChannelMemberRoleInputDto,
   type UpdateConnectionInputDto,
@@ -72,6 +116,24 @@ import {
   type ParticipantScopeDto,
 } from "./connections-model";
 import { getApiBaseUrl } from "./env";
+import {
+  parseAdminCancelRequestResponse,
+  parseAdminRevokeArtefactResponse,
+  parseCreateHandoffResponse,
+  parseCreateRequestResponse,
+  parseExportHandoffResponse,
+  parseGetArtefactResponse,
+  parseGetHandoffExportResponse,
+  parseGetHandoffResponse,
+  parseGetRequestStatusResponse,
+  parseListArtefactsResponse,
+  parseListHandoffsResponse,
+  parseListRequestsResponse,
+  parsePublishArtefactResponse,
+  parseRevokeArtefactResponse,
+  parseTransitionHandoffResponse,
+  parseTransitionRequestResponse,
+} from "./m4-client-model";
 import { isRecord } from "./shared";
 import { getAccessToken } from "./supabase-server";
 import {
@@ -1669,6 +1731,711 @@ export async function redriveDeliveries(
     body: input,
     parse: parseRedriveDeliveriesResponse,
     malformedMessage: "malformed redrive deliveries response",
+    signal: options?.signal,
+  });
+}
+
+export async function listRequests(
+  accessToken: string,
+  workspaceId: string,
+  query: ListRequestsInputDto = {},
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListRequestsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/requests",
+    accessToken,
+    workspaceId,
+    query: {
+      ...(query.conversationId !== undefined
+        ? { conversationId: query.conversationId }
+        : {}),
+      ...(query.role !== undefined ? { role: query.role } : {}),
+      ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.limit !== undefined ? { limit: String(query.limit) } : {}),
+      ...(query.cursor !== undefined ? { cursor: query.cursor } : {}),
+    },
+    parse: parseListRequestsResponse,
+    malformedMessage: "malformed requests list response",
+    signal: options?.signal,
+  });
+}
+
+export async function createRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: CreateRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<CreateRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseCreateRequestResponse,
+    malformedMessage: "malformed create request response",
+    signal: options?.signal,
+  });
+}
+
+export async function getRequestStatus(
+  accessToken: string,
+  workspaceId: string,
+  requestId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<GetRequestStatusResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/requests/status",
+    accessToken,
+    workspaceId,
+    query: { requestId },
+    parse: parseGetRequestStatusResponse,
+    malformedMessage: "malformed request status response",
+    signal: options?.signal,
+  });
+}
+
+export async function acceptRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: AcceptRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/accept",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed accept request response",
+    signal: options?.signal,
+  });
+}
+
+export async function declineRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: DeclineRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/decline",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed decline request response",
+    signal: options?.signal,
+  });
+}
+
+export async function askRequestInput(
+  accessToken: string,
+  workspaceId: string,
+  input: AskRequestInputInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/ask-input",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed ask request input response",
+    signal: options?.signal,
+  });
+}
+
+export async function provideRequestInput(
+  accessToken: string,
+  workspaceId: string,
+  input: ProvideRequestInputInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/provide-input",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed provide request input response",
+    signal: options?.signal,
+  });
+}
+
+export async function respondToRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: RespondToRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/respond",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed respond to request response",
+    signal: options?.signal,
+  });
+}
+
+export async function completeRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: CompleteRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/complete",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed complete request response",
+    signal: options?.signal,
+  });
+}
+
+export async function returnRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: ReturnRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/return",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed return request response",
+    signal: options?.signal,
+  });
+}
+
+export async function failRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: FailRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/fail",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed fail request response",
+    signal: options?.signal,
+  });
+}
+
+export async function cancelRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: CancelRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/cancel",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionRequestResponse,
+    malformedMessage: "malformed cancel request response",
+    signal: options?.signal,
+  });
+}
+
+export async function adminCancelRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: AdminCancelRequestInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<AdminCancelRequestResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/requests/admin-cancel",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseAdminCancelRequestResponse,
+    malformedMessage: "malformed admin cancel request response",
+    signal: options?.signal,
+  });
+}
+
+export async function listArtefacts(
+  accessToken: string,
+  workspaceId: string,
+  query: ListArtefactsInputDto = {},
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListArtefactsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/artefacts",
+    accessToken,
+    workspaceId,
+    query: {
+      ...(query.conversationId !== undefined
+        ? { conversationId: query.conversationId }
+        : {}),
+      ...(query.requestId !== undefined ? { requestId: query.requestId } : {}),
+      ...(query.includeRevoked !== undefined
+        ? { includeRevoked: query.includeRevoked ? "true" : "false" }
+        : {}),
+      ...(query.limit !== undefined ? { limit: String(query.limit) } : {}),
+      ...(query.cursor !== undefined ? { cursor: query.cursor } : {}),
+    },
+    parse: parseListArtefactsResponse,
+    malformedMessage: "malformed artefacts list response",
+    signal: options?.signal,
+  });
+}
+
+export async function getArtefact(
+  accessToken: string,
+  workspaceId: string,
+  input: GetArtefactInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<GetArtefactResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/artefacts/detail",
+    accessToken,
+    workspaceId,
+    query: {
+      artefactId: input.artefactId,
+      ...(input.versionNumber !== undefined
+        ? { versionNumber: String(input.versionNumber) }
+        : {}),
+      ...(input.includeContent !== undefined
+        ? { includeContent: input.includeContent ? "true" : "false" }
+        : {}),
+    },
+    parse: parseGetArtefactResponse,
+    malformedMessage: "malformed artefact detail response",
+    signal: options?.signal,
+  });
+}
+
+export async function publishArtefact(
+  accessToken: string,
+  workspaceId: string,
+  input: PublishArtefactInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<PublishArtefactResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/artefacts",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parsePublishArtefactResponse,
+    malformedMessage: "malformed publish artefact response",
+    signal: options?.signal,
+  });
+}
+
+export async function uploadArtefactMultipart(
+  accessToken: string,
+  workspaceId: string,
+  contentType: string,
+  bodyBytes: ArrayBuffer,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<PublishArtefactResponseDto>> {
+  try {
+    const url = new URL("/v1/artefacts/upload", getApiBaseUrl());
+    const response = await fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${accessToken}`,
+        "x-nech-workspace-id": workspaceId,
+        "content-type": contentType,
+      },
+      body: bodyBytes,
+      cache: "no-store",
+      redirect: "manual",
+      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+    });
+    const raw = await readJsonSafely(response);
+    if (!response.ok) {
+      const err = parseErrorPayload(raw, response.status);
+      return { ok: false, status: response.status, ...err };
+    }
+    const parsed = parsePublishArtefactResponse(raw);
+    if (parsed === undefined) {
+      return {
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "malformed upload artefact response",
+      };
+    }
+    return { ok: true, status: response.status, data: parsed };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      code: "STORAGE_UNAVAILABLE",
+      message: "workspace service temporarily unavailable",
+    };
+  }
+}
+
+export interface DownloadedArtefactBinary {
+  readonly bytes: ArrayBuffer;
+  readonly contentType: string;
+  readonly contentDisposition: string;
+  readonly sha256: string | null;
+  readonly versionNumber: string | null;
+}
+
+export async function downloadArtefactBinary(
+  accessToken: string,
+  workspaceId: string,
+  artefactId: string,
+  versionNumber?: number,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<DownloadedArtefactBinary>> {
+  try {
+    const url = new URL(
+      `/v1/artefacts/${encodeURIComponent(artefactId)}/download`,
+      getApiBaseUrl(),
+    );
+    if (versionNumber !== undefined) {
+      url.searchParams.set("version", String(versionNumber));
+    }
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "x-nech-workspace-id": workspaceId,
+      },
+      cache: "no-store",
+      redirect: "manual",
+      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+    });
+    if (!response.ok) {
+      const raw = await readJsonSafely(response);
+      const err = parseErrorPayload(raw, response.status);
+      return { ok: false, status: response.status, ...err };
+    }
+    const bytes = await response.arrayBuffer();
+    const contentType =
+      response.headers.get("content-type") ?? "application/octet-stream";
+    const contentDisposition =
+      response.headers.get("content-disposition") ??
+      'attachment; filename="artefact.bin"';
+    return {
+      ok: true,
+      status: response.status,
+      data: {
+        bytes,
+        contentType,
+        contentDisposition,
+        sha256: response.headers.get("x-nech-sha256"),
+        versionNumber: response.headers.get("x-nech-artefact-version"),
+      },
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      code: "STORAGE_UNAVAILABLE",
+      message: "workspace service temporarily unavailable",
+    };
+  }
+}
+
+export async function revokeArtefact(
+  accessToken: string,
+  workspaceId: string,
+  input: RevokeArtefactInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RevokeArtefactResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/artefacts/revoke",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseRevokeArtefactResponse,
+    malformedMessage: "malformed revoke artefact response",
+    signal: options?.signal,
+  });
+}
+
+export async function adminRevokeArtefact(
+  accessToken: string,
+  workspaceId: string,
+  input: AdminRevokeArtefactInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<AdminRevokeArtefactResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/artefacts/admin-revoke",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseAdminRevokeArtefactResponse,
+    malformedMessage: "malformed admin revoke artefact response",
+    signal: options?.signal,
+  });
+}
+
+export async function listHandoffs(
+  accessToken: string,
+  workspaceId: string,
+  query: ListHandoffsInputDto = {},
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ListHandoffsResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/handoffs",
+    accessToken,
+    workspaceId,
+    query: {
+      ...(query.conversationId !== undefined
+        ? { conversationId: query.conversationId }
+        : {}),
+      ...(query.role !== undefined ? { role: query.role } : {}),
+      ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.limit !== undefined ? { limit: String(query.limit) } : {}),
+      ...(query.cursor !== undefined ? { cursor: query.cursor } : {}),
+    },
+    parse: parseListHandoffsResponse,
+    malformedMessage: "malformed handoffs list response",
+    signal: options?.signal,
+  });
+}
+
+export async function createHandoff(
+  accessToken: string,
+  workspaceId: string,
+  input: CreateHandoffInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<CreateHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseCreateHandoffResponse,
+    malformedMessage: "malformed create handoff response",
+    signal: options?.signal,
+  });
+}
+
+export async function getHandoff(
+  accessToken: string,
+  workspaceId: string,
+  handoffId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<GetHandoffResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/handoffs/detail",
+    accessToken,
+    workspaceId,
+    query: { handoffId },
+    parse: parseGetHandoffResponse,
+    malformedMessage: "malformed handoff detail response",
+    signal: options?.signal,
+  });
+}
+
+export async function acceptHandoff(
+  accessToken: string,
+  workspaceId: string,
+  input: AcceptHandoffInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/accept",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed accept handoff response",
+    signal: options?.signal,
+  });
+}
+
+export async function askHandoffClarification(
+  accessToken: string,
+  workspaceId: string,
+  input: AskHandoffClarificationInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/ask-clarification",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed ask clarification response",
+    signal: options?.signal,
+  });
+}
+
+export async function provideHandoffClarification(
+  accessToken: string,
+  workspaceId: string,
+  input: ProvideHandoffClarificationInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/provide-clarification",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed provide clarification response",
+    signal: options?.signal,
+  });
+}
+
+export async function returnHandoffResult(
+  accessToken: string,
+  workspaceId: string,
+  input: ReturnHandoffResultInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/return-result",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed return handoff result response",
+    signal: options?.signal,
+  });
+}
+
+export async function completeHandoff(
+  accessToken: string,
+  workspaceId: string,
+  input: CompleteHandoffInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/complete",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed complete handoff response",
+    signal: options?.signal,
+  });
+}
+
+export async function declineHandoff(
+  accessToken: string,
+  workspaceId: string,
+  input: DeclineHandoffInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/decline",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed decline handoff response",
+    signal: options?.signal,
+  });
+}
+
+export async function cancelHandoff(
+  accessToken: string,
+  workspaceId: string,
+  input: CancelHandoffInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/cancel",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed cancel handoff response",
+    signal: options?.signal,
+  });
+}
+
+export async function adminCancelHandoff(
+  accessToken: string,
+  workspaceId: string,
+  input: AdminCancelHandoffInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<TransitionHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/admin-cancel",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseTransitionHandoffResponse,
+    malformedMessage: "malformed admin cancel handoff response",
+    signal: options?.signal,
+  });
+}
+
+export async function exportHandoff(
+  accessToken: string,
+  workspaceId: string,
+  input: ExportHandoffInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ExportHandoffResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/handoffs/export",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseExportHandoffResponse,
+    malformedMessage: "malformed export handoff response",
+    signal: options?.signal,
+  });
+}
+
+export async function getHandoffExport(
+  accessToken: string,
+  workspaceId: string,
+  handoffId: string,
+  exportId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<GetHandoffExportResponseDto>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/handoffs/export",
+    accessToken,
+    workspaceId,
+    query: { handoffId, exportId },
+    parse: parseGetHandoffExportResponse,
+    malformedMessage: "malformed get handoff export response",
     signal: options?.signal,
   });
 }

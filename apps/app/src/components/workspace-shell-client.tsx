@@ -31,11 +31,14 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCheck,
+  ClipboardCheck,
+  FileArchive,
   Hash,
   Info,
   Lock,
   LogOut,
   MessageCircle,
+  Package,
   Plug,
   RotateCcw,
   Send,
@@ -45,6 +48,11 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import {
+  filterAttachableCleanArtefacts,
+  parseListArtefactsResponse,
+  type AttachableArtefactOption,
+} from "../lib/m4-client-model";
 import {
   createPendingSubmission,
   toRetrySendInput,
@@ -66,6 +74,7 @@ import {
   ConversationMembersPanel,
 } from "./conversation-panels";
 import {
+  ArtefactAttachmentPicker,
   MentionPicker,
   MessageFeed,
   type ActiveMemberOption,
@@ -223,6 +232,42 @@ export function WorkspaceShellClient({
   const [selectedMentionIds, setSelectedMentionIds] = React.useState<
     readonly string[]
   >([]);
+  const [selectedArtefactVersionIds, setSelectedArtefactVersionIds] =
+    React.useState<readonly string[]>([]);
+
+  const attachableArtefactsQuery = useQuery<
+    readonly AttachableArtefactOption[]
+  >({
+    queryKey: ["conversation-artefacts", workspaceSlug, activeConvId],
+    enabled: !signingOut && activeConvId !== null,
+    queryFn: async ({ signal }) => {
+      if (activeConvId === null) return [];
+      const url = new URL(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts`,
+        window.location.origin,
+      );
+      url.searchParams.set("conversationId", activeConvId);
+      url.searchParams.set("limit", "50");
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        cache: "no-store",
+        headers: { accept: "application/json" },
+        signal,
+      });
+      if (!response.ok) return [];
+      let data: unknown;
+      try {
+        data = await response.json();
+      } catch {
+        return [];
+      }
+      const parsed = parseListArtefactsResponse(data);
+      return parsed === undefined
+        ? []
+        : filterAttachableCleanArtefacts(parsed.artefacts);
+    },
+  });
+  const attachableArtefacts = attachableArtefactsQuery.data ?? [];
 
   React.useEffect(() => {
     if (
@@ -329,6 +374,7 @@ export function WorkspaceShellClient({
     setLoadedThreadSequences([]);
     setRevisionsMessageId(null);
     setSelectedMentionIds([]);
+    setSelectedArtefactVersionIds([]);
     setMarkingRead(false);
     setMarkReadError(null);
     if (typeof window !== "undefined") {
@@ -381,6 +427,11 @@ export function WorkspaceShellClient({
     },
     onRefreshRevisions: () => {
       setRevisionsRefreshTick((tick) => tick + 1);
+    },
+    onRefreshArtefacts: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["conversation-artefacts", workspaceSlug],
+      });
     },
     onRevoked: () => {
       void queryClient.cancelQueries({
@@ -596,14 +647,14 @@ export function WorkspaceShellClient({
     event?.preventDefault();
     if (isSending || pendingSend !== null || !conversationReady) return;
     const key = crypto.randomUUID();
-    const composed = composeShellMessage(
-      view,
-      draftText,
-      key,
-      selectedMentionIds.length > 0
+    const composed = composeShellMessage(view, draftText, key, {
+      ...(selectedMentionIds.length > 0
         ? { mentionParticipantIds: selectedMentionIds }
-        : undefined,
-    );
+        : {}),
+      ...(selectedArtefactVersionIds.length > 0
+        ? { artefactVersionIds: selectedArtefactVersionIds }
+        : {}),
+    });
     if (!composed.ok) {
       setComposerError(composed.reason);
       return;
@@ -617,9 +668,13 @@ export function WorkspaceShellClient({
       ...(composed.input.mentionParticipantIds !== undefined
         ? { mentionParticipantIds: composed.input.mentionParticipantIds }
         : {}),
+      ...(composed.input.artefactVersionIds !== undefined
+        ? { artefactVersionIds: composed.input.artefactVersionIds }
+        : {}),
     });
     setDraftText("");
     setSelectedMentionIds([]);
+    setSelectedArtefactVersionIds([]);
     await postSubmission(submission);
   }
 
@@ -925,6 +980,68 @@ export function WorkspaceShellClient({
                 })}
               </ul>
             )}
+          </div>
+
+          <div>
+            <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
+              Workflows
+            </p>
+            <ul className="space-y-1">
+              <li>
+                <Button
+                  variant="sidebar"
+                  size="sm"
+                  render={
+                    <Link
+                      href={`/w/${encodeURIComponent(workspaceSlug)}/requests`}
+                    />
+                  }
+                  className="justify-start px-2.5"
+                >
+                  <ClipboardCheck
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">Requests</span>
+                </Button>
+              </li>
+              <li>
+                <Button
+                  variant="sidebar"
+                  size="sm"
+                  render={
+                    <Link
+                      href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts`}
+                    />
+                  }
+                  className="justify-start px-2.5"
+                >
+                  <FileArchive
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">Artefacts</span>
+                </Button>
+              </li>
+              <li>
+                <Button
+                  variant="sidebar"
+                  size="sm"
+                  render={
+                    <Link
+                      href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs`}
+                    />
+                  }
+                  className="justify-start px-2.5"
+                >
+                  <Package
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">Handoffs</span>
+                </Button>
+              </li>
+            </ul>
           </div>
 
           {view.viewer.canManageWorkspace ? (
@@ -1309,6 +1426,18 @@ export function WorkspaceShellClient({
                         isSending
                       }
                       onChange={setSelectedMentionIds}
+                    />
+                    <ArtefactAttachmentPicker
+                      artefacts={attachableArtefacts}
+                      selectedVersionIds={selectedArtefactVersionIds}
+                      disabled={
+                        !view.viewer.canSend ||
+                        activeIsArchived ||
+                        !conversationReady ||
+                        pendingSend !== null ||
+                        isSending
+                      }
+                      onChange={setSelectedArtefactVersionIds}
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-ink-muted">

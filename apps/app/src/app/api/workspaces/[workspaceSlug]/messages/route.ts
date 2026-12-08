@@ -84,6 +84,13 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
   }
   const mentions = parseOptionalStringArray(raw.mentionParticipantIds);
   if (!mentions.ok) return undefined;
+  const artefactVersions = parseOptionalStringArray(raw.artefactVersionIds);
+  if (
+    !artefactVersions.ok ||
+    (artefactVersions.value !== undefined && artefactVersions.value.length > 10)
+  ) {
+    return undefined;
+  }
 
   return {
     conversationId: raw.conversationId,
@@ -97,6 +104,9 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
       : {}),
     ...(mentions.value !== undefined
       ? { mentionParticipantIds: mentions.value }
+      : {}),
+    ...(artefactVersions.value !== undefined
+      ? { artefactVersionIds: artefactVersions.value }
       : {}),
   };
 }

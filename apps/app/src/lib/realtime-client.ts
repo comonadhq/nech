@@ -212,6 +212,24 @@ export type RealtimeEvent =
       readonly type: "conversation.updated" | "channel.updated";
       readonly workspaceId: string;
       readonly conversationId: string;
+    }
+  | {
+      readonly type: "request.updated";
+      readonly workspaceId: string;
+      readonly conversationId: string;
+      readonly requestId: string;
+    }
+  | {
+      readonly type: "artefact.updated";
+      readonly workspaceId: string;
+      readonly conversationId: string;
+      readonly artefactId: string;
+    }
+  | {
+      readonly type: "handoff.updated";
+      readonly workspaceId: string;
+      readonly conversationId: string;
+      readonly handoffId: string;
     };
 
 export function parseRealtimeEventFrame(
@@ -314,6 +332,48 @@ export function parseRealtimeEventFrame(
           type: frame.event,
           workspaceId: parsed.workspaceId,
           conversationId: parsed.conversationId,
+        };
+      }
+      return undefined;
+    case "request.updated":
+      if (
+        typeof parsed.workspaceId === "string" &&
+        typeof parsed.conversationId === "string" &&
+        typeof parsed.requestId === "string"
+      ) {
+        return {
+          type: "request.updated",
+          workspaceId: parsed.workspaceId,
+          conversationId: parsed.conversationId,
+          requestId: parsed.requestId,
+        };
+      }
+      return undefined;
+    case "artefact.updated":
+      if (
+        typeof parsed.workspaceId === "string" &&
+        typeof parsed.conversationId === "string" &&
+        typeof parsed.artefactId === "string"
+      ) {
+        return {
+          type: "artefact.updated",
+          workspaceId: parsed.workspaceId,
+          conversationId: parsed.conversationId,
+          artefactId: parsed.artefactId,
+        };
+      }
+      return undefined;
+    case "handoff.updated":
+      if (
+        typeof parsed.workspaceId === "string" &&
+        typeof parsed.conversationId === "string" &&
+        typeof parsed.handoffId === "string"
+      ) {
+        return {
+          type: "handoff.updated",
+          workspaceId: parsed.workspaceId,
+          conversationId: parsed.conversationId,
+          handoffId: parsed.handoffId,
         };
       }
       return undefined;

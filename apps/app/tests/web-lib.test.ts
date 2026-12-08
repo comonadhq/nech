@@ -751,6 +751,7 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       deletedAt: null,
       kind: "message" as const,
       requestId: null,
+      handoffId: null,
       correlationId: null,
       causationId: null,
       blocks: [{ type: "text" as const, text: `msg ${sequence}` }] as const,

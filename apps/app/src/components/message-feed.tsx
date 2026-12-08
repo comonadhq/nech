@@ -1,6 +1,6 @@
 "use client";
 
-import type { RequestRefBlockDto, TextBlockDto } from "@nech/contracts";
+import type { TextBlockDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -13,12 +13,22 @@ import {
 } from "@nech/ui";
 import {
   AtSign,
+  Download,
+  ExternalLink,
   History,
   MessageSquareText,
+  Paperclip,
   Pencil,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
+import {
+  formatByteSize,
+  handoffStatusTone,
+  requestStatusTone,
+  type AttachableArtefactOption,
+} from "../lib/m4-client-model";
 import { readApiError } from "../lib/shared";
 import {
   buildEditedMessageBlocks,
@@ -30,32 +40,8 @@ import {
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 
-function requestStatusBadgeTone(
-  status: RequestRefBlockDto["status"],
-): "neutral" | "accent" | "success" | "warning" | "danger" {
-  switch (status) {
-    case "completed":
-      return "success";
-    case "requested":
-    case "accepted":
-    case "submitted":
-      return "accent";
-    case "needs_input":
-      return "warning";
-    case "declined":
-    case "failed":
-    case "expired":
-      return "danger";
-    case "cancelled":
-      return "neutral";
-    default: {
-      const unhandled: never = status;
-      return unhandled;
-    }
-  }
-}
-
 function renderMessageBlock(
+  workspaceSlug: string,
   messageId: string,
   block: WebStoredBlock,
   index: number,
@@ -72,9 +58,14 @@ function renderMessageBlock(
       );
     case "request_ref":
       return (
-        <div key={`${messageId}-${index}`} className="pt-1">
+        <div
+          key={`${messageId}-${index}`}
+          data-testid="request-card"
+          data-request-id={block.requestId}
+          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2"
+        >
           <Badge
-            tone={requestStatusBadgeTone(block.status)}
+            tone={requestStatusTone(block.status)}
             data-testid="request-badge"
             data-request-id={block.requestId}
             data-request-action={block.action}
@@ -82,26 +73,84 @@ function renderMessageBlock(
           >
             Request · {block.status} (at send)
           </Badge>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            render={
+              <Link
+                href={`/w/${encodeURIComponent(workspaceSlug)}/requests?requestId=${encodeURIComponent(block.requestId)}`}
+              />
+            }
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Open request</span>
+          </Button>
         </div>
       );
     case "artefact_ref":
       return (
-        <div key={`${messageId}-${index}`} className="pt-1">
-          <Badge
-            tone="accent"
-            data-testid="artefact-badge"
-            data-artefact-id={block.artefactId}
-            data-version-id={block.versionId}
-          >
-            Artefact · {block.filename} (v{block.versionNumber})
-          </Badge>
+        <div
+          key={`${messageId}-${index}`}
+          data-testid="artefact-card"
+          data-artefact-id={block.artefactId}
+          data-version-id={block.versionId}
+          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              tone="accent"
+              data-testid="artefact-badge"
+              data-artefact-id={block.artefactId}
+              data-version-id={block.versionId}
+            >
+              Artefact · {block.filename} (v{block.versionNumber})
+            </Badge>
+            <span className="text-xs text-ink-muted">
+              {block.detectedMimeType} · {formatByteSize(block.sizeBytes)}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              render={
+                <Link
+                  href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts?artefactId=${encodeURIComponent(block.artefactId)}`}
+                />
+              }
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Inspect</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              render={
+                <a
+                  href={`/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts/${encodeURIComponent(block.artefactId)}/download?version=${block.versionNumber}`}
+                  download={block.filename}
+                />
+              }
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Download</span>
+            </Button>
+          </div>
         </div>
       );
     case "handoff_ref":
       return (
-        <div key={`${messageId}-${index}`} className="pt-1">
+        <div
+          key={`${messageId}-${index}`}
+          data-testid="handoff-card"
+          data-handoff-id={block.handoffId}
+          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2"
+        >
           <Badge
-            tone="accent"
+            tone={handoffStatusTone(block.status)}
             data-testid="handoff-badge"
             data-handoff-id={block.handoffId}
             data-handoff-action={block.action}
@@ -109,6 +158,19 @@ function renderMessageBlock(
           >
             Handoff · {block.status} ({block.action})
           </Badge>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            render={
+              <Link
+                href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs?handoffId=${encodeURIComponent(block.handoffId)}`}
+              />
+            }
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Open handoff</span>
+          </Button>
         </div>
       );
     case "unsupported":
@@ -199,6 +261,62 @@ export function MentionPicker({
               onClick={() => toggleMember(member.participantId)}
             >
               @{member.displayName}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+interface ArtefactAttachmentPickerProps {
+  readonly artefacts: readonly AttachableArtefactOption[];
+  readonly selectedVersionIds: readonly string[];
+  readonly disabled?: boolean | undefined;
+  readonly onChange: (nextIds: readonly string[]) => void;
+}
+
+export function ArtefactAttachmentPicker({
+  artefacts,
+  selectedVersionIds,
+  disabled = false,
+  onChange,
+}: ArtefactAttachmentPickerProps): React.JSX.Element | null {
+  if (artefacts.length === 0) return null;
+
+  const selectedSet = new Set(selectedVersionIds);
+
+  function toggleVersion(versionId: string): void {
+    if (selectedSet.has(versionId)) {
+      onChange(selectedVersionIds.filter((id) => id !== versionId));
+    } else if (selectedVersionIds.length < 10) {
+      onChange([...selectedVersionIds, versionId]);
+    }
+  }
+
+  return (
+    <div className="space-y-1.5" data-testid="artefact-attachment-picker">
+      <p className="flex items-center gap-1 text-xs font-medium text-ink-muted">
+        <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Attach clean artefacts (max 10)</span>
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {artefacts.map((item) => {
+          const isSelected = selectedSet.has(item.versionId);
+          return (
+            <Button
+              key={item.versionId}
+              type="button"
+              size="sm"
+              variant={isSelected ? "primary" : "secondary"}
+              aria-pressed={isSelected}
+              disabled={disabled}
+              className="h-7 px-2 text-xs"
+              data-testid="attach-artefact-chip"
+              data-version-id={item.versionId}
+              onClick={() => toggleVersion(item.versionId)}
+            >
+              {item.filename} (v{item.versionNumber})
             </Button>
           );
         })}
@@ -496,7 +614,7 @@ export function MessageCard({
             <>
               <div className="mt-1.5 space-y-1 text-sm leading-relaxed text-ink-secondary">
                 {message.blocks.map((block, index) =>
-                  renderMessageBlock(message.id, block, index),
+                  renderMessageBlock(workspaceSlug, message.id, block, index),
                 )}
               </div>
               {message.mentions.length > 0 ? (
