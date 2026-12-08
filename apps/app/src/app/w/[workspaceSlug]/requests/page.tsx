@@ -62,6 +62,8 @@ export default async function WorkspaceRequestsPage({
           conversations={ctx.conversations}
           participants={ctx.participants}
           initialRequests={listed.data.requests}
+          initialHasMore={listed.data.hasMore}
+          initialNextCursor={listed.data.nextCursor}
           initialSelectedRequestId={initialSelectedRequestId}
         />
       );

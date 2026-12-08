@@ -60,6 +60,8 @@ export default async function WorkspaceArtefactsPage({
           canManageWorkspace={ctx.canManageWorkspace}
           conversations={ctx.conversations}
           initialArtefacts={listed.data.artefacts}
+          initialHasMore={listed.data.hasMore}
+          initialNextCursor={listed.data.nextCursor}
           initialSelectedArtefactId={initialSelectedArtefactId}
         />
       );

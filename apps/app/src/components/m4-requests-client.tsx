@@ -38,6 +38,7 @@ import {
   formatUtcDateTime,
   getAssigneeRequestActions,
   isRequestTerminal,
+  mergePaginatedItemsById,
   parseCreateRequestResponse,
   parseGetRequestStatusResponse,
   parseListRequestsResponse,
@@ -57,6 +58,8 @@ interface M4RequestsClientProps {
   readonly conversations: readonly M4ConversationOption[];
   readonly participants: readonly WorkspaceShellParticipantDto[];
   readonly initialRequests: readonly RequestSummaryDto[];
+  readonly initialHasMore?: boolean | undefined;
+  readonly initialNextCursor?: string | null | undefined;
   readonly initialSelectedRequestId: string | null;
 }
 
@@ -83,6 +86,8 @@ export function M4RequestsClient({
   conversations,
   participants,
   initialRequests,
+  initialHasMore = false,
+  initialNextCursor = null,
   initialSelectedRequestId,
 }: M4RequestsClientProps): React.JSX.Element {
   const activeConversations = React.useMemo(
@@ -103,6 +108,11 @@ export function M4RequestsClient({
 
   const [requests, setRequests] =
     React.useState<readonly RequestSummaryDto[]>(initialRequests);
+  const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
+  const [nextCursor, setNextCursor] = React.useState<string | null>(
+    initialNextCursor,
+  );
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [roleFilter, setRoleFilter] = React.useState<RoleFilter>("any");
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
   const initialSelection =
@@ -161,10 +171,22 @@ export function M4RequestsClient({
   }, []);
 
   const loadList = React.useCallback(
-    async (role: RoleFilter, status: StatusFilter): Promise<void> => {
+    async (
+      role: RoleFilter,
+      status: StatusFilter,
+      cursor: string | null = null,
+    ): Promise<void> => {
       const guard = listGuardRef.current;
       const { seq, signal } = guard.begin();
-      setLoadingList(true);
+      const appending = cursor !== null;
+      if (appending) {
+        setLoadingMore(true);
+      } else {
+        setLoadingList(true);
+        setLoadingMore(false);
+        setHasMore(false);
+        setNextCursor(null);
+      }
       setListError(null);
       try {
         const url = new URL(
@@ -173,6 +195,7 @@ export function M4RequestsClient({
         );
         url.searchParams.set("role", role);
         if (status !== "all") url.searchParams.set("status", status);
+        if (cursor !== null) url.searchParams.set("cursor", cursor);
         const res = await fetch(url.toString(), {
           method: "GET",
           cache: "no-store",
@@ -195,13 +218,23 @@ export function M4RequestsClient({
           setListError("Received an invalid requests list payload.");
           return;
         }
-        setRequests(parsed.requests);
+        setRequests((prev) =>
+          appending
+            ? mergePaginatedItemsById(prev, parsed.requests)
+            : parsed.requests,
+        );
+        setHasMore(parsed.hasMore);
+        setNextCursor(parsed.nextCursor);
       } catch {
         if (!guard.isCurrent(seq)) return;
         setListError("Network error while loading requests.");
       } finally {
         if (guard.isCurrent(seq)) {
-          setLoadingList(false);
+          if (appending) {
+            setLoadingMore(false);
+          } else {
+            setLoadingList(false);
+          }
         }
       }
     },
@@ -781,6 +814,24 @@ export function M4RequestsClient({
                     })}
                   </ul>
                 )}
+
+                {hasMore && nextCursor !== null ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="w-full"
+                    disabled={loadingList || loadingMore}
+                    data-testid="load-more-requests"
+                    onClick={() => {
+                      if (!loadingList && !loadingMore && nextCursor !== null) {
+                        void loadList(roleFilter, statusFilter, nextCursor);
+                      }
+                    }}
+                  >
+                    {loadingMore ? "Loading more..." : "Load more"}
+                  </Button>
+                ) : null}
               </CardContent>
             </Card>
           </section>

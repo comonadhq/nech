@@ -74,6 +74,8 @@ export default async function WorkspaceHandoffsPage({
           conversations={ctx.conversations}
           participants={ctx.participants}
           initialHandoffs={listedHandoffs.data.handoffs}
+          initialHasMore={listedHandoffs.data.hasMore}
+          initialNextCursor={listedHandoffs.data.nextCursor}
           initialRequests={
             listedRequests.ok ? listedRequests.data.requests : []
           }

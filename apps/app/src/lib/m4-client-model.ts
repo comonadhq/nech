@@ -1389,6 +1389,29 @@ export function resolveActiveDetail<T>(
   return readId(detail) === selectedId ? detail : null;
 }
 
+export function mergePaginatedItemsById<T extends { readonly id: string }>(
+  existing: readonly T[],
+  incoming: readonly T[],
+): readonly T[] {
+  if (incoming.length === 0) return existing;
+  const merged: T[] = [];
+  const indexById = new Map<string, number>();
+  for (const item of existing) {
+    indexById.set(item.id, merged.length);
+    merged.push(item);
+  }
+  for (const item of incoming) {
+    const existingIdx = indexById.get(item.id);
+    if (existingIdx !== undefined) {
+      merged[existingIdx] = item;
+    } else {
+      indexById.set(item.id, merged.length);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
 export interface AssigneeRequestActions {
   readonly canAccept: boolean;
   readonly canDecline: boolean;

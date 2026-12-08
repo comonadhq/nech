@@ -43,6 +43,7 @@ import {
   createSelectionDetailGuard,
   formatByteSize,
   formatUtcDateTime,
+  mergePaginatedItemsById,
   parseGetArtefactResponse,
   parseListArtefactsResponse,
   parsePublishArtefactResponse,
@@ -60,6 +61,8 @@ interface M4ArtefactsClientProps {
   readonly canManageWorkspace: boolean;
   readonly conversations: readonly M4ConversationOption[];
   readonly initialArtefacts: readonly ArtefactListItemDto[];
+  readonly initialHasMore?: boolean | undefined;
+  readonly initialNextCursor?: string | null | undefined;
   readonly initialSelectedArtefactId: string | null;
 }
 
@@ -70,6 +73,8 @@ export function M4ArtefactsClient({
   canManageWorkspace,
   conversations,
   initialArtefacts,
+  initialHasMore = false,
+  initialNextCursor = null,
   initialSelectedArtefactId,
 }: M4ArtefactsClientProps): React.JSX.Element {
   const activeConversations = React.useMemo(
@@ -79,6 +84,11 @@ export function M4ArtefactsClient({
 
   const [artefacts, setArtefacts] =
     React.useState<readonly ArtefactListItemDto[]>(initialArtefacts);
+  const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
+  const [nextCursor, setNextCursor] = React.useState<string | null>(
+    initialNextCursor,
+  );
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [conversationFilter, setConversationFilter] =
     React.useState<string>("all");
   const [includeRevoked, setIncludeRevoked] = React.useState(false);
@@ -133,10 +143,22 @@ export function M4ArtefactsClient({
   }, []);
 
   const loadList = React.useCallback(
-    async (convFilter: string, showRevoked: boolean): Promise<void> => {
+    async (
+      convFilter: string,
+      showRevoked: boolean,
+      cursor: string | null = null,
+    ): Promise<void> => {
       const guard = listGuardRef.current;
       const { seq, signal } = guard.begin();
-      setLoadingList(true);
+      const appending = cursor !== null;
+      if (appending) {
+        setLoadingMore(true);
+      } else {
+        setLoadingList(true);
+        setLoadingMore(false);
+        setHasMore(false);
+        setNextCursor(null);
+      }
       setListError(null);
       try {
         const url = new URL(
@@ -148,6 +170,9 @@ export function M4ArtefactsClient({
         }
         if (showRevoked) {
           url.searchParams.set("includeRevoked", "true");
+        }
+        if (cursor !== null) {
+          url.searchParams.set("cursor", cursor);
         }
         const res = await fetch(url.toString(), {
           method: "GET",
@@ -171,13 +196,23 @@ export function M4ArtefactsClient({
           setListError("Received an invalid artefacts list payload.");
           return;
         }
-        setArtefacts(parsed.artefacts);
+        setArtefacts((prev) =>
+          appending
+            ? mergePaginatedItemsById(prev, parsed.artefacts)
+            : parsed.artefacts,
+        );
+        setHasMore(parsed.hasMore);
+        setNextCursor(parsed.nextCursor);
       } catch {
         if (!guard.isCurrent(seq)) return;
         setListError("Network error while loading artefacts.");
       } finally {
         if (guard.isCurrent(seq)) {
-          setLoadingList(false);
+          if (appending) {
+            setLoadingMore(false);
+          } else {
+            setLoadingList(false);
+          }
         }
       }
     },
@@ -715,6 +750,28 @@ export function M4ArtefactsClient({
                     })}
                   </ul>
                 )}
+
+                {hasMore && nextCursor !== null ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="w-full"
+                    disabled={loadingList || loadingMore}
+                    data-testid="load-more-artefacts"
+                    onClick={() => {
+                      if (!loadingList && !loadingMore && nextCursor !== null) {
+                        void loadList(
+                          conversationFilter,
+                          includeRevoked,
+                          nextCursor,
+                        );
+                      }
+                    }}
+                  >
+                    {loadingMore ? "Loading more..." : "Load more"}
+                  </Button>
+                ) : null}
               </CardContent>
             </Card>
           </section>

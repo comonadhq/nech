@@ -14,6 +14,7 @@ import {
   filterAttachableCleanArtefacts,
   getAssigneeRequestActions,
   getRecipientHandoffActions,
+  mergePaginatedItemsById,
   parseGetHandoffResponse,
   parseListArtefactsResponse,
   parseListRequestsResponse,
@@ -811,5 +812,22 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     expect(resolveActiveDetail(detailA, REQ_ID, (d) => d.id)).toBeNull();
     expect(resolveActiveDetail(detailB, REQ_ID, (d) => d.id)).toEqual(detailB);
     expect(resolveActiveDetail(detailB, null, (d) => d.id)).toBeNull();
+  });
+
+  test("merges paginated workflow list pages without duplicating overlapping ids", () => {
+    const page1 = [
+      { id: "a", status: "open" },
+      { id: "b", status: "open" },
+    ];
+    const page2 = [
+      { id: "b", status: "accepted" },
+      { id: "c", status: "open" },
+    ];
+    expect(mergePaginatedItemsById(page1, page2)).toEqual([
+      { id: "a", status: "open" },
+      { id: "b", status: "accepted" },
+      { id: "c", status: "open" },
+    ]);
+    expect(mergePaginatedItemsById(page1, [])).toBe(page1);
   });
 });
