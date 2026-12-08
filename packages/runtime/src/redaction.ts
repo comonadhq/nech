@@ -17,16 +17,17 @@ const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
   /((?:[?&]|^)(?:token|secret|key|api[_-]?key|sig|signature|cap|auth|access_token|refresh_token|code|code_verifier|client_secret)=)([^&\s"'#]+)/gi,
   /\bwhsec_[A-Za-z0-9+/]{6,}={0,2}/gi,
   /\btr_(?:dev|prod|stg|test)_[A-Za-z0-9._-]{6,}/gi,
+  /\bsb_secret_[A-Za-z0-9._-]{6,}/gi,
   /\b(?!nech_secret_keys\b)(?:nech|sk|rk|xai|chatgpt|grok|sentinel)_[A-Za-z0-9._-]{5,}[A-Za-z0-9_-]/gi,
   /\bv1,[A-Za-z0-9+/]{16,}={0,2}/g,
   /:\/\/([^:@/\s]+):([^@/\s]+)@/g,
 ];
 
 const SENSITIVE_KEY_PATTERN =
-  /(?:authorization|token|secret|password|passwd|api[-_]?key|signature|cookie|credential|code[-_]?verifier|pkce[-_]?verifier|auth[-_]?code|oauth[-_]?code)/i;
+  /(?:authorization|token|secret|password|passwd|api[-_]?key|service[-_]?role[-_]?key|storage[-_]?service[-_]?key|signature|cookie|credential|code[-_]?verifier|pkce[-_]?verifier|auth[-_]?code|oauth[-_]?code)/i;
 
 const SENSITIVE_ASSIGNMENT_KEY_PATTERN =
-  /(?:secret|token|password|passwd|api[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
+  /(?:secret|token|password|passwd|api[_-]?key|service[_-]?role[_-]?key|storage[_-]?service[_-]?key|authorization|code[_-]?verifier|pkce[_-]?verifier|auth[_-]?code|oauth[_-]?code)/i;
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

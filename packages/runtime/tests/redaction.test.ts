@@ -60,4 +60,33 @@ describe("B10 OAuth 2.1 secret redaction", () => {
       clientSecret: REDACTED,
     });
   });
+
+  test("[control:b12-redaction-storage] redacts sb_secret_ Supabase service keys and storage key assignments", () => {
+    const sbSecret = [
+      "sb",
+      "secret",
+      "testKey1234567890-AbCd",
+      "EfGhIjKl",
+    ].join("_");
+    const message = `storage failed with ${sbSecret} and SUPABASE_SERVICE_ROLE_KEY=raw_legacy_role_key_12345`;
+    const redacted = redactSecrets(message);
+    expect(redacted).not.toContain(sbSecret);
+    expect(redacted).not.toContain("raw_legacy_role_key_12345");
+    expect(redacted).toContain(REDACTED);
+
+    const structured = redactUnknown({
+      status: 500,
+      serviceRoleKey: "raw_role_value_999",
+      storage_service_key: "raw_storage_value_888",
+      apikey: sbSecret,
+      detail: `rejected ${sbSecret}`,
+    });
+    expect(structured).toEqual({
+      status: 500,
+      serviceRoleKey: REDACTED,
+      storage_service_key: REDACTED,
+      apikey: REDACTED,
+      detail: `rejected ${REDACTED}`,
+    });
+  });
 });

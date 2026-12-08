@@ -5,9 +5,13 @@ import {
   authenticateHumanJwt,
   authenticateStreamTicket,
   authenticateWebhookBinding,
+  authorizeWorkerArtefactScan,
   authorizeWorkerOutbox,
   authorizeWorkerRequest,
+  computeSha256Hex,
   createHs256JwtVerifier,
+  generateArtefactId,
+  generateArtefactVersionId,
   generateParticipantToken,
   generateStreamTicket,
   hashBearerToken,
@@ -16,6 +20,8 @@ import {
   listWorkspacesForHumanJwt,
   PARTICIPANT_SCOPES,
   PARTICIPANT_TOKEN_PREFIX,
+  parseArtefactId,
+  parseArtefactVersionId,
   parseConnectionId,
   parseConnectionSecretId,
   parseConversationId,
@@ -25,6 +31,7 @@ import {
   parseScopes,
   parseWorkspaceId,
   toRlsBinding,
+  type ArtefactScanLookupStore,
   type CredentialLookupRow,
   type CredentialLookupStore,
   type HumanLookupRow,
@@ -32,6 +39,7 @@ import {
   type RequestSweepLookupStore,
   type StreamTicketConsumeRow,
   type WebhookBindingLookupStore,
+  type WorkerArtefactVersionLookupRow,
   type WorkerOutboxLookupRow,
   type WorkerRequestLookupRow,
 } from "../src/principal";
@@ -190,6 +198,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         contactId: "",
         outboxId: "",
         requestId: "",
+        artefactVersionId: "",
         authMode: "participant-token",
       });
     }
@@ -213,6 +222,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         contactId: CONTACT_A,
         outboxId: "",
         requestId: "",
+        artefactVersionId: "",
         authMode: "external-contact-token",
       });
     }
@@ -349,6 +359,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         contactId: "",
         outboxId: "",
         requestId: "",
+        artefactVersionId: "",
         authMode: "supabase-jwt",
       });
       expect(human.value.scopes).toEqual([...PARTICIPANT_SCOPES]);
@@ -372,6 +383,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         contactId: "",
         outboxId: OUTBOX_A,
         requestId: "",
+        artefactVersionId: "",
         authMode: "worker-task",
       });
     }
@@ -419,6 +431,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         contactId: "",
         outboxId: "",
         requestId: parsedReqId.value,
+        artefactVersionId: "",
         authMode: "worker-task",
       });
     }
@@ -909,5 +922,93 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     expect(parseInboundSigningSecret("whsec_not-valid-base64!!!").ok).toBe(
       false,
     );
+  });
+
+  test("[control:b12-worker-auth] parses Artefact IDs, computes SHA-256, and seals scan-artefact-version WorkerPrincipal", async () => {
+    const wsA = parseWorkspaceId(WORKSPACE_A);
+    const wsB = parseWorkspaceId(WORKSPACE_B);
+    expect(wsA.ok && wsB.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok) return;
+
+    const artId = generateArtefactId();
+    const verId = generateArtefactVersionId();
+    expect(parseArtefactId(artId.toUpperCase())).toEqual({
+      ok: true,
+      value: artId,
+    });
+    expect(parseArtefactVersionId(verId.toUpperCase())).toEqual({
+      ok: true,
+      value: verId,
+    });
+    expect(parseArtefactId("not-a-uuid").ok).toBe(false);
+    expect(parseArtefactVersionId("not-a-uuid").ok).toBe(false);
+    expect(computeSha256Hex(Buffer.from("hello world", "utf8"))).toBe(
+      "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9",
+    );
+
+    const scanStore: ArtefactScanLookupStore = {
+      async lookupArtefactVersionForWorker(_workspaceId, artefactVersionId) {
+        if (artefactVersionId !== verId) {
+          return { ok: true, value: undefined };
+        }
+        const row: WorkerArtefactVersionLookupRow = {
+          workspaceId: WORKSPACE_A,
+          artefactVersionId: verId,
+        };
+        return { ok: true, value: row };
+      },
+    };
+
+    const scanPrincipal = await authorizeWorkerArtefactScan(
+      scanStore,
+      wsA.value,
+      verId,
+    );
+    expect(scanPrincipal.ok).toBe(true);
+    if (scanPrincipal.ok) {
+      expect(isVerifiedPrincipal(scanPrincipal.value)).toBe(true);
+      expect(
+        isVerifiedPrincipal({ ...scanPrincipal.value, workspaceId: wsB.value }),
+      ).toBe(false);
+      expect(scanPrincipal.value.task).toBe("scan-artefact-version");
+      expect(toRlsBinding(scanPrincipal.value)).toEqual({
+        role: "nech_worker",
+        workspaceId: wsA.value,
+        principalKind: "worker",
+        participantId: "",
+        userId: "",
+        credentialId: "",
+        connectionId: "",
+        contactId: "",
+        outboxId: "",
+        requestId: "",
+        artefactVersionId: verId,
+        authMode: "worker-task",
+      });
+    }
+
+    expect(
+      await authorizeWorkerArtefactScan(scanStore, wsB.value, verId),
+    ).toEqual({
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "artefact version workspace mismatch",
+      },
+    });
+    expect(
+      await authorizeWorkerArtefactScan(
+        {
+          async lookupArtefactVersionForWorker() {
+            return { ok: true, value: undefined };
+          },
+        },
+        wsA.value,
+        verId,
+      ),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Forbidden", reason: "artefact version row not found" },
+    });
   });
 });

@@ -231,6 +231,7 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.contact_id', ${binding.contactId}, true),
           set_config('nech.outbox_id', ${binding.outboxId}, true),
           set_config('nech.request_id', ${binding.requestId}, true),
+          set_config('nech.artefact_version_id', ${binding.artefactVersionId}, true),
           set_config('nech.auth_mode', ${binding.authMode}, true)`,
       );
 
@@ -440,6 +441,7 @@ export async function bindWorkspace(
               );
               break;
             case "sweep-expired-requests":
+            case "scan-artefact-version":
               activePrincipal =
                 outboxRows.length === 0 && messageRows.length === 0;
               break;

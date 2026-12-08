@@ -2,6 +2,7 @@ import {
   createHash,
   createHmac,
   randomBytes,
+  randomUUID,
   timingSafeEqual,
 } from "node:crypto";
 import type { Result } from "./result";
@@ -42,6 +43,8 @@ export type OAuthFamilyId = Id<"OAuthFamily">;
 export type RequestId = Id<"Request">;
 export type RequestResponseId = Id<"RequestResponse">;
 export type RequestTransitionId = Id<"RequestTransition">;
+export type ArtefactId = Id<"Artefact">;
+export type ArtefactVersionId = Id<"ArtefactVersion">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
 
 export const PARTICIPANT_SCOPES = [
@@ -166,6 +169,36 @@ export function parseRequestTransitionId(
   return parseUuid(raw, "RequestTransition");
 }
 
+export function parseArtefactId(raw: string): Result<ArtefactId, string> {
+  return parseUuid(raw, "Artefact");
+}
+
+export function parseArtefactVersionId(
+  raw: string,
+): Result<ArtefactVersionId, string> {
+  return parseUuid(raw, "ArtefactVersion");
+}
+
+export function generateArtefactId(): ArtefactId {
+  const parsed = parseArtefactId(randomUUID());
+  if (!parsed.ok) {
+    throw new Error("generated artefact id failed format check");
+  }
+  return parsed.value;
+}
+
+export function generateArtefactVersionId(): ArtefactVersionId {
+  const parsed = parseArtefactVersionId(randomUUID());
+  if (!parsed.ok) {
+    throw new Error("generated artefact version id failed format check");
+  }
+  return parsed.value;
+}
+
+export function computeSha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
 function isIdempotencyKey(value: string): value is IdempotencyKey {
   return value.length >= 1 && value.length <= 256;
 }
@@ -246,8 +279,16 @@ export interface RequestSweepWorkerPrincipal extends VerifiedWorkspace {
   readonly requestId: RequestId;
 }
 
+export interface ArtefactScanWorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "scan-artefact-version";
+  readonly artefactVersionId: ArtefactVersionId;
+}
+
 export type WorkerPrincipal =
-  DeliveryWorkerPrincipal | RequestSweepWorkerPrincipal;
+  | DeliveryWorkerPrincipal
+  | RequestSweepWorkerPrincipal
+  | ArtefactScanWorkerPrincipal;
 
 export type ParticipantPrincipal =
   HumanPrincipal | MachinePrincipal | ExternalContactPrincipal;
@@ -320,6 +361,18 @@ export interface RequestSweepLookupStore {
     workspaceId: WorkspaceId,
     requestId: RequestId,
   ): Promise<Result<WorkerRequestLookupRow | undefined, AuthFailure>>;
+}
+
+export interface WorkerArtefactVersionLookupRow {
+  readonly workspaceId: string;
+  readonly artefactVersionId: string;
+}
+
+export interface ArtefactScanLookupStore {
+  lookupArtefactVersionForWorker(
+    workspaceId: WorkspaceId,
+    artefactVersionId: ArtefactVersionId,
+  ): Promise<Result<WorkerArtefactVersionLookupRow | undefined, AuthFailure>>;
 }
 
 export interface StreamTicketConsumeRow {
@@ -1117,6 +1170,58 @@ export async function authorizeWorkerRequest(
   };
 }
 
+export async function authorizeWorkerArtefactScan(
+  store: ArtefactScanLookupStore,
+  workspaceId: WorkspaceId,
+  artefactVersionId: ArtefactVersionId,
+): Promise<Result<ArtefactScanWorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupArtefactVersionForWorker(
+    workspaceId,
+    artefactVersionId,
+  );
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "artefact version row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedVersion = parseArtefactVersionId(row.artefactVersionId);
+  if (!parsedWorkspace.ok || !parsedVersion.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "invalid artefact version lookup row",
+      },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedVersion.value !== artefactVersionId
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "artefact version workspace mismatch",
+      },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "scan-artefact-version" as const,
+      artefactVersionId: parsedVersion.value,
+    }),
+  };
+}
+
 export async function authenticateWebhookBinding(
   store: WebhookBindingLookupStore,
   connectionId: ConnectionId,
@@ -1212,6 +1317,7 @@ export interface RlsBinding {
   readonly contactId: string;
   readonly outboxId: string;
   readonly requestId: string;
+  readonly artefactVersionId: string;
   readonly authMode: string;
 }
 
@@ -1229,6 +1335,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         contactId: "",
         outboxId: "",
         requestId: "",
+        artefactVersionId: "",
         authMode: "supabase-jwt",
       };
     case "machine":
@@ -1243,6 +1350,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         contactId: "",
         outboxId: "",
         requestId: "",
+        artefactVersionId: "",
         authMode: "participant-token",
       };
     case "external-contact":
@@ -1257,6 +1365,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         contactId: principal.contactId,
         outboxId: "",
         requestId: "",
+        artefactVersionId: "",
         authMode: "external-contact-token",
       };
     case "worker": {
@@ -1273,6 +1382,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             contactId: "",
             outboxId: principal.outboxId,
             requestId: "",
+            artefactVersionId: "",
             authMode: "worker-task",
           };
         case "sweep-expired-requests":
@@ -1287,6 +1397,22 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             contactId: "",
             outboxId: "",
             requestId: principal.requestId,
+            artefactVersionId: "",
+            authMode: "worker-task",
+          };
+        case "scan-artefact-version":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: "",
+            requestId: "",
+            artefactVersionId: principal.artefactVersionId,
             authMode: "worker-task",
           };
         default: {
