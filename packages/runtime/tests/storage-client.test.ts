@@ -6,9 +6,11 @@ import {
   readLocalSupabaseStorageEnv,
   signTestJwt,
 } from "../../db/tests/test-env";
+import { Cause, Effect, Exit } from "effect";
 import {
   createMemoryArtefactObjectStore,
   createSupabaseArtefactObjectStore,
+  makeArtefactObjectStoreService,
   parseConfiguredStorageOrigin,
   resolveSupabaseStorageConfigFromEnv,
   runConfiguredStorageRequest,
@@ -145,6 +147,36 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
       ok: false,
       error: { _tag: "ObjectTooLarge", maxBytes: 512 },
     });
+
+    const throwSentinel = "sb_secret_thrown_object_store_999111";
+    const throwingService = makeArtefactObjectStoreService({
+      ensurePrivateBucket: async () => {
+        throw new Error(`boom ${throwSentinel}`);
+      },
+      putObject: async () => {
+        throw new Error(`boom ${throwSentinel}`);
+      },
+      getObject: async () => {
+        throw new Error(`boom ${throwSentinel}`);
+      },
+      deleteObject: async () => {
+        throw new Error(`boom ${throwSentinel}`);
+      },
+    });
+    const thrownExit = await Effect.runPromiseExit(
+      throwingService.getObject("artefacts", "k"),
+    );
+    expect(Exit.isFailure(thrownExit)).toBe(true);
+    if (Exit.isFailure(thrownExit)) {
+      const fail = Cause.findFail(thrownExit.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("StorageUnavailable");
+        if (fail.success.error._tag === "StorageUnavailable") {
+          expect(fail.success.error.reason).not.toContain(throwSentinel);
+        }
+      }
+    }
 
     const unreachableOrigin = parseConfiguredStorageOrigin(
       "http://127.0.0.1:1",

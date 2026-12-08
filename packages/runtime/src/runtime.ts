@@ -921,6 +921,7 @@ export interface CreateProcessRuntimeOptions {
   readonly deliveryNotifyTimeoutMs?: number | undefined;
   readonly maxInFlightDeliveryNotifications?: number | undefined;
   readonly onDeliveryNotifyError?: ((reason: string) => void) | undefined;
+  readonly onArtefactScanNotifyError?: ((reason: string) => void) | undefined;
 }
 
 export function createProcessRuntime(
@@ -944,6 +945,8 @@ export function createProcessRuntime(
       ? runtimeOptions.maxInFlightDeliveryNotifications
       : DEFAULT_MAX_IN_FLIGHT_DELIVERY_NOTIFICATIONS;
   const onDeliveryNotifyError = runtimeOptions?.onDeliveryNotifyError;
+  const onArtefactScanNotifyError =
+    runtimeOptions?.onArtefactScanNotifyError ?? onDeliveryNotifyError;
   const activeNotifyControllers = new Set<AbortController>();
 
   const runEffect = async <A, E>(
@@ -1000,17 +1003,19 @@ export function createProcessRuntime(
     return exitToResult(exit, fallbackMessage);
   };
 
-  const enqueueDeliveryNotification = (
-    notification: DeliveryEnqueueNotification,
+  const enqueuePostCommitNotification = <N>(
+    label: string,
+    notifier:
+      ((notification: N, signal: AbortSignal) => Promise<void>) | undefined,
+    onError: ((reason: string) => void) | undefined,
+    notification: N,
   ): Effect.Effect<void> => {
-    if (deliveryNotifier === undefined) {
+    if (notifier === undefined) {
       return Effect.void;
     }
     return Effect.suspend(() => {
       if (activeNotifyControllers.size >= maxInFlightDeliveryNotifications) {
-        onDeliveryNotifyError?.(
-          "delivery notification concurrency limit reached; deferred to sweeper",
-        );
+        onError?.(`${label} concurrency limit reached; deferred to sweeper`);
         return Effect.void;
       }
       const controller = new AbortController();
@@ -1024,13 +1029,13 @@ export function createProcessRuntime(
                 controller.abort();
                 reject(
                   new Error(
-                    `delivery notification timed out after ${deliveryNotifyTimeoutMs}ms`,
+                    `${label} timed out after ${deliveryNotifyTimeoutMs}ms`,
                   ),
                 );
               }, deliveryNotifyTimeoutMs);
             });
             const notifyPromise = Promise.resolve().then(() =>
-              deliveryNotifier(notification, controller.signal),
+              notifier(notification, controller.signal),
             );
             notifyPromise
               .catch(() => undefined)
@@ -1052,7 +1057,7 @@ export function createProcessRuntime(
         }).pipe(
           Effect.catch((redacted) =>
             Effect.sync(() => {
-              onDeliveryNotifyError?.(redacted);
+              onError?.(redacted);
             }),
           ),
         ),
@@ -1060,65 +1065,25 @@ export function createProcessRuntime(
     });
   };
 
+  const enqueueDeliveryNotification = (
+    notification: DeliveryEnqueueNotification,
+  ): Effect.Effect<void> =>
+    enqueuePostCommitNotification(
+      "delivery notification",
+      deliveryNotifier,
+      onDeliveryNotifyError,
+      notification,
+    );
+
   const enqueueArtefactScanNotification = (
     notification: ArtefactScanNotification,
-  ): Effect.Effect<void> => {
-    if (artefactScanNotifier === undefined) {
-      return Effect.void;
-    }
-    return Effect.suspend(() => {
-      if (activeNotifyControllers.size >= maxInFlightDeliveryNotifications) {
-        onDeliveryNotifyError?.(
-          "artefact scan notification concurrency limit reached; deferred to sweeper",
-        );
-        return Effect.void;
-      }
-      const controller = new AbortController();
-      activeNotifyControllers.add(controller);
-      return Effect.forkDetach(
-        Effect.tryPromise({
-          try: async () => {
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            const timeoutPromise = new Promise<never>((_resolve, reject) => {
-              timer = setTimeout(() => {
-                controller.abort();
-                reject(
-                  new Error(
-                    `artefact scan notification timed out after ${deliveryNotifyTimeoutMs}ms`,
-                  ),
-                );
-              }, deliveryNotifyTimeoutMs);
-            });
-            const notifyPromise = Promise.resolve().then(() =>
-              artefactScanNotifier(notification, controller.signal),
-            );
-            notifyPromise
-              .catch(() => undefined)
-              .finally(() => {
-                activeNotifyControllers.delete(controller);
-              });
-            try {
-              await Promise.race([notifyPromise, timeoutPromise]);
-            } finally {
-              if (timer !== undefined) {
-                clearTimeout(timer);
-              }
-            }
-          },
-          catch: (error) =>
-            redactSecrets(
-              error instanceof Error ? error.message : String(error),
-            ),
-        }).pipe(
-          Effect.catch((redacted) =>
-            Effect.sync(() => {
-              onDeliveryNotifyError?.(redacted);
-            }),
-          ),
-        ),
-      ).pipe(Effect.asVoid);
-    });
-  };
+  ): Effect.Effect<void> =>
+    enqueuePostCommitNotification(
+      "artefact scan notification",
+      artefactScanNotifier,
+      onArtefactScanNotifyError,
+      notification,
+    );
 
   const runRequestTransition = (
     principal: ParticipantPrincipal,
@@ -2233,7 +2198,8 @@ export function createProcessRuntime(
           )
         : input.versionNumber !== undefined &&
             (!Number.isSafeInteger(input.versionNumber) ||
-              input.versionNumber < 1)
+              input.versionNumber < 1 ||
+              input.versionNumber > 2_147_483_647)
           ? Effect.fail(
               new InvalidInput({
                 reason: "versionNumber must be a positive integer",

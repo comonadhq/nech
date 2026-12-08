@@ -1006,6 +1006,14 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
         );
       },
       artefactScanNotifier,
+      onArtefactScanNotifyError: (reason) => {
+        console.error(
+          `artefact scan notification failed: ${redactSecrets(reason, [
+            ...(triggerSecretKey ? [triggerSecretKey] : []),
+            ...storageSentinels,
+          ])}`,
+        );
+      },
     },
   );
   const lookupStore = createPgCredentialLookupStore(rlsDb);

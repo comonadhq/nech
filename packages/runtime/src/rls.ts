@@ -188,6 +188,7 @@ import {
   type WorkspaceShellSnapshot,
 } from "@nech/domain";
 import { Effect, Exit, Fiber, Layer } from "effect";
+import { redactSecrets } from "./redaction";
 import type {
   ArtefactObjectStoreClient,
   ArtefactObjectStoreError,
@@ -1797,14 +1798,16 @@ function mapObjectStoreError(error: ArtefactObjectStoreError) {
 export function makeArtefactObjectStoreService(
   client: ArtefactObjectStoreClient,
 ): ArtefactObjectStoreService {
+  const mapThrown = (err: unknown): StorageUnavailable =>
+    new StorageUnavailable({
+      reason: redactSecrets(err instanceof Error ? err.message : String(err)),
+    });
+
   return {
     ensurePrivateBucket: (bucket) =>
       Effect.tryPromise({
         try: () => client.ensurePrivateBucket(bucket),
-        catch: (err) =>
-          new StorageUnavailable({
-            reason: err instanceof Error ? err.message : String(err),
-          }),
+        catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>
           res.ok
@@ -1823,10 +1826,7 @@ export function makeArtefactObjectStoreService(
     putObject: (input) =>
       Effect.tryPromise({
         try: () => client.putObject(input),
-        catch: (err) =>
-          new StorageUnavailable({
-            reason: err instanceof Error ? err.message : String(err),
-          }),
+        catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) => {
           if (res.ok) return Effect.void;
@@ -1843,10 +1843,7 @@ export function makeArtefactObjectStoreService(
     getObject: (bucket, objectKey, maxBytes) =>
       Effect.tryPromise({
         try: () => client.getObject(bucket, objectKey, maxBytes),
-        catch: (err) =>
-          new StorageUnavailable({
-            reason: err instanceof Error ? err.message : String(err),
-          }),
+        catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>
           res.ok
@@ -1858,10 +1855,7 @@ export function makeArtefactObjectStoreService(
     deleteObject: (bucket, objectKey) =>
       Effect.tryPromise({
         try: () => client.deleteObject(bucket, objectKey),
-        catch: (err) =>
-          new StorageUnavailable({
-            reason: err instanceof Error ? err.message : String(err),
-          }),
+        catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>
           res.ok

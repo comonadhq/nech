@@ -36,6 +36,7 @@ export function createConfiguredArtefactScanRuntime(
   overrides?: CreateConfiguredArtefactScanRuntimeOverrides,
 ): {
   readonly runtime: ArtefactScanProcessRuntime;
+  readonly sentinels: readonly string[];
   readonly close: () => Promise<void>;
 } {
   const { workerDatabaseUrl } = parseWorkerDatabaseEnv(env);
@@ -65,6 +66,7 @@ export function createConfiguredArtefactScanRuntime(
   });
   return {
     runtime,
+    sentinels,
     close: async () => {
       await runtime.dispose();
       await db.close();
@@ -72,16 +74,26 @@ export function createConfiguredArtefactScanRuntime(
   };
 }
 
-let sharedArtefactScanRuntime: ArtefactScanProcessRuntime | undefined;
+let sharedArtefactScanHandle:
+  | {
+      readonly runtime: ArtefactScanProcessRuntime;
+      readonly sentinels: readonly string[];
+    }
+  | undefined;
 
-function getOrCreateArtefactScanRuntime(): ArtefactScanProcessRuntime {
-  if (sharedArtefactScanRuntime !== undefined) {
-    return sharedArtefactScanRuntime;
+function getOrCreateArtefactScanHandle(): {
+  readonly runtime: ArtefactScanProcessRuntime;
+  readonly sentinels: readonly string[];
+} {
+  if (sharedArtefactScanHandle !== undefined) {
+    return sharedArtefactScanHandle;
   }
-  sharedArtefactScanRuntime = createConfiguredArtefactScanRuntime(
-    process.env,
-  ).runtime;
-  return sharedArtefactScanRuntime;
+  const configured = createConfiguredArtefactScanRuntime(process.env);
+  sharedArtefactScanHandle = {
+    runtime: configured.runtime,
+    sentinels: configured.sentinels,
+  };
+  return sharedArtefactScanHandle;
 }
 
 export const scanArtefactVersionTask = task({
@@ -92,13 +104,13 @@ export const scanArtefactVersionTask = task({
     readonly workspaceId: string;
     readonly artefactVersionId: string;
   }): Promise<ScanArtefactVersionResult> => {
-    const runtime = getOrCreateArtefactScanRuntime();
+    const { runtime, sentinels } = getOrCreateArtefactScanHandle();
     const result = await runtime.runScanVersion(payload);
     if (result.ok) {
       return result.value;
     }
     throw new Error(
-      `${result.error._tag}: ${redactSecrets(result.error.reason)}`,
+      `${result.error._tag}: ${redactSecrets(result.error.reason, sentinels)}`,
     );
   },
 });
@@ -108,13 +120,13 @@ export const sweepPendingArtefactScansTask = schedules.task({
   cron: "* * * * *",
   maxDuration: ARTEFACT_SCAN_TASK_MAX_DURATION_SECONDS,
   run: async (): Promise<ArtefactSweepResult> => {
-    const runtime = getOrCreateArtefactScanRuntime();
+    const { runtime, sentinels } = getOrCreateArtefactScanHandle();
     const result = await runtime.runArtefactSweep();
     if (result.ok) {
       return result.value;
     }
     throw new Error(
-      `${result.error._tag}: ${redactSecrets(result.error.reason)}`,
+      `${result.error._tag}: ${redactSecrets(result.error.reason, sentinels)}`,
     );
   },
 });
