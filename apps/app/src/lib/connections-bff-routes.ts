@@ -4,6 +4,8 @@ import type {
 } from "@nech/contracts";
 import type { NextRequest, NextResponse } from "next/server";
 import {
+  listConnectionCredentials,
+  listConnectionSigningSecrets,
   revokeConnectionCredential,
   revokeConnectionSigningSecret,
   rotateConnectionCredential,
@@ -25,6 +27,26 @@ const SECRET_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
 
 export interface ConnectionsBffDeps {
   readonly resolveAdmin: typeof resolveWorkspaceAdminRouteContext;
+  readonly listCredentials: (
+    accessToken: string,
+    workspaceId: string,
+    connectionId: string,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<
+    ApiCallResult<{
+      readonly credentials: readonly { readonly credentialId: string }[];
+    }>
+  >;
+  readonly listSigningSecrets: (
+    accessToken: string,
+    workspaceId: string,
+    connectionId: string,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<
+    ApiCallResult<{
+      readonly secrets: readonly { readonly secretId: string }[];
+    }>
+  >;
   readonly rotateCredential: (
     accessToken: string,
     workspaceId: string,
@@ -47,6 +69,8 @@ export interface ConnectionsBffDeps {
 
 const DEFAULT_DEPS: ConnectionsBffDeps = {
   resolveAdmin: resolveWorkspaceAdminRouteContext,
+  listCredentials: listConnectionCredentials,
+  listSigningSecrets: listConnectionSigningSecrets,
   rotateCredential: rotateConnectionCredential,
   revokeCredential: revokeConnectionCredential,
   revokeSigningSecret: revokeConnectionSigningSecret,
@@ -109,6 +133,26 @@ export async function handleRotateCredentialPost(
     }
   }
 
+  const listed = await deps.listCredentials(
+    resolved.accessToken,
+    resolved.workspaceId,
+    connectionId,
+    { signal: request.signal },
+  );
+  if (!listed.ok) {
+    return relayApiResult(listed, SECRET_RESPONSE_HEADERS);
+  }
+  if (
+    !listed.data.credentials.some((item) => item.credentialId === credentialId)
+  ) {
+    return jsonError(
+      404,
+      "CONVERSATION_UNAVAILABLE",
+      "credential not found for connection",
+      SECRET_RESPONSE_HEADERS,
+    );
+  }
+
   const result = await deps.rotateCredential(
     resolved.accessToken,
     resolved.workspaceId,
@@ -166,6 +210,25 @@ export async function handleRevokeCredentialPost(
     }
   }
 
+  const listed = await deps.listCredentials(
+    resolved.accessToken,
+    resolved.workspaceId,
+    connectionId,
+    { signal: request.signal },
+  );
+  if (!listed.ok) {
+    return relayApiResult(listed);
+  }
+  if (
+    !listed.data.credentials.some((item) => item.credentialId === credentialId)
+  ) {
+    return jsonError(
+      404,
+      "CONVERSATION_UNAVAILABLE",
+      "credential not found for connection",
+    );
+  }
+
   const result = await deps.revokeCredential(
     resolved.accessToken,
     resolved.workspaceId,
@@ -197,6 +260,23 @@ export async function handleRevokeSigningSecretPost(
 
   const resolved = await deps.resolveAdmin(workspaceSlug, request.signal);
   if (!resolved.ok) return resolved.response;
+
+  const listed = await deps.listSigningSecrets(
+    resolved.accessToken,
+    resolved.workspaceId,
+    connectionId,
+    { signal: request.signal },
+  );
+  if (!listed.ok) {
+    return relayApiResult(listed);
+  }
+  if (!listed.data.secrets.some((item) => item.secretId === secretId)) {
+    return jsonError(
+      404,
+      "CONVERSATION_UNAVAILABLE",
+      "signing secret not found for connection",
+    );
+  }
 
   const result = await deps.revokeSigningSecret(
     resolved.accessToken,

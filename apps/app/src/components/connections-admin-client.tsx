@@ -266,9 +266,6 @@ export function ConnectionsAdminClient({
   >("dead_letter");
   const [deliveryConnectionFilter, setDeliveryConnectionFilter] =
     React.useState<string>("all");
-  const [deliveryCursor, setDeliveryCursor] = React.useState<
-    string | undefined
-  >(undefined);
   const [deliveries, setDeliveries] = React.useState<
     readonly DeliverySummaryDto[]
   >([]);
@@ -285,6 +282,11 @@ export function ConnectionsAdminClient({
   );
   const [redrivingKey, setRedrivingKey] = React.useState<string | null>(null);
 
+  const detailRequestSeqRef = React.useRef(0);
+  const detailAbortRef = React.useRef<AbortController | null>(null);
+  const deliveriesRequestSeqRef = React.useRef(0);
+  const deliveriesAbortRef = React.useRef<AbortController | null>(null);
+
   const clearEphemeralSecret = React.useCallback((): void => {
     setEphemeralSecret(null);
     setCopyFeedback(null);
@@ -292,6 +294,8 @@ export function ConnectionsAdminClient({
 
   React.useEffect(() => {
     return () => {
+      detailAbortRef.current?.abort();
+      deliveriesAbortRef.current?.abort();
       setEphemeralSecret(null);
     };
   }, []);
@@ -340,6 +344,12 @@ export function ConnectionsAdminClient({
 
   const loadSelectedConnectionDetails = React.useCallback(
     async (connectionId: string): Promise<void> => {
+      detailAbortRef.current?.abort();
+      const controller = new AbortController();
+      detailAbortRef.current = controller;
+      const requestSeq = detailRequestSeqRef.current + 1;
+      detailRequestSeqRef.current = requestSeq;
+
       setLoadingCredentials(true);
       setLoadingSecrets(true);
       setCredentialsError(null);
@@ -352,6 +362,7 @@ export function ConnectionsAdminClient({
               method: "GET",
               cache: "no-store",
               headers: { accept: "application/json" },
+              signal: controller.signal,
             },
           ),
           fetch(
@@ -360,6 +371,7 @@ export function ConnectionsAdminClient({
               method: "GET",
               cache: "no-store",
               headers: { accept: "application/json" },
+              signal: controller.signal,
             },
           ),
         ]);
@@ -367,6 +379,12 @@ export function ConnectionsAdminClient({
           readJsonSafely(credRes),
           readJsonSafely(secRes),
         ]);
+        if (
+          controller.signal.aborted ||
+          requestSeq !== detailRequestSeqRef.current
+        ) {
+          return;
+        }
         if (!credRes.ok) {
           setCredentialsError(
             readApiError(credData, "Unable to load connection credentials."),
@@ -391,10 +409,18 @@ export function ConnectionsAdminClient({
           }
         }
       } catch {
+        if (
+          controller.signal.aborted ||
+          requestSeq !== detailRequestSeqRef.current
+        ) {
+          return;
+        }
         setCredentialsError("Network error while loading connection details.");
       } finally {
-        setLoadingCredentials(false);
-        setLoadingSecrets(false);
+        if (requestSeq === detailRequestSeqRef.current) {
+          setLoadingCredentials(false);
+          setLoadingSecrets(false);
+        }
       }
     },
     [encodedSlug],
@@ -402,6 +428,8 @@ export function ConnectionsAdminClient({
 
   React.useEffect(() => {
     if (selectedConnectionId === null) {
+      detailAbortRef.current?.abort();
+      detailRequestSeqRef.current += 1;
       setCredentials([]);
       setSecrets([]);
       return;
@@ -416,6 +444,12 @@ export function ConnectionsAdminClient({
       readonly beforeDeliveryId?: string | undefined;
       readonly append: boolean;
     }): Promise<void> => {
+      deliveriesAbortRef.current?.abort();
+      const controller = new AbortController();
+      deliveriesAbortRef.current = controller;
+      const requestSeq = deliveriesRequestSeqRef.current + 1;
+      deliveriesRequestSeqRef.current = requestSeq;
+
       setLoadingDeliveries(true);
       setDeliveriesError(null);
       try {
@@ -436,8 +470,15 @@ export function ConnectionsAdminClient({
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },
+          signal: controller.signal,
         });
         const data = await readJsonSafely(res);
+        if (
+          controller.signal.aborted ||
+          requestSeq !== deliveriesRequestSeqRef.current
+        ) {
+          return;
+        }
         if (!res.ok) {
           setDeliveriesError(
             readApiError(data, "Unable to load outbound deliveries."),
@@ -456,9 +497,17 @@ export function ConnectionsAdminClient({
           setNextDeliveryCursor(parsed.nextBeforeDeliveryId);
         }
       } catch {
+        if (
+          controller.signal.aborted ||
+          requestSeq !== deliveriesRequestSeqRef.current
+        ) {
+          return;
+        }
         setDeliveriesError("Network error while loading deliveries.");
       } finally {
-        setLoadingDeliveries(false);
+        if (requestSeq === deliveriesRequestSeqRef.current) {
+          setLoadingDeliveries(false);
+        }
       }
     },
     [encodedSlug],
@@ -469,20 +518,21 @@ export function ConnectionsAdminClient({
     void loadDeliveriesPage({
       status: deliveryStatusFilter,
       connectionId: deliveryConnectionFilter,
-      beforeDeliveryId: deliveryCursor,
       append: false,
     });
   }, [
     activeTab,
     deliveryStatusFilter,
     deliveryConnectionFilter,
-    deliveryCursor,
     loadDeliveriesPage,
   ]);
 
   function handleSelectConnection(connectionId: string): void {
     clearEphemeralSecret();
+    setInboundSecretInput("");
     setConnectionsNotice(null);
+    setCredentials([]);
+    setSecrets([]);
     setSelectedConnectionId(connectionId);
   }
 
@@ -502,14 +552,12 @@ export function ConnectionsAdminClient({
     ) {
       return;
     }
-    setDeliveryCursor(undefined);
     setNextDeliveryCursor(null);
     setRedriveSummary(null);
     setDeliveryStatusFilter(next);
   }
 
   function handleConnectionFilterChange(next: string): void {
-    setDeliveryCursor(undefined);
     setNextDeliveryCursor(null);
     setRedriveSummary(null);
     setDeliveryConnectionFilter(next);
@@ -924,7 +972,6 @@ export function ConnectionsAdminClient({
           `Redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
         );
       }
-      setDeliveryCursor(undefined);
       await loadDeliveriesPage({
         status: deliveryStatusFilter,
         connectionId: deliveryConnectionFilter,
@@ -968,7 +1015,6 @@ export function ConnectionsAdminClient({
           `Batch redrive complete — redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
         );
       }
-      setDeliveryCursor(undefined);
       await loadDeliveriesPage({
         status: deliveryStatusFilter,
         connectionId: deliveryConnectionFilter,
@@ -1768,7 +1814,6 @@ export function ConnectionsAdminClient({
                       type="button"
                       variant="secondary"
                       onClick={() => {
-                        setDeliveryCursor(undefined);
                         void loadDeliveriesPage({
                           status: deliveryStatusFilter,
                           connectionId: deliveryConnectionFilter,

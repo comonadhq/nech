@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import {
   handleRevokeCredentialPost,
+  handleRevokeSigningSecretPost,
   handleRotateCredentialPost,
   type ConnectionsBffDeps,
 } from "../src/lib/connections-bff-routes";
@@ -165,6 +166,16 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
         participantId: "44444444-4444-4444-8444-444444444444",
         role: "owner",
       }),
+      listCredentials: async () => ({
+        ok: true,
+        status: 200,
+        data: { credentials: [{ credentialId: credId }] },
+      }),
+      listSigningSecrets: async () => ({
+        ok: true,
+        status: 200,
+        data: { secrets: [] },
+      }),
       rotateCredential: async (_token, _ws, input) => {
         capturedRotate.push(input);
         return { ok: true, status: 200, data: { ok: true } };
@@ -240,5 +251,79 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
       deps,
     );
     expect(malformedRes.status).toBe(400);
+  });
+
+  test("credential and signing-secret BFF mutation routes verify connectionId ownership", async () => {
+    const connA = "11111111-1111-4111-8111-111111111111";
+    const connB = "55555555-5555-4555-8555-555555555555";
+    const credA = "22222222-2222-4222-8222-222222222222";
+    const secretA = "66666666-6666-4666-8666-666666666666";
+    let mutated = 0;
+    const deps: ConnectionsBffDeps = {
+      resolveAdmin: async () => ({
+        ok: true,
+        accessToken: "token",
+        workspaceId: "33333333-3333-4333-8333-333333333333",
+        participantId: "44444444-4444-4444-8444-444444444444",
+        role: "owner",
+      }),
+      listCredentials: async (_token, _ws, connectionId) => ({
+        ok: true,
+        status: 200,
+        data: {
+          credentials: connectionId === connA ? [{ credentialId: credA }] : [],
+        },
+      }),
+      listSigningSecrets: async (_token, _ws, connectionId) => ({
+        ok: true,
+        status: 200,
+        data: {
+          secrets: connectionId === connA ? [{ secretId: secretA }] : [],
+        },
+      }),
+      rotateCredential: async () => {
+        mutated += 1;
+        return { ok: true, status: 200, data: { ok: true } };
+      },
+      revokeCredential: async () => {
+        mutated += 1;
+        return { ok: true, status: 200, data: { ok: true } };
+      },
+      revokeSigningSecret: async () => {
+        mutated += 1;
+        return { ok: true, status: 200, data: { ok: true } };
+      },
+    };
+
+    const crossRotate = await handleRotateCredentialPost(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme/connections/${connB}/credentials/${credA}/rotate`,
+        { method: "POST", headers: { origin: DEFAULT_WEB_ORIGIN } },
+      ),
+      { workspaceSlug: "acme", connectionId: connB, credentialId: credA },
+      deps,
+    );
+    expect(crossRotate.status).toBe(404);
+
+    const crossRevokeCred = await handleRevokeCredentialPost(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme/connections/${connB}/credentials/${credA}/revoke`,
+        { method: "POST", headers: { origin: DEFAULT_WEB_ORIGIN } },
+      ),
+      { workspaceSlug: "acme", connectionId: connB, credentialId: credA },
+      deps,
+    );
+    expect(crossRevokeCred.status).toBe(404);
+
+    const crossRevokeSecret = await handleRevokeSigningSecretPost(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme/connections/${connB}/secrets/${secretA}/revoke`,
+        { method: "POST", headers: { origin: DEFAULT_WEB_ORIGIN } },
+      ),
+      { workspaceSlug: "acme", connectionId: connB, secretId: secretA },
+      deps,
+    );
+    expect(crossRevokeSecret.status).toBe(404);
+    expect(mutated).toBe(0);
   });
 });
