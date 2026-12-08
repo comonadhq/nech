@@ -181,7 +181,7 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
     };
   }
 
-  test("attaches clean artefacts to messages, preserves artefact_ref blocks across edits, rejects forged ref blocks and missing artefacts:read scope", async () => {
+  test("[control:b13-feed-cards-api] attaches clean artefacts to messages, preserves artefact_ref blocks across edits, rejects forged ref blocks and missing artefacts:read scope", async () => {
     const pubRes = await app.fetch(
       new Request("http://localhost/v1/artefacts", {
         method: "POST",
@@ -304,7 +304,7 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
     });
   });
 
-  test("runs full Handoff REST lifecycle, deterministic requester-scoped ZIP export -> scan -> download, and blocks bystander from restricted ZIP artefact", async () => {
+  test("[control:b13-doors-parity] runs full Handoff REST lifecycle, deterministic requester-scoped ZIP export -> scan -> download, and blocks bystander from restricted ZIP artefact", async () => {
     const privPub = await app.fetch(
       new Request("http://localhost/v1/artefacts", {
         method: "POST",

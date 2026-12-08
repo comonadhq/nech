@@ -258,7 +258,7 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
     await admin.end({ timeout: 5 });
   });
 
-  test("enforces dual-party source membership, supports archived read-only source evidence, and applies access_lost-first redaction over deleted/revoked/quarantined", async () => {
+  test("[control:b13-redaction-safety] enforces dual-party source membership, supports archived read-only source evidence, and applies access_lost-first redaction over deleted/revoked/quarantined", async () => {
     const privMsg = await appendMessage(rlsDb, owner, {
       conversationId: privateSrcConvId,
       idempotencyKey: must(parseIdempotencyKey(`priv-msg-${randomUUID()}`)),
@@ -438,7 +438,7 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
     }
   });
 
-  test("executes full 7-state lifecycle, server-built artefact_ref message attachments preserved on text edit, requester-scoped export completion, M4 NOTIFY <= 220B, and 0-deadlock concurrent multi-conversation handoffs", async () => {
+  test("[control:b13-state-fencing] [control:b13-no-deadlock] executes full 7-state lifecycle, server-built artefact_ref message attachments preserved on text edit, requester-scoped export completion, M4 NOTIFY <= 220B, and 0-deadlock concurrent multi-conversation handoffs", async () => {
     const notifications: { raw: string; parsed: RealtimeNotification }[] = [];
     const listener = await createRealtimeListener({
       connectionString: RUNTIME_URL,

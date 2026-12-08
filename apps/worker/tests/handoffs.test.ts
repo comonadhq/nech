@@ -145,7 +145,7 @@ describe("apps/worker B13 secret-free handoff ZIP export worker and sweep", () =
     await admin.end({ timeout: 5 });
   });
 
-  test("boots without NECH_SECRET_KEYS, exports byte-deterministic ZIP, and hands off to B12 scanner", async () => {
+  test("[control:b13-worker-export] boots without NECH_SECRET_KEYS, exports byte-deterministic ZIP, and hands off to B12 scanner", async () => {
     expect(HANDOFF_EXPORT_TASK_MAX_DURATION_SECONDS).toBe(60);
     expect(exportHandoffZipTask.id).toBe("export-handoff-zip");
     expect(sweepHandoffExportsTask.id).toBe("sweep-handoff-exports");

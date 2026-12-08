@@ -89,7 +89,7 @@ const BASE_VIEW: WorkspaceShellView = {
 };
 
 describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments, and BFF guards", () => {
-  test("[control:b13-web-bff] sanitizeReturnUrl allows M4 workspace paths with canonical UUID query params and blocks traversal or arbitrary params", () => {
+  test("[control:b13-web-return-url] sanitizeReturnUrl allows M4 workspace paths with canonical UUID query params and blocks traversal or arbitrary params", () => {
     expect(sanitizeReturnUrl("/w/acme-hq/requests")).toBe(
       "/w/acme-hq/requests",
     );
@@ -118,7 +118,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     );
   });
 
-  test("[control:b13-web-bff] parses M4 SSE frames, handoff/artefact message blocks, edit revisions with artefact_ref, and clean attachable artefacts", () => {
+  test("[control:b13-web-models] parses M4 SSE frames, handoff/artefact message blocks, edit revisions with artefact_ref, and clean attachable artefacts", () => {
     expect(
       parseRealtimeEventFrame({
         event: "request.updated",

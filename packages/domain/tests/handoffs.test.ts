@@ -123,13 +123,11 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       '{"hello":"world"}\n',
     );
 
-    // Corrupted byte fails CRC-32 check
     const corrupted = new Uint8Array(zip1.value);
     const lastPayloadIdx = corrupted.length - 120;
     corrupted[lastPayloadIdx] = (corrupted[lastPayloadIdx] ?? 0) ^ 0xff;
     expect(readDeterministicZip(corrupted).ok).toBe(false);
 
-    // Zip-bomb guard rejects highly compressible payload exceeding uncompressed cap
     const bombPayload = Buffer.alloc(1024 * 1024, 0x41);
     const bombZip = createDeterministicZip([
       { path: "bomb.txt", bytes: bombPayload },
@@ -143,7 +141,6 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       expect(bombRead.ok).toBe(false);
     }
 
-    // Path traversal, backslash, control chars, drive letters, and duplicates refused
     expect(validateZipEntryPath("../secret.txt").ok).toBe(false);
     expect(validateZipEntryPath("/etc/passwd").ok).toBe(false);
     expect(validateZipEntryPath("files\\evil.txt").ok).toBe(false);
@@ -183,7 +180,6 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
     const artId = randomUUID();
     const verId = randomUUID();
 
-    // Deleted message + lost membership -> access_lost, NOT deleted, no messageId
     const lostDeletedMsg = evaluateHandoffItemVisibility({
       itemId,
       position: 1,
@@ -203,7 +199,6 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       reason: "access_lost",
     });
 
-    // Missing scope on revoked artefact -> access_lost, NOT revoked
     const noScopeRevokedArt = evaluateHandoffItemVisibility({
       itemId,
       position: 2,
@@ -224,7 +219,6 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       reason: "access_lost",
     });
 
-    // Active member with scope sees exact deleted / revoked / quarantined reasons
     expect(
       evaluateHandoffItemVisibility({
         itemId,
@@ -273,7 +267,6 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       }),
     ).toMatchObject({ redacted: true, reason: "quarantined" });
 
-    // Build full portable ZIP with schemaVersion nech.handoff.v1 and reserved memories: []
     const fileBytes = Buffer.from("Evidence body\n", "utf8");
     const fileSha = computeSha256Hex(fileBytes);
     const archivePath = buildHandoffArchivePath(2, "evidence.txt");
@@ -376,7 +369,6 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       "manifest.json",
     ]);
 
-    // Tampered file bytes fail SHA-256 check
     expect(
       buildDeterministicHandoffZip({
         manifest,
@@ -390,7 +382,6 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       }).ok,
     ).toBe(false);
 
-    // Command parsers & cursor codec
     const parsedCreate = await Effect.runPromiseExit(
       Schema.decodeUnknownEffect(CreateHandoffInputSchema)(
         {

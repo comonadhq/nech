@@ -337,7 +337,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     expect(createdAt.toISOString()).toBe("2026-12-13T00:00:00.000Z");
   });
 
-  test("builds byte-identical deterministic ZIP archives, cleans up orphan blobs on stale lease or error, and protects Storage write + DB commit inside Effect.uninterruptible", async () => {
+  test("[control:b13-deterministic-zip] [control:b13-export-pipeline] builds byte-identical deterministic ZIP archives, cleans up orphan blobs on stale lease or error, and protects Storage write + DB commit inside Effect.uninterruptible", async () => {
     const wsId = must(parseWorkspaceId(randomUUID()));
     const convId = must(parseConversationId(randomUUID()));
     const senderId = must(parseParticipantId(randomUUID()));

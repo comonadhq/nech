@@ -4105,8 +4105,6 @@ select is(
   'all 11 B12 artefact RPCs are declared volatile'
 );
 
--- B13: Handoffs, deterministic ZIP exports, requester-scoped artefacts, feed attachments, and M4 realtime
-
 select is(
   (
     select count(*)::integer
@@ -4194,7 +4192,6 @@ select throws_ok($$select * from private.create_handoff_in_tx('70000000-0000-400
 select throws_ok($$select * from private.list_due_handoff_exports_for_worker(null, null, 10)$$, '42501', null, 'nech_worker cannot execute list_due_handoff_exports_for_worker');
 reset role;
 
--- Prepare clean artefact in general channel for B13 attachment + handoff tests
 select set_config('pgtap.b13_art_id', '91000000-0000-4000-8000-000000000013', true);
 select set_config('pgtap.b13_ver_id', '92000000-0000-4000-8000-000000000013', true);
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -4222,7 +4219,6 @@ select private.publish_artefact_version_in_tx(
   'pgtap-b13-art-1'
 );
 
--- Pending artefact cannot be attached to a message yet
 select is(
   (
     select outcome
@@ -4244,7 +4240,6 @@ select is(
   'append_message_in_tx rejects attaching pending artefact version'
 );
 
--- Client cannot forge artefact_ref or handoff_ref blocks in messages.send
 select is(
   (
     select outcome
@@ -4279,7 +4274,6 @@ select is(
 );
 reset role;
 
--- Scan the B13 artefact clean via worker
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'worker', true);
 select set_config('nech.artefact_version_id', current_setting('pgtap.b13_ver_id'), true);
@@ -4292,7 +4286,6 @@ select set_config(
 select private.complete_artefact_scan_in_tx(current_setting('pgtap.b13_ver_id')::uuid, current_setting('pgtap.b13_art_lease')::uuid, 'clean', 'local-m4', 'clean', 15);
 reset role;
 
--- Attach clean artefact to message and verify edit preserves artefact_ref
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -4361,7 +4354,6 @@ select is(
   'edit_message_in_tx preserves existing artefact_ref attachment across text edits'
 );
 
--- Dual-party source membership check: Agent A (..0002) is NOT a member of private-a (..0002)
 select is(
   (
     select outcome
@@ -4392,7 +4384,6 @@ select is(
 );
 reset role;
 
--- Add Agent A (..0002) to private-a (..0002) so dual-party source creation succeeds
 insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
 values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'member')
 on conflict (workspace_id, conversation_id, participant_id) do update set revoked_at = null;
@@ -4473,7 +4464,6 @@ select is(
   'edit_message_in_tx refuses editing kind=handoff message'
 );
 
--- Sender cannot call recipient-only accept action
 select is(
   (
     select outcome
@@ -4490,7 +4480,6 @@ select is(
 );
 reset role;
 
--- Switch to recipient (Agent A ..0002 with handoffs:write scope) to accept, ask_clarification, and return_result
 update private.credentials
    set scopes = array['messages:send', 'messages:read', 'artefacts:read', 'handoffs:read', 'handoffs:write']
  where id = '60000000-0000-4000-8000-000000000001';
@@ -4517,7 +4506,6 @@ select is(
 );
 reset role;
 
--- Sender provides clarification, recipient returns result, sender completes
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'human', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
@@ -4563,7 +4551,6 @@ select is(
 );
 reset role;
 
--- Immutability triggers on handoffs, handoff_items, handoff_transitions
 select throws_ok(
   $$update public.handoffs set status = 'open', closed_at = null where id = current_setting('pgtap.b13_hf_id')::uuid$$,
   '42501',
@@ -4590,7 +4577,6 @@ select throws_ok(
   'prevent_handoff_delete blocks direct DELETE on handoffs with NULL workspace GUC'
 );
 
--- Export request + revoke source membership -> access_lost redaction + single-tx atomic requester-scoped ZIP publish
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
 select set_config('nech.principal_kind', 'machine', true);
@@ -4617,7 +4603,6 @@ select is(
 );
 reset role;
 
--- Remove Agent A from private-a BEFORE worker loads export context to verify access_lost redaction
 update public.conversation_members
    set revoked_at = now()
  where workspace_id = '10000000-0000-4000-8000-000000000001'
@@ -4705,7 +4690,6 @@ select is(
 );
 reset role;
 
--- Another member of the SAME return conversation (Alice ..0001) cannot read Agent A's export or restricted ZIP artefact!
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -4736,7 +4720,6 @@ select is(
 );
 reset role;
 
--- Requester (Agent A) sees artefact_not_ready before B12 scan, and ok after B12 scan clean
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
 select set_config('nech.principal_kind', 'machine', true);
 select set_config('nech.user_id', '', true);
@@ -4775,7 +4758,6 @@ select is(
   'requester downloads requester-scoped ZIP artefact once B12 scan_status is clean'
 );
 
--- Restricted ZIP artefact cannot be attached to a conversation message
 select is(
   (
     select outcome
@@ -4798,7 +4780,6 @@ select is(
 );
 reset role;
 
--- Cross-workspace isolation on all 4 handoff tables
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000002', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000004', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -4816,7 +4797,6 @@ select is(
 );
 reset role;
 
--- Admin cancel emits zero feed messages and records audit; cascade conversation delete cleans up handoffs
 insert into public.conversations (id, workspace_id, kind, last_sequence) values
   ('70000000-0000-4000-8000-000000000096', '10000000-0000-4000-8000-000000000001', 'private_channel', 0);
 insert into public.channels (conversation_id, workspace_id, slug, name) values

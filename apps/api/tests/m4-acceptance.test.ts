@@ -233,7 +233,7 @@ describe("Milestone M4 end-to-end API acceptance: Requests + Artefacts + Handoff
     await admin?.end({ timeout: 5 });
   });
 
-  test("verifies 100 MiB Storage read/scan cap constants, streams live-RLS scope-filtered M4 SSE events, isolates restricted export events to requester, and prunes buffered frames on live scope drop", async () => {
+  test("[control:b13-realtime-m4] [control:b13-m4-acceptance] verifies 100 MiB Storage read/scan cap constants, streams live-RLS scope-filtered M4 SSE events, isolates restricted export events to requester, and prunes buffered frames on live scope drop", async () => {
     expect(MAX_ARTEFACT_STORAGE_BYTES).toBe(104_857_600);
     expect(DEFAULT_MAX_STORAGE_RESPONSE_BYTES).toBe(
       MAX_ARTEFACT_STORAGE_BYTES + 65_536,

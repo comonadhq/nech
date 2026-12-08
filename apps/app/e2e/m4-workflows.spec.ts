@@ -205,7 +205,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b13-web-views] [control:b13-m4-acceptance] walks Requests, Artefacts upload/scan/download/attach, Handoffs preview/ZIP export, feed cards, access_lost redaction, and 0 axe-core violations", async ({
+  test("[control:b13-web-views] [control:b13-web-e2e] walks Requests, Artefacts upload/scan/download/attach, Handoffs preview/ZIP export, feed cards, access_lost redaction, and 0 axe-core violations", async ({
     page,
     browser,
   }) => {
