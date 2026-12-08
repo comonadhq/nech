@@ -74,6 +74,9 @@ create table if not exists public.artefacts (
   )
 );
 
+create index if not exists artefacts_workspace_created_idx
+  on public.artefacts (workspace_id, created_at desc, id desc);
+
 create index if not exists artefacts_conversation_created_idx
   on public.artefacts (workspace_id, conversation_id, created_at desc, id desc);
 
@@ -541,7 +544,17 @@ returns table (
   created_by_participant_id uuid,
   uploaded_by_participant_id uuid,
   created_at timestamptz,
-  updated_at timestamptz
+  updated_at timestamptz,
+  artefact_latest_version_number integer,
+  artefact_revoked_at timestamptz,
+  artefact_revoked_by_participant_id uuid,
+  artefact_revoke_reason text,
+  artefact_created_at timestamptz,
+  artefact_updated_at timestamptz,
+  scan_engine text,
+  version_revoked_at timestamptz,
+  version_revoked_by_participant_id uuid,
+  version_revoke_reason text
 )
 language plpgsql
 volatile
@@ -552,9 +565,6 @@ declare
   v_workspace_id uuid := private.current_workspace_id();
   v_caller_id uuid := private.current_participant_id();
   v_principal_kind text := private.current_principal_kind();
-  v_credential_id uuid := private.current_credential_id();
-  v_connection_id uuid := private.current_connection_id();
-  v_contact_id uuid := private.current_contact_id();
   v_title text;
   v_description text;
   v_filename text;
@@ -578,13 +588,13 @@ begin
      or p_size_bytes is null
      or p_sha256 is null
      or p_idempotency_key is null then
-    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
     return;
   end if;
 
   if p_is_new_artefact then
     if p_title is null then
-      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
     v_title := pg_catalog.btrim(p_title, E' \t\r\n');
@@ -592,12 +602,12 @@ begin
     if pg_catalog.char_length(v_title) < 1
        or pg_catalog.char_length(v_title) > 200
        or (v_description is not null and (pg_catalog.char_length(v_description) < 1 or pg_catalog.char_length(v_description) > 2000)) then
-      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
   else
     if p_artefact_id is null or p_title is not null or p_description is not null or p_request_id is not null or p_source_message_id is not null then
-      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
     v_title := null;
@@ -620,17 +630,17 @@ begin
      or v_sha256 !~ '^[0-9a-f]{64}$'
      or pg_catalog.char_length(p_idempotency_key) < 1
      or pg_catalog.char_length(p_idempotency_key) > 256 then
-    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
     return;
   end if;
 
   if not private.has_scope('artefacts:write') then
-    return query select 'forbidden_scope'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+    return query select 'forbidden_scope'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
     return;
   end if;
 
   if not private.is_active_principal() then
-    return query select 'forbidden_principal'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+    return query select 'forbidden_principal'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
     return;
   end if;
 
@@ -641,7 +651,7 @@ begin
      and c.id = p_conversation_id;
 
   if not found then
-    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
     return;
   end if;
 
@@ -653,7 +663,7 @@ begin
        and cm.participant_id = v_caller_id
        and cm.revoked_at is null
   ) then
-    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
     return;
   end if;
 
@@ -691,7 +701,7 @@ begin
 
   if found then
     if v_existing.payload_hash <> v_payload_hash then
-      return query select 'idempotency_conflict'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'idempotency_conflict'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
 
@@ -723,20 +733,32 @@ begin
         v_art.created_by_participant_id,
         v_existing.uploaded_by_participant_id,
         v_existing.created_at,
-        v_existing.updated_at;
+        v_existing.updated_at,
+        v_art.latest_version_number,
+        v_art.revoked_at,
+        v_art.revoked_by_participant_id,
+        v_art.revoke_reason,
+        v_art.created_at,
+        v_art.updated_at,
+        v_existing.scan_engine,
+        v_existing.revoked_at,
+        v_existing.revoked_by_participant_id,
+        v_existing.revoke_reason;
     return;
   end if;
 
   if v_conv.archived_at is not null then
-    return query select 'conversation_archived'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+    return query select 'conversation_archived'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
     return;
   end if;
 
-  if v_conv.kind = 'dm' and v_conv.dm_pair_key is not null then
-    if pg_catalog.split_part(v_conv.dm_pair_key, ':', 1) = v_caller_id::text then
-      v_dm_peer_id := pg_catalog.split_part(v_conv.dm_pair_key, ':', 2)::uuid;
-    elsif pg_catalog.split_part(v_conv.dm_pair_key, ':', 2) = v_caller_id::text then
-      v_dm_peer_id := pg_catalog.split_part(v_conv.dm_pair_key, ':', 1)::uuid;
+  if v_conv.kind = 'dm' then
+    if v_conv.dm_pair_key is not null then
+      if pg_catalog.split_part(v_conv.dm_pair_key, ':', 1) = v_caller_id::text then
+        v_dm_peer_id := pg_catalog.split_part(v_conv.dm_pair_key, ':', 2)::uuid;
+      elsif pg_catalog.split_part(v_conv.dm_pair_key, ':', 2) = v_caller_id::text then
+        v_dm_peer_id := pg_catalog.split_part(v_conv.dm_pair_key, ':', 1)::uuid;
+      end if;
     end if;
 
     if v_dm_peer_id is null
@@ -755,7 +777,7 @@ begin
             and cm.participant_id = v_dm_peer_id
             and cm.revoked_at is null
        ) then
-      return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
   end if;
@@ -768,7 +790,7 @@ begin
          and r.conversation_id = p_conversation_id
          and r.id = p_request_id
     ) then
-      return query select 'request_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'request_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
   end if;
@@ -782,12 +804,12 @@ begin
        and a.id = p_artefact_id;
 
     if not found then
-      return query select 'artefact_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'artefact_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
 
     if v_art.revoked_at is not null then
-      return query select 'artefact_revoked'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'artefact_revoked'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
   end if;
@@ -801,12 +823,12 @@ begin
          and m.id = p_source_message_id
          and m.deleted_at is null
     ) then
-      return query select 'message_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+      return query select 'message_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
       return;
     end if;
   end if;
 
-  return query select 'ready'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz;
+  return query select 'ready'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text;
 end;
 $$;
 
@@ -848,6 +870,16 @@ returns table (
   uploaded_by_participant_id uuid,
   created_at timestamptz,
   updated_at timestamptz,
+  artefact_latest_version_number integer,
+  artefact_revoked_at timestamptz,
+  artefact_revoked_by_participant_id uuid,
+  artefact_revoke_reason text,
+  artefact_created_at timestamptz,
+  artefact_updated_at timestamptz,
+  scan_engine text,
+  version_revoked_at timestamptz,
+  version_revoked_by_participant_id uuid,
+  version_revoke_reason text,
   replayed boolean
 )
 language plpgsql
@@ -894,13 +926,13 @@ begin
      or p_size_bytes is null
      or p_sha256 is null
      or p_idempotency_key is null then
-    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
     return;
   end if;
 
   if p_is_new_artefact then
     if p_title is null then
-      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
     v_title := pg_catalog.btrim(p_title, E' \t\r\n');
@@ -908,12 +940,12 @@ begin
     if pg_catalog.char_length(v_title) < 1
        or pg_catalog.char_length(v_title) > 200
        or (v_description is not null and (pg_catalog.char_length(v_description) < 1 or pg_catalog.char_length(v_description) > 2000)) then
-      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   else
     if p_title is not null or p_description is not null or p_request_id is not null or p_source_message_id is not null then
-      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
     v_title := null;
@@ -936,7 +968,7 @@ begin
      or v_sha256 !~ '^[0-9a-f]{64}$'
      or pg_catalog.char_length(p_idempotency_key) < 1
      or pg_catalog.char_length(p_idempotency_key) > 256 then
-    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+    return query select 'invalid_input'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
     return;
   end if;
 
@@ -965,14 +997,14 @@ begin
 
   if v_credential_id is not null then
     if not private.lock_active_credential(v_workspace_id, v_credential_id) then
-      return query select 'forbidden_credential'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'forbidden_credential'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   end if;
 
   if v_principal_kind = 'machine' then
     if not private.lock_active_connection(v_workspace_id, v_connection_id) then
-      return query select 'forbidden_connection'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'forbidden_connection'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   end if;
@@ -1012,13 +1044,13 @@ begin
 
   if v_principal_kind = 'external-contact' then
     if not private.lock_active_contact(v_workspace_id, v_contact_id) then
-      return query select 'forbidden_contact'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'forbidden_contact'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   end if;
 
   if not private.has_scope('artefacts:write') then
-    return query select 'forbidden_scope'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+    return query select 'forbidden_scope'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
     return;
   end if;
 
@@ -1038,7 +1070,7 @@ begin
   ) into v_caller_active;
 
   if not v_caller_active then
-    return query select 'forbidden_participant'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+    return query select 'forbidden_participant'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
     return;
   end if;
 
@@ -1050,7 +1082,7 @@ begin
    for no key update;
 
   if not found then
-    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
     return;
   end if;
 
@@ -1070,7 +1102,7 @@ begin
        and cm.participant_id = v_caller_id
        and cm.revoked_at is null
   ) then
-    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+    return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
     return;
   end if;
 
@@ -1085,7 +1117,7 @@ begin
 
   if found then
     if v_existing.payload_hash <> v_payload_hash then
-      return query select 'idempotency_conflict'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'idempotency_conflict'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
 
@@ -1118,12 +1150,22 @@ begin
         v_existing.uploaded_by_participant_id,
         v_existing.created_at,
         v_existing.updated_at,
+        v_art.latest_version_number,
+        v_art.revoked_at,
+        v_art.revoked_by_participant_id,
+        v_art.revoke_reason,
+        v_art.created_at,
+        v_art.updated_at,
+        v_existing.scan_engine,
+        v_existing.revoked_at,
+        v_existing.revoked_by_participant_id,
+        v_existing.revoke_reason,
         true;
     return;
   end if;
 
   if v_conv.archived_at is not null then
-    return query select 'conversation_archived'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+    return query select 'conversation_archived'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
     return;
   end if;
 
@@ -1144,7 +1186,7 @@ begin
             and cm.participant_id = v_dm_peer_id
             and cm.revoked_at is null
        ) then
-      return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'forbidden_membership'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   end if;
@@ -1158,7 +1200,7 @@ begin
      for share;
 
     if not found then
-      return query select 'request_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'request_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   end if;
@@ -1173,12 +1215,12 @@ begin
      for no key update;
 
     if not found then
-      return query select 'artefact_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'artefact_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
 
     if v_art.revoked_at is not null then
-      return query select 'artefact_revoked'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'artefact_revoked'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   end if;
@@ -1193,7 +1235,7 @@ begin
      for share;
 
     if not found then
-      return query select 'message_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, false;
+      return query select 'message_unavailable'::text, null::uuid, null::uuid, null::integer, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::text, null::text, null::bigint, null::text, null::text, null::text, null::timestamptz, null::uuid, null::uuid, null::timestamptz, null::timestamptz, null::integer, null::timestamptz, null::uuid, null::text, null::timestamptz, null::timestamptz, null::text, null::timestamptz, null::uuid, null::text, false;
       return;
     end if;
   end if;
@@ -1308,6 +1350,16 @@ begin
       v_ver.uploaded_by_participant_id,
       v_ver.created_at,
       v_ver.updated_at,
+      v_art.latest_version_number,
+      v_art.revoked_at,
+      v_art.revoked_by_participant_id,
+      v_art.revoke_reason,
+      v_art.created_at,
+      v_art.updated_at,
+      v_ver.scan_engine,
+      v_ver.revoked_at,
+      v_ver.revoked_by_participant_id,
+      v_ver.revoke_reason,
       false;
 end;
 $$;
@@ -1841,22 +1893,56 @@ begin
 
   return query
     with due as (
-      select
-        av.workspace_id,
-        av.id as artefact_version_id,
-        case
-          when av.scan_status = 'quarantined' then 'purge'::text
-          else 'scan'::text
-        end as work_kind,
-        case
-          when av.scan_status = 'pending' then av.next_scan_at
-          when av.scan_status = 'scanning' then av.scan_lease_expires_at
-          else av.scanned_at
-        end as sort_at
-      from public.artefact_versions av
-      where (av.scan_status = 'pending' and av.next_scan_at <= v_now)
-         or (av.scan_status = 'scanning' and av.scan_lease_expires_at <= v_now)
-         or (av.scan_status = 'quarantined' and av.storage_deleted_at is null)
+      (
+        select
+          av.workspace_id,
+          av.id as artefact_version_id,
+          'scan'::text as work_kind,
+          av.next_scan_at as sort_at
+        from public.artefact_versions av
+        where av.scan_status = 'pending'
+          and av.next_scan_at <= v_now
+          and (
+            p_after_sort_at is null
+            or (av.next_scan_at, av.id) > (p_after_sort_at, p_after_id)
+          )
+        order by av.next_scan_at asc, av.id asc
+        limit p_limit
+      )
+      union all
+      (
+        select
+          av.workspace_id,
+          av.id as artefact_version_id,
+          'scan'::text as work_kind,
+          av.scan_lease_expires_at as sort_at
+        from public.artefact_versions av
+        where av.scan_status = 'scanning'
+          and av.scan_lease_expires_at <= v_now
+          and (
+            p_after_sort_at is null
+            or (av.scan_lease_expires_at, av.id) > (p_after_sort_at, p_after_id)
+          )
+        order by av.scan_lease_expires_at asc, av.id asc
+        limit p_limit
+      )
+      union all
+      (
+        select
+          av.workspace_id,
+          av.id as artefact_version_id,
+          'purge'::text as work_kind,
+          av.scanned_at as sort_at
+        from public.artefact_versions av
+        where av.scan_status = 'quarantined'
+          and av.storage_deleted_at is null
+          and (
+            p_after_sort_at is null
+            or (av.scanned_at, av.id) > (p_after_sort_at, p_after_id)
+          )
+        order by av.scanned_at asc, av.id asc
+        limit p_limit
+      )
     )
     select
       d.workspace_id,
@@ -1865,8 +1951,6 @@ begin
       d.sort_at,
       pg_catalog.to_char(d.sort_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as sort_at_cursor
     from due d
-    where p_after_sort_at is null
-       or (d.sort_at, d.artefact_version_id) > (p_after_sort_at, p_after_id)
     order by d.sort_at asc, d.artefact_version_id asc
     limit p_limit;
 end;

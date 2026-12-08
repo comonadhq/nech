@@ -363,9 +363,25 @@ function parsePublishedRow(
   const sizeBytes = parseSafeInt(row.size_bytes);
   const description = parseOptionalString(row.description);
   const scanVerdict = parseOptionalString(row.scan_verdict);
+  const scanEngine = parseOptionalString(row.scan_engine);
   const scannedAt = parseOptionalDate(row.scanned_at);
   const createdAt = parseRequiredDate(row.created_at);
   const updatedAt = parseRequiredDate(row.updated_at);
+  const latestVersionNumber = parseSafeInt(row.artefact_latest_version_number);
+  const artefactRevokedAt = parseOptionalDate(row.artefact_revoked_at);
+  const artefactRevokedBy = parseOptionalUuid(
+    row.artefact_revoked_by_participant_id,
+    parseParticipantId,
+  );
+  const artefactRevokeReason = parseOptionalString(row.artefact_revoke_reason);
+  const artefactCreatedAt = parseRequiredDate(row.artefact_created_at);
+  const artefactUpdatedAt = parseRequiredDate(row.artefact_updated_at);
+  const versionRevokedAt = parseOptionalDate(row.version_revoked_at);
+  const versionRevokedBy = parseOptionalUuid(
+    row.version_revoked_by_participant_id,
+    parseParticipantId,
+  );
+  const versionRevokeReason = parseOptionalString(row.version_revoke_reason);
 
   if (
     !artefactId.ok ||
@@ -379,9 +395,19 @@ function parsePublishedRow(
     !sizeBytes.ok ||
     !description.ok ||
     !scanVerdict.ok ||
+    !scanEngine.ok ||
     !scannedAt.ok ||
     !createdAt.ok ||
-    !updatedAt.ok
+    !updatedAt.ok ||
+    !latestVersionNumber.ok ||
+    !artefactRevokedAt.ok ||
+    !artefactRevokedBy.ok ||
+    !artefactRevokeReason.ok ||
+    !artefactCreatedAt.ok ||
+    !artefactUpdatedAt.ok ||
+    !versionRevokedAt.ok ||
+    !versionRevokedBy.ok ||
+    !versionRevokeReason.ok
   ) {
     return {
       ok: false,
@@ -400,12 +426,12 @@ function parsePublishedRow(
         createdByParticipantId: createdBy.value,
         title: row.title,
         description: description.value,
-        latestVersionNumber: versionNumber.value,
-        revokedAt: null,
-        revokedByParticipantId: null,
-        revokeReason: null,
-        createdAt: createdAt.value,
-        updatedAt: updatedAt.value,
+        latestVersionNumber: latestVersionNumber.value,
+        revokedAt: artefactRevokedAt.value,
+        revokedByParticipantId: artefactRevokedBy.value,
+        revokeReason: artefactRevokeReason.value,
+        createdAt: artefactCreatedAt.value,
+        updatedAt: artefactUpdatedAt.value,
       },
       version: {
         id: versionId.value,
@@ -419,85 +445,17 @@ function parsePublishedRow(
         sha256: row.sha256,
         scanStatus: row.scan_status,
         scanVerdict: scanVerdict.value,
-        scanEngine: null,
+        scanEngine: scanEngine.value,
         scannedAt: scannedAt.value,
-        revokedAt: null,
-        revokedByParticipantId: null,
-        revokeReason: null,
+        revokedAt: versionRevokedAt.value,
+        revokedByParticipantId: versionRevokedBy.value,
+        revokeReason: versionRevokeReason.value,
         createdAt: createdAt.value,
         updatedAt: updatedAt.value,
       },
       replayed,
     },
   };
-}
-
-async function hydrateReplayedPublishIfReadable(
-  tx: RlsTx,
-  base: PublishedArtefactRecord,
-): Promise<PublishedArtefactRecord> {
-  try {
-    const [artRow] = await tx
-      .select({
-        latestVersionNumber: artefacts.latestVersionNumber,
-        revokedAt: artefacts.revokedAt,
-        revokedByParticipantId: artefacts.revokedByParticipantId,
-        revokeReason: artefacts.revokeReason,
-        createdAt: artefacts.createdAt,
-        updatedAt: artefacts.updatedAt,
-      })
-      .from(artefacts)
-      .where(eq(artefacts.id, base.artefact.id))
-      .limit(1);
-
-    const [verRow] = await tx
-      .select({
-        scanEngine: artefactVersions.scanEngine,
-        revokedAt: artefactVersions.revokedAt,
-        revokedByParticipantId: artefactVersions.revokedByParticipantId,
-        revokeReason: artefactVersions.revokeReason,
-      })
-      .from(artefactVersions)
-      .where(eq(artefactVersions.id, base.version.id))
-      .limit(1);
-
-    if (artRow === undefined || verRow === undefined) {
-      return base;
-    }
-    const artRevoker = parseOptionalUuid(
-      artRow.revokedByParticipantId,
-      parseParticipantId,
-    );
-    const verRevoker = parseOptionalUuid(
-      verRow.revokedByParticipantId,
-      parseParticipantId,
-    );
-    if (!artRevoker.ok || !verRevoker.ok) {
-      return base;
-    }
-
-    return {
-      artefact: {
-        ...base.artefact,
-        latestVersionNumber: artRow.latestVersionNumber,
-        revokedAt: artRow.revokedAt,
-        revokedByParticipantId: artRevoker.value,
-        revokeReason: artRow.revokeReason,
-        createdAt: artRow.createdAt,
-        updatedAt: artRow.updatedAt,
-      },
-      version: {
-        ...base.version,
-        scanEngine: verRow.scanEngine,
-        revokedAt: verRow.revokedAt,
-        revokedByParticipantId: verRevoker.value,
-        revokeReason: verRow.revokeReason,
-      },
-      replayed: true,
-    };
-  } catch {
-    return base;
-  }
 }
 
 function mapPublishOutcomeFailure(outcome: string): ArtefactDbFailure {
@@ -587,8 +545,7 @@ export async function preflightPublishArtefactInTx(
     if (first.outcome === "replayed") {
       const parsed = parsePublishedRow(first, true);
       if (!parsed.ok) return parsed;
-      const hydrated = await hydrateReplayedPublishIfReadable(tx, parsed.value);
-      return { ok: true, value: { _tag: "Replayed", value: hydrated } };
+      return { ok: true, value: { _tag: "Replayed", value: parsed.value } };
     }
     return { ok: false, error: mapPublishOutcomeFailure(first.outcome) };
   } catch (error) {
@@ -643,17 +600,7 @@ export async function publishArtefactVersionInTx(
       };
     }
     if (first.outcome === "ok") {
-      const replayed = first.replayed === true;
-      const parsed = parsePublishedRow(first, replayed);
-      if (!parsed.ok) return parsed;
-      if (replayed) {
-        const hydrated = await hydrateReplayedPublishIfReadable(
-          tx,
-          parsed.value,
-        );
-        return { ok: true, value: hydrated };
-      }
-      return parsed;
+      return parsePublishedRow(first, first.replayed === true);
     }
     return { ok: false, error: mapPublishOutcomeFailure(first.outcome) };
   } catch (error) {
@@ -1081,10 +1028,16 @@ export async function listArtefactsInTx(
         summaries.map((item) => [item.id, item.latestVersionNumber]),
       );
       const versionRows = await tx
-        .select(PUBLIC_ARTEFACT_VERSION_COLUMNS)
+        .selectDistinctOn(
+          [artefactVersions.artefactId],
+          PUBLIC_ARTEFACT_VERSION_COLUMNS,
+        )
         .from(artefactVersions)
         .where(inArray(artefactVersions.artefactId, ids))
-        .orderBy(desc(artefactVersions.versionNumber));
+        .orderBy(
+          artefactVersions.artefactId,
+          desc(artefactVersions.versionNumber),
+        );
 
       for (const verRow of versionRows) {
         const parsedVer = parseSelectedVersionRow(verRow);

@@ -884,6 +884,11 @@ export const artefacts = pgTable(
       table.createdAt,
       table.id,
     ),
+    index("artefacts_workspace_created_idx").on(
+      table.workspaceId,
+      table.createdAt,
+      table.id,
+    ),
     index("artefacts_request_idx")
       .on(table.workspaceId, table.requestId, table.createdAt, table.id)
       .where(sql`request_id is not null`),
@@ -1064,3 +1069,5 @@ export type ChannelInstructionVersionRow =
 export type RequestRow = typeof requests.$inferSelect;
 export type RequestResponseRow = typeof requestResponses.$inferSelect;
 export type RequestTransitionRow = typeof requestTransitions.$inferSelect;
+export type ArtefactRow = typeof artefacts.$inferSelect;
+export type ArtefactVersionRow = typeof artefactVersions.$inferSelect;

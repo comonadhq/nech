@@ -598,8 +598,96 @@ describe("B12 PostgreSQL Artefacts RPCs, fencing CAS, quarantine purge, revocati
       idempotencyKey: must(parseIdempotencyKey(`b12-v2-${randomUUID()}`)),
     });
     expect(pub2.ok).toBe(true);
-    if (pub2.ok) {
+    if (pub1.ok && pub2.ok) {
       expect(pub2.value.version.versionNumber).toBe(2);
+      expect(pub2.value.artefact.createdAt.getTime()).toBe(
+        pub1.value.artefact.createdAt.getTime(),
+      );
+    }
+
+    const writeOnlyArtId = generateArtefactId();
+    const writeOnlyV1Id = generateArtefactVersionId();
+    const writeOnlyV2Id = generateArtefactVersionId();
+    const writeOnlyV1Key = must(
+      parseIdempotencyKey(`b12-wo-v1-${randomUUID()}`),
+    );
+    const woPub1 = await publishArtefactVersion(rlsDb, writeOnlyAgent, {
+      conversationId: convId,
+      artefactId: writeOnlyArtId,
+      isNewArtefact: true,
+      versionId: writeOnlyV1Id,
+      requestId: null,
+      sourceMessageId: null,
+      title: "WriteOnly Replay Spec",
+      description: null,
+      filename: "wo-v1.txt",
+      declaredMimeType: "text/plain",
+      detectedMimeType: "text/plain",
+      sizeBytes: v1Bytes.length,
+      sha256: computeSha256Hex(v1Bytes),
+      idempotencyKey: writeOnlyV1Key,
+    });
+    expect(woPub1.ok).toBe(true);
+    const woW1 = await authScanWorker(wsAId, writeOnlyV1Id);
+    const woC1 = await claimArtefactScan(workerDb, woW1, 90);
+    expect(woC1.ok && woC1.value.kind === "claimed").toBe(true);
+    if (woC1.ok && woC1.value.kind === "claimed") {
+      await completeArtefactScan(workerDb, woW1, {
+        artefactVersionId: writeOnlyV1Id,
+        leaseToken: woC1.value.claim.scanLeaseToken,
+        resultStatus: "clean",
+        scanEngine: "nech-local-v1",
+        scanVerdict: "clean",
+        retryDelaySeconds: 15,
+      });
+    }
+    const woPub2 = await publishArtefactVersion(rlsDb, memberB, {
+      conversationId: convId,
+      artefactId: writeOnlyArtId,
+      isNewArtefact: false,
+      versionId: writeOnlyV2Id,
+      requestId: null,
+      sourceMessageId: null,
+      title: null,
+      description: null,
+      filename: "wo-v2.txt",
+      declaredMimeType: "text/plain",
+      detectedMimeType: "text/plain",
+      sizeBytes: v2Bytes.length,
+      sha256: computeSha256Hex(v2Bytes),
+      idempotencyKey: must(parseIdempotencyKey(`b12-wo-v2-${randomUUID()}`)),
+    });
+    expect(woPub2.ok).toBe(true);
+    const woRevokedV1 = await revokeArtefact(rlsDb, owner, {
+      artefactId: writeOnlyArtId,
+      versionNumber: 1,
+      reason: "superseded",
+    });
+    expect(woRevokedV1.ok).toBe(true);
+    const woReplay = await preflightPublishArtefact(rlsDb, writeOnlyAgent, {
+      conversationId: convId,
+      artefactId: null,
+      isNewArtefact: true,
+      requestId: null,
+      sourceMessageId: null,
+      title: "WriteOnly Replay Spec",
+      description: null,
+      filename: "wo-v1.txt",
+      declaredMimeType: "text/plain",
+      detectedMimeType: "text/plain",
+      sizeBytes: v1Bytes.length,
+      sha256: computeSha256Hex(v1Bytes),
+      idempotencyKey: writeOnlyV1Key,
+    });
+    expect(woReplay.ok && woReplay.value._tag === "Replayed").toBe(true);
+    if (woPub1.ok && woReplay.ok && woReplay.value._tag === "Replayed") {
+      expect(woReplay.value.value.artefact.latestVersionNumber).toBe(2);
+      expect(woReplay.value.value.artefact.createdAt.getTime()).toBe(
+        woPub1.value.artefact.createdAt.getTime(),
+      );
+      expect(woReplay.value.value.version.scanEngine).toBe("nech-local-v1");
+      expect(woReplay.value.value.version.revokedAt).not.toBeNull();
+      expect(woReplay.value.value.version.revokeReason).toBe("superseded");
     }
 
     const defaultNoDowngrade = await resolveArtefactDownload(rlsDb, memberA, {
