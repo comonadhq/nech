@@ -66,9 +66,10 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D25 | | Graduated to ADR 0008 D1 | | | | |
 | D26 | | Graduated to ADR 0009 D1 | | | | |
 | D27 | | Graduated to ADR 0010 D1 | | | | |
-| D28 | goal | `M4` splits into `B11` (`Requests`, `REQUEST-STATE-01`, 10 scopes per `ADR 0011`), `B12` (private `Artefacts`, scanning, `ARTEFACT-ACCESS-01`), and `B13` (portable `Handoffs`, UI, `M4` proof) | Bundling storage and state-machine invariants into two wide PRs | two-way | user R17 | ADR 0011 D1 |
-| D29 | decision | `B12` proxies private Storage uploads and downloads through `apps/api` (`25 MiB` cap, SHA-256, magic-byte MIME, attachment `nosniff`, live RLS) behind a `MalwareScanner` port (local scans in `M4`, UK or EU HTTP adapter in `M8`) | Presigned Storage URLs, paid AV before `M8`, or ClamAV in Docker | two-way | user R16 | plan |
+| D28 | | Graduated to ADR 0011 D1 | | | | |
+| D29 | | Graduated to ADR 0012 D4 | | | | |
 | D30 | decision | `B13` exports portable `Handoffs` as deterministic Trigger.dev ZIP archives (`100 MiB` cap, private scanned artefact) plus sync JSON and Markdown previews under `schemaVersion: "nech.handoff.v1"` with redaction markers | Returning inline JSON and Markdown only with no offline archive | two-way | user R16 | plan |
+| D31 | decision | `B12` scopes `Artefacts` to conversations behind `nech_artefact_writer`, runs a leased quarantine worker with async malware purge, proxies `25 MiB` upload and `attachment` download plus 3-door JSON parity (`64 KiB` clean preview), and stays metadata-only until `B13` | Workspace reads, sync upload scans, or pending feed posts | one-way | user R18 | ADR 0012 D1 |
 
 ## Milestones
 
@@ -94,8 +95,8 @@ Demo. One assistant hands off original files, sources, decisions, and open quest
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M3.
 Blocks.
-- B11 Request state machine, atomic transitions, expiry sweep, correlated request messages, and granular scopes. Lane. c. Brief. B11.md.
-- B12 Private Supabase Storage, versioned artefacts, SHA-256 provenance, malware quarantine pipeline, and instant download revocation. Lane. b. Depends on. B11. Brief. stub.
+- B11 Request state machine, atomic transitions, expiry sweep, correlated request messages, and granular scopes. Lane. c. Brief. done.
+- B12 Private Supabase Storage, versioned artefacts, SHA-256 provenance, malware quarantine pipeline, and instant download revocation. Lane. b. Depends on. B11. Brief. B12.md.
 - B13 Portable handoffs, deterministic ZIP and manifest exports, web Requests, Artefacts, and Handoffs UI, and M4 acceptance suite. Lane. d. Depends on. B11, B12. Brief. stub.
 
 ### M5 Knowledge discovery and versioned shared memory preserve provenance
