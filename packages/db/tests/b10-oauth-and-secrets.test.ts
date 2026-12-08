@@ -820,9 +820,8 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       ]);
 
       for (const outcome of mixedRace) {
-        if (!outcome.ok && outcome.error._tag === "StorageUnavailable") {
-          expect(outcome.error.reason).not.toContain("40P01");
-          expect(outcome.error.reason).not.toContain("deadlock");
+        if (!outcome.ok) {
+          expect(outcome.error._tag).not.toBe("StorageUnavailable");
         }
       }
     }

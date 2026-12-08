@@ -579,16 +579,35 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         .click();
       await expect(ownerPage.getByText("revoked").first()).toBeVisible();
 
+      const mcpPartId = randomUUID();
+      const mcpConnId = randomUUID();
+      const mcpCredId = randomUUID();
+      const mcpHash = createHash("sha256")
+        .update(`nech_mcp_e2e_${randomUUID()}`, "utf8")
+        .digest("hex");
+      await admin`insert into public.participants (id, workspace_id, kind, display_name)
+        values (${mcpPartId}::uuid, ${wsId}::uuid, 'agent', 'E2E MCP NonRotate Bot')`;
+      await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status)
+        values (${mcpConnId}::uuid, ${wsId}::uuid, ${mcpPartId}::uuid, 'mcp', 'custom', 'active')`;
+      await admin`insert into private.credentials (
+          id, workspace_id, participant_id, connection_id, principal_kind, usage,
+          token_prefix, oauth_resource, token_hash, token_hint, scopes, expires_at
+        ) values (
+          ${mcpCredId}::uuid, ${wsId}::uuid, ${mcpPartId}::uuid, ${mcpConnId}::uuid,
+          'machine', 'bearer', 'nech_mcp_', ${`${API_ORIGIN}/mcp`}, ${mcpHash}, 'mcp1',
+          array['messages:read']::text[], now() + interval '1 hour'
+        )`;
+
+      await ownerPage.goto(`${WEB_ORIGIN}/w/${wsSlug}/connections`);
       const oauthConnButton = ownerPage.getByRole("button", {
-        name: /E2E OAuth MCP Bot/,
+        name: /E2E MCP NonRotate Bot/,
       });
-      if ((await oauthConnButton.count()) > 0) {
-        await oauthConnButton.first().click();
-        await expect(ownerPage.getByText("MCP OAuth").first()).toBeVisible();
-        await expect(
-          ownerPage.getByRole("button", { name: "Rotate" }),
-        ).toHaveCount(0);
-      }
+      await expect(oauthConnButton).toBeVisible();
+      await oauthConnButton.click();
+      await expect(ownerPage.getByText("MCP OAuth").first()).toBeVisible();
+      await expect(
+        ownerPage.getByRole("button", { name: "Rotate" }),
+      ).toHaveCount(0);
 
       const [seededConn] = await admin<
         { readonly id: string; readonly participant_id: string }[]
