@@ -251,7 +251,7 @@ export async function handleOAuthDecisionPost(
     ) {
       return jsonError(
         409,
-        "INVALID_INPUT",
+        "CONFLICT",
         "Pending authorization request changed in another tab. Refresh this page to review the current client.",
         OAUTH_SECURITY_HEADERS,
       );
@@ -270,6 +270,9 @@ export async function handleOAuthDecisionPost(
     oauthParams = inlineParams;
   }
 
+  const maybeClearOAuthCookie = (response: NextResponse): NextResponse =>
+    source === "cookie" ? withClearedOAuthCookie(response) : response;
+
   const validated = await deps.validateOAuthAuthorize(oauthParams, {
     signal: request.signal,
   });
@@ -283,14 +286,14 @@ export async function handleOAuthDecisionPost(
   }
   if (!validated.data.valid) {
     if (validated.data.redirectAllowed) {
-      return withClearedOAuthCookie(
+      return maybeClearOAuthCookie(
         NextResponse.json(
           { ok: true, redirectTo: validated.data.redirectTo },
           { status: 200, headers: OAUTH_SECURITY_HEADERS },
         ),
       );
     }
-    return withClearedOAuthCookie(
+    return maybeClearOAuthCookie(
       jsonError(
         400,
         "INVALID_INPUT",
@@ -310,7 +313,7 @@ export async function handleOAuthDecisionPost(
     if (validated.data.state !== undefined) {
       denyUrl.searchParams.set("state", validated.data.state);
     }
-    return withClearedOAuthCookie(
+    return maybeClearOAuthCookie(
       NextResponse.json(
         { ok: true, redirectTo: denyUrl.toString() },
         { status: 200, headers: OAUTH_SECURITY_HEADERS },
@@ -400,7 +403,7 @@ export async function handleOAuthDecisionPost(
     );
   }
 
-  return withClearedOAuthCookie(
+  return maybeClearOAuthCookie(
     NextResponse.json(
       { ok: true, redirectTo: approved.data.redirectTo },
       { status: 200, headers: OAUTH_SECURITY_HEADERS },

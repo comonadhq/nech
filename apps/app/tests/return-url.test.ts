@@ -458,8 +458,52 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
       deps,
     );
     expect(staleTabRes.status).toBe(409);
+    expect(await staleTabRes.json()).toMatchObject({
+      error: { code: "CONFLICT" },
+    });
     expect(approvedClientIds).toEqual([]);
     expect(staleTabRes.headers.get("set-cookie")).toBeNull();
+
+    const staleDenyRes = await handleOAuthDecisionPost(
+      new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+        method: "POST",
+        headers: {
+          origin: DEFAULT_WEB_ORIGIN,
+          "content-type": "application/json",
+          cookie: `${getPendingOAuthCookieName()}=${cookieB}`,
+        },
+        body: JSON.stringify({
+          decision: "deny",
+          source: "cookie",
+          requestFingerprint: fpA,
+        }),
+      }),
+      deps,
+    );
+    expect(staleDenyRes.status).toBe(409);
+    expect(await staleDenyRes.json()).toMatchObject({
+      error: { code: "CONFLICT" },
+    });
+    expect(staleDenyRes.headers.get("set-cookie")).toBeNull();
+
+    const inlineDenyPreservesCookieRes = await handleOAuthDecisionPost(
+      new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+        method: "POST",
+        headers: {
+          origin: DEFAULT_WEB_ORIGIN,
+          "content-type": "application/json",
+          cookie: `${getPendingOAuthCookieName()}=${cookieB}`,
+        },
+        body: JSON.stringify({
+          decision: "deny",
+          source: "inline",
+          request: paramsA,
+        }),
+      }),
+      deps,
+    );
+    expect(inlineDenyPreservesCookieRes.status).toBe(200);
+    expect(inlineDenyPreservesCookieRes.headers.get("set-cookie")).toBeNull();
 
     const missingFpRes = await handleOAuthDecisionPost(
       new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
