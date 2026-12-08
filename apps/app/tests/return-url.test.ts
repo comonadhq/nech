@@ -1,4 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { NextRequest } from "next/server";
+import {
+  handleRevokeCredentialPost,
+  handleRotateCredentialPost,
+  type ConnectionsBffDeps,
+} from "../src/lib/connections-bff-routes";
+import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
 import {
   buildClearPendingOAuthCookieOptions,
   buildPendingOAuthCookieOptions,
@@ -137,5 +144,101 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     );
     expect(OAUTH_SECURITY_HEADERS["Referrer-Policy"]).toBe("no-referrer");
     expect(OAUTH_SECURITY_HEADERS["Cache-Control"]).toContain("no-store");
+  });
+
+  test("credential rotate and revoke BFF routes parse JSON bodies even when Content-Length is absent", async () => {
+    const connId = "11111111-1111-4111-8111-111111111111";
+    const credId = "22222222-2222-4222-8222-222222222222";
+    const capturedRotate: Array<{
+      readonly credentialId: string;
+      readonly overlapSeconds?: number | undefined;
+    }> = [];
+    const capturedRevoke: Array<{
+      readonly credentialId: string;
+      readonly reason?: string | undefined;
+    }> = [];
+    const deps: ConnectionsBffDeps = {
+      resolveAdmin: async () => ({
+        ok: true,
+        accessToken: "token",
+        workspaceId: "33333333-3333-4333-8333-333333333333",
+        participantId: "44444444-4444-4444-8444-444444444444",
+        role: "owner",
+      }),
+      rotateCredential: async (_token, _ws, input) => {
+        capturedRotate.push(input);
+        return { ok: true, status: 200, data: { ok: true } };
+      },
+      revokeCredential: async (_token, _ws, input) => {
+        capturedRevoke.push(input);
+        return { ok: true, status: 200, data: { ok: true } };
+      },
+      revokeSigningSecret: async () => ({
+        ok: true,
+        status: 200,
+        data: { ok: true },
+      }),
+    };
+
+    const rotateReq = new NextRequest(
+      `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme/connections/${connId}/credentials/${credId}/rotate`,
+      {
+        method: "POST",
+        headers: {
+          origin: DEFAULT_WEB_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ overlapSeconds: 0 }),
+      },
+    );
+    expect(rotateReq.headers.get("content-length")).toBeNull();
+    const rotateRes = await handleRotateCredentialPost(
+      rotateReq,
+      { workspaceSlug: "acme", connectionId: connId, credentialId: credId },
+      deps,
+    );
+    expect(rotateRes.status).toBe(200);
+    expect(capturedRotate).toEqual([
+      { credentialId: credId, overlapSeconds: 0 },
+    ]);
+
+    const revokeReq = new NextRequest(
+      `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme/connections/${connId}/credentials/${credId}/revoke`,
+      {
+        method: "POST",
+        headers: {
+          origin: DEFAULT_WEB_ORIGIN,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ reason: "compromised pat" }),
+      },
+    );
+    expect(revokeReq.headers.get("content-length")).toBeNull();
+    const revokeRes = await handleRevokeCredentialPost(
+      revokeReq,
+      { workspaceSlug: "acme", connectionId: connId, credentialId: credId },
+      deps,
+    );
+    expect(revokeRes.status).toBe(200);
+    expect(capturedRevoke).toEqual([
+      { credentialId: credId, reason: "compromised pat" },
+    ]);
+
+    const malformedRes = await handleRotateCredentialPost(
+      new NextRequest(
+        `${DEFAULT_WEB_ORIGIN}/api/workspaces/acme/connections/${connId}/credentials/${credId}/rotate`,
+        {
+          method: "POST",
+          headers: {
+            origin: DEFAULT_WEB_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: "{not-json",
+        },
+      ),
+      { workspaceSlug: "acme", connectionId: connId, credentialId: credId },
+      deps,
+    );
+    expect(malformedRes.status).toBe(400);
   });
 });

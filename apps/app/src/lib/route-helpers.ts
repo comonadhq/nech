@@ -76,6 +76,45 @@ export async function readJsonBody(
   }
 }
 
+export async function readOptionalJsonBody(
+  request: NextRequest,
+  extraHeaders?: Readonly<Record<string, string>>,
+): Promise<
+  | { readonly ok: true; readonly body: unknown }
+  | { readonly ok: false; readonly response: NextResponse }
+> {
+  let raw: string;
+  try {
+    raw = await request.text();
+  } catch {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "malformed JSON body",
+        extraHeaders,
+      ),
+    };
+  }
+  if (raw.trim() === "") {
+    return { ok: true, body: undefined };
+  }
+  try {
+    return { ok: true, body: JSON.parse(raw) };
+  } catch {
+    return {
+      ok: false,
+      response: jsonError(
+        400,
+        "INVALID_INPUT",
+        "malformed JSON body",
+        extraHeaders,
+      ),
+    };
+  }
+}
+
 export async function resolveWorkspaceRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
