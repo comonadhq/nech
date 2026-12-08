@@ -52,9 +52,11 @@ import {
 import type { ArtefactUnavailable } from "./artefacts";
 import type { RequestUnavailable } from "./requests";
 import {
-  createDeterministicZip,
+  assembleDeterministicZip,
+  prepareDeterministicZipEntry,
   sanitizeZipFilename,
-  type ZipEntryInput,
+  zipPreparedEntryWireBytes,
+  type PreparedZipEntry,
   type ZipError,
 } from "./zip";
 
@@ -892,9 +894,16 @@ export interface BuiltHandoffZip {
   readonly entryPaths: readonly string[];
 }
 
-export function buildDeterministicHandoffZip(
-  input: BuildDeterministicHandoffZipInput,
+export interface AssembleDeterministicHandoffZipInput {
+  readonly manifest: HandoffManifest;
+  readonly preparedFiles: readonly PreparedZipEntry[];
+  readonly maxArchiveBytes?: number | undefined;
+}
+
+export function assembleDeterministicHandoffZip(
+  input: AssembleDeterministicHandoffZipInput,
 ): Result<BuiltHandoffZip, ZipError> {
+  const maxArchiveBytes = input.maxArchiveBytes ?? MAX_ARTEFACT_STORAGE_BYTES;
   const normalizedManifest: HandoffManifest = {
     ...input.manifest,
     memories: input.manifest.memories ?? [],
@@ -906,31 +915,27 @@ export function buildDeterministicHandoffZip(
   const markdown = renderHandoffMarkdown(normalizedManifest);
   const markdownBytes = Buffer.from(markdown, "utf8");
 
-  const zipEntries: ZipEntryInput[] = [
+  const preparedMarkdown = prepareDeterministicZipEntry(
     { path: "HANDOFF.md", bytes: markdownBytes },
+    maxArchiveBytes,
+  );
+  if (!preparedMarkdown.ok) return preparedMarkdown;
+
+  const preparedManifest = prepareDeterministicZipEntry(
     { path: "manifest.json", bytes: manifestBytes },
+    maxArchiveBytes,
+  );
+  if (!preparedManifest.ok) return preparedManifest;
+
+  const allEntries: readonly PreparedZipEntry[] = [
+    preparedMarkdown.value,
+    preparedManifest.value,
+    ...input.preparedFiles,
   ];
-
-  for (const file of input.files) {
-    const actualSha = computeSha256Hex(file.bytes);
-    if (actualSha !== file.expectedSha256) {
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidZipEntry",
-          reason: `SHA-256 mismatch while bundling ${file.archivePath}`,
-        },
-      };
-    }
-    zipEntries.push({ path: file.archivePath, bytes: file.bytes });
-  }
-
-  const created = createDeterministicZip(zipEntries, {
-    maxArchiveBytes: input.maxArchiveBytes ?? MAX_ARTEFACT_STORAGE_BYTES,
-  });
+  const created = assembleDeterministicZip(allEntries, { maxArchiveBytes });
   if (!created.ok) return created;
 
-  const entryPaths = zipEntries.map((e) => e.path).sort();
+  const entryPaths = allEntries.map((e) => e.path).sort();
   return {
     ok: true,
     value: {
@@ -944,6 +949,46 @@ export function buildDeterministicHandoffZip(
       entryPaths,
     },
   };
+}
+
+export function buildDeterministicHandoffZip(
+  input: BuildDeterministicHandoffZipInput,
+): Result<BuiltHandoffZip, ZipError> {
+  const maxArchiveBytes = input.maxArchiveBytes ?? MAX_ARTEFACT_STORAGE_BYTES;
+  const preparedFiles: PreparedZipEntry[] = [];
+  let runningArchiveBytes = 22;
+
+  for (const file of input.files) {
+    const actualSha = computeSha256Hex(file.bytes);
+    if (actualSha !== file.expectedSha256) {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidZipEntry",
+          reason: `SHA-256 mismatch while bundling ${file.archivePath}`,
+        },
+      };
+    }
+    const prepared = prepareDeterministicZipEntry(
+      { path: file.archivePath, bytes: file.bytes },
+      maxArchiveBytes,
+    );
+    if (!prepared.ok) return prepared;
+    runningArchiveBytes += zipPreparedEntryWireBytes(prepared.value);
+    if (runningArchiveBytes > maxArchiveBytes) {
+      return {
+        ok: false,
+        error: { _tag: "ArchiveTooLarge", maxBytes: maxArchiveBytes },
+      };
+    }
+    preparedFiles.push(prepared.value);
+  }
+
+  return assembleDeterministicHandoffZip({
+    manifest: input.manifest,
+    preparedFiles,
+    maxArchiveBytes,
+  });
 }
 
 export const CreateHandoffMessageItemInputSchema = Schema.Struct({

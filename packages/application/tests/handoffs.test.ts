@@ -666,4 +666,253 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     );
     expect(directSweep.ready).toBe(1);
   });
+
+  test("deflates export artefacts incrementally, aborts incompressible inputs once compressed bytes exceed 100 MiB, and still builds compressible >100 MiB archives", async () => {
+    const wsId = must(parseWorkspaceId(randomUUID()));
+    const convId = must(parseConversationId(randomUUID()));
+    const senderId = must(parseParticipantId(randomUUID()));
+    const recipientId = must(parseParticipantId(randomUUID()));
+    const handoffId = must(parseHandoffId(randomUUID()));
+    const exportId = must(parseHandoffExportId(randomUUID()));
+    const leaseToken = randomUUID();
+    const now = new Date("2026-12-08T12:00:00.000Z");
+
+    const summary: HandoffSummarySnapshot = {
+      id: handoffId,
+      workspaceId: wsId,
+      conversationId: convId,
+      requestId: null,
+      senderParticipantId: senderId,
+      senderDisplayName: "Alice",
+      recipientParticipantId: recipientId,
+      recipientDisplayName: "Bob",
+      status: "open",
+      title: "Bounded Memory Export",
+      objective: "Bound compressed ZIP size incrementally",
+      summary: "Summary",
+      expectedResult: "Bounded memory",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      resultSummary: null,
+      originMessageId: null,
+      latestMessageId: null,
+      closedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const makeWorkerPrincipal = async () => {
+      const res = await authorizeWorkerHandoffExport(
+        {
+          lookupHandoffExportForWorker: async () => ({
+            ok: true,
+            value: {
+              workspaceId: wsId,
+              handoffExportId: exportId,
+              handoffId,
+              conversationId: convId,
+              requestedByParticipantId: recipientId,
+              status: "pending",
+            },
+          }),
+        },
+        wsId,
+        exportId,
+      );
+      if (!res.ok) throw new Error("worker auth failed");
+      return res.value;
+    };
+
+    const chunkSize = 25 * 1024 * 1024;
+    const randomChunk = new Uint8Array(chunkSize);
+    const view = new Uint32Array(randomChunk.buffer);
+    let seed = 0x12345678;
+    for (let i = 0; i < view.length; i += 1) {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      view[i] = seed >>> 0;
+    }
+    const randomSha = computeSha256Hex(randomChunk);
+
+    const incompressibleItems: HandoffExportContextItem[] = Array.from(
+      { length: 10 },
+      (_, idx) => {
+        const artId = generateArtefactId();
+        const verId = generateArtefactVersionId();
+        return {
+          itemId: randomUUID(),
+          position: idx + 1,
+          itemKind: "artefact_version",
+          redacted: false,
+          sourceConversationId: convId,
+          artefactId: artId,
+          artefactVersionId: verId,
+          versionNumber: 1,
+          title: `Random ${idx + 1}`,
+          filename: `random-${idx + 1}.bin`,
+          declaredMimeType: "application/octet-stream",
+          detectedMimeType: "application/octet-stream",
+          sizeBytes: randomChunk.byteLength,
+          sha256: randomSha,
+          storageBucket: ARTEFACT_BUCKET,
+          storageObjectKey: buildArtefactStorageObjectKey(wsId, artId, verId),
+          note: null,
+        };
+      },
+    );
+
+    let incompressibleFetches = 0;
+    const makeUow = (
+      items: readonly HandoffExportContextItem[],
+    ): HandoffExportUnitOfWorkService => ({
+      listDueExports: () => Effect.succeed([]),
+      authorizeWorkerHandoffExport: () => Effect.promise(makeWorkerPrincipal),
+      claimHandoffExport: () =>
+        Effect.succeed({
+          kind: "claimed",
+          claim: {
+            exportId,
+            handoffId,
+            conversationId: convId,
+            requestedByParticipantId: recipientId,
+            leaseToken,
+            attempt: 1,
+          },
+        }),
+      loadHandoffExportContext: () =>
+        Effect.succeed({
+          kind: "ok",
+          context: {
+            handoff: summary,
+            returnConversation: {
+              id: convId,
+              kind: "public_channel",
+              slug: "general",
+              name: "General",
+            },
+            items,
+            transitions: [],
+          },
+        }),
+      completeHandoffExport: (_principal, command) =>
+        Effect.succeed({
+          kind: "committed",
+          status: command.resultStatus === "ready" ? "ready" : "failed",
+          attempt: 1,
+          artefactId: command.artefactId,
+          artefactVersionId: command.versionId,
+        }),
+    });
+
+    const incompressibleStore: ArtefactObjectStoreService = {
+      ensurePrivateBucket: () => Effect.void,
+      putObject: () => Effect.void,
+      deleteObject: () => Effect.void,
+      getObject: () => {
+        incompressibleFetches += 1;
+        return Effect.succeed({
+          bytes: randomChunk,
+          contentType: "application/octet-stream",
+        });
+      },
+    };
+
+    const oversizedRes = await Effect.runPromise(
+      claimAndBuildHandoffExport({
+        workspaceId: wsId,
+        handoffExportId: exportId,
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(
+              HandoffExportUnitOfWork,
+              makeUow(incompressibleItems),
+            ),
+            Layer.succeed(ArtefactObjectStore, incompressibleStore),
+            Layer.succeed(
+              HandoffExportEnvironment,
+              DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(oversizedRes.kind).toBe("commit_failure");
+    if (oversizedRes.kind === "commit_failure") {
+      expect(oversizedRes.resultStatus).toBe("failed");
+      expect(oversizedRes.errorReason).toContain(
+        String(MAX_ARTEFACT_STORAGE_BYTES),
+      );
+    }
+    expect(incompressibleFetches).toBe(4);
+
+    const compressibleChunk = new Uint8Array(chunkSize);
+    const compressibleSha = computeSha256Hex(compressibleChunk);
+    const compressibleItems: HandoffExportContextItem[] = Array.from(
+      { length: 5 },
+      (_, idx) => {
+        const artId = generateArtefactId();
+        const verId = generateArtefactVersionId();
+        return {
+          itemId: randomUUID(),
+          position: idx + 1,
+          itemKind: "artefact_version",
+          redacted: false,
+          sourceConversationId: convId,
+          artefactId: artId,
+          artefactVersionId: verId,
+          versionNumber: 1,
+          title: `Zeros ${idx + 1}`,
+          filename: `zeros-${idx + 1}.bin`,
+          declaredMimeType: "application/octet-stream",
+          detectedMimeType: "application/octet-stream",
+          sizeBytes: compressibleChunk.byteLength,
+          sha256: compressibleSha,
+          storageBucket: ARTEFACT_BUCKET,
+          storageObjectKey: buildArtefactStorageObjectKey(wsId, artId, verId),
+          note: null,
+        };
+      },
+    );
+
+    let compressibleFetches = 0;
+    const compressibleStore: ArtefactObjectStoreService = {
+      ensurePrivateBucket: () => Effect.void,
+      putObject: () => Effect.void,
+      deleteObject: () => Effect.void,
+      getObject: () => {
+        compressibleFetches += 1;
+        return Effect.succeed({
+          bytes: compressibleChunk,
+          contentType: "application/octet-stream",
+        });
+      },
+    };
+
+    const compressibleRes = await Effect.runPromise(
+      claimAndBuildHandoffExport({
+        workspaceId: wsId,
+        handoffExportId: exportId,
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(HandoffExportUnitOfWork, makeUow(compressibleItems)),
+            Layer.succeed(ArtefactObjectStore, compressibleStore),
+            Layer.succeed(
+              HandoffExportEnvironment,
+              DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(compressibleFetches).toBe(5);
+    expect(compressibleRes.kind).toBe("commit_ready");
+    if (compressibleRes.kind === "commit_ready") {
+      expect(compressibleRes.archiveSizeBytes).toBeLessThan(1_000_000);
+    }
+  });
 });

@@ -136,7 +136,7 @@ export function sanitizeZipFilename(rawFilename: string): string {
   return collapsed;
 }
 
-interface PreparedZipEntry {
+export interface PreparedZipEntry {
   readonly path: string;
   readonly pathBytes: Buffer;
   readonly method: 0 | 8;
@@ -145,8 +145,67 @@ interface PreparedZipEntry {
   readonly uncompressedSize: number;
 }
 
-export function createDeterministicZip(
-  entries: readonly ZipEntryInput[],
+export function zipPreparedEntryWireBytes(entry: PreparedZipEntry): number {
+  const localHeaderSize = 30 + entry.pathBytes.byteLength;
+  const centralHeaderSize = 46 + entry.pathBytes.byteLength;
+  return localHeaderSize + entry.compressed.byteLength + centralHeaderSize;
+}
+
+export function prepareDeterministicZipEntry(
+  entry: ZipEntryInput,
+  maxArchiveBytes = MAX_ZIP_ARCHIVE_BYTES,
+): Result<PreparedZipEntry, ZipError> {
+  const checked = validateZipEntryPath(entry.path);
+  if (!checked.ok) return checked;
+  const pathBytes = Buffer.from(checked.value, "utf8");
+  const rawBuf = Buffer.from(
+    entry.bytes.buffer,
+    entry.bytes.byteOffset,
+    entry.bytes.byteLength,
+  );
+  if (rawBuf.byteLength > MAX_UINT32) {
+    return {
+      ok: false,
+      error: { _tag: "ArchiveTooLarge", maxBytes: maxArchiveBytes },
+    };
+  }
+  const crc = crc32(rawBuf) >>> 0;
+  let method: 0 | 8 = METHOD_STORE;
+  let compressed: Buffer =
+    rawBuf.byteOffset === 0 && rawBuf.byteLength === rawBuf.buffer.byteLength
+      ? rawBuf
+      : Buffer.from(rawBuf);
+  if (rawBuf.byteLength > 0) {
+    const deflated = deflateRawSync(rawBuf, {
+      level: 6,
+      memLevel: 8,
+      strategy: constants.Z_DEFAULT_STRATEGY,
+    });
+    if (deflated.byteLength < rawBuf.byteLength) {
+      method = METHOD_DEFLATE;
+      compressed = deflated;
+    }
+  }
+  const prepared: PreparedZipEntry = {
+    path: checked.value,
+    pathBytes,
+    method,
+    crc,
+    compressed,
+    uncompressedSize: rawBuf.byteLength,
+  };
+  const minTotalBytes = 22 + zipPreparedEntryWireBytes(prepared);
+  if (minTotalBytes > maxArchiveBytes || minTotalBytes > MAX_UINT32) {
+    return {
+      ok: false,
+      error: { _tag: "ArchiveTooLarge", maxBytes: maxArchiveBytes },
+    };
+  }
+  return { ok: true, value: prepared };
+}
+
+export function assembleDeterministicZip(
+  entries: readonly PreparedZipEntry[],
   options?: CreateDeterministicZipOptions,
 ): Result<Uint8Array, ZipError> {
   const maxArchiveBytes = options?.maxArchiveBytes ?? MAX_ZIP_ARCHIVE_BYTES;
@@ -162,14 +221,11 @@ export function createDeterministicZip(
   }
 
   const seen = new Set<string>();
-  const validated: {
-    readonly path: string;
-    readonly pathBytes: Buffer;
-    readonly bytes: Uint8Array;
-  }[] = [];
+  const sorted: PreparedZipEntry[] = [];
+  let runningTotalBytes = 22;
 
-  for (const entry of entries) {
-    const checked = validateZipEntryPath(entry.path);
+  for (const item of entries) {
+    const checked = validateZipEntryPath(item.path);
     if (!checked.ok) return checked;
     if (seen.has(checked.value)) {
       return {
@@ -178,62 +234,14 @@ export function createDeterministicZip(
       };
     }
     seen.add(checked.value);
-    validated.push({
-      path: checked.value,
-      pathBytes: Buffer.from(checked.value, "utf8"),
-      bytes: entry.bytes,
-    });
-  }
-
-  validated.sort((a, b) => Buffer.compare(a.pathBytes, b.pathBytes));
-
-  const prepared: PreparedZipEntry[] = [];
-  let runningTotalBytes = 22;
-
-  for (const item of validated) {
-    const rawBuf = Buffer.from(
-      item.bytes.buffer,
-      item.bytes.byteOffset,
-      item.bytes.byteLength,
-    );
-    if (rawBuf.byteLength > MAX_UINT32) {
-      return {
-        ok: false,
-        error: { _tag: "ArchiveTooLarge", maxBytes: maxArchiveBytes },
-      };
-    }
-    const crc = crc32(rawBuf) >>> 0;
-    let method: 0 | 8 = METHOD_STORE;
-    let compressed: Buffer = rawBuf;
-    if (rawBuf.byteLength > 0) {
-      const deflated = deflateRawSync(rawBuf, {
-        level: 6,
-        memLevel: 8,
-        strategy: constants.Z_DEFAULT_STRATEGY,
-      });
-      if (deflated.byteLength < rawBuf.byteLength) {
-        method = METHOD_DEFLATE;
-        compressed = deflated;
-      }
-    }
-    const localHeaderSize = 30 + item.pathBytes.byteLength;
-    const centralHeaderSize = 46 + item.pathBytes.byteLength;
-    runningTotalBytes +=
-      localHeaderSize + compressed.byteLength + centralHeaderSize;
+    runningTotalBytes += zipPreparedEntryWireBytes(item);
     if (runningTotalBytes > maxArchiveBytes || runningTotalBytes > MAX_UINT32) {
       return {
         ok: false,
         error: { _tag: "ArchiveTooLarge", maxBytes: maxArchiveBytes },
       };
     }
-    prepared.push({
-      path: item.path,
-      pathBytes: item.pathBytes,
-      method,
-      crc,
-      compressed,
-      uncompressedSize: rawBuf.byteLength,
-    });
+    sorted.push(item);
   }
 
   if (runningTotalBytes > maxArchiveBytes || runningTotalBytes > MAX_UINT32) {
@@ -243,11 +251,13 @@ export function createDeterministicZip(
     };
   }
 
+  sorted.sort((a, b) => Buffer.compare(a.pathBytes, b.pathBytes));
+
   const output = Buffer.allocUnsafe(runningTotalBytes);
   const localOffsets: number[] = [];
   let cursor = 0;
 
-  for (const item of prepared) {
+  for (const item of sorted) {
     localOffsets.push(cursor);
     output.writeUInt32LE(LOCAL_FILE_HEADER_SIG, cursor);
     output.writeUInt16LE(VERSION_NEEDED, cursor + 4);
@@ -268,8 +278,8 @@ export function createDeterministicZip(
   }
 
   const centralDirOffset = cursor;
-  for (let i = 0; i < prepared.length; i += 1) {
-    const item = prepared[i];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const item = sorted[i];
     const localOffset = localOffsets[i];
     if (item === undefined || localOffset === undefined) continue;
     output.writeUInt32LE(CENTRAL_DIR_HEADER_SIG, cursor);
@@ -298,8 +308,8 @@ export function createDeterministicZip(
   output.writeUInt32LE(END_OF_CENTRAL_DIR_SIG, cursor);
   output.writeUInt16LE(0, cursor + 4);
   output.writeUInt16LE(0, cursor + 6);
-  output.writeUInt16LE(prepared.length, cursor + 8);
-  output.writeUInt16LE(prepared.length, cursor + 10);
+  output.writeUInt16LE(sorted.length, cursor + 8);
+  output.writeUInt16LE(sorted.length, cursor + 10);
   output.writeUInt32LE(centralDirSize, cursor + 12);
   output.writeUInt32LE(centralDirOffset, cursor + 16);
   output.writeUInt16LE(0, cursor + 20);
@@ -308,6 +318,51 @@ export function createDeterministicZip(
     ok: true,
     value: new Uint8Array(output.buffer, output.byteOffset, output.byteLength),
   };
+}
+
+export function createDeterministicZip(
+  entries: readonly ZipEntryInput[],
+  options?: CreateDeterministicZipOptions,
+): Result<Uint8Array, ZipError> {
+  const maxArchiveBytes = options?.maxArchiveBytes ?? MAX_ZIP_ARCHIVE_BYTES;
+  const maxEntries = Math.min(options?.maxEntries ?? MAX_ZIP_ENTRIES, 0xffff);
+  if (entries.length > maxEntries) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidZipEntry",
+        reason: `zip archive exceeds maximum of ${maxEntries} entries`,
+      },
+    };
+  }
+
+  const seen = new Set<string>();
+  const prepared: PreparedZipEntry[] = [];
+  let runningTotalBytes = 22;
+
+  for (const entry of entries) {
+    const checked = validateZipEntryPath(entry.path);
+    if (!checked.ok) return checked;
+    if (seen.has(checked.value)) {
+      return {
+        ok: false,
+        error: { _tag: "DuplicateZipEntry", path: checked.value },
+      };
+    }
+    seen.add(checked.value);
+    const preparedEntry = prepareDeterministicZipEntry(entry, maxArchiveBytes);
+    if (!preparedEntry.ok) return preparedEntry;
+    runningTotalBytes += zipPreparedEntryWireBytes(preparedEntry.value);
+    if (runningTotalBytes > maxArchiveBytes || runningTotalBytes > MAX_UINT32) {
+      return {
+        ok: false,
+        error: { _tag: "ArchiveTooLarge", maxBytes: maxArchiveBytes },
+      };
+    }
+    prepared.push(preparedEntry.value);
+  }
+
+  return assembleDeterministicZip(prepared, options);
 }
 
 export function readDeterministicZip(

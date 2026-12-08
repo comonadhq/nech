@@ -15,8 +15,8 @@ import {
 } from "@nech/auth";
 import {
   ARTEFACT_BUCKET,
+  assembleDeterministicHandoffZip,
   buildArtefactStorageObjectKey,
-  buildDeterministicHandoffZip,
   buildHandoffArchivePath,
   computeHandoffExportRetryDelaySeconds,
   Forbidden,
@@ -26,10 +26,12 @@ import {
   HANDOFF_SCHEMA_VERSION,
   InvalidInput,
   MAX_ARTEFACT_STORAGE_BYTES,
+  prepareDeterministicZipEntry,
   renderHandoffMarkdown,
   StorageUnavailable,
   toHandoffSummaryWireRecord,
   toHandoffTransitionWireRecord,
+  zipPreparedEntryWireBytes,
   type AdminCancelHandoffCommand,
   type ArtefactUnavailable,
   type Conflict,
@@ -43,7 +45,6 @@ import {
   type GetHandoffQuery,
   type HandoffDetailSnapshot,
   type HandoffDueExportItem,
-  type HandoffExportBundledFile,
   type HandoffExportSnapshot,
   type HandoffExportStatus,
   type HandoffExportSweepResult,
@@ -58,6 +59,7 @@ import {
   type ListHandoffsQuery,
   type ListHandoffsSnapshot,
   type MessageUnavailable,
+  type PreparedZipEntry,
   type RequestedHandoffExportSnapshot,
   type RequestHandoffExportCommand,
   type RequestUnavailable,
@@ -650,7 +652,8 @@ export function claimAndBuildHandoffExport(
 
     const context = loaded.context;
     const manifestItems: HandoffManifestItem[] = [];
-    const bundledFiles: HandoffExportBundledFile[] = [];
+    const preparedFiles: PreparedZipEntry[] = [];
+    let runningArchiveBytes = 22;
 
     for (const item of context.items) {
       if (item.redacted) {
@@ -730,11 +733,41 @@ export function claimAndBuildHandoffExport(
       }
 
       const archivePath = buildHandoffArchivePath(item.position, item.filename);
-      bundledFiles.push({
-        archivePath,
-        bytes,
-        expectedSha256: item.sha256,
-      });
+      const prepared = prepareDeterministicZipEntry(
+        { path: archivePath, bytes },
+        MAX_ARTEFACT_STORAGE_BYTES,
+      );
+      if (!prepared.ok) {
+        return {
+          kind: "commit_failure",
+          workspaceId: input.workspaceId,
+          handoffExportId: input.handoffExportId,
+          leaseToken: claim.leaseToken,
+          resultStatus: "failed",
+          errorReason: formatZipError(prepared.error).slice(0, 500),
+          redactedItemCount: context.items.filter((i) => i.redacted).length,
+          retryDelaySeconds,
+        } as const;
+      }
+
+      runningArchiveBytes += zipPreparedEntryWireBytes(prepared.value);
+      if (runningArchiveBytes > MAX_ARTEFACT_STORAGE_BYTES) {
+        return {
+          kind: "commit_failure",
+          workspaceId: input.workspaceId,
+          handoffExportId: input.handoffExportId,
+          leaseToken: claim.leaseToken,
+          resultStatus: "failed",
+          errorReason: formatZipError({
+            _tag: "ArchiveTooLarge",
+            maxBytes: MAX_ARTEFACT_STORAGE_BYTES,
+          }).slice(0, 500),
+          redactedItemCount: context.items.filter((i) => i.redacted).length,
+          retryDelaySeconds,
+        } as const;
+      }
+
+      preparedFiles.push(prepared.value);
       manifestItems.push({
         itemId: item.itemId,
         position: item.position,
@@ -766,9 +799,9 @@ export function claimAndBuildHandoffExport(
       redactedItemCount,
     };
 
-    const built = buildDeterministicHandoffZip({
+    const built = assembleDeterministicHandoffZip({
       manifest,
-      files: bundledFiles,
+      preparedFiles,
       maxArchiveBytes: MAX_ARTEFACT_STORAGE_BYTES,
     });
     if (!built.ok) {
