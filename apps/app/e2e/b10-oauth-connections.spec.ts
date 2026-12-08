@@ -321,6 +321,11 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
           name: "Authorize Playwright MCP Client",
         }),
       ).toBeVisible();
+      const workspaceSelectTrigger = ownerPage.getByRole("combobox", {
+        name: "Workspace",
+      });
+      await expect(workspaceSelectTrigger).toContainText(`/${wsSlug}`);
+      await expect(workspaceSelectTrigger).not.toContainText(wsId);
       await assertZeroAxeViolations(ownerPage, "oauth-continue-admin");
 
       await ownerPage
@@ -696,6 +701,25 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
           values (${dlqId}::uuid, ${wsId}::uuid, ${outboxId}::uuid, ${msgId}::uuid, ${seededConn.id}::uuid, ${seededConn.participant_id}::uuid, 'dead_letter', 1, 'HTTP_4XX', 'HTTP_4XX', now(), now() + interval '1 day')`;
 
         await ownerPage.getByRole("tab", { name: /Dead-Letter/ }).click();
+        await expect(
+          ownerPage.getByTestId(`delivery-row-${dlqId}`),
+        ).toBeVisible();
+        const connFilterTrigger = ownerPage.getByRole("combobox", {
+          name: "Connection filter",
+        });
+        await connFilterTrigger.click();
+        const webhookOption = ownerPage.getByRole("option", {
+          name: "Admin Webhook Bot (active)",
+        });
+        await expect(webhookOption).toBeVisible();
+        await expect(
+          ownerPage.getByRole("option", { name: seededConn.id }),
+        ).toHaveCount(0);
+        await webhookOption.click();
+        await expect(connFilterTrigger).toContainText(
+          "Admin Webhook Bot (active)",
+        );
+        await expect(connFilterTrigger).not.toContainText(seededConn.id);
         await expect(
           ownerPage.getByTestId(`delivery-row-${dlqId}`),
         ).toBeVisible();

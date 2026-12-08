@@ -456,14 +456,18 @@ export function OAuthConsentClient({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectList>
-                        {state.adminWorkspaces.map((ws) => (
-                          <SelectItem
-                            key={ws.workspaceId}
-                            value={ws.workspaceId}
-                          >
-                            {ws.workspaceName} (/{ws.workspaceSlug} · {ws.role})
-                          </SelectItem>
-                        ))}
+                        {state.adminWorkspaces.map((ws) => {
+                          const optionLabel = `${ws.workspaceName} (/${ws.workspaceSlug} · ${ws.role})`;
+                          return (
+                            <SelectItem
+                              key={ws.workspaceId}
+                              value={ws.workspaceId}
+                              label={optionLabel}
+                            >
+                              {optionLabel}
+                            </SelectItem>
+                          );
+                        })}
                       </SelectList>
                     </SelectContent>
                   </Select>
@@ -519,14 +523,18 @@ export function OAuthConsentClient({
                         </SelectTrigger>
                         <SelectContent>
                           <SelectList>
-                            {activeWorkspace.mcpConnections.map((conn) => (
-                              <SelectItem
-                                key={conn.connectionId}
-                                value={conn.connectionId}
-                              >
-                                {conn.participantDisplayName} ({conn.provider})
-                              </SelectItem>
-                            ))}
+                            {activeWorkspace.mcpConnections.map((conn) => {
+                              const optionLabel = `${conn.participantDisplayName} (${conn.provider})`;
+                              return (
+                                <SelectItem
+                                  key={conn.connectionId}
+                                  value={conn.connectionId}
+                                  label={optionLabel}
+                                >
+                                  {optionLabel}
+                                </SelectItem>
+                              );
+                            })}
                           </SelectList>
                         </SelectContent>
                       </Select>

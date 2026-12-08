@@ -2193,14 +2193,18 @@ export function ConnectionsAdminClient({
                       <SelectContent>
                         <SelectList>
                           <SelectItem value="all">All connections</SelectItem>
-                          {connections.map((conn) => (
-                            <SelectItem
-                              key={conn.connectionId}
-                              value={conn.connectionId}
-                            >
-                              {conn.participantDisplayName} ({conn.status})
-                            </SelectItem>
-                          ))}
+                          {connections.map((conn) => {
+                            const optionLabel = `${conn.participantDisplayName} (${conn.status})`;
+                            return (
+                              <SelectItem
+                                key={conn.connectionId}
+                                value={conn.connectionId}
+                                label={optionLabel}
+                              >
+                                {optionLabel}
+                              </SelectItem>
+                            );
+                          })}
                         </SelectList>
                       </SelectContent>
                     </Select>
