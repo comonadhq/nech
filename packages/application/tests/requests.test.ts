@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
+  authenticateBearerToken,
   authorizeWorkerRequest,
+  hashBearerToken,
+  parseConversationId,
+  parseIdempotencyKey,
+  parseParticipantId,
   parseRequestId,
   parseWorkspaceId,
+  type CredentialLookupStore,
+  type ParticipantPrincipal,
   type RequestSweepLookupStore,
 } from "@nech/auth";
 import { StorageUnavailable, type DueRequestRow } from "@nech/domain";
@@ -11,8 +18,12 @@ import { Cause, Effect, Exit, Layer } from "effect";
 import {
   mapAdminCancelOutcome,
   mapRequestTransitionOutcome,
+  ParticipantInvocation,
+  RequestService,
+  RequestServiceLive,
   RequestSweepEnvironment,
   RequestSweepUnitOfWork,
+  RequestUnitOfWork,
   sweepExpiredRequests,
   type ExpireRequestOutcome,
   type ListDueRequestsPageInput,
@@ -214,5 +225,177 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
     );
     expect(stopped.stoppedBy).toBe("deadline");
     expect(stopped.scanned).toBeLessThan(rows.length);
+  });
+
+  test("RequestServiceLive.create rejects self-assignment in domain validation before opening a transaction while preserving scope order", async () => {
+    async function makePrincipal(
+      scopes: readonly ("requests:write" | "messages:read")[],
+    ): Promise<ParticipantPrincipal> {
+      const workspaceId = randomUUID();
+      const participantId = randomUUID();
+      const connectionId = randomUUID();
+      const credentialId = randomUUID();
+      const rawToken = `nech_pat_${randomUUID().replaceAll("-", "")}`;
+      const expectedHash = hashBearerToken(rawToken);
+      const store: CredentialLookupStore = {
+        async lookupCredentialByHash(tokenHash) {
+          if (tokenHash !== expectedHash) return { ok: true, value: undefined };
+          return {
+            ok: true,
+            value: {
+              credentialId,
+              workspaceId,
+              participantId,
+              connectionId,
+              contactId: null,
+              principalKind: "machine",
+              scopes: [...scopes],
+              revokedAt: null,
+              expiresAt: null,
+            },
+          };
+        },
+        async lookupHumanParticipant() {
+          return { ok: true, value: undefined };
+        },
+        async lookupOAuthAccessCredentialByHash() {
+          return { ok: true, value: undefined };
+        },
+        async listHumanWorkspaces() {
+          return { ok: true, value: [] };
+        },
+        async lookupOutboxForWorker() {
+          return { ok: true, value: undefined };
+        },
+        async consumeStreamTicket() {
+          return { ok: true, value: undefined };
+        },
+      };
+      const auth = await authenticateBearerToken(
+        store,
+        rawToken,
+        must(parseWorkspaceId(workspaceId)),
+        () => new Date("2026-12-08T10:00:00.000Z"),
+      );
+      if (!auth.ok) throw new Error(auth.error._tag);
+      return auth.value;
+    }
+
+    let txCalls = 0;
+    const uowLayer = Layer.succeed(RequestUnitOfWork, {
+      transaction: () => {
+        txCalls += 1;
+        return Effect.fail(
+          new StorageUnavailable({ reason: "transaction should not open" }),
+        );
+      },
+    });
+    const serviceLayer = RequestServiceLive.pipe(Layer.provide(uowLayer));
+
+    const writer = await makePrincipal(["requests:write"]);
+    const selfExit = await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const svc = yield* RequestService;
+        return yield* svc.create({
+          _tag: "CreateRequestCommand",
+          conversationId: must(parseConversationId(randomUUID())),
+          assigneeParticipantId: writer.participantId,
+          title: "Self-assigned task",
+          body: "Must fail in domain validation",
+          input: {},
+          requiresReview: false,
+          expiresInSeconds: 3600,
+          threadRootMessageId: null,
+          causationMessageId: null,
+          idempotencyKey: must(parseIdempotencyKey("k-self-app")),
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            serviceLayer,
+            Layer.succeed(ParticipantInvocation, {
+              currentPrincipal: Effect.succeed(writer),
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(txCalls).toBe(0);
+    expect(Exit.isFailure(selfExit)).toBe(true);
+    if (Exit.isFailure(selfExit)) {
+      const fail = Cause.findFail(selfExit.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("InvalidInput");
+      }
+    }
+
+    const noWriteScope = await makePrincipal(["messages:read"]);
+    const scopeExit = await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const svc = yield* RequestService;
+        return yield* svc.create({
+          _tag: "CreateRequestCommand",
+          conversationId: must(parseConversationId(randomUUID())),
+          assigneeParticipantId: noWriteScope.participantId,
+          title: "Unscoped self-assigned task",
+          body: "Missing requests:write must still fail Forbidden first",
+          input: {},
+          requiresReview: false,
+          expiresInSeconds: 3600,
+          threadRootMessageId: null,
+          causationMessageId: null,
+          idempotencyKey: must(parseIdempotencyKey("k-self-scope")),
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            serviceLayer,
+            Layer.succeed(ParticipantInvocation, {
+              currentPrincipal: Effect.succeed(noWriteScope),
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(txCalls).toBe(0);
+    expect(Exit.isFailure(scopeExit)).toBe(true);
+    if (Exit.isFailure(scopeExit)) {
+      const fail = Cause.findFail(scopeExit.cause);
+      expect(fail._tag).toBe("Success");
+      if (fail._tag === "Success") {
+        expect(fail.success.error._tag).toBe("Forbidden");
+      }
+    }
+    const distinctAssignee = must(parseParticipantId(randomUUID()));
+    const validExit = await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const svc = yield* RequestService;
+        return yield* svc.create({
+          _tag: "CreateRequestCommand",
+          conversationId: must(parseConversationId(randomUUID())),
+          assigneeParticipantId: distinctAssignee,
+          title: "Valid delegation",
+          body: "Reaches transaction layer",
+          input: {},
+          requiresReview: false,
+          expiresInSeconds: 3600,
+          threadRootMessageId: null,
+          causationMessageId: null,
+          idempotencyKey: must(parseIdempotencyKey("k-valid-app")),
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            serviceLayer,
+            Layer.succeed(ParticipantInvocation, {
+              currentPrincipal: Effect.succeed(writer),
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(txCalls).toBe(1);
+    expect(Exit.isFailure(validExit)).toBe(true);
   });
 });

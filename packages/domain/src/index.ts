@@ -586,6 +586,7 @@ export {
   parseCancelRequestCommand,
   parseCompleteRequestCommand,
   parseCreateRequestCommand,
+  validateCreateRequestParticipants,
   parseDeclineRequestCommand,
   parseFailRequestCommand,
   parseGetRequestStatusQuery,

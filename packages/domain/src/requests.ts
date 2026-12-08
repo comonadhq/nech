@@ -1131,8 +1131,19 @@ function failInvalid(reason: string): Effect.Effect<never, InvalidInput> {
   return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
 }
 
+export function validateCreateRequestParticipants(
+  requesterParticipantId: ParticipantId,
+  assigneeParticipantId: ParticipantId,
+): Effect.Effect<void, InvalidInput> {
+  if (requesterParticipantId === assigneeParticipantId) {
+    return failInvalid("assigneeParticipantId must differ from requester");
+  }
+  return Effect.void;
+}
+
 export function parseCreateRequestCommand(
   input: CreateRequestInput,
+  requesterParticipantId?: ParticipantId,
 ): Effect.Effect<CreateRequestCommand, InvalidInput> {
   const conversationId = parseConversationId(input.conversationId);
   if (!conversationId.ok) {
@@ -1141,6 +1152,12 @@ export function parseCreateRequestCommand(
   const assigneeParticipantId = parseParticipantId(input.assigneeParticipantId);
   if (!assigneeParticipantId.ok) {
     return failInvalid("invalid assigneeParticipantId");
+  }
+  if (
+    requesterParticipantId !== undefined &&
+    requesterParticipantId === assigneeParticipantId.value
+  ) {
+    return failInvalid("assigneeParticipantId must differ from requester");
   }
   const idempotencyKey = parseIdempotencyKey(input.idempotencyKey);
   if (!idempotencyKey.ok) {

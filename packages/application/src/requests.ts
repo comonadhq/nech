@@ -5,9 +5,11 @@ import type {
   WorkspaceId,
 } from "@nech/auth";
 import {
+  Forbidden,
   REQUEST_SWEEP_BUDGET_MS,
   REQUEST_SWEEP_PAGE_SIZE,
   RequestExpired,
+  validateCreateRequestParticipants,
   type AdminCancelledRequestSnapshot,
   type AdminCancelRequestCommand,
   type Conflict,
@@ -15,7 +17,6 @@ import {
   type CreatedRequestSnapshot,
   type CreateRequestCommand,
   type DueRequestRow,
-  type Forbidden,
   type GetRequestStatusQuery,
   type IdempotencyConflict,
   type InvalidInput,
@@ -208,6 +209,15 @@ export const RequestServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
+          if (!principal.scopes.includes("requests:write")) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "missing requests:write scope" }),
+            );
+          }
+          yield* validateCreateRequestParticipants(
+            principal.participantId,
+            command.assigneeParticipantId,
+          );
           return yield* uow.transaction(principal, (repo) =>
             repo.createRequest(command),
           );

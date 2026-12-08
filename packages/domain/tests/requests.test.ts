@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { Effect, Exit, Schema } from "effect";
-import { parseRequestId } from "@nech/auth";
+import { parseParticipantId, parseRequestId } from "@nech/auth";
 import {
   ConversationMessageSchema,
   decodeRequestListCursor,
@@ -21,6 +21,7 @@ import {
   nextRequestState,
   parseAdminCancelRequestCommand,
   parseCreateRequestCommand,
+  validateCreateRequestParticipants,
   parseListRequestsQuery,
   parseRespondToRequestCommand,
   parseReturnRequestCommand,
@@ -358,5 +359,47 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       }),
     );
     expect(adminCancel.reason).toBeNull();
+
+    const pSelf = parseParticipantId(randomUUID());
+    const pOther = parseParticipantId(randomUUID());
+    expect(pSelf.ok && pOther.ok).toBe(true);
+    if (!pSelf.ok || !pOther.ok) return;
+
+    const selfDirectExit = Effect.runSyncExit(
+      validateCreateRequestParticipants(pSelf.value, pSelf.value),
+    );
+    expect(Exit.isFailure(selfDirectExit)).toBe(true);
+    const distinctDirectExit = Effect.runSyncExit(
+      validateCreateRequestParticipants(pSelf.value, pOther.value),
+    );
+    expect(Exit.isSuccess(distinctDirectExit)).toBe(true);
+
+    const selfCmdExit = Effect.runSyncExit(
+      parseCreateRequestCommand(
+        {
+          conversationId: randomUUID(),
+          assigneeParticipantId: pSelf.value,
+          title: "Self task",
+          body: "Cannot assign to self",
+          idempotencyKey: "k-self-domain",
+        },
+        pSelf.value,
+      ),
+    );
+    expect(Exit.isFailure(selfCmdExit)).toBe(true);
+
+    const okCmdWithRequester = Effect.runSyncExit(
+      parseCreateRequestCommand(
+        {
+          conversationId: randomUUID(),
+          assigneeParticipantId: pOther.value,
+          title: "Delegated task",
+          body: "Valid distinct assignee",
+          idempotencyKey: "k-ok-domain",
+        },
+        pSelf.value,
+      ),
+    );
+    expect(Exit.isSuccess(okCmdWithRequester)).toBe(true);
   });
 });
