@@ -480,6 +480,7 @@ export function parseArtefactSummary(
     !isNullableString(raw.revokedAt) ||
     !isNullableString(raw.revokedByParticipantId) ||
     !isNullableString(raw.revokeReason) ||
+    typeof raw.isRestricted !== "boolean" ||
     typeof raw.createdAt !== "string" ||
     typeof raw.updatedAt !== "string"
   ) {
@@ -497,6 +498,7 @@ export function parseArtefactSummary(
     revokedAt: raw.revokedAt,
     revokedByParticipantId: raw.revokedByParticipantId,
     revokeReason: raw.revokeReason,
+    isRestricted: raw.isRestricted,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };
@@ -1269,7 +1271,7 @@ export function filterAttachableCleanArtefacts(
 ): readonly AttachableArtefactOption[] {
   const out: AttachableArtefactOption[] = [];
   for (const item of items) {
-    if (item.revokedAt !== null) continue;
+    if (item.revokedAt !== null || item.isRestricted) continue;
     const latest = item.latestVersion;
     if (
       latest === null ||

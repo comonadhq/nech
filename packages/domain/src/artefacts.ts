@@ -1237,6 +1237,7 @@ export const ArtefactSummaryWireSchema = Schema.Struct({
   revokedAt: Schema.NullOr(IsoUtcTimestampSchema),
   revokedByParticipantId: Schema.NullOr(UuidStringSchema),
   revokeReason: Schema.NullOr(Schema.String),
+  isRestricted: Schema.Boolean,
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
 });
@@ -1253,6 +1254,7 @@ export const ArtefactListItemWireSchema = Schema.Struct({
   revokedAt: Schema.NullOr(IsoUtcTimestampSchema),
   revokedByParticipantId: Schema.NullOr(UuidStringSchema),
   revokeReason: Schema.NullOr(Schema.String),
+  isRestricted: Schema.Boolean,
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
   latestVersion: Schema.NullOr(ArtefactVersionWireSchema),
@@ -1558,6 +1560,7 @@ export interface ArtefactSummarySnapshot {
   readonly revokedAt: Date | null;
   readonly revokedByParticipantId: ParticipantId | null;
   readonly revokeReason: string | null;
+  readonly isRestricted: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -2011,6 +2014,7 @@ export function toArtefactSummaryWireRecord(
       summary.revokedAt === null ? null : summary.revokedAt.toISOString(),
     revokedByParticipantId: summary.revokedByParticipantId,
     revokeReason: summary.revokeReason,
+    isRestricted: summary.isRestricted,
     createdAt: summary.createdAt.toISOString(),
     updatedAt: summary.updatedAt.toISOString(),
   };

@@ -81,6 +81,7 @@ export interface ArtefactSummaryRecord {
   readonly revokedAt: Date | null;
   readonly revokedByParticipantId: ParticipantId | null;
   readonly revokeReason: string | null;
+  readonly isRestricted: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -430,6 +431,7 @@ function parsePublishedRow(
         revokedAt: artefactRevokedAt.value,
         revokedByParticipantId: artefactRevokedBy.value,
         revokeReason: artefactRevokeReason.value,
+        isRestricted: false,
         createdAt: artefactCreatedAt.value,
         updatedAt: artefactUpdatedAt.value,
       },
@@ -871,6 +873,7 @@ function parseSelectedArtefactRow(row: {
   readonly revokedAt: Date | null;
   readonly revokedByParticipantId: string | null;
   readonly revokeReason: string | null;
+  readonly restrictedToParticipantId: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }): Result<ArtefactSummaryRecord, StorageFailure> {
@@ -913,6 +916,7 @@ function parseSelectedArtefactRow(row: {
       revokedAt: row.revokedAt,
       revokedByParticipantId: revokedBy.value,
       revokeReason: row.revokeReason,
+      isRestricted: row.restrictedToParticipantId !== null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     },
@@ -931,6 +935,7 @@ const PUBLIC_ARTEFACT_COLUMNS = {
   revokedAt: artefacts.revokedAt,
   revokedByParticipantId: artefacts.revokedByParticipantId,
   revokeReason: artefacts.revokeReason,
+  restrictedToParticipantId: artefacts.restrictedToParticipantId,
   createdAt: artefacts.createdAt,
   updatedAt: artefacts.updatedAt,
 };

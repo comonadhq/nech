@@ -2319,6 +2319,7 @@ export interface ArtefactSummaryDto {
   readonly createdByParticipantId: string;
   readonly description: string | null;
   readonly id: string;
+  readonly isRestricted: boolean;
   readonly latestVersionNumber: number;
   readonly requestId: string | null;
   readonly revokeReason: string | null;
@@ -2356,6 +2357,7 @@ export interface ArtefactListItemDto {
   readonly createdByParticipantId: string;
   readonly description: string | null;
   readonly id: string;
+  readonly isRestricted: boolean;
   readonly latestVersion: {
     readonly artefactId: string;
     readonly createdAt: string;
@@ -2408,6 +2410,7 @@ export interface PublishArtefactResponseDto {
     readonly createdByParticipantId: string;
     readonly description: string | null;
     readonly id: string;
+    readonly isRestricted: boolean;
     readonly latestVersionNumber: number;
     readonly requestId: string | null;
     readonly revokeReason: string | null;
@@ -2455,6 +2458,7 @@ export interface ListArtefactsResponseDto {
     readonly createdByParticipantId: string;
     readonly description: string | null;
     readonly id: string;
+    readonly isRestricted: boolean;
     readonly latestVersion: {
       readonly artefactId: string;
       readonly createdAt: string;
@@ -2501,6 +2505,7 @@ export interface GetArtefactResponseDto {
     readonly createdByParticipantId: string;
     readonly description: string | null;
     readonly id: string;
+    readonly isRestricted: boolean;
     readonly latestVersionNumber: number;
     readonly requestId: string | null;
     readonly revokeReason: string | null;

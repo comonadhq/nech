@@ -114,6 +114,7 @@ export function M4HandoffsClient({
       initialArtefacts.filter(
         (item) =>
           item.revokedAt === null &&
+          !item.isRestricted &&
           item.latestVersion !== null &&
           item.latestVersion.revokedAt === null &&
           item.latestVersion.scanStatus === "clean",
