@@ -430,32 +430,36 @@ export const ArtefactServiceLive: Layer.Layer<
               }),
             );
 
-          const published = yield* uow
-            .transaction(principal, (repo) =>
-              repo.publishVersion({
-                conversationId: command.conversationId,
-                artefactId,
-                isNewArtefact: command.isNewArtefact,
-                versionId,
-                requestId: command.requestId,
-                sourceMessageId: command.sourceMessageId,
-                title: command.title,
-                description: command.description,
-                filename: command.filename,
-                declaredMimeType: command.declaredMimeType,
-                detectedMimeType: command.detectedMimeType,
-                sizeBytes: command.sizeBytes,
-                sha256: command.sha256,
-                idempotencyKey: command.idempotencyKey,
-              }),
-            )
-            .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
+          return yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              const published = yield* uow
+                .transaction(principal, (repo) =>
+                  repo.publishVersion({
+                    conversationId: command.conversationId,
+                    artefactId,
+                    isNewArtefact: command.isNewArtefact,
+                    versionId,
+                    requestId: command.requestId,
+                    sourceMessageId: command.sourceMessageId,
+                    title: command.title,
+                    description: command.description,
+                    filename: command.filename,
+                    declaredMimeType: command.declaredMimeType,
+                    detectedMimeType: command.detectedMimeType,
+                    sizeBytes: command.sizeBytes,
+                    sha256: command.sha256,
+                    idempotencyKey: command.idempotencyKey,
+                  }),
+                )
+                .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
 
-          if (published.replayed && published.version.id !== versionId) {
-            yield* cleanupOrphanBestEffort(objectKey);
-          }
+              if (published.replayed && published.version.id !== versionId) {
+                yield* cleanupOrphanBestEffort(objectKey);
+              }
 
-          return published;
+              return published;
+            }),
+          );
         }),
 
       list: (query) =>
@@ -485,6 +489,20 @@ export const ArtefactServiceLive: Layer.Layer<
             repo.getArtefact(query.artefactId),
           );
 
+          const requestedVersion =
+            query.versionNumber !== null
+              ? meta.versions.find(
+                  (v) => v.versionNumber === query.versionNumber,
+                )
+              : undefined;
+          if (query.versionNumber !== null && requestedVersion === undefined) {
+            return yield* Effect.fail(
+              new ArtefactUnavailable({
+                reason: "artefact version is unavailable",
+              }),
+            );
+          }
+
           if (!query.includeContent) {
             return {
               artefact: meta.artefact,
@@ -497,11 +515,11 @@ export const ArtefactServiceLive: Layer.Layer<
             };
           }
 
-          const targetVersionNumber =
-            query.versionNumber ?? meta.artefact.latestVersionNumber;
-          const targetVersion = meta.versions.find(
-            (v) => v.versionNumber === targetVersionNumber,
-          );
+          const targetVersion =
+            requestedVersion ??
+            meta.versions.find(
+              (v) => v.versionNumber === meta.artefact.latestVersionNumber,
+            );
           if (targetVersion === undefined) {
             return yield* Effect.fail(
               new ArtefactUnavailable({
@@ -1006,16 +1024,27 @@ export function commitArtefactScan(
     }
 
     const principal = authResult.success;
+    const sanitizedEngine =
+      decision.scanEngine.trim().slice(0, 64) || "unknown-scanner";
+    const sanitizedVerdict =
+      decision.scanVerdict.trim().slice(0, 500) || "unspecified";
     const completed = yield* uow.completeArtefactScan(principal, {
       artefactVersionId: decision.artefactVersionId,
       leaseToken: decision.leaseToken,
       resultStatus: decision.resultStatus,
-      scanEngine: decision.scanEngine,
-      scanVerdict: decision.scanVerdict,
+      scanEngine: sanitizedEngine,
+      scanVerdict: sanitizedVerdict,
       retryDelaySeconds: decision.retryDelaySeconds,
     });
 
-    if (completed.kind === "invalid_input" || completed.kind === "not_found") {
+    if (completed.kind === "invalid_input") {
+      return yield* Effect.fail(
+        new StorageUnavailable({
+          reason: "complete_artefact_scan rejected scan completion payload",
+        }),
+      );
+    }
+    if (completed.kind === "not_found") {
       return {
         outcome: "not_found",
         scanStatus: completed.scanStatus,

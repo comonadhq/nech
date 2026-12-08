@@ -26,7 +26,7 @@ import {
   type ArtefactVersionSnapshot,
   type PublishedArtefactSnapshot,
 } from "@nech/domain";
-import { Cause, Context, Effect, Exit, Layer } from "effect";
+import { Cause, Context, Effect, Exit, Fiber, Layer } from "effect";
 import {
   ArtefactObjectStore,
   ArtefactScanEnvironment,
@@ -36,6 +36,7 @@ import {
   ArtefactService,
   ArtefactServiceLive,
   ArtefactUnitOfWork,
+  commitArtefactScan,
   DEFAULT_ARTEFACT_SCAN_ENVIRONMENT,
   LocalMalwareScannerLive,
   ObjectNotFound,
@@ -43,6 +44,7 @@ import {
   type ArtefactObjectStoreService,
   type ArtefactRepository,
   type ArtefactScanUnitOfWorkService,
+  type ArtefactUnitOfWorkService,
   type ClaimArtefactScanOutcome,
   type CompleteArtefactScanCommand,
 } from "../src";
@@ -464,6 +466,97 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
         "integrity_mismatch",
       );
     }
+
+    const missingVerMeta = await callService(writePrincipal, (svc) =>
+      svc.get({
+        _tag: "GetArtefactQuery",
+        artefactId: existingArtId,
+        versionNumber: 999,
+        includeContent: false,
+      }),
+    );
+    expect(Exit.isFailure(missingVerMeta)).toBe(true);
+    if (Exit.isFailure(missingVerMeta)) {
+      const fail = Cause.findFail(missingVerMeta.cause);
+      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
+        "ArtefactUnavailable",
+      );
+    }
+
+    let releaseCommit: () => void = () => {};
+    let commitStarted: () => void = () => {};
+    const commitEntered = new Promise<void>((resolve) => {
+      commitStarted = resolve;
+    });
+    const allowCommit = new Promise<void>((resolve) => {
+      releaseCommit = resolve;
+    });
+    const interruptStore = makeFakeObjectStore();
+    const interruptUow: ArtefactUnitOfWorkService = {
+      transaction: (_p, fn) =>
+        fn({
+          preflightPublish: () => Effect.succeed({ _tag: "Ready" }),
+          publishVersion: (input) =>
+            Effect.promise(async () => {
+              commitStarted();
+              await allowCommit;
+              return makeSnapshot(input.artefactId, input.versionId, {
+                replayed: false,
+              });
+            }),
+          resolveDownload: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          listArtefacts: () =>
+            Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),
+          getArtefact: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          revokeArtefact: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          adminRevokeArtefact: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+        }),
+    };
+    const interruptLayer = Layer.provideMerge(
+      ArtefactServiceLive,
+      Layer.mergeAll(
+        Layer.succeed(ArtefactUnitOfWork, interruptUow),
+        Layer.succeed(ArtefactObjectStore, interruptStore.service),
+      ),
+    );
+    const interruptCmdExit = Effect.runSyncExit(
+      parsePublishArtefactCommand({
+        conversationId: convId,
+        title: "Commit interrupt safety",
+        filename: "safe.txt",
+        mimeType: "text/plain",
+        encoding: "utf8",
+        content: "must survive mid-commit interrupt",
+        idempotencyKey: `interrupt-safe-${randomUUID()}`,
+      }),
+    );
+    expect(Exit.isSuccess(interruptCmdExit)).toBe(true);
+    if (!Exit.isSuccess(interruptCmdExit)) return;
+    const interruptProgram = Effect.gen(function* () {
+      const svc = yield* ArtefactService;
+      const fiber = yield* Effect.forkChild(
+        svc.publish(interruptCmdExit.value),
+      );
+      yield* Effect.promise(() => commitEntered);
+      const interruptFiber = yield* Effect.forkChild(Fiber.interrupt(fiber));
+      yield* Effect.promise(async () => {
+        await Bun.sleep(15);
+        releaseCommit();
+      });
+      yield* Fiber.join(interruptFiber);
+    }).pipe(
+      Effect.provideService(ParticipantInvocation, {
+        currentPrincipal: Effect.succeed(writePrincipal),
+      }),
+      Effect.provide(interruptLayer),
+    );
+    await Effect.runPromise(interruptProgram);
+    expect(interruptStore.getDeleteCalls()).toBe(0);
+    expect(interruptStore.blobs.size).toBe(1);
   });
 
   test("[control:b12-scan-pipeline] classifies clean, quarantines and purges EICAR, fails terminal on SHA-256 mismatch, and retries transient Storage outage", async () => {
@@ -679,5 +772,43 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       scanStatus: "pending",
       purgedQuarantinedBlob: false,
     });
+
+    const invalidCommitUow: ArtefactScanUnitOfWorkService = {
+      ...scanUow,
+      completeArtefactScan: () =>
+        Effect.succeed({
+          kind: "invalid_input",
+          scanStatus: null,
+          scanAttempt: null,
+        }),
+    };
+    const invalidCommitExit = await Effect.runPromiseExit(
+      commitArtefactScan({
+        kind: "commit",
+        workspaceId: wsId,
+        artefactVersionId: cleanVerId,
+        leaseToken: randomUUID(),
+        storageBucket: ARTEFACT_BUCKET,
+        storageObjectKey: keyOf(cleanVerId),
+        resultStatus: "clean",
+        scanEngine: "custom-scanner",
+        scanVerdict: "ok",
+        retryDelaySeconds: 0,
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.succeed(ArtefactScanUnitOfWork, invalidCommitUow),
+            Layer.succeed(ArtefactObjectStore, fakeStore.service),
+          ),
+        ),
+      ),
+    );
+    expect(Exit.isFailure(invalidCommitExit)).toBe(true);
+    if (Exit.isFailure(invalidCommitExit)) {
+      const fail = Cause.findFail(invalidCommitExit.cause);
+      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
+        "StorageUnavailable",
+      );
+    }
   });
 });
