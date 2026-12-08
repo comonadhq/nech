@@ -4760,7 +4760,7 @@ begin
     'open',
     null,
     v_core.message_id,
-    'create:' || p_idempotency_key,
+    'create:' || v_handoff_id::text,
     v_payload_hash,
     v_now
   );

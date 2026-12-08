@@ -923,6 +923,48 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
             n.parsed.p === recipientPartId,
         ),
       ).toBe(true);
+      const maxLenKey = must(
+        parseIdempotencyKey(`k-${randomUUID()}-${"x".repeat(256 - 39)}`),
+      );
+      expect(maxLenKey.length).toBe(256);
+      const maxLenCreate = await createHandoff(rlsDb, owner, {
+        conversationId: returnConvId,
+        recipientParticipantId: recipientPartId,
+        requestId: null,
+        title: "Max key handoff",
+        objective: "Accept 256-char idempotency key",
+        summary: "Boundary check",
+        expectedResult: "Succeeds without 23514",
+        decisions: [],
+        constraints: [],
+        openQuestions: [],
+        citations: [],
+        items: [],
+        idempotencyKey: maxLenKey,
+      });
+      expect(maxLenCreate.ok).toBe(true);
+      const maxLenReplay = await createHandoff(rlsDb, owner, {
+        conversationId: returnConvId,
+        recipientParticipantId: recipientPartId,
+        requestId: null,
+        title: "Max key handoff",
+        objective: "Accept 256-char idempotency key",
+        summary: "Boundary check",
+        expectedResult: "Succeeds without 23514",
+        decisions: [],
+        constraints: [],
+        openQuestions: [],
+        citations: [],
+        items: [],
+        idempotencyKey: maxLenKey,
+      });
+      expect(maxLenReplay.ok).toBe(true);
+      if (maxLenCreate.ok && maxLenReplay.ok) {
+        expect(maxLenReplay.value.replayed).toBe(true);
+        expect(maxLenReplay.value.handoff.id).toBe(
+          maxLenCreate.value.handoff.id,
+        );
+      }
     } finally {
       await listener.value.close();
     }
