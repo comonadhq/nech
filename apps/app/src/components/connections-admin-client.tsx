@@ -288,6 +288,8 @@ export function ConnectionsAdminClient({
     selectedConnectionId,
   );
   selectedConnectionIdRef.current = selectedConnectionId;
+  const connectionsListSeqRef = React.useRef(0);
+  const connectionsListAbortRef = React.useRef<AbortController | null>(null);
   const detailRequestSeqRef = React.useRef(0);
   const detailAbortRef = React.useRef<AbortController | null>(null);
   const deliveriesRequestSeqRef = React.useRef(0);
@@ -300,6 +302,7 @@ export function ConnectionsAdminClient({
 
   React.useEffect(() => {
     return () => {
+      connectionsListAbortRef.current?.abort();
       detailAbortRef.current?.abort();
       deliveriesAbortRef.current?.abort();
       setEphemeralSecret(null);
@@ -315,14 +318,27 @@ export function ConnectionsAdminClient({
 
   const refreshConnections = React.useCallback(
     async (preferConnectionId?: string): Promise<void> => {
+      connectionsListAbortRef.current?.abort();
+      const controller = new AbortController();
+      connectionsListAbortRef.current = controller;
+      const requestSeq = connectionsListSeqRef.current + 1;
+      connectionsListSeqRef.current = requestSeq;
+
       setConnectionsError(null);
       try {
         const res = await fetch(`/api/workspaces/${encodedSlug}/connections`, {
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },
+          signal: controller.signal,
         });
         const data = await readJsonSafely(res);
+        if (
+          controller.signal.aborted ||
+          requestSeq !== connectionsListSeqRef.current
+        ) {
+          return;
+        }
         if (!res.ok) {
           setConnectionsError(
             readApiError(data, "Unable to refresh workspace connections."),
@@ -345,6 +361,12 @@ export function ConnectionsAdminClient({
           }
         }
       } catch {
+        if (
+          controller.signal.aborted ||
+          requestSeq !== connectionsListSeqRef.current
+        ) {
+          return;
+        }
         setConnectionsError("Network error while refreshing connections.");
       }
     },
@@ -553,7 +575,11 @@ export function ConnectionsAdminClient({
   ]);
 
   function handleSelectConnection(connectionId: string): void {
+    if (connectionId === selectedConnectionIdRef.current) {
+      return;
+    }
     selectedConnectionIdRef.current = connectionId;
+    setRevokeConnDialogOpen(false);
     clearEphemeralSecret();
     setInboundSecretInput("");
     setConnectionsNotice(null);
@@ -649,6 +675,7 @@ export function ConnectionsAdminClient({
     event.preventDefault();
     if (selectedConnection === null || updatingDestination) return;
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setDestinationError(null);
     setConnectionsNotice(null);
     setUpdatingDestination(true);
@@ -669,15 +696,16 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
+        const message = readApiError(data, "Unable to update destination URL.");
         if (
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
         ) {
-          setDestinationError(
-            readApiError(data, "Unable to update destination URL."),
-          );
+          setDestinationError(message);
+        } else {
+          setConnectionsError(`${targetConnectionName}: ${message}`);
         }
         return;
       }
@@ -688,15 +716,23 @@ export function ConnectionsAdminClient({
         onCurrentSelected: () => {
           setConnectionsNotice("Destination URL updated.");
         },
+        onSwitchedAway: () => {
+          setConnectionsNotice(
+            `Destination URL updated for ${targetConnectionName}.`,
+          );
+        },
       });
     } catch {
+      const message = "Network error while updating destination URL.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
       ) {
-        setDestinationError("Network error while updating destination URL.");
+        setDestinationError(message);
+      } else {
+        setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
       setUpdatingDestination(false);
@@ -706,6 +742,7 @@ export function ConnectionsAdminClient({
   async function handleRevokeConnection(): Promise<void> {
     if (selectedConnection === null || revokingConn) return;
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setRevokingConn(true);
     setConnectionsError(null);
     try {
@@ -718,37 +755,40 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
-        if (
+        const message = readApiError(data, "Unable to revoke connection.");
+        setConnectionsError(
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
-        ) {
-          setConnectionsError(
-            readApiError(data, "Unable to revoke connection."),
-          );
-        }
+            ? message
+            : `${targetConnectionName}: ${message}`,
+        );
         return;
       }
-      setRevokeConnDialogOpen(false);
       await runGuardedConnectionEffect({
         targetConnectionId,
         getSelectedConnectionId: () => selectedConnectionIdRef.current,
         refreshList: () => refreshConnections(),
         onCurrentSelected: async () => {
+          setRevokeConnDialogOpen(false);
           setConnectionsNotice("Connection revoked.");
           await loadSelectedConnectionDetails(targetConnectionId);
         },
+        onSwitchedAway: () => {
+          setConnectionsNotice(`Connection ${targetConnectionName} revoked.`);
+        },
       });
     } catch {
-      if (
+      const message = "Network error while revoking connection.";
+      setConnectionsError(
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
-      ) {
-        setConnectionsError("Network error while revoking connection.");
-      }
+          ? message
+          : `${targetConnectionName}: ${message}`,
+      );
     } finally {
       setRevokingConn(false);
     }
@@ -764,6 +804,7 @@ export function ConnectionsAdminClient({
       return;
     }
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setIssuingCredential(true);
     setCredentialsError(null);
     try {
@@ -780,28 +821,28 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
+        const message = readApiError(data, "Unable to issue PAT credential.");
         if (
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
         ) {
-          setCredentialsError(
-            readApiError(data, "Unable to issue PAT credential."),
-          );
+          setCredentialsError(message);
+        } else {
+          setConnectionsError(`${targetConnectionName}: ${message}`);
         }
         return;
       }
       await runGuardedConnectionEffect({
         targetConnectionId,
         getSelectedConnectionId: () => selectedConnectionIdRef.current,
-        onCurrentSelected: async () => {
+        onAlways: () => {
           if (isRecord(data) && typeof data.rawToken === "string") {
             setCopyFeedback(null);
             setEphemeralSecret({
-              title: "Copy your new PAT credential",
-              description:
-                "This bearer token is shown once and is never stored in browser storage.",
+              title: `Copy your new PAT credential (${targetConnectionName})`,
+              description: `This bearer token for ${targetConnectionName} is shown once and is never stored in browser storage.`,
               value: data.rawToken,
               hint:
                 typeof data.tokenHint === "string"
@@ -809,17 +850,22 @@ export function ConnectionsAdminClient({
                   : undefined,
             });
           }
+        },
+        onCurrentSelected: async () => {
           await loadSelectedConnectionDetails(targetConnectionId);
         },
       });
     } catch {
+      const message = "Network error while issuing PAT credential.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
       ) {
-        setCredentialsError("Network error while issuing PAT credential.");
+        setCredentialsError(message);
+      } else {
+        setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
       setIssuingCredential(false);
@@ -829,6 +875,7 @@ export function ConnectionsAdminClient({
   async function handleRotateCredential(credentialId: string): Promise<void> {
     if (selectedConnection === null || busyCredentialId !== null) return;
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setBusyCredentialId(credentialId);
     setCredentialsError(null);
     try {
@@ -845,28 +892,28 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
+        const message = readApiError(data, "Unable to rotate credential.");
         if (
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
         ) {
-          setCredentialsError(
-            readApiError(data, "Unable to rotate credential."),
-          );
+          setCredentialsError(message);
+        } else {
+          setConnectionsError(`${targetConnectionName}: ${message}`);
         }
         return;
       }
       await runGuardedConnectionEffect({
         targetConnectionId,
         getSelectedConnectionId: () => selectedConnectionIdRef.current,
-        onCurrentSelected: async () => {
+        onAlways: () => {
           if (isRecord(data) && typeof data.rawToken === "string") {
             setCopyFeedback(null);
             setEphemeralSecret({
-              title: "Copy your rotated PAT credential",
-              description:
-                "This replacement bearer token is shown once while the prior token remains valid during the overlap window.",
+              title: `Copy your rotated PAT credential (${targetConnectionName})`,
+              description: `This replacement bearer token for ${targetConnectionName} is shown once while the prior token remains valid during the overlap window.`,
               value: data.rawToken,
               hint:
                 typeof data.tokenHint === "string"
@@ -874,17 +921,22 @@ export function ConnectionsAdminClient({
                   : undefined,
             });
           }
+        },
+        onCurrentSelected: async () => {
           await loadSelectedConnectionDetails(targetConnectionId);
         },
       });
     } catch {
+      const message = "Network error while rotating credential.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
       ) {
-        setCredentialsError("Network error while rotating credential.");
+        setCredentialsError(message);
+      } else {
+        setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
       setBusyCredentialId(null);
@@ -894,6 +946,7 @@ export function ConnectionsAdminClient({
   async function handleRevokeCredential(credentialId: string): Promise<void> {
     if (selectedConnection === null || busyCredentialId !== null) return;
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setBusyCredentialId(credentialId);
     setCredentialsError(null);
     try {
@@ -910,15 +963,16 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
+        const message = readApiError(data, "Unable to revoke credential.");
         if (
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
         ) {
-          setCredentialsError(
-            readApiError(data, "Unable to revoke credential."),
-          );
+          setCredentialsError(message);
+        } else {
+          setConnectionsError(`${targetConnectionName}: ${message}`);
         }
         return;
       }
@@ -928,15 +982,23 @@ export function ConnectionsAdminClient({
         onCurrentSelected: async () => {
           await loadSelectedConnectionDetails(targetConnectionId);
         },
+        onSwitchedAway: () => {
+          setConnectionsNotice(
+            `Credential revoked for ${targetConnectionName}.`,
+          );
+        },
       });
     } catch {
+      const message = "Network error while revoking credential.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
       ) {
-        setCredentialsError("Network error while revoking credential.");
+        setCredentialsError(message);
+      } else {
+        setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
       setBusyCredentialId(null);
@@ -946,6 +1008,7 @@ export function ConnectionsAdminClient({
   async function handleGenerateOutboundSecret(): Promise<void> {
     if (selectedConnection === null || submittingSecret) return;
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setSubmittingSecret(true);
     setSecretsError(null);
     try {
@@ -962,15 +1025,19 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
+        const message = readApiError(
+          data,
+          "Unable to generate outbound signing secret.",
+        );
         if (
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
         ) {
-          setSecretsError(
-            readApiError(data, "Unable to generate outbound signing secret."),
-          );
+          setSecretsError(message);
+        } else {
+          setConnectionsError(`${targetConnectionName}: ${message}`);
         }
         return;
       }
@@ -978,27 +1045,31 @@ export function ConnectionsAdminClient({
         targetConnectionId,
         getSelectedConnectionId: () => selectedConnectionIdRef.current,
         refreshList: () => refreshConnections(),
-        onCurrentSelected: async () => {
+        onAlways: () => {
           if (isRecord(data) && typeof data.signingSecret === "string") {
             setCopyFeedback(null);
             setEphemeralSecret({
-              title: "Copy your outbound webhook signing secret",
-              description:
-                "Store this Standard Webhooks secret on your receiver. It is displayed once and never persisted in browser storage.",
+              title: `Copy your outbound webhook signing secret (${targetConnectionName})`,
+              description: `Store this Standard Webhooks secret for ${targetConnectionName} on your receiver. It is displayed once and never persisted in browser storage.`,
               value: data.signingSecret,
             });
           }
+        },
+        onCurrentSelected: async () => {
           await loadSelectedConnectionDetails(targetConnectionId);
         },
       });
     } catch {
+      const message = "Network error while generating outbound secret.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
       ) {
-        setSecretsError("Network error while generating outbound secret.");
+        setSecretsError(message);
+      } else {
+        setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
       setSubmittingSecret(false);
@@ -1016,6 +1087,7 @@ export function ConnectionsAdminClient({
       return;
     }
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setSubmittingSecret(true);
     setSecretsError(null);
     try {
@@ -1035,15 +1107,19 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
+        const message = readApiError(
+          data,
+          "Unable to save inbound verification secret.",
+        );
         if (
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
         ) {
-          setSecretsError(
-            readApiError(data, "Unable to save inbound verification secret."),
-          );
+          setSecretsError(message);
+        } else {
+          setConnectionsError(`${targetConnectionName}: ${message}`);
         }
         return;
       }
@@ -1055,15 +1131,23 @@ export function ConnectionsAdminClient({
           setInboundSecretInput("");
           await loadSelectedConnectionDetails(targetConnectionId);
         },
+        onSwitchedAway: () => {
+          setConnectionsNotice(
+            `Inbound verification secret saved for ${targetConnectionName}.`,
+          );
+        },
       });
     } catch {
+      const message = "Network error while saving inbound secret.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
       ) {
-        setSecretsError("Network error while saving inbound secret.");
+        setSecretsError(message);
+      } else {
+        setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
       setSubmittingSecret(false);
@@ -1073,6 +1157,7 @@ export function ConnectionsAdminClient({
   async function handleRevokeSecret(secretId: string): Promise<void> {
     if (selectedConnection === null || busySecretId !== null) return;
     const targetConnectionId = selectedConnection.connectionId;
+    const targetConnectionName = selectedConnection.participantDisplayName;
     setBusySecretId(secretId);
     setSecretsError(null);
     try {
@@ -1085,15 +1170,16 @@ export function ConnectionsAdminClient({
       );
       const data = await readJsonSafely(res);
       if (!res.ok) {
+        const message = readApiError(data, "Unable to revoke signing secret.");
         if (
           isSelectedConnectionCurrent(
             selectedConnectionIdRef.current,
             targetConnectionId,
           )
         ) {
-          setSecretsError(
-            readApiError(data, "Unable to revoke signing secret."),
-          );
+          setSecretsError(message);
+        } else {
+          setConnectionsError(`${targetConnectionName}: ${message}`);
         }
         return;
       }
@@ -1104,15 +1190,23 @@ export function ConnectionsAdminClient({
         onCurrentSelected: async () => {
           await loadSelectedConnectionDetails(targetConnectionId);
         },
+        onSwitchedAway: () => {
+          setConnectionsNotice(
+            `Signing secret revoked for ${targetConnectionName}.`,
+          );
+        },
       });
     } catch {
+      const message = "Network error while revoking signing secret.";
       if (
         isSelectedConnectionCurrent(
           selectedConnectionIdRef.current,
           targetConnectionId,
         )
       ) {
-        setSecretsError("Network error while revoking signing secret.");
+        setSecretsError(message);
+      } else {
+        setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
       setBusySecretId(null);
@@ -1269,9 +1363,7 @@ export function ConnectionsAdminClient({
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() =>
-              void refreshConnections(selectedConnectionId ?? undefined)
-            }
+            onClick={() => void refreshConnections()}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <span>Refresh</span>

@@ -390,8 +390,11 @@ export async function runGuardedConnectionEffect(params: {
   readonly targetConnectionId: string;
   readonly getSelectedConnectionId: () => string | null;
   readonly refreshList?: () => Promise<void>;
+  readonly onAlways?: () => void;
   readonly onCurrentSelected: () => Promise<void> | void;
+  readonly onSwitchedAway?: () => void;
 }): Promise<boolean> {
+  params.onAlways?.();
   if (params.refreshList !== undefined) {
     await params.refreshList();
   }
@@ -401,6 +404,7 @@ export async function runGuardedConnectionEffect(params: {
       params.targetConnectionId,
     )
   ) {
+    params.onSwitchedAway?.();
     return false;
   }
   await params.onCurrentSelected();

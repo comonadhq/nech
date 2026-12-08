@@ -504,14 +504,19 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     expect(approvedClientIds).toEqual([clientB]);
   });
 
-  test("runGuardedConnectionEffect skips detail reload and modal state when selection changed mid-mutation", async () => {
+  test("runGuardedConnectionEffect always reveals copy-once secrets while skipping stale detail reloads", async () => {
     let activeConnectionId: string | null = "conn-a";
     let refreshedList = 0;
+    let revealedSecrets = 0;
     let appliedDetailUpdates = 0;
+    let switchedNotices = 0;
 
     const switchedResult = await runGuardedConnectionEffect({
       targetConnectionId: "conn-a",
       getSelectedConnectionId: () => activeConnectionId,
+      onAlways: () => {
+        revealedSecrets += 1;
+      },
       refreshList: async () => {
         refreshedList += 1;
         activeConnectionId = "conn-b";
@@ -519,19 +524,28 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
       onCurrentSelected: () => {
         appliedDetailUpdates += 1;
       },
+      onSwitchedAway: () => {
+        switchedNotices += 1;
+      },
     });
     expect(switchedResult).toBe(false);
+    expect(revealedSecrets).toBe(1);
     expect(refreshedList).toBe(1);
     expect(appliedDetailUpdates).toBe(0);
+    expect(switchedNotices).toBe(1);
 
     const sameResult = await runGuardedConnectionEffect({
       targetConnectionId: "conn-b",
       getSelectedConnectionId: () => activeConnectionId,
+      onAlways: () => {
+        revealedSecrets += 1;
+      },
       onCurrentSelected: () => {
         appliedDetailUpdates += 1;
       },
     });
     expect(sameResult).toBe(true);
+    expect(revealedSecrets).toBe(2);
     expect(appliedDetailUpdates).toBe(1);
     expect(isSelectedConnectionCurrent(null, "conn-b")).toBe(false);
   });
