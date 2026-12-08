@@ -40,6 +40,7 @@ import Link from "next/link";
 import * as React from "react";
 import {
   artefactScanTone,
+  createLatestRequestGuard,
   formatByteSize,
   formatUtcDateTime,
   handoffExportTone,
@@ -169,8 +170,22 @@ export function M4HandoffsClient({
     [initialRequests, conversationId],
   );
 
+  const listGuardRef = React.useRef(createLatestRequestGuard());
+  const detailGuardRef = React.useRef(createLatestRequestGuard());
+
+  React.useEffect(() => {
+    const listGuard = listGuardRef.current;
+    const detailGuard = detailGuardRef.current;
+    return () => {
+      listGuard.abort();
+      detailGuard.abort();
+    };
+  }, []);
+
   const loadList = React.useCallback(
     async (role: RoleFilter, status: StatusFilter): Promise<void> => {
+      const guard = listGuardRef.current;
+      const { seq, signal } = guard.begin();
       setLoadingList(true);
       setListError(null);
       try {
@@ -184,12 +199,15 @@ export function M4HandoffsClient({
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },
+          signal,
         });
+        if (!guard.isCurrent(seq)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
+        if (!guard.isCurrent(seq)) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load handoffs."));
           return;
@@ -201,9 +219,12 @@ export function M4HandoffsClient({
         }
         setHandoffs(parsed.handoffs);
       } catch {
+        if (!guard.isCurrent(seq)) return;
         setListError("Network error while loading handoffs.");
       } finally {
-        setLoadingList(false);
+        if (guard.isCurrent(seq)) {
+          setLoadingList(false);
+        }
       }
     },
     [workspaceSlug],
@@ -211,6 +232,8 @@ export function M4HandoffsClient({
 
   const loadDetail = React.useCallback(
     async (handoffId: string): Promise<void> => {
+      const guard = detailGuardRef.current;
+      const { seq, signal } = guard.begin();
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -220,13 +243,16 @@ export function M4HandoffsClient({
             method: "GET",
             cache: "no-store",
             headers: { accept: "application/json" },
+            signal,
           },
         );
+        if (!guard.isCurrent(seq)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
+        if (!guard.isCurrent(seq)) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load handoff details."));
           setDetail(null);
@@ -239,9 +265,12 @@ export function M4HandoffsClient({
         }
         setDetail(parsed);
       } catch {
+        if (!guard.isCurrent(seq)) return;
         setActionError("Network error while loading handoff details.");
       } finally {
-        setLoadingDetail(false);
+        if (guard.isCurrent(seq)) {
+          setLoadingDetail(false);
+        }
       }
     },
     [workspaceSlug],
@@ -251,6 +280,8 @@ export function M4HandoffsClient({
     if (selectedId !== null) {
       void loadDetail(selectedId);
     } else {
+      detailGuardRef.current.abort();
+      setLoadingDetail(false);
       setDetail(null);
     }
   }, [selectedId, loadDetail]);
@@ -378,9 +409,12 @@ export function M4HandoffsClient({
       setConstraintsText("");
       setSelectedArtefactIds([]);
       setActionNotice(`Created handoff "${parsed.handoff.title}".`);
-      setSelectedId(parsed.handoff.id);
+      if (selectedId === parsed.handoff.id) {
+        void loadDetail(parsed.handoff.id);
+      } else {
+        setSelectedId(parsed.handoff.id);
+      }
       await loadList(roleFilter, statusFilter);
-      await loadDetail(parsed.handoff.id);
     } catch {
       setCreateError("Network error while creating handoff.");
     } finally {

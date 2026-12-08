@@ -9,6 +9,7 @@ import { POST as postHandoffRoute } from "../src/app/api/workspaces/[workspaceSl
 import { POST as postRequestActionRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/[requestId]/route";
 import { POST as postRequestRoute } from "../src/app/api/workspaces/[workspaceSlug]/requests/route";
 import {
+  createLatestRequestGuard,
   filterAttachableCleanArtefacts,
   parseGetHandoffResponse,
   parseListArtefactsResponse,
@@ -490,6 +491,19 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
       markdown: "# Vault handoff\n",
     });
     expect(redactedDetail?.items[0]?.redacted).toBe(true);
+
+    const guard = createLatestRequestGuard();
+    const first = guard.begin();
+    expect(first.signal.aborted).toBe(false);
+    expect(guard.isCurrent(first.seq)).toBe(true);
+    const second = guard.begin();
+    expect(first.signal.aborted).toBe(true);
+    expect(guard.isCurrent(first.seq)).toBe(false);
+    expect(second.signal.aborted).toBe(false);
+    expect(guard.isCurrent(second.seq)).toBe(true);
+    guard.abort();
+    expect(second.signal.aborted).toBe(true);
+    expect(guard.isCurrent(second.seq)).toBe(false);
   });
 
   test("[control:b13-web-bff] M4 BFF routes enforce same-origin CSRF checks, UUID validation, and strict query parameter parsing", async () => {

@@ -1315,3 +1315,29 @@ export function parseNewlineItems(raw: string): readonly string[] {
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 }
+
+export interface LatestRequestGuard {
+  readonly begin: () => { readonly seq: number; readonly signal: AbortSignal };
+  readonly isCurrent: (seq: number) => boolean;
+  readonly abort: () => void;
+}
+
+export function createLatestRequestGuard(): LatestRequestGuard {
+  let seq = 0;
+  let controller: AbortController | null = null;
+  return {
+    begin: () => {
+      controller?.abort();
+      seq += 1;
+      controller = new AbortController();
+      return { seq, signal: controller.signal };
+    },
+    isCurrent: (candidate) =>
+      candidate === seq && controller !== null && !controller.signal.aborted,
+    abort: () => {
+      seq += 1;
+      controller?.abort();
+      controller = null;
+    },
+  };
+}

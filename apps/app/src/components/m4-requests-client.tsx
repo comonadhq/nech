@@ -33,6 +33,7 @@ import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import {
+  createLatestRequestGuard,
   formatUtcDateTime,
   isRequestTerminal,
   parseCreateRequestResponse,
@@ -135,8 +136,22 @@ export function M4RequestsClient({
   const [transitionNote, setTransitionNote] = React.useState("");
   const [responseText, setResponseText] = React.useState("");
 
+  const listGuardRef = React.useRef(createLatestRequestGuard());
+  const detailGuardRef = React.useRef(createLatestRequestGuard());
+
+  React.useEffect(() => {
+    const listGuard = listGuardRef.current;
+    const detailGuard = detailGuardRef.current;
+    return () => {
+      listGuard.abort();
+      detailGuard.abort();
+    };
+  }, []);
+
   const loadList = React.useCallback(
     async (role: RoleFilter, status: StatusFilter): Promise<void> => {
+      const guard = listGuardRef.current;
+      const { seq, signal } = guard.begin();
       setLoadingList(true);
       setListError(null);
       try {
@@ -150,12 +165,15 @@ export function M4RequestsClient({
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },
+          signal,
         });
+        if (!guard.isCurrent(seq)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
+        if (!guard.isCurrent(seq)) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load requests."));
           return;
@@ -167,9 +185,12 @@ export function M4RequestsClient({
         }
         setRequests(parsed.requests);
       } catch {
+        if (!guard.isCurrent(seq)) return;
         setListError("Network error while loading requests.");
       } finally {
-        setLoadingList(false);
+        if (guard.isCurrent(seq)) {
+          setLoadingList(false);
+        }
       }
     },
     [workspaceSlug],
@@ -177,6 +198,8 @@ export function M4RequestsClient({
 
   const loadDetail = React.useCallback(
     async (requestId: string): Promise<void> => {
+      const guard = detailGuardRef.current;
+      const { seq, signal } = guard.begin();
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -186,13 +209,16 @@ export function M4RequestsClient({
             method: "GET",
             cache: "no-store",
             headers: { accept: "application/json" },
+            signal,
           },
         );
+        if (!guard.isCurrent(seq)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
+        if (!guard.isCurrent(seq)) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load request details."));
           setDetail(null);
@@ -205,9 +231,12 @@ export function M4RequestsClient({
         }
         setDetail(parsed);
       } catch {
+        if (!guard.isCurrent(seq)) return;
         setActionError("Network error while loading request details.");
       } finally {
-        setLoadingDetail(false);
+        if (guard.isCurrent(seq)) {
+          setLoadingDetail(false);
+        }
       }
     },
     [workspaceSlug],
@@ -217,6 +246,8 @@ export function M4RequestsClient({
     if (selectedId !== null) {
       void loadDetail(selectedId);
     } else {
+      detailGuardRef.current.abort();
+      setLoadingDetail(false);
       setDetail(null);
     }
   }, [selectedId, loadDetail]);
@@ -297,9 +328,12 @@ export function M4RequestsClient({
       setTitle("");
       setBody("");
       setActionNotice(`Created request "${parsed.request.title}".`);
-      setSelectedId(parsed.request.id);
+      if (selectedId === parsed.request.id) {
+        void loadDetail(parsed.request.id);
+      } else {
+        setSelectedId(parsed.request.id);
+      }
       await loadList(roleFilter, statusFilter);
-      await loadDetail(parsed.request.id);
     } catch {
       setCreateError("Network error while creating request.");
     } finally {

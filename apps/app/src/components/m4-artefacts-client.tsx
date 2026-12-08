@@ -39,6 +39,7 @@ import Link from "next/link";
 import * as React from "react";
 import {
   artefactScanTone,
+  createLatestRequestGuard,
   formatByteSize,
   formatUtcDateTime,
   parseGetArtefactResponse,
@@ -109,8 +110,22 @@ export function M4ArtefactsClient({
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [revokeReason, setRevokeReason] = React.useState("");
 
+  const listGuardRef = React.useRef(createLatestRequestGuard());
+  const detailGuardRef = React.useRef(createLatestRequestGuard());
+
+  React.useEffect(() => {
+    const listGuard = listGuardRef.current;
+    const detailGuard = detailGuardRef.current;
+    return () => {
+      listGuard.abort();
+      detailGuard.abort();
+    };
+  }, []);
+
   const loadList = React.useCallback(
     async (convFilter: string, showRevoked: boolean): Promise<void> => {
+      const guard = listGuardRef.current;
+      const { seq, signal } = guard.begin();
       setLoadingList(true);
       setListError(null);
       try {
@@ -128,12 +143,15 @@ export function M4ArtefactsClient({
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },
+          signal,
         });
+        if (!guard.isCurrent(seq)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
+        if (!guard.isCurrent(seq)) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load artefacts."));
           return;
@@ -145,9 +163,12 @@ export function M4ArtefactsClient({
         }
         setArtefacts(parsed.artefacts);
       } catch {
+        if (!guard.isCurrent(seq)) return;
         setListError("Network error while loading artefacts.");
       } finally {
-        setLoadingList(false);
+        if (guard.isCurrent(seq)) {
+          setLoadingList(false);
+        }
       }
     },
     [workspaceSlug],
@@ -155,6 +176,8 @@ export function M4ArtefactsClient({
 
   const loadDetail = React.useCallback(
     async (artefactId: string): Promise<void> => {
+      const guard = detailGuardRef.current;
+      const { seq, signal } = guard.begin();
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -167,12 +190,15 @@ export function M4ArtefactsClient({
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },
+          signal,
         });
+        if (!guard.isCurrent(seq)) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
+        if (!guard.isCurrent(seq)) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load artefact details."));
           setDetail(null);
@@ -185,9 +211,12 @@ export function M4ArtefactsClient({
         }
         setDetail(parsed);
       } catch {
+        if (!guard.isCurrent(seq)) return;
         setActionError("Network error while loading artefact details.");
       } finally {
-        setLoadingDetail(false);
+        if (guard.isCurrent(seq)) {
+          setLoadingDetail(false);
+        }
       }
     },
     [workspaceSlug],
@@ -197,6 +226,8 @@ export function M4ArtefactsClient({
     if (selectedId !== null) {
       void loadDetail(selectedId);
     } else {
+      detailGuardRef.current.abort();
+      setLoadingDetail(false);
       setDetail(null);
     }
   }, [selectedId, loadDetail]);
@@ -281,9 +312,12 @@ export function M4ArtefactsClient({
       setActionNotice(
         `Uploaded "${parsed.version.filename}" (v${parsed.version.versionNumber}, scan: ${parsed.version.scanStatus}).`,
       );
-      setSelectedId(parsed.artefact.id);
+      if (selectedId === parsed.artefact.id) {
+        void loadDetail(parsed.artefact.id);
+      } else {
+        setSelectedId(parsed.artefact.id);
+      }
       await loadList(conversationFilter, includeRevoked);
-      await loadDetail(parsed.artefact.id);
     } catch {
       setUploadError("Network error while uploading artefact.");
     } finally {
