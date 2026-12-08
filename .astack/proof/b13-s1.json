@@ -303,7 +303,7 @@
     "config": "formal/B13Handoffs.cfg",
     "dependencies": [],
     "bounds": [
-      "Workers = {w1, w2}, MaxAttempts = 5 modeling all 15 legal role-checked 7-state Handoff transitions across sender/recipient/admin with absorbing terminals, dynamic RevokeSourceMember, DropSourceScope, and MutateSourceDefect transitions under access_lost-first redaction for both previews and exports, live build-to-commit scope TOCTOU checks, concurrent worker export lease claims, lease expiration and stale-token takeover, requester access loss before or after export commit, atomic ZIP artefact publication inside ready completion, B12 scan-artefact-version verdicts, artefact revocation, and requester-scoped download enforcement"
+      "Workers = {w1, w2}, MaxAttempts = 5 modeling all 15 legal role-checked 7-state Handoff transitions across sender/recipient/admin with absorbing terminals, dynamic RevokeSourceMember, DropSourceScope, and MutateSourceDefect transitions under access_lost-first redaction for both previews and exports, live build-to-commit source membership and scope TOCTOU checks, concurrent worker export lease claims, lease expiration and stale-token takeover, requester access loss before or after export commit, atomic pending-scan ZIP artefact publication inside ready completion, B12 scan-artefact-version verdicts, artefact revocation, and active unrevoked requester-scoped download enforcement"
     ],
     "fairness": [
       "Weak fairness on ExpireExportLease and per-worker ClaimExport(w) guarantees every pending Handoff ZIP export terminates in ready or failed within MaxAttempts = 5"
@@ -311,6 +311,7 @@
     "invariants": ["TypeOK", "AttemptBoundsInv", "ExportRequiresCleanScan"],
     "properties": [
       "RedactionHidesInaccessible",
+      "ExportDownloadSafety",
       "HandoffTransitionsValid",
       "StaleExportLeaseCannotCommit",
       "InactiveRequesterCannotPublish",

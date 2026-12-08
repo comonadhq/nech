@@ -332,7 +332,8 @@ CompleteExport(w) ==
           >>
      ELSE IF ~requesterActive
              \/ workerBuilt[w] = "fail"
-             \/ (workerBuilt[w] = "visible" /\ ~sourceScope) THEN
+             \/ (workerBuilt[w] \in {"visible", "redacted_deleted", "redacted_revoked", "redacted_quarantined"}
+                 /\ (~sourceMember \/ ~sourceScope)) THEN
        /\ exportStatus' = "failed"
        /\ leaseExpired' = FALSE
        /\ workerToken' = [workerToken EXCEPT ![w] = 0]
@@ -494,7 +495,14 @@ RedactionHidesInaccessible ==
          (workerBuilt[w] = "none" /\ workerBuilt'[w] \in (VisibilityOutcomes \ {"idle"})) =>
            MatchesLiveVisibility(workerBuilt'[w])
     /\ (~zipArtefactPublished /\ zipArtefactPublished') =>
-         (exportedItem' # "idle" /\ (exportedItem' = "visible" => sourceScope))
+         (exportedItem' # "idle"
+          /\ (exportedItem' # "redacted_access_lost" => (sourceMember /\ sourceScope)))
+  ]_vars
+
+ExportDownloadSafety ==
+  [][
+    /\ (~zipArtefactPublished /\ zipArtefactPublished') => (zipScanStatus' = "pending")
+    /\ (dlState = "idle" /\ dlState' # "idle") => (~zipRevoked /\ requesterActive)
   ]_vars
 
 LegalHandoffTransition(from, to, actor) ==
