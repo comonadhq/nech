@@ -833,6 +833,38 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       }),
     );
     expect(mcpAfterCodeReplay.status).toBe(401);
+
+    const authOnlyClientRes = await registerClient(app, {
+      client_name: "Auth Code Only Client",
+      grant_types: ["authorization_code"],
+      redirect_uris: ["http://127.0.0.1/auth-only-cb"],
+    });
+    expect(authOnlyClientRes.status).toBe(201);
+    const authOnlyClientId = String(
+      (await readJsonObj(authOnlyClientRes)).client_id,
+    );
+    const authOnlyPkce = makePkcePair();
+    const authOnlyApprove = await approveCode({
+      clientId: authOnlyClientId,
+      redirectUri: "http://127.0.0.1:49991/auth-only-cb",
+      codeChallenge: authOnlyPkce.challenge,
+      scopes: ["messages:read"],
+    });
+    expect(authOnlyApprove.status).toBe(201);
+    const authOnlyCode = String((await readJsonObj(authOnlyApprove)).code);
+    const authOnlyTokenRes = await app.fetch(
+      formRequest("/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: authOnlyClientId,
+        code: authOnlyCode,
+        redirect_uri: "http://127.0.0.1:49991/auth-only-cb",
+        code_verifier: authOnlyPkce.verifier,
+      }),
+    );
+    expect(authOnlyTokenRes.status).toBe(200);
+    const authOnlyTokenJson = await readJsonObj(authOnlyTokenRes);
+    expect(String(authOnlyTokenJson.access_token)).toStartWith("nech_mcp_");
+    expect(authOnlyTokenJson.refresh_token).toBeUndefined();
     expect(mcpAfterCodeReplay.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${PUBLIC_API_ORIGIN}/.well-known/oauth-protected-resource/mcp", error="invalid_token"`,
     );

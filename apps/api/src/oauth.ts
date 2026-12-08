@@ -311,7 +311,9 @@ export function formatOAuthTokenResult(
           access_token: outcome.token.accessToken,
           token_type: outcome.token.tokenType,
           expires_in: outcome.token.expiresIn,
-          refresh_token: outcome.token.refreshToken,
+          ...(outcome.token.refreshToken !== undefined
+            ? { refresh_token: outcome.token.refreshToken }
+            : {}),
           scope: outcome.token.scopes.join(" "),
         },
       };

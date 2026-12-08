@@ -52,7 +52,7 @@ export interface OAuthTokenFamilySnapshot {
   readonly familyId: OAuthFamilyId;
   readonly scopes: readonly ParticipantScope[];
   readonly accessToken: string;
-  readonly refreshToken: string;
+  readonly refreshToken?: string | undefined;
   readonly tokenType: "Bearer";
   readonly expiresIn: number;
 }

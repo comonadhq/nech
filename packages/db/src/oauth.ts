@@ -109,7 +109,7 @@ export interface OAuthTokenFamily {
   readonly familyId: OAuthFamilyId;
   readonly scopes: readonly ParticipantScope[];
   readonly accessToken: string;
-  readonly refreshToken: string;
+  readonly refreshToken?: string | undefined;
   readonly tokenType: "Bearer";
   readonly expiresIn: number;
 }
@@ -500,7 +500,7 @@ export async function issueCode(
 function parseIssuedTokenRow(
   row: Readonly<Record<string, unknown>>,
   rawAccessToken: string,
-  rawRefreshToken: string,
+  rawRefreshToken: string | undefined,
 ): Result<OAuthTokenFamily, StorageFailure> {
   const rawScopes = parsePgTextArray(row.scopes);
   if (
@@ -542,7 +542,9 @@ function parseIssuedTokenRow(
       familyId: familyId.value,
       scopes: scopes.value,
       accessToken: rawAccessToken,
-      refreshToken: rawRefreshToken,
+      ...(rawRefreshToken !== undefined
+        ? { refreshToken: rawRefreshToken }
+        : {}),
       tokenType: "Bearer",
       expiresIn: row.expires_in,
     },
@@ -598,6 +600,15 @@ export async function exchangeCode(
           row,
           generatedAccess.rawToken,
           generatedRefresh.rawToken,
+        );
+        if (!parsed.ok) return parsed;
+        return { ok: true, value: { _tag: "Issued", token: parsed.value } };
+      }
+      case "ok_no_refresh": {
+        const parsed = parseIssuedTokenRow(
+          row,
+          generatedAccess.rawToken,
+          undefined,
         );
         if (!parsed.ok) return parsed;
         return { ok: true, value: { _tag: "Issued", token: parsed.value } };

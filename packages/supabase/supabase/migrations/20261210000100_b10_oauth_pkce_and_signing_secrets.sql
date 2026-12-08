@@ -173,7 +173,8 @@ create table if not exists private.oauth_refresh_tokens (
       'credential_revoked',
       'connection_revoked',
       'client_inactive',
-      'expired'
+      'expired',
+      'grant_not_allowed'
     )
   )
 );
@@ -1071,6 +1072,7 @@ declare
   v_target_ok boolean;
   v_cred_id uuid;
   v_family_id uuid;
+  v_issue_refresh boolean;
 begin
   if p_code_hash is null
      or p_code_hash !~ '^[0-9a-f]{64}$'
@@ -1266,6 +1268,8 @@ begin
   )
   returning id into v_cred_id;
 
+  v_issue_refresh := ('refresh_token' = any(v_client.grant_types));
+
   insert into private.oauth_refresh_tokens (
     token_hash,
     family_id,
@@ -1276,7 +1280,9 @@ begin
     resource,
     scopes,
     created_at,
-    expires_at
+    expires_at,
+    revoked_at,
+    revocation_reason
   ) values (
     p_refresh_token_hash,
     v_family_id,
@@ -1287,7 +1293,9 @@ begin
     v_code.resource,
     v_code.scopes,
     v_now,
-    v_now + interval '30 days'
+    v_now + interval '30 days',
+    case when v_issue_refresh then null else v_now end,
+    case when v_issue_refresh then null else 'grant_not_allowed' end
   );
 
   update private.oauth_authorization_codes ac
@@ -1311,7 +1319,7 @@ begin
 
   return query
     select
-      'ok'::text,
+      case when v_issue_refresh then 'ok'::text else 'ok_no_refresh'::text end,
       v_code.workspace_id,
       v_conn.id,
       v_conn.participant_id,
@@ -1494,10 +1502,16 @@ begin
    where c.workspace_id = v_rt.workspace_id
      and c.id = v_rt.access_credential_id;
 
+  if v_client.id is not null
+     and v_client.revoked_at is null
+     and not ('refresh_token' = any(v_client.grant_types)) then
+    return query select 'invalid_grant'::text, null::uuid, null::uuid, null::uuid, null::uuid, v_family_id, null::text[], null::integer;
+    return;
+  end if;
+
   if coalesce(v_paired_revoked, true)
      or v_client.id is null
      or v_client.revoked_at is not null
-     or not ('refresh_token' = any(v_client.grant_types))
      or v_conn.id is null
      or v_conn.transport <> 'mcp'
      or v_conn.status <> 'active'

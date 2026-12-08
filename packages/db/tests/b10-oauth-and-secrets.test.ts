@@ -56,6 +56,13 @@ function must<T>(
   return result.value;
 }
 
+function requireRefreshToken(value: string | undefined): string {
+  if (value === undefined) {
+    throw new Error("expected refreshToken to be issued");
+  }
+  return value;
+}
+
 function makeCipher(): SecretCipher {
   const k1 = randomBytes(32).toString("base64");
   const ring = parseSecretKeyRing({
@@ -381,7 +388,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     const r1 = exchanged2.value.token;
 
     const escalated = await refreshToken(rlsDb, {
-      refreshToken: r1.refreshToken,
+      refreshToken: requireRefreshToken(r1.refreshToken),
       clientId: client.clientId,
       resource: MCP_RESOURCE,
       requestedScopes: ["channels:write"],
@@ -402,7 +409,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     `;
 
     const rotated = await refreshToken(rlsDb, {
-      refreshToken: r1.refreshToken,
+      refreshToken: requireRefreshToken(r1.refreshToken),
       clientId: client.clientId,
       resource: MCP_RESOURCE,
       requestedScopes: ["messages:read"],
@@ -416,7 +423,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     expect(r2.familyId).toBe(r1.familyId);
 
     const reescalate = await refreshToken(rlsDb, {
-      refreshToken: r2.refreshToken,
+      refreshToken: requireRefreshToken(r2.refreshToken),
       clientId: client.clientId,
       resource: MCP_RESOURCE,
       requestedScopes: ["messages:send"],
@@ -427,7 +434,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     }
 
     const replayR1 = await refreshToken(rlsDb, {
-      refreshToken: r1.refreshToken,
+      refreshToken: requireRefreshToken(r1.refreshToken),
       clientId: client.clientId,
       resource: MCP_RESOURCE,
     });
@@ -444,7 +451,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     expect(authR2AfterReplay.ok).toBe(false);
 
     const refreshR2AfterReplay = await refreshToken(rlsDb, {
-      refreshToken: r2.refreshToken,
+      refreshToken: requireRefreshToken(r2.refreshToken),
       clientId: client.clientId,
       resource: MCP_RESOURCE,
     });
@@ -500,7 +507,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     }
 
     const ref = await refreshToken(rlsDb, {
-      refreshToken: t1.refreshToken,
+      refreshToken: requireRefreshToken(t1.refreshToken),
       clientId: client.clientId,
       resource: MCP_RESOURCE,
     });
@@ -542,7 +549,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     expect(authT2After.ok).toBe(false);
 
     const refreshT2After = await refreshToken(rlsDb, {
-      refreshToken: t2.refreshToken,
+      refreshToken: requireRefreshToken(t2.refreshToken),
       clientId: client.clientId,
       resource: MCP_RESOURCE,
     });
@@ -610,7 +617,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     expect(afterRevoke.ok).toBe(false);
 
     const idempotentAgain = await revokeToken(rlsDb, {
-      token: tok.refreshToken,
+      token: requireRefreshToken(tok.refreshToken),
       clientId: clientA.clientId,
     });
     expect(idempotentAgain).toEqual({ ok: true, value: { _tag: "Noop" } });
@@ -664,7 +671,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
 
     await holderAcquired;
     const blockedRevokePromise = revokeToken(rlsDb, {
-      token: postLockTok.refreshToken,
+      token: requireRefreshToken(postLockTok.refreshToken),
       clientId: clientA.clientId,
     });
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -767,12 +774,12 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
 
       const mixedRace = await Promise.all([
         refreshToken(rlsDb, {
-          refreshToken: baseToken.refreshToken,
+          refreshToken: requireRefreshToken(baseToken.refreshToken),
           clientId: client.clientId,
           resource: MCP_RESOURCE,
         }),
         refreshToken(rlsDb, {
-          refreshToken: baseToken.refreshToken,
+          refreshToken: requireRefreshToken(baseToken.refreshToken),
           clientId: client.clientId,
           resource: MCP_RESOURCE,
         }),
