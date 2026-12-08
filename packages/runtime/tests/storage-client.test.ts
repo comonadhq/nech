@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { ARTEFACT_BUCKET } from "@nech/domain";
+import {
+  ARTEFACT_BUCKET,
+  MAX_ARTEFACT_STORAGE_BYTES,
+  MAX_ARTEFACT_UPLOAD_BYTES,
+} from "@nech/domain";
 import {
   readLocalSupabaseJwtSecret,
   readLocalSupabaseStorageEnv,
@@ -10,6 +14,8 @@ import { Cause, Effect, Exit } from "effect";
 import {
   createMemoryArtefactObjectStore,
   createSupabaseArtefactObjectStore,
+  DEFAULT_MAX_STORAGE_RESPONSE_BYTES,
+  DEFAULT_STORAGE_TOTAL_TIMEOUT_MS,
   makeArtefactObjectStoreService,
   parseConfiguredStorageOrigin,
   resolveSupabaseStorageConfigFromEnv,
@@ -37,6 +43,13 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
           return new Response(Buffer.alloc(2048, 0x41), {
             status: 200,
             headers: { "content-type": "application/octet-stream" },
+          });
+        }
+        if (url.pathname === "/storage/v1/object/artefacts/slow") {
+          return new Promise<Response>((resolve) => {
+            setTimeout(() => {
+              resolve(new Response("late", { status: 200 }));
+            }, 400);
           });
         }
         return new Response("ok", { status: 200 });
@@ -428,6 +441,95 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
         ok: true,
         value: undefined,
       });
+    }
+  });
+
+  test("[control:b13-storage-100mib] raises default Storage read cap to 100 MiB with 45s timeout while preserving HTTP upload 25 MiB separation", async () => {
+    expect(DEFAULT_STORAGE_TOTAL_TIMEOUT_MS).toBe(45_000);
+    expect(DEFAULT_MAX_STORAGE_RESPONSE_BYTES).toBe(
+      MAX_ARTEFACT_STORAGE_BYTES + 65_536,
+    );
+    expect(MAX_ARTEFACT_STORAGE_BYTES).toBe(104_857_600);
+    expect(MAX_ARTEFACT_UPLOAD_BYTES).toBe(26_214_400);
+
+    const mem = createMemoryArtefactObjectStore();
+    const aboveHttpUploadCap = Buffer.alloc(
+      MAX_ARTEFACT_UPLOAD_BYTES + 1024,
+      0x5a,
+    );
+    const key = `${randomUUID()}/${randomUUID()}/${randomUUID()}`;
+    expect(
+      (
+        await mem.putObject({
+          bucket: ARTEFACT_BUCKET,
+          objectKey: key,
+          bytes: aboveHttpUploadCap,
+          contentType: "application/zip",
+        })
+      ).ok,
+    ).toBe(true);
+
+    const fetched = await mem.getObject(ARTEFACT_BUCKET, key);
+    expect(fetched.ok).toBe(true);
+    if (fetched.ok) {
+      expect(fetched.value.bytes.byteLength).toBe(
+        MAX_ARTEFACT_UPLOAD_BYTES + 1024,
+      );
+    }
+
+    const parsedOrigin = parseConfiguredStorageOrigin(
+      `http://127.0.0.1:${stubPort}`,
+      { nodeEnv: "test" },
+    );
+    expect(parsedOrigin.ok).toBe(true);
+    if (!parsedOrigin.ok) return;
+    const stubStore = createSupabaseArtefactObjectStore({
+      origin: parsedOrigin.value,
+      serviceRoleKey: "test-key",
+    });
+    const expiredBudget = await stubStore.getObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      MAX_ARTEFACT_STORAGE_BYTES,
+      { timeoutMs: 0 },
+    );
+    expect(expiredBudget).toEqual({
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "storage request time budget exceeded",
+      },
+    });
+    const boundedSlow = await stubStore.getObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      MAX_ARTEFACT_STORAGE_BYTES,
+      { timeoutMs: 50 },
+    );
+    expect(boundedSlow.ok).toBe(false);
+    if (!boundedSlow.ok) {
+      expect(boundedSlow.error._tag).toBe("StorageUnavailable");
+    }
+    const expiredDelete = await stubStore.deleteObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      { timeoutMs: 0 },
+    );
+    expect(expiredDelete).toEqual({
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "storage request time budget exceeded",
+      },
+    });
+    const boundedSlowDelete = await stubStore.deleteObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      { timeoutMs: 50 },
+    );
+    expect(boundedSlowDelete.ok).toBe(false);
+    if (!boundedSlowDelete.ok) {
+      expect(boundedSlowDelete.error._tag).toBe("StorageUnavailable");
     }
   });
 });

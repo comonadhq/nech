@@ -1,8 +1,10 @@
 import type {
+  ArtefactRefBlockDto,
   ChannelInstructionVersionDto,
   DeleteMessageResponseDto,
   EditMessageResponseDto,
   GetChannelInstructionsResponseDto,
+  HandoffRefBlockDto,
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
   ListMessageRevisionsResponseDto,
@@ -52,6 +54,7 @@ export type WebConversationMessage =
       readonly deletedAt: null;
       readonly kind: WebMessageKind;
       readonly requestId: string | null;
+      readonly handoffId: string | null;
       readonly correlationId: string | null;
       readonly causationId: string | null;
       readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
@@ -74,6 +77,7 @@ export type WebConversationMessage =
       readonly deletedAt: string;
       readonly kind: "message";
       readonly requestId: null;
+      readonly handoffId: null;
       readonly correlationId: null;
       readonly causationId: null;
       readonly blocks: readonly [];
@@ -203,13 +207,53 @@ function isRequestStatus(
   );
 }
 
+const HANDOFF_ACTIONS: Readonly<Record<HandoffRefBlockDto["action"], true>> = {
+  create: true,
+  accept: true,
+  ask_clarification: true,
+  provide_clarification: true,
+  return_result: true,
+  complete: true,
+  decline: true,
+  cancel: true,
+};
+
+const HANDOFF_STATUSES: Readonly<Record<HandoffRefBlockDto["status"], true>> = {
+  open: true,
+  accepted: true,
+  needs_clarification: true,
+  returned: true,
+  completed: true,
+  declined: true,
+  cancelled: true,
+};
+
+function isHandoffAction(
+  value: unknown,
+): value is HandoffRefBlockDto["action"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(HANDOFF_ACTIONS, value)
+  );
+}
+
+function isHandoffStatus(
+  value: unknown,
+): value is HandoffRefBlockDto["status"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(HANDOFF_STATUSES, value)
+  );
+}
+
 function parseMessageKind(value: unknown): WebMessageKind | undefined {
   if (typeof value !== "string" || value.length === 0) return undefined;
   if (
     value === "message" ||
     value === "request" ||
     value === "response" ||
-    value === "event"
+    value === "event" ||
+    value === "handoff"
   ) {
     return value;
   }
@@ -220,20 +264,82 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-function parseNonEmptyTextBlocks(
-  raw: unknown,
-): readonly [TextBlockDto, ...TextBlockDto[]] | undefined {
-  if (!Array.isArray(raw) || raw.length === 0) return undefined;
-  const blocks: TextBlockDto[] = [];
-  for (const item of raw) {
+function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
+  if (!isRecord(item) || typeof item.type !== "string" || item.type === "") {
+    return undefined;
+  }
+  if (item.type === "text") {
+    if (typeof item.text !== "string") return undefined;
+    return { type: "text", text: item.text };
+  }
+  if (item.type === "request_ref") {
     if (
-      !isRecord(item) ||
-      item.type !== "text" ||
-      typeof item.text !== "string"
+      typeof item.requestId === "string" &&
+      isRequestAction(item.action) &&
+      isRequestStatus(item.status)
     ) {
-      return undefined;
+      return {
+        type: "request_ref",
+        requestId: item.requestId,
+        action: item.action,
+        status: item.status,
+      };
     }
-    blocks.push({ type: "text", text: item.text });
+    return undefined;
+  }
+  if (item.type === "artefact_ref") {
+    if (
+      typeof item.artefactId === "string" &&
+      typeof item.versionId === "string" &&
+      typeof item.versionNumber === "number" &&
+      Number.isSafeInteger(item.versionNumber) &&
+      item.versionNumber >= 1 &&
+      typeof item.filename === "string" &&
+      typeof item.detectedMimeType === "string" &&
+      isNonNegativeInt(item.sizeBytes) &&
+      typeof item.sha256 === "string"
+    ) {
+      const ref: ArtefactRefBlockDto = {
+        type: "artefact_ref",
+        artefactId: item.artefactId,
+        versionId: item.versionId,
+        versionNumber: item.versionNumber,
+        filename: item.filename,
+        detectedMimeType: item.detectedMimeType,
+        sizeBytes: item.sizeBytes,
+        sha256: item.sha256,
+      };
+      return ref;
+    }
+    return undefined;
+  }
+  if (item.type === "handoff_ref") {
+    if (
+      typeof item.handoffId === "string" &&
+      isHandoffAction(item.action) &&
+      isHandoffStatus(item.status)
+    ) {
+      return {
+        type: "handoff_ref",
+        handoffId: item.handoffId,
+        action: item.action,
+        status: item.status,
+      };
+    }
+    return undefined;
+  }
+  return undefined;
+}
+
+export function parseStrictStoredBlocks(
+  raw: unknown,
+): readonly [StoredBlockDto, ...StoredBlockDto[]] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const blocks: StoredBlockDto[] = [];
+  for (const item of raw) {
+    const parsed = parseKnownStoredBlock(item);
+    if (parsed === undefined) return undefined;
+    blocks.push(parsed);
   }
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
@@ -251,23 +357,13 @@ function parseStoredBlocks(
     if (item.type === "text") {
       if (typeof item.text !== "string") return undefined;
       blocks.push({ type: "text", text: item.text });
-    } else if (item.type === "request_ref") {
-      if (
-        typeof item.requestId === "string" &&
-        isRequestAction(item.action) &&
-        isRequestStatus(item.status)
-      ) {
-        blocks.push({
-          type: "request_ref",
-          requestId: item.requestId,
-          action: item.action,
-          status: item.status,
-        });
-      } else {
-        blocks.push({ type: "unsupported", rawType: "request_ref" });
-      }
     } else {
-      blocks.push({ type: "unsupported", rawType: item.type });
+      const known = parseKnownStoredBlock(item);
+      if (known !== undefined) {
+        blocks.push(known);
+      } else {
+        blocks.push({ type: "unsupported", rawType: item.type });
+      }
     }
   }
   const [first, ...rest] = blocks;
@@ -510,9 +606,11 @@ export function parseConversationMessage(
   }
 
   const kind = parseMessageKind(value.kind);
+  const rawHandoffId = value.handoffId === undefined ? null : value.handoffId;
   if (
     kind === undefined ||
     !isNullableString(value.requestId) ||
+    !isNullableString(rawHandoffId) ||
     !isNullableString(value.correlationId) ||
     !isNullableString(value.causationId)
   ) {
@@ -546,6 +644,7 @@ export function parseConversationMessage(
       deletedAt: null,
       kind,
       requestId: value.requestId,
+      handoffId: rawHandoffId,
       correlationId: value.correlationId,
       causationId: value.causationId,
       blocks,
@@ -558,6 +657,7 @@ export function parseConversationMessage(
       typeof value.deletedAt !== "string" ||
       kind !== "message" ||
       value.requestId !== null ||
+      rawHandoffId !== null ||
       value.correlationId !== null ||
       value.causationId !== null ||
       !Array.isArray(value.blocks) ||
@@ -584,6 +684,7 @@ export function parseConversationMessage(
       deletedAt: value.deletedAt,
       kind: "message",
       requestId: null,
+      handoffId: null,
       correlationId: null,
       causationId: null,
       blocks: [],
@@ -755,7 +856,7 @@ export function parseEditMessageResponse(
   ) {
     return undefined;
   }
-  const blocks = parseNonEmptyTextBlocks(raw.blocks);
+  const blocks = parseStrictStoredBlocks(raw.blocks);
   if (blocks === undefined) return undefined;
   let mentionParticipantIds: readonly string[] | null;
   if (raw.mentionParticipantIds === null) {
@@ -849,7 +950,7 @@ export function parseListMessageRevisionsResponse(
   ) {
     return undefined;
   }
-  const currentBlocks = parseNonEmptyTextBlocks(raw.currentBlocks);
+  const currentBlocks = parseStrictStoredBlocks(raw.currentBlocks);
   if (currentBlocks === undefined) return undefined;
   const revisions: MessageRevisionDto[] = [];
   for (const item of raw.revisions) {
@@ -865,7 +966,7 @@ export function parseListMessageRevisionsResponse(
     ) {
       return undefined;
     }
-    const previousBlocks = parseNonEmptyTextBlocks(item.previousBlocks);
+    const previousBlocks = parseStrictStoredBlocks(item.previousBlocks);
     if (previousBlocks === undefined) return undefined;
     revisions.push({
       id: item.id,
@@ -923,6 +1024,7 @@ export function parseSearchMessagesResponse(
     if (
       kind === undefined ||
       !isNullableString(item.requestId) ||
+      (item.handoffId !== undefined && !isNullableString(item.handoffId)) ||
       !isNullableString(item.correlationId) ||
       !isNullableString(item.causationId) ||
       blocks === undefined ||
@@ -945,6 +1047,7 @@ export function parseSearchMessagesResponse(
       editedAt: item.editedAt,
       kind,
       requestId: item.requestId,
+      handoffId: typeof item.handoffId === "string" ? item.handoffId : null,
       correlationId: item.correlationId,
       causationId: item.causationId,
       snippet: item.snippet,
@@ -1197,6 +1300,7 @@ export interface ComposeMessageOptions {
   readonly threadRootMessageId?: string | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
+  readonly artefactVersionIds?: readonly string[] | undefined;
 }
 
 export function composeShellMessage(
@@ -1253,6 +1357,16 @@ export function composeShellMessage(
       reason: "At most 50 unique mentions are allowed per message.",
     };
   }
+  const uniqueArtefacts =
+    options?.artefactVersionIds !== undefined
+      ? [...new Set(options.artefactVersionIds)]
+      : undefined;
+  if (uniqueArtefacts !== undefined && uniqueArtefacts.length > 10) {
+    return {
+      ok: false,
+      reason: "At most 10 unique artefacts can be attached per message.",
+    };
+  }
   return {
     ok: true,
     input: {
@@ -1267,6 +1381,9 @@ export function composeShellMessage(
         : {}),
       ...(uniqueMentions !== undefined && uniqueMentions.length > 0
         ? { mentionParticipantIds: uniqueMentions }
+        : {}),
+      ...(uniqueArtefacts !== undefined && uniqueArtefacts.length > 0
+        ? { artefactVersionIds: uniqueArtefacts }
         : {}),
     },
   };

@@ -1,94 +1,93 @@
 {
   "version": 1,
-  "specs": ["docs/plans/nech-release-one/B12.md"],
+  "specs": ["docs/plans/nech-release-one/B13.md"],
   "tests": [
     "packages/supabase/supabase/tests/rls_isolation.test.sql",
     "packages/auth/tests/principal.test.ts",
-    "packages/domain/tests/artefacts.test.ts",
-    "packages/application/tests/artefacts.test.ts",
-    "packages/runtime/tests/redaction.test.ts",
+    "packages/domain/tests/handoffs.test.ts",
+    "packages/domain/tests/messaging.test.ts",
+    "packages/application/tests/handoffs.test.ts",
     "packages/runtime/tests/storage-client.test.ts",
-    "packages/db/tests/b12-artefacts.test.ts",
-    "apps/api/tests/artefacts.test.ts",
-    "apps/worker/tests/artefacts.test.ts",
+    "packages/db/tests/b13-handoffs.test.ts",
+    "apps/api/tests/handoffs.test.ts",
+    "apps/api/tests/m4-acceptance.test.ts",
+    "apps/worker/tests/handoffs.test.ts",
+    "apps/app/tests/m4-web.test.ts",
+    "apps/app/e2e/m4-workflows.spec.ts",
     "tests/schema-drift.test.ts",
     "tests/gates.test.ts"
   ],
   "links": [
     {
-      "criterion": "B12-SQL-ROLES-01",
-      "controls": ["b12-sql-roles", "b12-artefact-writer-grants"]
+      "criterion": "B13-SQL-ROLES-01",
+      "controls": ["b13-sql-roles", "b13-handoff-writer-grants"]
     },
     {
-      "criterion": "B12-ARTEFACT-RLS-01",
-      "controls": ["b12-artefact-rls"]
+      "criterion": "B13-HANDOFF-RLS-01",
+      "controls": ["b13-handoff-rls", "b13-audit"]
     },
     {
-      "criterion": "B12-LOCK-ORDER-01",
-      "controls": ["b12-no-deadlock"]
+      "criterion": "B13-LOCK-ORDER-01",
+      "controls": ["b13-no-deadlock"]
     },
     {
-      "criterion": "B12-IMMUTABILITY-01",
-      "controls": ["b12-immutability"]
+      "criterion": "B13-IMMUTABILITY-01",
+      "controls": ["b13-immutability"]
     },
     {
-      "criterion": "B12-AUDIT-01",
-      "controls": ["b12-audit"]
+      "criterion": "B13-STATE-MACHINE-01",
+      "controls": ["b13-state-machine", "b13-state-fencing"]
     },
     {
-      "criterion": "B12-SCAN-MACHINE-01",
-      "controls": ["b12-scan-machine"]
+      "criterion": "B13-ZIP-CODEC-01",
+      "controls": ["b13-zip-codec", "b13-deterministic-zip"]
     },
     {
-      "criterion": "B12-MIME-SCANNER-01",
-      "controls": ["b12-mime-scanner", "b12-filename-and-encoding"]
+      "criterion": "B13-WORKER-AUTH-01",
+      "controls": ["b13-worker-auth"]
     },
     {
-      "criterion": "B12-WORKER-AUTH-01",
-      "controls": ["b12-worker-auth"]
+      "criterion": "B13-STORAGE-100MIB-01",
+      "controls": ["b13-storage-100mib"]
     },
     {
-      "criterion": "B12-STORAGE-CLIENT-01",
-      "controls": ["b12-storage-client", "b12-redaction-storage"]
+      "criterion": "B13-CROSS-CONV-REDACTION-01",
+      "controls": ["b13-redaction-model", "b13-redaction-safety"]
     },
     {
-      "criterion": "B12-BUCKET-PRIVATE-01",
-      "controls": ["b12-bucket-private"]
+      "criterion": "B13-FEED-CARDS-01",
+      "controls": ["b13-feed-cards-domain", "b13-feed-cards-api"]
     },
     {
-      "criterion": "B12-FENCING-CAS-01",
-      "controls": ["b12-fencing-cas", "b12-scan-fencing"]
+      "criterion": "B13-EXPORT-PIPELINE-01",
+      "controls": ["b13-export-pipeline", "b13-worker-export"]
     },
     {
-      "criterion": "B12-QUARANTINE-PURGE-01",
-      "controls": ["b12-quarantine-purge", "b12-malware-quarantine"]
+      "criterion": "B13-DOORS-PARITY-01",
+      "controls": ["b13-doors-parity"]
     },
     {
-      "criterion": "B12-RACE-LINEARIZE-01",
-      "controls": ["b12-race-linearize", "b12-no-deadlock"]
+      "criterion": "B13-REALTIME-M4-01",
+      "controls": ["b13-realtime-m4"]
     },
     {
-      "criterion": "B12-UPLOAD-DOWNLOAD-01",
-      "controls": ["b12-upload-download", "b12-access-revocation"]
+      "criterion": "B13-WEB-BFF-01",
+      "controls": ["b13-web-bff", "b13-web-return-url", "b13-web-models"]
     },
     {
-      "criterion": "B12-DOORS-PARITY-01",
-      "controls": ["b12-doors-parity"]
+      "criterion": "B13-WEB-VIEWS-01",
+      "controls": ["b13-web-views"]
     },
     {
-      "criterion": "B12-PREFLIGHT-ORPHAN-01",
-      "controls": ["b12-preflight-orphan", "b12-scan-pipeline"]
+      "criterion": "B13-M4-ACCEPTANCE-01",
+      "controls": ["b13-m4-acceptance", "b13-web-e2e"]
     },
     {
-      "criterion": "B12-WORKER-SWEEP-01",
-      "controls": ["b12-worker-sweep"]
-    },
-    {
-      "criterion": "B12-DRIFT-PINS-01",
+      "criterion": "B13-DRIFT-PINS-01",
       "controls": ["schema-security-drift"]
     },
     {
-      "criterion": "B12-PROOF-EXECUTION-01",
+      "criterion": "B13-PROOF-EXECUTION-01",
       "controls": ["spec-trace-valid"]
     }
   ],
@@ -274,6 +273,31 @@
       "reason": "Preserves existing B11 system_worker audit null-actor control in shared rls_isolation.test.sql."
     },
     {
+      "control": "b12-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing B12 artefact role and privilege control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-artefact-writer-grants",
+      "kind": "regression",
+      "reason": "Preserves existing B12 artefact writer grants control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-artefact-rls",
+      "kind": "regression",
+      "reason": "Preserves existing B12 artefact RLS isolation control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-immutability",
+      "kind": "regression",
+      "reason": "Preserves existing B12 artefact immutability control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-audit",
+      "kind": "regression",
+      "reason": "Preserves existing B12 artefact audit control in shared rls_isolation.test.sql."
+    },
+    {
       "control": "b08-keyring-boot",
       "kind": "regression",
       "reason": "Preserves existing B08 secret keyring boot control in shared principal.test.ts."
@@ -294,9 +318,19 @@
       "reason": "Preserves existing B07 stream ticket prefix auth control in shared principal.test.ts."
     },
     {
-      "control": "b10-redaction-oauth",
+      "control": "b12-worker-auth",
       "kind": "regression",
-      "reason": "Preserves existing B10 OAuth redaction control in shared redaction.test.ts."
+      "reason": "Preserves existing B12 scan worker auth control in shared principal.test.ts."
+    },
+    {
+      "control": "b12-storage-client",
+      "kind": "regression",
+      "reason": "Preserves existing B12 configured Storage egress control in shared storage-client.test.ts."
+    },
+    {
+      "control": "b12-bucket-private",
+      "kind": "regression",
+      "reason": "Preserves existing B12 private bucket isolation control in shared storage-client.test.ts."
     },
     {
       "control": "gates-run-all-legs",

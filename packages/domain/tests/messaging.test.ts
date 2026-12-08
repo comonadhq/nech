@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
+  parseArtefactVersionId,
   parseConversationId,
   parseMessageId,
   parseOutboxId,
@@ -19,6 +20,7 @@ import {
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
+  StoredBlocksSchema,
   toMessagePosted,
   toSendMessageWireRecord,
   type Conversation,
@@ -307,5 +309,110 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(overflowInt4Parser)).toBe(true);
+  });
+
+  test("[control:b13-feed-cards-domain] rejects forged client artefact_ref/handoff_ref blocks while supporting artefactVersionIds and stored block unions", async () => {
+    const conversationId = randomUUID();
+    const artefactId = randomUUID();
+    const versionId = randomUUID();
+    const handoffId = randomUUID();
+
+    const forgedArtefactRef = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "forged-art-ref",
+          blocks: [
+            { type: "text", text: "hi" },
+            {
+              type: "artefact_ref",
+              artefactId,
+              versionId,
+              versionNumber: 1,
+              filename: "a.txt",
+              detectedMimeType: "text/plain",
+              sizeBytes: 10,
+              sha256: "a".repeat(64),
+            },
+          ],
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(forgedArtefactRef)).toBe(true);
+
+    const forgedHandoffRef = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(EditMessageInputSchema)(
+        {
+          conversationId,
+          messageId: randomUUID(),
+          blocks: [
+            {
+              type: "handoff_ref",
+              handoffId,
+              action: "create",
+              status: "open",
+            },
+          ],
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(forgedHandoffRef)).toBe(true);
+
+    const validWithAttachments = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "with-att-1",
+          blocks: [{ type: "text", text: "See attached" }],
+          artefactVersionIds: [versionId, versionId.toUpperCase()],
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+    const parsedVersion = parseArtefactVersionId(versionId);
+    expect(parsedVersion.ok).toBe(true);
+    if (!parsedVersion.ok) return;
+    expect(validWithAttachments.artefactVersionIds).toEqual([
+      parsedVersion.value,
+    ]);
+
+    const elevenDistinct = Array.from({ length: 11 }, () => randomUUID());
+    const tooManyAttachments = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "too-many-att",
+          blocks: [{ type: "text", text: "Too many" }],
+          artefactVersionIds: elevenDistinct,
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(tooManyAttachments)).toBe(true);
+
+    const storedUnion = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(StoredBlocksSchema)([
+        { type: "text", text: "Bundle" },
+        {
+          type: "artefact_ref",
+          artefactId,
+          versionId,
+          versionNumber: 1,
+          filename: "report.pdf",
+          detectedMimeType: "application/pdf",
+          sizeBytes: 1234,
+          sha256: "b".repeat(64),
+        },
+        {
+          type: "handoff_ref",
+          handoffId,
+          action: "create",
+          status: "open",
+        },
+      ]),
+    );
+    expect(Exit.isSuccess(storedUnion)).toBe(true);
   });
 });

@@ -45,6 +45,10 @@ export type RequestResponseId = Id<"RequestResponse">;
 export type RequestTransitionId = Id<"RequestTransition">;
 export type ArtefactId = Id<"Artefact">;
 export type ArtefactVersionId = Id<"ArtefactVersion">;
+export type HandoffId = Id<"Handoff">;
+export type HandoffItemId = Id<"HandoffItem">;
+export type HandoffTransitionId = Id<"HandoffTransition">;
+export type HandoffExportId = Id<"HandoffExport">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
 
 export const PARTICIPANT_SCOPES = [
@@ -179,6 +183,26 @@ export function parseArtefactVersionId(
   return parseUuid(raw, "ArtefactVersion");
 }
 
+export function parseHandoffId(raw: string): Result<HandoffId, string> {
+  return parseUuid(raw, "Handoff");
+}
+
+export function parseHandoffItemId(raw: string): Result<HandoffItemId, string> {
+  return parseUuid(raw, "HandoffItem");
+}
+
+export function parseHandoffTransitionId(
+  raw: string,
+): Result<HandoffTransitionId, string> {
+  return parseUuid(raw, "HandoffTransition");
+}
+
+export function parseHandoffExportId(
+  raw: string,
+): Result<HandoffExportId, string> {
+  return parseUuid(raw, "HandoffExport");
+}
+
 export function generateArtefactId(): ArtefactId {
   const parsed = parseArtefactId(randomUUID());
   if (!parsed.ok) {
@@ -285,10 +309,17 @@ export interface ArtefactScanWorkerPrincipal extends VerifiedWorkspace {
   readonly artefactVersionId: ArtefactVersionId;
 }
 
+export interface HandoffExportWorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "export-handoff-zip";
+  readonly handoffExportId: HandoffExportId;
+}
+
 export type WorkerPrincipal =
   | DeliveryWorkerPrincipal
   | RequestSweepWorkerPrincipal
-  | ArtefactScanWorkerPrincipal;
+  | ArtefactScanWorkerPrincipal
+  | HandoffExportWorkerPrincipal;
 
 export type ParticipantPrincipal =
   HumanPrincipal | MachinePrincipal | ExternalContactPrincipal;
@@ -373,6 +404,18 @@ export interface ArtefactScanLookupStore {
     workspaceId: WorkspaceId,
     artefactVersionId: ArtefactVersionId,
   ): Promise<Result<WorkerArtefactVersionLookupRow | undefined, AuthFailure>>;
+}
+
+export interface WorkerHandoffExportLookupRow {
+  readonly workspaceId: string;
+  readonly handoffExportId: string;
+}
+
+export interface HandoffExportLookupStore {
+  lookupHandoffExportForWorker(
+    workspaceId: WorkspaceId,
+    handoffExportId: HandoffExportId,
+  ): Promise<Result<WorkerHandoffExportLookupRow | undefined, AuthFailure>>;
 }
 
 export interface StreamTicketConsumeRow {
@@ -1070,7 +1113,7 @@ export async function authenticateStreamTicket(
     workspaceId: parsedWorkspace.value,
     participantId: parsedParticipant.value,
     userId: parsedUser.value,
-    scopes: Object.freeze(["messages:read"] as const),
+    scopes: PARTICIPANT_SCOPES,
     jwtExpiresAt: row.streamExpiresAt,
   });
 
@@ -1222,6 +1265,58 @@ export async function authorizeWorkerArtefactScan(
   };
 }
 
+export async function authorizeWorkerHandoffExport(
+  store: HandoffExportLookupStore,
+  workspaceId: WorkspaceId,
+  handoffExportId: HandoffExportId,
+): Promise<Result<HandoffExportWorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupHandoffExportForWorker(
+    workspaceId,
+    handoffExportId,
+  );
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "handoff export row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedExport = parseHandoffExportId(row.handoffExportId);
+  if (!parsedWorkspace.ok || !parsedExport.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "invalid handoff export lookup row",
+      },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedExport.value !== handoffExportId
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "handoff export workspace mismatch",
+      },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "export-handoff-zip" as const,
+      handoffExportId: parsedExport.value,
+    }),
+  };
+}
+
 export async function authenticateWebhookBinding(
   store: WebhookBindingLookupStore,
   connectionId: ConnectionId,
@@ -1318,6 +1413,7 @@ export interface RlsBinding {
   readonly outboxId: string;
   readonly requestId: string;
   readonly artefactVersionId: string;
+  readonly handoffExportId: string;
   readonly authMode: string;
 }
 
@@ -1336,6 +1432,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         outboxId: "",
         requestId: "",
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "supabase-jwt",
       };
     case "machine":
@@ -1351,6 +1448,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         outboxId: "",
         requestId: "",
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "participant-token",
       };
     case "external-contact":
@@ -1366,6 +1464,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         outboxId: "",
         requestId: "",
         artefactVersionId: "",
+        handoffExportId: "",
         authMode: "external-contact-token",
       };
     case "worker": {
@@ -1383,6 +1482,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             outboxId: principal.outboxId,
             requestId: "",
             artefactVersionId: "",
+            handoffExportId: "",
             authMode: "worker-task",
           };
         case "sweep-expired-requests":
@@ -1398,6 +1498,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             outboxId: "",
             requestId: principal.requestId,
             artefactVersionId: "",
+            handoffExportId: "",
             authMode: "worker-task",
           };
         case "scan-artefact-version":
@@ -1413,6 +1514,23 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             outboxId: "",
             requestId: "",
             artefactVersionId: principal.artefactVersionId,
+            handoffExportId: "",
+            authMode: "worker-task",
+          };
+        case "export-handoff-zip":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: "",
+            requestId: "",
+            artefactVersionId: "",
+            handoffExportId: principal.handoffExportId,
             authMode: "worker-task",
           };
         default: {

@@ -7,7 +7,7 @@ import type { Result } from "@nech/auth";
 import {
   classifyIpAddress,
   DestinationRejected,
-  MAX_ARTEFACT_UPLOAD_BYTES,
+  MAX_ARTEFACT_STORAGE_BYTES,
   parseDestinationUrl,
   type CanonicalDestinationUrl,
 } from "@nech/domain";
@@ -611,9 +611,9 @@ export function makeDestinationResolverLayer(
 }
 
 export const DEFAULT_STORAGE_SOCKET_TIMEOUT_MS = 15_000;
-export const DEFAULT_STORAGE_TOTAL_TIMEOUT_MS = 30_000;
+export const DEFAULT_STORAGE_TOTAL_TIMEOUT_MS = 45_000;
 export const DEFAULT_MAX_STORAGE_RESPONSE_BYTES =
-  MAX_ARTEFACT_UPLOAD_BYTES + 65_536;
+  MAX_ARTEFACT_STORAGE_BYTES + 65_536;
 
 export interface ConfiguredStorageOrigin {
   readonly protocol: "http:" | "https:";

@@ -20,6 +20,9 @@ export interface UseWorkspaceRealtimeOptions {
   readonly onRefreshRouter: () => void;
   readonly onRefreshThread: () => void;
   readonly onRefreshRevisions: () => void;
+  readonly onRefreshRequests?: (() => void) | undefined;
+  readonly onRefreshArtefacts?: (() => void) | undefined;
+  readonly onRefreshHandoffs?: (() => void) | undefined;
   readonly onRevoked: () => void;
   readonly onUnauthorized: () => void;
 }
@@ -44,6 +47,9 @@ export function useWorkspaceRealtime(
     router: false,
     thread: false,
     revisions: false,
+    requests: false,
+    artefacts: false,
+    handoffs: false,
   });
 
   const latestRef = React.useRef(options);
@@ -59,6 +65,9 @@ export function useWorkspaceRealtime(
       router: false,
       thread: false,
       revisions: false,
+      requests: false,
+      artefacts: false,
+      handoffs: false,
     };
   }, []);
 
@@ -92,6 +101,9 @@ export function useWorkspaceRealtime(
           router: false,
           thread: false,
           revisions: false,
+          requests: false,
+          artefacts: false,
+          handoffs: false,
         };
         const current = latestRef.current;
         if (flags.shell) {
@@ -105,6 +117,15 @@ export function useWorkspaceRealtime(
         }
         if (flags.revisions) {
           current.onRefreshRevisions();
+        }
+        if (flags.requests) {
+          current.onRefreshRequests?.();
+        }
+        if (flags.artefacts) {
+          current.onRefreshArtefacts?.();
+        }
+        if (flags.handoffs) {
+          current.onRefreshHandoffs?.();
         }
       }, REFRESH_DEBOUNCE_MS);
     };
@@ -123,6 +144,9 @@ export function useWorkspaceRealtime(
           return;
         case "resync": {
           flags.shell = true;
+          flags.requests = true;
+          flags.artefacts = true;
+          flags.handoffs = true;
           if (event.reason === "membership_changed") {
             flags.router = true;
           }
@@ -168,6 +192,25 @@ export function useWorkspaceRealtime(
         case "conversation.updated":
           flags.shell = true;
           flags.router = true;
+          flags.requests = true;
+          flags.artefacts = true;
+          flags.handoffs = true;
+          scheduleFlush();
+          return;
+        case "request.updated":
+          flags.shell = true;
+          flags.requests = true;
+          scheduleFlush();
+          return;
+        case "artefact.updated":
+          flags.shell = true;
+          flags.artefacts = true;
+          flags.handoffs = true;
+          scheduleFlush();
+          return;
+        case "handoff.updated":
+          flags.shell = true;
+          flags.handoffs = true;
           scheduleFlush();
           return;
         default: {

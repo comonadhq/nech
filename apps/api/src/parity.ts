@@ -25,6 +25,7 @@ export interface DoorParityFixture {
   readonly requestAssigneeParticipantId?: string | undefined;
   readonly otherWorkspaceRequestId?: string | undefined;
   readonly otherWorkspaceArtefactId?: string | undefined;
+  readonly otherWorkspaceHandoffId?: string | undefined;
   readonly expiredRequestId?: string | undefined;
   readonly channelSlug?: string | undefined;
   readonly privateChannelSlug?: string | undefined;
@@ -65,6 +66,7 @@ export interface DoorParityReport {
   readonly openApiHasB10Paths: boolean;
   readonly openApiHasB11Paths: boolean;
   readonly openApiHasB12Paths: boolean;
+  readonly openApiHasB13Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -1472,6 +1474,156 @@ export async function runDoorParitySuite(
       );
     });
 
+  const b13ParticipantOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post";
+    readonly operationId: string;
+    readonly scope: "handoffs:read" | "handoffs:write";
+    readonly mcpTool: string;
+  }[] = [
+    {
+      path: "/v1/handoffs",
+      method: "post",
+      operationId: "handoffs.create",
+      scope: "handoffs:write",
+      mcpTool: "create_handoff",
+    },
+    {
+      path: "/v1/handoffs",
+      method: "get",
+      operationId: "handoffs.list",
+      scope: "handoffs:read",
+      mcpTool: "list_handoffs",
+    },
+    {
+      path: "/v1/handoffs/detail",
+      method: "get",
+      operationId: "handoffs.get",
+      scope: "handoffs:read",
+      mcpTool: "get_handoff",
+    },
+    {
+      path: "/v1/handoffs/accept",
+      method: "post",
+      operationId: "handoffs.accept",
+      scope: "handoffs:write",
+      mcpTool: "accept_handoff",
+    },
+    {
+      path: "/v1/handoffs/ask-clarification",
+      method: "post",
+      operationId: "handoffs.askClarification",
+      scope: "handoffs:write",
+      mcpTool: "ask_handoff_clarification",
+    },
+    {
+      path: "/v1/handoffs/provide-clarification",
+      method: "post",
+      operationId: "handoffs.provideClarification",
+      scope: "handoffs:write",
+      mcpTool: "provide_handoff_clarification",
+    },
+    {
+      path: "/v1/handoffs/return-result",
+      method: "post",
+      operationId: "handoffs.returnResult",
+      scope: "handoffs:write",
+      mcpTool: "return_handoff_result",
+    },
+    {
+      path: "/v1/handoffs/complete",
+      method: "post",
+      operationId: "handoffs.complete",
+      scope: "handoffs:write",
+      mcpTool: "complete_handoff",
+    },
+    {
+      path: "/v1/handoffs/decline",
+      method: "post",
+      operationId: "handoffs.decline",
+      scope: "handoffs:write",
+      mcpTool: "decline_handoff",
+    },
+    {
+      path: "/v1/handoffs/cancel",
+      method: "post",
+      operationId: "handoffs.cancel",
+      scope: "handoffs:write",
+      mcpTool: "cancel_handoff",
+    },
+    {
+      path: "/v1/handoffs/export",
+      method: "post",
+      operationId: "handoffs.export",
+      scope: "handoffs:read",
+      mcpTool: "export_handoff",
+    },
+    {
+      path: "/v1/handoffs/export",
+      method: "get",
+      operationId: "handoffs.getExport",
+      scope: "handoffs:read",
+      mcpTool: "get_handoff_export",
+    },
+  ];
+  const b13AdminCancelOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/handoffs/admin-cancel"]) &&
+    isRecord(openApiPaths["/v1/handoffs/admin-cancel"].post)
+      ? openApiPaths["/v1/handoffs/admin-cancel"].post
+      : undefined;
+  const openApiHasB13AdminCancel =
+    b13AdminCancelOp !== undefined &&
+    b13AdminCancelOp.operationId === "handoffs.adminCancel" &&
+    b13AdminCancelOp["x-nech-access"] === "workspace-admin" &&
+    !("x-nech-mcp-tool" in b13AdminCancelOp) &&
+    !("x-nech-scope" in b13AdminCancelOp) &&
+    !("x-nech-secret-response" in b13AdminCancelOp) &&
+    "requestBody" in b13AdminCancelOp &&
+    Array.isArray(b13AdminCancelOp.parameters) &&
+    b13AdminCancelOp.parameters.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "header" &&
+        param.name === "x-nech-workspace-id" &&
+        param.required === true,
+    ) &&
+    Array.isArray(b13AdminCancelOp.security) &&
+    b13AdminCancelOp.security.some(
+      (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+    ) &&
+    Array.isArray(b13AdminCancelOp["x-nech-roles"]) &&
+    b13AdminCancelOp["x-nech-roles"].includes("owner") &&
+    b13AdminCancelOp["x-nech-roles"].includes("admin");
+  const openApiHasB13Paths =
+    openApiRes.ok &&
+    openApiHasHumanJwtAuth &&
+    openApiPaths !== undefined &&
+    openApiHasB13AdminCancel &&
+    b13ParticipantOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const queryOnlyOk =
+        spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-scope"] === spec.scope &&
+        op["x-nech-mcp-tool"] === spec.mcpTool &&
+        hasWorkspaceHeader &&
+        queryOnlyOk
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1563,6 +1715,8 @@ export async function runDoorParitySuite(
     "requests.adminCancel",
     "artefacts_admin_revoke",
     "artefacts.adminRevoke",
+    "handoffs_admin_cancel",
+    "handoffs.adminCancel",
   ];
   const adminMcpDirectCallOutcomes = await Promise.all(
     adminToolProbes.flatMap((toolName) => [
@@ -2045,6 +2199,20 @@ export async function runDoorParitySuite(
     "get_artefact",
     "revoke_artefact",
   ] as const;
+  const allHandoffMcpTools = [
+    "create_handoff",
+    "list_handoffs",
+    "get_handoff",
+    "accept_handoff",
+    "ask_handoff_clarification",
+    "provide_handoff_clarification",
+    "return_handoff_result",
+    "complete_handoff",
+    "decline_handoff",
+    "cancel_handoff",
+    "export_handoff",
+    "get_handoff_export",
+  ] as const;
   const mcpScopeFiltered =
     readOnlyToolNames.includes("workspaces_shell") &&
     readOnlyToolNames.includes("get_channel_instructions") &&
@@ -2060,6 +2228,7 @@ export async function runDoorParitySuite(
     !readOnlyToolNames.includes("conversations_create_dm") &&
     allRequestMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allArtefactMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
+    allHandoffMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
     sendOnlyToolNames.includes("messages_edit") &&
     sendOnlyToolNames.includes("messages_delete") &&
@@ -2072,14 +2241,15 @@ export async function runDoorParitySuite(
     !sendOnlyToolNames.includes("inbox_poll") &&
     allRequestMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     allArtefactMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
+    allHandoffMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     (preB11ToolNames === undefined ||
       (preB11ToolNames.includes("messages_send") &&
         preB11ToolNames.includes("inbox_poll") &&
         allRequestMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
-        allArtefactMcpTools.every(
-          (tool) => !preB11ToolNames.includes(tool),
-        ))) &&
+        allArtefactMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
+        allHandoffMcpTools.every((tool) => !preB11ToolNames.includes(tool)))) &&
     allArtefactMcpTools.every((tool) => humanToolNames.includes(tool)) &&
+    allHandoffMcpTools.every((tool) => humanToolNames.includes(tool)) &&
     humanToolNames.includes("get_channel_instructions") &&
     humanToolNames.includes("messages_list_thread") &&
     humanToolNames.includes("messages_list_revisions") &&
@@ -3574,6 +3744,417 @@ export async function runDoorParitySuite(
     });
   }
 
+  const missingHandoffId = fixture.otherWorkspaceHandoffId ?? randomUUID();
+  const missingHandoffOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "handoffs.get",
+      humanHeaders,
+      { handoffId: missingHandoffId },
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/handoffs/detail",
+      humanHeaders,
+      { handoffId: missingHandoffId },
+    ),
+    mcp: await callGenericMcpDoor(app, "get_handoff", humanHeaders, {
+      handoffId: missingHandoffId,
+    }),
+  };
+  rawTexts.push(
+    missingHandoffOutcomes.trpc.rawText,
+    missingHandoffOutcomes.rest.rawText,
+    missingHandoffOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b13-handoff-unavailable-parity",
+      "HANDOFF_UNAVAILABLE",
+      missingHandoffOutcomes,
+    ),
+  );
+
+  const preB11HandoffListOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "handoffs.list",
+      preB11Headers,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/handoffs",
+      preB11Headers,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(app, "list_handoffs", preB11Headers, {}),
+  };
+  rawTexts.push(
+    preB11HandoffListOutcomes.trpc.rawText,
+    preB11HandoffListOutcomes.rest.rawText,
+    preB11HandoffListOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b13-pre-b11-token-denied-handoffs-list",
+      "FORBIDDEN",
+      preB11HandoffListOutcomes,
+    ),
+  );
+
+  if (fixture.requestAssigneeParticipantId !== undefined) {
+    const createHandoffKey = `parity-handoff-${randomUUID()}`;
+    const createHandoffPayload = {
+      conversationId: fixture.conversationId,
+      recipientParticipantId: fixture.requestAssigneeParticipantId,
+      title: "Parity deployment handoff",
+      objective: "Verify B13 handoff creation and replay across all 3 doors",
+      summary: "All staging checks passed; ready for final sign-off.",
+      expectedResult: "Confirm release checklist and report status",
+      decisions: ["Keep ZIP exports requester-scoped"],
+      constraints: ["Zero downtime migration"],
+      openQuestions: ["Need canary window confirmation"],
+      citations: [{ label: "ADR 0013", reference: "docs/adr/0013" }],
+      idempotencyKey: createHandoffKey,
+    };
+    const trpcHandoffCreate = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "handoffs.create",
+      humanHeaders,
+      createHandoffPayload,
+    );
+    const restHandoffCreate = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/handoffs",
+      humanHeaders,
+      createHandoffPayload,
+    );
+    const mcpHandoffCreate = await callGenericMcpDoor(
+      app,
+      "create_handoff",
+      humanHeaders,
+      createHandoffPayload,
+    );
+    rawTexts.push(
+      trpcHandoffCreate.rawText,
+      restHandoffCreate.rawText,
+      mcpHandoffCreate.rawText,
+    );
+    const createdHandoffId =
+      trpcHandoffCreate.ok &&
+      isRecord(trpcHandoffCreate.body) &&
+      isRecord(trpcHandoffCreate.body.handoff) &&
+      typeof trpcHandoffCreate.body.handoff.id === "string"
+        ? trpcHandoffCreate.body.handoff.id
+        : undefined;
+    const handoffCreateMatched =
+      trpcHandoffCreate.ok &&
+      restHandoffCreate.ok &&
+      mcpHandoffCreate.ok &&
+      createdHandoffId !== undefined &&
+      isRecord(trpcHandoffCreate.body) &&
+      isRecord(restHandoffCreate.body) &&
+      isRecord(mcpHandoffCreate.body) &&
+      trpcHandoffCreate.body.replayed === false &&
+      restHandoffCreate.body.replayed === true &&
+      mcpHandoffCreate.body.replayed === true &&
+      isRecord(restHandoffCreate.body.handoff) &&
+      isRecord(mcpHandoffCreate.body.handoff) &&
+      restHandoffCreate.body.handoff.id === createdHandoffId &&
+      mcpHandoffCreate.body.handoff.id === createdHandoffId &&
+      trpcHandoffCreate.body.originMessageId ===
+        restHandoffCreate.body.originMessageId &&
+      trpcHandoffCreate.body.originMessageId ===
+        mcpHandoffCreate.body.originMessageId;
+    cases.push({
+      name: "b13-handoff-create-and-replay-parity",
+      matched: handoffCreateMatched,
+      outcomes: {
+        trpc: trpcHandoffCreate,
+        rest: restHandoffCreate,
+        mcp: mcpHandoffCreate,
+      },
+      detail: handoffCreateMatched
+        ? "all 3 doors converged on one Handoff id and originMessageId with replay"
+        : "mismatch across doors on handoffs.create replay",
+    });
+
+    if (createdHandoffId !== undefined) {
+      const trpcHandoffGet = await callGenericTrpcDoor(
+        app,
+        "query",
+        "handoffs.get",
+        humanHeaders,
+        { handoffId: createdHandoffId },
+      );
+      const restHandoffGet = await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/handoffs/detail",
+        humanHeaders,
+        { handoffId: createdHandoffId },
+      );
+      const mcpHandoffGet = await callGenericMcpDoor(
+        app,
+        "get_handoff",
+        humanHeaders,
+        { handoffId: createdHandoffId },
+      );
+      rawTexts.push(
+        trpcHandoffGet.rawText,
+        restHandoffGet.rawText,
+        mcpHandoffGet.rawText,
+      );
+      const handoffGetMatched =
+        trpcHandoffGet.ok &&
+        restHandoffGet.ok &&
+        mcpHandoffGet.ok &&
+        isRecord(trpcHandoffGet.body) &&
+        isRecord(restHandoffGet.body) &&
+        isRecord(mcpHandoffGet.body) &&
+        isRecord(trpcHandoffGet.body.manifest) &&
+        trpcHandoffGet.body.manifest.schemaVersion === "nech.handoff.v1" &&
+        typeof trpcHandoffGet.body.markdown === "string" &&
+        trpcHandoffGet.body.markdown === restHandoffGet.body.markdown &&
+        trpcHandoffGet.body.markdown === mcpHandoffGet.body.markdown;
+      cases.push({
+        name: "b13-handoff-get-preview-parity",
+        matched: handoffGetMatched,
+        outcomes: {
+          trpc: trpcHandoffGet,
+          rest: restHandoffGet,
+          mcp: mcpHandoffGet,
+        },
+        detail: handoffGetMatched
+          ? "all 3 doors returned identical nech.handoff.v1 manifest and HANDOFF.md"
+          : "mismatch across doors on handoffs.get",
+      });
+
+      const exportPayload = {
+        handoffId: createdHandoffId,
+        idempotencyKey: `parity-export-${randomUUID()}`,
+      };
+      const trpcExport = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "handoffs.export",
+        humanHeaders,
+        exportPayload,
+      );
+      const restExport = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/handoffs/export",
+        humanHeaders,
+        exportPayload,
+      );
+      const mcpExport = await callGenericMcpDoor(
+        app,
+        "export_handoff",
+        humanHeaders,
+        exportPayload,
+      );
+      rawTexts.push(trpcExport.rawText, restExport.rawText, mcpExport.rawText);
+      const createdExportId =
+        trpcExport.ok &&
+        isRecord(trpcExport.body) &&
+        isRecord(trpcExport.body.export) &&
+        typeof trpcExport.body.export.id === "string"
+          ? trpcExport.body.export.id
+          : undefined;
+      const exportMatched =
+        trpcExport.ok &&
+        restExport.ok &&
+        mcpExport.ok &&
+        createdExportId !== undefined &&
+        isRecord(trpcExport.body) &&
+        isRecord(restExport.body) &&
+        isRecord(mcpExport.body) &&
+        trpcExport.body.replayed === false &&
+        restExport.body.replayed === true &&
+        mcpExport.body.replayed === true &&
+        isRecord(trpcExport.body.export) &&
+        isRecord(restExport.body.export) &&
+        isRecord(mcpExport.body.export) &&
+        restExport.body.export.id === createdExportId &&
+        mcpExport.body.export.id === createdExportId &&
+        trpcExport.body.export.status === "pending";
+      cases.push({
+        name: "b13-handoff-export-and-replay-parity",
+        matched: exportMatched,
+        outcomes: {
+          trpc: trpcExport,
+          rest: restExport,
+          mcp: mcpExport,
+        },
+        detail: exportMatched
+          ? "all 3 doors converged on one pending HandoffExport id with replay"
+          : "mismatch across doors on handoffs.export replay",
+      });
+
+      if (createdExportId !== undefined) {
+        const getExportQuery = {
+          handoffId: createdHandoffId,
+          exportId: createdExportId,
+        };
+        const trpcGetExport = await callGenericTrpcDoor(
+          app,
+          "query",
+          "handoffs.getExport",
+          humanHeaders,
+          getExportQuery,
+        );
+        const restGetExport = await callGenericRestDoor(
+          app,
+          "GET",
+          "/v1/handoffs/export",
+          humanHeaders,
+          getExportQuery,
+        );
+        const mcpGetExport = await callGenericMcpDoor(
+          app,
+          "get_handoff_export",
+          humanHeaders,
+          getExportQuery,
+        );
+        rawTexts.push(
+          trpcGetExport.rawText,
+          restGetExport.rawText,
+          mcpGetExport.rawText,
+        );
+        const getExportMatched =
+          trpcGetExport.ok &&
+          restGetExport.ok &&
+          mcpGetExport.ok &&
+          isRecord(trpcGetExport.body) &&
+          isRecord(restGetExport.body) &&
+          isRecord(mcpGetExport.body) &&
+          isRecord(trpcGetExport.body.export) &&
+          isRecord(restGetExport.body.export) &&
+          isRecord(mcpGetExport.body.export) &&
+          trpcGetExport.body.export.id === createdExportId &&
+          restGetExport.body.export.id === createdExportId &&
+          mcpGetExport.body.export.id === createdExportId;
+        cases.push({
+          name: "b13-handoff-get-export-parity",
+          matched: getExportMatched,
+          outcomes: {
+            trpc: trpcGetExport,
+            rest: restGetExport,
+            mcp: mcpGetExport,
+          },
+          detail: getExportMatched
+            ? "all 3 doors returned identical HandoffExport record"
+            : "mismatch across doors on handoffs.getExport",
+        });
+      }
+
+      const invalidHandoffComplete = {
+        handoffId: createdHandoffId,
+        idempotencyKey: `parity-bad-handoff-complete-${randomUUID()}`,
+      };
+      const invalidHandoffOutcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "handoffs.complete",
+          humanHeaders,
+          invalidHandoffComplete,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/handoffs/complete",
+          humanHeaders,
+          invalidHandoffComplete,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          "complete_handoff",
+          humanHeaders,
+          invalidHandoffComplete,
+        ),
+      };
+      rawTexts.push(
+        invalidHandoffOutcomes.trpc.rawText,
+        invalidHandoffOutcomes.rest.rawText,
+        invalidHandoffOutcomes.mcp.rawText,
+      );
+      cases.push(
+        checkErrorParity(
+          "b13-handoff-invalid-transition-parity",
+          "CONFLICT",
+          invalidHandoffOutcomes,
+        ),
+      );
+
+      const adminCancelHandoffPayload = {
+        handoffId: createdHandoffId,
+        reason: "Parity admin cleanup",
+        idempotencyKey: `parity-handoff-admin-cancel-${randomUUID()}`,
+      };
+      const trpcAdminCancelHandoff = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "handoffs.adminCancel",
+        humanHeaders,
+        adminCancelHandoffPayload,
+      );
+      const restAdminCancelHandoff = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/handoffs/admin-cancel",
+        humanHeaders,
+        adminCancelHandoffPayload,
+      );
+      const mcpAdminCancelHandoff = await callGenericMcpDoor(
+        app,
+        "handoffs_admin_cancel",
+        humanHeaders,
+        adminCancelHandoffPayload,
+      );
+      rawTexts.push(
+        trpcAdminCancelHandoff.rawText,
+        restAdminCancelHandoff.rawText,
+        mcpAdminCancelHandoff.rawText,
+      );
+      const adminCancelHandoffMatched =
+        trpcAdminCancelHandoff.ok &&
+        restAdminCancelHandoff.ok &&
+        isRecord(trpcAdminCancelHandoff.body) &&
+        isRecord(restAdminCancelHandoff.body) &&
+        trpcAdminCancelHandoff.body.handoffId === createdHandoffId &&
+        restAdminCancelHandoff.body.handoffId === createdHandoffId &&
+        trpcAdminCancelHandoff.body.toStatus === "cancelled" &&
+        restAdminCancelHandoff.body.toStatus === "cancelled" &&
+        trpcAdminCancelHandoff.body.messageId === null &&
+        restAdminCancelHandoff.body.messageId === null &&
+        trpcAdminCancelHandoff.body.replayed === false &&
+        restAdminCancelHandoff.body.replayed === true &&
+        !mcpAdminCancelHandoff.ok &&
+        mcpAdminCancelHandoff.code === "INVALID_INPUT";
+      cases.push({
+        name: "b13-handoff-admin-cancel-parity",
+        matched: adminCancelHandoffMatched,
+        outcomes: {
+          trpc: trpcAdminCancelHandoff,
+          rest: restAdminCancelHandoff,
+          mcp: mcpAdminCancelHandoff,
+        },
+        detail: adminCancelHandoffMatched
+          ? "owner REST and tRPC matched on handoffs.adminCancel while MCP rejected handoffs_admin_cancel"
+          : "mismatch on handoffs.adminCancel or MCP exclusion",
+      });
+    }
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -3586,6 +4167,7 @@ export async function runDoorParitySuite(
     openApiHasB10Paths &&
     openApiHasB11Paths &&
     openApiHasB12Paths &&
+    openApiHasB13Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -3607,6 +4189,7 @@ export async function runDoorParitySuite(
     openApiHasB10Paths,
     openApiHasB11Paths,
     openApiHasB12Paths,
+    openApiHasB13Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

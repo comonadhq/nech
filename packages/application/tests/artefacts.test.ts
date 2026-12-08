@@ -203,6 +203,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
         revokedAt: overrides?.revokedAt ?? null,
         revokedByParticipantId: null,
         revokeReason: null,
+        isRestricted: false,
         createdAt: now,
         updatedAt: now,
       };

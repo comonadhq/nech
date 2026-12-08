@@ -30,3 +30,13 @@ export {
   type CreateArtefactScanRuntimeOptions,
   type CreateConfiguredArtefactScanRuntimeOverrides,
 } from "./artefacts";
+export {
+  createConfiguredHandoffExportRuntime,
+  createHandoffExportRuntime,
+  exportHandoffZipTask,
+  HANDOFF_EXPORT_TASK_MAX_DURATION_SECONDS,
+  sweepHandoffExportsTask,
+  type CreateConfiguredHandoffExportRuntimeOverrides,
+  type CreateHandoffExportRuntimeOptions,
+  type HandoffExportProcessRuntime,
+} from "./handoffs";

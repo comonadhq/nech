@@ -1,8 +1,10 @@
 import {
+  parseArtefactVersionId,
   parseConversationId,
   parseIdempotencyKey,
   parseMessageId,
   parseParticipantId,
+  type ArtefactVersionId,
   type ConnectionId,
   type ConversationId,
   type IdempotencyKey,
@@ -13,10 +15,14 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { Data, Effect, Schema } from "effect";
+import type { ArtefactUnavailable } from "./artefacts";
 
 export const MAX_MESSAGE_MENTIONS = 50;
 export const MAX_RAW_MESSAGE_MENTIONS = 200;
 export const MAX_MESSAGE_BLOCKS = 64;
+export const MAX_MESSAGE_ARTEFACT_ATTACHMENTS = 10;
+export const MAX_STORED_MESSAGE_BLOCKS =
+  MAX_MESSAGE_BLOCKS + MAX_MESSAGE_ARTEFACT_ATTACHMENTS;
 export const MAX_TEXT_BLOCK_CODE_POINTS = 16000;
 export const DEFAULT_THREAD_REPLY_LIMIT = 50;
 export const MAX_THREAD_REPLY_LIMIT = 100;
@@ -97,11 +103,37 @@ export const REQUEST_ACTION_VALUES = [
 export const RequestActionSchema = Schema.Literals([...REQUEST_ACTION_VALUES]);
 export type RequestAction = (typeof REQUEST_ACTION_VALUES)[number];
 
+export const HANDOFF_STATUS_VALUES = [
+  "open",
+  "accepted",
+  "needs_clarification",
+  "returned",
+  "completed",
+  "declined",
+  "cancelled",
+] as const;
+export const HandoffStatusSchema = Schema.Literals([...HANDOFF_STATUS_VALUES]);
+export type HandoffStatus = (typeof HANDOFF_STATUS_VALUES)[number];
+
+export const HANDOFF_ACTION_VALUES = [
+  "create",
+  "accept",
+  "ask_clarification",
+  "provide_clarification",
+  "return_result",
+  "complete",
+  "decline",
+  "cancel",
+] as const;
+export const HandoffActionSchema = Schema.Literals([...HANDOFF_ACTION_VALUES]);
+export type HandoffAction = (typeof HANDOFF_ACTION_VALUES)[number];
+
 export const MESSAGE_KIND_VALUES = [
   "message",
   "request",
   "response",
   "event",
+  "handoff",
 ] as const;
 export const MessageKindSchema = Schema.Literals([...MESSAGE_KIND_VALUES]);
 export type MessageKind = (typeof MESSAGE_KIND_VALUES)[number];
@@ -121,9 +153,45 @@ export const RequestRefBlockSchema = Schema.Struct({
   status: RequestStatusSchema,
 });
 
+export const ArtefactRefBlockSchema = Schema.Struct({
+  type: Schema.Literal("artefact_ref"),
+  artefactId: UuidStringSchema,
+  versionId: UuidStringSchema,
+  versionNumber: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(MAX_INT4),
+  ),
+  filename: Schema.String.check(
+    Schema.isMinCodePoints(1),
+    Schema.isMaxCodePoints(255),
+  ),
+  detectedMimeType: Schema.String.check(
+    Schema.isMinCodePoints(1),
+    Schema.isMaxCodePoints(128),
+  ),
+  sizeBytes: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(104_857_600),
+  ),
+  sha256: Schema.String.check(
+    Schema.isPattern(/^[0-9a-f]{64}$/, {
+      toJsonSchema: () => ({ pattern: "^[0-9a-f]{64}$" }),
+    }),
+  ),
+});
+
+export const HandoffRefBlockSchema = Schema.Struct({
+  type: Schema.Literal("handoff_ref"),
+  handoffId: UuidStringSchema,
+  action: HandoffActionSchema,
+  status: HandoffStatusSchema,
+});
+
 export const StoredBlockSchema = Schema.Union([
   TextBlockSchema,
   RequestRefBlockSchema,
+  ArtefactRefBlockSchema,
+  HandoffRefBlockSchema,
 ]);
 
 export const LiveBlocksSchema = Schema.NonEmptyArray(TextBlockSchema).check(
@@ -131,7 +199,7 @@ export const LiveBlocksSchema = Schema.NonEmptyArray(TextBlockSchema).check(
 );
 
 export const StoredBlocksSchema = Schema.NonEmptyArray(StoredBlockSchema).check(
-  Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
+  Schema.isMaxLength(MAX_STORED_MESSAGE_BLOCKS),
 );
 
 export const MessageMentionSchema = Schema.Struct({
@@ -148,6 +216,7 @@ export const LiveConversationMessageSchema = Schema.Struct({
   sequence: SequenceStringSchema,
   kind: MessageKindSchema,
   requestId: Schema.NullOr(UuidStringSchema),
+  handoffId: Schema.NullOr(UuidStringSchema),
   correlationId: Schema.NullOr(UuidStringSchema),
   causationId: Schema.NullOr(UuidStringSchema),
   postedAt: IsoUtcTimestampSchema,
@@ -173,6 +242,7 @@ export const DeletedConversationMessageSchema = Schema.Struct({
   sequence: SequenceStringSchema,
   kind: Schema.Literal("message"),
   requestId: Schema.Null,
+  handoffId: Schema.Null,
   correlationId: Schema.Null,
   causationId: Schema.Null,
   postedAt: IsoUtcTimestampSchema,
@@ -206,6 +276,21 @@ export const MentionParticipantIdsInputSchema = Schema.Array(
   ),
 );
 
+export const ArtefactVersionIdsInputSchema = Schema.Array(
+  UuidStringSchema,
+).check(
+  Schema.isMaxLength(MAX_MESSAGE_ARTEFACT_ATTACHMENTS * 4),
+  Schema.makeFilter(
+    (ids: readonly string[]) =>
+      new Set(ids.map((id) => id.toLowerCase())).size <=
+      MAX_MESSAGE_ARTEFACT_ATTACHMENTS,
+    {
+      description: `at most ${MAX_MESSAGE_ARTEFACT_ATTACHMENTS} deduplicated artefact version attachments`,
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
+
 export const SendMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
@@ -219,6 +304,7 @@ export const SendMessageInputSchema = Schema.Struct({
   threadRootMessageId: Schema.optionalKey(UuidStringSchema),
   broadcastToChannel: Schema.optionalKey(Schema.Boolean),
   mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
+  artefactVersionIds: Schema.optionalKey(ArtefactVersionIdsInputSchema),
 });
 
 export const SendMessageResponseSchema = Schema.Struct({
@@ -253,7 +339,7 @@ export const EditMessageResponseSchema = Schema.Struct({
   postedAt: IsoUtcTimestampSchema,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
   broadcastToChannel: Schema.Boolean,
-  blocks: LiveBlocksSchema,
+  blocks: StoredBlocksSchema,
   mentionParticipantIds: Schema.NullOr(
     Schema.Array(UuidStringSchema).check(
       Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
@@ -297,7 +383,7 @@ export const ListThreadMessagesResponseSchema = Schema.Struct({
 export const MessageRevisionSchema = Schema.Struct({
   id: UuidStringSchema,
   revisionNumber: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-  previousBlocks: LiveBlocksSchema,
+  previousBlocks: StoredBlocksSchema,
   editedByParticipantId: UuidStringSchema,
   editedByDisplayName: NonBlankDisplayNameSchema,
   createdAt: IsoUtcTimestampSchema,
@@ -312,7 +398,7 @@ export const ListMessageRevisionsResponseSchema = Schema.Struct({
   messageId: UuidStringSchema,
   conversationId: UuidStringSchema,
   revisionCount: NonNegativeIntSchema,
-  currentBlocks: LiveBlocksSchema,
+  currentBlocks: StoredBlocksSchema,
   editedAt: Schema.NullOr(IsoUtcTimestampSchema),
   revisions: Schema.Array(MessageRevisionSchema),
 });
@@ -353,6 +439,7 @@ export const SearchMessageHitSchema = Schema.Struct({
   sequence: SequenceStringSchema,
   kind: MessageKindSchema,
   requestId: Schema.NullOr(UuidStringSchema),
+  handoffId: Schema.NullOr(UuidStringSchema),
   correlationId: Schema.NullOr(UuidStringSchema),
   causationId: Schema.NullOr(UuidStringSchema),
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
@@ -389,6 +476,10 @@ export const MarkConversationReadResponseSchema = Schema.Struct({
 
 export type TextBlock = Schema.Schema.Type<typeof TextBlockSchema>;
 export type RequestRefBlock = Schema.Schema.Type<typeof RequestRefBlockSchema>;
+export type ArtefactRefBlock = Schema.Schema.Type<
+  typeof ArtefactRefBlockSchema
+>;
+export type HandoffRefBlock = Schema.Schema.Type<typeof HandoffRefBlockSchema>;
 export type StoredBlock = Schema.Schema.Type<typeof StoredBlockSchema>;
 export type MessageMention = Schema.Schema.Type<typeof MessageMentionSchema>;
 export type LiveConversationMessage = Schema.Schema.Type<
@@ -506,6 +597,7 @@ export type AppendFailure =
   | Forbidden
   | ConversationUnavailable
   | MessageUnavailable
+  | ArtefactUnavailable
   | IdempotencyConflict;
 
 export type SendFailure = Unauthenticated | AppendFailure | StorageUnavailable;
@@ -561,6 +653,7 @@ export interface LiveConversationMessageSnapshot {
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
+  readonly handoffId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -584,6 +677,7 @@ export interface DeletedConversationMessageSnapshot {
   readonly sequence: bigint;
   readonly kind: "message";
   readonly requestId: null;
+  readonly handoffId?: null | undefined;
   readonly correlationId: null;
   readonly causationId: null;
   readonly postedAt: Date;
@@ -609,6 +703,7 @@ export interface SendMessage {
   readonly threadRootMessageId?: MessageId | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
+  readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
   readonly webhookEvent?: WebhookEventClaim | undefined;
 }
 
@@ -657,7 +752,7 @@ export interface EditedMessageSnapshot {
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly mentionParticipantIds: readonly ParticipantId[] | null;
 }
 
@@ -700,7 +795,7 @@ export interface ListMessageRevisionsQuery {
 export interface MessageRevisionSnapshot {
   readonly id: MessageRevisionId;
   readonly revisionNumber: number;
-  readonly previousBlocks: readonly [TextBlock, ...TextBlock[]];
+  readonly previousBlocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly editedByParticipantId: ParticipantId;
   readonly editedByDisplayName: string;
   readonly createdAt: Date;
@@ -710,7 +805,7 @@ export interface MessageRevisionsListSnapshot {
   readonly messageId: MessageId;
   readonly conversationId: ConversationId;
   readonly revisionCount: number;
-  readonly currentBlocks: readonly [TextBlock, ...TextBlock[]];
+  readonly currentBlocks: readonly [StoredBlock, ...StoredBlock[]];
   readonly editedAt: Date | null;
   readonly revisions: readonly MessageRevisionSnapshot[];
 }
@@ -734,6 +829,7 @@ export interface SearchMessageHitSnapshot {
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
+  readonly handoffId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly threadRootMessageId: MessageId | null;
@@ -787,6 +883,32 @@ function parseMentionIdList(
   return sorted;
 }
 
+function parseArtefactVersionIdList(
+  rawIds: readonly string[],
+  issues: string[],
+): readonly ArtefactVersionId[] {
+  const ordered: ArtefactVersionId[] = [];
+  const seen = new Set<ArtefactVersionId>();
+  for (const rawId of rawIds) {
+    const parsed = parseArtefactVersionId(rawId);
+    if (!parsed.ok) {
+      issues.push("artefactVersionIds must contain valid UUIDs");
+      return [];
+    }
+    if (!seen.has(parsed.value)) {
+      seen.add(parsed.value);
+      ordered.push(parsed.value);
+    }
+  }
+  if (ordered.length > MAX_MESSAGE_ARTEFACT_ATTACHMENTS) {
+    issues.push(
+      `at most ${MAX_MESSAGE_ARTEFACT_ATTACHMENTS} unique artefact attachments are allowed per message`,
+    );
+    return [];
+  }
+  return ordered;
+}
+
 export function parseSendMessageCommand(
   input: SendMessageInput,
 ): Effect.Effect<SendMessage, InvalidInput> {
@@ -821,6 +943,13 @@ export function parseSendMessageCommand(
   if (input.mentionParticipantIds !== undefined) {
     parsedMentions = parseMentionIdList(input.mentionParticipantIds, issues);
   }
+  let parsedArtefacts: readonly ArtefactVersionId[] | undefined;
+  if (input.artefactVersionIds !== undefined) {
+    parsedArtefacts = parseArtefactVersionIdList(
+      input.artefactVersionIds,
+      issues,
+    );
+  }
   if (
     !parsedConversation.ok ||
     !parsedKey.ok ||
@@ -845,6 +974,9 @@ export function parseSendMessageCommand(
       : {}),
     ...(parsedMentions !== undefined
       ? { mentionParticipantIds: parsedMentions }
+      : {}),
+    ...(parsedArtefacts !== undefined && parsedArtefacts.length > 0
+      ? { artefactVersionIds: parsedArtefacts }
       : {}),
   });
 }
@@ -1147,6 +1279,7 @@ export function toConversationMessageWireRecord(
         sequence: message.sequence.toString(),
         kind: message.kind,
         requestId: message.requestId,
+        handoffId: message.handoffId ?? null,
         correlationId: message.correlationId,
         causationId: message.causationId,
         postedAt: message.postedAt.toISOString(),
@@ -1177,6 +1310,7 @@ export function toConversationMessageWireRecord(
         sequence: message.sequence.toString(),
         kind: "message",
         requestId: null,
+        handoffId: null,
         correlationId: null,
         causationId: null,
         postedAt: message.postedAt.toISOString(),
@@ -1301,6 +1435,7 @@ export function toSearchMessagesWireRecord(
       sequence: hit.sequence.toString(),
       kind: hit.kind,
       requestId: hit.requestId,
+      handoffId: hit.handoffId ?? null,
       correlationId: hit.correlationId,
       causationId: hit.causationId,
       threadRootMessageId: hit.threadRootMessageId,

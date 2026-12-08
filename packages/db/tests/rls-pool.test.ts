@@ -193,6 +193,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       outboxId: null,
       requestId: null,
       artefactVersionId: null,
+      handoffExportId: null,
       authMode: null,
     };
     const expectCleanIdle = async (
@@ -1251,6 +1252,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "20261210000100",
         "20261211000100",
         "20261212000100",
+        "20261213000100",
       ]);
 
       const converged = await checkSchemaDrift({
@@ -1258,7 +1260,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 29, drizzleTables: 21, liveChecked: true },
+        value: { sqlTables: 33, drizzleTables: 25, liveChecked: true },
       });
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });

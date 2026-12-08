@@ -99,7 +99,7 @@ async function main(): Promise<number> {
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
       (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;
@@ -123,6 +123,7 @@ async function main(): Promise<number> {
 
     const otherWorkspaceRequestId = randomUUID();
     const otherWorkspaceArtefactId = randomUUID();
+    const otherWorkspaceHandoffId = randomUUID();
     await admin`insert into public.requests (
       id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id,
       title, body, input, status, awaiting, requires_review, expires_at, correlation_id,
@@ -139,6 +140,15 @@ async function main(): Promise<number> {
     ) values (
       ${otherWorkspaceArtefactId}::uuid, ${wsBId}::uuid, ${convBId}::uuid,
       ${partBHumanId}::uuid, 'Foreign Workspace Artefact', 0
+    )`;
+    await admin`insert into public.handoffs (
+      id, workspace_id, conversation_id, sender_participant_id, recipient_participant_id,
+      status, title, objective, summary, expected_result, idempotency_key, payload_hash
+    ) values (
+      ${otherWorkspaceHandoffId}::uuid, ${wsBId}::uuid, ${convBId}::uuid,
+      ${partBHumanId}::uuid, ${partBAssigneeId}::uuid,
+      'open', 'Foreign Workspace Handoff', 'Foreign objective', 'Foreign summary', 'Foreign expected',
+      ${`parity-other-ho-${randomUUID()}`}, '0000000000000000000000000000000000000000000000000000000000000000'
     )`;
 
     const app = createApiApp({
@@ -200,6 +210,7 @@ async function main(): Promise<number> {
       requestAssigneeParticipantId: partAAgentId,
       otherWorkspaceRequestId,
       otherWorkspaceArtefactId,
+      otherWorkspaceHandoffId,
       expiredRequestId,
       readOnlyToken,
       sendOnlyToken,

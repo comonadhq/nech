@@ -70,6 +70,7 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D29 | | Graduated to ADR 0012 D4 | | | | |
 | D30 | decision | `B13` exports portable `Handoffs` as deterministic Trigger.dev ZIP archives (`100 MiB` cap, private scanned artefact) plus sync JSON and Markdown previews under `schemaVersion: "nech.handoff.v1"` with redaction markers | Returning inline JSON and Markdown only with no offline archive | two-way | user R16 | plan |
 | D31 | decision | `B12` scopes `Artefacts` to conversations behind `nech_artefact_writer`, runs a leased quarantine worker with async malware purge, proxies `25 MiB` upload and `attachment` download plus 3-door JSON parity (`64 KiB` clean preview), and stays metadata-only until `B13` | Workspace reads, sync upload scans, or pending feed posts | one-way | user R18 | ADR 0012 D1 |
+| D32 | decision | `B13` adds `nech_handoff_writer`, a 7-state `Handoff` machine with dual-party source checks and typed redaction markers, immutable `handoff_ref` and verified clean `artefact_ref` cards, `100 MiB` `node:zlib` ZIPs scanned via `B12`, live `M4` Realtime events, and web `M4` views | Request-coupled handoffs, inline worker scans, or manual reloads | one-way | user R19 | ADR 0013 D1 |
 
 ## Milestones
 
@@ -96,8 +97,8 @@ Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M3.
 Blocks.
 - B11 Request state machine, atomic transitions, expiry sweep, correlated request messages, and granular scopes. Lane. c. Brief. done.
-- B12 Private Supabase Storage, versioned artefacts, SHA-256 provenance, malware quarantine pipeline, and instant download revocation. Lane. b. Depends on. B11. Brief. B12.md.
-- B13 Portable handoffs, deterministic ZIP and manifest exports, web Requests, Artefacts, and Handoffs UI, and M4 acceptance suite. Lane. d. Depends on. B11, B12. Brief. stub.
+- B12 Private Supabase Storage, versioned artefacts, SHA-256 provenance, malware quarantine pipeline, and instant download revocation. Lane. b. Depends on. B11. Brief. done.
+- B13 Portable handoffs, deterministic ZIP and manifest exports, web Requests, Artefacts, and Handoffs UI, and M4 acceptance suite. Lane. d. Depends on. B11, B12. Brief. B13.md.
 
 ### M5 Knowledge discovery and versioned shared memory preserve provenance
 

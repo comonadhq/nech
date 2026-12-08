@@ -171,7 +171,13 @@ export function MessageRevisionsDialog({
                         key={`current-${index}`}
                         className="whitespace-pre-wrap break-words"
                       >
-                        {block.text}
+                        {block.type === "text"
+                          ? block.text
+                          : block.type === "artefact_ref"
+                            ? `[Artefact: ${block.filename} v${block.versionNumber}]`
+                            : block.type === "handoff_ref"
+                              ? `[Handoff: ${block.status}]`
+                              : `[Request: ${block.status}]`}
                       </p>
                     ))}
                   </div>
@@ -210,7 +216,13 @@ export function MessageRevisionsDialog({
                               key={`${rev.id}-${index}`}
                               className="whitespace-pre-wrap break-words"
                             >
-                              {block.text}
+                              {block.type === "text"
+                                ? block.text
+                                : block.type === "artefact_ref"
+                                  ? `[Artefact: ${block.filename} v${block.versionNumber}]`
+                                  : block.type === "handoff_ref"
+                                    ? `[Handoff: ${block.status}]`
+                                    : `[Request: ${block.status}]`}
                             </p>
                           ))}
                         </div>

@@ -14,6 +14,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 
 const tsvector = customType<{ data: string }>({
@@ -282,8 +283,9 @@ export const messages = pgTable(
     requestId: uuid("request_id"),
     correlationId: uuid("correlation_id"),
     causationId: uuid("causation_id"),
+    handoffId: uuid("handoff_id"),
   },
-  (table) => [
+  (table): PgTableExtraConfigValue[] => [
     unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
     unique("messages_workspace_conversation_id_key").on(
       table.workspaceId,
@@ -341,6 +343,15 @@ export const messages = pgTable(
       name: "messages_causation_fkey",
       columns: [table.workspaceId, table.conversationId, table.causationId],
       foreignColumns: [table.workspaceId, table.conversationId, table.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "messages_handoff_fkey",
+      columns: [table.workspaceId, table.conversationId, table.handoffId],
+      foreignColumns: [
+        handoffs.workspaceId,
+        handoffs.conversationId,
+        handoffs.id,
+      ],
     }).onDelete("cascade"),
   ],
 );
@@ -870,6 +881,7 @@ export const artefacts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    restrictedToParticipantId: uuid("restricted_to_participant_id"),
   },
   (table) => [
     unique("artefacts_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -923,6 +935,11 @@ export const artefacts = pgTable(
     foreignKey({
       name: "artefacts_revoker_fkey",
       columns: [table.workspaceId, table.revokedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "artefacts_restricted_participant_fkey",
+      columns: [table.workspaceId, table.restrictedToParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("restrict"),
   ],
@@ -1025,6 +1042,354 @@ export const artefactVersions = pgTable(
   ],
 );
 
+export const handoffs = pgTable(
+  "handoffs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    requestId: uuid("request_id"),
+    senderParticipantId: uuid("sender_participant_id").notNull(),
+    recipientParticipantId: uuid("recipient_participant_id").notNull(),
+    status: text("status").default("open").notNull(),
+    title: text("title").notNull(),
+    objective: text("objective").notNull(),
+    summary: text("summary").notNull(),
+    expectedResult: text("expected_result").notNull(),
+    decisions: jsonb("decisions")
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    constraints: jsonb("constraints")
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    openQuestions: jsonb("open_questions")
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    citations: jsonb("citations")
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    resultSummary: text("result_summary"),
+    originMessageId: uuid("origin_message_id"),
+    latestMessageId: uuid("latest_message_id"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("handoffs_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("handoffs_workspace_conversation_id_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.id,
+    ),
+    unique("handoffs_sender_idempotency_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.senderParticipantId,
+      table.idempotencyKey,
+    ),
+    index("handoffs_workspace_created_idx").on(
+      table.workspaceId,
+      table.createdAt,
+      table.id,
+    ),
+    index("handoffs_conversation_created_idx").on(
+      table.workspaceId,
+      table.conversationId,
+      table.createdAt,
+      table.id,
+    ),
+    index("handoffs_recipient_status_idx").on(
+      table.workspaceId,
+      table.recipientParticipantId,
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    foreignKey({
+      name: "handoffs_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoffs_workspace_request_fkey",
+      columns: [table.workspaceId, table.conversationId, table.requestId],
+      foreignColumns: [
+        requests.workspaceId,
+        requests.conversationId,
+        requests.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoffs_sender_fkey",
+      columns: [table.workspaceId, table.senderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "handoffs_recipient_fkey",
+      columns: [table.workspaceId, table.recipientParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "handoffs_origin_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.originMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoffs_latest_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.latestMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const handoffItems = pgTable(
+  "handoff_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    handoffId: uuid("handoff_id").notNull(),
+    position: integer("position").notNull(),
+    itemKind: text("item_kind").notNull(),
+    sourceConversationId: uuid("source_conversation_id").notNull(),
+    messageId: uuid("message_id"),
+    artefactId: uuid("artefact_id"),
+    artefactVersionId: uuid("artefact_version_id"),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("handoff_items_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("handoff_items_handoff_position_key").on(
+      table.workspaceId,
+      table.handoffId,
+      table.position,
+    ),
+    uniqueIndex("handoff_items_handoff_message_key")
+      .on(table.workspaceId, table.handoffId, table.messageId)
+      .where(sql`message_id is not null`),
+    uniqueIndex("handoff_items_handoff_artefact_version_key")
+      .on(table.workspaceId, table.handoffId, table.artefactVersionId)
+      .where(sql`artefact_version_id is not null`),
+    foreignKey({
+      name: "handoff_items_handoff_fkey",
+      columns: [table.workspaceId, table.conversationId, table.handoffId],
+      foreignColumns: [
+        handoffs.workspaceId,
+        handoffs.conversationId,
+        handoffs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_items_source_conversation_fkey",
+      columns: [table.workspaceId, table.sourceConversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_items_message_fkey",
+      columns: [table.workspaceId, table.sourceConversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_items_artefact_fkey",
+      columns: [
+        table.workspaceId,
+        table.sourceConversationId,
+        table.artefactId,
+      ],
+      foreignColumns: [
+        artefacts.workspaceId,
+        artefacts.conversationId,
+        artefacts.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_items_artefact_version_fkey",
+      columns: [table.workspaceId, table.artefactVersionId],
+      foreignColumns: [artefactVersions.workspaceId, artefactVersions.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const handoffTransitions = pgTable(
+  "handoff_transitions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    handoffId: uuid("handoff_id").notNull(),
+    actorParticipantId: uuid("actor_participant_id").notNull(),
+    viaAdmin: boolean("via_admin").default(false).notNull(),
+    action: text("action").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status").notNull(),
+    note: text("note"),
+    messageId: uuid("message_id"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("handoff_transitions_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("handoff_transitions_actor_idempotency_key").on(
+      table.workspaceId,
+      table.handoffId,
+      table.actorParticipantId,
+      table.idempotencyKey,
+    ),
+    index("handoff_transitions_handoff_created_idx").on(
+      table.workspaceId,
+      table.handoffId,
+      table.createdAt,
+      table.id,
+    ),
+    foreignKey({
+      name: "handoff_transitions_handoff_fkey",
+      columns: [table.workspaceId, table.conversationId, table.handoffId],
+      foreignColumns: [
+        handoffs.workspaceId,
+        handoffs.conversationId,
+        handoffs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_transitions_actor_fkey",
+      columns: [table.workspaceId, table.actorParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "handoff_transitions_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const handoffExports = pgTable(
+  "handoff_exports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    handoffId: uuid("handoff_id").notNull(),
+    requestedByParticipantId: uuid("requested_by_participant_id").notNull(),
+    requestedByCredentialId: uuid("requested_by_credential_id"),
+    requestedByConnectionId: uuid("requested_by_connection_id"),
+    status: text("status").default("pending").notNull(),
+    schemaVersion: text("schema_version").default("nech.handoff.v1").notNull(),
+    artefactId: uuid("artefact_id"),
+    artefactVersionId: uuid("artefact_version_id"),
+    manifestSha256: text("manifest_sha256"),
+    archiveSha256: text("archive_sha256"),
+    archiveSizeBytes: bigint("archive_size_bytes", { mode: "bigint" }),
+    redactedItemCount: integer("redacted_item_count").default(0).notNull(),
+    errorReason: text("error_reason"),
+    attempt: integer("attempt").default(0).notNull(),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    requesterCanReadMessages: boolean("requester_can_read_messages")
+      .default(false)
+      .notNull(),
+    requesterCanReadArtefacts: boolean("requester_can_read_artefacts")
+      .default(false)
+      .notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("handoff_exports_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("handoff_exports_requester_idempotency_key").on(
+      table.workspaceId,
+      table.handoffId,
+      table.requestedByParticipantId,
+      table.idempotencyKey,
+    ),
+    index("handoff_exports_handoff_created_idx").on(
+      table.workspaceId,
+      table.handoffId,
+      table.createdAt,
+      table.id,
+    ),
+    index("handoff_exports_due_idx")
+      .on(table.nextAttemptAt, table.id)
+      .where(sql`status = 'pending'`),
+    index("handoff_exports_stale_idx")
+      .on(table.leaseExpiresAt, table.id)
+      .where(sql`status = 'exporting'`),
+    foreignKey({
+      name: "handoff_exports_handoff_fkey",
+      columns: [table.workspaceId, table.conversationId, table.handoffId],
+      foreignColumns: [
+        handoffs.workspaceId,
+        handoffs.conversationId,
+        handoffs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_exports_requester_fkey",
+      columns: [table.workspaceId, table.requestedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "handoff_exports_artefact_fkey",
+      columns: [table.workspaceId, table.conversationId, table.artefactId],
+      foreignColumns: [
+        artefacts.workspaceId,
+        artefacts.conversationId,
+        artefacts.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_exports_artefact_version_fkey",
+      columns: [table.workspaceId, table.artefactVersionId],
+      foreignColumns: [artefactVersions.workspaceId, artefactVersions.id],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const publicSchema = {
   workspaces,
   participants,
@@ -1047,6 +1412,10 @@ export const publicSchema = {
   requestTransitions,
   artefacts,
   artefactVersions,
+  handoffs,
+  handoffItems,
+  handoffTransitions,
+  handoffExports,
 } as const;
 
 export type Workspace = typeof workspaces.$inferSelect;
@@ -1071,3 +1440,7 @@ export type RequestResponseRow = typeof requestResponses.$inferSelect;
 export type RequestTransitionRow = typeof requestTransitions.$inferSelect;
 export type ArtefactRow = typeof artefacts.$inferSelect;
 export type ArtefactVersionRow = typeof artefactVersions.$inferSelect;
+export type HandoffRow = typeof handoffs.$inferSelect;
+export type HandoffItemRow = typeof handoffItems.$inferSelect;
+export type HandoffTransitionRow = typeof handoffTransitions.$inferSelect;
+export type HandoffExportRow = typeof handoffExports.$inferSelect;

@@ -707,6 +707,9 @@ export async function loadDeliveryPayloadInTx(
       typeof rawMsg.senderDisplayName !== "string") ||
     typeof rawMsg.kind !== "string" ||
     (rawMsg.requestId !== null && typeof rawMsg.requestId !== "string") ||
+    (rawMsg.handoffId !== undefined &&
+      rawMsg.handoffId !== null &&
+      typeof rawMsg.handoffId !== "string") ||
     (rawMsg.correlationId !== null &&
       typeof rawMsg.correlationId !== "string") ||
     (rawMsg.causationId !== null && typeof rawMsg.causationId !== "string") ||
@@ -730,6 +733,7 @@ export async function loadDeliveryPayloadInTx(
     sequence: msgSequence.value,
     kind: rawMsg.kind,
     requestId: rawMsg.requestId,
+    handoffId: typeof rawMsg.handoffId === "string" ? rawMsg.handoffId : null,
     correlationId: rawMsg.correlationId,
     causationId: rawMsg.causationId,
     postedAt: msgPostedAt.value,

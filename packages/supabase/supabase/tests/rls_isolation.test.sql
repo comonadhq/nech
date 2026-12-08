@@ -1,6 +1,6 @@
 begin;
 
-select plan(393);
+select plan(457);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  29,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] all 29 tables enable and force RLS'
+  33,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] all 33 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  15,
-  'all 15 restricted roles lack superuser, bypassrls, and inherit'
+  16,
+  'all 16 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -103,10 +103,20 @@ select is(
 
 select is(
   (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_handoff_writer'
+  ),
+  false,
+  'nech_handoff_writer cannot log in directly'
+);
+
+select is(
+  (
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -119,7 +129,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -164,7 +174,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -343,6 +353,11 @@ select is(
   'nech_runtime is not a member of nech_artefact_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_handoff_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_handoff_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -396,6 +411,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_artefact_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_artefact_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_handoff_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_handoff_writer'
 );
 
 set local role nech_runtime;
@@ -1567,7 +1587,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'stream_tickets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   '[control:b07-ticket-writer-sql] only nech_ticket_writer holds privileges on private.stream_tickets'
@@ -1592,15 +1612,15 @@ select is(
   (
     select count(*)::integer
     from (
-      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer']) as role_name
+      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer']) as role_name
     ) r
     where (
-      (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE')))
-      or (r.role_name <> 'public' and (has_function_privilege(r.role_name, 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege(r.role_name, 'private.notify_realtime_truncate()', 'EXECUTE')))
+      (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_m4_row()', 'EXECUTE')))
+      or (r.role_name <> 'public' and (has_function_privilege(r.role_name, 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege(r.role_name, 'private.notify_realtime_truncate()', 'EXECUTE') or has_function_privilege(r.role_name, 'private.notify_realtime_m4_row()', 'EXECUTE')))
     )
   ),
   0,
-  'realtime trigger functions revoke EXECUTE from all 18 audited roles'
+  'realtime trigger functions revoke EXECUTE from all 19 audited roles'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -1809,7 +1829,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'connection_secrets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   '[control:b08-connection-writer-sql] only nech_connection_writer holds privileges on private.connection_secrets'
@@ -2131,7 +2151,7 @@ select is(
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
       and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   '[control:b09-attempt-immutability] no audited role holds UPDATE, DELETE, or TRUNCATE on private.delivery_attempts'
@@ -2143,7 +2163,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   'only nech_delivery_writer holds privileges on private.delivery_attempts'
@@ -2405,7 +2425,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name in ('oauth_clients', 'oauth_authorization_codes', 'oauth_refresh_tokens')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
   ),
   0,
   '[control:b10-oauth-rls-context] only nech_oauth_writer holds privileges on private OAuth tables'
@@ -3610,7 +3630,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name in ('artefacts', 'artefact_versions')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_handoff_writer')
   ),
   0,
   '[control:b12-artefact-writer-grants] only nech_tenant and nech_artefact_writer hold privileges on artefact tables'
@@ -4083,6 +4103,809 @@ select is(
   ),
   11,
   'all 11 B12 artefact RPCs are declared volatile'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'public'
+      and table_name in ('handoffs', 'handoff_items', 'handoff_transitions', 'handoff_exports')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+  ),
+  0,
+  '[control:b13-handoff-writer-grants] only nech_tenant and nech_handoff_writer hold privileges on handoff tables'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_handoff_writer'
+      and (table_schema, table_name) not in (
+        ('public', 'handoffs'),
+        ('public', 'handoff_items'),
+        ('public', 'handoff_transitions'),
+        ('public', 'handoff_exports'),
+        ('public', 'participants'),
+        ('public', 'contacts'),
+        ('public', 'conversations'),
+        ('public', 'channels'),
+        ('public', 'conversation_members'),
+        ('public', 'requests'),
+        ('public', 'messages')
+      )
+  ),
+  0,
+  'nech_handoff_writer holds zero privileges outside handoff tables and locked upstream tables (and zero on artefact tables)'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from unnest(array['lease_token', 'lease_expires_at', 'next_attempt_at', 'attempt', 'payload_hash', 'requester_can_read_messages', 'requester_can_read_artefacts', 'requested_by_credential_id', 'requested_by_connection_id']) as col
+    where has_column_privilege('nech_tenant', 'public.handoff_exports', col, 'SELECT')
+  ),
+  0,
+  'nech_tenant lacks SELECT privilege on all 9 internal lease, retry, scope, credential, connection, and hash columns of handoff_exports'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+grant usage on schema extensions to nech_handoff_writer;
+set local role nech_handoff_writer;
+select throws_ok($$update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_handoff_writer lock-only policy blocks updating public.participants');
+select throws_ok($$update public.contacts set revoked_at = now() where id = '50000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_handoff_writer lock-only policy blocks updating public.contacts');
+select throws_ok($$update public.conversations set updated_at = now() where id = '70000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_handoff_writer lock-only policy blocks updating public.conversations');
+select throws_ok($$update public.conversation_members set revoked_at = now() where conversation_id = '70000000-0000-4000-8000-000000000001' and participant_id = '20000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_handoff_writer lock-only policy blocks updating public.conversation_members');
+select throws_ok($$update public.requests set updated_at = now() where id = current_setting('pgtap.b11_req_id')::uuid$$, '42501', null, 'nech_handoff_writer lock-only policy blocks updating public.requests');
+select throws_ok($$update public.messages set edited_at = now() where id = '80000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_handoff_writer lock-only policy blocks updating public.messages');
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+select throws_ok($$select * from private.claim_handoff_export_in_tx(gen_random_uuid(), 90)$$, '42501', null, 'nech_tenant cannot execute claim_handoff_export_in_tx');
+select throws_ok($$select * from private.load_handoff_export_context_in_tx(gen_random_uuid(), gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute load_handoff_export_context_in_tx');
+select throws_ok($$select * from private.complete_handoff_export_in_tx(gen_random_uuid(), gen_random_uuid(), 'failed', null, null, null, null, null, null, null, 0, 'err', 15)$$, '42501', null, 'nech_tenant cannot execute complete_handoff_export_in_tx');
+select throws_ok($$select * from private.check_handoff_export_requester_auth_in_tx('10000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, null, null, false)$$, '42501', null, 'nech_tenant cannot execute check_handoff_export_requester_auth_in_tx');
+select throws_ok($$select * from private.list_due_handoff_exports_for_worker(null, null, 10)$$, '42501', null, 'nech_tenant cannot execute list_due_handoff_exports_for_worker');
+select throws_ok($$select * from private.lookup_handoff_export_for_worker('10000000-0000-4000-8000-000000000001'::uuid, gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute lookup_handoff_export_for_worker');
+select throws_ok($$select * from private.publish_artefact_core_in_tx('70000000-0000-4000-8000-000000000001'::uuid, gen_random_uuid(), gen_random_uuid(), '20000000-0000-4000-8000-000000000001'::uuid, null, 'T', null, 'a.zip', 'application/zip', 'application/zip', 10, repeat('a', 64), 'k', repeat('a', 64))$$, '42501', null, 'nech_tenant cannot execute publish_artefact_core_in_tx');
+select throws_ok($$select * from private.lock_and_verify_clean_artefact_versions_in_tx(array[gen_random_uuid()], null)$$, '42501', null, 'nech_tenant cannot execute lock_and_verify_clean_artefact_versions_in_tx');
+select throws_ok($$select * from private.load_artefact_version_for_handoff_export_in_tx(gen_random_uuid())$$, '42501', null, 'nech_tenant cannot execute load_artefact_version_for_handoff_export_in_tx');
+select throws_ok($$select private.record_handoff_audit()$$, '42501', null, 'nech_tenant cannot execute record_handoff_audit');
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.principal_kind', '', true);
+set local role nech_runtime;
+select throws_ok($$select * from private.create_handoff_in_tx('70000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000002'::uuid, null, 'T', 'O', 'S', 'E', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 'k')$$, '42501', null, 'nech_runtime cannot execute create_handoff_in_tx');
+select throws_ok($$select * from private.claim_handoff_export_in_tx(gen_random_uuid(), 90)$$, '42501', null, 'nech_runtime cannot execute claim_handoff_export_in_tx');
+reset role;
+
+set local role nech_worker;
+select throws_ok($$select * from private.create_handoff_in_tx('70000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000002'::uuid, null, 'T', 'O', 'S', 'E', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 'k')$$, '42501', null, 'nech_worker cannot execute create_handoff_in_tx');
+select throws_ok($$select * from private.list_due_handoff_exports_for_worker(null, null, 10)$$, '42501', null, 'nech_worker cannot execute list_due_handoff_exports_for_worker');
+reset role;
+
+select set_config('pgtap.b13_art_id', '91000000-0000-4000-8000-000000000013', true);
+select set_config('pgtap.b13_ver_id', '92000000-0000-4000-8000-000000000013', true);
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+select private.publish_artefact_version_in_tx(
+  current_setting('pgtap.b13_art_id')::uuid,
+  current_setting('pgtap.b13_ver_id')::uuid,
+  true,
+  '70000000-0000-4000-8000-000000000001'::uuid,
+  null,
+  null,
+  'Handoff Spec',
+  'Evidence file',
+  'spec.md',
+  'text/markdown',
+  'text/plain',
+  42,
+  repeat('d', 64),
+  'pgtap-b13-art-1'
+);
+
+select is(
+  (
+    select outcome
+    from private.append_message_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      'pgtap-b13-msg-pending-att',
+      repeat('1', 64),
+      '[{"type":"text","text":"Attaching pending"}]'::jsonb,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      array[current_setting('pgtap.b13_ver_id')::uuid]
+    )
+  ),
+  'artefact_unavailable',
+  'append_message_in_tx rejects attaching pending artefact version'
+);
+
+select is(
+  (
+    select outcome
+    from private.append_message_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      'pgtap-b13-msg-forged-ref',
+      repeat('2', 64),
+      jsonb_build_array(
+        jsonb_build_object('type', 'text', 'text', 'Forged'),
+        jsonb_build_object(
+          'type', 'artefact_ref',
+          'artefactId', current_setting('pgtap.b13_art_id'),
+          'versionId', current_setting('pgtap.b13_ver_id'),
+          'versionNumber', 1,
+          'filename', 'spec.md',
+          'detectedMimeType', 'text/plain',
+          'sizeBytes', 42,
+          'sha256', repeat('d', 64)
+        )
+      ),
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    )
+  ),
+  'invalid_blocks',
+  'append_message_in_tx rejects forged client artefact_ref blocks'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.artefact_version_id', current_setting('pgtap.b13_ver_id'), true);
+set local role nech_worker;
+select set_config(
+  'pgtap.b13_art_lease',
+  (select scan_lease_token::text from private.claim_artefact_scan_in_tx(current_setting('pgtap.b13_ver_id')::uuid, 90) where outcome = 'claimed'),
+  true
+);
+select private.complete_artefact_scan_in_tx(current_setting('pgtap.b13_ver_id')::uuid, current_setting('pgtap.b13_art_lease')::uuid, 'clean', 'local-m4', 'clean', 15);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.artefact_version_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b13_att_msg_id',
+  (
+    select message_id::text
+    from private.append_message_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      'pgtap-b13-msg-clean-att',
+      repeat('3', 64),
+      '[{"type":"text","text":"See attached spec"}]'::jsonb,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      array[current_setting('pgtap.b13_ver_id')::uuid]
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select is(
+  (
+    select jsonb_array_length(blocks) = 2 and (blocks->1->>'type') = 'artefact_ref' and (blocks->1->>'versionId') = current_setting('pgtap.b13_ver_id')
+    from public.messages
+    where id = current_setting('pgtap.b13_att_msg_id')::uuid
+  ),
+  true,
+  'append_message_in_tx appends server-verified artefact_ref block for clean same-conversation artefact'
+);
+
+select is(
+  (
+    select outcome
+    from private.edit_message_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      current_setting('pgtap.b13_att_msg_id')::uuid,
+      '[{"type":"text","text":"Updated note on spec"}]'::jsonb,
+      false,
+      null,
+      0
+    )
+  ),
+  'ok',
+  'edit_message_in_tx accepts text-only update on message with artefact_ref'
+);
+
+select is(
+  (
+    select jsonb_array_length(blocks) = 2
+      and (blocks->0->>'text') = 'Updated note on spec'
+      and (blocks->1->>'type') = 'artefact_ref'
+      and (blocks->1->>'versionId') = current_setting('pgtap.b13_ver_id')
+    from public.messages
+    where id = current_setting('pgtap.b13_att_msg_id')::uuid
+  ),
+  true,
+  'edit_message_in_tx preserves existing artefact_ref attachment across text edits'
+);
+
+select is(
+  (
+    select outcome
+    from private.create_handoff_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      '20000000-0000-4000-8000-000000000002'::uuid,
+      null,
+      'Unauthorized source bundle',
+      'Should be denied',
+      'Contains private-a message',
+      'Denied',
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      jsonb_build_array(
+        jsonb_build_object(
+          'itemKind', 'message',
+          'sourceConversationId', '70000000-0000-4000-8000-000000000002',
+          'messageId', '80000000-0000-4000-8000-000000000002'
+        )
+      ),
+      'pgtap-hf-denied-src'
+    )
+  ),
+  'forbidden_source_membership',
+  'create_handoff_in_tx denies bundling private source conversation where recipient lacks membership'
+);
+reset role;
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'member')
+on conflict (workspace_id, conversation_id, participant_id) do update set revoked_at = null;
+
+set local role nech_tenant;
+select set_config(
+  'pgtap.b13_hf_id',
+  (
+    select handoff_id::text
+    from private.create_handoff_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      '20000000-0000-4000-8000-000000000002'::uuid,
+      current_setting('pgtap.b11_req_id')::uuid,
+      'Ship M4 Handoff',
+      'Verify full M4 evidence pack',
+      'Includes private-a message and clean spec artefact',
+      'Signed verification note',
+      '["Use deterministic ZIP"]'::jsonb,
+      '["Zero extra packages"]'::jsonb,
+      '["Is 100 MiB scan green?"]'::jsonb,
+      '[{"label":"ADR 0013","reference":"docs/adr/0013"}]'::jsonb,
+      jsonb_build_array(
+        jsonb_build_object(
+          'itemKind', 'message',
+          'sourceConversationId', '70000000-0000-4000-8000-000000000002',
+          'messageId', '80000000-0000-4000-8000-000000000002',
+          'note', 'Private source context'
+        ),
+        jsonb_build_object(
+          'itemKind', 'artefact_version',
+          'sourceConversationId', '70000000-0000-4000-8000-000000000001',
+          'artefactId', current_setting('pgtap.b13_art_id'),
+          'artefactVersionId', current_setting('pgtap.b13_ver_id'),
+          'note', 'Clean spec file'
+        )
+      ),
+      'pgtap-hf-ok-1'
+    )
+    where outcome = 'ok' and status = 'open' and not replayed
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b13_hf_id') ~ '^[0-9a-f-]{36}$',
+  true,
+  'create_handoff_in_tx creates handoff with cross-conversation items when both parties are active members'
+);
+
+select is(
+  (
+    select m.kind = 'handoff'
+      and m.handoff_id = h.id
+      and m.correlation_id = h.id
+      and (m.blocks->1->>'type') = 'handoff_ref'
+      and (m.blocks->1->>'action') = 'create'
+    from public.handoffs h
+    join public.messages m on m.id = h.origin_message_id
+    where h.id = current_setting('pgtap.b13_hf_id')::uuid
+  ),
+  true,
+  'create_handoff_in_tx emits correlated immutable kind=handoff origin message with handoff_ref block'
+);
+
+select is(
+  (
+    select outcome
+    from private.edit_message_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      (select origin_message_id from public.handoffs where id = current_setting('pgtap.b13_hf_id')::uuid),
+      '[{"type":"text","text":"Tamper"}]'::jsonb,
+      false,
+      null,
+      0
+    )
+  ),
+  'message_immutable',
+  'edit_message_in_tx refuses editing kind=handoff message'
+);
+
+select is(
+  (
+    select outcome
+    from private.transition_handoff_in_tx(
+      current_setting('pgtap.b13_hf_id')::uuid,
+      'accept',
+      null,
+      null,
+      'pgtap-hf-wrong-actor'
+    )
+  ),
+  'forbidden_actor',
+  'transition_handoff_in_tx denies sender invoking recipient-only accept'
+);
+reset role;
+
+update private.credentials
+   set scopes = array['messages:send', 'messages:read', 'artefacts:read', 'handoffs:read', 'handoffs:write']
+ where id = '60000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome || ':' || to_status from private.transition_handoff_in_tx(current_setting('pgtap.b13_hf_id')::uuid, 'accept', 'On it', null, 'pgtap-hf-t1')),
+  'ok:accepted',
+  'recipient accepts handoff from open -> accepted'
+);
+
+select is(
+  (select outcome || ':' || to_status from private.transition_handoff_in_tx(current_setting('pgtap.b13_hf_id')::uuid, 'ask_clarification', 'Need target SHA', null, 'pgtap-hf-t2')),
+  'ok:needs_clarification',
+  'recipient asks clarification accepted -> needs_clarification'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+set local role nech_tenant;
+select is(
+  (select outcome || ':' || to_status from private.transition_handoff_in_tx(current_setting('pgtap.b13_hf_id')::uuid, 'provide_clarification', 'SHA verified', null, 'pgtap-hf-t3')),
+  'ok:accepted',
+  'sender provides clarification needs_clarification -> accepted'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select is(
+  (select outcome || ':' || to_status from private.transition_handoff_in_tx(current_setting('pgtap.b13_hf_id')::uuid, 'return_result', null, 'All checks green', 'pgtap-hf-t4')),
+  'ok:returned',
+  'recipient returns result accepted -> returned'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+set local role nech_tenant;
+select is(
+  (select outcome || ':' || to_status from private.transition_handoff_in_tx(current_setting('pgtap.b13_hf_id')::uuid, 'complete', 'Accepted result', null, 'pgtap-hf-t5')),
+  'ok:completed',
+  'sender completes handoff returned -> completed'
+);
+
+select is(
+  (select outcome from private.transition_handoff_in_tx(current_setting('pgtap.b13_hf_id')::uuid, 'cancel', 'Too late', null, 'pgtap-hf-t6')),
+  'invalid_transition',
+  'completed handoff is absorbing and rejects subsequent cancel'
+);
+reset role;
+
+select throws_ok(
+  $$update public.handoffs set status = 'open', closed_at = null where id = current_setting('pgtap.b13_hf_id')::uuid$$,
+  '42501',
+  'terminal handoff is immutable',
+  '[control:b13-immutability] guard_handoff_update freezes terminal handoff'
+);
+select throws_ok(
+  $$update public.handoff_items set note = 'tamper' where handoff_id = current_setting('pgtap.b13_hf_id')::uuid$$,
+  '42501',
+  'handoff_items is append-only',
+  'prevent_handoff_child_mutation blocks UPDATE on handoff_items'
+);
+select throws_ok(
+  $$delete from public.handoff_transitions where handoff_id = current_setting('pgtap.b13_hf_id')::uuid$$,
+  '42501',
+  'handoff_transitions is append-only',
+  'prevent_handoff_child_mutation blocks DELETE on handoff_transitions'
+);
+select set_config('nech.workspace_id', '', true);
+select throws_ok(
+  $$delete from public.handoffs where id = current_setting('pgtap.b13_hf_id')::uuid$$,
+  '42501',
+  'handoffs cannot be deleted directly',
+  'prevent_handoff_delete blocks direct DELETE on handoffs with NULL workspace GUC'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b13_exp_id',
+  (
+    select export_id::text
+    from private.request_handoff_export_in_tx(current_setting('pgtap.b13_hf_id')::uuid, 'pgtap-hf-exp-1')
+    where outcome = 'ok' and status = 'pending' and not replayed
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b13_exp_id') ~ '^[0-9a-f-]{36}$',
+  true,
+  'request_handoff_export_in_tx enqueues pending export for active member with handoffs:read'
+);
+reset role;
+
+update public.conversation_members
+   set revoked_at = now()
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and conversation_id = '70000000-0000-4000-8000-000000000002'
+   and participant_id = '20000000-0000-4000-8000-000000000002';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.handoff_export_id', current_setting('pgtap.b13_exp_id'), true);
+set local role nech_worker;
+
+select set_config(
+  'pgtap.b13_exp_lease',
+  (select lease_token::text from private.claim_handoff_export_in_tx(current_setting('pgtap.b13_exp_id')::uuid, 90) where outcome = 'claimed' and attempt = 1),
+  true
+);
+
+select is(
+  current_setting('pgtap.b13_exp_lease') ~ '^[0-9a-f-]{36}$',
+  true,
+  'claim_handoff_export_in_tx claims pending export as nech_worker'
+);
+
+select is(
+  (
+    select outcome = 'ok'
+      and (items_json->0->>'redacted') = 'true'
+      and (items_json->0->>'reason') = 'access_lost'
+      and (items_json->0 ? 'messageId') = false
+      and (items_json->1->>'redacted') = 'false'
+      and (items_json->1->>'filename') = 'spec.md'
+    from private.load_handoff_export_context_in_tx(current_setting('pgtap.b13_exp_id')::uuid, current_setting('pgtap.b13_exp_lease')::uuid)
+  ),
+  true,
+  'load_handoff_export_context_in_tx emits access_lost without leaking messageId for revoked source channel while preserving accessible artefact'
+);
+
+select set_config('pgtap.b13_zip_art_id', '91000000-0000-4000-8000-000000000099', true);
+select set_config('pgtap.b13_zip_ver_id', '92000000-0000-4000-8000-000000000099', true);
+
+select is(
+  (
+    select outcome = 'committed' and status = 'ready' and artefact_id = current_setting('pgtap.b13_zip_art_id')::uuid and artefact_version_id = current_setting('pgtap.b13_zip_ver_id')::uuid
+    from private.complete_handoff_export_in_tx(
+      current_setting('pgtap.b13_exp_id')::uuid,
+      current_setting('pgtap.b13_exp_lease')::uuid,
+      'ready',
+      current_setting('pgtap.b13_zip_art_id')::uuid,
+      current_setting('pgtap.b13_zip_ver_id')::uuid,
+      'Handoff Export ZIP',
+      'handoff.zip',
+      repeat('e', 64),
+      repeat('f', 64),
+      512,
+      1,
+      null,
+      15
+    )
+  ),
+  true,
+  'complete_handoff_export_in_tx atomically publishes requester-scoped pending ZIP artefact and marks export ready'
+);
+
+select is(
+  (
+    select outcome
+    from private.complete_handoff_export_in_tx(
+      current_setting('pgtap.b13_exp_id')::uuid,
+      current_setting('pgtap.b13_exp_lease')::uuid,
+      'failed',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      0,
+      'stale',
+      15
+    )
+  ),
+  'stale_lease',
+  'complete_handoff_export_in_tx rejects stale lease after ready commit'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.handoff_export_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select count(*)::integer from public.handoff_exports where id = current_setting('pgtap.b13_exp_id')::uuid),
+  0,
+  '[control:b13-handoff-rls] other conversation member reads 0 rows from requester-scoped handoff_exports'
+);
+
+select is(
+  (select count(*)::integer from public.artefacts where id = current_setting('pgtap.b13_zip_art_id')::uuid)
+    + (select count(*)::integer from public.artefact_versions where id = current_setting('pgtap.b13_zip_ver_id')::uuid),
+  0,
+  'other conversation member reads 0 rows for requester-scoped ZIP artefact and version'
+);
+
+select is(
+  (select outcome from private.resolve_artefact_download_in_tx(current_setting('pgtap.b13_zip_art_id')::uuid, null, true)),
+  'artefact_unavailable',
+  'other conversation member cannot download requester-scoped ZIP artefact'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.resolve_artefact_download_in_tx(current_setting('pgtap.b13_zip_art_id')::uuid, null, true)),
+  'artefact_not_ready',
+  'requester cannot download exported ZIP artefact before B12 scan_status becomes clean'
+);
+reset role;
+
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.artefact_version_id', current_setting('pgtap.b13_zip_ver_id'), true);
+set local role nech_worker;
+select set_config(
+  'pgtap.b13_zip_scan_lease',
+  (select scan_lease_token::text from private.claim_artefact_scan_in_tx(current_setting('pgtap.b13_zip_ver_id')::uuid, 90) where outcome = 'claimed'),
+  true
+);
+select private.complete_artefact_scan_in_tx(current_setting('pgtap.b13_zip_ver_id')::uuid, current_setting('pgtap.b13_zip_scan_lease')::uuid, 'clean', 'local-m4', 'clean', 15);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.artefact_version_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.resolve_artefact_download_in_tx(current_setting('pgtap.b13_zip_art_id')::uuid, null, true)),
+  'ok',
+  'requester downloads requester-scoped ZIP artefact once B12 scan_status is clean'
+);
+
+select is(
+  (
+    select outcome
+    from private.append_message_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      'pgtap-b13-msg-restricted-att',
+      repeat('4', 64),
+      '[{"type":"text","text":"Try leak restricted zip"}]'::jsonb,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      array[current_setting('pgtap.b13_zip_ver_id')::uuid]
+    )
+  ),
+  'artefact_unavailable',
+  'append_message_in_tx refuses attaching requester-scoped restricted artefact to conversation feed'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000002', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000004', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000002', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from public.handoffs)
+    + (select count(*)::integer from public.handoff_items)
+    + (select count(*)::integer from public.handoff_transitions)
+    + (select count(*)::integer from public.handoff_exports),
+  0,
+  'cross-workspace tenant reads 0 rows across all 4 handoff tables'
+);
+reset role;
+
+insert into public.conversations (id, workspace_id, kind, last_sequence) values
+  ('70000000-0000-4000-8000-000000000096', '10000000-0000-4000-8000-000000000001', 'private_channel', 0);
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-000000000096', '10000000-0000-4000-8000-000000000001', 'hf-cascade', 'Handoff Cascade');
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000096', '20000000-0000-4000-8000-000000000001', 'owner'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000096', '20000000-0000-4000-8000-000000000002', 'member');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b13_hf_cancel_id',
+  (
+    select handoff_id::text
+    from private.create_handoff_in_tx(
+      '70000000-0000-4000-8000-000000000096'::uuid,
+      '20000000-0000-4000-8000-000000000002'::uuid,
+      null,
+      'Admin Cancel Target',
+      'Will be cancelled',
+      'Testing admin cancel',
+      'None',
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      'pgtap-hf-admin-cancel-create'
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+
+reset role;
+select set_config('nech.principal_kind', 'machine', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.admin_cancel_handoff_in_tx(current_setting('pgtap.b13_hf_cancel_id')::uuid, 'Non-human denied', 'pgtap-hf-admin-cancel-non-human')),
+  'forbidden_admin',
+  'admin_cancel_handoff_in_tx enforces inline human principal guard before scope or credential checks'
+);
+reset role;
+select set_config('nech.principal_kind', 'human', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome || ':' || to_status from private.admin_cancel_handoff_in_tx(current_setting('pgtap.b13_hf_cancel_id')::uuid, 'Policy cancel', 'pgtap-hf-admin-cancel')),
+  'ok:cancelled',
+  'admin_cancel_handoff_in_tx cancels open handoff for workspace admin'
+);
+
+select is(
+  (select count(*)::integer from public.messages where handoff_id = current_setting('pgtap.b13_hf_cancel_id')::uuid),
+  1,
+  'admin_cancel_handoff_in_tx emits zero feed messages (only original create message remains)'
+);
+reset role;
+
+select is(
+  (
+    select
+      (select count(*)::integer from public.audit_events where entity_type = 'handoff' and entity_id = current_setting('pgtap.b13_hf_id')::uuid and event_type = 'handoff.created') = 1
+      and (select count(*)::integer from public.audit_events where entity_type = 'handoff' and entity_id = current_setting('pgtap.b13_hf_id')::uuid and event_type = 'handoff.completed') = 1
+      and (select count(*)::integer from public.audit_events where entity_type = 'handoff_export' and entity_id = current_setting('pgtap.b13_exp_id')::uuid and event_type = 'handoff.export_requested') = 1
+      and (select count(*)::integer from public.audit_events where entity_type = 'handoff_export' and entity_id = current_setting('pgtap.b13_exp_id')::uuid and event_type = 'handoff.export_ready' and actor_kind = 'system_worker' and actor_participant_id is null) = 1
+  ),
+  true,
+  '[control:b13-audit] handoff and export lifecycle writes exact audit events with system_worker for worker export completion'
+);
+
+delete from public.conversations where id = '70000000-0000-4000-8000-000000000096';
+select is(
+  (select count(*)::integer from public.handoffs where conversation_id = '70000000-0000-4000-8000-000000000096')
+    + (select count(*)::integer from public.handoff_transitions where conversation_id = '70000000-0000-4000-8000-000000000096'),
+  0,
+  'single-statement DELETE FROM public.conversations cascades handoffs and handoff_transitions cleanly'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname in (
+        'create_handoff_in_tx',
+        'transition_handoff_in_tx',
+        'admin_cancel_handoff_in_tx',
+        'request_handoff_export_in_tx',
+        'list_due_handoff_exports_for_worker',
+        'lookup_handoff_export_for_worker',
+        'claim_handoff_export_in_tx',
+        'load_handoff_export_context_in_tx',
+        'complete_handoff_export_in_tx',
+        'publish_artefact_core_in_tx',
+        'lock_and_verify_clean_artefact_versions_in_tx',
+        'load_artefact_version_for_handoff_export_in_tx',
+        'check_handoff_export_requester_auth_in_tx'
+      )
+      and p.provolatile = 'v'
+  ),
+  13,
+  'all 9 B13 handoff RPCs and 4 internal helpers are declared volatile'
 );
 
 select * from finish();

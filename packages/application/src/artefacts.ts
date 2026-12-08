@@ -33,6 +33,7 @@ import {
   isSafePreviewMimeType,
   LOCAL_MALWARE_SCANNER_ENGINE,
   MAX_ARTEFACT_PREVIEW_BYTES,
+  MAX_ARTEFACT_STORAGE_BYTES,
   MAX_ARTEFACT_UPLOAD_BYTES,
   MessageUnavailable,
   PayloadTooLarge,
@@ -109,15 +110,21 @@ export class ObjectTooLarge extends Data.TaggedError("ObjectTooLarge")<{
 export type ArtefactObjectStoreFailure =
   ObjectNotFound | ObjectAlreadyExists | ObjectTooLarge | StorageUnavailable;
 
+export interface StorageRequestOptions {
+  readonly timeoutMs?: number | undefined;
+}
+
 export interface ArtefactObjectStoreService {
   readonly ensurePrivateBucket: (
     bucket?: string,
+    options?: StorageRequestOptions,
   ) => Effect.Effect<void, StorageUnavailable>;
   readonly putObject: (input: {
     readonly bucket: string;
     readonly objectKey: string;
     readonly bytes: Uint8Array;
     readonly contentType: string;
+    readonly timeoutMs?: number | undefined;
   }) => Effect.Effect<
     void,
     ObjectAlreadyExists | ObjectTooLarge | StorageUnavailable
@@ -126,6 +133,7 @@ export interface ArtefactObjectStoreService {
     bucket: string,
     objectKey: string,
     maxBytes?: number,
+    options?: StorageRequestOptions,
   ) => Effect.Effect<
     { readonly bytes: Uint8Array; readonly contentType: string | null },
     ArtefactObjectStoreFailure
@@ -133,6 +141,7 @@ export interface ArtefactObjectStoreService {
   readonly deleteObject: (
     bucket: string,
     objectKey: string,
+    options?: StorageRequestOptions,
   ) => Effect.Effect<void, StorageUnavailable>;
 }
 
@@ -657,7 +666,7 @@ export const ArtefactServiceLive: Layer.Layer<
             .getObject(
               resolved.storageBucket,
               resolved.storageObjectKey,
-              MAX_ARTEFACT_UPLOAD_BYTES,
+              MAX_ARTEFACT_STORAGE_BYTES,
             )
             .pipe(
               Effect.mapError((error) => {
@@ -901,7 +910,7 @@ export function claimAndScanArtefact(
       objectStore.getObject(
         claim.storageBucket,
         claim.storageObjectKey,
-        MAX_ARTEFACT_UPLOAD_BYTES,
+        MAX_ARTEFACT_STORAGE_BYTES,
       ),
     );
     if (fetched._tag === "Failure") {

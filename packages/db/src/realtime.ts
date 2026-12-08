@@ -1,21 +1,27 @@
 import {
   authenticateStreamTicket,
+  parseArtefactId,
   parseConnectionId,
   parseContactId,
   parseConversationId,
   parseCredentialId,
+  parseHandoffId,
   parseMessageId,
   parseParticipantId,
+  parseRequestId,
   parseWorkspaceId,
+  type ArtefactId,
   type AuthFailure,
   type ConnectionId,
   type ContactId,
   type ConversationId,
   type CredentialId,
   type CredentialLookupStore,
+  type HandoffId,
   type MessageId,
   type ParticipantId,
   type ParticipantPrincipal,
+  type RequestId,
   type Result,
   type StreamPrincipal,
   type WorkspaceId,
@@ -83,6 +89,26 @@ export type RealtimeNotification =
       readonly c: ConversationId;
     }
   | {
+      readonly t: "request.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly q: RequestId;
+    }
+  | {
+      readonly t: "artefact.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly a: ArtefactId;
+      readonly p?: ParticipantId;
+    }
+  | {
+      readonly t: "handoff.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly h: HandoffId;
+      readonly p?: ParticipantId;
+    }
+  | {
       readonly t: "auth.participant";
       readonly w: WorkspaceId;
       readonly p: ParticipantId;
@@ -129,6 +155,9 @@ export interface VerifiedRealtimeAccess {
   readonly active: boolean;
   readonly allowed: ReadonlySet<ConversationId>;
   readonly credentialExpiresAt: Date | null;
+  readonly canReadRequests: boolean;
+  readonly canReadArtefacts: boolean;
+  readonly canReadHandoffs: boolean;
 }
 
 export interface RealtimeListenerConfig {
@@ -336,6 +365,134 @@ export function parseRealtimeNotification(
           t: kind,
           w: parsedW.value,
           c: parsedC.value,
+        },
+      };
+    }
+    case "request.updated": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "q"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on request.updated event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      const q = readStringField(parsed, "q");
+      if (w === undefined || c === undefined || q === undefined) {
+        return { ok: false, error: "invalid fields on request.updated event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      const parsedQ = parseRequestId(q);
+      if (!parsedW.ok || !parsedC.ok || !parsedQ.ok) {
+        return { ok: false, error: "invalid UUIDs on request.updated event" };
+      }
+      return {
+        ok: true,
+        value: {
+          t: "request.updated",
+          w: parsedW.value,
+          c: parsedC.value,
+          q: parsedQ.value,
+        },
+      };
+    }
+    case "artefact.updated": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "a", "p"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on artefact.updated event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      const a = readStringField(parsed, "a");
+      if (w === undefined || c === undefined || a === undefined) {
+        return {
+          ok: false,
+          error: "invalid fields on artefact.updated event",
+        };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      const parsedA = parseArtefactId(a);
+      if (!parsedW.ok || !parsedC.ok || !parsedA.ok) {
+        return { ok: false, error: "invalid UUIDs on artefact.updated event" };
+      }
+      let parsedP: ParticipantId | undefined;
+      if (parsed.p !== undefined) {
+        const p = readStringField(parsed, "p");
+        if (p === undefined) {
+          return {
+            ok: false,
+            error: "invalid participant id on artefact.updated event",
+          };
+        }
+        const checkedP = parseParticipantId(p);
+        if (!checkedP.ok) {
+          return {
+            ok: false,
+            error: "invalid participant UUID on artefact.updated event",
+          };
+        }
+        parsedP = checkedP.value;
+      }
+      return {
+        ok: true,
+        value: {
+          t: "artefact.updated",
+          w: parsedW.value,
+          c: parsedC.value,
+          a: parsedA.value,
+          ...(parsedP !== undefined ? { p: parsedP } : {}),
+        },
+      };
+    }
+    case "handoff.updated": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "h", "p"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on handoff.updated event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      const h = readStringField(parsed, "h");
+      if (w === undefined || c === undefined || h === undefined) {
+        return { ok: false, error: "invalid fields on handoff.updated event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      const parsedH = parseHandoffId(h);
+      if (!parsedW.ok || !parsedC.ok || !parsedH.ok) {
+        return { ok: false, error: "invalid UUIDs on handoff.updated event" };
+      }
+      let parsedP: ParticipantId | undefined;
+      if (parsed.p !== undefined) {
+        const p = readStringField(parsed, "p");
+        if (p === undefined) {
+          return {
+            ok: false,
+            error: "invalid participant id on handoff.updated event",
+          };
+        }
+        const checkedP = parseParticipantId(p);
+        if (!checkedP.ok) {
+          return {
+            ok: false,
+            error: "invalid participant UUID on handoff.updated event",
+          };
+        }
+        parsedP = checkedP.value;
+      }
+      return {
+        ok: true,
+        value: {
+          t: "handoff.updated",
+          w: parsedW.value,
+          c: parsedC.value,
+          h: parsedH.value,
+          ...(parsedP !== undefined ? { p: parsedP } : {}),
         },
       };
     }
@@ -608,6 +765,9 @@ export async function verifyRealtimeAccess(
         sql`select
         private.is_active_principal() as active,
         private.has_scope('messages:read') as can_read,
+        private.has_scope('requests:read') as can_read_requests,
+        private.has_scope('artefacts:read') as can_read_artefacts,
+        private.has_scope('handoffs:read') as can_read_handoffs,
         private.current_credential_expires_at() as credential_expires_at`,
       );
       const status = statusRows[0];
@@ -622,9 +782,15 @@ export async function verifyRealtimeAccess(
             active: false,
             allowed: new Set<ConversationId>(),
             credentialExpiresAt: null,
+            canReadRequests: false,
+            canReadArtefacts: false,
+            canReadHandoffs: false,
           },
         };
       }
+      const canReadRequests = status.can_read_requests === true;
+      const canReadArtefacts = status.can_read_artefacts === true;
+      const canReadHandoffs = status.can_read_handoffs === true;
       const parsedExpiry = parseOptionalDate(status.credential_expires_at);
       if (!parsedExpiry.ok) {
         return {
@@ -642,6 +808,9 @@ export async function verifyRealtimeAccess(
             active: true,
             allowed: new Set<ConversationId>(),
             credentialExpiresAt: parsedExpiry.value,
+            canReadRequests,
+            canReadArtefacts,
+            canReadHandoffs,
           },
         };
       }
@@ -670,6 +839,9 @@ export async function verifyRealtimeAccess(
           active: true,
           allowed,
           credentialExpiresAt: parsedExpiry.value,
+          canReadRequests,
+          canReadArtefacts,
+          canReadHandoffs,
         },
       };
     },

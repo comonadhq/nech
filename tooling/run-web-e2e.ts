@@ -1,5 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
+import {
+  createConfiguredArtefactScanRuntime,
+  createConfiguredHandoffExportRuntime,
+} from "../apps/worker/src";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const SUPABASE_WORKDIR = join(REPO_ROOT, "packages", "supabase");
@@ -13,6 +17,8 @@ const DEFAULT_ADMIN_DB_URL =
   "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
 const DEFAULT_RUNTIME_DB_URL =
   "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const DEFAULT_WORKER_DB_URL =
+  "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres";
 const MAX_TAIL_BYTES = 16_384;
 
 interface LocalSupabaseEnv {
@@ -243,8 +249,14 @@ async function main(): Promise<number> {
   let apiManaged: ManagedChild | undefined;
   let webManaged: ManagedChild | undefined;
   let pwProc: ReturnType<typeof Bun.spawn> | undefined;
+  let stopWorkerLoop: (() => Promise<void>) | undefined;
 
   const cleanup = async (): Promise<void> => {
+    if (stopWorkerLoop !== undefined) {
+      const stop = stopWorkerLoop;
+      stopWorkerLoop = undefined;
+      await stop().catch(() => undefined);
+    }
     await Promise.all([
       stopChildProcessGroup(pwProc),
       stopChildProcessGroup(webManaged?.proc),
@@ -280,6 +292,8 @@ async function main(): Promise<number> {
           process.env.NECH_SECRET_ACTIVE_KEY_ID ?? "e2e1",
         SUPABASE_URL: supa.apiUrl,
         SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
+        NECH_STORAGE_URL: supa.apiUrl,
+        NECH_STORAGE_SERVICE_KEY: supa.serviceRoleKey,
         SUPABASE_JWT_ISSUER: `${supa.apiUrl}/auth/v1`,
         SUPABASE_JWKS_URL: `${supa.apiUrl}/auth/v1/.well-known/jwks.json`,
         SUPABASE_JWT_AUDIENCE: "authenticated",
@@ -292,6 +306,42 @@ async function main(): Promise<number> {
       "apps/api",
       apiManaged,
     );
+
+    const workerDbUrl =
+      process.env.NECH_TEST_WORKER_DB_URL ?? DEFAULT_WORKER_DB_URL;
+    const workerEnv = {
+      WORKER_DATABASE_URL: workerDbUrl,
+      NECH_STORAGE_URL: supa.apiUrl,
+      NECH_STORAGE_SERVICE_KEY: supa.serviceRoleKey,
+    };
+    const scanWorker = createConfiguredArtefactScanRuntime(workerEnv);
+    const exportWorker = createConfiguredHandoffExportRuntime(workerEnv);
+    let workerStopped = false;
+    let sweepInFlight: Promise<void> | null = null;
+    const workerTimer = setInterval(() => {
+      if (workerStopped || sweepInFlight !== null) return;
+      sweepInFlight = (async () => {
+        try {
+          await exportWorker.runtime.runExportSweep();
+          await scanWorker.runtime.runArtefactSweep();
+        } catch {
+          return;
+        }
+      })().finally(() => {
+        sweepInFlight = null;
+      });
+    }, 250);
+    stopWorkerLoop = async () => {
+      workerStopped = true;
+      clearInterval(workerTimer);
+      if (sweepInFlight !== null) {
+        await sweepInFlight.catch(() => undefined);
+      }
+      await Promise.all([
+        exportWorker.close().catch(() => undefined),
+        scanWorker.close().catch(() => undefined),
+      ]);
+    };
 
     webManaged = spawnDrainedProcess(
       [
@@ -347,6 +397,7 @@ async function main(): Promise<number> {
           NECH_E2E_SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
           NECH_E2E_ADMIN_DB_URL:
             process.env.NECH_TEST_ADMIN_DB_URL ?? DEFAULT_ADMIN_DB_URL,
+          NECH_E2E_WORKER_DB_URL: workerDbUrl,
         },
       },
     );

@@ -1,0 +1,337 @@
+{
+  "version": 1,
+  "change": "b13-s1",
+  "base": "92c60de309256da6804de448d7b2d64114541092",
+  "scope": [
+    { "path": ".astack/**", "obligation": "B13-PROOF-EXECUTION-01" },
+    { "path": "apps/api/**", "obligation": "B13-DOORS-PARITY-01" },
+    { "path": "apps/app/**", "obligation": "B13-WEB-VIEWS-01" },
+    { "path": "apps/worker/**", "obligation": "B13-EXPORT-PIPELINE-01" },
+    { "path": "docs/**", "obligation": "B13-SQL-ROLES-01" },
+    {
+      "path": "formal/B13Handoffs.*",
+      "obligation": "B13-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B13-EXPORT-PIPELINE-01"
+    },
+    { "path": "packages/auth/**", "obligation": "B13-WORKER-AUTH-01" },
+    { "path": "packages/contracts/**", "obligation": "B13-DOORS-PARITY-01" },
+    { "path": "packages/db/**", "obligation": "B13-CROSS-CONV-REDACTION-01" },
+    { "path": "packages/domain/**", "obligation": "B13-STATE-MACHINE-01" },
+    { "path": "packages/runtime/**", "obligation": "B13-STORAGE-100MIB-01" },
+    { "path": "packages/supabase/**", "obligation": "B13-SQL-ROLES-01" },
+    { "path": "tests/**", "obligation": "B13-DRIFT-PINS-01" },
+    { "path": "tooling/**", "obligation": "B13-DRIFT-PINS-01" }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/handoffs.ts",
+      "symbol": "HandoffAggregate"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Request",
+      "Artefact",
+      "Handoff",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "Handoff status advances only along legal role-checked 7-state edges and terminal states (completed, declined, cancelled) are absorbing",
+        "modelRef": "HandoffTransitionsValid"
+      },
+      {
+        "name": "Requester-scoped ZIP export artefacts are published atomically inside ready completion and become downloadable only by the requester after B12 scan_status is clean",
+        "modelRef": "ExportRequiresCleanScan"
+      },
+      {
+        "name": "Previews and ZIP exports apply strict access_lost-first redaction precedence without revealing deleted, revoked, or quarantined source state to non-members",
+        "modelRef": "RedactionHidesInaccessible"
+      },
+      {
+        "name": "Only the worker holding the active fencing lease token can commit or publish an export artefact, and inactive requesters never publish export artefacts",
+        "modelRef": "StaleExportLeaseCannotCommit"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0013-portable-handoffs-zip-exports-and-m4-ui.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0013-portable-handoffs-zip-exports-and-m4-ui.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0013-portable-handoffs-zip-exports-and-m4-ui.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0013-portable-handoffs-zip-exports-and-m4-ui.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0013-portable-handoffs-zip-exports-and-m4-ui.md",
+        "decision": "D5"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b13-s1-links.json",
+      "criteria": [
+        "B13-SQL-ROLES-01",
+        "B13-HANDOFF-RLS-01",
+        "B13-LOCK-ORDER-01",
+        "B13-IMMUTABILITY-01",
+        "B13-STATE-MACHINE-01",
+        "B13-ZIP-CODEC-01",
+        "B13-WORKER-AUTH-01",
+        "B13-STORAGE-100MIB-01",
+        "B13-CROSS-CONV-REDACTION-01",
+        "B13-FEED-CARDS-01",
+        "B13-EXPORT-PIPELINE-01",
+        "B13-DOORS-PARITY-01",
+        "B13-REALTIME-M4-01",
+        "B13-WEB-BFF-01",
+        "B13-WEB-VIEWS-01",
+        "B13-M4-ACCEPTANCE-01",
+        "B13-DRIFT-PINS-01",
+        "B13-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "HandoffOperationFailure | StorageFailure",
+      "observation": "PostgreSQL 33-table FORCE RLS across 16 restricted roles (457 pgTAP assertions), dual-party source membership and access_lost-first redaction tests, concurrent sorted multi-conversation locking stress with 0 PostgreSQL 40P01 deadlocks, byte-deterministic node:zlib ZIP codec and requester-scoped export -> scan -> download integration tests, live-RLS scope-filtered M4 SSE with buffered frame pruning, 53-case 3-door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 14 Playwright E2E specs with 0 axe-core violations",
+      "rejection": "Non-member or foreign source conversations return uniform 404 CONVERSATION_UNAVAILABLE, forged client artefact_ref or handoff_ref blocks return 400 INVALID_INPUT, missing scopes return 403 FORBIDDEN, illegal transitions return 409 CONFLICT, bystanders attempting to view or download another requester's export or ZIP artefact receive uniform 404, non-clean ZIP exports return 409 ARTEFACT_NOT_READY, and stale worker leases abort without committing orphan artefacts"
+    },
+    "objects": [
+      {
+        "name": "HandoffTransitionCheck",
+        "link": {
+          "path": "packages/domain/src/handoffs.ts",
+          "symbol": "HandoffTransitionCheck"
+        }
+      },
+      {
+        "name": "HandoffTransitionVerdict",
+        "link": {
+          "path": "packages/domain/src/handoffs.ts",
+          "symbol": "HandoffTransitionVerdict"
+        }
+      },
+      {
+        "name": "ExportHandoffZipInput",
+        "link": {
+          "path": "packages/domain/src/handoffs.ts",
+          "symbol": "ExportHandoffZipInput"
+        }
+      },
+      {
+        "name": "HandoffExportDecision",
+        "link": {
+          "path": "packages/application/src/handoffs.ts",
+          "symbol": "HandoffExportDecision"
+        }
+      },
+      {
+        "name": "ExportHandoffZipResult",
+        "link": {
+          "path": "packages/domain/src/handoffs.ts",
+          "symbol": "ExportHandoffZipResult"
+        }
+      },
+      {
+        "name": "HandoffRepository",
+        "link": {
+          "path": "packages/application/src/handoffs.ts",
+          "symbol": "HandoffRepository"
+        }
+      },
+      {
+        "name": "HandoffAggregate",
+        "link": {
+          "path": "packages/domain/src/handoffs.ts",
+          "symbol": "HandoffAggregate"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "nextHandoffState",
+        "from": "HandoffTransitionCheck",
+        "to": "HandoffTransitionVerdict",
+        "link": {
+          "path": "packages/domain/src/handoffs.ts",
+          "symbol": "nextHandoffState"
+        },
+        "effects": []
+      },
+      {
+        "name": "claimAndBuildHandoffExport",
+        "from": "ExportHandoffZipInput",
+        "to": "HandoffExportDecision",
+        "link": {
+          "path": "packages/application/src/handoffs.ts",
+          "symbol": "claimAndBuildHandoffExport"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "commitHandoffExport",
+        "from": "HandoffExportDecision",
+        "to": "ExportHandoffZipResult",
+        "link": {
+          "path": "packages/application/src/handoffs.ts",
+          "symbol": "commitHandoffExport"
+        },
+        "effects": ["network"]
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["claimAndBuildHandoffExport", "commitHandoffExport"],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two handoff creations, transitions, previews, or ZIP exports are equal when they converge on identical handoff status, transition history, live access_lost-first redaction markers, deterministic manifest and ZIP SHA-256 digests, requester-scoped artefact publication, and audit records under sorted single-pass multi-conversation locking",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b13-state-fencing"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b13-redaction-safety"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b13-deterministic-zip"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b13-no-deadlock"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:b13-export-pipeline"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:b13-worker-export"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b13-handoffs.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "NOLOGIN NOBYPASSRLS nech_handoff_writer SECURITY DEFINER RPCs over 33 FORCE RLS tables and 16 restricted roles, sorted single-pass multi-conversation row locking, nech_artefact_writer-owned internal publish and clean-version verification helpers, deterministic node:zlib ZIP framing and CRC32 encoding, uninterruptible Storage upload plus single-transaction fencing CAS export publication with orphan cleanup, secret-free export-handoff-zip WorkerPrincipal bound to nech.handoff_export_id, and live-RLS scoped M4 SSE frame pruning",
+    "callersKnow": [
+      "Active conversation members create standalone or request-linked Handoffs with dual-party source membership validation, transition them through the 7-state machine via 13 doors (adminCancel excluded from MCP), attach verified clean artefacts to messages preserved across text edits, and read live-redacted nech.handoff.v1 manifests and HANDOFF.md previews",
+      "Authorized callers request requester-scoped deterministic ZIP exports up to 100 MiB that publish privately and pass B12 scan-artefact-version before attachment download through GET /v1/artefacts/:artefactId/download",
+      "Humans manage Requests, Artefacts, and Handoffs across member-visible @nech/ui web views with multipart uploads, hardened attachment downloads, interactive inline feed cards, and live scope-filtered M4 SSE updates"
+    ],
+    "deletionTest": "Removing nech_handoff_writer, sorted multi-conversation locking, dual-party source validation, restricted_to_participant_id RLS, access_lost-first redaction, single-transaction export publication with fencing CAS, B12 scan gating on ZIP exports, or live-RLS M4 SSE pruning would allow cross-conversation evidence leaks, private-channel existence oracles, 40P01 deadlocks, stale worker orphan artefacts, unscanned ZIP downloads, or unauthorized realtime frames",
+    "alternatives": [
+      {
+        "name": "Publish Handoff export ZIPs as unrestricted return-conversation artefacts or scan inline inside export-handoff-zip",
+        "rejectedBecause": "Unrestricted return-channel artefacts leak private source evidence to third-party members, and inline scanning duplicates B12 scanner fencing CAS across two workers"
+      },
+      {
+        "name": "Split ZIP artefact publication and export completion across two transactions or add third-party npm ZIP packages",
+        "rejectedBecause": "Split transactions allow stale leases to commit undeletable orphan artefact rows, and Node 22 and Bun already provide node:zlib crc32 and deflateRawSync with zero extra dependencies"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/handoffs.ts",
+          "symbol": "transitionHandoff"
+        },
+        "modelAction": "AcceptHandoff"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/handoffs.ts",
+          "symbol": "getHandoff"
+        },
+        "modelAction": "EvaluatePreview"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/handoffs.ts",
+          "symbol": "claimHandoffExport"
+        },
+        "modelAction": "ClaimExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/handoffs.ts",
+          "symbol": "completeHandoffExport"
+        },
+        "modelAction": "CompleteExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "resolveArtefactDownload"
+        },
+        "modelAction": "DownloadExportZip"
+      }
+    ],
+    "omitted": [
+      "M5 Knowledge Requests and Memory Records (memories: [] remains reserved only), M6 External Agent Connect, M7 governance approvals and P1 adapters, and M8 hosted deployment and vendor AV adapters are out of scope for B13"
+    ]
+  },
+  "model": {
+    "module": "formal/B13Handoffs.tla",
+    "config": "formal/B13Handoffs.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Workers = {w1, w2}, MaxAttempts = 5 modeling all 15 legal role-checked 7-state Handoff transitions across sender/recipient/admin with absorbing terminals, dynamic RevokeSourceMember, DropSourceScope, and MutateSourceDefect transitions under access_lost-first redaction for both previews and exports, live build-to-commit source membership and scope TOCTOU checks, concurrent worker export lease claims, lease expiration and stale-token takeover, requester access loss before or after export commit, atomic pending-scan ZIP artefact publication inside ready completion, B12 scan-artefact-version verdicts, artefact revocation, and active unrevoked requester-scoped download enforcement"
+    ],
+    "fairness": [
+      "Weak fairness on ExpireExportLease and per-worker ClaimExport(w) guarantees every pending Handoff ZIP export terminates in ready or failed within MaxAttempts = 5"
+    ],
+    "invariants": ["TypeOK", "AttemptBoundsInv", "ExportRequiresCleanScan"],
+    "properties": [
+      "RedactionHidesInaccessible",
+      "ExportDownloadSafety",
+      "HandoffTransitionsValid",
+      "StaleExportLeaseCannotCommit",
+      "InactiveRequesterCannotPublish",
+      "ExportTerminalAbsorbing",
+      "ExportTerminates"
+    ]
+  },
+  "negative": {
+    "file": "formal/B13Handoffs.tla",
+    "action": "DownloadExportZip",
+    "original": "  /\\ zipArtefactPublished\n  /\\ zipScanStatus = \"clean\"\n",
+    "replacement": "  /\\ zipArtefactPublished\n",
+    "defect": "Removing the zipScanStatus = \"clean\" guard inside DownloadExportZip permits downloads of pending, quarantined, or scan_failed Handoff export ZIPs, violating ExportRequiresCleanScan",
+    "expect": {
+      "kind": "invariant",
+      "name": "ExportRequiresCleanScan"
+    }
+  },
+  "limits": [
+    "The TLA+ model abstracts away PostgreSQL sorted multi-conversation row-lock ordering, node:zlib CRC32 and deflate framing, SHA-256 hashing, HTTP multipart upload framing, Next.js BFF routing, and Supabase Storage REST transport; those concrete properties and deadlock freedom are proved directly by pgTAP, concurrent PostgreSQL stress tests, unit and API door parity tests, worker tests, and Playwright E2E with axe-core.",
+    "Local verification runs against local Supabase PostgreSQL, local Supabase Storage, and built next start rather than hosted production infrastructure."
+  ]
+}

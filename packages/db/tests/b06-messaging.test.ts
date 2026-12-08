@@ -610,9 +610,12 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
     if (!revsBeforeDelete.ok) return;
     expect(revsBeforeDelete.value.revisionCount).toBe(1);
     expect(revsBeforeDelete.value.revisions).toHaveLength(1);
-    expect(revsBeforeDelete.value.revisions[0]?.previousBlocks[0]?.text).toBe(
-      "Original private text zzzalpha",
-    );
+    const firstRevBlock =
+      revsBeforeDelete.value.revisions[0]?.previousBlocks[0];
+    expect(firstRevBlock?.type).toBe("text");
+    if (firstRevBlock?.type === "text") {
+      expect(firstRevBlock.text).toBe("Original private text zzzalpha");
+    }
 
     const replyToCarol = await appendMessage(rlsDb, bob, {
       conversationId: privateAId,

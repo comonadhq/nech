@@ -8,6 +8,12 @@ export const UUID_PATTERN =
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
 const WORKSPACE_CONNECTIONS_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/connections$/;
+const WORKSPACE_REQUESTS_PATH_PATTERN =
+  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/requests$/;
+const WORKSPACE_ARTEFACTS_PATH_PATTERN =
+  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/artefacts$/;
+const WORKSPACE_HANDOFFS_PATH_PATTERN =
+  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/handoffs$/;
 const WORKSPACE_CHANNEL_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/channels\/([a-z0-9][a-z0-9-]{0,62})$/;
 const WORKSPACE_DM_PATH_PATTERN =
@@ -64,6 +70,30 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
   }
 
   if (WORKSPACE_CONNECTIONS_PATH_PATTERN.test(parsed.pathname)) {
+    return parsed.pathname;
+  }
+
+  if (WORKSPACE_REQUESTS_PATH_PATTERN.test(parsed.pathname)) {
+    const requestId = parsed.searchParams.get("requestId");
+    if (requestId !== null && UUID_PATTERN.test(requestId)) {
+      return `${parsed.pathname}?requestId=${encodeURIComponent(requestId.toLowerCase())}`;
+    }
+    return parsed.pathname;
+  }
+
+  if (WORKSPACE_ARTEFACTS_PATH_PATTERN.test(parsed.pathname)) {
+    const artefactId = parsed.searchParams.get("artefactId");
+    if (artefactId !== null && UUID_PATTERN.test(artefactId)) {
+      return `${parsed.pathname}?artefactId=${encodeURIComponent(artefactId.toLowerCase())}`;
+    }
+    return parsed.pathname;
+  }
+
+  if (WORKSPACE_HANDOFFS_PATH_PATTERN.test(parsed.pathname)) {
+    const handoffId = parsed.searchParams.get("handoffId");
+    if (handoffId !== null && UUID_PATTERN.test(handoffId)) {
+      return `${parsed.pathname}?handoffId=${encodeURIComponent(handoffId.toLowerCase())}`;
+    }
     return parsed.pathname;
   }
 

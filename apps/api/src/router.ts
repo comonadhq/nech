@@ -4,25 +4,35 @@ import {
   type ParticipantScope,
 } from "@nech/auth";
 import {
+  acceptHandoffContract,
   acceptRequestContract,
   addConversationMemberContract,
+  adminCancelHandoffContract,
   adminCancelRequestContract,
   adminRevokeArtefactContract,
   approveOAuthContract,
   archiveChannelContract,
+  askHandoffClarificationContract,
   askRequestInputContract,
+  cancelHandoffContract,
   cancelRequestContract,
+  completeHandoffContract,
   completeRequestContract,
   createChannelContract,
   createConnectionContract,
   createDirectMessageContract,
+  createHandoffContract,
   createRequestContract,
+  declineHandoffContract,
   declineRequestContract,
   deleteMessageContract,
   editMessageContract,
+  exportHandoffContract,
   failRequestContract,
   getArtefactContract,
   getChannelInstructionsContract,
+  getHandoffContract,
+  getHandoffExportContract,
   getRequestStatusContract,
   inboxPollContract,
   isRecord,
@@ -34,18 +44,21 @@ import {
   listConnectionCredentialsContract,
   listConnectionsContract,
   listDeliveriesContract,
+  listHandoffsContract,
   listMessageRevisionsContract,
   listRequestsContract,
   listSigningSecretsContract,
   listThreadMessagesContract,
   listWorkspaceInvitesContract,
   markConversationReadContract,
+  provideHandoffClarificationContract,
   provideRequestInputContract,
   publishArtefactContract,
   publishChannelInstructionsContract,
   redriveDeliveriesContract,
   removeConversationMemberContract,
   respondToRequestContract,
+  returnHandoffResultContract,
   returnRequestContract,
   revokeArtefactContract,
   revokeConnectionContract,
@@ -1673,6 +1686,351 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runAdminRevokeArtefact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    handoffs: t.router({
+      create: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/handoffs", status: 201 },
+          mcp: {
+            name: "create_handoff",
+            description:
+              "Create a portable Handoff in an active Conversation with validated dual-party source evidence and post its correlated origin card",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema: createHandoffContract.inputJsonSchema,
+            outputJsonSchema: createHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(createHandoffContract.inputStandardSchema)
+        .output(createHandoffContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/handoffs", status: 200 },
+          mcp: {
+            name: "list_handoffs",
+            description:
+              "List Handoffs in accessible Conversations with optional Conversation, role, status, and cursor filters",
+          },
+          scope: "handoffs:read",
+          contract: {
+            inputJsonSchema: listHandoffsContract.inputJsonSchema,
+            outputJsonSchema: listHandoffsContract.outputJsonSchema,
+          },
+        })
+        .input(listHandoffsContract.inputStandardSchema)
+        .output(listHandoffsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListHandoffs(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      get: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/handoffs/detail", status: 200 },
+          mcp: {
+            name: "get_handoff",
+            description:
+              "Read a Handoff with live-redacted evidence items, transitions, requester-scoped exports, nech.handoff.v1 manifest, and rendered HANDOFF.md",
+          },
+          scope: "handoffs:read",
+          contract: {
+            inputJsonSchema: getHandoffContract.inputJsonSchema,
+            outputJsonSchema: getHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(getHandoffContract.inputStandardSchema)
+        .output(getHandoffContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      accept: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/handoffs/accept", status: 200 },
+          mcp: {
+            name: "accept_handoff",
+            description:
+              "Accept an open Handoff as its recipient and append a correlated thread event reply",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema: acceptHandoffContract.inputJsonSchema,
+            outputJsonSchema: acceptHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(acceptHandoffContract.inputStandardSchema)
+        .output(acceptHandoffContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAcceptHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      askClarification: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/handoffs/ask-clarification",
+            status: 200,
+          },
+          mcp: {
+            name: "ask_handoff_clarification",
+            description:
+              "Move an open or accepted Handoff into needs_clarification as its recipient with a required question note",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema: askHandoffClarificationContract.inputJsonSchema,
+            outputJsonSchema: askHandoffClarificationContract.outputJsonSchema,
+          },
+        })
+        .input(askHandoffClarificationContract.inputStandardSchema)
+        .output(askHandoffClarificationContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAskHandoffClarification(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      provideClarification: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/handoffs/provide-clarification",
+            status: 200,
+          },
+          mcp: {
+            name: "provide_handoff_clarification",
+            description:
+              "Answer a needs_clarification Handoff as its sender to move it back to accepted",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema:
+              provideHandoffClarificationContract.inputJsonSchema,
+            outputJsonSchema:
+              provideHandoffClarificationContract.outputJsonSchema,
+          },
+        })
+        .input(provideHandoffClarificationContract.inputStandardSchema)
+        .output(provideHandoffClarificationContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runProvideHandoffClarification(
+              ctx.principal,
+              input,
+              {
+                signal: ctx.signal,
+              },
+            ),
+          ),
+        ),
+
+      returnResult: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/handoffs/return-result",
+            status: 200,
+          },
+          mcp: {
+            name: "return_handoff_result",
+            description:
+              "Return the structured result summary for a Handoff as its recipient",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema: returnHandoffResultContract.inputJsonSchema,
+            outputJsonSchema: returnHandoffResultContract.outputJsonSchema,
+          },
+        })
+        .input(returnHandoffResultContract.inputStandardSchema)
+        .output(returnHandoffResultContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runReturnHandoffResult(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      complete: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/handoffs/complete", status: 200 },
+          mcp: {
+            name: "complete_handoff",
+            description:
+              "Complete a returned Handoff as its sender and close its lifecycle",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema: completeHandoffContract.inputJsonSchema,
+            outputJsonSchema: completeHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(completeHandoffContract.inputStandardSchema)
+        .output(completeHandoffContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCompleteHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      decline: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/handoffs/decline", status: 200 },
+          mcp: {
+            name: "decline_handoff",
+            description:
+              "Decline an open, accepted, or needs_clarification Handoff as its recipient and close its lifecycle",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema: declineHandoffContract.inputJsonSchema,
+            outputJsonSchema: declineHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(declineHandoffContract.inputStandardSchema)
+        .output(declineHandoffContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runDeclineHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      cancel: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/handoffs/cancel", status: 200 },
+          mcp: {
+            name: "cancel_handoff",
+            description:
+              "Cancel a non-terminal Handoff as its sender and close its lifecycle",
+          },
+          scope: "handoffs:write",
+          contract: {
+            inputJsonSchema: cancelHandoffContract.inputJsonSchema,
+            outputJsonSchema: cancelHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(cancelHandoffContract.inputStandardSchema)
+        .output(cancelHandoffContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCancelHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      adminCancel: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/handoffs/admin-cancel",
+            status: 200,
+          },
+          description:
+            "Cancel any non-terminal Workspace Handoff as a Workspace owner or admin without posting a feed message",
+          contract: {
+            inputJsonSchema: adminCancelHandoffContract.inputJsonSchema,
+            outputJsonSchema: adminCancelHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(adminCancelHandoffContract.inputStandardSchema)
+        .output(adminCancelHandoffContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAdminCancelHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      export: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/handoffs/export", status: 201 },
+          mcp: {
+            name: "export_handoff",
+            description:
+              "Queue a deterministic requester-scoped offline ZIP export of a Handoff through the background export and scan pipeline",
+          },
+          scope: "handoffs:read",
+          contract: {
+            inputJsonSchema: exportHandoffContract.inputJsonSchema,
+            outputJsonSchema: exportHandoffContract.outputJsonSchema,
+          },
+        })
+        .input(exportHandoffContract.inputStandardSchema)
+        .output(exportHandoffContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runExportHandoff(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      getExport: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/handoffs/export", status: 200 },
+          mcp: {
+            name: "get_handoff_export",
+            description:
+              "Check the status, SHA-256 digests, and restricted Artefact download reference for your Handoff ZIP export",
+          },
+          scope: "handoffs:read",
+          contract: {
+            inputJsonSchema: getHandoffExportContract.inputJsonSchema,
+            outputJsonSchema: getHandoffExportContract.outputJsonSchema,
+          },
+        })
+        .input(getHandoffExportContract.inputStandardSchema)
+        .output(getHandoffExportContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetHandoffExport(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

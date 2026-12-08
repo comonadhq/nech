@@ -37,6 +37,7 @@ const RESTRICTED_ROLES = [
   "nech_oauth_writer",
   "nech_request_writer",
   "nech_artefact_writer",
+  "nech_handoff_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -58,6 +59,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_oauth_writer",
   "nech_request_writer",
   "nech_artefact_writer",
+  "nech_handoff_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -79,6 +81,7 @@ const AUDITED_ROLES = [
   "nech_oauth_writer",
   "nech_request_writer",
   "nech_artefact_writer",
+  "nech_handoff_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -962,6 +965,7 @@ function normalizeSqlOutsideStrings(
     if (options.policyMode) {
       normalized = normalized
         .replace(/!=/g, "<>")
+        .replace(/\b(from|join)\s+public\./g, "$1 ")
         .replace(/\s*,\s*/g, ", ")
         .replace(/\(\s+/g, "(")
         .replace(/\s+\)/g, ")");
@@ -1040,6 +1044,8 @@ export function extractFunctionSpecs(
   const specs = new Map<string, MutableFunctionSpec>();
   const createFnPattern =
     /^create\s+(?:or\s+replace\s+)?function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)([\s\S]+?)\bas\s+(\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$)([\s\S]+)$/i;
+  const dropFnPattern =
+    /^drop\s+function\s+(?:if\s+exists\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)/i;
   const alterOwnerPattern =
     /^alter\s+function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)\s+owner\s+to\s+([a-z_][a-z0-9_]*)$/i;
   const revokeFnPattern =
@@ -1079,6 +1085,18 @@ export function extractFunctionSpecs(
         body,
         executeRoles: new Set<string>(existing?.executeRoles ?? []),
       });
+      continue;
+    }
+
+    const dropMatch = dropFnPattern.exec(stmt);
+    if (dropMatch !== null) {
+      const schema = dropMatch[1]?.toLowerCase();
+      const name = dropMatch[2]?.toLowerCase();
+      const rawArgs = dropMatch[3] ?? "";
+      if (schema !== undefined && name !== undefined) {
+        const sig = `${schema}.${name}(${normalizeFunctionArgs(rawArgs)})`;
+        specs.delete(sig);
+      }
       continue;
     }
 
@@ -2151,7 +2169,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_delivery_writer" &&
         live.owner !== "nech_oauth_writer" &&
         live.owner !== "nech_request_writer" &&
-        live.owner !== "nech_artefact_writer"
+        live.owner !== "nech_artefact_writer" &&
+        live.owner !== "nech_handoff_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2284,6 +2303,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_oauth_writer'),
           ('nech_runtime', 'nech_request_writer'),
           ('nech_runtime', 'nech_artefact_writer'),
+          ('nech_runtime', 'nech_handoff_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
@@ -2295,7 +2315,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_delivery_writer'),
           ('nech_worker_runtime', 'nech_oauth_writer'),
           ('nech_worker_runtime', 'nech_request_writer'),
-          ('nech_worker_runtime', 'nech_artefact_writer')
+          ('nech_worker_runtime', 'nech_artefact_writer'),
+          ('nech_worker_runtime', 'nech_handoff_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

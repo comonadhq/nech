@@ -202,15 +202,15 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B12 spec-links matrix and ChangeProof reference existing files, all plan criteria, and real exported symbols", () => {
-    const linksPath = join(REPO_ROOT, ".astack", "b12-s1-links.json");
-    const proofPath = join(REPO_ROOT, ".astack", "proof", "b12-s1.json");
+  test("[control:spec-trace-valid] B13 spec-links matrix and ChangeProof reference existing files, all plan criteria, and real exported symbols", () => {
+    const linksPath = join(REPO_ROOT, ".astack", "b13-s1-links.json");
+    const proofPath = join(REPO_ROOT, ".astack", "proof", "b13-s1.json");
     const planPath = join(
       REPO_ROOT,
       "docs",
       "plans",
       "nech-release-one",
-      "B12.md",
+      "B13.md",
     );
     expect(existsSync(linksPath)).toBe(true);
     expect(existsSync(proofPath)).toBe(true);
@@ -222,7 +222,7 @@ describe("PR CI workflow security and pin invariants", () => {
         (m) => m[1] ?? "",
       ),
     );
-    expect(planCriteria.size).toBe(19);
+    expect(planCriteria.size).toBe(18);
 
     const linksRaw: unknown = JSON.parse(readFileSync(linksPath, "utf8"));
     const proofRaw: unknown = JSON.parse(readFileSync(proofPath, "utf8"));
@@ -235,7 +235,7 @@ describe("PR CI workflow security and pin invariants", () => {
         Array.isArray(linksRaw.tests) &&
         "links" in linksRaw &&
         Array.isArray(linksRaw.links) &&
-        linksRaw.links.length >= 19,
+        linksRaw.links.length >= 18,
     ).toBe(true);
     if (
       typeof linksRaw === "object" &&
@@ -308,7 +308,7 @@ describe("PR CI workflow security and pin invariants", () => {
       typeof proofRaw === "object" &&
         proofRaw !== null &&
         "change" in proofRaw &&
-        proofRaw.change === "b12-s1" &&
+        proofRaw.change === "b13-s1" &&
         "domain" in proofRaw &&
         typeof proofRaw.domain === "object" &&
         proofRaw.domain !== null &&
