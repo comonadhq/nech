@@ -117,7 +117,7 @@
     "carrier": {
       "kind": "promise-result",
       "error": "RequestOperationFailure | StorageFailure",
-      "observation": "PostgreSQL 27-table FORCE RLS across 14 restricted roles (328 pgTAP assertions), 2,376-case SQL-vs-TS matrix equivalence, concurrent create/respond/cancel/leave/sweep race tests with 0 PostgreSQL 40P01 deadlocks, committed lazy expiry and keyset expiry sweep tests, 38-case door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 13 Playwright E2E specs with 0 axe-core violations",
+      "observation": "PostgreSQL 27-table FORCE RLS across 14 restricted roles (340 pgTAP assertions), 2,376-case SQL-vs-TS matrix equivalence, concurrent create/respond/cancel/leave/sweep race tests with 0 PostgreSQL 40P01 deadlocks, committed lazy expiry and keyset expiry sweep tests, 39-case door parity across tRPC, REST /v1, OpenAPI 3.1, and /mcp, and 13 Playwright E2E specs with 0 axe-core violations",
       "rejection": "Invalid transitions return 409 INVALID_TRANSITION, expired states commit status=expired before returning 409 REQUEST_EXPIRED, cross-workspace or non-member requests return uniform 404 REQUEST_UNAVAILABLE, pre-B11 tokens fail closed with 403, forged request_ref blocks fail 400 on text-only send/edit doors, and request messages reject edits and soft deletes"
     },
     "objects": [
