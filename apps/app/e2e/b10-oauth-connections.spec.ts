@@ -654,7 +654,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         ownerPage.getByRole("button", { name: "Generate outbound secret" }),
       ).toBeDisabled();
       await expect(
-        ownerPage.getByRole("button", { name: "Issuing..." }),
+        ownerPage.getByRole("button", { name: "Issue PAT credential" }),
       ).toBeDisabled();
 
       releasePatRequest?.();

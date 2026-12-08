@@ -248,7 +248,9 @@ export function ConnectionsAdminClient({
   const [issueScopes, setIssueScopes] = React.useState<
     readonly ParticipantScopeDto[]
   >(["messages:read", "messages:send"]);
-  const [issuingCredential, setIssuingCredential] = React.useState(false);
+  const [issuingConnectionId, setIssuingConnectionId] = React.useState<
+    string | null
+  >(null);
   const [busyCredentialId, setBusyCredentialId] = React.useState<string | null>(
     null,
   );
@@ -259,7 +261,10 @@ export function ConnectionsAdminClient({
   const [loadingSecrets, setLoadingSecrets] = React.useState(false);
   const [secretsError, setSecretsError] = React.useState<string | null>(null);
   const [inboundSecretInput, setInboundSecretInput] = React.useState("");
-  const [submittingSecret, setSubmittingSecret] = React.useState(false);
+  const [submittingSecretTarget, setSubmittingSecretTarget] = React.useState<{
+    readonly connectionId: string;
+    readonly action: "outbound" | "inbound";
+  } | null>(null);
   const [busySecretId, setBusySecretId] = React.useState<string | null>(null);
 
   const [ephemeralSecretQueue, setEphemeralSecretQueue] = React.useState<
@@ -334,9 +339,9 @@ export function ConnectionsAdminClient({
 
   const isSecretMintBusy =
     secretMintPending ||
-    issuingCredential ||
+    issuingConnectionId !== null ||
     busyCredentialId !== null ||
-    submittingSecret;
+    submittingSecretTarget !== null;
 
   React.useEffect(() => {
     return () => {
@@ -856,7 +861,7 @@ export function ConnectionsAdminClient({
     event.preventDefault();
     if (
       selectedConnection === null ||
-      issuingCredential ||
+      issuingConnectionId !== null ||
       secretMintPendingRef.current
     ) {
       return;
@@ -869,7 +874,7 @@ export function ConnectionsAdminClient({
     const targetConnectionName = selectedConnection.participantDisplayName;
     secretMintPendingRef.current = true;
     setSecretMintPending(true);
-    setIssuingCredential(true);
+    setIssuingConnectionId(targetConnectionId);
     setCredentialsError(null);
     try {
       const res = await fetch(
@@ -933,7 +938,7 @@ export function ConnectionsAdminClient({
     } finally {
       secretMintPendingRef.current = false;
       setSecretMintPending(false);
-      setIssuingCredential(false);
+      setIssuingConnectionId(null);
     }
   }
 
@@ -1082,7 +1087,7 @@ export function ConnectionsAdminClient({
   async function handleGenerateOutboundSecret(): Promise<void> {
     if (
       selectedConnection === null ||
-      submittingSecret ||
+      submittingSecretTarget !== null ||
       secretMintPendingRef.current
     ) {
       return;
@@ -1091,7 +1096,10 @@ export function ConnectionsAdminClient({
     const targetConnectionName = selectedConnection.participantDisplayName;
     secretMintPendingRef.current = true;
     setSecretMintPending(true);
-    setSubmittingSecret(true);
+    setSubmittingSecretTarget({
+      connectionId: targetConnectionId,
+      action: "outbound",
+    });
     setSecretsError(null);
     try {
       const res = await fetch(
@@ -1155,7 +1163,7 @@ export function ConnectionsAdminClient({
     } finally {
       secretMintPendingRef.current = false;
       setSecretMintPending(false);
-      setSubmittingSecret(false);
+      setSubmittingSecretTarget(null);
     }
   }
 
@@ -1163,7 +1171,7 @@ export function ConnectionsAdminClient({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (selectedConnection === null || submittingSecret) return;
+    if (selectedConnection === null || submittingSecretTarget !== null) return;
     const trimmed = inboundSecretInput.trim();
     if (trimmed === "") {
       setSecretsError("Paste the provider inbound verification secret.");
@@ -1171,7 +1179,10 @@ export function ConnectionsAdminClient({
     }
     const targetConnectionId = selectedConnection.connectionId;
     const targetConnectionName = selectedConnection.participantDisplayName;
-    setSubmittingSecret(true);
+    setSubmittingSecretTarget({
+      connectionId: targetConnectionId,
+      action: "inbound",
+    });
     setSecretsError(null);
     try {
       const res = await fetch(
@@ -1233,7 +1244,7 @@ export function ConnectionsAdminClient({
         setConnectionsError(`${targetConnectionName}: ${message}`);
       }
     } finally {
-      setSubmittingSecret(false);
+      setSubmittingSecretTarget(null);
     }
   }
 
@@ -1327,6 +1338,7 @@ export function ConnectionsAdminClient({
 
   async function handleRedriveSingle(deliveryId: string): Promise<void> {
     if (redrivingKey !== null) return;
+    const startedFilters = deliveryFiltersRef.current;
     setRedrivingKey(deliveryId);
     setDeliveriesError(null);
     setRedriveSummary(null);
@@ -1352,7 +1364,10 @@ export function ConnectionsAdminClient({
             return false;
           }
           const parsed = parseRedriveDeliveriesResponse(data);
-          if (parsed !== undefined) {
+          if (
+            parsed !== undefined &&
+            areDeliveryFiltersEqual(startedFilters, deliveryFiltersRef.current)
+          ) {
             setRedriveSummary(
               `Redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
             );
@@ -1378,6 +1393,7 @@ export function ConnectionsAdminClient({
 
   async function handleRedriveBatch(connectionId: string): Promise<void> {
     if (redrivingKey !== null) return;
+    const startedFilters = deliveryFiltersRef.current;
     setRedrivingKey(`batch:${connectionId}`);
     setDeliveriesError(null);
     setRedriveSummary(null);
@@ -1403,7 +1419,10 @@ export function ConnectionsAdminClient({
             return false;
           }
           const parsed = parseRedriveDeliveriesResponse(data);
-          if (parsed !== undefined) {
+          if (
+            parsed !== undefined &&
+            areDeliveryFiltersEqual(startedFilters, deliveryFiltersRef.current)
+          ) {
             setRedriveSummary(
               `Batch redrive complete — redriven: ${parsed.redriven.length}, skipped inactive: ${parsed.skippedInactive}, more available: ${parsed.hasMore ? "yes" : "no"}.`,
             );
@@ -1844,7 +1863,7 @@ export function ConnectionsAdminClient({
                                       <Checkbox
                                         id={id}
                                         checked={issueScopes.includes(scope)}
-                                        disabled={issuingCredential}
+                                        disabled={isSecretMintBusy}
                                         onCheckedChange={(checked) => {
                                           setIssueScopes((current) =>
                                             checked === true
@@ -1879,7 +1898,8 @@ export function ConnectionsAdminClient({
                                 aria-hidden="true"
                               />
                               <span>
-                                {issuingCredential
+                                {issuingConnectionId ===
+                                selectedConnection.connectionId
                                   ? "Issuing..."
                                   : "Issue PAT credential"}
                               </span>
@@ -2028,7 +2048,9 @@ export function ConnectionsAdminClient({
                                   aria-hidden="true"
                                 />
                                 <span>
-                                  {submittingSecret
+                                  {submittingSecretTarget?.connectionId ===
+                                    selectedConnection.connectionId &&
+                                  submittingSecretTarget.action === "outbound"
                                     ? "Generating..."
                                     : "Generate outbound secret"}
                                 </span>
@@ -2052,14 +2074,14 @@ export function ConnectionsAdminClient({
                                     setInboundSecretInput(e.target.value)
                                   }
                                   placeholder="whsec_..."
-                                  disabled={submittingSecret}
+                                  disabled={submittingSecretTarget !== null}
                                 />
                               </Field>
                               <Button
                                 type="submit"
                                 variant="secondary"
                                 size="sm"
-                                disabled={submittingSecret}
+                                disabled={submittingSecretTarget !== null}
                               >
                                 <span>Save inbound secret</span>
                               </Button>
