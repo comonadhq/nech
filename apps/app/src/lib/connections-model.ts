@@ -376,3 +376,33 @@ export function parseRedriveDeliveriesResponse(
     hasMore: raw.hasMore,
   };
 }
+
+export function isSelectedConnectionCurrent(
+  activeConnectionId: string | null,
+  targetConnectionId: string,
+): boolean {
+  return (
+    activeConnectionId !== null && activeConnectionId === targetConnectionId
+  );
+}
+
+export async function runGuardedConnectionEffect(params: {
+  readonly targetConnectionId: string;
+  readonly getSelectedConnectionId: () => string | null;
+  readonly refreshList?: () => Promise<void>;
+  readonly onCurrentSelected: () => Promise<void> | void;
+}): Promise<boolean> {
+  if (params.refreshList !== undefined) {
+    await params.refreshList();
+  }
+  if (
+    !isSelectedConnectionCurrent(
+      params.getSelectedConnectionId(),
+      params.targetConnectionId,
+    )
+  ) {
+    return false;
+  }
+  await params.onCurrentSelected();
+  return true;
+}

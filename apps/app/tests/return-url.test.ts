@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import {
+  isSelectedConnectionCurrent,
+  runGuardedConnectionEffect,
+} from "../src/lib/connections-model";
+import {
   handleRevokeCredentialPost,
   handleRevokeSigningSecretPost,
   handleRotateCredentialPost,
@@ -471,5 +475,37 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     );
     expect(matchingTabRes.status).toBe(200);
     expect(approvedClientIds).toEqual([clientB]);
+  });
+
+  test("runGuardedConnectionEffect skips detail reload and modal state when selection changed mid-mutation", async () => {
+    let activeConnectionId: string | null = "conn-a";
+    let refreshedList = 0;
+    let appliedDetailUpdates = 0;
+
+    const switchedResult = await runGuardedConnectionEffect({
+      targetConnectionId: "conn-a",
+      getSelectedConnectionId: () => activeConnectionId,
+      refreshList: async () => {
+        refreshedList += 1;
+        activeConnectionId = "conn-b";
+      },
+      onCurrentSelected: () => {
+        appliedDetailUpdates += 1;
+      },
+    });
+    expect(switchedResult).toBe(false);
+    expect(refreshedList).toBe(1);
+    expect(appliedDetailUpdates).toBe(0);
+
+    const sameResult = await runGuardedConnectionEffect({
+      targetConnectionId: "conn-b",
+      getSelectedConnectionId: () => activeConnectionId,
+      onCurrentSelected: () => {
+        appliedDetailUpdates += 1;
+      },
+    });
+    expect(sameResult).toBe(true);
+    expect(appliedDetailUpdates).toBe(1);
+    expect(isSelectedConnectionCurrent(null, "conn-b")).toBe(false);
   });
 });
