@@ -21,6 +21,7 @@
     { "path": "packages/domain/**", "obligation": "B10-OAUTH-RESOURCE-01" },
     { "path": "packages/runtime/**", "obligation": "B10-EGRESS-P3-EDGE-01" },
     { "path": "packages/supabase/**", "obligation": "B10-SQL-ROLES-01" },
+    { "path": "packages/ui/**", "obligation": "B10-WEB-CONNECTIONS-EDGE-01" },
     { "path": "tests/**", "obligation": "B10-PROOF-EXECUTION-01" },
     { "path": "tooling/**", "obligation": "B10-SQL-ROLES-01" }
   ],
