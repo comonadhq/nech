@@ -8,7 +8,7 @@ delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-07
+reviewed: 2026-12-08
 terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Handoff, Artefact, External Contact, Invitation, Approval]
 ---
 
@@ -87,8 +87,8 @@ Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M2.
 Blocks.
 - B08 DB connections, credential issuance and overlap rotation, SSRF-safe outbound egress, and read-cursor column narrowing. Lane. b. Brief. done.
-- B09 Leased outbox dispatch, crash recovery, retries, dead-letter redrive, and offline cursor inbox polling. Lane. c. Depends on. B08. Brief. B09.md.
-- B10 MCP OAuth 2.1 PKCE session binding, web Connections and Delivery UI, and M3 acceptance suite. Lane. d. Depends on. B08, B09. Brief. stub.
+- B09 Leased outbox dispatch, crash recovery, retries, dead-letter redrive, and offline cursor inbox polling. Lane. c. Depends on. B08. Brief. done.
+- B10 MCP OAuth 2.1 PKCE session binding, web Connections and Delivery UI, and M3 acceptance suite. Lane. d. Depends on. B08, B09. Brief. B10.md.
 
 ### M4 Requests, private artefacts, and portable handoffs complete round trips
 

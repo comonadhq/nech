@@ -11,3 +11,4 @@
 | [0007](./0007-api-sse-realtime-and-scoped-stream-tickets.md)         | Realtime updates stream over API SSE with PostgreSQL notifications and scoped tickets                   | Accepted |
 | [0008](./0008-encrypted-connection-secrets-and-pinned-egress.md)     | Encrypted connection secrets, overlap rotation, and pinned HTTPS egress protect M3 connectivity         | Accepted |
 | [0009](./0009-leased-outbox-fencing-and-serialized-inbox-cursors.md) | Leased per-delivery outbox fencing and serialized inbox cursors protect M3 delivery and offline polling | Accepted |
+| [0010](./0010-mcp-oauth-pkce-and-admin-connections-ui.md)            | Nech-hosted MCP OAuth 2.1 PKCE and admin Connections UI close M3 connectivity                           | Accepted |
