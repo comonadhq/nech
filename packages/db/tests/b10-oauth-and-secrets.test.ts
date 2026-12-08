@@ -457,7 +457,17 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     });
     expect(refreshR2AfterReplay.ok).toBe(true);
     if (refreshR2AfterReplay.ok) {
-      expect(refreshR2AfterReplay.value._tag).toBe("RefreshReplayed");
+      expect(refreshR2AfterReplay.value._tag).toBe("InvalidGrant");
+    }
+
+    const replayR1Again = await refreshToken(rlsDb, {
+      refreshToken: requireRefreshToken(r1.refreshToken),
+      clientId: client.clientId,
+      resource: "https://wrong.example/mcp",
+    });
+    expect(replayR1Again.ok).toBe(true);
+    if (replayR1Again.ok) {
+      expect(replayR1Again.value._tag).toBe("RefreshReplayed");
     }
 
     const auditRefreshReplay = await admin`
@@ -467,7 +477,7 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
         and event_type = 'oauth.refresh_reuse_detected'
         and entity_id = ${r1.familyId}::uuid
     `;
-    expect(auditRefreshReplay[0]?.cnt).toBeGreaterThanOrEqual(1);
+    expect(auditRefreshReplay[0]?.cnt).toBe(1);
   });
 
   test("[control:b10-oauth-admin-revoke-family] synchronous admin revoke of either overlapping or current nech_mcp_ token kills the entire family and blocks PAT rotation", async () => {
@@ -555,8 +565,17 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
     });
     expect(refreshT2After.ok).toBe(true);
     if (refreshT2After.ok) {
-      expect(refreshT2After.value._tag).toBe("RefreshReplayed");
+      expect(refreshT2After.value._tag).toBe("InvalidGrant");
     }
+
+    const falseReuseAfterAdminRevoke = await admin`
+      select count(*)::integer as cnt
+      from public.audit_events
+      where workspace_id = ${wsAId}::uuid
+        and event_type = 'oauth.refresh_reuse_detected'
+        and entity_id = ${t1.familyId}::uuid
+    `;
+    expect(falseReuseAfterAdminRevoke[0]?.cnt).toBe(0);
   });
 
   test("[control:b10-oauth-revoke-client] enforces client ownership on revokeToken and supports both refresh and access tokens", async () => {

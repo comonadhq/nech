@@ -608,9 +608,7 @@ export const OAuthServiceLive: Layer.Layer<
             input.resource,
             input.canonicalResource,
           );
-          const effectiveResource = resourceCheck.ok
-            ? resourceCheck.value
-            : (input.resource ?? "");
+          const effectiveResource = resourceCheck.ok ? resourceCheck.value : "";
           const outcome = yield* store.exchangeCode({
             code: input.code,
             clientId: input.clientId,
@@ -633,14 +631,8 @@ export const OAuthServiceLive: Layer.Layer<
             input.resource,
             input.canonicalResource,
           );
-          if (!resourceCheck.ok) {
-            return {
-              _tag: "InvalidTarget" as const,
-              reason: resourceCheck.error.reason,
-            };
-          }
           let requestedScopes: readonly ParticipantScope[] | undefined;
-          if (input.scope !== undefined) {
+          if (resourceCheck.ok && input.scope !== undefined) {
             const parsed = parseOAuthScopeString(input.scope);
             if (!parsed.ok) {
               return {
@@ -650,12 +642,19 @@ export const OAuthServiceLive: Layer.Layer<
             }
             requestedScopes = parsed.value;
           }
-          return yield* store.refreshToken({
+          const outcome = yield* store.refreshToken({
             refreshToken: input.refreshToken,
             clientId: input.clientId,
-            resource: resourceCheck.value,
+            resource: resourceCheck.ok ? resourceCheck.value : "",
             requestedScopes,
           });
+          if (!resourceCheck.ok && outcome._tag !== "RefreshReplayed") {
+            return {
+              _tag: "InvalidTarget" as const,
+              reason: resourceCheck.error.reason,
+            };
+          }
+          return outcome;
         }),
 
       revokeToken: (input) =>

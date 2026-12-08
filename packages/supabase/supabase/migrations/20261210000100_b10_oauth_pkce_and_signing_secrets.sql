@@ -1073,6 +1073,8 @@ declare
   v_cred_id uuid;
   v_family_id uuid;
   v_issue_refresh boolean;
+  v_revoked_rt_count integer := 0;
+  v_revoked_cred_count integer := 0;
 begin
   if p_code_hash is null
      or p_code_hash !~ '^[0-9a-f]{64}$'
@@ -1137,6 +1139,7 @@ begin
              revocation_reason = coalesce(r.revocation_reason, 'code_reuse_detected')
        where r.family_id = v_code.exchanged_family_id
          and r.revoked_at is null;
+      get diagnostics v_revoked_rt_count = row_count;
 
       update private.credentials c
          set revoked_at = v_now,
@@ -1148,8 +1151,9 @@ begin
             where r.family_id = v_code.exchanged_family_id
          )
          and c.revoked_at is null;
+      get diagnostics v_revoked_cred_count = row_count;
 
-      if v_conn.id is not null then
+      if (v_revoked_rt_count > 0 or v_revoked_cred_count > 0) and v_conn.id is not null then
         perform private.record_oauth_audit(
           v_code.workspace_id,
           v_conn.participant_id,
@@ -1366,6 +1370,8 @@ declare
   v_granted_scopes text[] := '{}'::text[];
   v_new_cred_id uuid;
   v_new_rt_id uuid;
+  v_revoked_rt_count integer := 0;
+  v_revoked_cred_count integer := 0;
 begin
   if p_refresh_token_hash is null
      or p_refresh_token_hash !~ '^[0-9a-f]{64}$'
@@ -1446,17 +1452,13 @@ begin
     return;
   end if;
 
-  if v_rt.resource <> p_resource then
-    return query select 'invalid_target'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::uuid, null::text[], null::integer;
-    return;
-  end if;
-
-  if v_rt.consumed_at is not null or v_rt.revoked_at is not null then
+  if v_rt.consumed_at is not null then
     update private.oauth_refresh_tokens r
        set revoked_at = v_now,
            revocation_reason = coalesce(r.revocation_reason, 'refresh_reuse_detected')
      where r.family_id = v_family_id
        and r.revoked_at is null;
+    get diagnostics v_revoked_rt_count = row_count;
 
     update private.credentials c
        set revoked_at = v_now,
@@ -1468,8 +1470,9 @@ begin
           where r.family_id = v_family_id
        )
        and c.revoked_at is null;
+    get diagnostics v_revoked_cred_count = row_count;
 
-    if v_conn.id is not null then
+    if (v_revoked_rt_count > 0 or v_revoked_cred_count > 0) and v_conn.id is not null then
       perform private.record_oauth_audit(
         v_rt.workspace_id,
         v_conn.participant_id,
@@ -1484,6 +1487,16 @@ begin
     end if;
 
     return query select 'refresh_replayed'::text, null::uuid, null::uuid, null::uuid, null::uuid, v_family_id, null::text[], null::integer;
+    return;
+  end if;
+
+  if v_rt.revoked_at is not null then
+    return query select 'invalid_grant'::text, null::uuid, null::uuid, null::uuid, null::uuid, v_family_id, null::text[], null::integer;
+    return;
+  end if;
+
+  if v_rt.resource <> p_resource then
+    return query select 'invalid_target'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::uuid, null::text[], null::integer;
     return;
   end if;
 
