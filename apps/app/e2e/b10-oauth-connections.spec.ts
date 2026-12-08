@@ -1,0 +1,643 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import * as http from "node:http";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+
+const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
+const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
+const SUPABASE_URL =
+  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
+const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
+const ADMIN_DB_URL =
+  process.env.NECH_E2E_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function makePkce(): { readonly verifier: string; readonly challenge: string } {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256")
+    .update(verifier, "utf8")
+    .digest("base64url");
+  return { verifier, challenge };
+}
+
+async function createSupabaseUser(
+  email: string,
+  password: string,
+): Promise<string> {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  });
+  const body: unknown = await response.json();
+  if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
+    throw new Error(
+      `failed to create user ${email}: ${response.status} ${JSON.stringify(body)}`,
+    );
+  }
+  return body.id;
+}
+
+async function deleteSupabaseUser(userId: string): Promise<void> {
+  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+    method: "DELETE",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+    },
+  }).catch(() => undefined);
+}
+
+async function assertZeroAxeViolations(
+  page: Page,
+  label: string,
+): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations,
+    `axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
+  ).toEqual([]);
+}
+
+async function signInForm(
+  page: Page,
+  email: string,
+  password: string,
+): Promise<void> {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Deliveries UI", () => {
+  const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
+  const createdUserIds: string[] = [];
+  let callbackServer: http.Server;
+  let callbackPort = 0;
+
+  const ownerEmail = `b10-owner-${randomUUID().slice(0, 8)}@nech.test`;
+  const ownerPassword = `OwnerPass!${randomUUID().slice(0, 8)}`;
+  const memberEmail = `b10-member-${randomUUID().slice(0, 8)}@nech.test`;
+  const memberPassword = `MemberPass!${randomUUID().slice(0, 8)}`;
+  const outsiderEmail = `b10-outsider-${randomUUID().slice(0, 8)}@nech.test`;
+  const outsiderPassword = `OutsiderPass!${randomUUID().slice(0, 8)}`;
+
+  const wsId = randomUUID();
+  const wsSlug = `b10-e2e-${wsId.slice(0, 8)}`;
+  const wsName = "B10 E2E Workspace";
+  const convGeneralId = randomUUID();
+  let ownerUserId = "";
+  let memberUserId = "";
+  let outsiderUserId = "";
+  let ownerPartId = "";
+  let memberPartId = "";
+
+  test.beforeAll(async () => {
+    callbackServer = http.createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(
+        "<!doctype html><html><body><h1>Callback Received</h1></body></html>",
+      );
+    });
+    await new Promise<void>((resolve) => {
+      callbackServer.listen(0, "127.0.0.1", () => resolve());
+    });
+    const addr = callbackServer.address();
+    if (addr === null || typeof addr === "string") {
+      throw new Error("failed to bind OAuth callback loopback server");
+    }
+    callbackPort = addr.port;
+
+    [ownerUserId, memberUserId, outsiderUserId] = await Promise.all([
+      createSupabaseUser(ownerEmail, ownerPassword),
+      createSupabaseUser(memberEmail, memberPassword),
+      createSupabaseUser(outsiderEmail, outsiderPassword),
+    ]);
+    createdUserIds.push(ownerUserId, memberUserId, outsiderUserId);
+
+    ownerPartId = randomUUID();
+    memberPartId = randomUUID();
+
+    await admin`insert into public.workspaces (id, slug, name) values
+      (${wsId}::uuid, ${wsSlug}, ${wsName})`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${ownerPartId}::uuid, ${wsId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'B10 Owner'),
+      (${memberPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${memberUserId}::uuid, 'B10 Member')`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${convGeneralId}::uuid, ${wsId}::uuid, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${convGeneralId}::uuid, ${wsId}::uuid, 'general', 'General', 'B10 E2E general')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsId}::uuid, ${convGeneralId}::uuid, ${ownerPartId}::uuid, 'owner'),
+      (${wsId}::uuid, ${convGeneralId}::uuid, ${memberPartId}::uuid, 'member')`;
+  });
+
+  test.afterAll(async () => {
+    await new Promise<void>((resolve) => callbackServer.close(() => resolve()));
+    await Promise.all(createdUserIds.map((id) => deleteSupabaseUser(id)));
+    await admin.end({ timeout: 5 });
+  });
+
+  test("[control:b10-oauth-web-handoff] [control:b10-web-a11y] proves OAuth 2.1 discovery, security headers, unverified inline block, login cookie resume, logout clear, non-admin verified Deny, admin approval, /mcp tool calls, and refresh replay revocation", async ({
+    browser,
+  }) => {
+    const prmRes = await fetch(
+      `${API_ORIGIN}/.well-known/oauth-protected-resource/mcp`,
+    );
+    expect(prmRes.status).toBe(200);
+    const prmJson: unknown = await prmRes.json();
+    expect(isRecord(prmJson)).toBe(true);
+    if (!isRecord(prmJson) || !Array.isArray(prmJson.authorization_servers)) {
+      return;
+    }
+
+    const asRes = await fetch(
+      `${String(prmJson.authorization_servers[0])}/.well-known/oauth-authorization-server`,
+    );
+    expect(asRes.status).toBe(200);
+    const asJson: unknown = await asRes.json();
+    expect(isRecord(asJson)).toBe(true);
+    if (!isRecord(asJson)) return;
+    expect(asJson.authorization_endpoint).toBe(`${WEB_ORIGIN}/oauth/authorize`);
+
+    const dcrRes = await fetch(String(asJson.registration_endpoint), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Playwright MCP Client",
+        redirect_uris: ["http://127.0.0.1/callback"],
+        token_endpoint_auth_method: "none",
+      }),
+    });
+    expect(dcrRes.status).toBe(201);
+    const dcrJson: unknown = await dcrRes.json();
+    expect(isRecord(dcrJson)).toBe(true);
+    if (!isRecord(dcrJson)) return;
+    const clientId = String(dcrJson.client_id);
+
+    const callbackUrl = `http://127.0.0.1:${callbackPort}/callback`;
+
+    const badContext = await browser.newContext();
+    const badPage = await badContext.newPage();
+    try {
+      const badResp = await badPage.goto(
+        `${WEB_ORIGIN}/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent("https://evil.example.com/steal")}&response_type=code&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=never-redirect`,
+      );
+      expect(badResp?.headers()["x-frame-options"]).toBe("DENY");
+      expect(badResp?.headers()["content-security-policy"]).toContain(
+        "frame-ancestors 'none'",
+      );
+      expect(badResp?.headers()["referrer-policy"]).toBe("no-referrer");
+      expect(badResp?.headers()["cache-control"]).toContain("no-store");
+      expect(badPage.url()).toContain("/oauth/authorize");
+      await expect(
+        badPage.getByRole("heading", { name: "Invalid authorization request" }),
+      ).toBeVisible();
+      await assertZeroAxeViolations(badPage, "oauth-authorize-invalid");
+    } finally {
+      await badContext.close();
+    }
+
+    const memberContext = await browser.newContext();
+    const memberPage = await memberContext.newPage();
+    try {
+      const memberPkce = makePkce();
+      const memberState = `deny-state-${randomUUID().slice(0, 8)}`;
+      const authUrl = new URL(`${WEB_ORIGIN}/oauth/authorize`);
+      authUrl.searchParams.set("client_id", clientId);
+      authUrl.searchParams.set("redirect_uri", callbackUrl);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("code_challenge", memberPkce.challenge);
+      authUrl.searchParams.set("code_challenge_method", "S256");
+      authUrl.searchParams.set("scope", "messages:read messages:send");
+      authUrl.searchParams.set("state", memberState);
+
+      await memberPage.goto(authUrl.toString());
+      await expect(
+        memberPage.getByRole("heading", {
+          name: /Sign in to authorize Playwright MCP Client/,
+        }),
+      ).toBeVisible();
+      await assertZeroAxeViolations(memberPage, "oauth-authorize-signed-out");
+
+      await memberPage
+        .getByRole("button", { name: "Sign in to continue" })
+        .click();
+      await memberPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
+      expect(memberPage.url()).not.toContain(memberPkce.challenge);
+      expect(memberPage.url()).not.toContain(memberState);
+      expect(memberPage.url()).not.toContain(clientId);
+
+      await signInForm(memberPage, memberEmail, memberPassword);
+      await memberPage.waitForURL("**/oauth/continue");
+      await expect(memberPage.getByText("Admin role required")).toBeVisible();
+      await expect(
+        memberPage.getByRole("button", { name: "Approve" }),
+      ).toHaveCount(0);
+      await assertZeroAxeViolations(memberPage, "oauth-continue-non-admin");
+
+      await memberPage.getByRole("button", { name: "Deny request" }).click();
+      await memberPage.waitForURL((url) =>
+        url.toString().startsWith(callbackUrl),
+      );
+      const deniedParams = new URL(memberPage.url()).searchParams;
+      expect(deniedParams.get("error")).toBe("access_denied");
+      expect(deniedParams.get("state")).toBe(memberState);
+    } finally {
+      await memberContext.close();
+    }
+
+    const logoutContext = await browser.newContext();
+    const logoutPage = await logoutContext.newPage();
+    try {
+      const pkceLogout = makePkce();
+      const authUrl = new URL(`${WEB_ORIGIN}/oauth/authorize`);
+      authUrl.searchParams.set("client_id", clientId);
+      authUrl.searchParams.set("redirect_uri", callbackUrl);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("code_challenge", pkceLogout.challenge);
+      authUrl.searchParams.set("code_challenge_method", "S256");
+      authUrl.searchParams.set("state", "logout-clear-check");
+
+      await logoutPage.goto(authUrl.toString());
+      await logoutPage
+        .getByRole("button", { name: "Sign in to continue" })
+        .click();
+      await logoutPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
+      await signInForm(logoutPage, ownerEmail, ownerPassword);
+      await logoutPage.waitForURL("**/oauth/continue");
+
+      const logoutStatus = await logoutPage.evaluate(async () => {
+        const res = await fetch("/api/auth/logout", { method: "POST" });
+        return res.status;
+      });
+      expect(logoutStatus).toBe(200);
+
+      await logoutPage.goto(`${WEB_ORIGIN}/login?next=%2Foauth%2Fcontinue`);
+      await signInForm(logoutPage, ownerEmail, ownerPassword);
+      await logoutPage.waitForURL("**/oauth/continue");
+      await expect(
+        logoutPage.getByRole("heading", {
+          name: "No pending authorization request",
+        }),
+      ).toBeVisible();
+    } finally {
+      await logoutContext.close();
+    }
+
+    const ownerContext = await browser.newContext();
+    const ownerPage = await ownerContext.newPage();
+    try {
+      const ownerPkce = makePkce();
+      const ownerState = `approve-state-${randomUUID().slice(0, 8)}`;
+      const authUrl = new URL(`${WEB_ORIGIN}/oauth/authorize`);
+      authUrl.searchParams.set("client_id", clientId);
+      authUrl.searchParams.set("redirect_uri", callbackUrl);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("code_challenge", ownerPkce.challenge);
+      authUrl.searchParams.set("code_challenge_method", "S256");
+      authUrl.searchParams.set("scope", "messages:read messages:send");
+      authUrl.searchParams.set("state", ownerState);
+
+      await ownerPage.goto(authUrl.toString());
+      await ownerPage
+        .getByRole("button", { name: "Sign in to continue" })
+        .click();
+      await ownerPage.waitForURL("**/login?next=%2Foauth%2Fcontinue");
+      await signInForm(ownerPage, ownerEmail, ownerPassword);
+      await ownerPage.waitForURL("**/oauth/continue");
+
+      await expect(
+        ownerPage.getByRole("heading", {
+          name: "Authorize Playwright MCP Client",
+        }),
+      ).toBeVisible();
+      await assertZeroAxeViolations(ownerPage, "oauth-continue-admin");
+
+      await ownerPage
+        .getByLabel("Participant display name")
+        .fill("E2E OAuth MCP Bot");
+      await ownerPage.getByRole("button", { name: "Approve" }).click();
+      await ownerPage.waitForURL((url) =>
+        url.toString().startsWith(callbackUrl),
+      );
+      const callbackParams = new URL(ownerPage.url()).searchParams;
+      const code = callbackParams.get("code");
+      expect(code).not.toBeNull();
+      expect(callbackParams.get("state")).toBe(ownerState);
+      if (code === null) return;
+
+      const tokenRes = await fetch(String(asJson.token_endpoint), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: clientId,
+          code,
+          redirect_uri: callbackUrl,
+          code_verifier: ownerPkce.verifier,
+        }).toString(),
+      });
+      expect(tokenRes.status).toBe(200);
+      const tokenJson: unknown = await tokenRes.json();
+      expect(isRecord(tokenJson)).toBe(true);
+      if (!isRecord(tokenJson)) return;
+      const access1 = String(tokenJson.access_token);
+      const refresh1 = String(tokenJson.refresh_token);
+      expect(access1.startsWith("nech_mcp_")).toBe(true);
+      expect(refresh1.startsWith("nech_mrf_")).toBe(true);
+
+      const mcpRes = await fetch(String(prmJson.resource), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${access1}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "workspaces_shell", arguments: {} },
+        }),
+      });
+      expect(mcpRes.status).toBe(200);
+      expect(await mcpRes.text()).toContain(wsId);
+
+      const refreshRes = await fetch(String(asJson.token_endpoint), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: clientId,
+          refresh_token: refresh1,
+        }).toString(),
+      });
+      expect(refreshRes.status).toBe(200);
+      const refreshedJson: unknown = await refreshRes.json();
+      expect(isRecord(refreshedJson)).toBe(true);
+      if (!isRecord(refreshedJson)) return;
+      const access2 = String(refreshedJson.access_token);
+
+      const replayRes = await fetch(String(asJson.token_endpoint), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: clientId,
+          refresh_token: refresh1,
+        }).toString(),
+      });
+      expect(replayRes.status).toBe(400);
+
+      const revokedMcp = await fetch(String(prmJson.resource), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${access2}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/list",
+          params: {},
+        }),
+      });
+      expect(revokedMcp.status).toBe(401);
+    } finally {
+      await ownerContext.close();
+    }
+  });
+
+  test("[control:b10-web-connections-edge] [control:b10-web-a11y] enforces 403/404 gates, Connections CRUD with SSRF preservation, PAT rotation, MCP non-rotate, copy-once secret hygiene, signing secrets, dead-letter redrive, and 0 axe violations", async ({
+    browser,
+  }) => {
+    const memberContext = await browser.newContext();
+    const memberPage = await memberContext.newPage();
+    try {
+      await memberPage.goto(`${WEB_ORIGIN}/login`);
+      await signInForm(memberPage, memberEmail, memberPassword);
+      await memberPage.waitForURL(`**/w/${wsSlug}/**`);
+      await expect(
+        memberPage.getByRole("link", { name: "Connections" }),
+      ).toHaveCount(0);
+
+      const forbiddenResp = await memberPage.goto(
+        `${WEB_ORIGIN}/w/${wsSlug}/connections`,
+      );
+      expect(forbiddenResp?.status()).toBe(403);
+      await expect(
+        memberPage.getByRole("heading", {
+          name: "Workspace admin access required",
+        }),
+      ).toBeVisible();
+      await assertZeroAxeViolations(memberPage, "connections-403-member");
+
+      const bffStatus = await memberPage.evaluate(async (slug) => {
+        const res = await fetch(`/api/workspaces/${slug}/connections`);
+        return res.status;
+      }, wsSlug);
+      expect(bffStatus).toBe(403);
+    } finally {
+      await memberContext.close();
+    }
+
+    const outsiderContext = await browser.newContext();
+    const outsiderPage = await outsiderContext.newPage();
+    try {
+      await outsiderPage.goto(`${WEB_ORIGIN}/login`);
+      await signInForm(outsiderPage, outsiderEmail, outsiderPassword);
+      await outsiderPage.waitForURL("**/onboarding");
+      const notFoundResp = await outsiderPage.goto(
+        `${WEB_ORIGIN}/w/${wsSlug}/connections`,
+      );
+      expect(notFoundResp?.status()).toBe(404);
+    } finally {
+      await outsiderContext.close();
+    }
+
+    const ownerContext = await browser.newContext();
+    const ownerPage = await ownerContext.newPage();
+    try {
+      await ownerPage.goto(`${WEB_ORIGIN}/login`);
+      await signInForm(ownerPage, ownerEmail, ownerPassword);
+      await ownerPage.waitForURL(`**/w/${wsSlug}/**`);
+
+      await ownerPage.getByRole("link", { name: "Connections" }).click();
+      await ownerPage.waitForURL(`**/w/${wsSlug}/connections`);
+      await expect(
+        ownerPage.getByRole("heading", { name: "Connections and Deliveries" }),
+      ).toBeVisible();
+      await assertZeroAxeViolations(ownerPage, "connections-admin-initial");
+
+      await ownerPage.getByLabel("Display name").fill("SSRF Preserve Agent");
+      await ownerPage
+        .getByLabel("Outbound destination URL (optional, HTTPS required)")
+        .fill("https://169.254.169.254/latest/meta-data");
+      await ownerPage
+        .getByRole("button", { name: "Create connection" })
+        .click();
+      await expect(
+        ownerPage.getByTestId("create-connection-error"),
+      ).toBeVisible();
+      await expect(ownerPage.getByLabel("Display name")).toHaveValue(
+        "SSRF Preserve Agent",
+      );
+      await expect(
+        ownerPage.getByLabel(
+          "Outbound destination URL (optional, HTTPS required)",
+        ),
+      ).toHaveValue("https://169.254.169.254/latest/meta-data");
+
+      await ownerPage.getByLabel("Display name").fill("Admin Webhook Bot");
+      await ownerPage
+        .getByLabel("Outbound destination URL (optional, HTTPS required)")
+        .fill("");
+      await ownerPage
+        .getByRole("button", { name: "Create connection" })
+        .click();
+      await expect(
+        ownerPage.getByRole("heading", { name: "Admin Webhook Bot" }),
+      ).toBeVisible();
+
+      await ownerPage.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: () => Promise.reject(new Error("clipboard blocked")),
+          },
+        });
+      });
+
+      await ownerPage
+        .getByRole("button", { name: "Issue PAT credential" })
+        .click();
+      const patDialog = ownerPage.getByTestId("copy-once-secret-dialog");
+      await expect(patDialog).toBeVisible();
+      const patSecretValue = await ownerPage
+        .getByTestId("copy-once-secret-value")
+        .innerText();
+      expect(patSecretValue.startsWith("nech_pat_")).toBe(true);
+
+      await patDialog.getByRole("button", { name: "Copy secret" }).click();
+      await expect(ownerPage.getByTestId("copy-secret-feedback")).toContainText(
+        "Clipboard copy failed",
+      );
+
+      const leakedInStorage = await ownerPage.evaluate((secret) => {
+        const localVals = Object.values(window.localStorage).join("\n");
+        const sessionVals = Object.values(window.sessionStorage).join("\n");
+        return localVals.includes(secret) || sessionVals.includes(secret);
+      }, patSecretValue);
+      expect(leakedInStorage).toBe(false);
+
+      await patDialog.getByRole("button", { name: "Done" }).click();
+      await expect(patDialog).toHaveCount(0);
+      await expect(ownerPage.locator("body")).not.toContainText(patSecretValue);
+
+      await ownerPage.getByRole("button", { name: "Rotate" }).first().click();
+      await expect(patDialog).toBeVisible();
+      const rotatedSecret = await ownerPage
+        .getByTestId("copy-once-secret-value")
+        .innerText();
+      expect(rotatedSecret.startsWith("nech_pat_")).toBe(true);
+      await patDialog.getByRole("button", { name: "Done" }).click();
+
+      await ownerPage
+        .getByRole("button", { name: "Generate outbound secret" })
+        .click();
+      await expect(patDialog).toBeVisible();
+      const outboundSecret = await ownerPage
+        .getByTestId("copy-once-secret-value")
+        .innerText();
+      expect(outboundSecret.startsWith("whsec_")).toBe(true);
+      await patDialog.getByRole("button", { name: "Done" }).click();
+
+      const inboundInput = ownerPage.getByLabel("Inbound verification secret");
+      await expect(inboundInput).toHaveAttribute("type", "password");
+      await inboundInput.fill(`whsec_${randomBytes(32).toString("base64")}`);
+      await ownerPage
+        .getByRole("button", { name: "Save inbound secret" })
+        .click();
+      await expect(inboundInput).toHaveValue("");
+      await expect(ownerPage.getByText("inbound_verify")).toBeVisible();
+      await expect(ownerPage.getByText("outbound_sign")).toBeVisible();
+
+      await ownerPage
+        .getByRole("button", { name: "Revoke secret" })
+        .first()
+        .click();
+      await expect(ownerPage.getByText("revoked").first()).toBeVisible();
+
+      const oauthConnButton = ownerPage.getByRole("button", {
+        name: /E2E OAuth MCP Bot/,
+      });
+      if ((await oauthConnButton.count()) > 0) {
+        await oauthConnButton.first().click();
+        await expect(ownerPage.getByText("MCP OAuth").first()).toBeVisible();
+        await expect(
+          ownerPage.getByRole("button", { name: "Rotate" }),
+        ).toHaveCount(0);
+      }
+
+      const [seededConn] = await admin<
+        { readonly id: string; readonly participant_id: string }[]
+      >`select c.id, c.participant_id
+          from public.connections c
+          join public.participants p on p.id = c.participant_id
+         where c.workspace_id = ${wsId}::uuid
+           and p.display_name = 'Admin Webhook Bot'
+         limit 1`;
+      expect(seededConn).toBeDefined();
+      if (seededConn !== undefined) {
+        await admin`update public.connections
+          set destination_url = 'https://hooks.example.com/e2e-dlq'
+          where id = ${seededConn.id}::uuid`;
+        await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+          values (${wsId}::uuid, ${convGeneralId}::uuid, ${seededConn.participant_id}::uuid, 'member')
+          on conflict do nothing`;
+        const msgId = randomUUID();
+        const outboxId = randomUUID();
+        const dlqId = randomUUID();
+        const payloadHash = createHash("sha256")
+          .update(`e2e-dlq-${msgId}`, "utf8")
+          .digest("hex");
+        await admin`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+          values (${msgId}::uuid, ${wsId}::uuid, ${convGeneralId}::uuid, ${ownerPartId}::uuid, 1, ${`e2e-dlq-${randomUUID()}`}, ${payloadHash}, '[{"type":"text","text":"E2E DLQ"}]'::jsonb)`;
+        await admin`insert into public.outbox_events (id, workspace_id, conversation_id, message_id, event_type, status)
+          values (${outboxId}::uuid, ${wsId}::uuid, ${convGeneralId}::uuid, ${msgId}::uuid, 'message.posted', 'dead_letter')`;
+        await admin`insert into public.deliveries (id, workspace_id, outbox_id, message_id, connection_id, recipient_participant_id, status, attempt, last_failure_code, dead_letter_reason, next_attempt_at, expires_at)
+          values (${dlqId}::uuid, ${wsId}::uuid, ${outboxId}::uuid, ${msgId}::uuid, ${seededConn.id}::uuid, ${seededConn.participant_id}::uuid, 'dead_letter', 1, 'HTTP_4XX', 'HTTP_4XX', now(), now() + interval '1 day')`;
+
+        await ownerPage.getByRole("tab", { name: /Dead-Letter/ }).click();
+        await expect(
+          ownerPage.getByTestId(`delivery-row-${dlqId}`),
+        ).toBeVisible();
+        await assertZeroAxeViolations(
+          ownerPage,
+          "connections-admin-deliveries",
+        );
+
+        await ownerPage
+          .getByTestId(`delivery-row-${dlqId}`)
+          .getByRole("button", { name: "Redrive" })
+          .click();
+        await expect(ownerPage.getByTestId("redrive-summary")).toContainText(
+          "Redriven: 1",
+        );
+      }
+    } finally {
+      await ownerContext.close();
+    }
+  });
+});
