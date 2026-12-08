@@ -766,18 +766,43 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     );
     expect(forgedBlockRes.status).toBe(400);
 
-    const editRequestMsg = await app.fetch(
-      new Request("http://localhost/v1/messages", {
-        method: "PATCH",
-        headers: headers(ownerJwt),
+    const authorReqRes = await app.fetch(
+      new Request("http://localhost/v1/requests", {
+        method: "POST",
+        headers: headers(requesterJwt),
         body: JSON.stringify({
           conversationId: convMainId,
-          messageId: woMsgId,
-          blocks: [{ type: "text", text: "attempt edit" }],
+          assigneeParticipantId: assigneePartId,
+          title: "Author edit immutability check",
+          body: "Requester cannot edit own request message",
+          idempotencyKey: `author-imm-${randomUUID()}`,
         }),
       }),
     );
-    expect([403, 409]).toContain(editRequestMsg.status);
+    expect(authorReqRes.status).toBe(201);
+    const authorReqBody = parseJson(await authorReqRes.text());
+    const authorMsgId = isRecord(authorReqBody)
+      ? String(authorReqBody.messageId)
+      : "";
+
+    const editRequestMsg = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "PATCH",
+        headers: headers(requesterJwt),
+        body: JSON.stringify({
+          conversationId: convMainId,
+          messageId: authorMsgId,
+          blocks: [{ type: "text", text: "attempt author edit" }],
+        }),
+      }),
+    );
+    expect(editRequestMsg.status).toBe(409);
+    const editErrBody = parseJson(await editRequestMsg.text());
+    expect(
+      isRecord(editErrBody) &&
+        isRecord(editErrBody.error) &&
+        editErrBody.error.code === "CONFLICT",
+    ).toBe(true);
 
     const deleteRequestMsg = await app.fetch(
       new Request(
@@ -811,6 +836,65 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       isRecord(crossBody) &&
         isRecord(crossBody.error) &&
         crossBody.error.code === "REQUEST_UNAVAILABLE",
+    ).toBe(true);
+
+    const crossWsTrpc = await app.fetch(
+      new Request(
+        `http://localhost/trpc/requests.status?input=${encodeURIComponent(JSON.stringify({ requestId: woReqId }))}`,
+        {
+          method: "GET",
+          headers: headers(otherJwt, wsBId),
+        },
+      ),
+    );
+    expect(crossWsTrpc.status).toBe(404);
+    const crossTrpcBody = parseJson(await crossWsTrpc.text());
+    expect(
+      isRecord(crossTrpcBody) &&
+        isRecord(crossTrpcBody.error) &&
+        isRecord(crossTrpcBody.error.data) &&
+        isRecord(crossTrpcBody.error.data.apiError) &&
+        crossTrpcBody.error.data.apiError.code === "REQUEST_UNAVAILABLE",
+    ).toBe(true);
+
+    const crossWsMcp = await app.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          ...headers(otherJwt, wsBId),
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 901,
+          method: "tools/call",
+          params: {
+            name: "get_request_status",
+            arguments: { requestId: woReqId },
+          },
+        }),
+      }),
+    );
+    expect(crossWsMcp.status).toBe(200);
+    const crossMcpBody = parseJson(await crossWsMcp.text());
+    const crossMcpFirst =
+      isRecord(crossMcpBody) &&
+      isRecord(crossMcpBody.result) &&
+      Array.isArray(crossMcpBody.result.content)
+        ? crossMcpBody.result.content[0]
+        : undefined;
+    const crossMcpErr =
+      isRecord(crossMcpFirst) && typeof crossMcpFirst.text === "string"
+        ? parseJson(crossMcpFirst.text)
+        : undefined;
+    expect(
+      isRecord(crossMcpBody) &&
+        isRecord(crossMcpBody.result) &&
+        crossMcpBody.result.isError === true &&
+        crossMcpBody.result.structuredContent === undefined &&
+        isRecord(crossMcpErr) &&
+        isRecord(crossMcpErr.error) &&
+        crossMcpErr.error.code === "REQUEST_UNAVAILABLE",
     ).toBe(true);
 
     await admin`
@@ -858,6 +942,49 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
         isRecord(lazyTrpcBody.error.data) &&
         isRecord(lazyTrpcBody.error.data.apiError) &&
         lazyTrpcBody.error.data.apiError.code === "REQUEST_EXPIRED",
+    ).toBe(true);
+
+    const lazyMcp = await app.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          ...headers(assigneeJwt),
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 902,
+          method: "tools/call",
+          params: {
+            name: "accept_request",
+            arguments: {
+              requestId: woReqId,
+              idempotencyKey: `lazy-mcp-${randomUUID()}`,
+            },
+          },
+        }),
+      }),
+    );
+    expect(lazyMcp.status).toBe(200);
+    const lazyMcpBody = parseJson(await lazyMcp.text());
+    const lazyMcpFirst =
+      isRecord(lazyMcpBody) &&
+      isRecord(lazyMcpBody.result) &&
+      Array.isArray(lazyMcpBody.result.content)
+        ? lazyMcpBody.result.content[0]
+        : undefined;
+    const lazyMcpErr =
+      isRecord(lazyMcpFirst) && typeof lazyMcpFirst.text === "string"
+        ? parseJson(lazyMcpFirst.text)
+        : undefined;
+    expect(
+      isRecord(lazyMcpBody) &&
+        isRecord(lazyMcpBody.result) &&
+        lazyMcpBody.result.isError === true &&
+        lazyMcpBody.result.structuredContent === undefined &&
+        isRecord(lazyMcpErr) &&
+        isRecord(lazyMcpErr.error) &&
+        lazyMcpErr.error.code === "REQUEST_EXPIRED",
     ).toBe(true);
 
     const dcrRes = await app.fetch(

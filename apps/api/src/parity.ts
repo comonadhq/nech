@@ -23,6 +23,8 @@ export interface DoorParityFixture {
   readonly externalContactToken?: string | undefined;
   readonly preB11AgentToken?: string | undefined;
   readonly requestAssigneeParticipantId?: string | undefined;
+  readonly otherWorkspaceRequestId?: string | undefined;
+  readonly expiredRequestId?: string | undefined;
   readonly channelSlug?: string | undefined;
   readonly privateChannelSlug?: string | undefined;
   readonly unprefixedSentinel?: string | undefined;
@@ -2860,7 +2862,7 @@ export async function runDoorParitySuite(
     });
   }
 
-  const missingRequestId = randomUUID();
+  const missingRequestId = fixture.otherWorkspaceRequestId ?? randomUUID();
   const missingRequestStatusOutcomes = {
     trpc: await callGenericTrpcDoor(
       app,
@@ -2892,6 +2894,47 @@ export async function runDoorParitySuite(
       missingRequestStatusOutcomes,
     ),
   );
+
+  if (fixture.expiredRequestId !== undefined) {
+    const expiredAcceptOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "requests.accept",
+        agentHeaders,
+        {
+          requestId: fixture.expiredRequestId,
+          idempotencyKey: `parity-exp-trpc-${randomUUID()}`,
+        },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/requests/accept",
+        agentHeaders,
+        {
+          requestId: fixture.expiredRequestId,
+          idempotencyKey: `parity-exp-rest-${randomUUID()}`,
+        },
+      ),
+      mcp: await callGenericMcpDoor(app, "accept_request", agentHeaders, {
+        requestId: fixture.expiredRequestId,
+        idempotencyKey: `parity-exp-mcp-${randomUUID()}`,
+      }),
+    };
+    rawTexts.push(
+      expiredAcceptOutcomes.trpc.rawText,
+      expiredAcceptOutcomes.rest.rawText,
+      expiredAcceptOutcomes.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "b11-request-expired-parity",
+        "REQUEST_EXPIRED",
+        expiredAcceptOutcomes,
+      ),
+    );
+  }
 
   const preB11Headers =
     fixture.preB11AgentToken !== undefined

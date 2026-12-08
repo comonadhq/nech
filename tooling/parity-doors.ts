@@ -35,6 +35,7 @@ async function main(): Promise<number> {
   const partAReadOnlyId = randomUUID();
   const partASendOnlyId = randomUUID();
   const partBHumanId = randomUUID();
+  const partBAssigneeId = randomUUID();
   const connAAgentId = randomUUID();
   const connAPreB11AgentId = randomUUID();
   const connAReadOnlyId = randomUUID();
@@ -82,7 +83,8 @@ async function main(): Promise<number> {
       (${partAPreB11AgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'PreB11 Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
-      (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
+      (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob'),
+      (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Bob Agent')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
@@ -108,7 +110,21 @@ async function main(): Promise<number> {
       (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
+
+    const otherWorkspaceRequestId = randomUUID();
+    await admin`insert into public.requests (
+      id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id,
+      title, body, input, status, awaiting, requires_review, expires_at, correlation_id,
+      create_idempotency_key, create_payload_hash
+    ) values (
+      ${otherWorkspaceRequestId}::uuid, ${wsBId}::uuid, ${convBId}::uuid,
+      ${partBHumanId}::uuid, ${partBAssigneeId}::uuid,
+      'Foreign Workspace Request', 'Must return 404 REQUEST_UNAVAILABLE across all doors',
+      '{}'::jsonb, 'requested', null, false, now() + interval '1 hour', ${randomUUID()}::uuid,
+      ${`parity-other-${randomUUID()}`}, '0000000000000000000000000000000000000000000000000000000000000000'
+    )`;
 
     const app = createApiApp({
       runtime,
@@ -121,6 +137,42 @@ async function main(): Promise<number> {
       }),
     });
 
+    const expSeedRes = await app.fetch(
+      new Request("http://localhost/v1/requests", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          assigneeParticipantId: partAAgentId,
+          title: "Parity expired request",
+          body: "Backdated to verify 409 REQUEST_EXPIRED parity",
+          idempotencyKey: `parity-exp-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    const expSeedBody: unknown = await expSeedRes.json();
+    const expiredRequestId =
+      typeof expSeedBody === "object" &&
+      expSeedBody !== null &&
+      "request" in expSeedBody &&
+      typeof expSeedBody.request === "object" &&
+      expSeedBody.request !== null &&
+      "id" in expSeedBody.request &&
+      typeof expSeedBody.request.id === "string"
+        ? expSeedBody.request.id
+        : undefined;
+    if (expiredRequestId === undefined) {
+      throw new Error("failed to seed expired parity request");
+    }
+    await admin`
+      update public.requests
+         set expires_at = created_at + interval '1 microsecond'
+       where id = ${expiredRequestId}::uuid`;
+
     const report = await runDoorParitySuite(app, {
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
@@ -131,6 +183,8 @@ async function main(): Promise<number> {
       agentToken,
       preB11AgentToken,
       requestAssigneeParticipantId: partAAgentId,
+      otherWorkspaceRequestId,
+      expiredRequestId,
       readOnlyToken,
       sendOnlyToken,
       channelSlug: "general",

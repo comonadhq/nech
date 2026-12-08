@@ -172,6 +172,55 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   });
 
   test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] [control:b08-door-security] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
+    const partBAssigneeId = randomUUID();
+    const otherWorkspaceRequestId = randomUUID();
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Foreign Agent')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
+    await admin`insert into public.requests (
+      id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id,
+      title, body, input, status, awaiting, requires_review, expires_at, correlation_id,
+      create_idempotency_key, create_payload_hash
+    ) values (
+      ${otherWorkspaceRequestId}::uuid, ${wsBId}::uuid, ${convBId}::uuid,
+      ${partBHumanId}::uuid, ${partBAssigneeId}::uuid,
+      'Foreign Request', 'Must return 404 REQUEST_UNAVAILABLE across all doors',
+      '{}'::jsonb, 'requested', null, false, now() + interval '1 hour', ${randomUUID()}::uuid,
+      ${`doors-other-${randomUUID()}`}, '0000000000000000000000000000000000000000000000000000000000000000'
+    )`;
+
+    const expSeedRes = await app.fetch(
+      new Request("http://localhost/v1/requests", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${humanJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          conversationId: convAId,
+          assigneeParticipantId: partAAgentId,
+          title: "Doors expired request",
+          body: "Backdated to verify 409 REQUEST_EXPIRED parity",
+          idempotencyKey: `doors-exp-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    const expSeedBody: unknown = await expSeedRes.json();
+    const expiredRequestId =
+      isRecord(expSeedBody) &&
+      isRecord(expSeedBody.request) &&
+      typeof expSeedBody.request.id === "string"
+        ? expSeedBody.request.id
+        : undefined;
+    expect(expiredRequestId).toBeDefined();
+    if (expiredRequestId === undefined) return;
+    await admin`
+      update public.requests
+         set expires_at = created_at + interval '1 microsecond'
+       where id = ${expiredRequestId}::uuid`;
+
     const fixture: DoorParityFixture = {
       workspaceId: wsAId,
       otherWorkspaceId: wsBId,
@@ -185,6 +234,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       externalContactToken: guestToken,
       preB11AgentToken,
       requestAssigneeParticipantId: partAAgentId,
+      otherWorkspaceRequestId,
+      expiredRequestId,
       channelSlug: "general",
       privateChannelSlug: "founders",
       unprefixedSentinel: "raw-unprefixed-door-sentinel-445566",
