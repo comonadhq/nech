@@ -335,11 +335,16 @@ alter table public.audit_events
 
 alter table public.audit_events
   add constraint audit_events_actor_kind_check
-  check (actor_kind in ('participant', 'system_worker'));
+  check (actor_kind in ('participant', 'system_worker'))
+  not valid;
 
 alter table public.audit_events
   add constraint audit_events_actor_pair_check
-  check ((actor_kind = 'participant') = (actor_participant_id is not null));
+  check ((actor_kind = 'participant') = (actor_participant_id is not null))
+  not valid;
+
+alter table public.audit_events validate constraint audit_events_actor_kind_check;
+alter table public.audit_events validate constraint audit_events_actor_pair_check;
 
 alter table private.oauth_clients
   drop constraint if exists oauth_clients_scopes_check;
@@ -349,7 +354,10 @@ alter table private.oauth_clients
   check (
     pg_catalog.cardinality(scopes) between 1 and pg_catalog.cardinality(private.participant_scopes())
     and scopes <@ private.participant_scopes()
-  );
+  )
+  not valid;
+
+alter table private.oauth_clients validate constraint oauth_clients_scopes_check;
 
 alter table private.oauth_authorization_codes
   drop constraint if exists oauth_authorization_codes_scopes_check;
@@ -359,7 +367,10 @@ alter table private.oauth_authorization_codes
   check (
     pg_catalog.cardinality(scopes) between 1 and pg_catalog.cardinality(private.participant_scopes())
     and scopes <@ private.participant_scopes()
-  );
+  )
+  not valid;
+
+alter table private.oauth_authorization_codes validate constraint oauth_authorization_codes_scopes_check;
 
 alter table private.oauth_refresh_tokens
   drop constraint if exists oauth_refresh_tokens_scopes_check;
@@ -369,7 +380,10 @@ alter table private.oauth_refresh_tokens
   check (
     pg_catalog.cardinality(scopes) between 1 and pg_catalog.cardinality(private.participant_scopes())
     and scopes <@ private.participant_scopes()
-  );
+  )
+  not valid;
+
+alter table private.oauth_refresh_tokens validate constraint oauth_refresh_tokens_scopes_check;
 
 create or replace function private.guard_request_update()
 returns trigger
@@ -3355,7 +3369,7 @@ begin
     return;
   end if;
 
-  v_title := pg_catalog.btrim(p_title);
+  v_title := pg_catalog.btrim(p_title, E' \t\r\n');
   v_input := coalesce(p_input, '{}'::jsonb);
   v_expires_in_seconds := coalesce(p_expires_in_seconds, 259200);
 
@@ -3363,7 +3377,7 @@ begin
      or pg_catalog.char_length(v_title) > 200
      or pg_catalog.char_length(p_body) < 1
      or pg_catalog.char_length(p_body) > 12000
-     or pg_catalog.char_length(pg_catalog.btrim(p_body)) < 1
+     or pg_catalog.char_length(pg_catalog.btrim(p_body, E' \t\r\n')) < 1
      or pg_catalog.jsonb_typeof(v_input) <> 'object'
      or pg_catalog.pg_column_size(v_input) > 32768
      or v_expires_in_seconds < 60
@@ -3907,7 +3921,7 @@ begin
        or p_response_text is null
        or pg_catalog.char_length(p_response_text) < 1
        or pg_catalog.char_length(p_response_text) > 12000
-       or pg_catalog.char_length(pg_catalog.btrim(p_response_text)) < 1
+       or pg_catalog.char_length(pg_catalog.btrim(p_response_text, E' \t\r\n')) < 1
        or pg_catalog.jsonb_typeof(v_response_data) <> 'object'
        or pg_catalog.pg_column_size(v_response_data) > 65536 then
       return query select 'invalid_input'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::boolean, null::timestamptz, null::timestamptz, null::timestamptz, null::timestamptz, null::uuid, 0, null::integer, null::uuid, null::uuid, null::uuid, false, null::text;
@@ -3923,13 +3937,13 @@ begin
       return;
     end if;
     if p_action in ('ask_input', 'provide_input', 'return')
-       and (p_note is null or pg_catalog.char_length(p_note) < 1 or pg_catalog.char_length(p_note) > 2000 or pg_catalog.char_length(pg_catalog.btrim(p_note)) < 1) then
+       and (p_note is null or pg_catalog.char_length(p_note) < 1 or pg_catalog.char_length(p_note) > 2000 or pg_catalog.char_length(pg_catalog.btrim(p_note, E' \t\r\n')) < 1) then
       return query select 'invalid_input'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::boolean, null::timestamptz, null::timestamptz, null::timestamptz, null::timestamptz, null::uuid, 0, null::integer, null::uuid, null::uuid, null::uuid, false, null::text;
       return;
     end if;
     if p_action in ('decline', 'complete', 'fail', 'cancel')
        and p_note is not null
-       and (pg_catalog.char_length(p_note) < 1 or pg_catalog.char_length(p_note) > 2000 or pg_catalog.char_length(pg_catalog.btrim(p_note)) < 1) then
+       and (pg_catalog.char_length(p_note) < 1 or pg_catalog.char_length(p_note) > 2000 or pg_catalog.char_length(pg_catalog.btrim(p_note, E' \t\r\n')) < 1) then
       return query select 'invalid_input'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::text, null::text, null::text, null::boolean, null::timestamptz, null::timestamptz, null::timestamptz, null::timestamptz, null::uuid, 0, null::integer, null::uuid, null::uuid, null::uuid, false, null::text;
       return;
     end if;
@@ -4526,7 +4540,7 @@ begin
      or p_idempotency_key is null
      or pg_catalog.char_length(p_idempotency_key) < 1
      or pg_catalog.char_length(p_idempotency_key) > 256
-     or (p_reason is not null and (pg_catalog.char_length(p_reason) < 1 or pg_catalog.char_length(p_reason) > 2000 or pg_catalog.char_length(pg_catalog.btrim(p_reason)) < 1)) then
+     or (p_reason is not null and (pg_catalog.char_length(p_reason) < 1 or pg_catalog.char_length(p_reason) > 2000 or pg_catalog.char_length(pg_catalog.btrim(p_reason, E' \t\r\n')) < 1)) then
     return query select 'invalid_input'::text, null::uuid, null::text, null::integer, null::uuid, false, null::text;
     return;
   end if;

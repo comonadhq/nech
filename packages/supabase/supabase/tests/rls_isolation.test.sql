@@ -1,6 +1,6 @@
 begin;
 
-select plan(328);
+select plan(340);
 
 select is(
   (
@@ -318,6 +318,16 @@ select is(
   'nech_runtime is not a member of nech_delivery_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_oauth_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_oauth_writer'
+);
+select is(
+  pg_has_role('nech_runtime', 'nech_request_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_request_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -356,6 +366,16 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_delivery_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_delivery_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_oauth_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_oauth_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_request_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_request_writer'
 );
 
 set local role nech_runtime;
@@ -3079,6 +3099,22 @@ select throws_ok(
   'messages_blocks_live_or_tombstone_check rejects kind=event with mismatched requestId'
 );
 
+select throws_ok(
+  $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, kind, request_id, correlation_id, blocks)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 903, 'bad-missing-corr', 'h', 'event', current_setting('pgtap.b11_req_id')::uuid, null, jsonb_build_array(jsonb_build_object('type','text','text','hi'), jsonb_build_object('type','request_ref','requestId',current_setting('pgtap.b11_req_id'),'action','accept','status','accepted')))$$,
+  '23514',
+  null,
+  'messages_kind_request_pair_check rejects request-linked message with null correlation_id'
+);
+
+select throws_ok(
+  $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, kind, request_id, correlation_id, blocks)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 904, 'bad-msg-with-req', 'h', 'message', current_setting('pgtap.b11_req_id')::uuid, current_setting('pgtap.b11_req_id')::uuid, '[{"type":"text","text":"hi"}]'::jsonb)$$,
+  '23514',
+  null,
+  'messages_kind_request_pair_check rejects kind=message with non-null request_id'
+);
+
 select is(
   (
     select
@@ -3452,6 +3488,101 @@ select is(
   6,
   'all 6 B11 request RPCs are declared volatile'
 );
+
+select is(
+  (
+    select count(*)::integer
+    from unnest(array['nech_tenant', 'nech_auth_helper', 'nech_audit_writer', 'nech_message_writer', 'nech_request_writer']) as r(role_name)
+    where has_function_privilege(r.role_name, 'util.are_valid_request_message_blocks(jsonb, uuid)', 'EXECUTE')
+  ),
+  5,
+  'util.are_valid_request_message_blocks grants EXECUTE to the 5 authorized roles'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_bootstrap_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer']) as r(role_name)
+    where has_function_privilege(r.role_name, 'util.are_valid_request_message_blocks(jsonb, uuid)', 'EXECUTE')
+  ),
+  0,
+  'util.are_valid_request_message_blocks revokes EXECUTE from the 12 non-authorized roles'
+);
+
+select throws_ok(
+  $$insert into private.oauth_clients (client_name, redirect_uris, scopes)
+    values ('Bad Scope Client', array['http://127.0.0.1:8787/bad'], array['requests:bogus'])$$,
+  '23514',
+  null,
+  'oauth_clients_scopes_check rejects unknown scope outside private.participant_scopes()'
+);
+
+select throws_ok(
+  $$insert into private.oauth_authorization_codes (code_hash, client_id, workspace_id, connection_id, approved_by_participant_id, redirect_uri, resource, code_challenge, scopes, expires_at)
+    values (
+      repeat('b', 64),
+      (select id from private.oauth_clients where client_name = 'pgTAP 10-Scope Client' limit 1),
+      '10000000-0000-4000-8000-000000000001',
+      '40000000-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000001',
+      'http://127.0.0.1:8787/cb10',
+      'http://127.0.0.1:3701/mcp',
+      repeat('A', 43),
+      array['requests:bogus'],
+      clock_timestamp() + interval '60 seconds'
+    )$$,
+  '23514',
+  null,
+  'oauth_authorization_codes_scopes_check rejects unknown scope outside private.participant_scopes()'
+);
+
+select throws_ok(
+  $$insert into private.oauth_refresh_tokens (token_hash, family_id, client_id, workspace_id, connection_id, access_credential_id, resource, scopes, expires_at)
+    values (
+      repeat('c', 64),
+      gen_random_uuid(),
+      (select id from private.oauth_clients where client_name = 'pgTAP 10-Scope Client' limit 1),
+      '10000000-0000-4000-8000-000000000001',
+      '40000000-0000-4000-8000-000000000001',
+      '60000000-0000-4000-8000-000000000001',
+      'http://127.0.0.1:3701/mcp',
+      array['requests:bogus'],
+      clock_timestamp() + interval '7 days'
+    )$$,
+  '23514',
+  null,
+  'oauth_refresh_tokens_scopes_check rejects unknown scope outside private.participant_scopes()'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome
+    from private.create_request_in_tx(
+      '70000000-0000-4000-8000-000000000001'::uuid,
+      '20000000-0000-4000-8000-000000000002'::uuid,
+      E'\t\r\n',
+      'Valid body',
+      '{}'::jsonb,
+      false,
+      3600,
+      null,
+      null,
+      'pgtap-ws-title'
+    )
+  ),
+  'invalid_input',
+  'create_request_in_tx rejects whitespace-only tab/newline title'
+);
+reset role;
 
 select * from finish();
 
