@@ -80,6 +80,13 @@ export interface PendingOAuthCookiePayload extends PendingOAuthRequestParams {
   readonly issuedAtMs: number;
 }
 
+export type EncodedPendingOAuthCookie =
+  | { readonly ok: true; readonly value: string }
+  | {
+      readonly ok: false;
+      readonly reason: "signing_unavailable" | "too_large";
+    };
+
 export type DecodedPendingOAuthCookie =
   | { readonly ok: true; readonly value: PendingOAuthCookiePayload }
   | {
@@ -138,13 +145,13 @@ export function encodePendingOAuthCookie(
     readonly secret?: string;
     readonly canonicalOrigin?: string;
   },
-): string | undefined {
+): EncodedPendingOAuthCookie {
   const signingKey = resolvePendingOAuthSigningSecret(
     options?.secret,
     options?.canonicalOrigin,
   );
   if (signingKey === undefined) {
-    return undefined;
+    return { ok: false, reason: "signing_unavailable" };
   }
   const json = JSON.stringify(payload);
   const encodedPayload = Buffer.from(json, "utf8").toString("base64url");
@@ -154,9 +161,9 @@ export function encodePendingOAuthCookie(
   ).toString("base64url");
   const signedCookie = `${encodedPayload}.${signature}`;
   if (signedCookie.length > MAX_PENDING_OAUTH_COOKIE_BYTES) {
-    return undefined;
+    return { ok: false, reason: "too_large" };
   }
-  return signedCookie;
+  return { ok: true, value: signedCookie };
 }
 
 export function decodePendingOAuthCookie(

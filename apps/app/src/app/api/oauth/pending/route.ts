@@ -129,13 +129,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     ...(state.value !== undefined ? { state: state.value } : {}),
     issuedAtMs: Date.now(),
   });
-  if (encoded === undefined) {
-    return jsonError(
-      400,
-      "INVALID_INPUT",
-      "OAuth request exceeds maximum pending state size",
-      OAUTH_SECURITY_HEADERS,
-    );
+  if (!encoded.ok) {
+    switch (encoded.reason) {
+      case "signing_unavailable":
+        return jsonError(
+          503,
+          "STORAGE_UNAVAILABLE",
+          "OAuth session signing is temporarily unavailable",
+          OAUTH_SECURITY_HEADERS,
+        );
+      case "too_large":
+        return jsonError(
+          400,
+          "INVALID_INPUT",
+          "OAuth request exceeds maximum pending state size",
+          OAUTH_SECURITY_HEADERS,
+        );
+      default: {
+        const exhaustive: never = encoded.reason;
+        return exhaustive;
+      }
+    }
   }
 
   const response = NextResponse.json(
@@ -144,7 +158,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   );
   response.cookies.set(
     getPendingOAuthCookieName(),
-    encoded,
+    encoded.value,
     buildPendingOAuthCookieOptions(),
   );
   return response;

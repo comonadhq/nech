@@ -54,7 +54,7 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
 
   test("encodes and decodes pending OAuth cookie with server-checked 10-minute TTL and strict security headers", () => {
     const issuedAtMs = 1_700_000_000_000;
-    const encoded = encodePendingOAuthCookie({
+    const encodedResult = encodePendingOAuthCookie({
       client_id: "11111111-1111-4111-8111-111111111111",
       redirect_uri: "http://127.0.0.1:49152/callback",
       response_type: "code",
@@ -65,8 +65,34 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
       state: "opaque-state-1",
       issuedAtMs,
     });
-    expect(encoded).toBeDefined();
-    if (encoded === undefined) return;
+    expect(encodedResult.ok).toBe(true);
+    if (!encodedResult.ok) return;
+    const encoded = encodedResult.value;
+
+    expect(
+      encodePendingOAuthCookie(
+        {
+          client_id: "11111111-1111-4111-8111-111111111111",
+          redirect_uri: "http://127.0.0.1:49152/callback",
+          response_type: "code",
+          code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          code_challenge_method: "S256",
+          issuedAtMs,
+        },
+        { secret: "too-short" },
+      ),
+    ).toEqual({ ok: false, reason: "signing_unavailable" });
+
+    expect(
+      encodePendingOAuthCookie({
+        client_id: "11111111-1111-4111-8111-111111111111",
+        redirect_uri: `https://client.example.com/${"a".repeat(3000)}`,
+        response_type: "code",
+        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        code_challenge_method: "S256",
+        issuedAtMs,
+      }),
+    ).toEqual({ ok: false, reason: "too_large" });
 
     const valid = decodePendingOAuthCookie(
       encoded,
@@ -364,12 +390,13 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     };
 
     const fpA = computePendingOAuthRequestFingerprint(paramsA);
-    const cookieB = encodePendingOAuthCookie({
+    const cookieBResult = encodePendingOAuthCookie({
       ...paramsB,
       issuedAtMs: Date.now(),
     });
-    expect(cookieB).toBeDefined();
-    if (cookieB === undefined) return;
+    expect(cookieBResult.ok).toBe(true);
+    if (!cookieBResult.ok) return;
+    const cookieB = cookieBResult.value;
 
     const approvedClientIds: string[] = [];
     const deps: OAuthDecisionRouteDeps = {
