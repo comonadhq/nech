@@ -573,6 +573,22 @@ export function decodeUtf8ArtefactContent(
   raw: string,
   maxBytes: number,
 ): Result<Uint8Array, DecodedContentError> {
+  if (raw.length === 0) {
+    return {
+      ok: false,
+      error: { kind: "invalid", reason: "content must not be empty" },
+    };
+  }
+  if (raw.length > maxBytes * 4) {
+    return {
+      ok: false,
+      error: {
+        kind: "too_large",
+        reason: `content exceeds ${maxBytes} byte limit`,
+        maxBytes,
+      },
+    };
+  }
   const bytes = Buffer.from(raw, "utf8");
   if (bytes.length < 1) {
     return {
@@ -1219,10 +1235,7 @@ export const PublishArtefactInputSchema = Schema.Struct({
   filename: ArtefactFilenameSchema,
   mimeType: Schema.optionalKey(ArtefactMimeSchema),
   encoding: ArtefactContentEncodingSchema,
-  content: Schema.String.check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(MAX_ARTEFACT_JSON_CONTENT_LENGTH),
-  ),
+  content: Schema.String.check(Schema.isMinLength(1)),
   expectedSha256: Schema.optionalKey(Sha256HexSchema),
   idempotencyKey: ArtefactIdempotencyKeySchema,
 });

@@ -882,6 +882,113 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
         and entity_id = ${v1VersionId}::uuid
         and event_type = 'artefact.downloaded'`;
     expect(Number(downloadedAudits[0]?.count ?? "0")).toBeGreaterThanOrEqual(2);
+
+    const unknownQuerySentinel = "sb_secret_unknown_query_sentinel_999";
+    const unknownQueryRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/artefacts/${artefactId}/download?${unknownQuerySentinel}=1`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${readOnlyToken}`,
+            "x-nech-workspace-id": wsAId,
+          },
+        },
+      ),
+    );
+    expect(unknownQueryRes.status).toBe(400);
+    expect(await unknownQueryRes.text()).not.toContain(unknownQuerySentinel);
+
+    const unknownFieldSentinel = "sb_secret_unknown_field_sentinel_888";
+    const unknownFieldForm = buildMultipartUpload(
+      {
+        conversationId: convMainId,
+        idempotencyKey: `unk-field-${randomUUID()}`,
+        title: "Unknown field check",
+        [unknownFieldSentinel]: "value",
+      },
+      { bytes: Buffer.from("hello"), name: "hello.txt", type: "text/plain" },
+    );
+    const unknownFieldRes = await app.fetch(
+      new Request("http://localhost/v1/artefacts/upload", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${ownerJwt}`,
+          "x-nech-workspace-id": wsAId,
+        },
+        body: unknownFieldForm,
+      }),
+    );
+    expect(unknownFieldRes.status).toBe(400);
+    expect(await unknownFieldRes.text()).not.toContain(unknownFieldSentinel);
+
+    const oversizeJsonRes = await app.fetch(
+      new Request("http://localhost/v1/artefacts", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${ownerJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          conversationId: convMainId,
+          title: "Oversize JSON base64",
+          filename: "big.bin",
+          encoding: "base64",
+          content: "A".repeat(2_200_000),
+          idempotencyKey: `oversize-json-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(oversizeJsonRes.status).toBe(413);
+    expect(await oversizeJsonRes.json()).toMatchObject({
+      error: { code: "PAYLOAD_TOO_LARGE" },
+    });
+
+    const openApiRes = await app.fetch(
+      new Request("http://localhost/openapi.json"),
+    );
+    expect(openApiRes.status).toBe(200);
+    const openApi: unknown = await openApiRes.json();
+    expect(openApi).toMatchObject({
+      paths: {
+        "/v1/artefacts": {
+          post: {
+            responses: {
+              "413": { description: expect.any(String) },
+            },
+          },
+        },
+        "/v1/artefacts/upload": {
+          post: {
+            requestBody: {
+              content: {
+                "multipart/form-data": {
+                  schema: {
+                    properties: {
+                      idempotencyKey: { maxLength: 256 },
+                      title: { maxLength: 200 },
+                      description: { minLength: 1 },
+                      expectedSha256: { pattern: "^[0-9a-fA-F]{64}$" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        "/v1/artefacts/{artefactId}/download": {
+          get: {
+            parameters: expect.arrayContaining([
+              expect.objectContaining({
+                name: "version",
+                schema: expect.objectContaining({ maximum: 2_147_483_647 }),
+              }),
+            ]),
+          },
+        },
+      },
+    });
   });
 
   test("[control:b12-doors-parity] verifies 64 KiB multibyte UTF-8 preview truncation, HTML/PNG preview refusal, strict base64 rejection, and MCP SDK tool listing/exclusion", async () => {

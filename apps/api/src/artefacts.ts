@@ -123,6 +123,13 @@ function buildAuthDeps(deps: ApiAppDeps): RequestAuthDeps {
   };
 }
 
+function toResponseBody(bytes: Uint8Array): Buffer<ArrayBuffer> {
+  if (bytes.buffer instanceof ArrayBuffer) {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+  return Buffer.from(bytes);
+}
+
 export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
   app.post("/v1/artefacts/upload", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -203,7 +210,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
 
     let formData: FormData;
     try {
-      formData = await new Response(Buffer.from(bodyRead.bytes), {
+      formData = await new Response(toResponseBody(bodyRead.bytes), {
         headers: { "content-type": contentType },
       }).formData();
     } catch {
@@ -228,7 +235,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
           {
             error: {
               code: "INVALID_INPUT",
-              message: `unknown multipart field "${key}"`,
+              message: "unknown multipart field",
             },
           },
           400,
@@ -339,7 +346,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
     const resolvedMimeType =
       explicitMimeType !== undefined
         ? explicitMimeType
-        : filePart.type.length > 0
+        : filePart.type.trim().length > 0
           ? filePart.type
           : undefined;
 
@@ -451,7 +458,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
           {
             error: {
               code: "INVALID_INPUT",
-              message: `unknown query parameter "${key}"`,
+              message: "unknown query parameter",
             },
           },
           400,
@@ -528,7 +535,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       "X-Nech-Sha256": downloaded.value.sha256,
       "X-Nech-Artefact-Version": String(downloaded.value.versionNumber),
     });
-    return new Response(Buffer.from(downloaded.value.bytes), {
+    return new Response(toResponseBody(downloaded.value.bytes), {
       status: 200,
       headers,
     });

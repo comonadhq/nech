@@ -319,16 +319,23 @@ export function buildOpenApiDocument(
                   idempotencyKey: {
                     type: "string",
                     minLength: 1,
-                    maxLength: 128,
+                    maxLength: 256,
                   },
                   artefactId: { type: "string", format: "uuid" },
                   requestId: { type: "string", format: "uuid" },
                   sourceMessageId: { type: "string", format: "uuid" },
-                  title: { type: "string", minLength: 1, maxLength: 160 },
-                  description: { type: "string", maxLength: 2000 },
+                  title: { type: "string", minLength: 1, maxLength: 200 },
+                  description: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: 2000,
+                  },
                   filename: { type: "string", minLength: 1, maxLength: 255 },
                   mimeType: { type: "string", minLength: 1, maxLength: 128 },
-                  expectedSha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+                  expectedSha256: {
+                    type: "string",
+                    pattern: "^[0-9a-fA-F]{64}$",
+                  },
                 },
               },
             },
@@ -400,6 +407,7 @@ export function buildOpenApiDocument(
             schema: {
               type: "integer",
               minimum: 1,
+              maximum: 2_147_483_647,
             },
           },
         ],
@@ -479,6 +487,9 @@ export function buildOpenApiDocument(
             "403": { description: "Forbidden" },
             "404": { description: "Resource unavailable" },
             "409": { description: "Conflict or idempotency conflict" },
+            ...(door.procedurePath === "artefacts.publish"
+              ? { "413": { description: "Payload too large" } }
+              : {}),
             "429": { description: "Rate limited" },
             "503": { description: "Storage unavailable" },
           },
