@@ -1,6 +1,6 @@
 begin;
 
-select plan(391);
+select plan(393);
 
 select is(
   (
@@ -4019,6 +4019,17 @@ select private.publish_artefact_version_in_tx(
 );
 reset role;
 
+select throws_ok(
+  $$
+    update public.artefact_versions
+       set scan_lease_token = '93000000-0000-4000-8000-000000000099'::uuid
+     where id = current_setting('pgtap.b12_q_ver_id')::uuid
+  $$,
+  '23514',
+  null,
+  'artefact_versions_lease_pair_check rejects non-null scan_lease_token outside scanning status'
+);
+
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'worker', true);
 select set_config('nech.artefact_version_id', current_setting('pgtap.b12_q_ver_id'), true);
@@ -4027,6 +4038,11 @@ select set_config(
   'pgtap.b12_q_lease',
   (select scan_lease_token::text from private.claim_artefact_scan_in_tx(current_setting('pgtap.b12_q_ver_id')::uuid, 90) where outcome = 'claimed'),
   true
+);
+select is(
+  (select outcome from private.complete_artefact_scan_in_tx(current_setting('pgtap.b12_q_ver_id')::uuid, current_setting('pgtap.b12_q_lease')::uuid, null::text, 'local-m4', null, 15)),
+  'invalid_input',
+  'complete_artefact_scan_in_tx rejects null result_status with invalid_input instead of 23502'
 );
 select private.complete_artefact_scan_in_tx(current_setting('pgtap.b12_q_ver_id')::uuid, current_setting('pgtap.b12_q_lease')::uuid, 'quarantined', 'local-m4', 'EICAR signature detected', 15);
 select is(

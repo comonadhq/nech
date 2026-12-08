@@ -132,7 +132,10 @@ create table if not exists public.artefact_versions (
   constraint artefact_versions_object_key_check check (storage_object_key = (workspace_id::text || '/' || artefact_id::text || '/' || id::text)),
   constraint artefact_versions_scan_status_check check (scan_status in ('pending', 'scanning', 'clean', 'quarantined', 'scan_failed')),
   constraint artefact_versions_scan_attempt_check check (scan_attempt between 0 and 5),
-  constraint artefact_versions_lease_pair_check check ((scan_status = 'scanning') = (scan_lease_token is not null and scan_lease_expires_at is not null)),
+  constraint artefact_versions_lease_pair_check check (
+    (scan_status = 'scanning' and scan_lease_token is not null and scan_lease_expires_at is not null)
+    or (scan_status <> 'scanning' and scan_lease_token is null and scan_lease_expires_at is null)
+  ),
   constraint artefact_versions_scanned_at_check check ((scan_status in ('clean', 'quarantined', 'scan_failed')) = (scanned_at is not null)),
   constraint artefact_versions_verdict_check check (scan_status not in ('quarantined', 'scan_failed') or scan_verdict is not null),
   constraint artefact_versions_storage_deleted_check check (storage_deleted_at is null or scan_status = 'quarantined'),
@@ -2048,6 +2051,7 @@ begin
      or p_artefact_version_id is null
      or v_bound_version_id is distinct from p_artefact_version_id
      or p_lease_token is null
+     or p_result_status is null
      or p_result_status not in ('clean', 'quarantined', 'scan_failed', 'retry')
      or v_engine is null
      or pg_catalog.char_length(v_engine) < 1
