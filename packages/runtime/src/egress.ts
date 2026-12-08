@@ -680,14 +680,46 @@ export function parseConfiguredStorageOrigin(
       },
     };
   }
+  if (trimmed.includes("\\")) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason: "configured Storage URL contains forbidden backslash",
+      },
+    };
+  }
   const schemeEnd = trimmed.indexOf("://");
-  const rawAfterAuthority =
-    schemeEnd >= 0 ? trimmed.indexOf("/", schemeEnd + 3) : -1;
-  const rawPathPart =
-    rawAfterAuthority >= 0 ? trimmed.slice(rawAfterAuthority) : "";
+  const authorityStart = schemeEnd >= 0 ? schemeEnd + 3 : -1;
+  let suffixStart = -1;
+  if (authorityStart >= 0) {
+    for (let i = authorityStart; i < trimmed.length; i += 1) {
+      const ch = trimmed[i];
+      if (ch === "/" || ch === "?" || ch === "#") {
+        suffixStart = i;
+        break;
+      }
+    }
+  }
+  const rawAuthority =
+    authorityStart >= 0
+      ? suffixStart >= 0
+        ? trimmed.slice(authorityStart, suffixStart)
+        : trimmed.slice(authorityStart)
+      : "";
+  if (rawAuthority.includes("@")) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidEgressConfig",
+        reason:
+          "configured Storage URL must not include credentials, query, or fragment",
+      },
+    };
+  }
+  const rawPathPart = suffixStart >= 0 ? trimmed.slice(suffixStart) : "";
   if (
     rawPathPart.includes("..") ||
-    rawPathPart.includes("\\") ||
     FORBIDDEN_ENCODED_PATH_PATTERN.test(rawPathPart)
   ) {
     return {
@@ -1005,13 +1037,14 @@ export function sendConfiguredStorageRequest(
               : typeof options.ca === "string" || Buffer.isBuffer(options.ca)
                 ? options.ca
                 : [...options.ca];
+          const isDnsHostname = classifyIpAddress(connectHost).family === null;
           req = https.request(
             {
               host: connectHost,
               port: origin.port,
               path: fullPath,
               method: request.method,
-              servername: connectHost,
+              ...(isDnsHostname ? { servername: connectHost } : {}),
               headers,
               agent: false,
               rejectUnauthorized: true,

@@ -88,6 +88,21 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
     expect(
       parseConfiguredStorageOrigin("https://abc.supabase.co/../etc").ok,
     ).toBe(false);
+    expect(
+      parseConfiguredStorageOrigin("https://abc.supabase.co\\..\\evil").ok,
+    ).toBe(false);
+    expect(parseConfiguredStorageOrigin("https://@abc.supabase.co").ok).toBe(
+      false,
+    );
+    expect(
+      resolveSupabaseStorageConfigFromEnv({
+        NECH_STORAGE_URL: "",
+        SUPABASE_URL: "http://127.0.0.1:55321",
+        NECH_STORAGE_SERVICE_KEY: "   ",
+        SUPABASE_SERVICE_ROLE_KEY: "sb_secret_fallback_key_123456",
+        NODE_ENV: "test",
+      }).ok,
+    ).toBe(true);
 
     expect(
       validateStorageRequestPath("/storage/v1/object/artefacts/a/b/c").ok,

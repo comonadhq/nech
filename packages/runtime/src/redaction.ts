@@ -17,7 +17,7 @@ const SECRET_VALUE_PATTERNS: readonly RegExp[] = [
   /((?:[?&]|^)(?:token|secret|key|api[_-]?key|sig|signature|cap|auth|access_token|refresh_token|code|code_verifier|client_secret)=)([^&\s"'#]+)/gi,
   /\bwhsec_[A-Za-z0-9+/]{6,}={0,2}/gi,
   /\btr_(?:dev|prod|stg|test)_[A-Za-z0-9._-]{6,}/gi,
-  /\bsb_secret_[A-Za-z0-9._-]{6,}/gi,
+  /\bsb_secret_[A-Za-z0-9._-]{5,}[A-Za-z0-9_-]/gi,
   /\b(?!nech_secret_keys\b)(?:nech|sk|rk|xai|chatgpt|grok|sentinel)_[A-Za-z0-9._-]{5,}[A-Za-z0-9_-]/gi,
   /\bv1,[A-Za-z0-9+/]{16,}={0,2}/g,
   /:\/\/([^:@/\s]+):([^@/\s]+)@/g,

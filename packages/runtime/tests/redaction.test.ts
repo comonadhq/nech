@@ -73,6 +73,9 @@ describe("B10 OAuth 2.1 secret redaction", () => {
     expect(redacted).not.toContain(sbSecret);
     expect(redacted).not.toContain("raw_legacy_role_key_12345");
     expect(redacted).toContain(REDACTED);
+    expect(redactSecrets(`Key rejected: ${sbSecret}.`)).toBe(
+      `Key rejected: ${REDACTED}.`,
+    );
 
     const structured = redactUnknown({
       status: 500,

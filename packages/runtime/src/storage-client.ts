@@ -184,11 +184,27 @@ function mapEgressFailure(
   }
 }
 
+function readFirstNonEmptyEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    const raw = env[key];
+    if (raw !== undefined && raw.trim() !== "") {
+      return raw.trim();
+    }
+  }
+  return undefined;
+}
+
 export function resolveSupabaseStorageConfigFromEnv(
   env: Readonly<Record<string, string | undefined>>,
 ): Result<SupabaseStorageConfig, EgressConfigError> {
-  const rawUrl = env.NECH_STORAGE_URL ?? env.SUPABASE_URL;
-  if (rawUrl === undefined || rawUrl.trim() === "") {
+  const rawUrl = readFirstNonEmptyEnv(env, [
+    "NECH_STORAGE_URL",
+    "SUPABASE_URL",
+  ]);
+  if (rawUrl === undefined) {
     return {
       ok: false,
       error: {
@@ -197,8 +213,11 @@ export function resolveSupabaseStorageConfigFromEnv(
       },
     };
   }
-  const rawKey = env.NECH_STORAGE_SERVICE_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY;
-  if (rawKey === undefined || rawKey.trim() === "") {
+  const rawKey = readFirstNonEmptyEnv(env, [
+    "NECH_STORAGE_SERVICE_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+  ]);
+  if (rawKey === undefined) {
     return {
       ok: false,
       error: {
@@ -218,7 +237,7 @@ export function resolveSupabaseStorageConfigFromEnv(
     ok: true,
     value: {
       origin: origin.value,
-      serviceRoleKey: rawKey.trim(),
+      serviceRoleKey: rawKey,
     },
   };
 }
@@ -231,6 +250,22 @@ export function createSupabaseArtefactObjectStore(
     apikey: config.serviceRoleKey,
     Authorization: `Bearer ${config.serviceRoleKey}`,
   };
+
+  function assertPrivateBucketBody(
+    body: Buffer,
+  ): Result<void, ArtefactObjectStoreError> {
+    const parsed = parseJsonBody(body);
+    if (!isRecord(parsed) || parsed.public !== false) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "configured artefacts bucket is not private",
+        },
+      };
+    }
+    return { ok: true, value: undefined };
+  }
 
   async function verifyExistingBucketPrivate(
     bucket: string,
@@ -257,17 +292,7 @@ export function createSupabaseArtefactObjectStore(
         },
       };
     }
-    const parsed = parseJsonBody(res.value.body);
-    if (!isRecord(parsed) || parsed.public !== false) {
-      return {
-        ok: false,
-        error: {
-          _tag: "StorageUnavailable",
-          reason: "configured artefacts bucket is not private",
-        },
-      };
-    }
-    return { ok: true, value: undefined };
+    return assertPrivateBucketBody(res.value.body);
   }
 
   return {
@@ -294,17 +319,7 @@ export function createSupabaseArtefactObjectStore(
         };
       }
       if (existing.value.status === 200) {
-        const parsed = parseJsonBody(existing.value.body);
-        if (!isRecord(parsed) || parsed.public !== false) {
-          return {
-            ok: false,
-            error: {
-              _tag: "StorageUnavailable",
-              reason: "configured artefacts bucket is not private",
-            },
-          };
-        }
-        return { ok: true, value: undefined };
+        return assertPrivateBucketBody(existing.value.body);
       }
 
       const existingEffective = readEffectiveStorageStatus(
@@ -451,7 +466,11 @@ export function createSupabaseArtefactObjectStore(
         return {
           ok: true,
           value: {
-            bytes: new Uint8Array(res.value.body),
+            bytes: new Uint8Array(
+              res.value.body.buffer,
+              res.value.body.byteOffset,
+              res.value.body.byteLength,
+            ),
             contentType: res.value.headers["content-type"] ?? null,
           },
         };
