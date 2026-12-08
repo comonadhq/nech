@@ -1389,6 +1389,7 @@ export interface GetHandoffExportQuery {
 export interface ExportHandoffZipInput {
   readonly workspaceId: WorkspaceId;
   readonly handoffExportId: HandoffExportId;
+  readonly deadlineMs?: number | undefined;
 }
 
 export type ExportHandoffZipOutcome =

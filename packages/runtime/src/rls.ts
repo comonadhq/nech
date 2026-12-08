@@ -1825,9 +1825,9 @@ export function makeArtefactObjectStoreService(
     });
 
   return {
-    ensurePrivateBucket: (bucket) =>
+    ensurePrivateBucket: (bucket, options) =>
       Effect.tryPromise({
-        try: () => client.ensurePrivateBucket(bucket),
+        try: () => client.ensurePrivateBucket(bucket, options),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>
@@ -1861,9 +1861,9 @@ export function makeArtefactObjectStoreService(
         }),
       ),
 
-    getObject: (bucket, objectKey, maxBytes) =>
+    getObject: (bucket, objectKey, maxBytes, options) =>
       Effect.tryPromise({
-        try: () => client.getObject(bucket, objectKey, maxBytes),
+        try: () => client.getObject(bucket, objectKey, maxBytes, options),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>

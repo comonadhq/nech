@@ -535,6 +535,8 @@ export type HandoffExportDecision =
       readonly usedMessagesRead: boolean;
       readonly usedArtefactsRead: boolean;
       readonly usedSourceConversationIds: readonly ConversationId[];
+      readonly deadlineMs: number;
+      readonly readNowMs?: (() => number) | undefined;
     }
   | {
       readonly kind: "commit_failure";
@@ -590,6 +592,17 @@ export function claimAndBuildHandoffExport(
     const uow = yield* HandoffExportUnitOfWork;
     const objectStore = yield* ArtefactObjectStore;
     const env = yield* HandoffExportEnvironment;
+    const startedAtMs = env.nowMs();
+    const leaseSafeBudgetMs = Math.max(
+      1_000,
+      env.leaseSeconds * 1_000 - 15_000,
+    );
+    const defaultDeadlineMs =
+      startedAtMs + Math.min(env.defaultBudgetMs, leaseSafeBudgetMs);
+    const deadlineMs =
+      input.deadlineMs !== undefined
+        ? Math.min(input.deadlineMs, defaultDeadlineMs)
+        : defaultDeadlineMs;
 
     const authResult = yield* Effect.result(
       uow.authorizeWorkerHandoffExport(
@@ -665,11 +678,26 @@ export function claimAndBuildHandoffExport(
         continue;
       }
 
+      const remainingMs = deadlineMs - env.nowMs();
+      if (remainingMs <= 0) {
+        return {
+          kind: "commit_failure",
+          workspaceId: input.workspaceId,
+          handoffExportId: input.handoffExportId,
+          leaseToken: claim.leaseToken,
+          resultStatus: "retry",
+          errorReason: "EXPORT_TIME_BUDGET_EXCEEDED",
+          redactedItemCount: context.items.filter((i) => i.redacted).length,
+          retryDelaySeconds,
+        } as const;
+      }
+
       const fetched = yield* Effect.result(
         objectStore.getObject(
           item.storageBucket,
           item.storageObjectKey,
           MAX_ARTEFACT_STORAGE_BYTES,
+          { timeoutMs: remainingMs },
         ),
       );
       if (fetched._tag === "Failure") {
@@ -799,6 +827,19 @@ export function claimAndBuildHandoffExport(
       redactedItemCount,
     };
 
+    if (deadlineMs - env.nowMs() <= 0) {
+      return {
+        kind: "commit_failure",
+        workspaceId: input.workspaceId,
+        handoffExportId: input.handoffExportId,
+        leaseToken: claim.leaseToken,
+        resultStatus: "retry",
+        errorReason: "EXPORT_TIME_BUDGET_EXCEEDED",
+        redactedItemCount,
+        retryDelaySeconds,
+      } as const;
+    }
+
     const built = assembleDeterministicHandoffZip({
       manifest,
       preparedFiles,
@@ -862,6 +903,8 @@ export function claimAndBuildHandoffExport(
           (!item.redacted || item.reason !== "access_lost"),
       ),
       usedSourceConversationIds,
+      deadlineMs,
+      readNowMs: env.nowMs,
     } as const;
   });
 }
@@ -970,8 +1013,21 @@ export function commitHandoffExport(
         .deleteObject(ARTEFACT_BUCKET, objectKey)
         .pipe(Effect.catch(() => Effect.void));
 
+    const readNowMs = decision.readNowMs ?? (() => Date.now());
+    const bucketRemainingMs = decision.deadlineMs - readNowMs();
+    if (bucketRemainingMs <= 0) {
+      return yield* commitFailureStatus(
+        "retry",
+        "EXPORT_TIME_BUDGET_EXCEEDED",
+        decision.redactedItemCount,
+        decision.retryDelaySeconds,
+      );
+    }
+
     const bucketResult = yield* Effect.result(
-      objectStore.ensurePrivateBucket(ARTEFACT_BUCKET),
+      objectStore.ensurePrivateBucket(ARTEFACT_BUCKET, {
+        timeoutMs: bucketRemainingMs,
+      }),
     );
     if (bucketResult._tag === "Failure") {
       return yield* commitFailureStatus(
@@ -990,6 +1046,16 @@ export function commitHandoffExport(
       versionId,
     );
 
+    const putRemainingMs = decision.deadlineMs - readNowMs();
+    if (putRemainingMs <= 0) {
+      return yield* commitFailureStatus(
+        "retry",
+        "EXPORT_TIME_BUDGET_EXCEEDED",
+        decision.redactedItemCount,
+        decision.retryDelaySeconds,
+      );
+    }
+
     return yield* Effect.uninterruptible(
       Effect.gen(function* () {
         const putResult = yield* Effect.result(
@@ -999,6 +1065,7 @@ export function commitHandoffExport(
               objectKey,
               bytes: decision.archiveBytes,
               contentType: "application/zip",
+              timeoutMs: putRemainingMs,
             })
             .pipe(
               Effect.tapError((error) =>
@@ -1162,6 +1229,7 @@ export function sweepPendingHandoffExports(
           handoffExportPipeline({
             workspaceId: target.workspaceId,
             handoffExportId: target.handoffExportId,
+            deadlineMs,
           }),
         );
         if (result._tag === "Failure") {

@@ -1,6 +1,8 @@
 import type { Result } from "@nech/auth";
 import { ARTEFACT_BUCKET, MAX_ARTEFACT_STORAGE_BYTES } from "@nech/domain";
 import {
+  DEFAULT_STORAGE_SOCKET_TIMEOUT_MS,
+  DEFAULT_STORAGE_TOTAL_TIMEOUT_MS,
   parseConfiguredStorageOrigin,
   runConfiguredStorageRequest,
   type ConfiguredStorageOrigin,
@@ -15,11 +17,16 @@ export interface SupabaseStorageConfig {
   readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
 }
 
+export interface ArtefactObjectStoreRequestOptions {
+  readonly timeoutMs?: number | undefined;
+}
+
 export interface PutArtefactObjectInput {
   readonly bucket: string;
   readonly objectKey: string;
   readonly bytes: Uint8Array;
   readonly contentType: string;
+  readonly timeoutMs?: number | undefined;
 }
 
 export interface GetArtefactObjectResult {
@@ -44,6 +51,7 @@ export type ArtefactObjectStoreError =
 export interface ArtefactObjectStoreClient {
   ensurePrivateBucket(
     bucket?: string,
+    options?: ArtefactObjectStoreRequestOptions,
   ): Promise<Result<void, ArtefactObjectStoreError>>;
   putObject(
     input: PutArtefactObjectInput,
@@ -52,6 +60,7 @@ export interface ArtefactObjectStoreClient {
     bucket: string,
     objectKey: string,
     maxBytes?: number,
+    options?: ArtefactObjectStoreRequestOptions,
   ): Promise<Result<GetArtefactObjectResult, ArtefactObjectStoreError>>;
   deleteObject(
     bucket: string,
@@ -263,9 +272,44 @@ export function createSupabaseArtefactObjectStore(
     return { ok: true, value: undefined };
   }
 
+  function resolveRequestTimeoutOptions(timeoutMs: number | undefined): Result<
+    {
+      readonly totalTimeoutMs?: number | undefined;
+      readonly socketTimeoutMs?: number | undefined;
+    },
+    ArtefactObjectStoreError
+  > {
+    if (timeoutMs === undefined) {
+      return { ok: true, value: {} };
+    }
+    const clamped = Math.min(
+      DEFAULT_STORAGE_TOTAL_TIMEOUT_MS,
+      Math.floor(timeoutMs),
+    );
+    if (!Number.isFinite(clamped) || clamped <= 0) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "storage request time budget exceeded",
+        },
+      };
+    }
+    return {
+      ok: true,
+      value: {
+        totalTimeoutMs: clamped,
+        socketTimeoutMs: Math.min(DEFAULT_STORAGE_SOCKET_TIMEOUT_MS, clamped),
+      },
+    };
+  }
+
   async function verifyExistingBucketPrivate(
     bucket: string,
+    timeoutMs?: number,
   ): Promise<Result<void, ArtefactObjectStoreError>> {
+    const timeoutOpts = resolveRequestTimeoutOptions(timeoutMs);
+    if (!timeoutOpts.ok) return timeoutOpts;
     const res = await runConfiguredStorageRequest(
       config.origin,
       {
@@ -274,7 +318,7 @@ export function createSupabaseArtefactObjectStore(
         headers: baseHeaders,
         secretSentinels: sentinels,
       },
-      { maxResponseBytes: 65_536, ca: config.ca },
+      { maxResponseBytes: 65_536, ca: config.ca, ...timeoutOpts.value },
     );
     if (!res.ok) {
       return { ok: false, error: mapEgressFailure(res.error, sentinels) };
@@ -294,9 +338,19 @@ export function createSupabaseArtefactObjectStore(
   return {
     async ensurePrivateBucket(
       bucket: string = ARTEFACT_BUCKET,
+      options?: ArtefactObjectStoreRequestOptions,
     ): Promise<Result<void, ArtefactObjectStoreError>> {
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
+
+      const deadlineMs =
+        options?.timeoutMs !== undefined
+          ? Date.now() + options.timeoutMs
+          : undefined;
+      const lookupTimeout = resolveRequestTimeoutOptions(
+        deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
+      );
+      if (!lookupTimeout.ok) return lookupTimeout;
 
       const existing = await runConfiguredStorageRequest(
         config.origin,
@@ -306,7 +360,7 @@ export function createSupabaseArtefactObjectStore(
           headers: baseHeaders,
           secretSentinels: sentinels,
         },
-        { maxResponseBytes: 65_536, ca: config.ca },
+        { maxResponseBytes: 65_536, ca: config.ca, ...lookupTimeout.value },
       );
       if (!existing.ok) {
         return {
@@ -332,6 +386,11 @@ export function createSupabaseArtefactObjectStore(
         };
       }
 
+      const createTimeout = resolveRequestTimeoutOptions(
+        deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
+      );
+      if (!createTimeout.ok) return createTimeout;
+
       const created = await runConfiguredStorageRequest(
         config.origin,
         {
@@ -349,7 +408,7 @@ export function createSupabaseArtefactObjectStore(
           }),
           secretSentinels: sentinels,
         },
-        { maxResponseBytes: 65_536, ca: config.ca },
+        { maxResponseBytes: 65_536, ca: config.ca, ...createTimeout.value },
       );
       if (!created.ok) {
         return { ok: false, error: mapEgressFailure(created.error, sentinels) };
@@ -362,7 +421,10 @@ export function createSupabaseArtefactObjectStore(
         created.value.body,
       );
       if (createdEffective === 409) {
-        return verifyExistingBucketPrivate(checkedBucket.value);
+        return verifyExistingBucketPrivate(
+          checkedBucket.value,
+          deadlineMs !== undefined ? deadlineMs - Date.now() : undefined,
+        );
       }
       return {
         ok: false,
@@ -380,6 +442,8 @@ export function createSupabaseArtefactObjectStore(
       if (!checkedBucket.ok) return checkedBucket;
       const checkedKey = validateObjectKey(input.objectKey);
       if (!checkedKey.ok) return checkedKey;
+      const timeoutOpts = resolveRequestTimeoutOptions(input.timeoutMs);
+      if (!timeoutOpts.ok) return timeoutOpts;
 
       const res = await runConfiguredStorageRequest(
         config.origin,
@@ -395,7 +459,7 @@ export function createSupabaseArtefactObjectStore(
           body: input.bytes,
           secretSentinels: sentinels,
         },
-        { maxResponseBytes: 65_536, ca: config.ca },
+        { maxResponseBytes: 65_536, ca: config.ca, ...timeoutOpts.value },
       );
       if (!res.ok) {
         return { ok: false, error: mapEgressFailure(res.error, sentinels) };
@@ -439,11 +503,14 @@ export function createSupabaseArtefactObjectStore(
       bucket: string,
       objectKey: string,
       maxBytes: number = MAX_ARTEFACT_STORAGE_BYTES,
+      options?: ArtefactObjectStoreRequestOptions,
     ): Promise<Result<GetArtefactObjectResult, ArtefactObjectStoreError>> {
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
       const checkedKey = validateObjectKey(objectKey);
       if (!checkedKey.ok) return checkedKey;
+      const timeoutOpts = resolveRequestTimeoutOptions(options?.timeoutMs);
+      if (!timeoutOpts.ok) return timeoutOpts;
 
       const res = await runConfiguredStorageRequest(
         config.origin,
@@ -453,7 +520,7 @@ export function createSupabaseArtefactObjectStore(
           headers: baseHeaders,
           secretSentinels: sentinels,
         },
-        { maxResponseBytes: maxBytes, ca: config.ca },
+        { maxResponseBytes: maxBytes, ca: config.ca, ...timeoutOpts.value },
       );
       if (!res.ok) {
         return { ok: false, error: mapEgressFailure(res.error, sentinels) };

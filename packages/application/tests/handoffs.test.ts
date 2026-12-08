@@ -915,4 +915,252 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
       expect(compressibleRes.archiveSizeBytes).toBeLessThan(1_000_000);
     }
   });
+
+  test("enforces one aggregate time budget across sequential Storage fetches, upload, and sweep runs", async () => {
+    const wsId = must(parseWorkspaceId(randomUUID()));
+    const convId = must(parseConversationId(randomUUID()));
+    const senderId = must(parseParticipantId(randomUUID()));
+    const recipientId = must(parseParticipantId(randomUUID()));
+    const handoffId = must(parseHandoffId(randomUUID()));
+    const exportId = must(parseHandoffExportId(randomUUID()));
+    const leaseToken = randomUUID();
+    const nowDate = new Date("2026-12-08T12:00:00.000Z");
+
+    const payloadBytes = Buffer.from("slow-object-bytes", "utf8");
+    const payloadSha = computeSha256Hex(payloadBytes);
+
+    const summary: HandoffSummarySnapshot = {
+      id: handoffId,
+      workspaceId: wsId,
+      conversationId: convId,
+      requestId: null,
+      senderParticipantId: senderId,
+      senderDisplayName: "Alice",
+      recipientParticipantId: recipientId,
+      recipientDisplayName: "Bob",
+      status: "open",
+      title: "Budgeted Export",
+      objective: "Stay within worker lifetime",
+      summary: "Summary",
+      expectedResult: "Bounded aggregate duration",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      resultSummary: null,
+      originMessageId: null,
+      latestMessageId: null,
+      closedAt: null,
+      createdAt: nowDate,
+      updatedAt: nowDate,
+    };
+
+    const items: HandoffExportContextItem[] = Array.from(
+      { length: 3 },
+      (_, idx) => {
+        const artId = generateArtefactId();
+        const verId = generateArtefactVersionId();
+        return {
+          itemId: randomUUID(),
+          position: idx + 1,
+          itemKind: "artefact_version",
+          redacted: false,
+          sourceConversationId: convId,
+          artefactId: artId,
+          artefactVersionId: verId,
+          versionNumber: 1,
+          title: `Slow ${idx + 1}`,
+          filename: `slow-${idx + 1}.txt`,
+          declaredMimeType: "text/plain",
+          detectedMimeType: "text/plain",
+          sizeBytes: payloadBytes.byteLength,
+          sha256: payloadSha,
+          storageBucket: ARTEFACT_BUCKET,
+          storageObjectKey: buildArtefactStorageObjectKey(wsId, artId, verId),
+          note: null,
+        };
+      },
+    );
+
+    const makeWorkerPrincipal = async () => {
+      const res = await authorizeWorkerHandoffExport(
+        {
+          lookupHandoffExportForWorker: async () => ({
+            ok: true,
+            value: {
+              workspaceId: wsId,
+              handoffExportId: exportId,
+              handoffId,
+              conversationId: convId,
+              requestedByParticipantId: recipientId,
+              status: "pending",
+            },
+          }),
+        },
+        wsId,
+        exportId,
+      );
+      if (!res.ok) throw new Error("worker auth failed");
+      return res.value;
+    };
+
+    let fakeNowMs = 1_000_000;
+    const observedGetTimeouts: (number | undefined)[] = [];
+    const observedPutTimeouts: (number | undefined)[] = [];
+    let fetchCount = 0;
+
+    const uowService: HandoffExportUnitOfWorkService = {
+      listDueExports: () =>
+        Effect.succeed([
+          {
+            workspaceId: wsId,
+            handoffExportId: exportId,
+            handoffId,
+            conversationId: convId,
+            status: "pending",
+          },
+        ]),
+      authorizeWorkerHandoffExport: () => Effect.promise(makeWorkerPrincipal),
+      claimHandoffExport: () =>
+        Effect.succeed({
+          kind: "claimed",
+          claim: {
+            exportId,
+            handoffId,
+            conversationId: convId,
+            requestedByParticipantId: recipientId,
+            leaseToken,
+            attempt: 1,
+          },
+        }),
+      loadHandoffExportContext: () =>
+        Effect.succeed({
+          kind: "ok",
+          context: {
+            handoff: summary,
+            returnConversation: {
+              id: convId,
+              kind: "public_channel",
+              slug: "general",
+              name: "General",
+            },
+            items,
+            transitions: [],
+          },
+        }),
+      completeHandoffExport: (_principal, command) =>
+        Effect.succeed({
+          kind: command.resultStatus === "retry" ? "requeued" : "committed",
+          status:
+            command.resultStatus === "ready"
+              ? "ready"
+              : command.resultStatus === "retry"
+                ? "pending"
+                : "failed",
+          attempt: 1,
+          artefactId: command.artefactId,
+          artefactVersionId: command.versionId,
+        }),
+    };
+
+    const slowStore: ArtefactObjectStoreService = {
+      ensurePrivateBucket: () => Effect.void,
+      putObject: (input) => {
+        observedPutTimeouts.push(
+          "timeoutMs" in input && typeof input.timeoutMs === "number"
+            ? input.timeoutMs
+            : undefined,
+        );
+        return Effect.void;
+      },
+      deleteObject: () => Effect.void,
+      getObject: (
+        _bucket,
+        _key,
+        _maxBytes,
+        options?: { readonly timeoutMs?: number | undefined },
+      ) => {
+        fetchCount += 1;
+        observedGetTimeouts.push(options?.timeoutMs);
+        fakeNowMs += fetchCount === 1 ? 35_000 : 15_000;
+        return Effect.succeed({
+          bytes: payloadBytes,
+          contentType: "text/plain",
+        });
+      },
+    };
+
+    const slowEnvLayer = Layer.mergeAll(
+      Layer.succeed(HandoffExportUnitOfWork, uowService),
+      Layer.succeed(ArtefactObjectStore, slowStore),
+      Layer.succeed(HandoffExportEnvironment, {
+        ...DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+        nowMs: () => fakeNowMs,
+        defaultBudgetMs: 45_000,
+      }),
+    );
+
+    const decision = await Effect.runPromise(
+      claimAndBuildHandoffExport({
+        workspaceId: wsId,
+        handoffExportId: exportId,
+      }).pipe(Effect.provide(slowEnvLayer)),
+    );
+    expect(fetchCount).toBe(2);
+    expect(observedGetTimeouts).toEqual([45_000, 10_000]);
+    expect(decision.kind).toBe("commit_failure");
+    if (decision.kind === "commit_failure") {
+      expect(decision.resultStatus).toBe("retry");
+      expect(decision.errorReason).toBe("EXPORT_TIME_BUDGET_EXCEEDED");
+    }
+
+    fakeNowMs = 2_000_000;
+    fetchCount = 0;
+    observedGetTimeouts.length = 0;
+    observedPutTimeouts.length = 0;
+
+    let sweepCalls = 0;
+    const sweepUow: HandoffExportUnitOfWorkService = {
+      ...uowService,
+      listDueExports: () => {
+        sweepCalls += 1;
+        if (sweepCalls > 1) return Effect.succeed([]);
+        return uowService.listDueExports({ limit: 10 });
+      },
+    };
+    const fastStore: ArtefactObjectStoreService = {
+      ...slowStore,
+      getObject: (
+        _bucket,
+        _key,
+        _maxBytes,
+        options?: { readonly timeoutMs?: number | undefined },
+      ) => {
+        observedGetTimeouts.push(options?.timeoutMs);
+        fakeNowMs += 2_000;
+        return Effect.succeed({
+          bytes: payloadBytes,
+          contentType: "text/plain",
+        });
+      },
+    };
+    const sweepLayer = Layer.mergeAll(
+      Layer.succeed(HandoffExportUnitOfWork, sweepUow),
+      Layer.succeed(ArtefactObjectStore, fastStore),
+      Layer.succeed(HandoffExportEnvironment, {
+        ...DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+        nowMs: () => fakeNowMs,
+        defaultBudgetMs: 45_000,
+      }),
+    );
+
+    const sweepRes = await Effect.runPromise(
+      sweepPendingHandoffExports({ budgetMs: 12_000 }).pipe(
+        Effect.provide(sweepLayer),
+      ),
+    );
+    expect(sweepRes.ready).toBe(1);
+    expect(observedGetTimeouts).toEqual([12_000, 10_000, 8_000]);
+    expect(observedPutTimeouts).toEqual([6_000]);
+  });
 });

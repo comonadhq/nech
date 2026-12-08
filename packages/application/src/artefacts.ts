@@ -110,15 +110,21 @@ export class ObjectTooLarge extends Data.TaggedError("ObjectTooLarge")<{
 export type ArtefactObjectStoreFailure =
   ObjectNotFound | ObjectAlreadyExists | ObjectTooLarge | StorageUnavailable;
 
+export interface StorageRequestOptions {
+  readonly timeoutMs?: number | undefined;
+}
+
 export interface ArtefactObjectStoreService {
   readonly ensurePrivateBucket: (
     bucket?: string,
+    options?: StorageRequestOptions,
   ) => Effect.Effect<void, StorageUnavailable>;
   readonly putObject: (input: {
     readonly bucket: string;
     readonly objectKey: string;
     readonly bytes: Uint8Array;
     readonly contentType: string;
+    readonly timeoutMs?: number | undefined;
   }) => Effect.Effect<
     void,
     ObjectAlreadyExists | ObjectTooLarge | StorageUnavailable
@@ -127,6 +133,7 @@ export interface ArtefactObjectStoreService {
     bucket: string,
     objectKey: string,
     maxBytes?: number,
+    options?: StorageRequestOptions,
   ) => Effect.Effect<
     { readonly bytes: Uint8Array; readonly contentType: string | null },
     ArtefactObjectStoreFailure

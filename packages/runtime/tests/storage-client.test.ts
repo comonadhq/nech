@@ -45,6 +45,13 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
             headers: { "content-type": "application/octet-stream" },
           });
         }
+        if (url.pathname === "/storage/v1/object/artefacts/slow") {
+          return new Promise<Response>((resolve) => {
+            setTimeout(() => {
+              resolve(new Response("late", { status: 200 }));
+            }, 400);
+          });
+        }
         return new Response("ok", { status: 200 });
       },
     });
@@ -468,6 +475,40 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
       expect(fetched.value.bytes.byteLength).toBe(
         MAX_ARTEFACT_UPLOAD_BYTES + 1024,
       );
+    }
+
+    const parsedOrigin = parseConfiguredStorageOrigin(
+      `http://127.0.0.1:${stubPort}`,
+      { nodeEnv: "test" },
+    );
+    expect(parsedOrigin.ok).toBe(true);
+    if (!parsedOrigin.ok) return;
+    const stubStore = createSupabaseArtefactObjectStore({
+      origin: parsedOrigin.value,
+      serviceRoleKey: "test-key",
+    });
+    const expiredBudget = await stubStore.getObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      MAX_ARTEFACT_STORAGE_BYTES,
+      { timeoutMs: 0 },
+    );
+    expect(expiredBudget).toEqual({
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "storage request time budget exceeded",
+      },
+    });
+    const boundedSlow = await stubStore.getObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      MAX_ARTEFACT_STORAGE_BYTES,
+      { timeoutMs: 50 },
+    );
+    expect(boundedSlow.ok).toBe(false);
+    if (!boundedSlow.ok) {
+      expect(boundedSlow.error._tag).toBe("StorageUnavailable");
     }
   });
 });
