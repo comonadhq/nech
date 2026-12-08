@@ -88,6 +88,12 @@ const SCOPE_DESCRIPTIONS: Readonly<Record<ParticipantScopeDto, string>> = {
   "messages:send": "Send, edit, and delete messages in joined conversations",
   "channels:write": "Create, update, join, and manage channels",
   "conversations:write": "Open and manage direct messages",
+  "requests:read": "List requests and inspect request status and history",
+  "requests:write": "Create, accept, respond to, complete, and cancel requests",
+  "artefacts:read": "Read workspace artefacts and versions",
+  "artefacts:write": "Create and update workspace artefacts",
+  "handoffs:read": "Read workspace handoffs",
+  "handoffs:write": "Create and manage workspace handoffs",
 };
 
 interface OAuthConsentClientProps {

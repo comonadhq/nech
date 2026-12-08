@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import {
+  ALL_PARTICIPANT_SCOPES,
   areDeliveryFiltersEqual,
   dismissCurrentEphemeralSecret,
   enqueueEphemeralSecret,
+  isParticipantScopeDto,
   isSelectedConnectionCurrent,
+  parseScopeArray,
   runGuardedConnectionEffect,
   runRedriveWithLiveFilterReload,
   type DeliveryFilterState,
@@ -678,5 +681,90 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     });
     expect(afterFailure).toBeNull();
     expect(reloadedFilters).toHaveLength(1);
+  });
+
+  test("[control:b11-web-scopes] validates all 10 participant scopes and approves OAuth decisions carrying requests, artefacts, and handoffs scopes", async () => {
+    expect(ALL_PARTICIPANT_SCOPES).toHaveLength(10);
+    for (const scope of ALL_PARTICIPANT_SCOPES) {
+      expect(isParticipantScopeDto(scope)).toBe(true);
+    }
+    expect(isParticipantScopeDto("admin:all")).toBe(false);
+    expect(parseScopeArray([...ALL_PARTICIPANT_SCOPES])).toEqual(
+      ALL_PARTICIPANT_SCOPES,
+    );
+    expect(parseScopeArray(["requests:read", "invalid:scope"])).toBeUndefined();
+
+    const wsId = "33333333-3333-4333-8333-333333333333";
+    const connId = "44444444-4444-4444-8444-444444444444";
+    const approvedInputs: unknown[] = [];
+    const deps: OAuthDecisionRouteDeps = {
+      getAccessToken: async () => ({
+        authenticated: true,
+        accessToken: "human-access-token",
+        userId: "55555555-5555-4555-8555-555555555555",
+        email: "owner@example.com",
+      }),
+      validateOAuthAuthorize: async () => ({
+        ok: true,
+        status: 200,
+        data: {
+          valid: true,
+          clientId: "11111111-1111-4111-8111-111111111111",
+          clientName: "B11 Agent",
+          redirectUri: "http://127.0.0.1:49152/callback",
+          resource: "http://127.0.0.1:3701/mcp",
+          codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          scopes: ["messages:read", "requests:read", "requests:write"],
+        },
+      }),
+      approveOAuthAuthorization: async (_token, _ws, input) => {
+        approvedInputs.push(input);
+        return {
+          ok: true,
+          status: 201,
+          data: {
+            code: "nech_oc_1",
+            redirectTo: "http://127.0.0.1:49152/callback?code=nech_oc_1",
+            workspaceId: wsId,
+            connectionId: connId,
+            scopes: ["requests:read", "requests:write"],
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        };
+      },
+    };
+
+    const req = new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+      method: "POST",
+      headers: {
+        origin: DEFAULT_WEB_ORIGIN,
+        host: "localhost:3700",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        decision: "approve",
+        source: "inline",
+        workspaceId: wsId,
+        scopes: ["requests:read", "requests:write"],
+        target: {
+          mode: "create",
+          displayName: "B11 Agent",
+          participantKind: "agent",
+          provider: "chatgpt",
+        },
+        request: {
+          client_id: "11111111-1111-4111-8111-111111111111",
+          redirect_uri: "http://127.0.0.1:49152/callback",
+          response_type: "code",
+          code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          code_challenge_method: "S256",
+          scope: "messages:read requests:read requests:write",
+          resource: "http://127.0.0.1:3701/mcp",
+        },
+      }),
+    });
+    const res = await handleOAuthDecisionPost(req, deps);
+    expect(res.status).toBe(200);
+    expect(approvedInputs).toHaveLength(1);
   });
 });

@@ -6,23 +6,47 @@ import type {
   ListConnectionsResponseDto,
   ListDeliveriesResponseDto,
   ListSigningSecretsResponseDto,
+  ParticipantScopeDto,
   RedriveDeliveriesResponseDto,
   RedrivenDeliveryDto,
   SigningSecretMetadataDto,
 } from "@nech/contracts";
 import { isRecord } from "./shared";
 
-export type ParticipantScopeDto =
-  "messages:send" | "messages:read" | "channels:write" | "conversations:write";
+export type { ParticipantScopeDto };
+
+export const ALL_PARTICIPANT_SCOPES: readonly ParticipantScopeDto[] = [
+  "messages:read",
+  "messages:send",
+  "channels:write",
+  "conversations:write",
+  "requests:read",
+  "requests:write",
+  "artefacts:read",
+  "artefacts:write",
+  "handoffs:read",
+  "handoffs:write",
+];
+
+const PARTICIPANT_SCOPE_SET: Readonly<Record<ParticipantScopeDto, true>> = {
+  "messages:read": true,
+  "messages:send": true,
+  "channels:write": true,
+  "conversations:write": true,
+  "requests:read": true,
+  "requests:write": true,
+  "artefacts:read": true,
+  "artefacts:write": true,
+  "handoffs:read": true,
+  "handoffs:write": true,
+};
 
 export function isParticipantScopeDto(
   value: unknown,
 ): value is ParticipantScopeDto {
   return (
-    value === "messages:send" ||
-    value === "messages:read" ||
-    value === "channels:write" ||
-    value === "conversations:write"
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(PARTICIPANT_SCOPE_SET, value)
   );
 }
 

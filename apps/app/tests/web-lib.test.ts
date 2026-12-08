@@ -51,6 +51,9 @@ import {
   canViewerDeleteMessage,
   composeShellMessage,
   parseConversationMessage,
+  parseListThreadMessagesResponse,
+  parseSearchMessagesResponse,
+  parseWorkspaceShellResponse,
   parseWorkspaceShellView,
   resolveLoadedReadSequence,
   type WorkspaceShellView,
@@ -378,6 +381,10 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       revisionCount: 0,
       editedAt: null,
       deletedAt: null,
+      kind: "message",
+      requestId: null,
+      correlationId: null,
+      causationId: null,
       blocks: [{ type: "text", text: "Hi" }],
       mentions: [],
     });
@@ -401,6 +408,10 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
         revisionCount: 0,
         editedAt: null,
         deletedAt: null,
+        kind: "message",
+        requestId: null,
+        correlationId: null,
+        causationId: null,
         blocks: [],
         mentions: [],
       }),
@@ -420,6 +431,10 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       revisionCount: 1,
       editedAt: null,
       deletedAt: "2026-12-07T07:02:00.000Z",
+      kind: "message",
+      requestId: null,
+      correlationId: null,
+      causationId: null,
       blocks: [],
       mentions: [],
     });
@@ -734,6 +749,10 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       revisionCount: 0,
       editedAt: null,
       deletedAt: null,
+      kind: "message" as const,
+      requestId: null,
+      correlationId: null,
+      causationId: null,
       blocks: [{ type: "text" as const, text: `msg ${sequence}` }] as const,
       mentions: [],
     });
@@ -1522,5 +1541,147 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     timerLoop.stop();
     await Bun.sleep(80);
     expect(timerCalls).toBe(1);
+  });
+
+  test("[control:b11-web-model] parses request_ref blocks, maps unknown block types to unsupported without poisoning shell/thread/search payloads, defaults unknown kinds to message, and blocks deletion on non-message kinds", () => {
+    const reqId = "77777777-7777-4777-8777-777777777777";
+    const corrId = "66666666-6666-4666-8666-666666666666";
+    const reqMsgRaw = {
+      status: "live",
+      id: "88888888-8888-4888-8888-888888888881",
+      conversationId: "33333333-3333-4333-8333-333333333333",
+      senderParticipantId: SAMPLE_VIEW.viewer.participantId,
+      senderDisplayName: "Alice",
+      sequence: "10",
+      postedAt: "2026-12-08T07:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 1,
+      latestReplyAt: "2026-12-08T07:01:00.000Z",
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "request",
+      requestId: reqId,
+      correlationId: corrId,
+      causationId: null,
+      blocks: [
+        { type: "text", text: "Deploy release\n\nCheck metrics" },
+        {
+          type: "request_ref",
+          requestId: reqId,
+          action: "create",
+          status: "requested",
+        },
+      ],
+      mentions: [],
+    };
+    const futureBlockMsgRaw = {
+      ...reqMsgRaw,
+      id: "88888888-8888-4888-8888-888888888882",
+      sequence: "11",
+      kind: "future_artefact_kind",
+      requestId: null,
+      correlationId: null,
+      blocks: [
+        { type: "text", text: "Attached artefact" },
+        { type: "artefact_ref", artefactId: "aaaa" },
+        { type: "handoff_ref", handoffId: "bbbb" },
+      ],
+    };
+
+    const parsedReq = parseConversationMessage(reqMsgRaw);
+    expect(parsedReq?.status).toBe("live");
+    if (parsedReq !== undefined && parsedReq.status === "live") {
+      expect(parsedReq.kind).toBe("request");
+      expect(parsedReq.requestId).toBe(reqId);
+      expect(parsedReq.blocks).toEqual([
+        { type: "text", text: "Deploy release\n\nCheck metrics" },
+        {
+          type: "request_ref",
+          requestId: reqId,
+          action: "create",
+          status: "requested",
+        },
+      ]);
+      expect(canViewerDeleteMessage(SAMPLE_VIEW, parsedReq)).toBe(false);
+    }
+
+    for (const nonMsgKind of ["request", "response", "event"] as const) {
+      const m = parseConversationMessage({
+        ...reqMsgRaw,
+        kind: nonMsgKind,
+      });
+      expect(m).toBeDefined();
+      if (m !== undefined) {
+        expect(canViewerDeleteMessage(SAMPLE_VIEW, m)).toBe(false);
+      }
+    }
+
+    const parsedFuture = parseConversationMessage(futureBlockMsgRaw);
+    expect(parsedFuture?.status).toBe("live");
+    if (parsedFuture !== undefined && parsedFuture.status === "live") {
+      expect(parsedFuture.kind).toBe("message");
+      expect(parsedFuture.blocks).toEqual([
+        { type: "text", text: "Attached artefact" },
+        { type: "unsupported", rawType: "artefact_ref" },
+        { type: "unsupported", rawType: "handoff_ref" },
+      ]);
+    }
+
+    const shell = parseWorkspaceShellResponse({
+      workspace: SAMPLE_VIEW.workspace,
+      viewer: SAMPLE_VIEW.viewer,
+      channels: SAMPLE_VIEW.channels,
+      discoverableChannels: [],
+      directMessages: [],
+      participants: [],
+      activeChannel: SAMPLE_VIEW.activeChannel,
+      activeConversation: null,
+      messages: [reqMsgRaw, futureBlockMsgRaw],
+    });
+    expect(shell).toBeDefined();
+    expect(shell?.messages).toHaveLength(2);
+
+    const thread = parseListThreadMessagesResponse({
+      root: reqMsgRaw,
+      replies: [futureBlockMsgRaw],
+      hasMore: false,
+      nextAfterSequence: null,
+    });
+    expect(thread).toBeDefined();
+    expect(thread?.replies).toHaveLength(1);
+
+    const search = parseSearchMessagesResponse({
+      query: "artefact",
+      hits: [
+        {
+          messageId: futureBlockMsgRaw.id,
+          conversationId: futureBlockMsgRaw.conversationId,
+          conversationKind: "public_channel",
+          channelSlug: "general",
+          channelName: "General",
+          senderParticipantId: futureBlockMsgRaw.senderParticipantId,
+          senderDisplayName: futureBlockMsgRaw.senderDisplayName,
+          sequence: futureBlockMsgRaw.sequence,
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          postedAt: futureBlockMsgRaw.postedAt,
+          editedAt: null,
+          kind: "future_artefact_kind",
+          requestId: null,
+          correlationId: null,
+          causationId: null,
+          snippet: "Attached artefact",
+          blocks: futureBlockMsgRaw.blocks,
+          mentions: [],
+        },
+      ],
+    });
+    expect(search).toBeDefined();
+    expect(search?.hits[0]?.blocks[1]).toEqual({
+      type: "unsupported",
+      rawType: "artefact_ref",
+    });
   });
 });

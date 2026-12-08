@@ -6,6 +6,7 @@ import {
   validateOAuthAuthorize,
   type ParticipantScopeDto,
 } from "./api-client";
+import { isParticipantScopeDto } from "./connections-model";
 import {
   buildClearPendingOAuthCookieOptions,
   computePendingOAuthRequestFingerprint,
@@ -53,15 +54,6 @@ function readRequiredString(
 ): string | undefined {
   const value = record[key];
   return typeof value === "string" && value !== "" ? value : undefined;
-}
-
-function isParticipantScope(value: unknown): value is ParticipantScopeDto {
-  return (
-    value === "messages:send" ||
-    value === "messages:read" ||
-    value === "channels:write" ||
-    value === "conversations:write"
-  );
 }
 
 function withClearedOAuthCookie(response: NextResponse): NextResponse {
@@ -343,7 +335,7 @@ export async function handleOAuthDecisionPost(
   }
   const chosenScopes: ParticipantScopeDto[] = [];
   for (const item of rawScopes) {
-    if (!isParticipantScope(item) || !validated.data.scopes.includes(item)) {
+    if (!isParticipantScopeDto(item) || !validated.data.scopes.includes(item)) {
       return jsonError(
         400,
         "INVALID_INPUT",

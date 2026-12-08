@@ -4,6 +4,7 @@ import {
   listConnectionCredentials,
   type ParticipantScopeDto,
 } from "../../../../../../../lib/api-client";
+import { isParticipantScopeDto } from "../../../../../../../lib/connections-model";
 import { UUID_PATTERN } from "../../../../../../../lib/return-url";
 import {
   jsonError,
@@ -23,15 +24,6 @@ interface ConnectionCredentialsRouteParams {
     readonly workspaceSlug: string;
     readonly connectionId: string;
   }>;
-}
-
-function isParticipantScope(value: unknown): value is ParticipantScopeDto {
-  return (
-    value === "messages:send" ||
-    value === "messages:read" ||
-    value === "channels:write" ||
-    value === "conversations:write"
-  );
 }
 
 export async function GET(
@@ -100,7 +92,7 @@ export async function POST(
 
   const scopes: ParticipantScopeDto[] = [];
   for (const item of body.scopes) {
-    if (!isParticipantScope(item)) {
+    if (!isParticipantScopeDto(item)) {
       return jsonError(
         400,
         "INVALID_INPUT",
