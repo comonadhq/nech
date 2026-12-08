@@ -10,32 +10,32 @@ VARIABLES
   connActive,
   codeState,
   familyRevoked,
+  revokedBy,
   gen,
   refreshState,
   accessState,
+  tokenKind,
   grantedScope,
-  mcpAuthBypass,
-  crossClientRevoked,
-  scopeEscalated,
-  rotatedToPat
+  mcpAccepted
 
 vars == <<
   connActive,
   codeState,
   familyRevoked,
+  revokedBy,
   gen,
   refreshState,
   accessState,
+  tokenKind,
   grantedScope,
-  mcpAuthBypass,
-  crossClientRevoked,
-  scopeEscalated,
-  rotatedToPat
+  mcpAccepted
 >>
 
 CodeStates == {"unused", "exchanged", "burned"}
 RefreshStates == {"none", "live", "rotated", "revoked"}
 AccessStates == {"none", "live", "shortened", "revoked"}
+TokenKinds == {"none", "mcp", "pat"}
+Revokers == {"none", "replay_code", "replay_refresh", "admin"} \cup Clients
 ScopeLevels == 0..2
 
 RevokeAllRefresh(rs) ==
@@ -48,14 +48,13 @@ Init ==
   /\ connActive = TRUE
   /\ codeState = "unused"
   /\ familyRevoked = FALSE
+  /\ revokedBy = "none"
   /\ gen = 0
   /\ refreshState = [g \in 1..MaxGen |-> "none"]
   /\ accessState = [g \in 1..MaxGen |-> "none"]
+  /\ tokenKind = [g \in 1..MaxGen |-> "none"]
   /\ grantedScope = [g \in 1..MaxGen |-> 0]
-  /\ mcpAuthBypass = FALSE
-  /\ crossClientRevoked = FALSE
-  /\ scopeEscalated = FALSE
-  /\ rotatedToPat = FALSE
+  /\ mcpAccepted = {}
 
 ExchangeCodeValid(c) ==
   /\ c = OwnerClient
@@ -65,32 +64,28 @@ ExchangeCodeValid(c) ==
   /\ gen' = 1
   /\ refreshState' = [refreshState EXCEPT ![1] = "live"]
   /\ accessState' = [accessState EXCEPT ![1] = "live"]
+  /\ tokenKind' = [tokenKind EXCEPT ![1] = "mcp"]
   /\ grantedScope' = [grantedScope EXCEPT ![1] = 2]
-  /\ UNCHANGED <<
-       connActive, familyRevoked, mcpAuthBypass,
-       crossClientRevoked, scopeEscalated, rotatedToPat
-     >>
+  /\ UNCHANGED <<connActive, familyRevoked, revokedBy, mcpAccepted>>
 
 ExchangeCodeInvalid(c) ==
   /\ c \in Clients
   /\ codeState = "unused"
   /\ codeState' = "burned"
   /\ UNCHANGED <<
-       connActive, familyRevoked, gen, refreshState, accessState,
-       grantedScope, mcpAuthBypass, crossClientRevoked,
-       scopeEscalated, rotatedToPat
+       connActive, familyRevoked, revokedBy, gen,
+       refreshState, accessState, tokenKind, grantedScope, mcpAccepted
      >>
 
 ReplayCode ==
   /\ codeState = "exchanged"
   /\ ~familyRevoked
   /\ familyRevoked' = TRUE
+  /\ revokedBy' = "replay_code"
   /\ refreshState' = RevokeAllRefresh(refreshState)
   /\ accessState' = RevokeAllAccess(accessState)
-  /\ UNCHANGED <<
-       connActive, codeState, gen, grantedScope, mcpAuthBypass,
-       crossClientRevoked, scopeEscalated, rotatedToPat
-     >>
+  /\ mcpAccepted' = {}
+  /\ UNCHANGED <<connActive, codeState, gen, tokenKind, grantedScope>>
 
 RefreshValid(c, nextScope) ==
   /\ c = OwnerClient
@@ -104,12 +99,9 @@ RefreshValid(c, nextScope) ==
      IN /\ gen' = nextG
         /\ refreshState' = [refreshState EXCEPT ![gen] = "rotated", ![nextG] = "live"]
         /\ accessState' = [accessState EXCEPT ![gen] = "shortened", ![nextG] = "live"]
+        /\ tokenKind' = [tokenKind EXCEPT ![nextG] = "mcp"]
         /\ grantedScope' = [grantedScope EXCEPT ![nextG] = nextScope]
-        /\ scopeEscalated' = (scopeEscalated \/ (nextScope > grantedScope[gen]))
-  /\ UNCHANGED <<
-       connActive, codeState, familyRevoked, mcpAuthBypass,
-       crossClientRevoked, rotatedToPat
-     >>
+  /\ UNCHANGED <<connActive, codeState, familyRevoked, revokedBy, mcpAccepted>>
 
 RefreshEscalateDenied(c, nextScope) ==
   /\ c = OwnerClient
@@ -127,12 +119,11 @@ RefreshReplay(g) ==
   /\ refreshState[g] = "rotated"
   /\ ~familyRevoked
   /\ familyRevoked' = TRUE
+  /\ revokedBy' = "replay_refresh"
   /\ refreshState' = RevokeAllRefresh(refreshState)
   /\ accessState' = RevokeAllAccess(accessState)
-  /\ UNCHANGED <<
-       connActive, codeState, gen, grantedScope, mcpAuthBypass,
-       crossClientRevoked, scopeEscalated, rotatedToPat
-     >>
+  /\ mcpAccepted' = {}
+  /\ UNCHANGED <<connActive, codeState, gen, tokenKind, grantedScope>>
 
 ClientRevoke(c) ==
   /\ c \in Clients
@@ -140,52 +131,55 @@ ClientRevoke(c) ==
   /\ ~familyRevoked
   /\ IF c = OwnerClient
      THEN /\ familyRevoked' = TRUE
+          /\ revokedBy' = c
           /\ refreshState' = RevokeAllRefresh(refreshState)
           /\ accessState' = RevokeAllAccess(accessState)
-          /\ UNCHANGED crossClientRevoked
-     ELSE /\ UNCHANGED <<familyRevoked, refreshState, accessState, crossClientRevoked>>
-  /\ UNCHANGED <<
-       connActive, codeState, gen, grantedScope, mcpAuthBypass,
-       scopeEscalated, rotatedToPat
-     >>
+          /\ mcpAccepted' = {}
+     ELSE /\ UNCHANGED <<familyRevoked, revokedBy, refreshState, accessState, mcpAccepted>>
+  /\ UNCHANGED <<connActive, codeState, gen, tokenKind, grantedScope>>
 
 AdminRevokeCredential(g) ==
   /\ g \in 1..MaxGen
   /\ g <= gen
   /\ accessState[g] \in {"live", "shortened"}
   /\ familyRevoked' = TRUE
+  /\ revokedBy' = "admin"
   /\ refreshState' = RevokeAllRefresh(refreshState)
   /\ accessState' = RevokeAllAccess(accessState)
-  /\ UNCHANGED <<
-       connActive, codeState, gen, grantedScope, mcpAuthBypass,
-       crossClientRevoked, scopeEscalated, rotatedToPat
-     >>
+  /\ mcpAccepted' = {}
+  /\ UNCHANGED <<connActive, codeState, gen, tokenKind, grantedScope>>
 
 RevokeConnection ==
   /\ connActive
   /\ connActive' = FALSE
+  /\ mcpAccepted' = {}
   /\ UNCHANGED <<
-       codeState, familyRevoked, gen, refreshState, accessState,
-       grantedScope, mcpAuthBypass, crossClientRevoked,
-       scopeEscalated, rotatedToPat
+       codeState, familyRevoked, revokedBy, gen,
+       refreshState, accessState, tokenKind, grantedScope
      >>
 
 CallMcp(g) ==
   /\ g \in 1..MaxGen
   /\ g <= gen
-  /\ LET allowed == connActive /\ ~familyRevoked /\ accessState[g] \in {"live", "shortened"}
-     IN /\ mcpAuthBypass' = (mcpAuthBypass \/ (allowed /\ (~connActive \/ familyRevoked \/ accessState[g] = "revoked")))
+  /\ IF connActive /\ accessState[g] \in {"live", "shortened"}
+     THEN mcpAccepted' = mcpAccepted \cup {g}
+     ELSE mcpAccepted' = mcpAccepted \ {g}
   /\ UNCHANGED <<
-       connActive, codeState, familyRevoked, gen, refreshState,
-       accessState, grantedScope, crossClientRevoked,
-       scopeEscalated, rotatedToPat
+       connActive, codeState, familyRevoked, revokedBy, gen,
+       refreshState, accessState, tokenKind, grantedScope
      >>
 
 AttemptRotateMcpAsPat(g) ==
   /\ g \in 1..MaxGen
   /\ g <= gen
   /\ accessState[g] \in {"live", "shortened"}
-  /\ UNCHANGED vars
+  /\ IF tokenKind[g] = "pat"
+     THEN tokenKind' = [tokenKind EXCEPT ![g] = "pat"]
+     ELSE UNCHANGED tokenKind
+  /\ UNCHANGED <<
+       connActive, codeState, familyRevoked, revokedBy, gen,
+       refreshState, accessState, grantedScope, mcpAccepted
+     >>
 
 StutterTerminal ==
   /\ (familyRevoked \/ ~connActive \/ codeState = "burned")
@@ -216,14 +210,13 @@ TypeOK ==
   /\ connActive \in BOOLEAN
   /\ codeState \in CodeStates
   /\ familyRevoked \in BOOLEAN
+  /\ revokedBy \in Revokers
   /\ gen \in 0..MaxGen
   /\ refreshState \in [1..MaxGen -> RefreshStates]
   /\ accessState \in [1..MaxGen -> AccessStates]
+  /\ tokenKind \in [1..MaxGen -> TokenKinds]
   /\ grantedScope \in [1..MaxGen -> ScopeLevels]
-  /\ mcpAuthBypass \in BOOLEAN
-  /\ crossClientRevoked \in BOOLEAN
-  /\ scopeEscalated \in BOOLEAN
-  /\ rotatedToPat \in BOOLEAN
+  /\ mcpAccepted \subseteq (1..MaxGen)
 
 SingleUseCodeAndReplayKillsFamily ==
   /\ (codeState = "burned" => gen = 0)
@@ -238,16 +231,19 @@ AtMostOneLiveRefresh ==
   Cardinality({g \in 1..MaxGen : refreshState[g] = "live"}) <= 1
 
 MonotonicScopeDownscope ==
-  \A g \in 2..MaxGen :
-    grantedScope[g] > 0 => grantedScope[g] <= grantedScope[g - 1]
+  /\ grantedScope[1] <= 2
+  /\ (\A g \in 2..MaxGen :
+        grantedScope[g] > 0 => grantedScope[g] <= grantedScope[g - 1])
 
-CrossClientCannotRevoke == ~crossClientRevoked
+CrossClientCannotRevoke ==
+  revokedBy \notin (Clients \ {OwnerClient})
 
-NoMcpAuthBypass == ~mcpAuthBypass
+NoMcpAuthBypass ==
+  \A g \in mcpAccepted :
+    connActive /\ ~familyRevoked /\ accessState[g] \in {"live", "shortened"}
 
-NoScopeEscalation == ~scopeEscalated
-
-NoPatRotationFromMcp == ~rotatedToPat
+NoPatRotationFromMcp ==
+  \A g \in 1..MaxGen : tokenKind[g] # "pat"
 
 FamilyRevocationIsPermanent == [][familyRevoked => familyRevoked']_vars
 

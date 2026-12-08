@@ -28,8 +28,10 @@ import {
 } from "@nech/db";
 import {
   canonicalizeOAuthResource,
+  parseApproveOAuthCommand,
   validateOAuthRedirectUri,
   type ApproveOAuthCommand,
+  type ApproveOAuthInput,
   type OAuthRedirectValidationResult,
   type OAuthTargetValidationError,
 } from "@nech/domain";
@@ -42,6 +44,16 @@ type AssertNotAssignable<Target, Source> = [Source] extends [Target]
 export type ValidateOAuthRedirectUriWitness = AssertAssignable<
   (raw: string) => OAuthRedirectValidationResult,
   typeof validateOAuthRedirectUri
+>;
+
+export type ParseApproveOAuthCommandWitness = AssertAssignable<
+  (
+    value: ApproveOAuthInput,
+  ) => import("effect").Effect.Effect<
+    ApproveOAuthCommand,
+    import("@nech/domain").InvalidInput
+  >,
+  typeof parseApproveOAuthCommand
 >;
 
 export type CanonicalizeOAuthResourceWitness = AssertAssignable<

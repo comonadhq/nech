@@ -117,10 +117,24 @@
     },
     "objects": [
       {
-        "name": "OAuthRedirectValidationResult",
+        "name": "ApproveOAuthInput",
         "link": {
           "path": "packages/domain/src/oauth.ts",
-          "symbol": "OAuthRedirectValidationResult"
+          "symbol": "ApproveOAuthInput"
+        }
+      },
+      {
+        "name": "ApproveOAuthCommand",
+        "link": {
+          "path": "packages/domain/src/oauth.ts",
+          "symbol": "ApproveOAuthCommand"
+        }
+      },
+      {
+        "name": "ConnectionId",
+        "link": {
+          "path": "packages/auth/src/principal.ts",
+          "symbol": "ConnectionId"
         }
       },
       {
@@ -175,12 +189,12 @@
     ],
     "arrows": [
       {
-        "name": "validateOAuthRedirectUri",
-        "from": "OAuthRedirectValidationResult",
-        "to": "OAuthRedirectValidationResult",
+        "name": "parseApproveOAuthCommand",
+        "from": "ApproveOAuthInput",
+        "to": "ApproveOAuthCommand",
         "link": {
           "path": "packages/domain/src/oauth.ts",
-          "symbol": "validateOAuthRedirectUri"
+          "symbol": "parseApproveOAuthCommand"
         },
         "effects": []
       },
@@ -216,7 +230,7 @@
       },
       {
         "name": "listSigningSecrets",
-        "from": "SigningSecretMetadata",
+        "from": "ConnectionId",
         "to": "SigningSecretMetadata",
         "link": {
           "path": "packages/db/src/connections.ts",
@@ -343,7 +357,6 @@
       "MonotonicScopeDownscope",
       "CrossClientCannotRevoke",
       "NoMcpAuthBypass",
-      "NoScopeEscalation",
       "NoPatRotationFromMcp"
     ],
     "properties": [
