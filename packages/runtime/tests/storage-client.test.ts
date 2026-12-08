@@ -510,5 +510,26 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
     if (!boundedSlow.ok) {
       expect(boundedSlow.error._tag).toBe("StorageUnavailable");
     }
+    const expiredDelete = await stubStore.deleteObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      { timeoutMs: 0 },
+    );
+    expect(expiredDelete).toEqual({
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "storage request time budget exceeded",
+      },
+    });
+    const boundedSlowDelete = await stubStore.deleteObject(
+      ARTEFACT_BUCKET,
+      "slow",
+      { timeoutMs: 50 },
+    );
+    expect(boundedSlowDelete.ok).toBe(false);
+    if (!boundedSlowDelete.ok) {
+      expect(boundedSlowDelete.error._tag).toBe("StorageUnavailable");
+    }
   });
 });

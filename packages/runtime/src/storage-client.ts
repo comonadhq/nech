@@ -65,6 +65,7 @@ export interface ArtefactObjectStoreClient {
   deleteObject(
     bucket: string,
     objectKey: string,
+    options?: ArtefactObjectStoreRequestOptions,
   ): Promise<Result<void, ArtefactObjectStoreError>>;
 }
 
@@ -564,11 +565,14 @@ export function createSupabaseArtefactObjectStore(
     async deleteObject(
       bucket: string,
       objectKey: string,
+      options?: ArtefactObjectStoreRequestOptions,
     ): Promise<Result<void, ArtefactObjectStoreError>> {
       const checkedBucket = validateBucketName(bucket);
       if (!checkedBucket.ok) return checkedBucket;
       const checkedKey = validateObjectKey(objectKey);
       if (!checkedKey.ok) return checkedKey;
+      const timeoutOpts = resolveRequestTimeoutOptions(options?.timeoutMs);
+      if (!timeoutOpts.ok) return timeoutOpts;
 
       const res = await runConfiguredStorageRequest(
         config.origin,
@@ -578,7 +582,7 @@ export function createSupabaseArtefactObjectStore(
           headers: baseHeaders,
           secretSentinels: sentinels,
         },
-        { maxResponseBytes: 65_536, ca: config.ca },
+        { maxResponseBytes: 65_536, ca: config.ca, ...timeoutOpts.value },
       );
       if (!res.ok) {
         return { ok: false, error: mapEgressFailure(res.error, sentinels) };

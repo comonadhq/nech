@@ -1162,5 +1162,77 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     expect(sweepRes.ready).toBe(1);
     expect(observedGetTimeouts).toEqual([12_000, 10_000, 8_000]);
     expect(observedPutTimeouts).toEqual([6_000]);
+
+    const observedDeleteTimeouts: (number | undefined)[] = [];
+    let cleanupClockMs = 3_000_000;
+    const uploadTimeoutStore: ArtefactObjectStoreService = {
+      ensurePrivateBucket: () => Effect.void,
+      getObject: () =>
+        Effect.succeed({
+          bytes: payloadBytes,
+          contentType: "text/plain",
+        }),
+      putObject: () => {
+        cleanupClockMs = 3_045_000;
+        return Effect.fail(
+          new StorageUnavailable({ reason: "upload timed out at budget edge" }),
+        );
+      },
+      deleteObject: (
+        _bucket,
+        _key,
+        options?: { readonly timeoutMs?: number | undefined },
+      ) => {
+        observedDeleteTimeouts.push(options?.timeoutMs);
+        return Effect.void;
+      },
+    };
+    const cleanupEnvLayer = Layer.mergeAll(
+      Layer.succeed(HandoffExportUnitOfWork, uowService),
+      Layer.succeed(ArtefactObjectStore, uploadTimeoutStore),
+      Layer.succeed(HandoffExportEnvironment, {
+        ...DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+        nowMs: () => cleanupClockMs,
+        defaultBudgetMs: 45_000,
+      }),
+    );
+
+    const uploadFailRes = await Effect.runPromise(
+      handoffExportPipeline({
+        workspaceId: wsId,
+        handoffExportId: exportId,
+      }).pipe(Effect.provide(cleanupEnvLayer)),
+    );
+    expect(uploadFailRes.outcome).toBe("requeued");
+    expect(observedDeleteTimeouts).toEqual([5_000]);
+
+    observedDeleteTimeouts.length = 0;
+    cleanupClockMs = 4_000_000;
+    const exhaustedCleanupStore: ArtefactObjectStoreService = {
+      ...uploadTimeoutStore,
+      putObject: () => {
+        cleanupClockMs = 4_050_000;
+        return Effect.fail(
+          new StorageUnavailable({ reason: "upload stalled past cleanup cap" }),
+        );
+      },
+    };
+    const exhaustedCleanupLayer = Layer.mergeAll(
+      Layer.succeed(HandoffExportUnitOfWork, uowService),
+      Layer.succeed(ArtefactObjectStore, exhaustedCleanupStore),
+      Layer.succeed(HandoffExportEnvironment, {
+        ...DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+        nowMs: () => cleanupClockMs,
+        defaultBudgetMs: 45_000,
+      }),
+    );
+    const exhaustedRes = await Effect.runPromise(
+      handoffExportPipeline({
+        workspaceId: wsId,
+        handoffExportId: exportId,
+      }).pipe(Effect.provide(exhaustedCleanupLayer)),
+    );
+    expect(exhaustedRes.outcome).toBe("requeued");
+    expect(observedDeleteTimeouts).toEqual([]);
   });
 });

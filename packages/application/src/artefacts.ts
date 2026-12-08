@@ -141,6 +141,7 @@ export interface ArtefactObjectStoreService {
   readonly deleteObject: (
     bucket: string,
     objectKey: string,
+    options?: StorageRequestOptions,
   ) => Effect.Effect<void, StorageUnavailable>;
 }
 

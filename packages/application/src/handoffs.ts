@@ -496,6 +496,8 @@ export class HandoffExportEnvironment extends Context.Service<
   HandoffExportEnvironmentService
 >()("@nech/application/HandoffExportEnvironment") {}
 
+export const HANDOFF_EXPORT_CLEANUP_BUDGET_MS = 5_000;
+
 export const DEFAULT_HANDOFF_EXPORT_ENVIRONMENT: HandoffExportEnvironmentService =
   {
     nowMs: () => Date.now(),
@@ -732,7 +734,10 @@ export function claimAndBuildHandoffExport(
               handoffExportId: input.handoffExportId,
               leaseToken: claim.leaseToken,
               resultStatus: "retry",
-              errorReason: "STORAGE_TRANSIENT_UNAVAILABLE",
+              errorReason:
+                deadlineMs - env.nowMs() <= 0
+                  ? "EXPORT_TIME_BUDGET_EXCEEDED"
+                  : "STORAGE_TRANSIENT_UNAVAILABLE",
               redactedItemCount: context.items.filter((i) => i.redacted).length,
               retryDelaySeconds,
             } as const;
@@ -1006,14 +1011,26 @@ export function commitHandoffExport(
       );
     }
 
+    const readNowMs = decision.readNowMs ?? (() => Date.now());
+    const cleanupDeadlineMs =
+      decision.deadlineMs + HANDOFF_EXPORT_CLEANUP_BUDGET_MS;
     const cleanupOrphanBestEffort = (
       objectKey: string,
-    ): Effect.Effect<void, never> =>
-      objectStore
-        .deleteObject(ARTEFACT_BUCKET, objectKey)
+    ): Effect.Effect<void, never> => {
+      const cleanupRemainingMs = Math.min(
+        HANDOFF_EXPORT_CLEANUP_BUDGET_MS,
+        cleanupDeadlineMs - readNowMs(),
+      );
+      if (cleanupRemainingMs <= 0) {
+        return Effect.void;
+      }
+      return objectStore
+        .deleteObject(ARTEFACT_BUCKET, objectKey, {
+          timeoutMs: cleanupRemainingMs,
+        })
         .pipe(Effect.catch(() => Effect.void));
+    };
 
-    const readNowMs = decision.readNowMs ?? (() => Date.now());
     const bucketRemainingMs = decision.deadlineMs - readNowMs();
     if (bucketRemainingMs <= 0) {
       return yield* commitFailureStatus(
@@ -1088,7 +1105,9 @@ export function commitHandoffExport(
           }
           return yield* commitFailureStatus(
             "retry",
-            "STORAGE_UPLOAD_TRANSIENT",
+            decision.deadlineMs - readNowMs() <= 0
+              ? "EXPORT_TIME_BUDGET_EXCEEDED"
+              : "STORAGE_UPLOAD_TRANSIENT",
             decision.redactedItemCount,
             decision.retryDelaySeconds,
           );

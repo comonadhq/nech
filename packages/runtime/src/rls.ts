@@ -1873,9 +1873,9 @@ export function makeArtefactObjectStoreService(
         ),
       ),
 
-    deleteObject: (bucket, objectKey) =>
+    deleteObject: (bucket, objectKey, options) =>
       Effect.tryPromise({
-        try: () => client.deleteObject(bucket, objectKey),
+        try: () => client.deleteObject(bucket, objectKey, options),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>
