@@ -413,6 +413,7 @@ export interface CompleteHandoffExportInputRecord {
   readonly retryDelaySeconds: number;
   readonly usedMessagesRead?: boolean | undefined;
   readonly usedArtefactsRead?: boolean | undefined;
+  readonly usedSourceConversationIds?: readonly ConversationId[] | undefined;
 }
 
 export interface CompleteHandoffExportResult {
@@ -3024,6 +3025,10 @@ export async function completeHandoffExportInTx(
   tx: RlsTx,
   input: CompleteHandoffExportInputRecord,
 ): Promise<Result<CompleteHandoffExportResult, StorageFailure>> {
+  const usedSourceConvLiteral =
+    input.usedSourceConversationIds === undefined
+      ? null
+      : `{${input.usedSourceConversationIds.join(",")}}`;
   try {
     const rows = await tx.execute(sql`
       select
@@ -3047,7 +3052,8 @@ export async function completeHandoffExportInTx(
         ${input.errorReason}::text,
         ${input.retryDelaySeconds}::integer,
         ${input.usedMessagesRead ?? false}::boolean,
-        ${input.usedArtefactsRead ?? false}::boolean
+        ${input.usedArtefactsRead ?? false}::boolean,
+        ${usedSourceConvLiteral}::uuid[]
       )
     `);
     const first = rows[0];

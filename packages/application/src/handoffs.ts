@@ -2,6 +2,7 @@ import {
   computeSha256Hex,
   generateArtefactId,
   generateArtefactVersionId,
+  parseConversationId,
   type ArtefactId,
   type ArtefactVersionId,
   type ConversationId,
@@ -428,6 +429,7 @@ export interface CompleteHandoffExportCommand {
   readonly retryDelaySeconds: number;
   readonly usedMessagesRead?: boolean | undefined;
   readonly usedArtefactsRead?: boolean | undefined;
+  readonly usedSourceConversationIds?: readonly ConversationId[] | undefined;
 }
 
 export interface CompleteHandoffExportOutcome {
@@ -530,6 +532,7 @@ export type HandoffExportDecision =
       readonly retryDelaySeconds: number;
       readonly usedMessagesRead: boolean;
       readonly usedArtefactsRead: boolean;
+      readonly usedSourceConversationIds: readonly ConversationId[];
     }
   | {
       readonly kind: "commit_failure";
@@ -781,6 +784,25 @@ export function claimAndBuildHandoffExport(
       } as const;
     }
 
+    const usedSourceConvSet = new Set<ConversationId>();
+    for (const item of manifestItems) {
+      if (!item.redacted || item.reason !== "access_lost") {
+        const rawSourceId = item.sourceConversationId;
+        if (rawSourceId !== undefined) {
+          const parsedSourceId = parseConversationId(rawSourceId);
+          if (!parsedSourceId.ok) {
+            return yield* Effect.fail(
+              new StorageUnavailable({
+                reason: "corrupt sourceConversationId in export context",
+              }),
+            );
+          }
+          usedSourceConvSet.add(parsedSourceId.value);
+        }
+      }
+    }
+    const usedSourceConversationIds = [...usedSourceConvSet].sort();
+
     return {
       kind: "commit_ready",
       workspaceId: input.workspaceId,
@@ -797,11 +819,16 @@ export function claimAndBuildHandoffExport(
       redactedItemCount: built.value.redactedItemCount,
       retryDelaySeconds,
       usedMessagesRead: manifestItems.some(
-        (item) => item.itemKind === "message" && !item.redacted,
+        (item) =>
+          item.itemKind === "message" &&
+          (!item.redacted || item.reason !== "access_lost"),
       ),
       usedArtefactsRead: manifestItems.some(
-        (item) => item.itemKind === "artefact_version" && !item.redacted,
+        (item) =>
+          item.itemKind === "artefact_version" &&
+          (!item.redacted || item.reason !== "access_lost"),
       ),
+      usedSourceConversationIds,
     } as const;
   });
 }
@@ -984,6 +1011,7 @@ export function commitHandoffExport(
             retryDelaySeconds: decision.retryDelaySeconds,
             usedMessagesRead: decision.usedMessagesRead,
             usedArtefactsRead: decision.usedArtefactsRead,
+            usedSourceConversationIds: decision.usedSourceConversationIds,
           })
           .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
 

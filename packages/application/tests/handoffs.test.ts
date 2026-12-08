@@ -553,6 +553,9 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     expect(Buffer.compare(dec1.archiveBytes, dec2.archiveBytes)).toBe(0);
     expect(dec1.archiveSha256).toBe(dec2.archiveSha256);
     expect(dec1.manifestSha256).toBe(dec2.manifestSha256);
+    expect(dec1.usedSourceConversationIds).toEqual([convId]);
+    expect(dec1.usedMessagesRead).toBe(false);
+    expect(dec1.usedArtefactsRead).toBe(true);
 
     const parsedZip = readDeterministicZip(dec1.archiveBytes);
     expect(parsedZip.ok).toBe(true);
@@ -603,6 +606,10 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     expect(completedCommands[completedCommands.length - 1]?.resultStatus).toBe(
       "ready",
     );
+    expect(
+      completedCommands[completedCommands.length - 1]
+        ?.usedSourceConversationIds,
+    ).toEqual([convId]);
     expect(storedObjects.size).toBe(2);
 
     const readyEvents: { workspaceId: string; artefactVersionId: string }[] =

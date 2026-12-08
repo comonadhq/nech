@@ -1319,4 +1319,299 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
       });
     }
   });
+
+  test("rejects export commit when requester loses source-conversation membership between load and commit", async () => {
+    const srcConvId = must(parseConversationId(randomUUID()));
+    const revokedBeforeLoadConvId = must(parseConversationId(randomUUID()));
+    const memberPartId = must(parseParticipantId(randomUUID()));
+    const memberConnId = randomUUID();
+    const memberCredId = randomUUID();
+    const memberToken = `nech_pat_${randomUUID().replace(/-/g, "")}778899`;
+
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${memberPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Source Member Agent')`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+      (${memberConnId}::uuid, ${wsAId}::uuid, ${memberPartId}::uuid, 'mcp', 'chatgpt')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
+      (${memberCredId}::uuid, ${wsAId}::uuid, ${memberPartId}::uuid, ${memberConnId}::uuid, 'machine', ${hashBearerToken(memberToken)}, array['handoffs:read', 'messages:read', 'artefacts:read'])`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${srcConvId}::uuid, ${wsAId}::uuid, 'private_channel'),
+      (${revokedBeforeLoadConvId}::uuid, ${wsAId}::uuid, 'private_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
+      (${srcConvId}::uuid, ${wsAId}::uuid, ${`priv-toctou-${randomUUID().slice(0, 8)}`}, 'Private TOCTOU', 'Source TOCTOU test'),
+      (${revokedBeforeLoadConvId}::uuid, ${wsAId}::uuid, ${`priv-pre-${randomUUID().slice(0, 8)}`}, 'Private Pre-Revoked', 'Pre-revoked source test')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsAId}::uuid, ${returnConvId}::uuid, ${memberPartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${srcConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${srcConvId}::uuid, ${memberPartId}::uuid, 'member'),
+      (${wsAId}::uuid, ${revokedBeforeLoadConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+      (${wsAId}::uuid, ${revokedBeforeLoadConvId}::uuid, ${memberPartId}::uuid, 'member')`;
+
+    const memberAuth = await authenticateBearerToken(
+      lookupStore,
+      memberToken,
+      wsAId,
+    );
+    expect(memberAuth.ok).toBe(true);
+    if (!memberAuth.ok) return;
+
+    const srcMsg = await appendMessage(rlsDb, owner, {
+      conversationId: srcConvId,
+      idempotencyKey: must(parseIdempotencyKey(`toctou-msg-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "PRIVATE SOURCE SECRET" }],
+    });
+    const preRevokedMsg = await appendMessage(rlsDb, owner, {
+      conversationId: revokedBeforeLoadConvId,
+      idempotencyKey: must(parseIdempotencyKey(`pre-msg-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "PRE-REVOKED SOURCE SECRET" }],
+    });
+    expect(srcMsg.ok && preRevokedMsg.ok).toBe(true);
+    if (!srcMsg.ok || !preRevokedMsg.ok) return;
+
+    const singleSourceHandoff = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: memberPartId,
+      requestId: null,
+      title: "TOCTOU single source handoff",
+      objective: "Block publish when source membership drops",
+      summary: "Summary",
+      expectedResult: "Fails closed",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: srcConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`toctou-ho-${randomUUID()}`)),
+    });
+    expect(singleSourceHandoff.ok).toBe(true);
+    if (!singleSourceHandoff.ok) return;
+
+    const expSingle = await requestHandoffExport(rlsDb, memberAuth.value, {
+      handoffId: singleSourceHandoff.value.handoff.id,
+      idempotencyKey: must(parseIdempotencyKey(`toctou-exp1-${randomUUID()}`)),
+    });
+    expect(expSingle.ok).toBe(true);
+    if (!expSingle.ok) return;
+
+    const wp1 = await authorizeWorkerHandoffExport(
+      exportLookup,
+      wsAId,
+      expSingle.value.export.id,
+    );
+    expect(wp1.ok).toBe(true);
+    if (!wp1.ok) return;
+
+    const claim1 = await claimHandoffExport(workerDb, wp1.value, 90);
+    expect(claim1.ok && claim1.value.kind === "claimed").toBe(true);
+    if (!claim1.ok || claim1.value.kind !== "claimed") return;
+
+    const ctx1 = await loadHandoffExportContext(
+      workerDb,
+      wp1.value,
+      claim1.value.claim.leaseToken,
+    );
+    expect(ctx1).toMatchObject({ ok: true, value: { kind: "ok" } });
+    if (!ctx1.ok || ctx1.value.kind !== "ok") return;
+    expect(ctx1.value.context.items[0]?.redacted).toBe(false);
+
+    await admin`update public.conversation_members
+       set revoked_at = now()
+     where workspace_id = ${wsAId}::uuid
+       and conversation_id = ${srcConvId}::uuid
+       and participant_id = ${memberPartId}::uuid`;
+
+    const commitRevokedDefault = await completeHandoffExport(
+      workerDb,
+      wp1.value,
+      {
+        handoffExportId: expSingle.value.export.id,
+        leaseToken: claim1.value.claim.leaseToken,
+        resultStatus: "ready",
+        artefactId: generateArtefactId(),
+        versionId: generateArtefactVersionId(),
+        title: "Revoked Source Member Export",
+        filename: "revoked-source.zip",
+        manifestSha256: "a".repeat(64),
+        archiveSha256: "b".repeat(64),
+        archiveSizeBytes: 256,
+        redactedItemCount: 0,
+        errorReason: null,
+        retryDelaySeconds: 15,
+        usedMessagesRead: true,
+        usedArtefactsRead: false,
+      },
+    );
+    expect(commitRevokedDefault.ok).toBe(true);
+    if (commitRevokedDefault.ok) {
+      expect(commitRevokedDefault.value.kind).toBe("requester_access_lost");
+      expect(commitRevokedDefault.value.status).toBe("failed");
+      expect(commitRevokedDefault.value.artefactId).toBeNull();
+    }
+
+    await admin`update public.conversation_members
+       set revoked_at = null
+     where workspace_id = ${wsAId}::uuid
+       and conversation_id = ${srcConvId}::uuid
+       and participant_id = ${memberPartId}::uuid`;
+
+    const mixedSourceHandoff = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: memberPartId,
+      requestId: null,
+      title: "TOCTOU mixed source handoff",
+      objective: "Allow pre-redacted source while blocking mid-export revoke",
+      summary: "Summary",
+      expectedResult: "Mixed behavior verified",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: revokedBeforeLoadConvId,
+          messageId: preRevokedMsg.value.id,
+          note: null,
+        },
+        {
+          itemKind: "message",
+          sourceConversationId: srcConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`toctou-mix-${randomUUID()}`)),
+    });
+    expect(mixedSourceHandoff.ok).toBe(true);
+    if (!mixedSourceHandoff.ok) return;
+
+    await admin`update public.conversation_members
+       set revoked_at = now()
+     where workspace_id = ${wsAId}::uuid
+       and conversation_id = ${revokedBeforeLoadConvId}::uuid
+       and participant_id = ${memberPartId}::uuid`;
+
+    const expMixedOk = await requestHandoffExport(rlsDb, memberAuth.value, {
+      handoffId: mixedSourceHandoff.value.handoff.id,
+      idempotencyKey: must(parseIdempotencyKey(`toctou-exp2-${randomUUID()}`)),
+    });
+    expect(expMixedOk.ok).toBe(true);
+    if (!expMixedOk.ok) return;
+
+    const wp2 = await authorizeWorkerHandoffExport(
+      exportLookup,
+      wsAId,
+      expMixedOk.value.export.id,
+    );
+    expect(wp2.ok).toBe(true);
+    if (!wp2.ok) return;
+
+    const claim2 = await claimHandoffExport(workerDb, wp2.value, 90);
+    expect(claim2.ok && claim2.value.kind === "claimed").toBe(true);
+    if (!claim2.ok || claim2.value.kind !== "claimed") return;
+
+    const ctx2 = await loadHandoffExportContext(
+      workerDb,
+      wp2.value,
+      claim2.value.claim.leaseToken,
+    );
+    expect(ctx2).toMatchObject({ ok: true, value: { kind: "ok" } });
+    if (!ctx2.ok || ctx2.value.kind !== "ok") return;
+    expect(ctx2.value.context.items[0]).toMatchObject({
+      redacted: true,
+      reason: "access_lost",
+    });
+    expect(ctx2.value.context.items[1]?.redacted).toBe(false);
+
+    const commitMixedOk = await completeHandoffExport(workerDb, wp2.value, {
+      handoffExportId: expMixedOk.value.export.id,
+      leaseToken: claim2.value.claim.leaseToken,
+      resultStatus: "ready",
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      title: "Mixed Source OK Export",
+      filename: "mixed-ok.zip",
+      manifestSha256: "c".repeat(64),
+      archiveSha256: "d".repeat(64),
+      archiveSizeBytes: 256,
+      redactedItemCount: 1,
+      errorReason: null,
+      retryDelaySeconds: 15,
+      usedMessagesRead: true,
+      usedArtefactsRead: false,
+      usedSourceConversationIds: [srcConvId],
+    });
+    expect(commitMixedOk.ok).toBe(true);
+    if (commitMixedOk.ok) {
+      expect(commitMixedOk.value.kind).toBe("committed");
+      expect(commitMixedOk.value.status).toBe("ready");
+    }
+
+    const expMixedRevoked = await requestHandoffExport(
+      rlsDb,
+      memberAuth.value,
+      {
+        handoffId: mixedSourceHandoff.value.handoff.id,
+        idempotencyKey: must(
+          parseIdempotencyKey(`toctou-exp3-${randomUUID()}`),
+        ),
+      },
+    );
+    expect(expMixedRevoked.ok).toBe(true);
+    if (!expMixedRevoked.ok) return;
+
+    const wp3 = await authorizeWorkerHandoffExport(
+      exportLookup,
+      wsAId,
+      expMixedRevoked.value.export.id,
+    );
+    expect(wp3.ok).toBe(true);
+    if (!wp3.ok) return;
+
+    const claim3 = await claimHandoffExport(workerDb, wp3.value, 90);
+    expect(claim3.ok && claim3.value.kind === "claimed").toBe(true);
+    if (!claim3.ok || claim3.value.kind !== "claimed") return;
+
+    await admin`update public.conversation_members
+       set revoked_at = now()
+     where workspace_id = ${wsAId}::uuid
+       and conversation_id = ${srcConvId}::uuid
+       and participant_id = ${memberPartId}::uuid`;
+
+    const commitMixedRevoked = await completeHandoffExport(
+      workerDb,
+      wp3.value,
+      {
+        handoffExportId: expMixedRevoked.value.export.id,
+        leaseToken: claim3.value.claim.leaseToken,
+        resultStatus: "ready",
+        artefactId: generateArtefactId(),
+        versionId: generateArtefactVersionId(),
+        title: "Mixed Source Revoked Export",
+        filename: "mixed-revoked.zip",
+        manifestSha256: "e".repeat(64),
+        archiveSha256: "f".repeat(64),
+        archiveSizeBytes: 256,
+        redactedItemCount: 1,
+        errorReason: null,
+        retryDelaySeconds: 15,
+        usedMessagesRead: true,
+        usedArtefactsRead: false,
+        usedSourceConversationIds: [srcConvId],
+      },
+    );
+    expect(commitMixedRevoked.ok).toBe(true);
+    if (commitMixedRevoked.ok) {
+      expect(commitMixedRevoked.value.kind).toBe("requester_access_lost");
+      expect(commitMixedRevoked.value.status).toBe("failed");
+      expect(commitMixedRevoked.value.artefactId).toBeNull();
+    }
+  });
 });
