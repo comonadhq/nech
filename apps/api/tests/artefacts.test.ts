@@ -945,6 +945,29 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
       error: { code: "PAYLOAD_TOO_LARGE" },
     });
 
+    const oversizeBase64Res = await app.fetch(
+      new Request("http://localhost/v1/artefacts", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${ownerJwt}`,
+          "x-nech-workspace-id": wsAId,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          conversationId: convMainId,
+          title: "Oversize base64",
+          filename: "huge-b64.bin",
+          encoding: "base64",
+          content: Buffer.alloc(8 * 1024 * 1024, 0x42).toString("base64"),
+          idempotencyKey: `oversize-b64-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(oversizeBase64Res.status).toBe(413);
+    expect(await oversizeBase64Res.json()).toMatchObject({
+      error: { code: "PAYLOAD_TOO_LARGE" },
+    });
+
     const openApiRes = await app.fetch(
       new Request("http://localhost/openapi.json"),
     );

@@ -36,7 +36,6 @@ export const ARTEFACT_BUCKET = "artefacts" as const;
 export const MAX_ARTEFACT_UPLOAD_BYTES = 26_214_400;
 export const MAX_ARTEFACT_STORAGE_BYTES = 104_857_600;
 export const MAX_ARTEFACT_JSON_PUBLISH_BYTES = 1_048_576;
-export const MAX_ARTEFACT_JSON_CONTENT_LENGTH = 2_000_000;
 export const MAX_ARTEFACT_PREVIEW_BYTES = 65_536;
 export const MAX_ARTEFACT_TITLE_CODE_POINTS = 200;
 export const MAX_ARTEFACT_DESCRIPTION_CODE_POINTS = 2_000;
@@ -370,8 +369,31 @@ export function buildArtefactStorageObjectKey(
 const MIME_TYPE_PATTERN =
   /^[a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,63}$/;
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/i;
-const STRICT_BASE64_PATTERN =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function isBase64AlphabetCode(code: number): boolean {
+  return (
+    (code >= 0x41 && code <= 0x5a) ||
+    (code >= 0x61 && code <= 0x7a) ||
+    (code >= 0x30 && code <= 0x39) ||
+    code === 0x2b ||
+    code === 0x2f
+  );
+}
+
+function isStrictBase64Syntax(raw: string): boolean {
+  const len = raw.length;
+  if (len === 0 || len % 4 !== 0) {
+    return false;
+  }
+  const pad = raw.endsWith("==") ? 2 : raw.endsWith("=") ? 1 : 0;
+  const dataEnd = len - pad;
+  for (let i = 0; i < dataEnd; i += 1) {
+    if (!isBase64AlphabetCode(raw.charCodeAt(i))) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function hasForbiddenFilenameChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
@@ -513,7 +535,18 @@ export function decodeStrictBase64(
       error: { kind: "invalid", reason: "base64 content must not be empty" },
     };
   }
-  if (raw.length % 4 !== 0 || !STRICT_BASE64_PATTERN.test(raw)) {
+  const maxEncodedLength = Math.ceil(maxBytes / 3) * 4;
+  if (raw.length > maxEncodedLength) {
+    return {
+      ok: false,
+      error: {
+        kind: "too_large",
+        reason: `decoded content exceeds ${maxBytes} byte limit`,
+        maxBytes,
+      },
+    };
+  }
+  if (!isStrictBase64Syntax(raw)) {
     return {
       ok: false,
       error: {
@@ -579,7 +612,7 @@ export function decodeUtf8ArtefactContent(
       error: { kind: "invalid", reason: "content must not be empty" },
     };
   }
-  if (raw.length > maxBytes * 4) {
+  if (raw.length > maxBytes) {
     return {
       ok: false,
       error: {

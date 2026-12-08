@@ -494,6 +494,28 @@ describe("B12 Artefact pure domain rules", () => {
       expect(oversizedBase64.error.kind).toBe("too_large");
     }
 
+    const hugeValidBase64 = Buffer.alloc(8 * 1024 * 1024, 0x42).toString(
+      "base64",
+    );
+    const hugeOverLimit = decodeStrictBase64(
+      hugeValidBase64,
+      MAX_ARTEFACT_JSON_PUBLISH_BYTES,
+    );
+    expect(hugeOverLimit.ok).toBe(false);
+    if (!hugeOverLimit.ok) {
+      expect(hugeOverLimit.error.kind).toBe("too_large");
+    }
+    const hugeWithinLimit = decodeStrictBase64(
+      hugeValidBase64,
+      8 * 1024 * 1024,
+    );
+    expect(hugeWithinLimit.ok).toBe(true);
+    if (hugeWithinLimit.ok) {
+      expect(hugeWithinLimit.value.length).toBe(8 * 1024 * 1024);
+    }
+    expect(decodeStrictBase64("====", 1024).ok).toBe(false);
+    expect(decodeStrictBase64("AA=A", 1024).ok).toBe(false);
+
     const emojiPrefix = `${"a".repeat(65_534)}😀tail`;
     const preview = extractBoundedUtf8Preview(Buffer.from(emojiPrefix, "utf8"));
     expect(preview.ok).toBe(true);
