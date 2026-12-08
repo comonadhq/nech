@@ -621,6 +621,69 @@ describe("B10 OAuth 2.1 PKCE DB layer, family locking, and signing secret metada
       clientId: fakeClientId,
     });
     expect(unknownRevoke).toEqual({ ok: true, value: { _tag: "Noop" } });
+
+    const pkcePostLock = makeVerifier();
+    const codePostLock = await issueCode(rlsDb, ownerA, {
+      clientId: clientA.clientId,
+      connectionId: conn.connectionId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeChallenge: pkcePostLock.challenge,
+      scopes: ["messages:read"],
+    });
+    if (!codePostLock.ok) throw new Error(codePostLock.error.reason);
+    const exPostLock = await exchangeCode(rlsDb, {
+      code: codePostLock.value.code,
+      clientId: clientA.clientId,
+      redirectUri: REDIRECT_URI,
+      resource: MCP_RESOURCE,
+      codeVerifier: pkcePostLock.verifier,
+    });
+    if (!exPostLock.ok || exPostLock.value._tag !== "Issued") {
+      throw new Error("expected issued token for post-lock timestamp check");
+    }
+    const postLockTok = exPostLock.value.token;
+
+    let releaseHolder: (() => void) | undefined;
+    const holderAcquired = new Promise<void>((resolve) => {
+      releaseHolder = resolve;
+    });
+    let releaseLock: (() => void) | undefined;
+    const lockCanRelease = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    const holderPromise = admin.begin(async (tx) => {
+      await tx`select pg_catalog.pg_advisory_xact_lock(9091, pg_catalog.hashtext(${postLockTok.familyId}::text))`;
+      releaseHolder?.();
+      await lockCanRelease;
+      const rows = await tx<readonly { readonly ts: string }[]>`
+        select pg_catalog.clock_timestamp()::text as ts`;
+      return rows[0]?.ts ?? "";
+    });
+
+    await holderAcquired;
+    const blockedRevokePromise = revokeToken(rlsDb, {
+      token: postLockTok.refreshToken,
+      clientId: clientA.clientId,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    releaseLock?.();
+    const [releasedAtIso, revokeAfterWait] = await Promise.all([
+      holderPromise,
+      blockedRevokePromise,
+    ]);
+    expect(revokeAfterWait).toEqual({
+      ok: true,
+      value: { _tag: "Revoked", familyId: postLockTok.familyId },
+    });
+    const rtRows = await admin<readonly { readonly revoked_at: string }[]>`
+      select revoked_at::text as revoked_at
+        from private.oauth_refresh_tokens
+       where family_id = ${postLockTok.familyId}::uuid`;
+    const revokedAtMs = Date.parse(rtRows[0]?.revoked_at ?? "");
+    const releasedAtMs = Date.parse(releasedAtIso);
+    expect(revokedAtMs).toBeGreaterThanOrEqual(releasedAtMs);
   });
 
   test("[control:b10-oauth-family-lock] concurrent exchange, refresh, revoke, and message append races produce zero 40P01 deadlocks and revoke on concurrent replay", async () => {

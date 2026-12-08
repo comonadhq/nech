@@ -1064,7 +1064,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_code private.oauth_authorization_codes%rowtype;
   v_client private.oauth_clients%rowtype;
   v_conn public.connections%rowtype;
@@ -1098,6 +1098,8 @@ begin
     return;
   end if;
 
+  v_now := pg_catalog.clock_timestamp();
+
   if v_code.consumed_at is not null then
     if v_code.exchanged_family_id is not null then
       perform pg_catalog.pg_advisory_xact_lock(9091, pg_catalog.hashtext(v_code.exchanged_family_id::text));
@@ -1125,6 +1127,8 @@ begin
        where conn.workspace_id = v_code.workspace_id
          and conn.id = v_code.connection_id
          for share;
+
+      v_now := pg_catalog.clock_timestamp();
 
       update private.oauth_refresh_tokens r
          set revoked_at = v_now,
@@ -1343,7 +1347,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_family_id uuid;
   v_rt private.oauth_refresh_tokens%rowtype;
   v_client private.oauth_clients%rowtype;
@@ -1426,6 +1430,8 @@ begin
        and p.revoked_at is null
        for share;
   end if;
+
+  v_now := pg_catalog.clock_timestamp();
 
   if v_rt.client_id <> p_client_id then
     return query select 'invalid_grant'::text, null::uuid, null::uuid, null::uuid, null::uuid, null::uuid, null::text[], null::integer;
@@ -1672,7 +1678,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
   v_family_id uuid;
   v_workspace_id uuid;
   v_connection_id uuid;
@@ -1735,6 +1741,8 @@ begin
    where conn.workspace_id = v_workspace_id
      and conn.id = v_connection_id
      for share;
+
+  v_now := pg_catalog.clock_timestamp();
 
   update private.oauth_refresh_tokens r
      set revoked_at = v_now,
