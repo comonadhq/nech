@@ -5656,7 +5656,50 @@ begin
     v_now,
     v_now
   )
+  on conflict on constraint handoff_exports_requester_idempotency_key do nothing
   returning * into v_created;
+
+  if not found then
+    select *
+      into v_existing
+      from public.handoff_exports he
+     where he.workspace_id = v_workspace_id
+       and he.handoff_id = v_handoff.id
+       and he.requested_by_participant_id = v_caller_id
+       and he.idempotency_key = p_idempotency_key
+     limit 1;
+
+    if not found then
+      return query select 'idempotency_conflict'::text, null::uuid, null::uuid, null::uuid, null::text, null::text, null::uuid, null::uuid, null::text, null::text, null::bigint, 0, null::text, null::timestamptz, null::timestamptz, null::timestamptz, false;
+      return;
+    end if;
+
+    if v_existing.payload_hash <> v_payload_hash then
+      return query select 'idempotency_conflict'::text, null::uuid, null::uuid, null::uuid, null::text, null::text, null::uuid, null::uuid, null::text, null::text, null::bigint, 0, null::text, null::timestamptz, null::timestamptz, null::timestamptz, false;
+      return;
+    end if;
+
+    return query
+      select
+        'ok'::text,
+        v_existing.id,
+        v_existing.handoff_id,
+        v_existing.conversation_id,
+        v_existing.status,
+        v_existing.schema_version,
+        v_existing.artefact_id,
+        v_existing.artefact_version_id,
+        v_existing.manifest_sha256,
+        v_existing.archive_sha256,
+        v_existing.archive_size_bytes,
+        v_existing.redacted_item_count,
+        v_existing.error_reason,
+        v_existing.created_at,
+        v_existing.updated_at,
+        v_existing.completed_at,
+        true;
+    return;
+  end if;
 
   return query
     select

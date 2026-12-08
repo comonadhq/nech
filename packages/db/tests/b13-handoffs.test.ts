@@ -1158,5 +1158,24 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
       expect(commitScopeDropped.value.kind).toBe("requester_access_lost");
       expect(commitScopeDropped.value.status).toBe("failed");
     }
+
+    const raceKey = must(parseIdempotencyKey(`export-race-${randomUUID()}`));
+    const raceResults = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        requestHandoffExport(rlsDb, owner, {
+          handoffId: handoffRes.value.handoff.id,
+          idempotencyKey: raceKey,
+        }),
+      ),
+    );
+    for (const res of raceResults) {
+      expect(res.ok).toBe(true);
+    }
+    const okRace = raceResults.filter((r) => r.ok);
+    expect(okRace).toHaveLength(8);
+    const uniqueExportIds = new Set(okRace.map((r) => r.value.export.id));
+    expect(uniqueExportIds.size).toBe(1);
+    expect(okRace.filter((r) => !r.value.replayed)).toHaveLength(1);
+    expect(okRace.filter((r) => r.value.replayed)).toHaveLength(7);
   });
 });
