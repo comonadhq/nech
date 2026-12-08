@@ -61,7 +61,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
-      value: { sqlTables: 24, drizzleTables: 16, liveChecked: false },
+      value: { sqlTables: 27, drizzleTables: 19, liveChecked: false },
     });
 
     const commentedForce = cloneSqlDirs();
@@ -384,6 +384,12 @@ describe("SQL and Drizzle schema:drift gate", () => {
     expect(parsedDefaults?.uniqueIndexes).toEqual(
       new Set(["t_a_idx(a) where a = 'ok'"]),
     );
+
+    const parsedNullability = parseSqlTables(
+      "create table public.a (id uuid primary key, actor_id uuid not null, note text); alter table public.a alter column actor_id drop not null, alter column note set not null;",
+    )[0];
+    expect(parsedNullability?.columns.get("actor_id")?.notNull).toBe(false);
+    expect(parsedNullability?.columns.get("note")?.notNull).toBe(true);
 
     const dollarMismatch = cloneSqlDirs();
     writeFileSync(

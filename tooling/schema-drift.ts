@@ -35,6 +35,7 @@ const RESTRICTED_ROLES = [
   "nech_connection_writer",
   "nech_delivery_writer",
   "nech_oauth_writer",
+  "nech_request_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -54,6 +55,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_connection_writer",
   "nech_delivery_writer",
   "nech_oauth_writer",
+  "nech_request_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -73,6 +75,7 @@ const AUDITED_ROLES = [
   "nech_connection_writer",
   "nech_delivery_writer",
   "nech_oauth_writer",
+  "nech_request_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -518,6 +521,24 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
                     /\bnot\s+null\b/i.test(rest) ||
                     /\bprimary\s+key\b/i.test(rest),
                 });
+              }
+              continue;
+            }
+            const alterColNullMatch =
+              /^alter\s+(?:column\s+)?([a-z_][a-z0-9_]*)\s+(drop|set)\s+not\s+null$/i.exec(
+                clause,
+              );
+            if (alterColNullMatch !== null) {
+              const colName = alterColNullMatch[1]?.toLowerCase();
+              const action = alterColNullMatch[2]?.toLowerCase();
+              if (colName !== undefined && action !== undefined) {
+                const existingCol = mutableColumns.get(colName);
+                if (existingCol !== undefined) {
+                  mutableColumns.set(colName, {
+                    ...existingCol,
+                    notNull: action === "set",
+                  });
+                }
               }
               continue;
             }
@@ -2125,7 +2146,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_ticket_writer" &&
         live.owner !== "nech_connection_writer" &&
         live.owner !== "nech_delivery_writer" &&
-        live.owner !== "nech_oauth_writer"
+        live.owner !== "nech_oauth_writer" &&
+        live.owner !== "nech_request_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2256,6 +2278,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_connection_writer'),
           ('nech_runtime', 'nech_delivery_writer'),
           ('nech_runtime', 'nech_oauth_writer'),
+          ('nech_runtime', 'nech_request_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
@@ -2265,7 +2288,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_ticket_writer'),
           ('nech_worker_runtime', 'nech_connection_writer'),
           ('nech_worker_runtime', 'nech_delivery_writer'),
-          ('nech_worker_runtime', 'nech_oauth_writer')
+          ('nech_worker_runtime', 'nech_oauth_writer'),
+          ('nech_worker_runtime', 'nech_request_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

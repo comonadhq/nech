@@ -22,7 +22,7 @@ A dedicated NOLOGIN `NOBYPASSRLS` role `nech_request_writer` (14th restricted ro
 Three new `FORCE ROW LEVEL SECURITY` tables (`public.requests`, `public.request_responses`, `public.request_transitions`) bring the database to 27 `FORCE RLS` tables and 19 Drizzle tables.
 `nech_tenant` receives column-level read-only `SELECT` on those three tables, omitting idempotency keys and payload hashes.
 Those policies require `private.is_conversation_member` and `private.has_scope('requests:read')`.
-`messages_thread_root_fkey` switches from `ON DELETE RESTRICT` to `ON DELETE NO ACTION` so single-statement conversation deletion cascades cleanly across threaded request replies.
+`messages_thread_root_fkey`, `message_mentions_member_fkey`, and request-message foreign keys use `ON DELETE CASCADE` (with `prevent_request_child_mutation()` blocking direct child deletes) so single-statement conversation deletion cascades cleanly across threaded request replies and mentions.
 
 `private.append_message_core_in_tx` (owned by `nech_message_writer`, executable by `nech_request_writer` only) runs sequence updates, message insert, mentions, advisory lock `9090`, inbox fan-out, and outbox insert.
 Callers with `requests:write` can therefore post correlated messages without `messages:send`, and request RPCs return `outbox_id` so runtime triggers immediate delivery notifications.
