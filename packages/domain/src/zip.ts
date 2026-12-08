@@ -150,7 +150,7 @@ export function createDeterministicZip(
   options?: CreateDeterministicZipOptions,
 ): Result<Uint8Array, ZipError> {
   const maxArchiveBytes = options?.maxArchiveBytes ?? MAX_ZIP_ARCHIVE_BYTES;
-  const maxEntries = options?.maxEntries ?? MAX_ZIP_ENTRIES;
+  const maxEntries = Math.min(options?.maxEntries ?? MAX_ZIP_ENTRIES, 0xffff);
   if (entries.length > maxEntries) {
     return {
       ok: false,
@@ -234,6 +234,13 @@ export function createDeterministicZip(
       compressed,
       uncompressedSize: rawBuf.byteLength,
     });
+  }
+
+  if (runningTotalBytes > maxArchiveBytes || runningTotalBytes > MAX_UINT32) {
+    return {
+      ok: false,
+      error: { _tag: "ArchiveTooLarge", maxBytes: maxArchiveBytes },
+    };
   }
 
   const output = Buffer.allocUnsafe(runningTotalBytes);
@@ -490,9 +497,19 @@ export function readDeterministicZip(
       };
     }
 
+    const localFlags = buf.readUInt16LE(localOffset + 6);
     const localMethod = buf.readUInt16LE(localOffset + 8);
     const localNameLen = buf.readUInt16LE(localOffset + 26);
     const localExtraLen = buf.readUInt16LE(localOffset + 28);
+    if (localFlags !== flags) {
+      return {
+        ok: false,
+        error: {
+          _tag: "CorruptZipArchive",
+          reason: "local header flags mismatch",
+        },
+      };
+    }
     if (localMethod !== method) {
       return {
         ok: false,

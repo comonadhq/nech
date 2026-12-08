@@ -165,6 +165,13 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       ok: false,
       error: { _tag: "ArchiveTooLarge", maxBytes: 64 },
     });
+    expect(createDeterministicZip([], { maxArchiveBytes: 10 })).toEqual({
+      ok: false,
+      error: { _tag: "ArchiveTooLarge", maxBytes: 10 },
+    });
+    const tamperedFlags = new Uint8Array(zip1.value);
+    tamperedFlags[6] = (tamperedFlags[6] ?? 0) ^ 0x01;
+    expect(readDeterministicZip(tamperedFlags).ok).toBe(false);
     expect(sanitizeZipFilename("../../weird name?.txt")).toBe(
       "weird_name_.txt",
     );
