@@ -1918,7 +1918,7 @@ export function createAppRouter() {
           mcp: {
             name: "decline_handoff",
             description:
-              "Decline a non-terminal Handoff as its recipient and close its lifecycle",
+              "Decline an open, accepted, or needs_clarification Handoff as its recipient and close its lifecycle",
           },
           scope: "handoffs:write",
           contract: {

@@ -1341,3 +1341,56 @@ export function createLatestRequestGuard(): LatestRequestGuard {
     },
   };
 }
+
+export interface AssigneeRequestActions {
+  readonly canAccept: boolean;
+  readonly canDecline: boolean;
+  readonly canRespond: boolean;
+  readonly canAskInput: boolean;
+  readonly canFail: boolean;
+}
+
+export function getAssigneeRequestActions(
+  status: RequestStatus,
+): AssigneeRequestActions {
+  return {
+    canAccept: status === "requested",
+    canDecline: status === "requested",
+    canRespond: status === "accepted" || status === "needs_input",
+    canAskInput: status === "accepted",
+    canFail: status === "accepted" || status === "needs_input",
+  };
+}
+
+export interface RecipientHandoffActions {
+  readonly canAccept: boolean;
+  readonly canAskClarification: boolean;
+  readonly canReturnResult: boolean;
+  readonly canDecline: boolean;
+}
+
+export function getRecipientHandoffActions(
+  status: HandoffStatus,
+): RecipientHandoffActions {
+  return {
+    canAccept: status === "open",
+    canAskClarification: status === "open" || status === "accepted",
+    canReturnResult:
+      status === "open" ||
+      status === "accepted" ||
+      status === "needs_clarification",
+    canDecline:
+      status === "open" ||
+      status === "accepted" ||
+      status === "needs_clarification",
+  };
+}
+
+export function realtimeStatusBadgeTone(
+  status: string,
+  revoked: boolean,
+): BadgeTone {
+  if (revoked || status === "revoked") return "danger";
+  if (status === "connected") return "success";
+  return "neutral";
+}

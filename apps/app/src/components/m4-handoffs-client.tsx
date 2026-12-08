@@ -43,14 +43,18 @@ import {
   createLatestRequestGuard,
   formatByteSize,
   formatUtcDateTime,
+  getRecipientHandoffActions,
   handoffExportTone,
   handoffStatusTone,
   isHandoffTerminal,
   parseCreateHandoffResponse,
   parseExportHandoffResponse,
   parseGetHandoffResponse,
+  parseListArtefactsResponse,
   parseListHandoffsResponse,
+  parseListRequestsResponse,
   parseNewlineItems,
+  realtimeStatusBadgeTone,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError } from "../lib/shared";
@@ -110,9 +114,15 @@ export function M4HandoffsClient({
     () => participants.filter((p) => p.participantId !== viewerParticipantId),
     [participants, viewerParticipantId],
   );
+  const [pickerArtefacts, setPickerArtefacts] =
+    React.useState<readonly ArtefactListItemDto[]>(initialArtefacts);
+  const [pickerRequests, setPickerRequests] =
+    React.useState<readonly RequestSummaryDto[]>(initialRequests);
+  const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
+
   const cleanArtefacts = React.useMemo(
     () =>
-      initialArtefacts.filter(
+      pickerArtefacts.filter(
         (item) =>
           item.revokedAt === null &&
           !item.isRestricted &&
@@ -120,7 +130,7 @@ export function M4HandoffsClient({
           item.latestVersion.revokedAt === null &&
           item.latestVersion.scanStatus === "clean",
       ),
-    [initialArtefacts],
+    [pickerArtefacts],
   );
 
   const [handoffs, setHandoffs] =
@@ -166,19 +176,25 @@ export function M4HandoffsClient({
   const [resultSummary, setResultSummary] = React.useState("");
 
   const requestsForConversation = React.useMemo(
-    () => initialRequests.filter((r) => r.conversationId === conversationId),
-    [initialRequests, conversationId],
+    () => pickerRequests.filter((r) => r.conversationId === conversationId),
+    [pickerRequests, conversationId],
   );
 
   const listGuardRef = React.useRef(createLatestRequestGuard());
   const detailGuardRef = React.useRef(createLatestRequestGuard());
+  const pickerArtefactsGuardRef = React.useRef(createLatestRequestGuard());
+  const pickerRequestsGuardRef = React.useRef(createLatestRequestGuard());
 
   React.useEffect(() => {
     const listGuard = listGuardRef.current;
     const detailGuard = detailGuardRef.current;
+    const pickerArtefactsGuard = pickerArtefactsGuardRef.current;
+    const pickerRequestsGuard = pickerRequestsGuardRef.current;
     return () => {
       listGuard.abort();
       detailGuard.abort();
+      pickerArtefactsGuard.abort();
+      pickerRequestsGuard.abort();
     };
   }, []);
 
@@ -293,6 +309,65 @@ export function M4HandoffsClient({
     }
   }, [loadList, loadDetail, roleFilter, statusFilter, selectedId]);
 
+  const refreshPickerArtefacts = React.useCallback(async (): Promise<void> => {
+    const guard = pickerArtefactsGuardRef.current;
+    const { seq, signal } = guard.begin();
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts?limit=100`,
+        {
+          method: "GET",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+          signal,
+        },
+      );
+      if (!guard.isCurrent(seq) || !res.ok) return;
+      const raw = await readJsonSafe(res);
+      if (!guard.isCurrent(seq)) return;
+      const parsed = parseListArtefactsResponse(raw);
+      if (parsed !== undefined) {
+        setPickerArtefacts(parsed.artefacts);
+      }
+    } catch {
+      return;
+    }
+  }, [workspaceSlug]);
+
+  const refreshPickerRequests = React.useCallback(async (): Promise<void> => {
+    const guard = pickerRequestsGuardRef.current;
+    const { seq, signal } = guard.begin();
+    try {
+      const res = await fetch(
+        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests?role=any&limit=100`,
+        {
+          method: "GET",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+          signal,
+        },
+      );
+      if (!guard.isCurrent(seq) || !res.ok) return;
+      const raw = await readJsonSafe(res);
+      if (!guard.isCurrent(seq)) return;
+      const parsed = parseListRequestsResponse(raw);
+      if (parsed !== undefined) {
+        setPickerRequests(parsed.requests);
+      }
+    } catch {
+      return;
+    }
+  }, [workspaceSlug]);
+
+  const handleRealtimeArtefacts = React.useCallback((): void => {
+    refreshAll();
+    void refreshPickerArtefacts();
+  }, [refreshAll, refreshPickerArtefacts]);
+
+  const handleRealtimeRequests = React.useCallback((): void => {
+    void refreshPickerRequests();
+  }, [refreshPickerRequests]);
+
   const realtime = useWorkspaceRealtime({
     workspaceSlug,
     enabled: true,
@@ -303,9 +378,12 @@ export function M4HandoffsClient({
     onRefreshRouter: () => undefined,
     onRefreshThread: () => undefined,
     onRefreshRevisions: () => undefined,
-    onRefreshArtefacts: refreshAll,
+    onRefreshRequests: handleRealtimeRequests,
+    onRefreshArtefacts: handleRealtimeArtefacts,
     onRefreshHandoffs: refreshAll,
-    onRevoked: () => undefined,
+    onRevoked: () => {
+      setRealtimeRevoked(true);
+    },
     onUnauthorized: () => {
       window.location.assign("/login");
     },
@@ -515,6 +593,8 @@ export function M4HandoffsClient({
     ho !== null && ho.senderParticipantId === viewerParticipantId;
   const isRecipient =
     ho !== null && ho.recipientParticipantId === viewerParticipantId;
+  const recipientActions =
+    ho !== null ? getRecipientHandoffActions(ho.status) : null;
   const hoTerminal = ho !== null && isHandoffTerminal(ho.status);
 
   return (
@@ -535,10 +615,14 @@ export function M4HandoffsClient({
               </Button>
               <Badge tone="neutral">{workspaceName}</Badge>
               <Badge
-                tone={realtime.status === "connected" ? "success" : "neutral"}
+                tone={realtimeStatusBadgeTone(realtime.status, realtimeRevoked)}
                 data-testid="m4-realtime-status"
               >
-                {realtime.status === "connected" ? "Live" : realtime.status}
+                {realtimeRevoked || realtime.status === "revoked"
+                  ? "Revoked"
+                  : realtime.status === "connected"
+                    ? "Live"
+                    : realtime.status}
               </Badge>
             </div>
             <h1 className="text-2xl font-semibold text-ink">Handoffs</h1>
@@ -584,6 +668,14 @@ export function M4HandoffsClient({
             </Button>
           </nav>
         </header>
+
+        {realtimeRevoked || realtime.status === "revoked" ? (
+          <Alert tone="danger" data-testid="m4-revoked-alert">
+            <AlertDescription>
+              Live updates stopped because your workspace access was revoked.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         <Card>
           <CardHeader>
@@ -1190,7 +1282,9 @@ export function M4HandoffsClient({
                               />
                             </div>
 
-                            {isRecipient && ho.status === "accepted" ? (
+                            {isRecipient &&
+                            recipientActions !== null &&
+                            recipientActions.canReturnResult ? (
                               <div className="space-y-1.5">
                                 <Label htmlFor="handoff-result-input">
                                   Result summary
@@ -1209,79 +1303,89 @@ export function M4HandoffsClient({
                             ) : null}
 
                             <div className="flex flex-wrap gap-2">
-                              {isRecipient && ho.status === "open" ? (
-                                <>
-                                  <Button
-                                    type="button"
-                                    variant="primary"
-                                    size="sm"
-                                    disabled={busyAction}
-                                    onClick={() =>
-                                      void runTransition(
-                                        "accept",
-                                        transitionNote.trim() !== ""
-                                          ? { note: transitionNote.trim() }
-                                          : {},
-                                      )
-                                    }
-                                  >
-                                    Accept
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="danger"
-                                    size="sm"
-                                    disabled={busyAction}
-                                    onClick={() =>
-                                      void runTransition(
-                                        "decline",
-                                        transitionNote.trim() !== ""
-                                          ? { note: transitionNote.trim() }
-                                          : {},
-                                      )
-                                    }
-                                  >
-                                    Decline
-                                  </Button>
-                                </>
+                              {isRecipient &&
+                              recipientActions !== null &&
+                              recipientActions.canAccept ? (
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={busyAction}
+                                  onClick={() =>
+                                    void runTransition(
+                                      "accept",
+                                      transitionNote.trim() !== ""
+                                        ? { note: transitionNote.trim() }
+                                        : {},
+                                    )
+                                  }
+                                >
+                                  Accept
+                                </Button>
                               ) : null}
 
-                              {isRecipient && ho.status === "accepted" ? (
-                                <>
-                                  <Button
-                                    type="button"
-                                    variant="primary"
-                                    size="sm"
-                                    disabled={
-                                      busyAction || resultSummary.trim() === ""
-                                    }
-                                    onClick={() =>
-                                      void runTransition("return_result", {
-                                        resultSummary: resultSummary.trim(),
-                                        ...(transitionNote.trim() !== ""
-                                          ? { note: transitionNote.trim() }
-                                          : {}),
-                                      })
-                                    }
-                                  >
-                                    Return result
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    disabled={
-                                      busyAction || transitionNote.trim() === ""
-                                    }
-                                    onClick={() =>
-                                      void runTransition("ask_clarification", {
-                                        note: transitionNote.trim(),
-                                      })
-                                    }
-                                  >
-                                    Ask clarification
-                                  </Button>
-                                </>
+                              {isRecipient &&
+                              recipientActions !== null &&
+                              recipientActions.canReturnResult ? (
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={
+                                    busyAction || resultSummary.trim() === ""
+                                  }
+                                  onClick={() =>
+                                    void runTransition("return_result", {
+                                      resultSummary: resultSummary.trim(),
+                                      ...(transitionNote.trim() !== ""
+                                        ? { note: transitionNote.trim() }
+                                        : {}),
+                                    })
+                                  }
+                                >
+                                  Return result
+                                </Button>
+                              ) : null}
+
+                              {isRecipient &&
+                              recipientActions !== null &&
+                              recipientActions.canAskClarification ? (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={
+                                    busyAction || transitionNote.trim() === ""
+                                  }
+                                  onClick={() =>
+                                    void runTransition("ask_clarification", {
+                                      note: transitionNote.trim(),
+                                    })
+                                  }
+                                >
+                                  Ask clarification
+                                </Button>
+                              ) : null}
+
+                              {isRecipient &&
+                              recipientActions !== null &&
+                              recipientActions.canDecline ? (
+                                <Button
+                                  type="button"
+                                  variant="danger"
+                                  size="sm"
+                                  disabled={busyAction}
+                                  onClick={() =>
+                                    void runTransition(
+                                      "decline",
+                                      transitionNote.trim() !== ""
+                                        ? { note: transitionNote.trim() }
+                                        : {},
+                                    )
+                                  }
+                                >
+                                  Decline
+                                </Button>
                               ) : null}
 
                               {isSender &&

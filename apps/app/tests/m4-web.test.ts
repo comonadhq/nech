@@ -11,9 +11,12 @@ import { POST as postRequestRoute } from "../src/app/api/workspaces/[workspaceSl
 import {
   createLatestRequestGuard,
   filterAttachableCleanArtefacts,
+  getAssigneeRequestActions,
+  getRecipientHandoffActions,
   parseGetHandoffResponse,
   parseListArtefactsResponse,
   parseListRequestsResponse,
+  realtimeStatusBadgeTone,
 } from "../src/lib/m4-client-model";
 import {
   createPendingSubmission,
@@ -504,6 +507,48 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     guard.abort();
     expect(second.signal.aborted).toBe(true);
     expect(guard.isCurrent(second.seq)).toBe(false);
+
+    expect(getAssigneeRequestActions("needs_input")).toEqual({
+      canAccept: false,
+      canDecline: false,
+      canRespond: true,
+      canAskInput: false,
+      canFail: true,
+    });
+    expect(getAssigneeRequestActions("accepted")).toEqual({
+      canAccept: false,
+      canDecline: false,
+      canRespond: true,
+      canAskInput: true,
+      canFail: true,
+    });
+    expect(getRecipientHandoffActions("open")).toEqual({
+      canAccept: true,
+      canAskClarification: true,
+      canReturnResult: true,
+      canDecline: true,
+    });
+    expect(getRecipientHandoffActions("accepted")).toEqual({
+      canAccept: false,
+      canAskClarification: true,
+      canReturnResult: true,
+      canDecline: true,
+    });
+    expect(getRecipientHandoffActions("needs_clarification")).toEqual({
+      canAccept: false,
+      canAskClarification: false,
+      canReturnResult: true,
+      canDecline: true,
+    });
+    expect(getRecipientHandoffActions("returned")).toEqual({
+      canAccept: false,
+      canAskClarification: false,
+      canReturnResult: false,
+      canDecline: false,
+    });
+    expect(realtimeStatusBadgeTone("connected", false)).toBe("success");
+    expect(realtimeStatusBadgeTone("revoked", false)).toBe("danger");
+    expect(realtimeStatusBadgeTone("connected", true)).toBe("danger");
   });
 
   test("[control:b13-web-bff] M4 BFF routes enforce same-origin CSRF checks, UUID validation, and strict query parameter parsing", async () => {

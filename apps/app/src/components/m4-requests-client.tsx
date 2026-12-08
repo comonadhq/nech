@@ -35,10 +35,12 @@ import * as React from "react";
 import {
   createLatestRequestGuard,
   formatUtcDateTime,
+  getAssigneeRequestActions,
   isRequestTerminal,
   parseCreateRequestResponse,
   parseGetRequestStatusResponse,
   parseListRequestsResponse,
+  realtimeStatusBadgeTone,
   requestStatusTone,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
@@ -135,6 +137,7 @@ export function M4RequestsClient({
 
   const [transitionNote, setTransitionNote] = React.useState("");
   const [responseText, setResponseText] = React.useState("");
+  const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const listGuardRef = React.useRef(createLatestRequestGuard());
   const detailGuardRef = React.useRef(createLatestRequestGuard());
@@ -270,7 +273,9 @@ export function M4RequestsClient({
     onRefreshThread: () => undefined,
     onRefreshRevisions: () => undefined,
     onRefreshRequests: refreshAll,
-    onRevoked: () => undefined,
+    onRevoked: () => {
+      setRealtimeRevoked(true);
+    },
     onUnauthorized: () => {
       window.location.assign("/login");
     },
@@ -393,6 +398,8 @@ export function M4RequestsClient({
     req !== null && req.requesterParticipantId === viewerParticipantId;
   const isAssignee =
     req !== null && req.assigneeParticipantId === viewerParticipantId;
+  const assigneeActions =
+    req !== null ? getAssigneeRequestActions(req.status) : null;
   const reqTerminal = req !== null && isRequestTerminal(req.status);
 
   return (
@@ -413,10 +420,14 @@ export function M4RequestsClient({
               </Button>
               <Badge tone="neutral">{workspaceName}</Badge>
               <Badge
-                tone={realtime.status === "connected" ? "success" : "neutral"}
+                tone={realtimeStatusBadgeTone(realtime.status, realtimeRevoked)}
                 data-testid="m4-realtime-status"
               >
-                {realtime.status === "connected" ? "Live" : realtime.status}
+                {realtimeRevoked || realtime.status === "revoked"
+                  ? "Revoked"
+                  : realtime.status === "connected"
+                    ? "Live"
+                    : realtime.status}
               </Badge>
             </div>
             <h1 className="text-2xl font-semibold text-ink">Requests</h1>
@@ -462,6 +473,14 @@ export function M4RequestsClient({
             </Button>
           </nav>
         </header>
+
+        {realtimeRevoked || realtime.status === "revoked" ? (
+          <Alert tone="danger" data-testid="m4-revoked-alert">
+            <AlertDescription>
+              Live updates stopped because your workspace access was revoked.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         <Card>
           <CardHeader>
@@ -819,8 +838,8 @@ export function M4RequestsClient({
                         </div>
 
                         {isAssignee &&
-                        (req.status === "accepted" ||
-                          req.status === "needs_input") ? (
+                        assigneeActions !== null &&
+                        assigneeActions.canRespond ? (
                           <div className="space-y-1.5">
                             <Label htmlFor="request-response-input">
                               Response text
@@ -837,85 +856,97 @@ export function M4RequestsClient({
                         ) : null}
 
                         <div className="flex flex-wrap gap-2">
-                          {isAssignee && req.status === "requested" ? (
-                            <>
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                disabled={busyAction}
-                                onClick={() => void runTransition("accept")}
-                              >
-                                Accept
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="danger"
-                                size="sm"
-                                disabled={busyAction}
-                                onClick={() =>
-                                  void runTransition(
-                                    "decline",
-                                    transitionNote.trim() !== ""
-                                      ? { reason: transitionNote.trim() }
-                                      : {},
-                                  )
-                                }
-                              >
-                                Decline
-                              </Button>
-                            </>
+                          {isAssignee &&
+                          assigneeActions !== null &&
+                          assigneeActions.canAccept ? (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={busyAction}
+                              onClick={() => void runTransition("accept")}
+                            >
+                              Accept
+                            </Button>
+                          ) : null}
+                          {isAssignee &&
+                          assigneeActions !== null &&
+                          assigneeActions.canDecline ? (
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={busyAction}
+                              onClick={() =>
+                                void runTransition(
+                                  "decline",
+                                  transitionNote.trim() !== ""
+                                    ? { reason: transitionNote.trim() }
+                                    : {},
+                                )
+                              }
+                            >
+                              Decline
+                            </Button>
                           ) : null}
 
-                          {isAssignee && req.status === "accepted" ? (
-                            <>
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                disabled={
-                                  busyAction || responseText.trim() === ""
-                                }
-                                onClick={() =>
-                                  void runTransition("respond", {
-                                    text: responseText.trim(),
-                                  })
-                                }
-                              >
-                                Submit response
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                disabled={
-                                  busyAction || transitionNote.trim() === ""
-                                }
-                                onClick={() =>
-                                  void runTransition("ask_input", {
-                                    question: transitionNote.trim(),
-                                  })
-                                }
-                              >
-                                Ask input
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="danger"
-                                size="sm"
-                                disabled={busyAction}
-                                onClick={() =>
-                                  void runTransition(
-                                    "fail",
-                                    transitionNote.trim() !== ""
-                                      ? { reason: transitionNote.trim() }
-                                      : {},
-                                  )
-                                }
-                              >
-                                Mark failed
-                              </Button>
-                            </>
+                          {isAssignee &&
+                          assigneeActions !== null &&
+                          assigneeActions.canRespond ? (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={
+                                busyAction || responseText.trim() === ""
+                              }
+                              onClick={() =>
+                                void runTransition("respond", {
+                                  text: responseText.trim(),
+                                })
+                              }
+                            >
+                              Submit response
+                            </Button>
+                          ) : null}
+                          {isAssignee &&
+                          assigneeActions !== null &&
+                          assigneeActions.canAskInput ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={
+                                busyAction || transitionNote.trim() === ""
+                              }
+                              onClick={() =>
+                                void runTransition("ask_input", {
+                                  question: transitionNote.trim(),
+                                })
+                              }
+                            >
+                              Ask input
+                            </Button>
+                          ) : null}
+                          {isAssignee &&
+                          assigneeActions !== null &&
+                          assigneeActions.canFail ? (
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={busyAction}
+                              onClick={() =>
+                                void runTransition(
+                                  "fail",
+                                  transitionNote.trim() !== ""
+                                    ? { reason: transitionNote.trim() }
+                                    : {},
+                                )
+                              }
+                            >
+                              Mark failed
+                            </Button>
                           ) : null}
 
                           {isRequester && req.status === "needs_input" ? (

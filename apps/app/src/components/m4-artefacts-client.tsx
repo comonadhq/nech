@@ -45,6 +45,7 @@ import {
   parseGetArtefactResponse,
   parseListArtefactsResponse,
   parsePublishArtefactResponse,
+  realtimeStatusBadgeTone,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { readApiError } from "../lib/shared";
@@ -109,6 +110,7 @@ export function M4ArtefactsClient({
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [revokeReason, setRevokeReason] = React.useState("");
+  const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const listGuardRef = React.useRef(createLatestRequestGuard());
   const detailGuardRef = React.useRef(createLatestRequestGuard());
@@ -250,7 +252,9 @@ export function M4ArtefactsClient({
     onRefreshThread: () => undefined,
     onRefreshRevisions: () => undefined,
     onRefreshArtefacts: refreshAll,
-    onRevoked: () => undefined,
+    onRevoked: () => {
+      setRealtimeRevoked(true);
+    },
     onUnauthorized: () => {
       window.location.assign("/login");
     },
@@ -399,10 +403,14 @@ export function M4ArtefactsClient({
               </Button>
               <Badge tone="neutral">{workspaceName}</Badge>
               <Badge
-                tone={realtime.status === "connected" ? "success" : "neutral"}
+                tone={realtimeStatusBadgeTone(realtime.status, realtimeRevoked)}
                 data-testid="m4-realtime-status"
               >
-                {realtime.status === "connected" ? "Live" : realtime.status}
+                {realtimeRevoked || realtime.status === "revoked"
+                  ? "Revoked"
+                  : realtime.status === "connected"
+                    ? "Live"
+                    : realtime.status}
               </Badge>
             </div>
             <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
@@ -448,6 +456,14 @@ export function M4ArtefactsClient({
             </Button>
           </nav>
         </header>
+
+        {realtimeRevoked || realtime.status === "revoked" ? (
+          <Alert tone="danger" data-testid="m4-revoked-alert">
+            <AlertDescription>
+              Live updates stopped because your workspace access was revoked.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         <Card>
           <CardHeader>
