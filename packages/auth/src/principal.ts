@@ -39,6 +39,9 @@ export type WorkspaceInviteId = Id<"WorkspaceInvite">;
 export type ChannelInstructionId = Id<"ChannelInstruction">;
 export type OAuthClientId = Id<"OAuthClient">;
 export type OAuthFamilyId = Id<"OAuthFamily">;
+export type RequestId = Id<"Request">;
+export type RequestResponseId = Id<"RequestResponse">;
+export type RequestTransitionId = Id<"RequestTransition">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
 
 export const PARTICIPANT_SCOPES = [
@@ -46,6 +49,12 @@ export const PARTICIPANT_SCOPES = [
   "messages:read",
   "channels:write",
   "conversations:write",
+  "requests:read",
+  "requests:write",
+  "artefacts:read",
+  "artefacts:write",
+  "handoffs:read",
+  "handoffs:write",
 ] as const;
 export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
 
@@ -141,6 +150,22 @@ export function parseOAuthFamilyId(raw: string): Result<OAuthFamilyId, string> {
   return parseUuid(raw, "OAuthFamily");
 }
 
+export function parseRequestId(raw: string): Result<RequestId, string> {
+  return parseUuid(raw, "Request");
+}
+
+export function parseRequestResponseId(
+  raw: string,
+): Result<RequestResponseId, string> {
+  return parseUuid(raw, "RequestResponse");
+}
+
+export function parseRequestTransitionId(
+  raw: string,
+): Result<RequestTransitionId, string> {
+  return parseUuid(raw, "RequestTransition");
+}
+
 function isIdempotencyKey(value: string): value is IdempotencyKey {
   return value.length >= 1 && value.length <= 256;
 }
@@ -209,11 +234,20 @@ export interface ExternalContactPrincipal extends ParticipantAuthority {
   readonly credentialId: CredentialId;
 }
 
-export interface WorkerPrincipal extends VerifiedWorkspace {
+export interface DeliveryWorkerPrincipal extends VerifiedWorkspace {
   readonly kind: "worker";
   readonly task: "deliver-message";
   readonly outboxId: OutboxId;
 }
+
+export interface RequestSweepWorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "sweep-expired-requests";
+  readonly requestId: RequestId;
+}
+
+export type WorkerPrincipal =
+  DeliveryWorkerPrincipal | RequestSweepWorkerPrincipal;
 
 export type ParticipantPrincipal =
   HumanPrincipal | MachinePrincipal | ExternalContactPrincipal;
@@ -274,6 +308,18 @@ export interface HumanWorkspaceMembership {
 export interface WorkerOutboxLookupRow {
   readonly workspaceId: string;
   readonly outboxId: string;
+}
+
+export interface WorkerRequestLookupRow {
+  readonly workspaceId: string;
+  readonly requestId: string;
+}
+
+export interface RequestSweepLookupStore {
+  lookupRequestForWorker(
+    workspaceId: WorkspaceId,
+    requestId: RequestId,
+  ): Promise<Result<WorkerRequestLookupRow | undefined, AuthFailure>>;
 }
 
 export interface StreamTicketConsumeRow {
@@ -989,7 +1035,7 @@ export async function authorizeWorkerOutbox(
   store: CredentialLookupStore,
   workspaceId: WorkspaceId,
   outboxId: OutboxId,
-): Promise<Result<WorkerPrincipal, AuthFailure>> {
+): Promise<Result<DeliveryWorkerPrincipal, AuthFailure>> {
   const lookup = await store.lookupOutboxForWorker(workspaceId, outboxId);
   if (!lookup.ok) return lookup;
   const row = lookup.value;
@@ -1024,6 +1070,49 @@ export async function authorizeWorkerOutbox(
       workspaceId: parsedWorkspace.value,
       task: "deliver-message" as const,
       outboxId: parsedOutbox.value,
+    }),
+  };
+}
+
+export async function authorizeWorkerRequest(
+  store: RequestSweepLookupStore,
+  workspaceId: WorkspaceId,
+  requestId: RequestId,
+): Promise<Result<RequestSweepWorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupRequestForWorker(workspaceId, requestId);
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "request row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedRequest = parseRequestId(row.requestId);
+  if (!parsedWorkspace.ok || !parsedRequest.ok) {
+    return {
+      ok: false,
+      error: { _tag: "AuthUnavailable", reason: "invalid request lookup row" },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedRequest.value !== requestId
+  ) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "request workspace mismatch" },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "sweep-expired-requests" as const,
+      requestId: parsedRequest.value,
     }),
   };
 }
@@ -1122,6 +1211,7 @@ export interface RlsBinding {
   readonly connectionId: string;
   readonly contactId: string;
   readonly outboxId: string;
+  readonly requestId: string;
   readonly authMode: string;
 }
 
@@ -1138,6 +1228,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         connectionId: "",
         contactId: "",
         outboxId: "",
+        requestId: "",
         authMode: "supabase-jwt",
       };
     case "machine":
@@ -1151,6 +1242,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         connectionId: principal.connectionId,
         contactId: "",
         outboxId: "",
+        requestId: "",
         authMode: "participant-token",
       };
     case "external-contact":
@@ -1164,21 +1256,45 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         connectionId: "",
         contactId: principal.contactId,
         outboxId: "",
+        requestId: "",
         authMode: "external-contact-token",
       };
-    case "worker":
-      return {
-        role: "nech_worker",
-        workspaceId: principal.workspaceId,
-        principalKind: "worker",
-        participantId: "",
-        userId: "",
-        credentialId: "",
-        connectionId: "",
-        contactId: "",
-        outboxId: principal.outboxId,
-        authMode: "worker-task",
-      };
+    case "worker": {
+      switch (principal.task) {
+        case "deliver-message":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: principal.outboxId,
+            requestId: "",
+            authMode: "worker-task",
+          };
+        case "sweep-expired-requests":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: "",
+            requestId: principal.requestId,
+            authMode: "worker-task",
+          };
+        default: {
+          const unhandledTask: never = principal;
+          return unhandledTask;
+        }
+      }
+    }
     default: {
       const unhandled: never = principal;
       return unhandled;

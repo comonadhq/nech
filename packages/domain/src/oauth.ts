@@ -564,7 +564,7 @@ export const ApproveOAuthInputSchema = Schema.Struct({
   ),
   codeChallengeMethod: Schema.Literal("S256"),
   scopes: Schema.NonEmptyArray(ParticipantScopeSchema).check(
-    Schema.isMaxLength(4),
+    Schema.isMaxLength(PARTICIPANT_SCOPES.length),
   ),
   state: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(512))),
   target: ApproveOAuthTargetSchema,
@@ -579,7 +579,7 @@ export const ApproveOAuthResponseSchema = Schema.Struct({
   connectionId: UuidStringSchema,
   scopes: Schema.Array(ParticipantScopeSchema).check(
     Schema.isMinLength(1),
-    Schema.isMaxLength(4),
+    Schema.isMaxLength(PARTICIPANT_SCOPES.length),
   ),
   expiresAt: IsoUtcTimestampSchema,
 });
@@ -642,7 +642,7 @@ export function parseApproveOAuthCommand(
     ) {
       return Effect.fail(
         new InvalidInput({
-          reason: "scopes must contain 1 to 4 unique participant scopes",
+          reason: `scopes must contain 1 to ${PARTICIPANT_SCOPES.length} unique participant scopes`,
           issues: ["invalid or duplicate OAuth scopes"],
         }),
       );

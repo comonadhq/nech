@@ -6,6 +6,7 @@ import {
   authenticateStreamTicket,
   authenticateWebhookBinding,
   authorizeWorkerOutbox,
+  authorizeWorkerRequest,
   createHs256JwtVerifier,
   generateParticipantToken,
   generateStreamTicket,
@@ -13,21 +14,26 @@ import {
   isStreamTicket,
   isVerifiedPrincipal,
   listWorkspacesForHumanJwt,
+  PARTICIPANT_SCOPES,
   PARTICIPANT_TOKEN_PREFIX,
   parseConnectionId,
   parseConnectionSecretId,
   parseConversationId,
   parseOutboxId,
   parseParticipantId,
+  parseRequestId,
+  parseScopes,
   parseWorkspaceId,
   toRlsBinding,
   type CredentialLookupRow,
   type CredentialLookupStore,
   type HumanLookupRow,
   type HumanWorkspaceLookupRow,
+  type RequestSweepLookupStore,
   type StreamTicketConsumeRow,
   type WebhookBindingLookupStore,
   type WorkerOutboxLookupRow,
+  type WorkerRequestLookupRow,
 } from "../src/principal";
 import {
   createSecretCipher,
@@ -183,6 +189,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         connectionId: CONNECTION_A,
         contactId: "",
         outboxId: "",
+        requestId: "",
         authMode: "participant-token",
       });
     }
@@ -205,6 +212,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         connectionId: "",
         contactId: CONTACT_A,
         outboxId: "",
+        requestId: "",
         authMode: "external-contact-token",
       });
     }
@@ -340,8 +348,10 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         connectionId: "",
         contactId: "",
         outboxId: "",
+        requestId: "",
         authMode: "supabase-jwt",
       });
+      expect(human.value.scopes).toEqual([...PARTICIPANT_SCOPES]);
     }
 
     const worker = await authorizeWorkerOutbox(store, wsA.value, outboxA.value);
@@ -361,6 +371,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         connectionId: "",
         contactId: "",
         outboxId: OUTBOX_A,
+        requestId: "",
         authMode: "worker-task",
       });
     }
@@ -371,6 +382,72 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
       ok: false,
       error: { _tag: "Forbidden", reason: "outbox workspace mismatch" },
     });
+
+    const parsedReqId = parseRequestId("99999999-9999-4999-8999-999999999999");
+    expect(parsedReqId.ok).toBe(true);
+    if (!parsedReqId.ok) return;
+
+    const sweepStore: RequestSweepLookupStore = {
+      async lookupRequestForWorker(workspaceId, requestId) {
+        const row: WorkerRequestLookupRow = {
+          workspaceId: WORKSPACE_A,
+          requestId: parsedReqId.value,
+        };
+        return workspaceId === WORKSPACE_A && requestId === parsedReqId.value
+          ? { ok: true, value: row }
+          : { ok: true, value: row };
+      },
+    };
+    const sweepPrincipal = await authorizeWorkerRequest(
+      sweepStore,
+      wsA.value,
+      parsedReqId.value,
+    );
+    expect(sweepPrincipal.ok).toBe(true);
+    if (sweepPrincipal.ok) {
+      expect(isVerifiedPrincipal(sweepPrincipal.value)).toBe(true);
+      expect(sweepPrincipal.value.task).toBe("sweep-expired-requests");
+      expect(toRlsBinding(sweepPrincipal.value)).toEqual({
+        role: "nech_worker",
+        workspaceId: wsA.value,
+        principalKind: "worker",
+        participantId: "",
+        userId: "",
+        credentialId: "",
+        connectionId: "",
+        contactId: "",
+        outboxId: "",
+        requestId: parsedReqId.value,
+        authMode: "worker-task",
+      });
+    }
+    expect(
+      await authorizeWorkerRequest(sweepStore, wsB.value, parsedReqId.value),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Forbidden", reason: "request workspace mismatch" },
+    });
+    expect(
+      await authorizeWorkerRequest(
+        {
+          async lookupRequestForWorker() {
+            return { ok: true, value: undefined };
+          },
+        },
+        wsA.value,
+        parsedReqId.value,
+      ),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Forbidden", reason: "request row not found" },
+    });
+
+    const parsedAllScopes = parseScopes([...PARTICIPANT_SCOPES]);
+    expect(parsedAllScopes).toEqual({
+      ok: true,
+      value: [...PARTICIPANT_SCOPES],
+    });
+    expect(PARTICIPANT_SCOPES.length).toBe(10);
   });
 
   test("lists active workspaces for a verified human JWT and rejects invalid tokens", async () => {

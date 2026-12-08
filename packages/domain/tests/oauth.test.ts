@@ -244,5 +244,49 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       parseListSigningSecretsCommand({ connectionId: connId }),
     );
     expect(String(parsedListSecrets.connectionId)).toBe(connId);
+
+    const allTenScopeString = [
+      "messages:send",
+      "messages:read",
+      "channels:write",
+      "conversations:write",
+      "requests:read",
+      "requests:write",
+      "artefacts:read",
+      "artefacts:write",
+      "handoffs:read",
+      "handoffs:write",
+    ].join(" ");
+    expect(allTenScopeString.length).toBeLessThanOrEqual(256);
+    const parsedAllTen = parseOAuthScopeString(allTenScopeString);
+    expect(parsedAllTen.ok).toBe(true);
+    if (parsedAllTen.ok) {
+      expect(parsedAllTen.value.length).toBe(10);
+    }
+    const parsedTenApprove = await Effect.runPromise(
+      parseApproveOAuthCommand({
+        clientId: randomUUID(),
+        redirectUri: "http://127.0.0.1:8787/callback",
+        codeChallenge: "A".repeat(43),
+        codeChallengeMethod: "S256",
+        scopes: [
+          "messages:send",
+          "messages:read",
+          "channels:write",
+          "conversations:write",
+          "requests:read",
+          "requests:write",
+          "artefacts:read",
+          "artefacts:write",
+          "handoffs:read",
+          "handoffs:write",
+        ],
+        target: {
+          mode: "existing",
+          connectionId: connId,
+        },
+      }),
+    );
+    expect(parsedTenApprove.scopes.length).toBe(10);
   });
 });
