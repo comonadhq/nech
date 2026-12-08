@@ -19,7 +19,9 @@ VARIABLES
   outcome,
   progressedPastDeadline,
   doubleTerminal,
-  replayMismatch
+  lastReplayActor,
+  lastReplayKey,
+  lastReplayStatus
 
 vars == <<
   status,
@@ -35,7 +37,9 @@ vars == <<
   outcome,
   progressedPastDeadline,
   doubleTerminal,
-  replayMismatch
+  lastReplayActor,
+  lastReplayKey,
+  lastReplayStatus
 >>
 
 Participants == {"R", "A"}
@@ -93,49 +97,66 @@ Outcomes == {
   "forbidden"
 }
 
+Counterpart(p) == IF p = "R" THEN "A" ELSE "R"
+
+RoleAllowedForAction(role, act) ==
+  CASE act \in {"accept", "decline", "ask_input", "respond", "fail"} -> role = "A"
+    [] act \in {"provide_input", "complete", "return"} -> role = "R"
+    [] act = "cancel" -> role \in {"R", "W"}
+    [] act = "expire" -> role = "S"
+    [] OTHER -> FALSE
+
 NextState(st, act, role, review, aw) ==
-  IF st = "requested" /\ act = "accept" /\ role = "A" THEN
-    [allowed |-> TRUE, nextStatus |-> "accepted", nextAwaiting |-> "none"]
-  ELSE IF st = "requested" /\ act = "decline" /\ role = "A" THEN
-    [allowed |-> TRUE, nextStatus |-> "declined", nextAwaiting |-> "none"]
-  ELSE IF st = "requested" /\ act = "ask_input" /\ role = "A" THEN
-    [allowed |-> TRUE, nextStatus |-> "needs_input", nextAwaiting |-> "requester"]
-  ELSE IF st = "requested" /\ act = "cancel" /\ role \in {"R", "W"} THEN
-    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none"]
-  ELSE IF st = "requested" /\ act = "expire" /\ role = "S" THEN
-    [allowed |-> TRUE, nextStatus |-> "expired", nextAwaiting |-> "none"]
-  ELSE IF st = "accepted" /\ act = "ask_input" /\ role = "A" THEN
-    [allowed |-> TRUE, nextStatus |-> "needs_input", nextAwaiting |-> "requester"]
-  ELSE IF st = "accepted" /\ act = "ask_input" /\ role = "R" THEN
-    [allowed |-> TRUE, nextStatus |-> "needs_input", nextAwaiting |-> "assignee"]
-  ELSE IF st = "accepted" /\ act = "respond" /\ role = "A" /\ review THEN
-    [allowed |-> TRUE, nextStatus |-> "submitted", nextAwaiting |-> "none"]
-  ELSE IF st = "accepted" /\ act = "respond" /\ role = "A" /\ ~review THEN
-    [allowed |-> TRUE, nextStatus |-> "completed", nextAwaiting |-> "none"]
-  ELSE IF st = "accepted" /\ act = "fail" /\ role = "A" THEN
-    [allowed |-> TRUE, nextStatus |-> "failed", nextAwaiting |-> "none"]
-  ELSE IF st = "accepted" /\ act = "cancel" /\ role \in {"R", "W"} THEN
-    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none"]
-  ELSE IF st = "accepted" /\ act = "expire" /\ role = "S" THEN
-    [allowed |-> TRUE, nextStatus |-> "expired", nextAwaiting |-> "none"]
-  ELSE IF st = "needs_input" /\ act = "provide_input" /\ role = "R" /\ aw = "requester" THEN
-    [allowed |-> TRUE, nextStatus |-> "accepted", nextAwaiting |-> "none"]
-  ELSE IF st = "needs_input" /\ act = "provide_input" /\ role = "A" /\ aw = "assignee" THEN
-    [allowed |-> TRUE, nextStatus |-> "accepted", nextAwaiting |-> "none"]
-  ELSE IF st = "needs_input" /\ act = "fail" /\ role = "A" THEN
-    [allowed |-> TRUE, nextStatus |-> "failed", nextAwaiting |-> "none"]
-  ELSE IF st = "needs_input" /\ act = "cancel" /\ role \in {"R", "W"} THEN
-    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none"]
-  ELSE IF st = "needs_input" /\ act = "expire" /\ role = "S" THEN
-    [allowed |-> TRUE, nextStatus |-> "expired", nextAwaiting |-> "none"]
-  ELSE IF st = "submitted" /\ act = "complete" /\ role = "R" /\ review THEN
-    [allowed |-> TRUE, nextStatus |-> "completed", nextAwaiting |-> "none"]
-  ELSE IF st = "submitted" /\ act = "return" /\ role = "R" /\ review THEN
-    [allowed |-> TRUE, nextStatus |-> "accepted", nextAwaiting |-> "none"]
-  ELSE IF st = "submitted" /\ act = "cancel" /\ role \in {"R", "W"} THEN
-    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none"]
+  IF ~RoleAllowedForAction(role, act) THEN
+    [allowed |-> FALSE, nextStatus |-> st, nextAwaiting |-> aw, needsCounterpart |-> FALSE]
+  ELSE IF (st = "needs_input") # (aw # "none") THEN
+    [allowed |-> FALSE, nextStatus |-> st, nextAwaiting |-> aw, needsCounterpart |-> FALSE]
+  ELSE IF st = "submitted" /\ ~review THEN
+    [allowed |-> FALSE, nextStatus |-> st, nextAwaiting |-> aw, needsCounterpart |-> FALSE]
+  ELSE IF st = "requested" /\ act = "accept" THEN
+    [allowed |-> TRUE, nextStatus |-> "accepted", nextAwaiting |-> "none", needsCounterpart |-> TRUE]
+  ELSE IF st = "requested" /\ act = "decline" THEN
+    [allowed |-> TRUE, nextStatus |-> "declined", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "requested" /\ act = "respond" /\ review THEN
+    [allowed |-> TRUE, nextStatus |-> "submitted", nextAwaiting |-> "none", needsCounterpart |-> TRUE]
+  ELSE IF st = "requested" /\ act = "respond" /\ ~review THEN
+    [allowed |-> TRUE, nextStatus |-> "completed", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "requested" /\ act = "cancel" THEN
+    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "requested" /\ act = "expire" THEN
+    [allowed |-> TRUE, nextStatus |-> "expired", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "accepted" /\ act = "ask_input" THEN
+    [allowed |-> TRUE, nextStatus |-> "needs_input", nextAwaiting |-> "requester", needsCounterpart |-> TRUE]
+  ELSE IF st = "accepted" /\ act = "respond" /\ review THEN
+    [allowed |-> TRUE, nextStatus |-> "submitted", nextAwaiting |-> "none", needsCounterpart |-> TRUE]
+  ELSE IF st = "accepted" /\ act = "respond" /\ ~review THEN
+    [allowed |-> TRUE, nextStatus |-> "completed", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "accepted" /\ act = "fail" THEN
+    [allowed |-> TRUE, nextStatus |-> "failed", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "accepted" /\ act = "cancel" THEN
+    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "accepted" /\ act = "expire" THEN
+    [allowed |-> TRUE, nextStatus |-> "expired", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "needs_input" /\ act = "provide_input" /\ aw = "requester" THEN
+    [allowed |-> TRUE, nextStatus |-> "accepted", nextAwaiting |-> "none", needsCounterpart |-> TRUE]
+  ELSE IF st = "needs_input" /\ act = "respond" /\ review THEN
+    [allowed |-> TRUE, nextStatus |-> "submitted", nextAwaiting |-> "none", needsCounterpart |-> TRUE]
+  ELSE IF st = "needs_input" /\ act = "respond" /\ ~review THEN
+    [allowed |-> TRUE, nextStatus |-> "completed", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "needs_input" /\ act = "fail" THEN
+    [allowed |-> TRUE, nextStatus |-> "failed", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "needs_input" /\ act = "cancel" THEN
+    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "needs_input" /\ act = "expire" THEN
+    [allowed |-> TRUE, nextStatus |-> "expired", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "submitted" /\ act = "complete" /\ review THEN
+    [allowed |-> TRUE, nextStatus |-> "completed", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
+  ELSE IF st = "submitted" /\ act = "return" /\ review THEN
+    [allowed |-> TRUE, nextStatus |-> "needs_input", nextAwaiting |-> "assignee", needsCounterpart |-> TRUE]
+  ELSE IF st = "submitted" /\ act = "cancel" THEN
+    [allowed |-> TRUE, nextStatus |-> "cancelled", nextAwaiting |-> "none", needsCounterpart |-> FALSE]
   ELSE
-    [allowed |-> FALSE, nextStatus |-> st, nextAwaiting |-> aw]
+    [allowed |-> FALSE, nextStatus |-> st, nextAwaiting |-> aw, needsCounterpart |-> FALSE]
 
 Init ==
   /\ status = "requested"
@@ -151,7 +172,9 @@ Init ==
   /\ outcome = "ok"
   /\ progressedPastDeadline = FALSE
   /\ doubleTerminal = FALSE
-  /\ replayMismatch = FALSE
+  /\ lastReplayActor = "none"
+  /\ lastReplayKey = "none"
+  /\ lastReplayStatus = "none"
 
 ActLazyExpire(r, a, k) ==
   /\ r \in Participants
@@ -159,6 +182,7 @@ ActLazyExpire(r, a, k) ==
   /\ k \in Keys
   /\ keyLog[<<r, k>>] = "none"
   /\ active[r]
+  /\ RoleAllowedForAction(r, a)
   /\ status \in Expirable
   /\ deadlinePassed
   /\ status' = "expired"
@@ -166,7 +190,7 @@ ActLazyExpire(r, a, k) ==
   /\ lastAction' = "expire"
   /\ lastActor' = "S"
   /\ outcome' = "request_expired"
-  /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, keyLog, progressedPastDeadline, doubleTerminal, replayMismatch>>
+  /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, keyLog, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
 
 ActCommit(r, a, k) ==
   /\ r \in Participants
@@ -174,17 +198,19 @@ ActCommit(r, a, k) ==
   /\ k \in Keys
   /\ keyLog[<<r, k>>] = "none"
   /\ active[r]
+  /\ RoleAllowedForAction(r, a)
   /\ status # "expired"
   /\ ~(status \in Expirable /\ deadlinePassed)
   /\ ~archived
   /\ (a = "return" => returns < MaxReturns)
   /\ LET tr == NextState(status, a, r, rr, awaiting)
      IN /\ tr.allowed
+        /\ (tr.needsCounterpart => active[Counterpart(r)])
         /\ status' = tr.nextStatus
         /\ awaiting' = tr.nextAwaiting
         /\ returns' = IF a = "return" THEN returns + 1 ELSE returns
         /\ deadlinePassed' = IF a = "return" THEN FALSE ELSE deadlinePassed
-        /\ keyLog' = [keyLog EXCEPT ![<<r, k>>] = "ok"]
+        /\ keyLog' = [keyLog EXCEPT ![<<r, k>>] = tr.nextStatus]
         /\ lastAction' = a
         /\ lastActor' = r
         /\ outcome' = "ok"
@@ -192,14 +218,16 @@ ActCommit(r, a, k) ==
              (progressedPastDeadline \/ (deadlinePassed /\ status \in Expirable /\ tr.nextStatus # "expired"))
         /\ doubleTerminal' =
              (doubleTerminal \/ (status \in Terminal /\ tr.nextStatus # status))
-  /\ UNCHANGED <<rr, archived, active, replayMismatch>>
+  /\ UNCHANGED <<rr, archived, active, lastReplayActor, lastReplayKey, lastReplayStatus>>
 
 Retry(r, k) ==
   /\ r \in Actors
   /\ k \in Keys
   /\ keyLog[<<r, k>>] # "none"
+  /\ lastReplayActor' = r
+  /\ lastReplayKey' = k
+  /\ lastReplayStatus' = keyLog[<<r, k>>]
   /\ outcome' = "replayed"
-  /\ replayMismatch' = (replayMismatch \/ (keyLog[<<r, k>>] # "ok"))
   /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, archived, active, returns, keyLog, lastAction, lastActor, progressedPastDeadline, doubleTerminal>>
 
 AdminCancel(k) ==
@@ -207,33 +235,33 @@ AdminCancel(k) ==
   /\ keyLog[<<"W", k>>] = "none"
   /\ IF status = "expired" THEN
        /\ outcome' = "request_expired"
-       /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, archived, active, returns, keyLog, lastAction, lastActor, progressedPastDeadline, doubleTerminal, replayMismatch>>
+       /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, archived, active, returns, keyLog, lastAction, lastActor, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
      ELSE IF status \in Expirable /\ deadlinePassed THEN
        /\ status' = "expired"
        /\ awaiting' = "none"
        /\ lastAction' = "expire"
        /\ lastActor' = "S"
        /\ outcome' = "request_expired"
-       /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, keyLog, progressedPastDeadline, doubleTerminal, replayMismatch>>
+       /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, keyLog, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
      ELSE
        LET tr == NextState(status, "cancel", "W", rr, awaiting)
        IN IF ~tr.allowed THEN
             /\ outcome' = "invalid_transition"
-            /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, archived, active, returns, keyLog, lastAction, lastActor, progressedPastDeadline, doubleTerminal, replayMismatch>>
+            /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, archived, active, returns, keyLog, lastAction, lastActor, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
           ELSE
             /\ status' = tr.nextStatus
             /\ awaiting' = tr.nextAwaiting
-            /\ keyLog' = [keyLog EXCEPT ![<<"W", k>>] = "ok"]
+            /\ keyLog' = [keyLog EXCEPT ![<<"W", k>>] = tr.nextStatus]
             /\ lastAction' = "cancel"
             /\ lastActor' = "W"
             /\ outcome' = "ok"
-            /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, progressedPastDeadline, doubleTerminal, replayMismatch>>
+            /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
 
 Tick ==
   /\ ~deadlinePassed
   /\ status \in Expirable
   /\ deadlinePassed' = TRUE
-  /\ UNCHANGED <<status, awaiting, rr, archived, active, returns, keyLog, lastAction, lastActor, outcome, progressedPastDeadline, doubleTerminal, replayMismatch>>
+  /\ UNCHANGED <<status, awaiting, rr, archived, active, returns, keyLog, lastAction, lastActor, outcome, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
 
 Sweep ==
   /\ deadlinePassed
@@ -243,18 +271,18 @@ Sweep ==
   /\ lastAction' = "expire"
   /\ lastActor' = "S"
   /\ outcome' = "ok"
-  /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, keyLog, progressedPastDeadline, doubleTerminal, replayMismatch>>
+  /\ UNCHANGED <<rr, deadlinePassed, archived, active, returns, keyLog, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
 
 Deactivate(p) ==
   /\ p \in Participants
   /\ active[p]
   /\ active' = [active EXCEPT ![p] = FALSE]
-  /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, archived, returns, keyLog, lastAction, lastActor, outcome, progressedPastDeadline, doubleTerminal, replayMismatch>>
+  /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, archived, returns, keyLog, lastAction, lastActor, outcome, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
 
 Archive ==
   /\ ~archived
   /\ archived' = TRUE
-  /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, active, returns, keyLog, lastAction, lastActor, outcome, progressedPastDeadline, doubleTerminal, replayMismatch>>
+  /\ UNCHANGED <<status, awaiting, rr, deadlinePassed, active, returns, keyLog, lastAction, lastActor, outcome, progressedPastDeadline, doubleTerminal, lastReplayActor, lastReplayKey, lastReplayStatus>>
 
 StutterTerminal ==
   /\ status \in Terminal
@@ -282,13 +310,15 @@ TypeOK ==
   /\ archived \in BOOLEAN
   /\ active \in [Participants -> BOOLEAN]
   /\ returns \in 0..MaxReturns
-  /\ keyLog \in [Actors \X Keys -> Outcomes \cup {"none"}]
+  /\ keyLog \in [Actors \X Keys -> Statuses \cup {"none"}]
   /\ lastAction \in Actions
   /\ lastActor \in AllActors
   /\ outcome \in Outcomes
   /\ progressedPastDeadline \in BOOLEAN
   /\ doubleTerminal \in BOOLEAN
-  /\ replayMismatch \in BOOLEAN
+  /\ lastReplayActor \in Actors \cup {"none"}
+  /\ lastReplayKey \in Keys \cup {"none"}
+  /\ lastReplayStatus \in Statuses \cup {"none"}
 
 AwaitingPaired ==
   (status = "needs_input") <=> (awaiting \in {"requester", "assignee"})
@@ -303,7 +333,11 @@ NoDoubleTerminal == ~doubleTerminal
 
 NoProgressPastDeadlineInv == ~progressedPastDeadline
 
-ReplayResultMatchesFirst == ~replayMismatch
+ReplayResultMatchesFirst ==
+  lastReplayActor # "none" =>
+    (lastReplayKey \in Keys /\
+     keyLog[<<lastReplayActor, lastReplayKey>>] # "none" /\
+     lastReplayStatus = keyLog[<<lastReplayActor, lastReplayKey>>])
 
 TerminalAbsorbing ==
   [][(status \in Terminal) => (status' = status)]_vars
@@ -319,7 +353,7 @@ ExpireIsSystemOnly ==
 
 ReturnOnlyWithReview ==
   [][(lastAction' = "return" /\ status' # status) =>
-      (rr /\ status = "submitted" /\ status' = "accepted")]_vars
+      (rr /\ status = "submitted" /\ status' = "needs_input" /\ awaiting' = "assignee")]_vars
 
 KeyLogImmutable ==
   [][(\A x \in Actors \X Keys : keyLog[x] # "none" => keyLog'[x] = keyLog[x])]_vars
