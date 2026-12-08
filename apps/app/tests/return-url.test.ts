@@ -10,12 +10,17 @@ import { DEFAULT_WEB_ORIGIN } from "../src/lib/env";
 import {
   buildClearPendingOAuthCookieOptions,
   buildPendingOAuthCookieOptions,
+  computePendingOAuthRequestFingerprint,
   decodePendingOAuthCookie,
   encodePendingOAuthCookie,
   getPendingOAuthCookieName,
   OAUTH_SECURITY_HEADERS,
   PENDING_OAUTH_MAX_AGE_SECONDS,
 } from "../src/lib/oauth-cookie";
+import {
+  handleOAuthDecisionPost,
+  type OAuthDecisionRouteDeps,
+} from "../src/lib/oauth-decision-route";
 import {
   DEFAULT_AUTH_RETURN_PATH,
   sanitizeReturnUrl,
@@ -325,5 +330,146 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     );
     expect(crossRevokeSecret.status).toBe(404);
     expect(mutated).toBe(0);
+  });
+
+  test("cookie-source OAuth decision rejects when another tab replaced the pending cookie", async () => {
+    const clientA = "11111111-1111-4111-8111-111111111111";
+    const clientB = "22222222-2222-4222-8222-222222222222";
+    const wsId = "33333333-3333-4333-8333-333333333333";
+    const connId = "44444444-4444-4444-8444-444444444444";
+
+    const paramsA = {
+      client_id: clientA,
+      redirect_uri: "http://127.0.0.1:49152/cb-a",
+      response_type: "code",
+      code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      code_challenge_method: "S256",
+      scope: "messages:read",
+      resource: "http://127.0.0.1:3701/mcp",
+      state: "state-a",
+    };
+    const paramsB = {
+      client_id: clientB,
+      redirect_uri: "http://127.0.0.1:49153/cb-b",
+      response_type: "code",
+      code_challenge: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      code_challenge_method: "S256",
+      scope: "messages:read",
+      resource: "http://127.0.0.1:3701/mcp",
+      state: "state-b",
+    };
+
+    const fpA = computePendingOAuthRequestFingerprint(paramsA);
+    const cookieB = encodePendingOAuthCookie({
+      ...paramsB,
+      issuedAtMs: Date.now(),
+    });
+    expect(cookieB).toBeDefined();
+    if (cookieB === undefined) return;
+
+    const approvedClientIds: string[] = [];
+    const deps: OAuthDecisionRouteDeps = {
+      getAccessToken: async () => ({
+        authenticated: true,
+        accessToken: "jwt-token",
+        userId: "55555555-5555-4555-8555-555555555555",
+        email: "owner@example.com",
+      }),
+      validateOAuthAuthorize: async (params) => ({
+        ok: true,
+        status: 200,
+        data: {
+          valid: true,
+          clientId: params.client_id ?? "",
+          clientName: params.client_id === clientA ? "Client A" : "Client B",
+          redirectUri: params.redirect_uri ?? "",
+          resource: params.resource ?? "http://127.0.0.1:3701/mcp",
+          codeChallenge: params.code_challenge ?? "",
+          scopes: ["messages:read"],
+          ...(params.state !== undefined ? { state: params.state } : {}),
+        },
+      }),
+      approveOAuthAuthorization: async (_token, _ws, input) => {
+        approvedClientIds.push(input.clientId);
+        return {
+          ok: true,
+          status: 201,
+          data: {
+            code: "nech_oc_test",
+            redirectTo: `${input.redirectUri}?code=nech_oc_test`,
+            workspaceId: wsId,
+            connectionId: connId,
+            scopes: ["messages:read"],
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        };
+      },
+    };
+
+    const staleTabRes = await handleOAuthDecisionPost(
+      new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+        method: "POST",
+        headers: {
+          origin: DEFAULT_WEB_ORIGIN,
+          "content-type": "application/json",
+          cookie: `${getPendingOAuthCookieName()}=${cookieB}`,
+        },
+        body: JSON.stringify({
+          decision: "approve",
+          source: "cookie",
+          requestFingerprint: fpA,
+          workspaceId: wsId,
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connId },
+        }),
+      }),
+      deps,
+    );
+    expect(staleTabRes.status).toBe(409);
+    expect(approvedClientIds).toEqual([]);
+    expect(staleTabRes.headers.get("set-cookie")).toBeNull();
+
+    const missingFpRes = await handleOAuthDecisionPost(
+      new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+        method: "POST",
+        headers: {
+          origin: DEFAULT_WEB_ORIGIN,
+          "content-type": "application/json",
+          cookie: `${getPendingOAuthCookieName()}=${cookieB}`,
+        },
+        body: JSON.stringify({
+          decision: "approve",
+          source: "cookie",
+          workspaceId: wsId,
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connId },
+        }),
+      }),
+      deps,
+    );
+    expect(missingFpRes.status).toBe(400);
+    expect(approvedClientIds).toEqual([]);
+
+    const matchingTabRes = await handleOAuthDecisionPost(
+      new NextRequest(`${DEFAULT_WEB_ORIGIN}/api/oauth/decision`, {
+        method: "POST",
+        headers: {
+          origin: DEFAULT_WEB_ORIGIN,
+          "content-type": "application/json",
+          cookie: `${getPendingOAuthCookieName()}=${cookieB}`,
+        },
+        body: JSON.stringify({
+          decision: "approve",
+          source: "cookie",
+          requestFingerprint: computePendingOAuthRequestFingerprint(paramsB),
+          workspaceId: wsId,
+          scopes: ["messages:read"],
+          target: { mode: "existing", connectionId: connId },
+        }),
+      }),
+      deps,
+    );
+    expect(matchingTabRes.status).toBe(200);
+    expect(approvedClientIds).toEqual([clientB]);
   });
 });

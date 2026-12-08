@@ -1,4 +1,9 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./origin";
 import { isRecord } from "./shared";
 
@@ -105,6 +110,26 @@ function readRequiredBoundedString(
     return undefined;
   }
   return raw;
+}
+
+export function computePendingOAuthRequestFingerprint(
+  params: PendingOAuthRequestParams,
+): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        params.client_id,
+        params.redirect_uri,
+        params.response_type,
+        params.code_challenge,
+        params.code_challenge_method,
+        params.scope ?? null,
+        params.resource ?? null,
+        params.state ?? null,
+      ]),
+      "utf8",
+    )
+    .digest("base64url");
 }
 
 export function encodePendingOAuthCookie(

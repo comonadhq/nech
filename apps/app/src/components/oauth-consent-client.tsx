@@ -70,9 +70,16 @@ export type OAuthConsentState =
     }
   | {
       readonly kind: "ready";
-      readonly source: "inline" | "cookie";
+      readonly source: "inline";
       readonly summary: VerifiedOAuthSummary;
-      readonly rawParams?: PendingOAuthRequestParams | undefined;
+      readonly rawParams: PendingOAuthRequestParams;
+      readonly adminWorkspaces: readonly OAuthAdminWorkspaceOption[];
+    }
+  | {
+      readonly kind: "ready";
+      readonly source: "cookie";
+      readonly requestFingerprint: string;
+      readonly summary: VerifiedOAuthSummary;
       readonly adminWorkspaces: readonly OAuthAdminWorkspaceOption[];
     };
 
@@ -226,9 +233,9 @@ export function OAuthConsentClient({
         body: JSON.stringify({
           decision,
           source: state.source,
-          ...(state.source === "inline" && state.rawParams !== undefined
+          ...(state.source === "inline"
             ? { request: state.rawParams }
-            : {}),
+            : { requestFingerprint: state.requestFingerprint }),
           ...(decision === "approve"
             ? {
                 workspaceId: selectedWorkspaceId,
@@ -239,7 +246,7 @@ export function OAuthConsentClient({
         }),
       });
       if (response.status === 401) {
-        if (state.source === "inline" && state.rawParams !== undefined) {
+        if (state.source === "inline") {
           try {
             await fetch("/api/oauth/pending", {
               method: "POST",

@@ -10,6 +10,7 @@ import {
   validateOAuthAuthorize,
 } from "../../../lib/api-client";
 import {
+  computePendingOAuthRequestFingerprint,
   decodePendingOAuthCookie,
   getPendingOAuthCookieName,
 } from "../../../lib/oauth-cookie";
@@ -110,6 +111,9 @@ export default async function OAuthContinuePage() {
       state={{
         kind: "ready",
         source: "cookie",
+        requestFingerprint: computePendingOAuthRequestFingerprint(
+          decoded.value,
+        ),
         summary: validated.data,
         adminWorkspaces,
       }}
