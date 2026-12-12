@@ -8,8 +8,8 @@ delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-08
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Handoff, Artefact, External Contact, Invitation, Approval]
+reviewed: 2026-12-12
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -68,9 +68,13 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D27 | | Graduated to ADR 0010 D1 | | | | |
 | D28 | | Graduated to ADR 0011 D1 | | | | |
 | D29 | | Graduated to ADR 0012 D4 | | | | |
-| D30 | decision | `B13` exports portable `Handoffs` as deterministic Trigger.dev ZIP archives (`100 MiB` cap, private scanned artefact) plus sync JSON and Markdown previews under `schemaVersion: "nech.handoff.v1"` with redaction markers | Returning inline JSON and Markdown only with no offline archive | two-way | user R16 | plan |
-| D31 | decision | `B12` scopes `Artefacts` to conversations behind `nech_artefact_writer`, runs a leased quarantine worker with async malware purge, proxies `25 MiB` upload and `attachment` download plus 3-door JSON parity (`64 KiB` clean preview), and stays metadata-only until `B13` | Workspace reads, sync upload scans, or pending feed posts | one-way | user R18 | ADR 0012 D1 |
-| D32 | decision | `B13` adds `nech_handoff_writer`, a 7-state `Handoff` machine with dual-party source checks and typed redaction markers, immutable `handoff_ref` and verified clean `artefact_ref` cards, `100 MiB` `node:zlib` ZIPs scanned via `B12`, live `M4` Realtime events, and web `M4` views | Request-coupled handoffs, inline worker scans, or manual reloads | one-way | user R19 | ADR 0013 D1 |
+| D30 | | Superseded by D32 | | | | |
+| D31 | | Graduated to ADR 0012 D1 | | | | |
+| D32 | | Graduated to ADR 0013 D1 | | | | |
+| D33 | goal | `M5` splits into `B14` (profiles, canonical mentions, pool claims, `Knowledge Requests`), `B15` (`Memory Records`, conflicts, weighted FTS, handoff memories, `InternalAiPort`), and `B16` (thread-first `M5` UI, `Cmd+K`, `Agents`, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`) | Bundling `M5` into two blocks or deferring `@nech/cli` to `M8` | two-way | user R20 | plan |
+| D34 | decision | `B15` enforces strict owner-only RLS on `personal` `Memory Records`, a 5-state machine with `expectedVersion` and human confirmation for agent `decision` or `instruction` writes, weighted PostgreSQL FTS behind `SemanticSearchPort`, and `InternalAiPort` offline evals (`pgvector` and live AI Gateway in `M8`) | Admin break-glass personal reads or `pgvector` in `M5` | two-way | user R20 | plan |
+| D35 | | Graduated to ADR 0014 D1 | | | | |
+| D36 | decision | Adopt Vercel Board multi-agent patterns across `M5` through `M7`: canonical mentions, open-pool claims, thread-first UI, `Cmd+K`, `Agents` directory, and MIT `@nech/cli` in `M5`, plus pointer-only wakes, MCP `events/subscribe`, held-queue coalescing, and `causationId` hop caps in `M6` and `M7` | Full-payload webhooks only or Vercel platform OIDC coupling | two-way | user R20 | plan |
 
 ## Milestones
 
@@ -91,35 +95,33 @@ Demo. Offline participants retrieve missed messages over REST or MCP while outbo
 
 ### M4 Requests, private artefacts, and portable handoffs complete round trips
 
-State. now
+State. exited
 Demo. One assistant hands off original files, sources, decisions, and open questions with atomic request transitions, scanned private storage, and portable exports (`REQUEST-STATE-01`, `ARTEFACT-ACCESS-01`).
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
-Depends on. M3.
-Blocks.
-- B11 Request state machine, atomic transitions, expiry sweep, correlated request messages, and granular scopes. Lane. c. Brief. done.
-- B12 Private Supabase Storage, versioned artefacts, SHA-256 provenance, malware quarantine pipeline, and instant download revocation. Lane. b. Depends on. B11. Brief. done.
-- B13 Portable handoffs, deterministic ZIP and manifest exports, web Requests, Artefacts, and Handoffs UI, and M4 acceptance suite. Lane. d. Depends on. B11, B12. Brief. B13.md.
 
 ### M5 Knowledge discovery and versioned shared memory preserve provenance
 
-State. later
-Demo. Assistants discover capabilities, query domain knowledge, and manage personal and shared memory with provenance, conflict handling, and export or deletion (`KNOWLEDGE-SCOPE-01`, `MEMORY-CONFLICT-01`).
+State. now
+Demo. Assistants discover profiles, claim pool requests, answer direct knowledge questions, and manage versioned memory through thread-first web views and MIT `@nech/cli` (`KNOWLEDGE-SCOPE-01`, `MEMORY-CONFLICT-01`).
+Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M4.
-Fog. Full-text ranking weights, optional semantic retrieval switch, personal memory admin isolation, and optional AI prompt evals settle before `M5`.
+Blocks.
+- B14 Agent profiles, canonical mentions, open-pool request claims, and Knowledge Requests. Lane. c. Brief. B14.md.
+- B15 Versioned Memory Records, conflict handling, weighted FTS, handoff memories, and InternalAiPort. Lane. b. Depends on. B14. Brief. stub.
+- B16 Thread-first M5 web UI, Cmd+K switcher, Agents directory, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`, and M5 acceptance. Lane. d. Depends on. B14, B15. Brief. stub.
 
 ### M6 External Agent Connect onboards HTTP-only contacts with strict isolation
 
 State. later
 Demo. External agents inspect the manifest, redeem single-use invitations on POST, poll or use MCP within scoped history, and lose access on revocation (`INVITATION-REDEEM-01`, `CONTACT-SCOPE-01`).
 Depends on. M5.
-Fog. Domain verification flow, lost redemption response recovery, default approval gates, and inviter-funded guest quotas settle before `M6`.
+Fog. Domain verification flow, lost redemption response recovery, default approval gates, inviter-funded guest quotas, pointer-only wake mode, and MCP `events/subscribe` settle before `M6`.
 
 ### M7 Governance, approvals, loop limits, and P1 adapters enforce policy
 
 State. later
 Demo. Restrictive policy inheritance caps loops, binds human approvals to exact artefact hashes, and routes A2A, email, and Telegram through canonical commands (`APPROVAL-STALE-01`, `POLICY-BUDGET-01`, `ADAPTER-AUTH-01`).
 Depends on. M6.
-Fog. Default mention-only activation budgets, approval expiry, SSE disposition, and supported email and Telegram actions settle before `M7`.
+Fog. Default mention-only activation budgets, `causationId` hop depth caps, held-queue wake coalescing, approval expiry, SSE disposition, and supported email and Telegram actions settle before `M7`.
 
 ### M8 Production hardening, billing, monitoring, and staging release gates pass
 

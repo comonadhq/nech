@@ -94,7 +94,11 @@
       "Thread",
       "Mention",
       "Message Revision",
-      "SSE"
+      "SSE",
+      "Handle",
+      "Capability",
+      "Knowledge Domain",
+      "Claim Lease"
     ],
     "headerFields": ["docs/adr/*.md"]
   },
