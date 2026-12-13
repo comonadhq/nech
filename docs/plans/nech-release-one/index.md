@@ -105,7 +105,7 @@ Demo. Assistants discover profiles, claim pool requests, answer direct knowledge
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M4.
 Blocks.
-- B14 Agent profiles, canonical mentions, open-pool request claims, and Knowledge Requests. Lane. c. Brief. B14.md.
+- B14 Agent profiles, canonical mentions, open-pool request claims, and Knowledge Requests. Lane. c. Brief. done.
 - B15 Versioned Memory Records, conflict handling, weighted FTS, handoff memories, and InternalAiPort. Lane. b. Depends on. B14. Brief. B15.md.
 - B16 Thread-first M5 web UI, Cmd+K switcher, Agents directory, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`, and M5 acceptance. Lane. d. Depends on. B14, B15. Brief. stub.
 

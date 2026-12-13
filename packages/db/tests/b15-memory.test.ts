@@ -1797,7 +1797,7 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
     }
   });
 
-  test("[control:b15-sources-provenance] [control:b15-sources-redaction] write-time citation checks and SQL access_lost-first redaction", async () => {
+  test("[control:b15-sources-provenance] write-time citation checks and SQL access_lost-first redaction", async () => {
     const srcMsg = must(
       await appendMessage(rlsDb, owner, {
         conversationId: secondChannelId,

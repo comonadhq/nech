@@ -59,7 +59,7 @@ function must<T>(
   return res.value;
 }
 
-const FIXTURES_DIR = join(import.meta.dir, "fixtures");
+const FIXTURES_DIR = join(import.meta.dir, "fixtures", "ai-evals");
 const EXTRACTION_CASES: readonly ExtractionFixtureCase[] = JSON.parse(
   readFileSync(join(FIXTURES_DIR, "memory-extraction.v1.json"), "utf8"),
 );

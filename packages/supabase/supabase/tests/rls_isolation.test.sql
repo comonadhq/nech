@@ -6331,7 +6331,7 @@ select is(
       and pg_has_role('postgres', 'nech_memory_writer', 'set')
   ),
   true,
-  '[control:b15-sql-roles] nech_memory_writer is isolated from runtime/tenant/worker roles and settable by postgres'
+  'nech_memory_writer is isolated from runtime/tenant/worker roles and settable by postgres'
 );
 
 select is(
@@ -6894,7 +6894,7 @@ select is(
 select is(
   (select outcome from private.create_memory_in_tx('conversation', '70000000-0000-4000-8000-00000000b152'::uuid, 'fact', 'active', 'Cited memory', 'Summary', null, '{}'::text[], '{}'::text[], jsonb_build_array(jsonb_build_object('kind', 'message', 'messageId', current_setting('pgtap.b15_priv_msg_id')), jsonb_build_object('kind', 'artefact_version', 'artefactVersionId', current_setting('pgtap.b15_art_ver_id')), jsonb_build_object('kind', 'knowledge_request', 'knowledgeRequestId', current_setting('pgtap.b15_kr_id')), jsonb_build_object('kind', 'url', 'url', 'https://example.com/spec')), null, 'b15-src-ok')),
   'ok',
-  '[control:b15-sources-provenance] create_memory_in_tx verifies message, clean artefact, knowledge request, and https URL sources'
+  'create_memory_in_tx verifies message, clean artefact, knowledge request, and https URL sources'
 );
 
 select set_config(
@@ -7190,7 +7190,7 @@ select is(
     )
   ),
   'ok',
-  '[control:b15-fts-bounds] maximal 19,736-code-point memory record inserts without program_limit_exceeded'
+  'maximal 19,736-code-point memory record inserts without program_limit_exceeded'
 );
 
 select is(
@@ -7251,7 +7251,7 @@ select is(
       and search_vector @@ websearch_to_tsquery('english', 'zephyr')
   ),
   array['Zephyr title hit', 'Plain title B', 'Plain title C']::text[],
-  '[control:b15-fts-ranking] weighted FTS ranks title (A) above summary (B) above body (C)'
+  'weighted FTS ranks title (A) above summary (B) above body (C)'
 );
 
 select is(

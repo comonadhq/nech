@@ -298,6 +298,54 @@ function buildNeighbourSearchText(title: string): string {
   return chars.slice(0, 256).join("").trim();
 }
 
+export function createMemory(
+  uow: MemoryUnitOfWorkService,
+  command: CreateMemoryCommand,
+): Effect.Effect<
+  MemoryWriteResult,
+  Unauthenticated | MemoryMutationTxFailure,
+  ParticipantInvocation
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    yield* assertCanWriteMemory(principal);
+    return yield* uow.transaction(principal, (repo) =>
+      repo.createMemory(command),
+    );
+  });
+}
+
+export function transitionMemory(
+  uow: MemoryUnitOfWorkService,
+  command: TransitionMemoryCommand,
+): Effect.Effect<
+  MemoryWriteResult,
+  Unauthenticated | MemoryMutationTxFailure,
+  ParticipantInvocation
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    if (
+      command._tag === "ConfirmMemoryCommand" ||
+      command._tag === "RejectMemoryCommand"
+    ) {
+      if (principal.kind !== "human") {
+        return yield* Effect.fail(
+          new HumanConfirmationRequired({
+            reason: "human session required to confirm or reject memory",
+          }),
+        );
+      }
+    }
+    yield* assertCanWriteMemory(principal);
+    return yield* uow.transaction(principal, (repo) =>
+      repo.transitionMemory(command),
+    );
+  });
+}
+
 export const MemoryServiceLive: Layer.Layer<
   MemoryService,
   never,
@@ -310,37 +358,8 @@ export const MemoryServiceLive: Layer.Layer<
     const internalAi = yield* InternalAiPort;
 
     return {
-      create: (command) =>
-        Effect.gen(function* () {
-          const invocation = yield* ParticipantInvocation;
-          const principal = yield* invocation.currentPrincipal;
-          yield* assertCanWriteMemory(principal);
-          return yield* uow.transaction(principal, (repo) =>
-            repo.createMemory(command),
-          );
-        }),
-
-      transition: (command) =>
-        Effect.gen(function* () {
-          const invocation = yield* ParticipantInvocation;
-          const principal = yield* invocation.currentPrincipal;
-          if (
-            command._tag === "ConfirmMemoryCommand" ||
-            command._tag === "RejectMemoryCommand"
-          ) {
-            if (principal.kind !== "human") {
-              return yield* Effect.fail(
-                new HumanConfirmationRequired({
-                  reason: "human session required to confirm or reject memory",
-                }),
-              );
-            }
-          }
-          yield* assertCanWriteMemory(principal);
-          return yield* uow.transaction(principal, (repo) =>
-            repo.transitionMemory(command),
-          );
-        }),
+      create: (command) => createMemory(uow, command),
+      transition: (command) => transitionMemory(uow, command),
 
       get: (query) =>
         Effect.gen(function* () {

@@ -1,0 +1,1026 @@
+{
+  "version": 1,
+  "change": "b15-s1",
+  "base": "490c2218105b11c90ac768b7111fb44ed0fb6e30",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B15-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B15-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B15-DOORS-PARITY-01"
+    },
+    {
+      "path": "apps/app/**",
+      "obligation": "B15-WEB-COMPAT-01"
+    },
+    {
+      "path": "docs/**",
+      "obligation": "B15-SQL-ROLES-01"
+    },
+    {
+      "path": "formal/B15Memory.*",
+      "obligation": "B15-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B15-AI-PORT-01"
+    },
+    {
+      "path": "packages/auth/**",
+      "obligation": "B15-STATE-MACHINE-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B15-DOORS-PARITY-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B15-PERSONAL-RLS-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B15-STATE-MACHINE-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B15-DOORS-PARITY-01"
+    },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "B15-SQL-ROLES-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B15-DRIFT-PINS-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B15-DRIFT-PINS-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/memory.ts",
+      "symbol": "MemoryRecordAggregate"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Knowledge Request",
+      "Memory Record",
+      "Memory Version",
+      "Memory Conflict",
+      "Governance Authority",
+      "AI Usage Event",
+      "Handoff",
+      "Artefact",
+      "External Contact",
+      "Knowledge Domain"
+    ],
+    "invariants": [
+      {
+        "name": "Personal Memory Records are readable and searchable only by their active owner; workspace owner and admin roles read none; personal records are never attachable to handoffs; participant revocation erases them",
+        "modelRef": "PersonalOwnerOnly"
+      },
+      {
+        "name": "Only a human with scope governance authority makes a decision or instruction effective, confirms, rejects, or changes it; agent writes and AI extraction remain proposed",
+        "modelRef": "GovernanceAuthorityBacked"
+      },
+      {
+        "name": "Every mutation requires the current expectedVersion (and expectedReplacedVersion on confirm swaps) and appends one immutable snapshot version to a contiguous chain checked at commit",
+        "modelRef": "NoStaleWrite"
+      },
+      {
+        "name": "A Memory Record is disputed if and only if it holds one open Memory Conflict; same-anchor same-kind composite keys guard pointers while active replacement targets and absorbing terminal states prevent supersession cycles",
+        "modelRef": "OneOpenConflictIffDisputed"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0015-memory-records-conflicts-search-and-internal-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0015-memory-records-conflicts-search-and-internal-ai.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0015-memory-records-conflicts-search-and-internal-ai.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0015-memory-records-conflicts-search-and-internal-ai.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0015-memory-records-conflicts-search-and-internal-ai.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0015-memory-records-conflicts-search-and-internal-ai.md",
+        "decision": "D6"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b15-s1-links.json",
+      "criteria": [
+        "B15-SQL-ROLES-01",
+        "B15-LOCK-ORDER-01",
+        "B15-PERSONAL-RLS-01",
+        "B15-PERSONAL-ERASURE-01",
+        "B15-STATE-MACHINE-01",
+        "B15-GOVERNANCE-01",
+        "B15-VERSION-CAS-01",
+        "B15-CONFLICT-01",
+        "B15-IDEMPOTENCY-01",
+        "B15-SOURCES-01",
+        "B15-FTS-01",
+        "B15-HANDOFF-MEMORIES-01",
+        "B15-HANDOFF-EXPORT-01",
+        "B15-WEB-COMPAT-01",
+        "B15-AI-PORT-01",
+        "B15-AI-EVALS-01",
+        "B15-EXTRACT-PROPOSED-01",
+        "B15-DOORS-PARITY-01",
+        "B15-REALTIME-01",
+        "B15-DRIFT-PINS-01",
+        "B15-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "promise-result",
+      "error": "MemoryOperationFailure | HandoffOperationFailure | StorageFailure",
+      "observation": "PostgreSQL 40-table FORCE RLS across 18 restricted roles and 31 Drizzle tables, nech_memory_writer column-level upstream grants, 705-case SQL-to-TS create and transition matrix, 36-run READ COMMITTED erasure race matrix and 26-run cross-door deadlock matrix with 0 40P01 and 0 23505, SQL-side access_lost-first source redaction behind one reader, weighted FTS with exact microsecond text cursors inside REPEATABLE READ READ ONLY SemanticSearchPort, zero-tenant-privilege handoff_memories with 4-field redaction and DB-derived export commit binding, fail-open InternalAiPort with deterministic offline evals, pull-verified memory.updated SSE, 84-case 3-door parity checking conflict details, and Playwright E2E with 0 axe-core violations",
+      "rejection": "Unauthorized or non-member callers receive uniform 404 MEMORY_UNAVAILABLE without existence leaks, non-humans calling confirm/reject or mutating governed records receive 403 FORBIDDEN or HUMAN_CONFIRMATION_REQUIRED, credentials lacking memory:read receive 403 FORBIDDEN with zero writes, stale expectedVersion or expectedReplacedVersion writes receive 409 MEMORY_VERSION_CONFLICT with exact memoryId and currentVersion details across REST, tRPC, and MCP, edited or deleted extraction inputs fail with 409 CONFLICT and zero writes, and revocation or memory writes outside READ COMMITTED raise SQLSTATE 55000"
+    },
+    "objects": [
+      {
+        "name": "MemoryRecordAggregate",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryRecordAggregate"
+        }
+      },
+      {
+        "name": "MemoryCreateCheck",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryCreateCheck"
+        }
+      },
+      {
+        "name": "MemoryCreateVerdict",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryCreateVerdict"
+        }
+      },
+      {
+        "name": "MemoryTransitionCheck",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryTransitionCheck"
+        }
+      },
+      {
+        "name": "MemoryTransitionVerdict",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryTransitionVerdict"
+        }
+      },
+      {
+        "name": "CreateMemoryInput",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "CreateMemoryInput"
+        }
+      },
+      {
+        "name": "CreateMemoryCommand",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "CreateMemoryCommand"
+        }
+      },
+      {
+        "name": "MemoryWriteResult",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryWriteResult"
+        }
+      },
+      {
+        "name": "MemoryWriteResponse",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryWriteResponse"
+        }
+      },
+      {
+        "name": "MemoryAuthorityInput",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryAuthorityInput"
+        }
+      },
+      {
+        "name": "MemoryAuthority",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "MemoryAuthority"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "resolveMemoryAuthority",
+        "from": "MemoryAuthorityInput",
+        "to": "MemoryAuthority",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "resolveMemoryAuthority"
+        },
+        "effects": []
+      },
+      {
+        "name": "memoryCreateStatus",
+        "from": "MemoryCreateCheck",
+        "to": "MemoryCreateVerdict",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "memoryCreateStatus"
+        },
+        "effects": []
+      },
+      {
+        "name": "nextMemoryState",
+        "from": "MemoryTransitionCheck",
+        "to": "MemoryTransitionVerdict",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "nextMemoryState"
+        },
+        "effects": []
+      },
+      {
+        "name": "parseCreateMemoryCommand",
+        "from": "CreateMemoryInput",
+        "to": "CreateMemoryCommand",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "parseCreateMemoryCommand"
+        },
+        "effects": []
+      },
+      {
+        "name": "createMemory",
+        "from": "CreateMemoryCommand",
+        "to": "MemoryWriteResult",
+        "link": {
+          "path": "packages/application/src/memory.ts",
+          "symbol": "createMemory"
+        },
+        "effects": ["network"]
+      },
+      {
+        "name": "toMemoryWriteWireRecord",
+        "from": "MemoryWriteResult",
+        "to": "MemoryWriteResponse",
+        "link": {
+          "path": "packages/domain/src/memory.ts",
+          "symbol": "toMemoryWriteWireRecord"
+        },
+        "effects": []
+      }
+    ],
+    "composites": [
+      {
+        "arrows": [
+          "parseCreateMemoryCommand",
+          "createMemory",
+          "toMemoryWriteWireRecord"
+        ],
+        "op": ">=>"
+      }
+    ],
+    "equality": "Two Memory Record creations, transitions, extractions, or handoff memory attachments are equal when they converge on identical immutable Memory Version snapshots, contiguous version chains, Memory Conflict open-state invariants, SQL-redacted source views, pinned handoff memory entries, AI Usage Event receipts, and audit records under lock-ordered single-transaction execution",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b15-personal-isolation"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b15-governance-matrix"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b15-version-cas"
+      },
+      {
+        "law": "monad-left",
+        "status": "witnessed",
+        "witness": "control:b15-conflicts"
+      },
+      {
+        "law": "monad-right",
+        "status": "witnessed",
+        "witness": "control:b15-idempotency"
+      },
+      {
+        "law": "monad-assoc",
+        "status": "witnessed",
+        "witness": "control:b15-no-deadlock"
+      }
+    ],
+    "typedWitness": "packages/runtime/tests/b15-memory.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "NOLOGIN NOBYPASSRLS NOINHERIT nech_memory_writer SECURITY DEFINER RPCs over 40 FORCE RLS tables and 18 restricted roles, column-level upstream grants, advisory lock 9093 cross-store idempotency serialization across memory_versions and private.ai_usage_events, deferred commit-time chain and conflict consistency triggers, READ COMMITTED sorted personal erasure trigger on public.participants, SQL-side access_lost-first source redaction behind read_memory_version_sources_in_tx, zero-tenant-privilege public.handoff_memories behind read_handoff_memories_in_tx and DB-derived export commit re-checks, weighted tsvector search inside REPEATABLE READ READ ONLY SemanticSearchPort, fail-open InternalAiLive over AiModel, and pull-verified memory.updated SSE queue filtering",
+    "callersKnow": [
+      "Active internal workspace participants create, read, list, search, update, dispute, resolve, supersede, archive, and extract versioned Memory Records over tRPC, REST /v1, and 12 MCP tools while human sessions alone confirm or reject proposals through human-only REST and tRPC doors",
+      "Personal Memory Records remain strictly private to their active owner with zero workspace owner or admin visibility and erase permanently when the owner participant is revoked",
+      "Shared active Memory Records attach to Handoffs at pinned versions with dual-party visibility checks, 4-field access_lost redaction across preview, manifest, Markdown, ZIP exports, and Overview UI, and live memory.updated SSE refreshes"
+    ],
+    "deletionTest": "Removing nech_memory_writer, owner-only personal RLS, READ COMMITTED sorted revocation erasure, expectedVersion and expectedReplacedVersion CAS, deferred chain and conflict checks, cross-store advisory lock 9093, SQL-side source and handoff memory redaction, DB-derived export pin binding, or pull-time SSE auth re-checks would permit cross-owner personal leaks, orphan personal rows, stale overwrites, dangling conflicts, raw source disclosure, unauthorized ZIP leaks, or 40P01 deadlocks",
+    "alternatives": [
+      {
+        "name": "Widen nech_knowledge_writer to own Memory Records or add workspace admin break-glass personal reads",
+        "rejectedBecause": "Widening a pinned writer breaks least privilege across separate aggregates, and admin break-glass violates strict owner-only personal isolation (D34)"
+      },
+      {
+        "name": "Keep source redaction in TypeScript or allow tenant SELECT on public.handoff_memories",
+        "rejectedBecause": "Direct tenant queries would read raw cited source IDs and hidden pinned memory IDs after access ends, bypassing access_lost-first redaction"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "createMemory"
+        },
+        "modelAction": "Create"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "recordMemoryExtraction"
+        },
+        "modelAction": "Extract"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemory"
+        },
+        "modelAction": "Update"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemory"
+        },
+        "modelAction": "Confirm"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemory"
+        },
+        "modelAction": "Reject"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemory"
+        },
+        "modelAction": "Dispute"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemory"
+        },
+        "modelAction": "Resolve"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemory"
+        },
+        "modelAction": "Supersede"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemory"
+        },
+        "modelAction": "Archive"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "getMemory"
+        },
+        "modelAction": "Observe"
+      }
+    ],
+    "omitted": [
+      "B16 thread-first M5 web UI, Cmd+K switcher, Agents directory, Memory UI, and MIT @nech/cli, M8 pgvector and live AI Gateway, M6 External Contact memory grants, and M7 governance approvals remain out of scope for B15"
+    ]
+  },
+  "model": {
+    "module": "formal/B15Memory.tla",
+    "config": "formal/B15Memory.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three-mode bounded model (gov, priv, chain) with MaxVersion = 3, actors h1 (human member), h2 (workspace admin non-member), a1 (machine member), x1 (external contact member), slots m1..m5, one source s1, live Unsee and Leave actions, and 9 armed reachability witness probes yielding 31,562 distinct states and 210,190 generated states at depth 12"
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "PersonalOwnerOnly",
+      "ExternalNeverReads",
+      "RevokedReadsNothing",
+      "ConversationMembersOnly",
+      "ReadNeverLeaks",
+      "ConfirmerIsHuman",
+      "ReviewerIsHuman",
+      "AiNeverSelfActivates",
+      "GovernanceAuthorityBacked",
+      "GovLastChangeByAuthority",
+      "OneOpenConflictIffDisputed",
+      "ReplacementApplied",
+      "ReplacesWellFormed",
+      "ErasureLeavesNothing",
+      "SupersedeWellFormed",
+      "SupersededByActive",
+      "NoSupersedeCycle",
+      "PersonalErasedOnRevoke",
+      "ErasedOnlyOnOwnerRevoke",
+      "ProposedPersonalHasHumanOwner",
+      "NoDanglingReferences",
+      "ExternalHoldsNothing",
+      "NoStaleWrite",
+      "TerminalFrozen",
+      "LegalEdgesOnly",
+      "EveryWriteBumpsVersion",
+      "CitationsVisibleToWriter",
+      "WriterCanRead",
+      "OneActorPerStep",
+      "WitnessDirectCreate",
+      "WitnessExtract",
+      "WitnessConfirmSwap",
+      "WitnessDisputeResolve",
+      "WitnessReject",
+      "WitnessChainErased",
+      "WitnessRedaction",
+      "WitnessSourceLost",
+      "WitnessMemberLeft"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Observe",
+      "original": "\\/ scope'[m] = \"personal\" /\\ owner'[m] = p",
+      "replacement": "\\/ scope'[m] = \"personal\" /\\ (owner'[m] = p \\/ p \\in Admins)",
+      "defect": "M01: Observe lets a workspace admin read another owner's personal record",
+      "expect": {
+        "kind": "invariant",
+        "name": "PersonalOwnerOnly"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Observe",
+      "original": "/\\ p \\in Internals",
+      "replacement": "/\\ p \\in Actors",
+      "defect": "M02: Observe lets an external contact pass the read guard",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExternalNeverReads"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Observe",
+      "original": "(cites'[m] \\cap vis'[p])",
+      "replacement": "cites'[m]",
+      "defect": "M03: Observe drops the live source-visibility intersection",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadNeverLeaks"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "/\\ p \\in Humans",
+      "replacement": "/\\ p \\in Internals",
+      "defect": "M04: Confirm accepts a machine principal",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConfirmerIsHuman"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Create",
+      "original": "THEN \"proposed\" ELSE req",
+      "replacement": "THEN req ELSE req",
+      "defect": "M05: Create lets machines and non-admin humans create effective governance records",
+      "expect": {
+        "kind": "invariant",
+        "name": "GovernanceAuthorityBacked"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "(kind[m] \\in Gov) => GovAuthority(p, m)",
+      "replacement": "(kind[m] \\in Gov) => p \\in Humans",
+      "defect": "M06: Confirm grants workspace governance authority to any human",
+      "expect": {
+        "kind": "invariant",
+        "name": "GovernanceAuthorityBacked"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Update",
+      "original": "  /\\ ev = ver[m]\n",
+      "replacement": "",
+      "defect": "M07: Update skips the expectedVersion CAS",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleWrite"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Dispute",
+      "original": "/\\ conflicts' = [conflicts EXCEPT ![m] = @ + 1]",
+      "replacement": "/\\ conflicts' = conflicts",
+      "defect": "M08: Dispute opens no conflict row",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneOpenConflictIffDisputed"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Supersede",
+      "original": "/\\ status[r] = \"active\"",
+      "replacement": "/\\ status[r] \\in Live",
+      "defect": "M09: Supersede accepts a replacement that is not active",
+      "expect": {
+        "kind": "invariant",
+        "name": "SupersededByActive"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "RevokeParticipant",
+      "original": "/\\ status' = [m \\in Mem |-> IF Erase(p, m) THEN \"erased\" ELSE status[m]]",
+      "replacement": "/\\ status' = status",
+      "defect": "M10: Revocation erases nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "PersonalErasedOnRevoke"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Extract",
+      "original": "/\\ status' = [status EXCEPT ![m] = \"proposed\"]",
+      "replacement": "/\\ status' = [status EXCEPT ![m] = \"active\"]",
+      "defect": "M11: AI extraction writes an active record",
+      "expect": {
+        "kind": "invariant",
+        "name": "AiNeverSelfActivates"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Archive",
+      "original": "  /\\ MayChangeEffective(p, m)\n",
+      "replacement": "",
+      "defect": "M12: Archive lets a machine end an effective governance record",
+      "expect": {
+        "kind": "invariant",
+        "name": "GovLastChangeByAuthority"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Archive",
+      "original": "/\\ status[m] \\in Effective",
+      "replacement": "/\\ status[m] \\in Effective \\cup {\"archived\"}",
+      "defect": "M13: Archive accepts an already archived record",
+      "expect": {
+        "kind": "invariant",
+        "name": "TerminalFrozen"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Resolve",
+      "original": "/\\ ver' = [ver EXCEPT ![m] = @ + 1]",
+      "replacement": "/\\ ver' = ver",
+      "defect": "M14: Resolve changes status without a new version",
+      "expect": {
+        "kind": "invariant",
+        "name": "EveryWriteBumpsVersion"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Create",
+      "original": "(k \\notin Gov /\\ req = \"active\")",
+      "replacement": "(k \\notin Gov)",
+      "defect": "M15: Create lets a machine create a proposed personal record",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProposedPersonalHasHumanOwner"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Observe",
+      "original": "                 /\\ p \\notin revoked'\n",
+      "replacement": "",
+      "defect": "M16: Observe keeps read access for revoked participants",
+      "expect": {
+        "kind": "invariant",
+        "name": "RevokedReadsNothing"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Supersede",
+      "original": "  /\\ SameAnchor(m, r) /\\ kind[r] = kind[m]\n",
+      "replacement": "",
+      "defect": "M17: Supersede crosses the scope anchor and kind",
+      "expect": {
+        "kind": "invariant",
+        "name": "SupersedeWellFormed"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "RevokeParticipant",
+      "original": "IF Erase(p, m) THEN \"erased\" ELSE status[m]",
+      "replacement": "IF scope[m] = \"personal\" /\\ status[m] \\in Live THEN \"erased\" ELSE status[m]",
+      "defect": "M18: Revocation erases personal records of other owners",
+      "expect": {
+        "kind": "invariant",
+        "name": "ErasedOnlyOnOwnerRevoke"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "/\\ et = ver[t]",
+      "replacement": "/\\ TRUE",
+      "defect": "M19: Confirm skips the CAS on the replaced record",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleWrite"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "swap == t # None",
+      "replacement": "swap == FALSE",
+      "defect": "X01: Confirm activates a replacement without the swap",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplacementApplied"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Update",
+      "original": "/\\ ver' = [ver EXCEPT ![m] = @ + 1]",
+      "replacement": "/\\ ver' = ver",
+      "defect": "X02: Update writes without a version increment",
+      "expect": {
+        "kind": "invariant",
+        "name": "EveryWriteBumpsVersion"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Reject",
+      "original": "/\\ p \\in Humans",
+      "replacement": "/\\ p \\in Internals",
+      "defect": "X03: Reject accepts a machine principal for a proposed fact",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReviewerIsHuman"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "RevokeParticipant",
+      "original": "/\\ cites' = [m \\in Mem |-> IF Erase(p, m) THEN {} ELSE cites[m]]",
+      "replacement": "/\\ cites' = cites",
+      "defect": "X04: Erasure keeps the citations of erased records",
+      "expect": {
+        "kind": "invariant",
+        "name": "ErasureLeavesNothing"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Observe",
+      "original": "\\/ scope'[m] = \"conversation\" /\\ p \\in conv'",
+      "replacement": "\\/ scope'[m] = \"conversation\"",
+      "defect": "X05: Observe lets a non-member read conversation records",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConversationMembersOnly"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Update",
+      "original": "/\\ (c = cites[m] \\/ c \\subseteq vis[p])",
+      "replacement": "/\\ TRUE",
+      "defect": "X06: Update accepts a citation that the writer cannot see",
+      "expect": {
+        "kind": "invariant",
+        "name": "CitationsVisibleToWriter"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "THEN [conflicts EXCEPT ![t] = @ - 1] ELSE conflicts",
+      "replacement": "THEN conflicts ELSE conflicts",
+      "defect": "X07: The confirm swap leaves the target conflict open",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneOpenConflictIffDisputed"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "  /\\ ev = ver[m]\n",
+      "replacement": "",
+      "defect": "X08: Confirm skips the proposal version check",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleWrite"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "RevokeParticipant",
+      "original": "/\\ supBy' = [m \\in Mem |-> IF Erase(p, m) THEN None ELSE supBy[m]]",
+      "replacement": "/\\ supBy' = supBy",
+      "defect": "X09: Erasure keeps the supersession pointer of erased records",
+      "expect": {
+        "kind": "invariant",
+        "name": "ErasureLeavesNothing"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Create",
+      "original": "/\\ kind[rp] = k /\\ scope[rp] = s",
+      "replacement": "/\\ TRUE",
+      "defect": "X10: Create drops the kind and scope checks on proposals",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplacesWellFormed"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Supersede",
+      "original": "/\\ status[r] = \"active\"",
+      "replacement": "/\\ status[r] \\in Effective",
+      "defect": "X11: Supersede accepts a disputed replacement",
+      "expect": {
+        "kind": "invariant",
+        "name": "SupersededByActive"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "swap == t # None",
+      "replacement": "swap == t # None /\\ status[t] \\in Effective",
+      "defect": "B3R: Confirm activates a replacement whose target is already terminal (S6 R1 counterexample)",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplacementApplied"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "  /\\ Readable(p, m)\n",
+      "replacement": "  /\\ TRUE\n",
+      "defect": "N1: Confirm lets a participant who cannot read the record confirm it",
+      "expect": {
+        "kind": "invariant",
+        "name": "WriterCanRead"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Update",
+      "original": "  /\\ Readable(p, m)\n",
+      "replacement": "  /\\ p \\in Internals\n",
+      "defect": "N2: Update lets a participant who cannot read the record edit it",
+      "expect": {
+        "kind": "invariant",
+        "name": "WriterCanRead"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Create",
+      "original": "  /\\ (s = \"conversation\") => p \\in conv\n",
+      "replacement": "",
+      "defect": "N3: Create lets a non-member write a conversation record",
+      "expect": {
+        "kind": "invariant",
+        "name": "WriterCanRead"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Archive",
+      "original": "  /\\ Readable(p, m)\n",
+      "replacement": "  /\\ p \\in Internals\n",
+      "defect": "N4: Archive lets a participant who cannot read the record end it",
+      "expect": {
+        "kind": "invariant",
+        "name": "WriterCanRead"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "/\\ by' = IF swap THEN [by EXCEPT ![m] = p, ![t] = p] ELSE [by EXCEPT ![m] = p]",
+      "replacement": "/\\ by' = [by EXCEPT ![m] = p]",
+      "defect": "N5: The confirm swap writes the target version with the previous author",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneActorPerStep"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Confirm",
+      "original": "status[t] \\in Effective",
+      "replacement": "status[t] # \"archived\"",
+      "defect": "N6: Confirm accepts a superseded replacement target",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplacementApplied"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Extract",
+      "original": "  /\\ (s = \"conversation\") => p \\in conv\n",
+      "replacement": "",
+      "defect": "N7: Extract lets a non-member extract into a conversation",
+      "expect": {
+        "kind": "invariant",
+        "name": "WriterCanRead"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"create\"}",
+      "defect": "W1: Probe: the create witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDirectCreate"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"extract\"}",
+      "defect": "W2: Probe: the extract witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessExtract"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"swap\"}",
+      "defect": "W3: Probe: the swap witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessConfirmSwap"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"resolve\"}",
+      "defect": "W4: Probe: the resolve witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDisputeResolve"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"reject\"}",
+      "defect": "W5: Probe: the reject witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReject"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"chainerase\"}",
+      "defect": "W6: Probe: the chainerase witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessChainErased"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"redaction\"}",
+      "defect": "W7: Probe: the redaction witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRedaction"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"lost\"}",
+      "defect": "W8: Probe: the lost witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSourceLost"
+      }
+    },
+    {
+      "file": "formal/B15Memory.tla",
+      "action": "Arm",
+      "original": "w \\in {}",
+      "replacement": "w \\in {\"left\"}",
+      "defect": "W9: Probe: the left witness must be reachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMemberLeft"
+      }
+    }
+  ],
+  "limits": [
+    "One conversation and one source keep the model finite; multi-conversation lock passes are proved by [control:b15-no-deadlock] and [control:b15-erasure-race] on PostgreSQL.",
+    "gov and chain bound each record to two mutations after creation (Cap = MaxVersion = 3), covering dispute then resolve, supersede of a disputed record, and confirm swaps against active, disputed, archived, and superseded targets; priv bounds each record to one mutation after creation (Cap = 2), covering personal erasure, source loss, and citation redaction.",
+    "Credential scopes such as memory:read and messages:read are not modeled because every internal model actor holds them; pgTAP and API scope controls prove missing-scope rejection.",
+    "Idempotent replay reads stored immutable rows without state transitions and is proved on PostgreSQL by [control:b15-idempotency], including cross-store races.",
+    "Handoff attachment of shared records is outside the model; composite foreign keys make personal attachment impossible and are proved by [control:b15-handoff-memories-sql] and [control:b15-handoff-memories]."
+  ]
+}
