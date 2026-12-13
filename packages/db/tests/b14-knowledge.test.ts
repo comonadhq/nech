@@ -1753,4 +1753,54 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     },
     { timeout: 10_000 },
   );
+
+  test(
+    "D1 regression: computes tab indentation in linear time across 4x15999-tab payloads, list gaps, and blockquotes",
+    async () => {
+      const agentProfile = await getParticipant(rlsDb, owner, agentAPartId);
+      expect(agentProfile.ok).toBe(true);
+      if (!agentProfile.ok) return;
+      const alphaHandle = agentProfile.value.handle;
+
+      const tabBlock = `${"\t".repeat(15_950)}@${alphaHandle}`;
+      const listTabBlock = `-${"\t".repeat(15_950)}@${alphaHandle}`;
+      const bqTabBlock = `>${"\t".repeat(15_950)}@${alphaHandle}`;
+
+      const startAppend = performance.now();
+      const appended = await appendMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        idempotencyKey: must(parseIdempotencyKey(`d1-tabs-${randomUUID()}`)),
+        blocks: [
+          { type: "text", text: tabBlock },
+          { type: "text", text: tabBlock },
+          { type: "text", text: listTabBlock },
+          { type: "text", text: bqTabBlock },
+        ],
+      });
+      const appendMs = performance.now() - startAppend;
+      expect(appended.ok).toBe(true);
+      expect(appendMs).toBeLessThan(500);
+      if (!appended.ok) return;
+      expect(appended.value.mentionParticipantIds).toEqual([]);
+
+      const startEdit = performance.now();
+      const edited = await editMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        messageId: appended.value.id,
+        blocks: [
+          { type: "text", text: tabBlock },
+          { type: "text", text: listTabBlock },
+          { type: "text", text: bqTabBlock },
+          { type: "text", text: `ok @${alphaHandle}` },
+        ],
+      });
+      const editMs = performance.now() - startEdit;
+      expect(edited.ok).toBe(true);
+      expect(editMs).toBeLessThan(500);
+      if (edited.ok) {
+        expect(edited.value.mentionParticipantIds).toEqual([agentAPartId]);
+      }
+    },
+    { timeout: 10_000 },
+  );
 });

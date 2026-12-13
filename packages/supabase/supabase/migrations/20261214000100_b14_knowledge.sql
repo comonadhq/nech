@@ -1557,7 +1557,8 @@ declare
   v_ws_match text[];
   v_ws_str text;
   v_ws_chars integer;
-  v_ws_i integer;
+  v_ws_ch text;
+  v_ws_cap integer;
   v_lead_indent integer;
   v_trimmed text;
   v_list_indents integer[];
@@ -1569,7 +1570,6 @@ declare
   v_after_marker text;
   v_marker_end_col integer;
   v_gap_cols integer;
-  v_gap_i integer;
   v_next_indent integer;
   v_unwrap integer;
   v_line_done boolean;
@@ -1673,16 +1673,24 @@ begin
       else
         v_ws_str := v_ws_match[1];
         v_ws_chars := pg_catalog.char_length(v_ws_str);
-        if pg_catalog.strpos(v_ws_str, E'\t') = 0 then
+        v_list_len := coalesce(pg_catalog.array_length(v_list_indents, 1), 0);
+        v_ws_cap := greatest(
+          v_fence_indent,
+          case when v_list_len > 0 then v_list_indents[v_list_len] else 0 end
+        ) + 4;
+        if v_ws_chars >= v_ws_cap then
+          v_lead_indent := v_ws_cap;
+        elsif pg_catalog.strpos(v_ws_str, E'\t') = 0 then
           v_lead_indent := v_ws_chars;
         else
           v_lead_indent := 0;
-          for v_ws_i in 1..v_ws_chars loop
-            if pg_catalog.substr(v_ws_str, v_ws_i, 1) = ' ' then
+          foreach v_ws_ch in array pg_catalog.string_to_array(v_ws_str, null) loop
+            if v_ws_ch = ' ' then
               v_lead_indent := v_lead_indent + 1;
             else
               v_lead_indent := v_lead_indent + (4 - (v_lead_indent % 4));
             end if;
+            exit when v_lead_indent >= v_ws_cap;
           end loop;
         end if;
       end if;
@@ -1837,16 +1845,19 @@ begin
                 else
                   v_ws_str := v_ws_match[1];
                   v_ws_chars := pg_catalog.char_length(v_ws_str);
-                  if pg_catalog.strpos(v_ws_str, E'\t') = 0 then
+                  if v_ws_chars >= 4 then
+                    v_lead_indent := 4;
+                  elsif pg_catalog.strpos(v_ws_str, E'\t') = 0 then
                     v_lead_indent := v_ws_chars;
                   else
                     v_lead_indent := 0;
-                    for v_ws_i in 1..v_ws_chars loop
-                      if pg_catalog.substr(v_ws_str, v_ws_i, 1) = ' ' then
+                    foreach v_ws_ch in array pg_catalog.string_to_array(v_ws_str, null) loop
+                      if v_ws_ch = ' ' then
                         v_lead_indent := v_lead_indent + 1;
                       else
                         v_lead_indent := v_lead_indent + (4 - (v_lead_indent % 4));
                       end if;
+                      exit when v_lead_indent >= 4;
                     end loop;
                   end if;
                 end if;
@@ -1882,16 +1893,19 @@ begin
                 v_line_done := true;
                 exit;
               end if;
-              if pg_catalog.strpos(v_after_marker, E'\t') = 0 then
+              if pg_catalog.char_length(v_after_marker) >= 5 then
+                v_gap_cols := 5;
+              elsif pg_catalog.strpos(v_after_marker, E'\t') = 0 then
                 v_gap_cols := pg_catalog.char_length(v_after_marker);
               else
                 v_gap_cols := 0;
-                for v_gap_i in 1..pg_catalog.char_length(v_after_marker) loop
-                  if pg_catalog.substr(v_after_marker, v_gap_i, 1) = ' ' then
+                foreach v_ws_ch in array pg_catalog.string_to_array(v_after_marker, null) loop
+                  if v_ws_ch = ' ' then
                     v_gap_cols := v_gap_cols + 1;
                   else
                     v_gap_cols := v_gap_cols + (4 - ((v_marker_end_col + v_gap_cols) % 4));
                   end if;
+                  exit when v_gap_cols >= 5;
                 end loop;
               end if;
               if v_gap_cols >= 5 then
