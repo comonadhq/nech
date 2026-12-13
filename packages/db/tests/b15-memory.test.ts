@@ -1419,14 +1419,15 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
       }),
     );
 
-    const swapKey = makeKey("idem-swap-winner");
+    const swapKeyA = makeKey("idem-swap-winner-a");
+    const swapKeyB = makeKey("idem-swap-winner-b");
     const [raceA, raceB] = await Promise.all([
       transitionMemory(
         rlsDb,
         owner,
         makeEmptyTransition(propA.record.id, "confirm", 1, {
           expectedReplacedVersion: 1,
-          idempotencyKey: swapKey,
+          idempotencyKey: swapKeyA,
         }),
       ),
       transitionMemory(
@@ -1434,6 +1435,7 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
         wsAdmin,
         makeEmptyTransition(propB.record.id, "confirm", 1, {
           expectedReplacedVersion: 1,
+          idempotencyKey: swapKeyB,
         }),
       ),
     ]);
@@ -1441,139 +1443,81 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
     const loserRes = raceA.ok ? raceB : raceA;
     expect(winnerRes.ok).toBe(true);
     expect(loserRes.ok).toBe(false);
+    if (!winnerRes.ok) return;
 
-    const confirmedHead = raceA.ok
-      ? raceA.value
-      : must(
-          await transitionMemory(
-            rlsDb,
-            owner,
-            makeEmptyTransition(propA.record.id, "confirm", 1, {
-              expectedReplacedVersion: 1,
-              idempotencyKey: swapKey,
-            }),
-          ).catch(() => raceB),
-        );
-    const originalSwap = must(
-      await (async () => {
-        if (raceA.ok) return raceA;
-        const freshTarget = must(
-          await createMemory(rlsDb, owner, {
-            scope: "conversation",
-            conversationId: mainChannelId,
-            kind: "fact",
-            requestedStatus: "active",
-            content: {
-              title: "Fresh swap target",
-              summary: null,
-              body: null,
-              tags: [],
-              knowledgeDomains: [],
-            },
-            sources: [],
-            replacesMemoryId: null,
-            idempotencyKey: makeKey("idem-fresh-t"),
-          }),
-        );
-        const freshProp = must(
-          await createMemory(rlsDb, agentA, {
-            scope: "conversation",
-            conversationId: mainChannelId,
-            kind: "fact",
-            requestedStatus: "proposed",
-            content: {
-              title: "Fresh swap prop",
-              summary: null,
-              body: null,
-              tags: [],
-              knowledgeDomains: [],
-            },
-            sources: [],
-            replacesMemoryId: freshTarget.record.id,
-            idempotencyKey: makeKey("idem-fresh-p"),
-          }),
-        );
-        return transitionMemory(
-          rlsDb,
-          owner,
-          makeEmptyTransition(freshProp.record.id, "confirm", 1, {
-            expectedReplacedVersion: 1,
-            idempotencyKey: makeKey("idem-fresh-swap"),
-          }),
-        );
-      })(),
+    const winnerPrincipal = raceA.ok ? owner : wsAdmin;
+    const winnerPropId = raceA.ok ? propA.record.id : propB.record.id;
+    const winnerSwapKey = raceA.ok ? swapKeyA : swapKeyB;
+    const originalSwap = winnerRes.value;
+
+    const secondActive = must(
+      await createMemory(rlsDb, owner, {
+        scope: "conversation",
+        conversationId: mainChannelId,
+        kind: "fact",
+        requestedStatus: "active",
+        content: {
+          title: "Second active record superseded by live head",
+          summary: null,
+          body: null,
+          tags: [],
+          knowledgeDomains: [],
+        },
+        sources: [],
+        replacesMemoryId: null,
+        idempotencyKey: makeKey("idem-second-act"),
+      }),
     );
-    const replaySwapKey = raceA.ok ? swapKey : makeKey("unused");
-    if (raceA.ok) {
-      const secondActive = must(
-        await createMemory(rlsDb, owner, {
-          scope: "conversation",
-          conversationId: mainChannelId,
-          kind: "fact",
-          requestedStatus: "active",
-          content: {
-            title: "Second active record superseded by live head",
-            summary: null,
-            body: null,
-            tags: [],
-            knowledgeDomains: [],
-          },
-          sources: [],
-          replacesMemoryId: null,
-          idempotencyKey: makeKey("idem-second-act"),
+    must(
+      await transitionMemory(
+        rlsDb,
+        owner,
+        makeEmptyTransition(secondActive.record.id, "supersede", 1, {
+          relatedMemoryId: originalSwap.record.id,
         }),
-      );
-      must(
-        await transitionMemory(
-          rlsDb,
-          owner,
-          makeEmptyTransition(secondActive.record.id, "supersede", 1, {
-            relatedMemoryId: confirmedHead.record.id,
-          }),
-        ),
-      );
-      must(
-        await transitionMemory(
-          rlsDb,
-          owner,
-          makeEmptyTransition(confirmedHead.record.id, "update", 2, {
-            title: "Mutated after swap",
-          }),
-        ),
-      );
-      must(
-        await transitionMemory(
-          rlsDb,
-          owner,
-          makeEmptyTransition(confirmedHead.record.id, "dispute", 3, {
-            reason: "Mutated dispute",
-            claim: "Disputed after swap",
-          }),
-        ),
-      );
-      must(
-        await transitionMemory(
-          rlsDb,
-          owner,
-          makeEmptyTransition(confirmedHead.record.id, "archive", 4),
-        ),
-      );
+      ),
+    );
+    must(
+      await transitionMemory(
+        rlsDb,
+        owner,
+        makeEmptyTransition(originalSwap.record.id, "update", 2, {
+          title: "Mutated after swap",
+        }),
+      ),
+    );
+    must(
+      await transitionMemory(
+        rlsDb,
+        owner,
+        makeEmptyTransition(originalSwap.record.id, "dispute", 3, {
+          reason: "Mutated dispute",
+          claim: "Disputed after swap",
+        }),
+      ),
+    );
+    must(
+      await transitionMemory(
+        rlsDb,
+        owner,
+        makeEmptyTransition(originalSwap.record.id, "archive", 4),
+      ),
+    );
 
-      const replayedSwap = must(
-        await transitionMemory(
-          rlsDb,
-          owner,
-          makeEmptyTransition(propA.record.id, "confirm", 1, {
-            expectedReplacedVersion: 1,
-            idempotencyKey: replaySwapKey,
-          }),
-        ),
-      );
-      expect(replayedSwap.replayed).toBe(true);
-      expect(replayedSwap.record).toEqual(originalSwap.record);
-      expect(replayedSwap.replaced).toEqual(originalSwap.replaced);
-      expect(replayedSwap.replaced?.id).toBe(t1.record.id);
-    }
+    const replayedSwap = must(
+      await transitionMemory(
+        rlsDb,
+        winnerPrincipal,
+        makeEmptyTransition(winnerPropId, "confirm", 1, {
+          expectedReplacedVersion: 1,
+          idempotencyKey: winnerSwapKey,
+        }),
+      ),
+    );
+    expect(replayedSwap.replayed).toBe(true);
+    expect(replayedSwap.record).toEqual(originalSwap.record);
+    expect(replayedSwap.replaced).toEqual(originalSwap.replaced);
+    expect(replayedSwap.replaced?.id).toBe(t1.record.id);
 
     const extractKey = makeKey("idem-extract-replay");
     const firstExtract = must(
