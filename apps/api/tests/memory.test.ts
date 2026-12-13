@@ -1730,4 +1730,83 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       expect(replacesByTitle.get(title)).toBe(seedByTitle.get(title));
     }
   });
+
+  test("refreshes lastDrainAt when pull starts a resume access check so stallTimer does not close a resuming stream", async () => {
+    let verifyCalls = 0;
+    const queuedReady = Promise.withResolvers<void>();
+    const stallBroker = createRealtimeBroker({
+      rlsDb: runtimeDb,
+      lookupStore,
+      coalesceMs: 10,
+      heartbeatMs: 60_000,
+      stallTimeoutMs: 400,
+      verifyAccess: async (
+        db: RlsDb,
+        principal: ParticipantPrincipal,
+        conversationIds: readonly ConversationId[],
+      ) => {
+        verifyCalls += 1;
+        if (verifyCalls >= 3) {
+          await Bun.sleep(140);
+        }
+        const res = await verifyRealtimeAccess(db, principal, conversationIds);
+        if (verifyCalls === 2) {
+          queuedReady.resolve();
+        }
+        return res;
+      },
+    });
+    stallBroker.setListenerReadyForTest(true);
+
+    const abort = new AbortController();
+    try {
+      const openedAt = Date.now();
+      const res = await stallBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: headers(fullAgentToken),
+          signal: abort.signal,
+        }),
+      );
+      expect(res.status).toBe(200);
+
+      const expectedIds: string[] = [];
+      for (let i = 0; i < 10; i += 1) {
+        const memId = randomUUID();
+        expectedIds.push(memId);
+        stallBroker.injectNotification(
+          JSON.stringify({
+            t: "memory.updated",
+            w: wsId,
+            m: memId,
+            s: "c",
+            c: mainConvId,
+          }),
+        );
+      }
+      await queuedReady.promise;
+
+      const waitUntilResumeMs = Math.max(0, 340 - (Date.now() - openedAt));
+      if (waitUntilResumeMs > 0) {
+        await Bun.sleep(waitUntilResumeMs);
+      }
+
+      const col = collectSse(res);
+      await col.waitFor(
+        (evts) =>
+          evts.filter((e) => e.event === "memory.updated").length === 10,
+        2500,
+      );
+      const deliveredIds = col.events
+        .filter((e) => e.event === "memory.updated" && isRecord(e.data))
+        .map((e) => (isRecord(e.data) ? String(e.data.memoryId) : ""));
+      expect(deliveredIds).toEqual(expectedIds);
+
+      abort.abort();
+      await col.cancel();
+    } finally {
+      abort.abort();
+      await stallBroker.shutdown();
+    }
+  }, 15000);
 });

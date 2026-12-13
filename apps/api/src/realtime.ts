@@ -1645,6 +1645,7 @@ export function createRealtimeBroker(
             )
           ) {
             if (!sub.pullVerifyInFlight) {
+              sub.lastDrainAt = nowFn().getTime();
               sub.pendingAuthCheck = true;
               sub.pullVerifyRequested = true;
               void flushPending(sub);
