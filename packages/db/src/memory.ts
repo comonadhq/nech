@@ -1947,12 +1947,27 @@ export async function searchMemories(
       const access = await assertMemoryReadAccessInTx(tx, principal);
       if (!access.ok) return access;
 
+      const normalizedSearchExpr = sql`
+        pg_catalog.translate(
+          pg_catalog.replace(
+            pg_catalog.replace(
+              normalize(${trimmedText}, NFC),
+              ${"i\u0307"},
+              ${"i"}
+            ),
+            ${"\u03C2"},
+            ${"\u03C3"}
+          ),
+          ${"\uA7CB\uA7D2\uA7D4\uA7DC"},
+          ${"\u0264\uA7D3\uA7D5\u019B"}
+        )
+      `;
       const parsedQueryRows = await tx.execute(sql`
         select
           pg_catalog.numnode(q) as node_count,
           pg_catalog.querytree(q) as query_tree
         from (
-          select pg_catalog.websearch_to_tsquery('english', ${trimmedText}) as q
+          select pg_catalog.websearch_to_tsquery('english', ${normalizedSearchExpr}) as q
         ) parsed
       `);
       const parsedQuery = parsedQueryRows[0];
@@ -1993,7 +2008,7 @@ export async function searchMemories(
 
       const rows = await tx.execute(sql`
         with q as (
-          select pg_catalog.websearch_to_tsquery('english', ${trimmedText}) as query
+          select pg_catalog.websearch_to_tsquery('english', ${normalizedSearchExpr}) as query
         ),
         scored as (
           select

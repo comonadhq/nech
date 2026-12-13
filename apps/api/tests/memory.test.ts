@@ -2085,4 +2085,145 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       expect(replacesByTitle.get(title)).toBe(seedByExtractTitle.get(title));
     }
   });
+
+  test("normalizes mixed Greek sigma, mixed Turkish dotted I, and Unicode 16 case forms identically in search index and query", async () => {
+    const isolatedPairs: readonly {
+      readonly label: string;
+      readonly seedToken: string;
+      readonly extractToken: string;
+    }[] = [
+      {
+        label: "gr-mixed-1",
+        seedToken: "κόσμος-ΦΩΣ",
+        extractToken: "ΚΌΣΜΟΣ-φως",
+      },
+      {
+        label: "gr-mixed-2",
+        seedToken: "ΚΌΣΜΟΣ-φως",
+        extractToken: "κόσμος-ΦΩΣ",
+      },
+      {
+        label: "tr-mixed-1",
+        seedToken: "İYI\u0307",
+        extractToken: "İYİ",
+      },
+      {
+        label: "tr-mixed-2",
+        seedToken: "İYİ",
+        extractToken: "İYI\u0307",
+      },
+      {
+        label: "u16-cap-to-low",
+        seedToken: "x\uA7CBy",
+        extractToken: "x\u0264y",
+      },
+      {
+        label: "u16-low-to-cap",
+        seedToken: "x\u0264y",
+        extractToken: "x\uA7CBy",
+      },
+    ];
+
+    for (const pair of isolatedPairs) {
+      const chRes = await app.fetch(
+        new Request("http://localhost/v1/channels", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            slug: `norm-${pair.label}-${randomUUID().slice(0, 6)}`,
+            name: `Norm ${pair.label}`,
+            kind: "private_channel",
+            memberParticipantIds: [],
+          }),
+        }),
+      );
+      expect(chRes.status).toBe(201);
+      const chBody = await chRes.json();
+      const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+      const seedRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: convId,
+            kind: "instruction",
+            requestedStatus: "active",
+            title: `Always ${pair.seedToken}`,
+            summary: null,
+            body: `Always ${pair.seedToken}`,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `norm-seed-${pair.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(seedRes.status).toBe(201);
+      const seedBody = await seedRes.json();
+      const seedId =
+        isRecord(seedBody) && isRecord(seedBody.record)
+          ? String(seedBody.record.id)
+          : "";
+
+      const searchRes = await app.fetch(
+        new Request(
+          `http://localhost/v1/memories/search?text=${encodeURIComponent(pair.extractToken)}&scope=conversation&conversationId=${encodeURIComponent(convId)}`,
+          {
+            method: "GET",
+            headers: headers(ownerJwt),
+          },
+        ),
+      );
+      expect(searchRes.status).toBe(200);
+      const searchBody = await searchRes.json();
+      const hits =
+        isRecord(searchBody) && Array.isArray(searchBody.hits)
+          ? searchBody.hits
+          : [];
+      expect(
+        hits.some(
+          (h) => isRecord(h) && isRecord(h.record) && h.record.id === seedId,
+        ),
+      ).toBe(true);
+
+      const msgRes = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `norm-msg-${pair.label}-${randomUUID()}`,
+            blocks: [{ type: "text", text: `Never ${pair.extractToken}` }],
+          }),
+        }),
+      );
+      expect(msgRes.status).toBe(201);
+      const msgBody = await msgRes.json();
+      const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+      const extractRes = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            scope: "conversation",
+            messageIds: [msgId],
+            idempotencyKey: `norm-ext-${pair.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(extractRes.status).toBe(201);
+      const extractBody = await extractRes.json();
+      const firstRec =
+        isRecord(extractBody) &&
+        Array.isArray(extractBody.records) &&
+        isRecord(extractBody.records[0])
+          ? extractBody.records[0]
+          : null;
+      expect(firstRec?.replacesMemoryId).toBe(seedId);
+    }
+  });
 });

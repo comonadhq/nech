@@ -138,13 +138,75 @@ immutable
 set search_path = ''
 as $$
   select
-    pg_catalog.setweight(pg_catalog.to_tsvector('english', coalesce(p_title, '')), 'A')
-    || pg_catalog.setweight(pg_catalog.to_tsvector('english',
-         coalesce(p_summary, '') || ' '
-         || pg_catalog.array_to_string(coalesce(p_tags, '{}'::text[]), ' ') || ' '
-         || pg_catalog.array_to_string(coalesce(p_knowledge_domains, '{}'::text[]), ' ')), 'B')
-    || pg_catalog.setweight(pg_catalog.to_tsvector('english', coalesce(p_body, '')), 'C')
-    || pg_catalog.setweight(pg_catalog.to_tsvector('english', coalesce(p_kind, '') || ' ' || coalesce(p_scope, '')), 'D')
+    pg_catalog.setweight(
+      pg_catalog.to_tsvector(
+        'english',
+        pg_catalog.translate(
+          pg_catalog.replace(
+            pg_catalog.replace(
+              normalize(coalesce(p_title, ''), NFC),
+              U&'i\0307',
+              'i'
+            ),
+            U&'\03C2',
+            U&'\03C3'
+          ),
+          U&'\A7CB\A7D2\A7D4\A7DC',
+          U&'\0264\A7D3\A7D5\019B'
+        )
+      ),
+      'A'
+    )
+    || pg_catalog.setweight(
+      pg_catalog.to_tsvector(
+        'english',
+        pg_catalog.translate(
+          pg_catalog.replace(
+            pg_catalog.replace(
+              normalize(
+                coalesce(p_summary, '') || ' '
+                || pg_catalog.array_to_string(coalesce(p_tags, '{}'::text[]), ' ') || ' '
+                || pg_catalog.array_to_string(coalesce(p_knowledge_domains, '{}'::text[]), ' '),
+                NFC
+              ),
+              U&'i\0307',
+              'i'
+            ),
+            U&'\03C2',
+            U&'\03C3'
+          ),
+          U&'\A7CB\A7D2\A7D4\A7DC',
+          U&'\0264\A7D3\A7D5\019B'
+        )
+      ),
+      'B'
+    )
+    || pg_catalog.setweight(
+      pg_catalog.to_tsvector(
+        'english',
+        pg_catalog.translate(
+          pg_catalog.replace(
+            pg_catalog.replace(
+              normalize(coalesce(p_body, ''), NFC),
+              U&'i\0307',
+              'i'
+            ),
+            U&'\03C2',
+            U&'\03C3'
+          ),
+          U&'\A7CB\A7D2\A7D4\A7DC',
+          U&'\0264\A7D3\A7D5\019B'
+        )
+      ),
+      'C'
+    )
+    || pg_catalog.setweight(
+      pg_catalog.to_tsvector(
+        'english',
+        coalesce(p_kind, '') || ' ' || coalesce(p_scope, '')
+      ),
+      'D'
+    )
 $$;
 
 create or replace function util.maintain_memory_search_vector()
