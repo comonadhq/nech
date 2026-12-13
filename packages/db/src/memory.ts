@@ -1912,6 +1912,15 @@ export async function searchMemories(
   query: SearchMemoriesDbQuery,
 ): Promise<Result<SearchMemoriesDbResult, MemoryDbFailure>> {
   const trimmedText = query.text.trim();
+  if (trimmedText.includes("\u0000")) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: "search text must not contain NUL characters",
+      },
+    };
+  }
   const codePoints = Array.from(trimmedText).length;
   if (codePoints < 1 || codePoints > 256) {
     return {

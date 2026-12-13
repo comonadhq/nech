@@ -450,6 +450,9 @@ export function parseMemoryCandidates(
     if (typeof rawContent.title !== "string") {
       return invalidOutput("candidate title must be a string");
     }
+    if (rawContent.title.includes("\u0000")) {
+      return invalidOutput("candidate title must not contain NUL characters");
+    }
     const title = rawContent.title.trim();
     const titleLen = countUnicodeCodePoints(title);
     if (titleLen < 1 || titleLen > MAX_MEMORY_TITLE_CODE_POINTS) {
@@ -460,6 +463,11 @@ export function parseMemoryCandidates(
     if (rawContent.summary !== null) {
       if (typeof rawContent.summary !== "string") {
         return invalidOutput("candidate summary must be a string or null");
+      }
+      if (rawContent.summary.includes("\u0000")) {
+        return invalidOutput(
+          "candidate summary must not contain NUL characters",
+        );
       }
       const trimmed = rawContent.summary.trim();
       const len = countUnicodeCodePoints(trimmed);
@@ -473,6 +481,9 @@ export function parseMemoryCandidates(
     if (rawContent.body !== null) {
       if (typeof rawContent.body !== "string") {
         return invalidOutput("candidate body must be a string or null");
+      }
+      if (rawContent.body.includes("\u0000")) {
+        return invalidOutput("candidate body must not contain NUL characters");
       }
       const trimmed = rawContent.body.trim();
       const len = countUnicodeCodePoints(trimmed);

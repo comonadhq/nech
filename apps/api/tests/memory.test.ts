@@ -1809,4 +1809,78 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       await stallBroker.shutdown();
     }
   }, 15000);
+
+  test("rejects U+0000 NUL characters in memory search and create doors with 400 INVALID_INPUT instead of 503", async () => {
+    const restSearch = await app.fetch(
+      new Request("http://localhost/v1/memories/search?text=hello%00world", {
+        method: "GET",
+        headers: headers(fullAgentToken),
+      }),
+    );
+    expect(restSearch.status).toBe(400);
+    expect(await restSearch.json()).toMatchObject({
+      error: { code: "INVALID_INPUT" },
+    });
+
+    const trpcSearch = await callTrpc(
+      fullAgentToken,
+      "memories.search",
+      { text: "hello\u0000world" },
+      "GET",
+    );
+    expect(trpcSearch.status).toBe(400);
+
+    const mcpSearch = await callMcp(fullAgentToken, "tools/call", {
+      name: "search_memories",
+      arguments: { text: "hello\u0000world" },
+    });
+    expect(JSON.stringify(mcpSearch.body)).toContain("INVALID_INPUT");
+    expect(JSON.stringify(mcpSearch.body)).not.toContain("STORAGE_UNAVAILABLE");
+
+    const restCreate = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "workspace",
+          kind: "fact",
+          requestedStatus: "active",
+          title: "Bad\u0000title",
+          summary: null,
+          body: null,
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `nul-create-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(restCreate.status).toBe(400);
+    expect(await restCreate.json()).toMatchObject({
+      error: { code: "INVALID_INPUT" },
+    });
+
+    const restCreateBody = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "workspace",
+          kind: "fact",
+          requestedStatus: "active",
+          title: "Good title",
+          summary: null,
+          body: "Bad\u0000body",
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `nul-body-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(restCreateBody.status).toBe(400);
+    expect(await restCreateBody.json()).toMatchObject({
+      error: { code: "INVALID_INPUT" },
+    });
+  });
 });

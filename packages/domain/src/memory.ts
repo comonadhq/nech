@@ -730,10 +730,19 @@ const Sha256HexSchema = Schema.String.check(
   }),
 );
 
+const NoNulCharacterCheck = Schema.makeFilter(
+  (value: string) => !value.includes("\u0000"),
+  {
+    description: "string must not contain NUL characters",
+    toJsonSchema: () => ({}),
+  },
+);
+
 function nonBlankStringSchema(maxCodePoints: number) {
   return Schema.String.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(maxCodePoints),
+    NoNulCharacterCheck,
     Schema.isPattern(/^\s*\S[\s\S]*$/, {
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
@@ -743,6 +752,7 @@ function nonBlankStringSchema(maxCodePoints: number) {
 const HttpsSourceUrlSchema = Schema.String.check(
   Schema.isMinCodePoints(9),
   Schema.isMaxCodePoints(MAX_MEMORY_SOURCE_URL_LENGTH),
+  NoNulCharacterCheck,
   Schema.isPattern(/^https:\/\/\S+$/, {
     toJsonSchema: () => ({ pattern: "^https://\\S+$" }),
   }),
@@ -1849,6 +1859,9 @@ function normalizeTrimmedText(
   maxCodePoints: number,
   issues: string[],
 ): string {
+  if (raw.includes("\u0000")) {
+    issues.push(`${field} must not contain NUL characters`);
+  }
   const trimmed = raw.trim();
   const len = countUnicodeCodePoints(trimmed);
   if (len < 1 || len > maxCodePoints) {
