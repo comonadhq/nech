@@ -1318,5 +1318,53 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     expect(memoryStatusTone("superseded")).toBe("neutral");
     expect(memoryStatusTone("archived")).toBe("neutral");
     expect(memoryStatusTone("proposed")).toBe("neutral");
+
+    expect(
+      parseRealtimeEventFrame({
+        event: "memory.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          memoryId: "22222222-2222-4222-8222-222222222222",
+          scope: "conversation",
+          conversationId: CONV_ID,
+        }),
+      }),
+    ).toEqual({
+      type: "memory.updated",
+      workspaceId: WS_ID,
+      memoryId: "22222222-2222-4222-8222-222222222222",
+      scope: "conversation",
+      conversationId: CONV_ID,
+    });
+
+    expect(
+      parseRealtimeEventFrame({
+        event: "memory.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          memoryId: "22222222-2222-4222-8222-222222222222",
+          scope: "workspace",
+          conversationId: null,
+        }),
+      }),
+    ).toEqual({
+      type: "memory.updated",
+      workspaceId: WS_ID,
+      memoryId: "22222222-2222-4222-8222-222222222222",
+      scope: "workspace",
+      conversationId: null,
+    });
+
+    expect(
+      parseRealtimeEventFrame({
+        event: "memory.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          memoryId: "22222222-2222-4222-8222-222222222222",
+          scope: "conversation",
+          conversationId: null,
+        }),
+      }),
+    ).toBeUndefined();
   });
 });
