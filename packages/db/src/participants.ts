@@ -1,0 +1,984 @@
+import {
+  parseParticipantId,
+  type ParticipantId,
+  type ParticipantPrincipal,
+  type Result,
+} from "@nech/auth";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import {
+  isRecord,
+  readPgErrorCode,
+  withRlsTransaction,
+  type RlsDb,
+  type RlsTx,
+  type StorageFailure,
+} from "./rls";
+import { participants } from "./schema/workspaces";
+
+export const DEFAULT_PARTICIPANT_DISCOVERY_LIMIT = 50;
+export const MAX_PARTICIPANT_DISCOVERY_LIMIT = 50;
+
+export type ParticipantKindRecord =
+  "human" | "agent" | "service" | "external_contact";
+
+export type DiscoveryParticipantKindRecord = "human" | "agent" | "service";
+
+export type ParticipantRoleRecord = "owner" | "admin" | "member" | "contact";
+
+export interface HandleListCursorRecord {
+  readonly handle: string;
+  readonly id: ParticipantId;
+}
+
+export interface ParticipantProfileRecord {
+  readonly participantId: ParticipantId;
+  readonly handle: string;
+  readonly displayName: string;
+  readonly kind: ParticipantKindRecord;
+  readonly role: ParticipantRoleRecord;
+  readonly description: string | null;
+  readonly capabilities: readonly string[];
+  readonly knowledgeDomains: readonly string[];
+  readonly profileRevision: number;
+  readonly active: boolean;
+}
+
+export interface KnowledgeSourceProfileRecord extends ParticipantProfileRecord {
+  readonly matchedDomains: readonly string[];
+}
+
+export interface FindAgentsQueryRecord {
+  readonly capabilities: readonly string[];
+  readonly query: string | null;
+  readonly kinds: readonly DiscoveryParticipantKindRecord[];
+  readonly limit: number;
+  readonly cursor?: HandleListCursorRecord | undefined;
+}
+
+export interface FindAgentsResultRecord {
+  readonly agents: readonly ParticipantProfileRecord[];
+  readonly hasMore: boolean;
+  readonly nextCursor: HandleListCursorRecord | null;
+}
+
+export interface FindKnowledgeSourcesQueryRecord {
+  readonly domains: readonly string[];
+  readonly kinds: readonly DiscoveryParticipantKindRecord[];
+  readonly limit: number;
+  readonly cursor?: HandleListCursorRecord | undefined;
+}
+
+export interface FindKnowledgeSourcesResultRecord {
+  readonly sources: readonly KnowledgeSourceProfileRecord[];
+  readonly hasMore: boolean;
+  readonly nextCursor: HandleListCursorRecord | null;
+}
+
+export interface ProfilePatchInputRecord {
+  readonly setHandle: boolean;
+  readonly handle: string | null;
+  readonly setDescription: boolean;
+  readonly description: string | null;
+  readonly setCapabilities: boolean;
+  readonly capabilities: readonly string[] | null;
+  readonly setKnowledgeDomains: boolean;
+  readonly knowledgeDomains: readonly string[] | null;
+  readonly expectedRevision: number | null;
+}
+
+export interface AdminUpdateParticipantProfileInputRecord extends ProfilePatchInputRecord {
+  readonly participantId: ParticipantId;
+}
+
+export type ParticipantQueryFailure =
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "ParticipantUnavailable"; readonly reason: string };
+
+export type ParticipantMutationFailure =
+  | { readonly _tag: "Forbidden"; readonly reason: string }
+  | { readonly _tag: "InvalidInput"; readonly reason: string }
+  | { readonly _tag: "ParticipantUnavailable"; readonly reason: string }
+  | { readonly _tag: "HandleTaken"; readonly reason: string }
+  | { readonly _tag: "Conflict"; readonly reason: string };
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function mapPgErrorToStorageFailure(error: unknown): StorageFailure {
+  const code = readPgErrorCode(error);
+  if (code === "55P03") {
+    return {
+      _tag: "StorageUnavailable",
+      reason: "participant lock timeout exceeded",
+    };
+  }
+  if (code === "57014") {
+    return {
+      _tag: "StorageUnavailable",
+      reason: "participant statement timeout exceeded",
+    };
+  }
+  return { _tag: "StorageUnavailable", reason: errorMessage(error) };
+}
+
+function storageFailure(reason: string): {
+  readonly ok: false;
+  readonly error: StorageFailure;
+} {
+  return { ok: false, error: { _tag: "StorageUnavailable", reason } };
+}
+
+async function applyParticipantTxTimeouts(tx: RlsTx): Promise<void> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+}
+
+function isParticipantKind(value: unknown): value is ParticipantKindRecord {
+  return (
+    value === "human" ||
+    value === "agent" ||
+    value === "service" ||
+    value === "external_contact"
+  );
+}
+
+function isParticipantRole(value: unknown): value is ParticipantRoleRecord {
+  return (
+    value === "owner" ||
+    value === "admin" ||
+    value === "member" ||
+    value === "contact"
+  );
+}
+
+function parseNonNegativeInt(value: unknown): Result<number, string> {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return { ok: true, value };
+  }
+  if (typeof value === "string" && /^\d+$/.test(value)) {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isSafeInteger(parsed) && parsed >= 0) {
+      return { ok: true, value: parsed };
+    }
+  }
+  return { ok: false, error: "invalid non-negative integer" };
+}
+
+function parsePgTextArray(value: unknown): Result<readonly string[], string> {
+  if (Array.isArray(value)) {
+    const items: string[] = [];
+    for (const item of value) {
+      if (typeof item !== "string") {
+        return { ok: false, error: "non-string element in text array" };
+      }
+      items.push(item);
+    }
+    return { ok: true, value: items };
+  }
+  if (
+    typeof value === "string" &&
+    value.startsWith("{") &&
+    value.endsWith("}")
+  ) {
+    const inner = value.slice(1, -1);
+    if (inner.length === 0) return { ok: true, value: [] };
+    const items: string[] = [];
+    let current = "";
+    let inQuotes = false;
+    let escaped = false;
+    for (let idx = 0; idx < inner.length; idx += 1) {
+      const ch = inner[idx];
+      if (ch === undefined) break;
+      if (escaped) {
+        current += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+        continue;
+      }
+      if (ch === "," && !inQuotes) {
+        items.push(current);
+        current = "";
+        continue;
+      }
+      current += ch;
+    }
+    items.push(current);
+    return { ok: true, value: items };
+  }
+  return { ok: false, error: "invalid text array value" };
+}
+
+function toPgTextArrayLiteral(tags: readonly string[]): string {
+  return `{${tags.map((item) => `"${item.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+}
+
+function escapeIlikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+function parseParticipantProfileFromRow(row: {
+  readonly id: unknown;
+  readonly handle: unknown;
+  readonly displayName: unknown;
+  readonly kind: unknown;
+  readonly role: unknown;
+  readonly description: unknown;
+  readonly capabilities: unknown;
+  readonly knowledgeDomains: unknown;
+  readonly profileRevision: unknown;
+  readonly active: unknown;
+}): Result<ParticipantProfileRecord, string> {
+  if (typeof row.id !== "string") {
+    return { ok: false, error: "missing participant id" };
+  }
+  const participantId = parseParticipantId(row.id);
+  const capabilities = parsePgTextArray(row.capabilities);
+  const knowledgeDomains = parsePgTextArray(row.knowledgeDomains);
+  const profileRevision = parseNonNegativeInt(row.profileRevision);
+  if (
+    !participantId.ok ||
+    typeof row.handle !== "string" ||
+    typeof row.displayName !== "string" ||
+    !isParticipantKind(row.kind) ||
+    !isParticipantRole(row.role) ||
+    (row.description !== null && typeof row.description !== "string") ||
+    !capabilities.ok ||
+    !knowledgeDomains.ok ||
+    !profileRevision.ok ||
+    typeof row.active !== "boolean"
+  ) {
+    return { ok: false, error: "corrupt participant profile row" };
+  }
+  return {
+    ok: true,
+    value: {
+      participantId: participantId.value,
+      handle: row.handle,
+      displayName: row.displayName,
+      kind: row.kind,
+      role: row.role,
+      description: row.description,
+      capabilities: capabilities.value,
+      knowledgeDomains: knowledgeDomains.value,
+      profileRevision: profileRevision.value,
+      active: row.active,
+    },
+  };
+}
+
+async function checkKnowledgeReadAccessInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+): Promise<Result<true, ParticipantQueryFailure | StorageFailure>> {
+  if (!principal.scopes.includes("knowledge:read")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing knowledge:read scope" },
+    };
+  }
+  try {
+    await applyParticipantTxTimeouts(tx);
+    const rows = await tx.execute(
+      sql`select
+        private.is_active_principal() as active,
+        private.has_scope('knowledge:read') as can_read`,
+    );
+    const first = rows[0];
+    if (!isRecord(first)) {
+      return storageFailure("corrupt knowledge read access check");
+    }
+    if (first.active !== true) {
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "principal is not active" },
+      };
+    }
+    if (first.can_read !== true) {
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "missing knowledge:read scope" },
+      };
+    }
+    return { ok: true, value: true };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
+export async function getParticipantInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  participantId: ParticipantId,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
+> {
+  const access = await checkKnowledgeReadAccessInTx(tx, principal);
+  if (!access.ok) return access;
+
+  const conditions: SQL[] = [
+    eq(participants.workspaceId, principal.workspaceId),
+    eq(participants.id, participantId),
+  ];
+
+  if (principal.kind === "external-contact") {
+    conditions.push(
+      sql`(
+        ${participants.id} = ${principal.participantId}::uuid
+        or exists (
+          select 1
+            from public.conversation_members cm1
+            join public.conversation_members cm2
+              on cm2.workspace_id = cm1.workspace_id
+             and cm2.conversation_id = cm1.conversation_id
+           where cm1.workspace_id = ${principal.workspaceId}::uuid
+             and cm1.participant_id = ${principal.participantId}::uuid
+             and cm1.revoked_at is null
+             and cm2.participant_id = ${participants.id}
+             and cm2.revoked_at is null
+        )
+      )`,
+    );
+  }
+
+  try {
+    const rows = await tx
+      .select({
+        id: participants.id,
+        handle: participants.handle,
+        displayName: participants.displayName,
+        kind: participants.kind,
+        role: participants.role,
+        description: participants.description,
+        capabilities: participants.capabilities,
+        knowledgeDomains: participants.knowledgeDomains,
+        profileRevision: participants.profileRevision,
+        revokedAt: participants.revokedAt,
+      })
+      .from(participants)
+      .where(and(...conditions))
+      .limit(1);
+
+    const row = rows[0];
+    if (row === undefined) {
+      return {
+        ok: false,
+        error: {
+          _tag: "ParticipantUnavailable",
+          reason: "participant not found or not accessible",
+        },
+      };
+    }
+
+    const parsed = parseParticipantProfileFromRow({
+      ...row,
+      active: row.revokedAt === null,
+    });
+    if (!parsed.ok) {
+      return storageFailure(parsed.error);
+    }
+    return { ok: true, value: parsed.value };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
+export async function getParticipant(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  participantId: ParticipantId,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    getParticipantInTx(tx, principal, participantId),
+  );
+}
+
+export async function findAgentsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: FindAgentsQueryRecord,
+): Promise<
+  Result<FindAgentsResultRecord, ParticipantQueryFailure | StorageFailure>
+> {
+  if (principal.kind === "external-contact") {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "external contacts cannot search the workspace directory",
+      },
+    };
+  }
+  const access = await checkKnowledgeReadAccessInTx(tx, principal);
+  if (!access.ok) return access;
+
+  if (
+    !Number.isSafeInteger(query.limit) ||
+    query.limit < 1 ||
+    query.limit > MAX_PARTICIPANT_DISCOVERY_LIMIT
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: `limit must be between 1 and ${MAX_PARTICIPANT_DISCOVERY_LIMIT}`,
+      },
+    };
+  }
+
+  const conditions: SQL[] = [
+    eq(participants.workspaceId, principal.workspaceId),
+    isNull(participants.revokedAt),
+    inArray(participants.kind, [...query.kinds]),
+  ];
+
+  if (query.capabilities.length > 0) {
+    const capsLiteral = toPgTextArrayLiteral(query.capabilities);
+    conditions.push(
+      sql`${participants.capabilities} @> ${capsLiteral}::text[]`,
+    );
+  }
+
+  if (query.query !== null) {
+    const pattern = `%${escapeIlikePattern(query.query)}%`;
+    conditions.push(
+      sql`(
+        ${participants.handle} ilike ${pattern} escape '\\'
+        or ${participants.displayName} ilike ${pattern} escape '\\'
+        or coalesce(${participants.description}, '') ilike ${pattern} escape '\\'
+      )`,
+    );
+  }
+
+  if (query.cursor !== undefined) {
+    conditions.push(
+      sql`(${participants.handle}, ${participants.id}) > (${query.cursor.handle}::text, ${query.cursor.id}::uuid)`,
+    );
+  }
+
+  try {
+    const rows = await tx
+      .select({
+        id: participants.id,
+        handle: participants.handle,
+        displayName: participants.displayName,
+        kind: participants.kind,
+        role: participants.role,
+        description: participants.description,
+        capabilities: participants.capabilities,
+        knowledgeDomains: participants.knowledgeDomains,
+        profileRevision: participants.profileRevision,
+        revokedAt: participants.revokedAt,
+      })
+      .from(participants)
+      .where(and(...conditions))
+      .orderBy(asc(participants.handle), asc(participants.id))
+      .limit(query.limit + 1);
+
+    const hasMore = rows.length > query.limit;
+    const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+    const agents: ParticipantProfileRecord[] = [];
+    for (const row of pageRows) {
+      const parsed = parseParticipantProfileFromRow({
+        ...row,
+        active: row.revokedAt === null,
+      });
+      if (!parsed.ok) return storageFailure(parsed.error);
+      agents.push(parsed.value);
+    }
+
+    const last = agents[agents.length - 1];
+    const nextCursor: HandleListCursorRecord | null =
+      hasMore && last !== undefined
+        ? { handle: last.handle, id: last.participantId }
+        : null;
+
+    return {
+      ok: true,
+      value: {
+        agents: Object.freeze(agents),
+        hasMore,
+        nextCursor,
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
+export async function findAgents(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  query: FindAgentsQueryRecord,
+): Promise<
+  Result<FindAgentsResultRecord, ParticipantQueryFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    findAgentsInTx(tx, principal, query),
+  );
+}
+
+export async function findKnowledgeSourcesInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: FindKnowledgeSourcesQueryRecord,
+): Promise<
+  Result<
+    FindKnowledgeSourcesResultRecord,
+    ParticipantQueryFailure | StorageFailure
+  >
+> {
+  if (principal.kind === "external-contact") {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "external contacts cannot search workspace knowledge sources",
+      },
+    };
+  }
+  const access = await checkKnowledgeReadAccessInTx(tx, principal);
+  if (!access.ok) return access;
+
+  if (query.domains.length === 0) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: "domains must contain at least one tag",
+      },
+    };
+  }
+  if (
+    !Number.isSafeInteger(query.limit) ||
+    query.limit < 1 ||
+    query.limit > MAX_PARTICIPANT_DISCOVERY_LIMIT
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: `limit must be between 1 and ${MAX_PARTICIPANT_DISCOVERY_LIMIT}`,
+      },
+    };
+  }
+
+  const domainsLiteral = toPgTextArrayLiteral(query.domains);
+  const conditions: SQL[] = [
+    eq(participants.workspaceId, principal.workspaceId),
+    isNull(participants.revokedAt),
+    inArray(participants.kind, [...query.kinds]),
+    sql`${participants.knowledgeDomains} && ${domainsLiteral}::text[]`,
+  ];
+
+  if (query.cursor !== undefined) {
+    conditions.push(
+      sql`(${participants.handle}, ${participants.id}) > (${query.cursor.handle}::text, ${query.cursor.id}::uuid)`,
+    );
+  }
+
+  const domainFilterSet = new Set(query.domains);
+
+  try {
+    const rows = await tx
+      .select({
+        id: participants.id,
+        handle: participants.handle,
+        displayName: participants.displayName,
+        kind: participants.kind,
+        role: participants.role,
+        description: participants.description,
+        capabilities: participants.capabilities,
+        knowledgeDomains: participants.knowledgeDomains,
+        profileRevision: participants.profileRevision,
+        revokedAt: participants.revokedAt,
+      })
+      .from(participants)
+      .where(and(...conditions))
+      .orderBy(asc(participants.handle), asc(participants.id))
+      .limit(query.limit + 1);
+
+    const hasMore = rows.length > query.limit;
+    const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+    const sources: KnowledgeSourceProfileRecord[] = [];
+    for (const row of pageRows) {
+      const parsed = parseParticipantProfileFromRow({
+        ...row,
+        active: row.revokedAt === null,
+      });
+      if (!parsed.ok) return storageFailure(parsed.error);
+      const matchedDomains = parsed.value.knowledgeDomains.filter((tag) =>
+        domainFilterSet.has(tag),
+      );
+      sources.push({
+        ...parsed.value,
+        matchedDomains,
+      });
+    }
+
+    const last = sources[sources.length - 1];
+    const nextCursor: HandleListCursorRecord | null =
+      hasMore && last !== undefined
+        ? { handle: last.handle, id: last.participantId }
+        : null;
+
+    return {
+      ok: true,
+      value: {
+        sources: Object.freeze(sources),
+        hasMore,
+        nextCursor,
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+}
+
+export async function findKnowledgeSources(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  query: FindKnowledgeSourcesQueryRecord,
+): Promise<
+  Result<
+    FindKnowledgeSourcesResultRecord,
+    ParticipantQueryFailure | StorageFailure
+  >
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    findKnowledgeSourcesInTx(tx, principal, query),
+  );
+}
+
+export async function updateParticipantProfileInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: ProfilePatchInputRecord,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
+> {
+  if (principal.kind === "external-contact") {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "external contacts cannot update participant profiles",
+      },
+    };
+  }
+  if (!principal.scopes.includes("knowledge:write")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing knowledge:write scope" },
+    };
+  }
+
+  const capsLiteral =
+    input.capabilities === null
+      ? null
+      : toPgTextArrayLiteral(input.capabilities);
+  const domainsLiteral =
+    input.knowledgeDomains === null
+      ? null
+      : toPgTextArrayLiteral(input.knowledgeDomains);
+
+  let rows: Iterable<unknown>;
+  try {
+    await applyParticipantTxTimeouts(tx);
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          participant_id,
+          handle,
+          display_name,
+          kind,
+          role,
+          description,
+          capabilities,
+          knowledge_domains,
+          profile_revision,
+          active
+        from private.update_participant_profile_in_tx(
+          ${input.setHandle}::boolean,
+          ${input.handle}::text,
+          ${input.setDescription}::boolean,
+          ${input.description}::text,
+          ${input.setCapabilities}::boolean,
+          ${capsLiteral}::text[],
+          ${input.setKnowledgeDomains}::boolean,
+          ${domainsLiteral}::text[],
+          ${input.expectedRevision}::integer
+        )`,
+    );
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const [row] = Array.from(rows);
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageFailure("corrupt update_participant_profile_in_tx response");
+  }
+
+  switch (row.outcome) {
+    case "ok":
+      break;
+    case "forbidden_scope":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "missing knowledge:write scope" },
+      };
+    case "forbidden_credential":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "credential revoked or expired" },
+      };
+    case "forbidden_connection":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "connection revoked" },
+      };
+    case "forbidden_contact":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "external contact revoked" },
+      };
+    case "forbidden_participant":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "participant revoked" },
+      };
+    case "forbidden_actor":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "external contacts cannot update participant profiles",
+        },
+      };
+    case "forbidden_field":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "non-human participants cannot change their own handle",
+        },
+      };
+    case "handle_taken":
+      return {
+        ok: false,
+        error: {
+          _tag: "HandleTaken",
+          reason: "handle is already assigned in this workspace",
+        },
+      };
+    case "stale_revision":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason:
+            "participant profile was updated concurrently; refresh and retry",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid participant profile update payload",
+        },
+      };
+    default:
+      return storageFailure(
+        `unexpected update_participant_profile_in_tx outcome "${row.outcome}"`,
+      );
+  }
+
+  const parsed = parseParticipantProfileFromRow({
+    id: row.participant_id,
+    handle: row.handle,
+    displayName: row.display_name,
+    kind: row.kind,
+    role: row.role,
+    description: row.description,
+    capabilities: row.capabilities,
+    knowledgeDomains: row.knowledge_domains,
+    profileRevision: row.profile_revision,
+    active: row.active,
+  });
+  if (!parsed.ok) {
+    return storageFailure(parsed.error);
+  }
+  return { ok: true, value: parsed.value };
+}
+
+export async function updateParticipantProfile(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: ProfilePatchInputRecord,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    updateParticipantProfileInTx(tx, principal, input),
+  );
+}
+
+export async function adminUpdateParticipantProfileInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: AdminUpdateParticipantProfileInputRecord,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
+> {
+  if (principal.kind !== "human") {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "workspace admin access required" },
+    };
+  }
+
+  const capsLiteral =
+    input.capabilities === null
+      ? null
+      : toPgTextArrayLiteral(input.capabilities);
+  const domainsLiteral =
+    input.knowledgeDomains === null
+      ? null
+      : toPgTextArrayLiteral(input.knowledgeDomains);
+
+  let rows: Iterable<unknown>;
+  try {
+    await applyParticipantTxTimeouts(tx);
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          participant_id,
+          handle,
+          display_name,
+          kind,
+          role,
+          description,
+          capabilities,
+          knowledge_domains,
+          profile_revision,
+          active
+        from private.admin_update_participant_profile_in_tx(
+          ${input.participantId}::uuid,
+          ${input.setHandle}::boolean,
+          ${input.handle}::text,
+          ${input.setDescription}::boolean,
+          ${input.description}::text,
+          ${input.setCapabilities}::boolean,
+          ${capsLiteral}::text[],
+          ${input.setKnowledgeDomains}::boolean,
+          ${domainsLiteral}::text[],
+          ${input.expectedRevision}::integer
+        )`,
+    );
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const [row] = Array.from(rows);
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageFailure(
+      "corrupt admin_update_participant_profile_in_tx response",
+    );
+  }
+
+  switch (row.outcome) {
+    case "ok":
+      break;
+    case "forbidden_admin":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "workspace admin access required" },
+      };
+    case "forbidden_target":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason:
+            "cannot update profile of external contact or revoked participant",
+        },
+      };
+    case "participant_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ParticipantUnavailable",
+          reason: "participant not found",
+        },
+      };
+    case "handle_taken":
+      return {
+        ok: false,
+        error: {
+          _tag: "HandleTaken",
+          reason: "handle is already assigned in this workspace",
+        },
+      };
+    case "stale_revision":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason:
+            "participant profile was updated concurrently; refresh and retry",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid admin participant profile update payload",
+        },
+      };
+    default:
+      return storageFailure(
+        `unexpected admin_update_participant_profile_in_tx outcome "${row.outcome}"`,
+      );
+  }
+
+  const parsed = parseParticipantProfileFromRow({
+    id: row.participant_id,
+    handle: row.handle,
+    displayName: row.display_name,
+    kind: row.kind,
+    role: row.role,
+    description: row.description,
+    capabilities: row.capabilities,
+    knowledgeDomains: row.knowledge_domains,
+    profileRevision: row.profile_revision,
+    active: row.active,
+  });
+  if (!parsed.ok) {
+    return storageFailure(parsed.error);
+  }
+  return { ok: true, value: parsed.value };
+}
+
+export async function adminUpdateParticipantProfile(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: AdminUpdateParticipantProfileInputRecord,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    adminUpdateParticipantProfileInTx(tx, principal, input),
+  );
+}

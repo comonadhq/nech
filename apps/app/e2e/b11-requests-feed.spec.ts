@@ -313,12 +313,16 @@ test.describe("B11/S1 request feed badges, immutability controls, and 10-scope P
       "artefacts:write",
       "handoffs:read",
       "handoffs:write",
+      "knowledge:read",
+      "knowledge:write",
+      "memory:read",
+      "memory:write",
     ]) {
       await expect(
         page.getByText(scope, { exact: true }).first(),
       ).toBeVisible();
     }
 
-    await assertZeroAxeViolations(page, "B11 connections 10-scope PAT panel");
+    await assertZeroAxeViolations(page, "B11 connections 14-scope PAT panel");
   });
 });

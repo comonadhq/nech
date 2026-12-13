@@ -11,6 +11,7 @@ import {
 import { Effect, Exit, Schema } from "effect";
 import {
   applyMessagePosted,
+  ConversationMessageSchema,
   CreateWorkspaceInputSchema,
   EditMessageInputSchema,
   ListThreadMessagesInputSchema,
@@ -411,8 +412,114 @@ describe("packages/domain messaging contracts and aggregate", () => {
           action: "create",
           status: "open",
         },
+        {
+          type: "knowledge_ref",
+          knowledgeRequestId: randomUUID(),
+          action: "answer",
+          status: "responded",
+          outcome: "answered",
+        },
       ]),
     );
     expect(Exit.isSuccess(storedUnion)).toBe(true);
+  });
+
+  test("[control:b14-knowledge-block-domain] rejects forged knowledge_ref blocks on send/edit and accepts nullable mention handle and knowledgeRequestId on reads", async () => {
+    const conversationId = randomUUID();
+    const krId = randomUUID();
+    const forgedKnowledgeSend = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "forged-kr-ref",
+          blocks: [
+            {
+              type: "knowledge_ref",
+              knowledgeRequestId: krId,
+              action: "ask",
+              status: "open",
+              outcome: null,
+            },
+          ],
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(forgedKnowledgeSend)).toBe(true);
+
+    const forgedKnowledgeEdit = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(EditMessageInputSchema)(
+        {
+          conversationId,
+          messageId: randomUUID(),
+          blocks: [
+            {
+              type: "knowledge_ref",
+              knowledgeRequestId: krId,
+              action: "answer",
+              status: "responded",
+              outcome: "unknown",
+            },
+          ],
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(forgedKnowledgeEdit)).toBe(true);
+
+    const decodedMsg = Schema.decodeUnknownSync(ConversationMessageSchema)({
+      status: "live",
+      id: randomUUID(),
+      conversationId,
+      senderParticipantId: randomUUID(),
+      senderDisplayName: "Alice",
+      sequence: "12",
+      kind: "knowledge_response",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: krId,
+      correlationId: krId,
+      causationId: null,
+      postedAt: "2026-12-14T00:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [
+        { type: "text", text: "Answered knowledge request" },
+        {
+          type: "knowledge_ref",
+          knowledgeRequestId: krId,
+          action: "answer",
+          status: "responded",
+          outcome: "answered",
+        },
+      ],
+      mentions: [
+        {
+          participantId: randomUUID(),
+          displayName: "Bob",
+          handle: "bob",
+          source: "inline",
+        },
+        {
+          participantId: randomUUID(),
+          displayName: "Former Member",
+          handle: null,
+          source: "explicit",
+        },
+      ],
+    });
+    expect(decodedMsg.status).toBe("live");
+    if (decodedMsg.status === "live") {
+      expect(decodedMsg.knowledgeRequestId).toBe(krId);
+      expect(decodedMsg.mentions[0]?.handle).toBe("bob");
+      expect(decodedMsg.mentions[0]?.source).toBe("inline");
+      expect(decodedMsg.mentions[1]?.handle).toBeNull();
+      expect(decodedMsg.mentions[1]?.source).toBe("explicit");
+    }
   });
 });

@@ -67,6 +67,7 @@ export interface DoorParityReport {
   readonly openApiHasB11Paths: boolean;
   readonly openApiHasB12Paths: boolean;
   readonly openApiHasB13Paths: boolean;
+  readonly openApiHasB14Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -527,7 +528,11 @@ async function callGenericRestDoor(
   }
   if (isQuery) {
     for (const [key, value] of Object.entries(payload)) {
-      if (value !== undefined) {
+      if (Array.isArray(value)) {
+        for (const entry of value) {
+          url.searchParams.append(key, String(entry));
+        }
+      } else if (value !== undefined) {
         url.searchParams.set(key, String(value));
       }
     }
@@ -1624,6 +1629,156 @@ export async function runDoorParitySuite(
       );
     });
 
+  const b14ParticipantOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post";
+    readonly operationId: string;
+    readonly scope: "knowledge:read" | "knowledge:write" | "requests:write";
+    readonly mcpTool: string;
+  }[] = [
+    {
+      path: "/v1/participants/detail",
+      method: "get",
+      operationId: "participants.get",
+      scope: "knowledge:read",
+      mcpTool: "get_participant",
+    },
+    {
+      path: "/v1/participants/agents",
+      method: "get",
+      operationId: "participants.findAgents",
+      scope: "knowledge:read",
+      mcpTool: "find_agents",
+    },
+    {
+      path: "/v1/participants/knowledge-sources",
+      method: "get",
+      operationId: "participants.findKnowledgeSources",
+      scope: "knowledge:read",
+      mcpTool: "find_knowledge_sources",
+    },
+    {
+      path: "/v1/participants/profile",
+      method: "post",
+      operationId: "participants.updateProfile",
+      scope: "knowledge:write",
+      mcpTool: "update_participant_profile",
+    },
+    {
+      path: "/v1/requests/claim",
+      method: "post",
+      operationId: "requests.claim",
+      scope: "requests:write",
+      mcpTool: "claim_request",
+    },
+    {
+      path: "/v1/requests/renew-lease",
+      method: "post",
+      operationId: "requests.renewLease",
+      scope: "requests:write",
+      mcpTool: "renew_request_lease",
+    },
+    {
+      path: "/v1/requests/release",
+      method: "post",
+      operationId: "requests.release",
+      scope: "requests:write",
+      mcpTool: "release_request",
+    },
+    {
+      path: "/v1/knowledge/requests",
+      method: "post",
+      operationId: "knowledge.ask",
+      scope: "knowledge:write",
+      mcpTool: "ask_agent",
+    },
+    {
+      path: "/v1/knowledge/requests",
+      method: "get",
+      operationId: "knowledge.list",
+      scope: "knowledge:read",
+      mcpTool: "list_knowledge_requests",
+    },
+    {
+      path: "/v1/knowledge/requests/detail",
+      method: "get",
+      operationId: "knowledge.get",
+      scope: "knowledge:read",
+      mcpTool: "get_knowledge_request",
+    },
+    {
+      path: "/v1/knowledge/requests/answer",
+      method: "post",
+      operationId: "knowledge.answer",
+      scope: "knowledge:write",
+      mcpTool: "answer_knowledge_request",
+    },
+    {
+      path: "/v1/knowledge/requests/cancel",
+      method: "post",
+      operationId: "knowledge.cancel",
+      scope: "knowledge:write",
+      mcpTool: "cancel_knowledge_request",
+    },
+  ];
+  const b14AdminProfileOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/participants/admin-profile"]) &&
+    isRecord(openApiPaths["/v1/participants/admin-profile"].post)
+      ? openApiPaths["/v1/participants/admin-profile"].post
+      : undefined;
+  const openApiHasB14AdminProfile =
+    b14AdminProfileOp !== undefined &&
+    b14AdminProfileOp.operationId === "participants.adminUpdateProfile" &&
+    b14AdminProfileOp["x-nech-access"] === "workspace-admin" &&
+    !("x-nech-mcp-tool" in b14AdminProfileOp) &&
+    !("x-nech-scope" in b14AdminProfileOp) &&
+    !("x-nech-secret-response" in b14AdminProfileOp) &&
+    "requestBody" in b14AdminProfileOp &&
+    Array.isArray(b14AdminProfileOp.parameters) &&
+    b14AdminProfileOp.parameters.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "header" &&
+        param.name === "x-nech-workspace-id" &&
+        param.required === true,
+    ) &&
+    Array.isArray(b14AdminProfileOp.security) &&
+    b14AdminProfileOp.security.some(
+      (entry) => isRecord(entry) && Array.isArray(entry.humanJwtAuth),
+    ) &&
+    Array.isArray(b14AdminProfileOp["x-nech-roles"]) &&
+    b14AdminProfileOp["x-nech-roles"].includes("owner") &&
+    b14AdminProfileOp["x-nech-roles"].includes("admin");
+  const openApiHasB14Paths =
+    openApiRes.ok &&
+    openApiHasHumanJwtAuth &&
+    openApiPaths !== undefined &&
+    openApiHasB14AdminProfile &&
+    b14ParticipantOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const queryOnlyOk =
+        spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-scope"] === spec.scope &&
+        op["x-nech-mcp-tool"] === spec.mcpTool &&
+        hasWorkspaceHeader &&
+        queryOnlyOk
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1717,6 +1872,8 @@ export async function runDoorParitySuite(
     "artefacts.adminRevoke",
     "handoffs_admin_cancel",
     "handoffs.adminCancel",
+    "participants_admin_update_profile",
+    "participants.adminUpdateProfile",
   ];
   const adminMcpDirectCallOutcomes = await Promise.all(
     adminToolProbes.flatMap((toolName) => [
@@ -2192,6 +2349,9 @@ export async function runDoorParitySuite(
     "return_request",
     "fail_request",
     "cancel_request",
+    "claim_request",
+    "renew_request_lease",
+    "release_request",
   ] as const;
   const allArtefactMcpTools = [
     "publish_artefact",
@@ -2213,6 +2373,17 @@ export async function runDoorParitySuite(
     "export_handoff",
     "get_handoff_export",
   ] as const;
+  const allKnowledgeMcpTools = [
+    "get_participant",
+    "find_agents",
+    "find_knowledge_sources",
+    "update_participant_profile",
+    "ask_agent",
+    "list_knowledge_requests",
+    "get_knowledge_request",
+    "answer_knowledge_request",
+    "cancel_knowledge_request",
+  ] as const;
   const mcpScopeFiltered =
     readOnlyToolNames.includes("workspaces_shell") &&
     readOnlyToolNames.includes("get_channel_instructions") &&
@@ -2229,6 +2400,7 @@ export async function runDoorParitySuite(
     allRequestMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allArtefactMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allHandoffMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
+    allKnowledgeMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
     sendOnlyToolNames.includes("messages_edit") &&
     sendOnlyToolNames.includes("messages_delete") &&
@@ -2242,14 +2414,19 @@ export async function runDoorParitySuite(
     allRequestMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     allArtefactMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     allHandoffMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
+    allKnowledgeMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     (preB11ToolNames === undefined ||
       (preB11ToolNames.includes("messages_send") &&
         preB11ToolNames.includes("inbox_poll") &&
         allRequestMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
         allArtefactMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
-        allHandoffMcpTools.every((tool) => !preB11ToolNames.includes(tool)))) &&
+        allHandoffMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
+        allKnowledgeMcpTools.every(
+          (tool) => !preB11ToolNames.includes(tool),
+        ))) &&
     allArtefactMcpTools.every((tool) => humanToolNames.includes(tool)) &&
     allHandoffMcpTools.every((tool) => humanToolNames.includes(tool)) &&
+    allKnowledgeMcpTools.every((tool) => humanToolNames.includes(tool)) &&
     humanToolNames.includes("get_channel_instructions") &&
     humanToolNames.includes("messages_list_thread") &&
     humanToolNames.includes("messages_list_revisions") &&
@@ -4155,6 +4332,649 @@ export async function runDoorParitySuite(
     }
   }
 
+  const missingParticipantId = randomUUID();
+  const missingParticipantOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "participants.get",
+      humanHeaders,
+      { participantId: missingParticipantId },
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/participants/detail",
+      humanHeaders,
+      { participantId: missingParticipantId },
+    ),
+    mcp: await callGenericMcpDoor(app, "get_participant", humanHeaders, {
+      participantId: missingParticipantId,
+    }),
+  };
+  rawTexts.push(
+    missingParticipantOutcomes.trpc.rawText,
+    missingParticipantOutcomes.rest.rawText,
+    missingParticipantOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b14-participant-unavailable-parity",
+      "PARTICIPANT_UNAVAILABLE",
+      missingParticipantOutcomes,
+    ),
+  );
+
+  const missingKnowledgeId = randomUUID();
+  const missingKnowledgeOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "knowledge.get",
+      humanHeaders,
+      { knowledgeRequestId: missingKnowledgeId },
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/knowledge/requests/detail",
+      humanHeaders,
+      { knowledgeRequestId: missingKnowledgeId },
+    ),
+    mcp: await callGenericMcpDoor(app, "get_knowledge_request", humanHeaders, {
+      knowledgeRequestId: missingKnowledgeId,
+    }),
+  };
+  rawTexts.push(
+    missingKnowledgeOutcomes.trpc.rawText,
+    missingKnowledgeOutcomes.rest.rawText,
+    missingKnowledgeOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b14-knowledge-unavailable-parity",
+      "KNOWLEDGE_REQUEST_UNAVAILABLE",
+      missingKnowledgeOutcomes,
+    ),
+  );
+
+  const preB11KnowledgeListOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "knowledge.list",
+      preB11Headers,
+      {},
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/knowledge/requests",
+      preB11Headers,
+      {},
+    ),
+    mcp: await callGenericMcpDoor(
+      app,
+      "list_knowledge_requests",
+      preB11Headers,
+      {},
+    ),
+  };
+  rawTexts.push(
+    preB11KnowledgeListOutcomes.trpc.rawText,
+    preB11KnowledgeListOutcomes.rest.rawText,
+    preB11KnowledgeListOutcomes.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity(
+      "b14-pre-b11-token-denied-knowledge-list",
+      "FORBIDDEN",
+      preB11KnowledgeListOutcomes,
+    ),
+  );
+
+  if (fixture.requestAssigneeParticipantId !== undefined) {
+    const adminProfilePayload = {
+      participantId: fixture.requestAssigneeParticipantId,
+      capabilities: ["parity-cap"],
+      knowledgeDomains: ["parity-domain"],
+    };
+    const trpcAdminProfile = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "participants.adminUpdateProfile",
+      humanHeaders,
+      adminProfilePayload,
+    );
+    const restAdminProfile = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/participants/admin-profile",
+      humanHeaders,
+      adminProfilePayload,
+    );
+    const mcpAdminProfile = await callGenericMcpDoor(
+      app,
+      "participants_admin_update_profile",
+      humanHeaders,
+      adminProfilePayload,
+    );
+    rawTexts.push(
+      trpcAdminProfile.rawText,
+      restAdminProfile.rawText,
+      mcpAdminProfile.rawText,
+    );
+    const adminProfileMatched =
+      trpcAdminProfile.ok &&
+      restAdminProfile.ok &&
+      isRecord(trpcAdminProfile.body) &&
+      isRecord(trpcAdminProfile.body.participant) &&
+      isRecord(restAdminProfile.body) &&
+      isRecord(restAdminProfile.body.participant) &&
+      trpcAdminProfile.body.participant.participantId ===
+        fixture.requestAssigneeParticipantId &&
+      restAdminProfile.body.participant.participantId ===
+        fixture.requestAssigneeParticipantId &&
+      !mcpAdminProfile.ok &&
+      mcpAdminProfile.code === "INVALID_INPUT";
+    cases.push({
+      name: "b14-participants-admin-profile-parity",
+      matched: adminProfileMatched,
+      outcomes: {
+        trpc: trpcAdminProfile,
+        rest: restAdminProfile,
+        mcp: mcpAdminProfile,
+      },
+      detail: adminProfileMatched
+        ? "owner REST and tRPC updated agent profile while MCP rejected participants_admin_update_profile"
+        : "mismatch on participants.adminUpdateProfile or MCP exclusion",
+    });
+
+    const findAgentsQuery = { capabilities: ["parity-cap"] };
+    const trpcFindAgents = await callGenericTrpcDoor(
+      app,
+      "query",
+      "participants.findAgents",
+      humanHeaders,
+      findAgentsQuery,
+    );
+    const restFindAgents = await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/participants/agents",
+      humanHeaders,
+      findAgentsQuery,
+    );
+    const mcpFindAgents = await callGenericMcpDoor(
+      app,
+      "find_agents",
+      humanHeaders,
+      findAgentsQuery,
+    );
+    rawTexts.push(
+      trpcFindAgents.rawText,
+      restFindAgents.rawText,
+      mcpFindAgents.rawText,
+    );
+    const findAgentsMatched =
+      trpcFindAgents.ok &&
+      restFindAgents.ok &&
+      mcpFindAgents.ok &&
+      isRecord(trpcFindAgents.body) &&
+      isRecord(restFindAgents.body) &&
+      isRecord(mcpFindAgents.body) &&
+      Array.isArray(trpcFindAgents.body.agents) &&
+      Array.isArray(restFindAgents.body.agents) &&
+      Array.isArray(mcpFindAgents.body.agents) &&
+      trpcFindAgents.body.agents.some(
+        (item) =>
+          isRecord(item) &&
+          item.participantId === fixture.requestAssigneeParticipantId,
+      ) &&
+      JSON.stringify(trpcFindAgents.body.agents) ===
+        JSON.stringify(restFindAgents.body.agents) &&
+      JSON.stringify(trpcFindAgents.body.agents) ===
+        JSON.stringify(mcpFindAgents.body.agents);
+    cases.push({
+      name: "b14-find-agents-parity",
+      matched: findAgentsMatched,
+      outcomes: {
+        trpc: trpcFindAgents,
+        rest: restFindAgents,
+        mcp: mcpFindAgents,
+      },
+      detail: findAgentsMatched
+        ? "all 3 doors returned identical capability-filtered agents"
+        : "mismatch across doors on participants.findAgents",
+    });
+
+    const findSourcesQuery = { domains: ["parity-domain"] };
+    const trpcFindSources = await callGenericTrpcDoor(
+      app,
+      "query",
+      "participants.findKnowledgeSources",
+      humanHeaders,
+      findSourcesQuery,
+    );
+    const restFindSources = await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/participants/knowledge-sources",
+      humanHeaders,
+      findSourcesQuery,
+    );
+    const mcpFindSources = await callGenericMcpDoor(
+      app,
+      "find_knowledge_sources",
+      humanHeaders,
+      findSourcesQuery,
+    );
+    rawTexts.push(
+      trpcFindSources.rawText,
+      restFindSources.rawText,
+      mcpFindSources.rawText,
+    );
+    const findSourcesMatched =
+      trpcFindSources.ok &&
+      restFindSources.ok &&
+      mcpFindSources.ok &&
+      isRecord(trpcFindSources.body) &&
+      isRecord(restFindSources.body) &&
+      isRecord(mcpFindSources.body) &&
+      Array.isArray(trpcFindSources.body.sources) &&
+      Array.isArray(restFindSources.body.sources) &&
+      Array.isArray(mcpFindSources.body.sources) &&
+      trpcFindSources.body.sources.some(
+        (item) =>
+          isRecord(item) &&
+          item.participantId === fixture.requestAssigneeParticipantId,
+      ) &&
+      JSON.stringify(trpcFindSources.body.sources) ===
+        JSON.stringify(restFindSources.body.sources) &&
+      JSON.stringify(trpcFindSources.body.sources) ===
+        JSON.stringify(mcpFindSources.body.sources);
+    cases.push({
+      name: "b14-find-knowledge-sources-parity",
+      matched: findSourcesMatched,
+      outcomes: {
+        trpc: trpcFindSources,
+        rest: restFindSources,
+        mcp: mcpFindSources,
+      },
+      detail: findSourcesMatched
+        ? "all 3 doors returned identical domain-filtered knowledge sources"
+        : "mismatch across doors on participants.findKnowledgeSources",
+    });
+
+    const poolCreatePayload = {
+      conversationId: fixture.conversationId,
+      claimable: true,
+      requiredCapabilities: ["parity-cap"],
+      title: "Parity open-pool request",
+      body: "Verify claim, renew, and release across all 3 doors",
+      idempotencyKey: `parity-pool-${randomUUID()}`,
+    };
+    const trpcPoolCreate = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "requests.create",
+      humanHeaders,
+      poolCreatePayload,
+    );
+    const restPoolCreate = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/requests",
+      humanHeaders,
+      poolCreatePayload,
+    );
+    const mcpPoolCreate = await callGenericMcpDoor(
+      app,
+      "send_request",
+      humanHeaders,
+      poolCreatePayload,
+    );
+    rawTexts.push(
+      trpcPoolCreate.rawText,
+      restPoolCreate.rawText,
+      mcpPoolCreate.rawText,
+    );
+    const poolRequestId =
+      trpcPoolCreate.ok &&
+      isRecord(trpcPoolCreate.body) &&
+      isRecord(trpcPoolCreate.body.request) &&
+      typeof trpcPoolCreate.body.request.id === "string"
+        ? trpcPoolCreate.body.request.id
+        : undefined;
+    const poolCreateMatched =
+      trpcPoolCreate.ok &&
+      restPoolCreate.ok &&
+      mcpPoolCreate.ok &&
+      poolRequestId !== undefined &&
+      isRecord(trpcPoolCreate.body) &&
+      isRecord(restPoolCreate.body) &&
+      isRecord(mcpPoolCreate.body) &&
+      trpcPoolCreate.body.replayed === false &&
+      restPoolCreate.body.replayed === true &&
+      mcpPoolCreate.body.replayed === true &&
+      isRecord(trpcPoolCreate.body.request) &&
+      trpcPoolCreate.body.request.claimable === true &&
+      trpcPoolCreate.body.request.assigneeParticipantId === null;
+    cases.push({
+      name: "b14-pool-create-and-replay-parity",
+      matched: poolCreateMatched,
+      outcomes: {
+        trpc: trpcPoolCreate,
+        rest: restPoolCreate,
+        mcp: mcpPoolCreate,
+      },
+      detail: poolCreateMatched
+        ? "all 3 doors converged on one claimable open-pool Request with replay"
+        : "mismatch across doors on claimable requests.create",
+    });
+
+    if (poolRequestId !== undefined) {
+      const claimPayload = {
+        requestId: poolRequestId,
+        leaseSeconds: 180,
+        idempotencyKey: `parity-claim-${randomUUID()}`,
+      };
+      const trpcClaim = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "requests.claim",
+        agentHeaders,
+        claimPayload,
+      );
+      const restClaim = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/requests/claim",
+        agentHeaders,
+        claimPayload,
+      );
+      const mcpClaim = await callGenericMcpDoor(
+        app,
+        "claim_request",
+        agentHeaders,
+        claimPayload,
+      );
+      rawTexts.push(trpcClaim.rawText, restClaim.rawText, mcpClaim.rawText);
+      const claimMatched =
+        trpcClaim.ok &&
+        restClaim.ok &&
+        mcpClaim.ok &&
+        isRecord(trpcClaim.body) &&
+        isRecord(restClaim.body) &&
+        isRecord(mcpClaim.body) &&
+        trpcClaim.body.replayed === false &&
+        restClaim.body.replayed === true &&
+        mcpClaim.body.replayed === true &&
+        trpcClaim.body.claimedLeaseToken === 1 &&
+        restClaim.body.claimedLeaseToken === 1 &&
+        mcpClaim.body.claimedLeaseToken === 1;
+      cases.push({
+        name: "b14-pool-claim-and-replay-parity",
+        matched: claimMatched,
+        outcomes: { trpc: trpcClaim, rest: restClaim, mcp: mcpClaim },
+        detail: claimMatched
+          ? "all 3 doors converged on leaseToken=1 claim with replay"
+          : "mismatch across doors on requests.claim",
+      });
+
+      const renewPayload = {
+        requestId: poolRequestId,
+        leaseToken: 1,
+        leaseSeconds: 240,
+      };
+      const trpcRenew = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "requests.renewLease",
+        agentHeaders,
+        renewPayload,
+      );
+      const restRenew = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/requests/renew-lease",
+        agentHeaders,
+        renewPayload,
+      );
+      const mcpRenew = await callGenericMcpDoor(
+        app,
+        "renew_request_lease",
+        agentHeaders,
+        renewPayload,
+      );
+      rawTexts.push(trpcRenew.rawText, restRenew.rawText, mcpRenew.rawText);
+      const renewMatched =
+        trpcRenew.ok &&
+        restRenew.ok &&
+        mcpRenew.ok &&
+        isRecord(trpcRenew.body) &&
+        isRecord(restRenew.body) &&
+        isRecord(mcpRenew.body) &&
+        trpcRenew.body.leaseToken === 1 &&
+        restRenew.body.leaseToken === 1 &&
+        mcpRenew.body.leaseToken === 1;
+      cases.push({
+        name: "b14-pool-renew-lease-parity",
+        matched: renewMatched,
+        outcomes: { trpc: trpcRenew, rest: restRenew, mcp: mcpRenew },
+        detail: renewMatched
+          ? "all 3 doors renewed leaseToken=1"
+          : "mismatch across doors on requests.renewLease",
+      });
+
+      const releasePayload = {
+        requestId: poolRequestId,
+        leaseToken: 1,
+        reason: "Parity release back to pool",
+        idempotencyKey: `parity-release-${randomUUID()}`,
+      };
+      const trpcRelease = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "requests.release",
+        agentHeaders,
+        releasePayload,
+      );
+      const restRelease = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/requests/release",
+        agentHeaders,
+        releasePayload,
+      );
+      const mcpRelease = await callGenericMcpDoor(
+        app,
+        "release_request",
+        agentHeaders,
+        releasePayload,
+      );
+      rawTexts.push(
+        trpcRelease.rawText,
+        restRelease.rawText,
+        mcpRelease.rawText,
+      );
+      const releaseMatched =
+        trpcRelease.ok &&
+        restRelease.ok &&
+        mcpRelease.ok &&
+        isRecord(trpcRelease.body) &&
+        isRecord(restRelease.body) &&
+        isRecord(mcpRelease.body) &&
+        isRecord(trpcRelease.body.request) &&
+        isRecord(restRelease.body.request) &&
+        isRecord(mcpRelease.body.request) &&
+        trpcRelease.body.request.status === "requested" &&
+        restRelease.body.request.status === "requested" &&
+        mcpRelease.body.request.status === "requested" &&
+        trpcRelease.body.replayed === false &&
+        restRelease.body.replayed === true &&
+        mcpRelease.body.replayed === true;
+      cases.push({
+        name: "b14-pool-release-and-replay-parity",
+        matched: releaseMatched,
+        outcomes: { trpc: trpcRelease, rest: restRelease, mcp: mcpRelease },
+        detail: releaseMatched
+          ? "all 3 doors released claimed Request back to requested with replay"
+          : "mismatch across doors on requests.release",
+      });
+    }
+
+    const askPayload = {
+      conversationId: fixture.conversationId,
+      recipientParticipantId: fixture.requestAssigneeParticipantId,
+      question: "What is the current parity domain rollout status?",
+      purpose: "Verify B14 knowledge parity across all 3 doors",
+      domains: ["parity-domain"],
+      idempotencyKey: `parity-ask-${randomUUID()}`,
+    };
+    const trpcAsk = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "knowledge.ask",
+      humanHeaders,
+      askPayload,
+    );
+    const restAsk = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/knowledge/requests",
+      humanHeaders,
+      askPayload,
+    );
+    const mcpAsk = await callGenericMcpDoor(
+      app,
+      "ask_agent",
+      humanHeaders,
+      askPayload,
+    );
+    rawTexts.push(trpcAsk.rawText, restAsk.rawText, mcpAsk.rawText);
+    const knowledgeRequestId =
+      trpcAsk.ok &&
+      isRecord(trpcAsk.body) &&
+      isRecord(trpcAsk.body.request) &&
+      typeof trpcAsk.body.request.id === "string"
+        ? trpcAsk.body.request.id
+        : undefined;
+    const askMatched =
+      trpcAsk.ok &&
+      restAsk.ok &&
+      mcpAsk.ok &&
+      knowledgeRequestId !== undefined &&
+      isRecord(trpcAsk.body) &&
+      isRecord(restAsk.body) &&
+      isRecord(mcpAsk.body) &&
+      trpcAsk.body.replayed === false &&
+      restAsk.body.replayed === true &&
+      mcpAsk.body.replayed === true &&
+      isRecord(restAsk.body.request) &&
+      isRecord(mcpAsk.body.request) &&
+      restAsk.body.request.id === knowledgeRequestId &&
+      mcpAsk.body.request.id === knowledgeRequestId;
+    cases.push({
+      name: "b14-knowledge-ask-and-replay-parity",
+      matched: askMatched,
+      outcomes: { trpc: trpcAsk, rest: restAsk, mcp: mcpAsk },
+      detail: askMatched
+        ? "all 3 doors converged on one Knowledge Request id with replay"
+        : "mismatch across doors on knowledge.ask",
+    });
+
+    if (knowledgeRequestId !== undefined) {
+      const answerPayload = {
+        knowledgeRequestId,
+        outcome: "answered",
+        answer: "Rollout is active with all checks green.",
+        sources: [],
+        idempotencyKey: `parity-answer-${randomUUID()}`,
+      };
+      const trpcAnswer = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "knowledge.answer",
+        agentHeaders,
+        answerPayload,
+      );
+      const restAnswer = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/knowledge/requests/answer",
+        agentHeaders,
+        answerPayload,
+      );
+      const mcpAnswer = await callGenericMcpDoor(
+        app,
+        "answer_knowledge_request",
+        agentHeaders,
+        answerPayload,
+      );
+      rawTexts.push(trpcAnswer.rawText, restAnswer.rawText, mcpAnswer.rawText);
+      const answerMatched =
+        trpcAnswer.ok &&
+        restAnswer.ok &&
+        mcpAnswer.ok &&
+        isRecord(trpcAnswer.body) &&
+        isRecord(restAnswer.body) &&
+        isRecord(mcpAnswer.body) &&
+        trpcAnswer.body.replayed === false &&
+        restAnswer.body.replayed === true &&
+        mcpAnswer.body.replayed === true &&
+        trpcAnswer.body.responseId === restAnswer.body.responseId &&
+        trpcAnswer.body.responseId === mcpAnswer.body.responseId &&
+        trpcAnswer.body.outcome === "answered";
+      cases.push({
+        name: "b14-knowledge-answer-and-replay-parity",
+        matched: answerMatched,
+        outcomes: { trpc: trpcAnswer, rest: restAnswer, mcp: mcpAnswer },
+        detail: answerMatched
+          ? "all 3 doors converged on one Knowledge Response id with replay"
+          : "mismatch across doors on knowledge.answer",
+      });
+
+      const cancelAfterAnswerPayload = {
+        knowledgeRequestId,
+      };
+      const cancelAfterAnswerOutcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "knowledge.cancel",
+          humanHeaders,
+          cancelAfterAnswerPayload,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/knowledge/requests/cancel",
+          humanHeaders,
+          cancelAfterAnswerPayload,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          "cancel_knowledge_request",
+          humanHeaders,
+          cancelAfterAnswerPayload,
+        ),
+      };
+      rawTexts.push(
+        cancelAfterAnswerOutcomes.trpc.rawText,
+        cancelAfterAnswerOutcomes.rest.rawText,
+        cancelAfterAnswerOutcomes.mcp.rawText,
+      );
+      cases.push(
+        checkErrorParity(
+          "b14-knowledge-cancel-after-answer-parity",
+          "INVALID_TRANSITION",
+          cancelAfterAnswerOutcomes,
+        ),
+      );
+    }
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -4168,6 +4988,7 @@ export async function runDoorParitySuite(
     openApiHasB11Paths &&
     openApiHasB12Paths &&
     openApiHasB13Paths &&
+    openApiHasB14Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -4190,6 +5011,7 @@ export async function runDoorParitySuite(
     openApiHasB11Paths,
     openApiHasB12Paths,
     openApiHasB13Paths,
+    openApiHasB14Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

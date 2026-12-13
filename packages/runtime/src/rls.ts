@@ -3,14 +3,17 @@ import {
   ArtefactUnitOfWork,
   ConnectionUnitOfWork,
   HandoffUnitOfWork,
+  KnowledgeUnitOfWork,
   OAuthStore,
   ObjectAlreadyExists,
   ObjectNotFound,
   ObjectTooLarge,
+  ParticipantProfileUnitOfWork,
   RequestUnitOfWork,
   UnitOfWork,
   WorkspaceBootstrap,
   type AdminCancelOutcome,
+  type AnswerKnowledgeOutcome,
   type ArtefactDownloadTxFailure,
   type ArtefactMutationTxFailure,
   type ArtefactObjectStoreService,
@@ -20,6 +23,7 @@ import {
   type BootstrapInvitePreviewFailure,
   type BootstrapInviteRedeemFailure,
   type BootstrapWorkspaceCreateFailure,
+  type CancelKnowledgeOutcome,
   type ConnectionAdminScope,
   type ConnectionScopeFailure,
   type ConnectionUnitOfWorkService,
@@ -32,10 +36,19 @@ import {
   type InviteScopeFailure,
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
+  type KnowledgeMutationTxFailure,
+  type KnowledgeQueryTxFailure,
+  type KnowledgeRepository,
+  type KnowledgeUnitOfWorkService,
   type MessageTransactionScope,
   type OAuthStoreService,
+  type ParticipantMutationTxFailure,
+  type ParticipantProfileRepository,
+  type ParticipantProfileUnitOfWorkService,
+  type ParticipantQueryTxFailure,
   type PreflightPublishOutcome,
   type RealtimeTicketTxFailure,
+  type RenewRequestLeaseOutcome,
   type RequestMutationTxFailure,
   type RequestQueryTxFailure,
   type RequestRepository,
@@ -50,8 +63,12 @@ import {
   adminCancelHandoffInTx,
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
+  adminUpdateParticipantProfileInTx,
+  answerKnowledgeRequestInTx,
   appendMessageInTx,
   archiveChannelInTx,
+  askKnowledgeInTx,
+  cancelKnowledgeRequestInTx,
   createChannelInTx,
   createConnectionInTx,
   createDirectMessageInTx,
@@ -61,9 +78,13 @@ import {
   deleteMessageInTx,
   editMessageInTx,
   exchangeCode,
+  findAgentsInTx,
+  findKnowledgeSourcesInTx,
   getArtefactInTx,
   getHandoffExportInTx,
   getHandoffInTx,
+  getKnowledgeRequestInTx,
+  getParticipantInTx,
   getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
@@ -78,6 +99,7 @@ import {
   listConnectionSigningSecretsInTx,
   listDeliveriesInTx,
   listHandoffsInTx,
+  listKnowledgeRequestsInTx,
   listMessageRevisionsInTx,
   listRequestsInTx,
   listThreadMessagesInTx,
@@ -96,6 +118,7 @@ import {
   refreshToken,
   registerOAuthClient,
   removeConversationMemberInTx,
+  renewRequestLeaseInTx,
   requestHandoffExportInTx,
   resolveArtefactDownloadInTx,
   revokeArtefactInTx,
@@ -112,6 +135,7 @@ import {
   updateChannelInTx,
   updateChannelMemberRoleInTx,
   updateConnectionDestinationInTx,
+  updateParticipantProfileInTx,
   withRlsTransaction,
   type AppendFailure as DbAppendFailure,
   type ArtefactDbFailure,
@@ -122,8 +146,12 @@ import {
   type InviteManageFailure as DbInviteManageFailure,
   type InviteRedeemFailure as DbInviteRedeemFailure,
   type IssueOAuthCodeFailure as DbIssueOAuthCodeFailure,
+  type KnowledgeMutationFailure as DbKnowledgeMutationFailure,
+  type KnowledgeQueryFailure as DbKnowledgeQueryFailure,
   type MessageMutationFailure as DbMessageMutationFailure,
   type MessageQueryFailure as DbMessageQueryFailure,
+  type ParticipantMutationFailure as DbParticipantMutationFailure,
+  type ParticipantQueryFailure as DbParticipantQueryFailure,
   type RealtimeTicketFailure as DbRealtimeTicketFailure,
   type RequestMutationFailure as DbRequestMutationFailure,
   type RequestQueryFailure as DbRequestQueryFailure,
@@ -139,6 +167,8 @@ import {
   ArtefactRevoked,
   ArtefactScanFailed,
   ArtefactUnavailable,
+  ClaimCapabilityMissing,
+  ClaimLeaseStale,
   Conflict,
   ConnectionUnavailable,
   ConversationUnavailable,
@@ -146,13 +176,16 @@ import {
   DeliveryUnavailable,
   encodeHandoffListCursor,
   Forbidden,
+  HandleTaken,
   HandoffExportUnavailable,
   HandoffUnavailable,
   IdempotencyConflict,
   InvalidInput,
   InvalidTransition,
   InviteUnavailable,
+  KnowledgeRequestUnavailable,
   MessageUnavailable,
+  ParticipantUnavailable,
   RateLimited,
   RequestUnavailable,
   SecretUnavailable,
@@ -1356,6 +1389,10 @@ function mapRequestMutationFailure(
         reason: error.reason,
         currentStatus: error.currentStatus,
       });
+    case "ClaimLeaseStale":
+      return new ClaimLeaseStale({ reason: error.reason });
+    case "ClaimCapabilityMissing":
+      return new ClaimCapabilityMissing({ reason: error.reason });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
     case "Conflict":
@@ -1398,7 +1435,15 @@ function createRequestRepositoryScope(
         () =>
           createRequestInTx(rlsTx, principal, {
             conversationId: command.conversationId,
-            assigneeParticipantId: command.assigneeParticipantId,
+            assigneeParticipantId:
+              command.assignment.kind === "directed"
+                ? command.assignment.assigneeParticipantId
+                : null,
+            claimable: command.assignment.kind === "pool",
+            requiredCapabilities:
+              command.assignment.kind === "pool"
+                ? command.assignment.requiredCapabilities
+                : [],
             title: command.title,
             body: command.body,
             input: command.input,
@@ -1418,6 +1463,7 @@ function createRequestRepositoryScope(
             role: query.role,
             status: query.status,
             conversationId: query.conversationId,
+            matchCapabilities: query.matchCapabilities,
             cursor: query.cursor,
             limit: query.limit,
           }),
@@ -1431,11 +1477,7 @@ function createRequestRepositoryScope(
       ),
 
     transitionRequest: (command) =>
-      runDbCall<
-        RequestTransitionOutcome,
-        DbRequestMutationFailure | StorageFailure,
-        RequestMutationTxFailure
-      >(
+      runDbCall(
         () =>
           transitionRequestInTx(rlsTx, principal, {
             requestId: command.requestId,
@@ -1445,16 +1487,43 @@ function createRequestRepositoryScope(
             responseText: command.responseText,
             responseData: command.responseData,
             expiresInSeconds: command.expiresInSeconds,
+            leaseToken: command.leaseToken,
+            leaseSeconds: command.leaseSeconds,
           }),
         mapRequestMutationFailure,
+      ).pipe(
+        Effect.map((outcome): RequestTransitionOutcome =>
+          outcome._tag === "Rejected"
+            ? {
+                _tag: "Rejected",
+                error: mapRequestMutationFailure(outcome.error),
+              }
+            : outcome,
+        ),
+      ),
+
+    renewRequestLease: (command) =>
+      runDbCall(
+        () =>
+          renewRequestLeaseInTx(rlsTx, principal, {
+            requestId: command.requestId,
+            leaseToken: command.leaseToken,
+            leaseSeconds: command.leaseSeconds,
+          }),
+        mapRequestMutationFailure,
+      ).pipe(
+        Effect.map((outcome): RenewRequestLeaseOutcome =>
+          outcome._tag === "Rejected"
+            ? {
+                _tag: "Rejected",
+                error: mapRequestMutationFailure(outcome.error),
+              }
+            : outcome,
+        ),
       ),
 
     adminCancelRequest: (command) =>
-      runDbCall<
-        AdminCancelOutcome,
-        DbRequestMutationFailure | StorageFailure,
-        RequestMutationTxFailure
-      >(
+      runDbCall(
         () =>
           adminCancelRequestInTx(rlsTx, principal, {
             requestId: command.requestId,
@@ -1462,6 +1531,15 @@ function createRequestRepositoryScope(
             reason: command.reason,
           }),
         mapRequestMutationFailure,
+      ).pipe(
+        Effect.map((outcome): AdminCancelOutcome =>
+          outcome._tag === "Rejected"
+            ? {
+                _tag: "Rejected",
+                error: mapRequestMutationFailure(outcome.error),
+              }
+            : outcome,
+        ),
       ),
   };
 }
@@ -2142,4 +2220,420 @@ export function makeHandoffUnitOfWorkLayer(
   rlsDb: RlsDb,
 ): Layer.Layer<HandoffUnitOfWork> {
   return Layer.succeed(HandoffUnitOfWork, makeHandoffUnitOfWorkService(rlsDb));
+}
+
+function mapParticipantQueryFailure(
+  error: DbParticipantQueryFailure | StorageFailure,
+): ParticipantQueryTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ParticipantUnavailable":
+      return new ParticipantUnavailable({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapParticipantMutationFailure(
+  error: DbParticipantMutationFailure | StorageFailure,
+): ParticipantMutationTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ParticipantUnavailable":
+      return new ParticipantUnavailable({ reason: error.reason });
+    case "HandleTaken":
+      return new HandleTaken({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function createParticipantProfileRepositoryScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): ParticipantProfileRepository {
+  return {
+    getParticipant: (query) =>
+      runDbCall(
+        () => getParticipantInTx(rlsTx, principal, query.participantId),
+        mapParticipantQueryFailure,
+      ),
+    findAgents: (query) =>
+      runDbCall(
+        () =>
+          findAgentsInTx(rlsTx, principal, {
+            capabilities: query.capabilities,
+            query: query.query,
+            kinds: query.kinds,
+            limit: query.limit,
+            cursor: query.cursor,
+          }),
+        mapParticipantQueryFailure,
+      ),
+    findKnowledgeSources: (query) =>
+      runDbCall(
+        () =>
+          findKnowledgeSourcesInTx(rlsTx, principal, {
+            domains: query.domains,
+            kinds: query.kinds,
+            limit: query.limit,
+            cursor: query.cursor,
+          }),
+        mapParticipantQueryFailure,
+      ),
+    updateParticipantProfile: (command) =>
+      runDbCall(
+        () =>
+          updateParticipantProfileInTx(rlsTx, principal, {
+            setHandle: command.setHandle,
+            handle: command.handle,
+            setDescription: command.setDescription,
+            description: command.description,
+            setCapabilities: command.setCapabilities,
+            capabilities: command.capabilities,
+            setKnowledgeDomains: command.setKnowledgeDomains,
+            knowledgeDomains: command.knowledgeDomains,
+            expectedRevision: command.expectedRevision,
+          }),
+        mapParticipantMutationFailure,
+      ),
+    adminUpdateParticipantProfile: (command) =>
+      runDbCall(
+        () =>
+          adminUpdateParticipantProfileInTx(rlsTx, principal, {
+            participantId: command.participantId,
+            setHandle: command.setHandle,
+            handle: command.handle,
+            setDescription: command.setDescription,
+            description: command.description,
+            setCapabilities: command.setCapabilities,
+            capabilities: command.capabilities,
+            setKnowledgeDomains: command.setKnowledgeDomains,
+            knowledgeDomains: command.knowledgeDomains,
+            expectedRevision: command.expectedRevision,
+          }),
+        mapParticipantMutationFailure,
+      ),
+  };
+}
+
+export function makeParticipantProfileUnitOfWorkService(
+  rlsDb: RlsDb,
+): ParticipantProfileUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (repo: ParticipantProfileRepository) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const repo = createParticipantProfileRepositoryScope(
+                rlsTx,
+                principal,
+              );
+              const childFiber = runForkWith(run(repo));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(
+                Effect.fail(
+                  new StorageUnavailable({ reason: result.error.reason }),
+                ),
+              );
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeParticipantProfileUnitOfWorkLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<ParticipantProfileUnitOfWork> {
+  return Layer.succeed(
+    ParticipantProfileUnitOfWork,
+    makeParticipantProfileUnitOfWorkService(rlsDb),
+  );
+}
+
+function mapKnowledgeQueryFailure(
+  error: DbKnowledgeQueryFailure | StorageFailure,
+): KnowledgeQueryTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "KnowledgeRequestUnavailable":
+      return new KnowledgeRequestUnavailable({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapKnowledgeMutationFailure(
+  error: DbKnowledgeMutationFailure | StorageFailure,
+): KnowledgeMutationTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "KnowledgeRequestUnavailable":
+      return new KnowledgeRequestUnavailable({ reason: error.reason });
+    case "InvalidTransition":
+      return new InvalidTransition({ reason: error.reason });
+    case "IdempotencyConflict":
+      return new IdempotencyConflict({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function createKnowledgeRepositoryScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): KnowledgeRepository {
+  return {
+    askKnowledge: (command) =>
+      runDbCall(
+        () =>
+          askKnowledgeInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            recipientParticipantId: command.recipientParticipantId,
+            question: command.question,
+            purpose: command.purpose,
+            domains: command.domains,
+            sourcesRequested: command.sourcesRequested,
+            followUpAllowed: command.followUpAllowed,
+            persistencePreference: command.persistencePreference,
+            expiresInSeconds: command.expiresInSeconds,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        mapKnowledgeMutationFailure,
+      ),
+
+    listKnowledgeRequests: (query) =>
+      runDbCall(
+        () =>
+          listKnowledgeRequestsInTx(rlsTx, principal, {
+            role: query.role,
+            status: query.status,
+            conversationId: query.conversationId,
+            cursor: query.cursor,
+            limit: query.limit,
+          }),
+        mapKnowledgeQueryFailure,
+      ),
+
+    getKnowledgeRequest: (query) =>
+      runDbCall(
+        () =>
+          getKnowledgeRequestInTx(rlsTx, principal, query.knowledgeRequestId),
+        mapKnowledgeQueryFailure,
+      ),
+
+    answerKnowledge: (command) =>
+      runDbCall(
+        () =>
+          answerKnowledgeRequestInTx(rlsTx, principal, {
+            knowledgeRequestId: command.knowledgeRequestId,
+            outcome: command.outcome,
+            answer: command.answer,
+            note: command.note,
+            sources: command.sources,
+            uncertainties: command.uncertainties,
+            asOfAt: command.asOfAt,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        (err: StorageFailure) => new StorageUnavailable({ reason: err.reason }),
+      ).pipe(
+        Effect.map((outcome): AnswerKnowledgeOutcome =>
+          outcome._tag === "Rejected"
+            ? {
+                _tag: "Rejected",
+                error: mapKnowledgeMutationFailure(outcome.error),
+              }
+            : outcome,
+        ),
+      ),
+
+    cancelKnowledgeRequest: (command) =>
+      runDbCall(
+        () =>
+          cancelKnowledgeRequestInTx(
+            rlsTx,
+            principal,
+            command.knowledgeRequestId,
+          ),
+        (err: StorageFailure) => new StorageUnavailable({ reason: err.reason }),
+      ).pipe(
+        Effect.map((outcome): CancelKnowledgeOutcome =>
+          outcome._tag === "Rejected"
+            ? {
+                _tag: "Rejected",
+                error: mapKnowledgeMutationFailure(outcome.error),
+              }
+            : outcome,
+        ),
+      ),
+  };
+}
+
+export function makeKnowledgeUnitOfWorkService(
+  rlsDb: RlsDb,
+): KnowledgeUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (repo: KnowledgeRepository) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const repo = createKnowledgeRepositoryScope(rlsTx, principal);
+              const childFiber = runForkWith(run(repo));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(
+                Effect.fail(
+                  new StorageUnavailable({ reason: result.error.reason }),
+                ),
+              );
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeKnowledgeUnitOfWorkLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<KnowledgeUnitOfWork> {
+  return Layer.succeed(
+    KnowledgeUnitOfWork,
+    makeKnowledgeUnitOfWorkService(rlsDb),
+  );
 }

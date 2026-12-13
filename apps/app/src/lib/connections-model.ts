@@ -26,6 +26,10 @@ export const ALL_PARTICIPANT_SCOPES: readonly ParticipantScopeDto[] = [
   "artefacts:write",
   "handoffs:read",
   "handoffs:write",
+  "knowledge:read",
+  "knowledge:write",
+  "memory:read",
+  "memory:write",
 ];
 
 const PARTICIPANT_SCOPE_SET: Readonly<Record<ParticipantScopeDto, true>> = {
@@ -39,6 +43,10 @@ const PARTICIPANT_SCOPE_SET: Readonly<Record<ParticipantScopeDto, true>> = {
   "artefacts:write": true,
   "handoffs:read": true,
   "handoffs:write": true,
+  "knowledge:read": true,
+  "knowledge:write": true,
+  "memory:read": true,
+  "memory:write": true,
 };
 
 export function isParticipantScopeDto(

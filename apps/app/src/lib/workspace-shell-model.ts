@@ -7,6 +7,7 @@ import type {
   HandoffRefBlockDto,
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
+  KnowledgeRefBlockDto,
   ListMessageRevisionsResponseDto,
   MarkConversationReadResponseDto,
   MessageKindDto,
@@ -55,6 +56,7 @@ export type WebConversationMessage =
       readonly kind: WebMessageKind;
       readonly requestId: string | null;
       readonly handoffId: string | null;
+      readonly knowledgeRequestId: string | null;
       readonly correlationId: string | null;
       readonly causationId: string | null;
       readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
@@ -78,6 +80,7 @@ export type WebConversationMessage =
       readonly kind: "message";
       readonly requestId: null;
       readonly handoffId: null;
+      readonly knowledgeRequestId: null;
       readonly correlationId: null;
       readonly causationId: null;
       readonly blocks: readonly [];
@@ -175,6 +178,9 @@ const REQUEST_ACTIONS: Readonly<Record<RequestRefBlockDto["action"], true>> = {
   fail: true,
   cancel: true,
   expire: true,
+  claim: true,
+  release: true,
+  lease_expire: true,
 };
 
 const REQUEST_STATUSES: Readonly<Record<RequestRefBlockDto["status"], true>> = {
@@ -246,6 +252,60 @@ function isHandoffStatus(
   );
 }
 
+const KNOWLEDGE_ACTIONS: Readonly<
+  Record<KnowledgeRefBlockDto["action"], true>
+> = {
+  ask: true,
+  answer: true,
+  cancel: true,
+};
+
+const KNOWLEDGE_REF_STATUSES: Readonly<
+  Record<KnowledgeRefBlockDto["status"], true>
+> = {
+  open: true,
+  responded: true,
+  cancelled: true,
+};
+
+const KNOWLEDGE_OUTCOMES: Readonly<
+  Record<Exclude<KnowledgeRefBlockDto["outcome"], null>, true>
+> = {
+  answered: true,
+  partial: true,
+  unknown: true,
+  restricted: true,
+  declined: true,
+};
+
+function isKnowledgeAction(
+  value: unknown,
+): value is KnowledgeRefBlockDto["action"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(KNOWLEDGE_ACTIONS, value)
+  );
+}
+
+function isKnowledgeRefStatus(
+  value: unknown,
+): value is KnowledgeRefBlockDto["status"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(KNOWLEDGE_REF_STATUSES, value)
+  );
+}
+
+function isKnowledgeOutcomeOrNull(
+  value: unknown,
+): value is KnowledgeRefBlockDto["outcome"] {
+  return (
+    value === null ||
+    (typeof value === "string" &&
+      Object.prototype.hasOwnProperty.call(KNOWLEDGE_OUTCOMES, value))
+  );
+}
+
 function parseMessageKind(value: unknown): WebMessageKind | undefined {
   if (typeof value !== "string" || value.length === 0) return undefined;
   if (
@@ -253,7 +313,9 @@ function parseMessageKind(value: unknown): WebMessageKind | undefined {
     value === "request" ||
     value === "response" ||
     value === "event" ||
-    value === "handoff"
+    value === "handoff" ||
+    value === "knowledge_request" ||
+    value === "knowledge_response"
   ) {
     return value;
   }
@@ -328,6 +390,23 @@ function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
     }
     return undefined;
   }
+  if (item.type === "knowledge_ref") {
+    if (
+      typeof item.knowledgeRequestId === "string" &&
+      isKnowledgeAction(item.action) &&
+      isKnowledgeRefStatus(item.status) &&
+      isKnowledgeOutcomeOrNull(item.outcome)
+    ) {
+      return {
+        type: "knowledge_ref",
+        knowledgeRequestId: item.knowledgeRequestId,
+        action: item.action,
+        status: item.status,
+        outcome: item.outcome,
+      };
+    }
+    return undefined;
+  }
   return undefined;
 }
 
@@ -376,19 +455,64 @@ function parseMentionList(
   if (!Array.isArray(raw)) return undefined;
   const mentions: MessageMentionDto[] = [];
   for (const item of raw) {
+    const rawHandle =
+      isRecord(item) && item.handle !== undefined ? item.handle : null;
     if (
       !isRecord(item) ||
       typeof item.participantId !== "string" ||
-      typeof item.displayName !== "string"
+      typeof item.displayName !== "string" ||
+      !isNullableString(rawHandle) ||
+      (item.source !== "explicit" && item.source !== "inline")
     ) {
       return undefined;
     }
     mentions.push({
       participantId: item.participantId,
       displayName: item.displayName,
+      handle: rawHandle,
+      source: item.source,
     });
   }
   return mentions;
+}
+
+export function selectExplicitEditMentions(
+  mentions: readonly MessageMentionDto[],
+): readonly string[] {
+  const explicitIds: string[] = [];
+  for (const mention of mentions) {
+    if (mention.source === "explicit") {
+      explicitIds.push(mention.participantId);
+    }
+  }
+  return explicitIds;
+}
+
+export interface EditMessagePatchBody {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly expectedRevision: number;
+  readonly mentionParticipantIds?: readonly string[] | undefined;
+}
+
+export function buildEditMessagePatchBody(input: {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly expectedRevision: number;
+  readonly mentionsDirty: boolean;
+  readonly explicitMentionIds: readonly string[];
+}): EditMessagePatchBody {
+  return {
+    conversationId: input.conversationId,
+    messageId: input.messageId,
+    blocks: input.blocks,
+    expectedRevision: input.expectedRevision,
+    ...(input.mentionsDirty
+      ? { mentionParticipantIds: [...input.explicitMentionIds] }
+      : {}),
+  };
 }
 
 export function isHumanWorkspaceMembership(
@@ -607,10 +731,13 @@ export function parseConversationMessage(
 
   const kind = parseMessageKind(value.kind);
   const rawHandoffId = value.handoffId === undefined ? null : value.handoffId;
+  const rawKnowledgeRequestId =
+    value.knowledgeRequestId === undefined ? null : value.knowledgeRequestId;
   if (
     kind === undefined ||
     !isNullableString(value.requestId) ||
     !isNullableString(rawHandoffId) ||
+    !isNullableString(rawKnowledgeRequestId) ||
     !isNullableString(value.correlationId) ||
     !isNullableString(value.causationId)
   ) {
@@ -645,6 +772,7 @@ export function parseConversationMessage(
       kind,
       requestId: value.requestId,
       handoffId: rawHandoffId,
+      knowledgeRequestId: rawKnowledgeRequestId,
       correlationId: value.correlationId,
       causationId: value.causationId,
       blocks,
@@ -658,6 +786,7 @@ export function parseConversationMessage(
       kind !== "message" ||
       value.requestId !== null ||
       rawHandoffId !== null ||
+      rawKnowledgeRequestId !== null ||
       value.correlationId !== null ||
       value.causationId !== null ||
       !Array.isArray(value.blocks) ||
@@ -685,6 +814,7 @@ export function parseConversationMessage(
       kind: "message",
       requestId: null,
       handoffId: null,
+      knowledgeRequestId: null,
       correlationId: null,
       causationId: null,
       blocks: [],
@@ -1025,6 +1155,8 @@ export function parseSearchMessagesResponse(
       kind === undefined ||
       !isNullableString(item.requestId) ||
       (item.handoffId !== undefined && !isNullableString(item.handoffId)) ||
+      (item.knowledgeRequestId !== undefined &&
+        !isNullableString(item.knowledgeRequestId)) ||
       !isNullableString(item.correlationId) ||
       !isNullableString(item.causationId) ||
       blocks === undefined ||
@@ -1048,6 +1180,10 @@ export function parseSearchMessagesResponse(
       kind,
       requestId: item.requestId,
       handoffId: typeof item.handoffId === "string" ? item.handoffId : null,
+      knowledgeRequestId:
+        typeof item.knowledgeRequestId === "string"
+          ? item.knowledgeRequestId
+          : null,
       correlationId: item.correlationId,
       causationId: item.causationId,
       snippet: item.snippet,

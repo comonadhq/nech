@@ -1303,7 +1303,8 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
     if (!editHandoffMsg.ok) {
       expect(editHandoffMsg.error).toEqual({
         _tag: "Conflict",
-        reason: "correlated request or handoff messages cannot be edited",
+        reason:
+          "correlated request, handoff, or knowledge messages cannot be edited",
       });
     }
 
@@ -1315,7 +1316,8 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
     if (!deleteHandoffMsg.ok) {
       expect(deleteHandoffMsg.error).toEqual({
         _tag: "Conflict",
-        reason: "correlated request or handoff messages cannot be deleted",
+        reason:
+          "correlated request, handoff, or knowledge messages cannot be deleted",
       });
     }
   });

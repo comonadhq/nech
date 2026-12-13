@@ -12,6 +12,8 @@ import {
   validateCreateRequestParticipants,
   type AdminCancelledRequestSnapshot,
   type AdminCancelRequestCommand,
+  type ClaimCapabilityMissing,
+  type ClaimLeaseStale,
   type Conflict,
   type ConversationUnavailable,
   type CreatedRequestSnapshot,
@@ -24,6 +26,8 @@ import {
   type ListRequestsQuery,
   type ListRequestsSnapshot,
   type MessageUnavailable,
+  type RenewedRequestLeaseSnapshot,
+  type RenewRequestLeaseCommand,
   type RequestStatusSnapshot,
   type RequestSweepResult,
   type RequestUnavailable,
@@ -34,6 +38,7 @@ import {
 } from "@nech/domain";
 import { Context, Effect, Layer } from "effect";
 import { ParticipantInvocation } from "./messaging";
+import { sweepDue } from "./sweep";
 
 export type RequestMutationTxFailure =
   | InvalidInput
@@ -42,6 +47,8 @@ export type RequestMutationTxFailure =
   | MessageUnavailable
   | RequestUnavailable
   | InvalidTransition
+  | ClaimLeaseStale
+  | ClaimCapabilityMissing
   | IdempotencyConflict
   | Conflict
   | StorageUnavailable;
@@ -62,6 +69,25 @@ export type RequestTransitionOutcome =
       readonly _tag: "Expired";
       readonly requestId: RequestId;
       readonly reason: string;
+    }
+  | {
+      readonly _tag: "Rejected";
+      readonly error: RequestMutationTxFailure;
+    };
+
+export type RenewRequestLeaseOutcome =
+  | {
+      readonly _tag: "Renewed";
+      readonly value: RenewedRequestLeaseSnapshot;
+    }
+  | {
+      readonly _tag: "Expired";
+      readonly requestId: RequestId;
+      readonly reason: string;
+    }
+  | {
+      readonly _tag: "Rejected";
+      readonly error: RequestMutationTxFailure;
     };
 
 export type AdminCancelOutcome =
@@ -73,6 +99,10 @@ export type AdminCancelOutcome =
       readonly _tag: "Expired";
       readonly requestId: RequestId;
       readonly reason: string;
+    }
+  | {
+      readonly _tag: "Rejected";
+      readonly error: RequestMutationTxFailure;
     };
 
 export interface RequestRepository {
@@ -88,6 +118,9 @@ export interface RequestRepository {
   readonly transitionRequest: (
     command: TransitionRequestInput,
   ) => Effect.Effect<RequestTransitionOutcome, RequestMutationTxFailure>;
+  readonly renewRequestLease: (
+    command: RenewRequestLeaseCommand,
+  ) => Effect.Effect<RenewRequestLeaseOutcome, RequestMutationTxFailure>;
   readonly adminCancelRequest: (
     command: AdminCancelRequestCommand,
   ) => Effect.Effect<AdminCancelOutcome, RequestMutationTxFailure>;
@@ -107,12 +140,37 @@ export class RequestUnitOfWork extends Context.Service<
 
 export function mapRequestTransitionOutcome(
   outcome: RequestTransitionOutcome,
-): Effect.Effect<RequestTransitionApiResult, RequestExpired> {
+): Effect.Effect<
+  RequestTransitionApiResult,
+  RequestMutationTxFailure | RequestExpired
+> {
   switch (outcome._tag) {
     case "Transitioned":
       return Effect.succeed(outcome.value);
     case "Expired":
       return Effect.fail(new RequestExpired({ reason: outcome.reason }));
+    case "Rejected":
+      return Effect.fail(outcome.error);
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
+export function mapRenewRequestLeaseOutcome(
+  outcome: RenewRequestLeaseOutcome,
+): Effect.Effect<
+  RenewedRequestLeaseSnapshot,
+  RequestMutationTxFailure | RequestExpired
+> {
+  switch (outcome._tag) {
+    case "Renewed":
+      return Effect.succeed(outcome.value);
+    case "Expired":
+      return Effect.fail(new RequestExpired({ reason: outcome.reason }));
+    case "Rejected":
+      return Effect.fail(outcome.error);
     default: {
       const unhandled: never = outcome;
       return unhandled;
@@ -122,12 +180,17 @@ export function mapRequestTransitionOutcome(
 
 export function mapAdminCancelOutcome(
   outcome: AdminCancelOutcome,
-): Effect.Effect<AdminCancelledRequestSnapshot, RequestExpired> {
+): Effect.Effect<
+  AdminCancelledRequestSnapshot,
+  RequestMutationTxFailure | RequestExpired
+> {
   switch (outcome._tag) {
     case "Cancelled":
       return Effect.succeed(outcome.value);
     case "Expired":
       return Effect.fail(new RequestExpired({ reason: outcome.reason }));
+    case "Rejected":
+      return Effect.fail(outcome.error);
     default: {
       const unhandled: never = outcome;
       return unhandled;
@@ -181,6 +244,13 @@ export interface RequestServiceShape {
     Unauthenticated | RequestMutationTxFailure | RequestExpired,
     ParticipantInvocation
   >;
+  readonly renewLease: (
+    command: RenewRequestLeaseCommand,
+  ) => Effect.Effect<
+    RenewedRequestLeaseSnapshot,
+    Unauthenticated | RequestMutationTxFailure | RequestExpired,
+    ParticipantInvocation
+  >;
   readonly adminCancel: (
     command: AdminCancelRequestCommand,
   ) => Effect.Effect<
@@ -214,10 +284,20 @@ export const RequestServiceLive: Layer.Layer<
               new Forbidden({ reason: "missing requests:write scope" }),
             );
           }
-          yield* validateCreateRequestParticipants(
-            principal.participantId,
-            command.assigneeParticipantId,
-          );
+          switch (command.assignment.kind) {
+            case "directed":
+              yield* validateCreateRequestParticipants(
+                principal.participantId,
+                command.assignment.assigneeParticipantId,
+              );
+              break;
+            case "pool":
+              break;
+            default: {
+              const unhandled: never = command.assignment;
+              return unhandled;
+            }
+          }
           return yield* uow.transaction(principal, (repo) =>
             repo.createRequest(command),
           );
@@ -243,6 +323,15 @@ export const RequestServiceLive: Layer.Layer<
           Effect.flatMap(mapRequestTransitionOutcome),
           Effect.provide(uowLayer),
         ),
+      renewLease: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          const outcome = yield* uow.transaction(principal, (repo) =>
+            repo.renewRequestLease(command),
+          );
+          return yield* mapRenewRequestLeaseOutcome(outcome);
+        }),
       adminCancel: (command) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
@@ -258,6 +347,7 @@ export const RequestServiceLive: Layer.Layer<
 
 export type ExpireRequestOutcome =
   | { readonly kind: "expired" }
+  | { readonly kind: "lease_released" }
   | { readonly kind: "busy" }
   | { readonly kind: "not_due" }
   | { readonly kind: "already_terminal" }
@@ -273,6 +363,11 @@ export interface RequestSweepUnitOfWorkService {
   readonly listDueRequests: (
     input: ListDueRequestsPageInput,
   ) => Effect.Effect<readonly DueRequestRow[], StorageUnavailable>;
+  readonly listDueRequestLeases?:
+    | ((
+        input: ListDueRequestsPageInput,
+      ) => Effect.Effect<readonly DueRequestRow[], StorageUnavailable>)
+    | undefined;
   readonly authorizeWorkerRequest: (
     workspaceId: WorkspaceId,
     requestId: RequestId,
@@ -327,91 +422,124 @@ export function sweepExpiredRequests(
 
     let scanned = 0;
     let expired = 0;
+    let leaseReleased = 0;
     let busy = 0;
     let notDue = 0;
     let alreadyTerminal = 0;
-    let stoppedBy: "drained" | "deadline" = "drained";
-    let afterExpiresAt: string | undefined;
-    let afterId: RequestId | undefined;
 
-    while (true) {
-      if (env.nowMs() >= deadlineMs) {
-        stoppedBy = "deadline";
-        break;
-      }
-
-      const page = yield* uow.listDueRequests({
-        ...(afterExpiresAt !== undefined && afterId !== undefined
-          ? { afterExpiresAt, afterId }
-          : {}),
-        limit: pageSize,
-      });
-      if (page.length === 0) {
-        stoppedBy = "drained";
-        break;
-      }
-
-      for (const target of page) {
-        if (env.nowMs() >= deadlineMs) {
-          stoppedBy = "deadline";
+    const foldOutcome = (outcome: ExpireRequestOutcome): void => {
+      switch (outcome.kind) {
+        case "expired":
+          expired += 1;
           break;
-        }
-        scanned += 1;
-        const outcome = yield* uow
-          .authorizeWorkerRequest(target.workspaceId, target.requestId)
-          .pipe(
-            Effect.flatMap((principal) =>
-              uow.expireRequest(principal, target.requestId),
-            ),
-            Effect.catch((error) => {
-              options?.onTargetError?.(target, error);
-              return Effect.succeed<ExpireRequestOutcome | null>(null);
-            }),
-          );
-        if (outcome === null) {
-          continue;
-        }
-        switch (outcome.kind) {
-          case "expired":
-            expired += 1;
-            break;
-          case "busy":
-            busy += 1;
-            break;
-          case "not_due":
-            notDue += 1;
-            break;
-          case "already_terminal":
-            alreadyTerminal += 1;
-            break;
-          case "forbidden":
-            break;
-          default: {
-            const unhandled: never = outcome;
-            return unhandled;
-          }
+        case "lease_released":
+          leaseReleased += 1;
+          break;
+        case "busy":
+          busy += 1;
+          break;
+        case "not_due":
+          notDue += 1;
+          break;
+        case "already_terminal":
+          alreadyTerminal += 1;
+          break;
+        case "forbidden":
+          break;
+        default: {
+          const unhandled: never = outcome;
+          return unhandled;
         }
       }
+    };
 
-      if (stoppedBy === "deadline") {
-        break;
-      }
-      const last = page[page.length - 1];
-      if (page.length < pageSize || last === undefined) {
-        stoppedBy = "drained";
-        break;
-      }
-      afterExpiresAt = last.expiresAtCursor;
-      afterId = last.requestId;
+    const phaseOne = yield* sweepDue<
+      DueRequestRow & { readonly id: RequestId },
+      RequestId,
+      RequestSweepWorkerPrincipal,
+      ExpireRequestOutcome
+    >({
+      nowMs: env.nowMs,
+      deadlineMs,
+      pageSize,
+      listPage: (cursor) =>
+        uow.listDueRequests(cursor).pipe(
+          Effect.map((rows) =>
+            rows.map((row) => ({
+              ...row,
+              id: row.requestId,
+            })),
+          ),
+        ),
+      authorize: (target) =>
+        uow.authorizeWorkerRequest(target.workspaceId, target.requestId),
+      expire: (principal, target) =>
+        uow.expireRequest(principal, target.requestId),
+      onOutcome: foldOutcome,
+      onTargetError: options?.onTargetError,
+    });
+    scanned += phaseOne.scanned;
+
+    if (phaseOne.stoppedBy === "deadline") {
+      return {
+        scanned,
+        expired,
+        leaseReleased,
+        busy,
+        notDue,
+        alreadyTerminal,
+        stoppedBy: "deadline",
+      };
     }
+
+    const listLeases = uow.listDueRequestLeases;
+    if (listLeases === undefined) {
+      return {
+        scanned,
+        expired,
+        leaseReleased,
+        busy,
+        notDue,
+        alreadyTerminal,
+        stoppedBy: "drained",
+      };
+    }
+
+    const phaseTwo = yield* sweepDue<
+      DueRequestRow & { readonly id: RequestId },
+      RequestId,
+      RequestSweepWorkerPrincipal,
+      ExpireRequestOutcome
+    >({
+      nowMs: env.nowMs,
+      deadlineMs,
+      pageSize,
+      listPage: (cursor) =>
+        listLeases(cursor).pipe(
+          Effect.map((rows) =>
+            rows.map((row) => ({
+              ...row,
+              id: row.requestId,
+            })),
+          ),
+        ),
+      authorize: (target) =>
+        uow.authorizeWorkerRequest(target.workspaceId, target.requestId),
+      expire: (principal, target) =>
+        uow.expireRequest(principal, target.requestId),
+      onOutcome: foldOutcome,
+      onTargetError: options?.onTargetError,
+    });
+    scanned += phaseTwo.scanned;
 
     return {
       scanned,
       expired,
+      leaseReleased,
       busy,
       notDue,
       alreadyTerminal,
-      stoppedBy,
+      stoppedBy: phaseTwo.stoppedBy,
     };
   });
 }

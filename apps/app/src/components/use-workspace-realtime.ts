@@ -213,6 +213,10 @@ export function useWorkspaceRealtime(
           flags.handoffs = true;
           scheduleFlush();
           return;
+        case "knowledge_request.updated":
+          flags.shell = true;
+          scheduleFlush();
+          return;
         default: {
           const unhandled: never = event;
           return unhandled;

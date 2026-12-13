@@ -20,8 +20,21 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { parseBigIntString } from "./messaging";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import {
+  parseBigIntString,
+  REQUEST_ACTION_VALUES,
+  type StoredRequestAction,
+} from "./messaging";
 import {
   getInternalRlsClient,
   isRecord,
@@ -37,6 +50,9 @@ import {
   requests,
   requestTransitions,
 } from "./schema/workspaces";
+
+export { REQUEST_ACTION_VALUES };
+export type RequestAction = StoredRequestAction;
 
 export const DEFAULT_REQUEST_LIST_LIMIT = 50;
 export const MAX_REQUEST_LIST_LIMIT = 100;
@@ -72,21 +88,6 @@ export const REQUEST_TERMINAL_STATUSES = [
   "expired",
 ] as const;
 
-export const REQUEST_ACTION_VALUES = [
-  "create",
-  "accept",
-  "decline",
-  "ask_input",
-  "provide_input",
-  "respond",
-  "complete",
-  "return",
-  "fail",
-  "cancel",
-  "expire",
-] as const;
-export type RequestAction = (typeof REQUEST_ACTION_VALUES)[number];
-
 export type RequestParticipantTransitionAction =
   | "accept"
   | "decline"
@@ -96,19 +97,29 @@ export type RequestParticipantTransitionAction =
   | "complete"
   | "return"
   | "fail"
-  | "cancel";
+  | "cancel"
+  | "claim"
+  | "release";
 
 export type RequestAwaiting = "requester" | "assignee";
 export type RequestActorKind = "participant" | "system_worker";
 export type RequestExpiryTrigger = "lazy" | "sweep";
-export type RequestListRole = "assignee" | "requester" | "any";
+export type RequestListRole = "assignee" | "requester" | "any" | "claimable";
 export type RequestListStatusFilter = RequestStatus | "open" | "terminal";
+
+export interface RequestLeaseRecord {
+  readonly token: number;
+  readonly expiresAt: Date | null;
+}
 
 export interface RequestSummaryRecord {
   readonly id: RequestId;
   readonly conversationId: ConversationId;
   readonly requesterParticipantId: ParticipantId;
-  readonly assigneeParticipantId: ParticipantId;
+  readonly assigneeParticipantId: ParticipantId | null;
+  readonly claimable: boolean;
+  readonly requiredCapabilities: readonly string[];
+  readonly lease: RequestLeaseRecord | null;
   readonly title: string;
   readonly status: RequestStatus;
   readonly awaiting: RequestAwaiting | null;
@@ -137,6 +148,7 @@ export interface RequestTransitionRecord {
   readonly actorParticipantId: ParticipantId | null;
   readonly viaAdmin: boolean;
   readonly expiryTrigger: RequestExpiryTrigger | null;
+  readonly leaseToken: number | null;
   readonly messageId: MessageId | null;
   readonly responseId: RequestResponseId | null;
   readonly note: string | null;
@@ -154,7 +166,9 @@ export interface RequestResponseRecord {
 
 export interface CreateRequestInputRecord {
   readonly conversationId: ConversationId;
-  readonly assigneeParticipantId: ParticipantId;
+  readonly assigneeParticipantId: ParticipantId | null;
+  readonly claimable?: boolean | undefined;
+  readonly requiredCapabilities?: readonly string[] | undefined;
   readonly title: string;
   readonly body: string;
   readonly input: Readonly<Record<string, unknown>>;
@@ -181,6 +195,8 @@ export interface TransitionRequestInputRecord {
   readonly responseText: string | null;
   readonly responseData: Readonly<Record<string, unknown>> | null;
   readonly expiresInSeconds: number | null;
+  readonly leaseToken?: number | null | undefined;
+  readonly leaseSeconds?: number | null | undefined;
 }
 
 export interface TransitionedRequestRecord {
@@ -190,6 +206,8 @@ export interface TransitionedRequestRecord {
   readonly outboxId: OutboxId | null;
   readonly responseId: RequestResponseId | null;
   readonly replayed: boolean;
+  readonly claimedLeaseToken: number | null;
+  readonly claimedLeaseExpiresAt: Date | null;
 }
 
 export type TransitionRequestTxOutcome =
@@ -201,6 +219,38 @@ export type TransitionRequestTxOutcome =
       readonly _tag: "Expired";
       readonly requestId: RequestId;
       readonly reason: string;
+    }
+  | {
+      readonly _tag: "Rejected";
+      readonly error: RequestMutationFailure;
+    };
+
+export interface RenewRequestLeaseInputRecord {
+  readonly requestId: RequestId;
+  readonly leaseToken: number;
+  readonly leaseSeconds: number | null;
+}
+
+export interface RenewedRequestLeaseRecord {
+  readonly requestId: RequestId;
+  readonly leaseToken: number;
+  readonly leaseSeconds: number;
+  readonly leaseExpiresAt: Date;
+}
+
+export type RenewRequestLeaseTxOutcome =
+  | {
+      readonly _tag: "Renewed";
+      readonly value: RenewedRequestLeaseRecord;
+    }
+  | {
+      readonly _tag: "Expired";
+      readonly requestId: RequestId;
+      readonly reason: string;
+    }
+  | {
+      readonly _tag: "Rejected";
+      readonly error: RequestMutationFailure;
     };
 
 export interface AdminCancelRequestInputRecord {
@@ -226,6 +276,10 @@ export type AdminCancelRequestTxOutcome =
       readonly _tag: "Expired";
       readonly requestId: RequestId;
       readonly reason: string;
+    }
+  | {
+      readonly _tag: "Rejected";
+      readonly error: RequestMutationFailure;
     };
 
 export interface RequestListCursorRecord {
@@ -237,6 +291,7 @@ export interface ListRequestsQueryRecord {
   readonly role: RequestListRole;
   readonly status?: RequestListStatusFilter | undefined;
   readonly conversationId?: ConversationId | undefined;
+  readonly matchCapabilities?: boolean | undefined;
   readonly cursor?: RequestListCursorRecord | undefined;
   readonly limit: number;
 }
@@ -269,6 +324,7 @@ export interface ListDueRequestsOptions {
 
 export type ExpireRequestResult =
   | { readonly kind: "expired" }
+  | { readonly kind: "lease_released" }
   | { readonly kind: "busy" }
   | { readonly kind: "not_due" }
   | { readonly kind: "already_terminal" }
@@ -285,6 +341,8 @@ export type RequestMutationFailure =
       readonly reason: string;
       readonly currentStatus?: RequestStatus | undefined;
     }
+  | { readonly _tag: "ClaimLeaseStale"; readonly reason: string }
+  | { readonly _tag: "ClaimCapabilityMissing"; readonly reason: string }
   | { readonly _tag: "IdempotencyConflict"; readonly reason: string }
   | { readonly _tag: "Conflict"; readonly reason: string };
 
@@ -370,6 +428,74 @@ function parseNonNegativeInt(value: unknown): Result<number, string> {
   return { ok: false, error: "invalid non-negative integer" };
 }
 
+function parseOptionalPositiveInt(
+  value: unknown,
+): Result<number | null, string> {
+  if (value === null || value === undefined) {
+    return { ok: true, value: null };
+  }
+  const parsed = parseNonNegativeInt(value);
+  if (!parsed.ok || parsed.value < 1) {
+    return { ok: false, error: "invalid positive integer" };
+  }
+  return { ok: true, value: parsed.value };
+}
+
+function parsePgTextArray(value: unknown): Result<readonly string[], string> {
+  if (Array.isArray(value)) {
+    const items: string[] = [];
+    for (const item of value) {
+      if (typeof item !== "string") {
+        return { ok: false, error: "non-string element in text array" };
+      }
+      items.push(item);
+    }
+    return { ok: true, value: items };
+  }
+  if (
+    typeof value === "string" &&
+    value.startsWith("{") &&
+    value.endsWith("}")
+  ) {
+    const inner = value.slice(1, -1);
+    if (inner.length === 0) return { ok: true, value: [] };
+    const items: string[] = [];
+    let current = "";
+    let inQuotes = false;
+    let escaped = false;
+    for (let idx = 0; idx < inner.length; idx += 1) {
+      const ch = inner[idx];
+      if (ch === undefined) break;
+      if (escaped) {
+        current += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+        continue;
+      }
+      if (ch === "," && !inQuotes) {
+        items.push(current);
+        current = "";
+        continue;
+      }
+      current += ch;
+    }
+    items.push(current);
+    return { ok: true, value: items };
+  }
+  return { ok: false, error: "invalid text array column" };
+}
+
+function toPgTextArrayLiteral(tags: readonly string[]): string {
+  return `{${tags.map((item) => `"${item.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+}
+
 function parseRequiredDate(
   value: unknown,
   label: string,
@@ -439,6 +565,11 @@ function parseRequestSummaryFromRow(row: {
   readonly conversationId: unknown;
   readonly requesterParticipantId: unknown;
   readonly assigneeParticipantId: unknown;
+  readonly claimable: unknown;
+  readonly requiredCapabilities: unknown;
+  readonly claimLeaseToken: unknown;
+  readonly claimLeaseSeconds: unknown;
+  readonly claimLeaseExpiresAt: unknown;
   readonly title: unknown;
   readonly status: unknown;
   readonly awaiting: unknown;
@@ -461,11 +592,15 @@ function parseRequestSummaryFromRow(row: {
     parseParticipantId,
     "requesterParticipantId",
   );
-  const assigneeParticipantId = parseRequiredId(
+  const assigneeParticipantId = parseOptionalId(
     row.assigneeParticipantId,
     parseParticipantId,
     "assigneeParticipantId",
   );
+  const requiredCapabilities = parsePgTextArray(row.requiredCapabilities);
+  const leaseToken = parseNonNegativeInt(row.claimLeaseToken);
+  const leaseSeconds = parseNonNegativeInt(row.claimLeaseSeconds);
+  const leaseExpiresAt = parseOptionalDate(row.claimLeaseExpiresAt);
   const expiresAt = parseRequiredDate(row.expiresAt, "expiresAt");
   const createdAt = parseRequiredDate(row.createdAt, "createdAt");
   const updatedAt = parseRequiredDate(row.updatedAt, "updatedAt");
@@ -478,6 +613,11 @@ function parseRequestSummaryFromRow(row: {
     !conversationId.ok ||
     !requesterParticipantId.ok ||
     !assigneeParticipantId.ok ||
+    typeof row.claimable !== "boolean" ||
+    !requiredCapabilities.ok ||
+    !leaseToken.ok ||
+    !leaseSeconds.ok ||
+    !leaseExpiresAt.ok ||
     typeof row.title !== "string" ||
     !isRequestStatus(row.status) ||
     (row.awaiting !== null && !isRequestAwaiting(row.awaiting)) ||
@@ -492,6 +632,23 @@ function parseRequestSummaryFromRow(row: {
     return { ok: false, error: "corrupt request summary row" };
   }
 
+  if (!row.claimable && assigneeParticipantId.value === null) {
+    return {
+      ok: false,
+      error: "directed request missing assigneeParticipantId",
+    };
+  }
+
+  const lease: RequestLeaseRecord | null =
+    row.claimable &&
+    assigneeParticipantId.value !== null &&
+    leaseToken.value > 0
+      ? {
+          token: leaseToken.value,
+          expiresAt: leaseExpiresAt.value,
+        }
+      : null;
+
   return {
     ok: true,
     value: {
@@ -499,6 +656,9 @@ function parseRequestSummaryFromRow(row: {
       conversationId: conversationId.value,
       requesterParticipantId: requesterParticipantId.value,
       assigneeParticipantId: assigneeParticipantId.value,
+      claimable: row.claimable,
+      requiredCapabilities: requiredCapabilities.value,
+      lease,
       title: row.title,
       status: row.status,
       awaiting: row.awaiting,
@@ -540,6 +700,11 @@ export async function createRequestInTx(
     };
   }
 
+  const claimable = input.claimable ?? false;
+  const requiredCapsLiteral = toPgTextArrayLiteral(
+    input.requiredCapabilities ?? [],
+  );
+
   let rows: Iterable<unknown>;
   try {
     await applyRequestTxTimeouts(tx);
@@ -558,7 +723,13 @@ export async function createRequestInTx(
           terminal_at,
           correlation_id,
           transition_count,
-          replayed
+          replayed,
+          assignee_participant_id,
+          claimable,
+          required_capabilities,
+          claim_lease_token,
+          claim_lease_seconds,
+          claim_lease_expires_at
         from private.create_request_in_tx(
           ${input.conversationId}::uuid,
           ${input.assigneeParticipantId}::uuid,
@@ -569,7 +740,9 @@ export async function createRequestInTx(
           ${input.expiresInSeconds}::integer,
           ${input.threadRootMessageId}::uuid,
           ${input.causationMessageId}::uuid,
-          ${input.idempotencyKey}::text
+          ${input.idempotencyKey}::text,
+          ${claimable}::boolean,
+          ${requiredCapsLiteral}::text[]
         )`,
     );
   } catch (error) {
@@ -694,7 +867,12 @@ export async function createRequestInTx(
     id: row.request_id,
     conversationId: input.conversationId,
     requesterParticipantId: principal.participantId,
-    assigneeParticipantId: input.assigneeParticipantId,
+    assigneeParticipantId: row.assignee_participant_id,
+    claimable: row.claimable,
+    requiredCapabilities: row.required_capabilities,
+    claimLeaseToken: row.claim_lease_token,
+    claimLeaseSeconds: row.claim_lease_seconds,
+    claimLeaseExpiresAt: row.claim_lease_expires_at,
     title: input.title.trim(),
     status: row.status,
     awaiting: row.awaiting,
@@ -748,18 +926,22 @@ export async function createRequest(
   );
 }
 
+function rejectedTransition(
+  error: RequestMutationFailure,
+): Result<TransitionRequestTxOutcome, StorageFailure> {
+  return { ok: true, value: { _tag: "Rejected", error } };
+}
+
 export async function transitionRequestInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: TransitionRequestInputRecord,
-): Promise<
-  Result<TransitionRequestTxOutcome, RequestMutationFailure | StorageFailure>
-> {
+): Promise<Result<TransitionRequestTxOutcome, StorageFailure>> {
   if (!principal.scopes.includes("requests:write")) {
-    return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "missing requests:write scope" },
-    };
+    return rejectedTransition({
+      _tag: "Forbidden",
+      reason: "missing requests:write scope",
+    });
   }
 
   let responseDataJson: string | null = null;
@@ -767,13 +949,10 @@ export async function transitionRequestInTx(
     try {
       responseDataJson = JSON.stringify(input.responseData);
     } catch {
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason: "responseData must be JSON-serializable",
-        },
-      };
+      return rejectedTransition({
+        _tag: "InvalidInput",
+        reason: "responseData must be JSON-serializable",
+      });
     }
   }
 
@@ -802,7 +981,14 @@ export async function transitionRequestInTx(
           outbox_id,
           response_id,
           replayed,
-          current_status
+          current_status,
+          claimable,
+          required_capabilities,
+          claim_lease_token,
+          claim_lease_seconds,
+          claim_lease_expires_at,
+          claimed_lease_token,
+          claimed_lease_expires_at
         from private.transition_request_in_tx(
           ${input.requestId}::uuid,
           ${input.action}::text,
@@ -810,7 +996,9 @@ export async function transitionRequestInTx(
           ${input.note}::text,
           ${input.responseText}::text,
           ${responseDataJson}::jsonb,
-          ${input.expiresInSeconds}::integer
+          ${input.expiresInSeconds}::integer,
+          ${input.leaseToken ?? null}::integer,
+          ${input.leaseSeconds ?? null}::integer
         )`,
     );
   } catch (error) {
@@ -835,101 +1023,91 @@ export async function transitionRequestInTx(
         },
       };
     case "forbidden_scope":
-      return {
-        ok: false,
-        error: { _tag: "Forbidden", reason: "missing requests:write scope" },
-      };
+      return rejectedTransition({
+        _tag: "Forbidden",
+        reason: "missing requests:write scope",
+      });
     case "forbidden_credential":
-      return {
-        ok: false,
-        error: { _tag: "Forbidden", reason: "credential revoked or expired" },
-      };
+      return rejectedTransition({
+        _tag: "Forbidden",
+        reason: "credential revoked or expired",
+      });
     case "forbidden_connection":
-      return {
-        ok: false,
-        error: { _tag: "Forbidden", reason: "connection revoked" },
-      };
+      return rejectedTransition({
+        _tag: "Forbidden",
+        reason: "connection revoked",
+      });
     case "forbidden_contact":
-      return {
-        ok: false,
-        error: { _tag: "Forbidden", reason: "external contact revoked" },
-      };
+      return rejectedTransition({
+        _tag: "Forbidden",
+        reason: "external contact revoked",
+      });
     case "forbidden_participant":
-      return {
-        ok: false,
-        error: { _tag: "Forbidden", reason: "participant revoked" },
-      };
+      return rejectedTransition({
+        _tag: "Forbidden",
+        reason: "participant revoked",
+      });
     case "forbidden_actor":
-      return {
-        ok: false,
-        error: {
-          _tag: "Forbidden",
-          reason: "participant is not permitted to perform this request action",
-        },
-      };
+      return rejectedTransition({
+        _tag: "Forbidden",
+        reason: "participant is not permitted to perform this request action",
+      });
+    case "claim_capability_missing":
+      return rejectedTransition({
+        _tag: "ClaimCapabilityMissing",
+        reason:
+          "participant lacks required capabilities to claim this pool request",
+      });
+    case "stale_lease":
+      return rejectedTransition({
+        _tag: "ClaimLeaseStale",
+        reason: "claim lease token is stale or expired",
+      });
     case "request_unavailable":
-      return {
-        ok: false,
-        error: {
-          _tag: "RequestUnavailable",
-          reason: "request not found or not accessible",
-        },
-      };
+      return rejectedTransition({
+        _tag: "RequestUnavailable",
+        reason: "request not found or not accessible",
+      });
     case "idempotency_conflict":
-      return {
-        ok: false,
-        error: {
-          _tag: "IdempotencyConflict",
-          reason: "idempotency key reused with different payload",
-        },
-      };
+      return rejectedTransition({
+        _tag: "IdempotencyConflict",
+        reason: "idempotency key reused with different payload",
+      });
     case "conversation_archived":
-      return {
-        ok: false,
-        error: { _tag: "Conflict", reason: "conversation is archived" },
-      };
+      return rejectedTransition({
+        _tag: "Conflict",
+        reason: "conversation is archived",
+      });
     case "counterparty_inactive":
-      return {
-        ok: false,
-        error: {
-          _tag: "Conflict",
-          reason:
-            "counterpart participant is no longer active in this conversation",
-        },
-      };
+      return rejectedTransition({
+        _tag: "Conflict",
+        reason:
+          "counterpart participant is no longer active in this conversation",
+      });
     case "deadline_required":
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason:
-            "expiresInSeconds is required when remaining request deadline is 60 seconds or less",
-        },
-      };
+      return rejectedTransition({
+        _tag: "InvalidInput",
+        reason:
+          "expiresInSeconds is required when remaining request deadline is 60 seconds or less",
+      });
     case "invalid_transition": {
       const currentStatus = isRequestStatus(row.current_status)
         ? row.current_status
         : undefined;
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidTransition",
-          reason:
-            currentStatus !== undefined
-              ? `cannot perform "${input.action}" while request is in status "${currentStatus}"`
-              : `cannot perform "${input.action}" in the current request status`,
-          currentStatus,
-        },
-      };
+      return rejectedTransition({
+        _tag: "InvalidTransition",
+        reason:
+          currentStatus !== undefined
+            ? `cannot perform "${input.action}" while request is in status "${currentStatus}"`
+            : `cannot perform "${input.action}" in the current request status`,
+        currentStatus,
+      });
     }
     case "invalid_input":
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason: "invalid request transition payload",
-        },
-      };
+      return rejectedTransition({
+        _tag: "InvalidInput",
+        reason: "invalid request transition payload",
+      });
     default:
       return storageFailure(
         `unexpected transition_request_in_tx outcome "${row.outcome}"`,
@@ -941,6 +1119,11 @@ export async function transitionRequestInTx(
     conversationId: row.conversation_id,
     requesterParticipantId: row.requester_participant_id,
     assigneeParticipantId: row.assignee_participant_id,
+    claimable: row.claimable,
+    requiredCapabilities: row.required_capabilities,
+    claimLeaseToken: row.claim_lease_token,
+    claimLeaseSeconds: row.claim_lease_seconds,
+    claimLeaseExpiresAt: row.claim_lease_expires_at,
     title: row.title,
     status: row.status,
     awaiting: row.awaiting,
@@ -964,6 +1147,8 @@ export async function transitionRequestInTx(
     parseRequestResponseId,
     "responseId",
   );
+  const claimedLeaseToken = parseOptionalPositiveInt(row.claimed_lease_token);
+  const claimedLeaseExpiresAt = parseOptionalDate(row.claimed_lease_expires_at);
 
   if (
     !summary.ok ||
@@ -971,6 +1156,8 @@ export async function transitionRequestInTx(
     !messageId.ok ||
     !outboxId.ok ||
     !responseId.ok ||
+    !claimedLeaseToken.ok ||
+    !claimedLeaseExpiresAt.ok ||
     typeof row.replayed !== "boolean"
   ) {
     return storageFailure("corrupt transition_request_in_tx receipt");
@@ -987,6 +1174,8 @@ export async function transitionRequestInTx(
         outboxId: outboxId.value,
         responseId: responseId.value,
         replayed: row.replayed,
+        claimedLeaseToken: claimedLeaseToken.value,
+        claimedLeaseExpiresAt: claimedLeaseExpiresAt.value,
       },
     },
   };
@@ -997,25 +1186,195 @@ export async function transitionRequest(
   principal: ParticipantPrincipal,
   input: TransitionRequestInputRecord,
 ): Promise<
-  Result<TransitionRequestTxOutcome, RequestMutationFailure | StorageFailure>
+  Result<
+    Exclude<TransitionRequestTxOutcome, { readonly _tag: "Rejected" }>,
+    RequestMutationFailure | StorageFailure
+  >
 > {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
+  const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
     transitionRequestInTx(tx, principal, input),
   );
+  if (!txResult.ok) return txResult;
+  if (txResult.value._tag === "Rejected") {
+    return { ok: false, error: txResult.value.error };
+  }
+  return { ok: true, value: txResult.value };
+}
+
+function rejectedRenew(
+  error: RequestMutationFailure,
+): Result<RenewRequestLeaseTxOutcome, StorageFailure> {
+  return { ok: true, value: { _tag: "Rejected", error } };
+}
+
+export async function renewRequestLeaseInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: RenewRequestLeaseInputRecord,
+): Promise<Result<RenewRequestLeaseTxOutcome, StorageFailure>> {
+  if (!principal.scopes.includes("requests:write")) {
+    return rejectedRenew({
+      _tag: "Forbidden",
+      reason: "missing requests:write scope",
+    });
+  }
+
+  let rows: Iterable<unknown>;
+  try {
+    await applyRequestTxTimeouts(tx);
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          request_id,
+          claim_lease_token,
+          claim_lease_seconds,
+          claim_lease_expires_at,
+          current_status
+        from private.renew_request_lease_in_tx(
+          ${input.requestId}::uuid,
+          ${input.leaseToken}::integer,
+          ${input.leaseSeconds}::integer
+        )`,
+    );
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const [row] = Array.from(rows);
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return storageFailure("corrupt renew_request_lease_in_tx response");
+  }
+
+  switch (row.outcome) {
+    case "ok":
+      break;
+    case "request_expired":
+      return {
+        ok: true,
+        value: {
+          _tag: "Expired",
+          requestId: input.requestId,
+          reason: "request has expired",
+        },
+      };
+    case "stale_lease":
+      return rejectedRenew({
+        _tag: "ClaimLeaseStale",
+        reason: "claim lease token is stale or expired",
+      });
+    case "forbidden_scope":
+      return rejectedRenew({
+        _tag: "Forbidden",
+        reason: "missing requests:write scope",
+      });
+    case "forbidden_credential":
+      return rejectedRenew({
+        _tag: "Forbidden",
+        reason: "credential revoked or expired",
+      });
+    case "forbidden_connection":
+      return rejectedRenew({
+        _tag: "Forbidden",
+        reason: "connection revoked",
+      });
+    case "forbidden_contact":
+      return rejectedRenew({
+        _tag: "Forbidden",
+        reason: "external contact revoked",
+      });
+    case "forbidden_participant":
+      return rejectedRenew({
+        _tag: "Forbidden",
+        reason: "participant revoked",
+      });
+    case "request_unavailable":
+      return rejectedRenew({
+        _tag: "RequestUnavailable",
+        reason: "request not found or not accessible",
+      });
+    case "invalid_input":
+      return rejectedRenew({
+        _tag: "InvalidInput",
+        reason: "invalid renew lease payload",
+      });
+    default:
+      return storageFailure(
+        `unexpected renew_request_lease_in_tx outcome "${row.outcome}"`,
+      );
+  }
+
+  const requestId = parseRequiredId(
+    row.request_id,
+    parseRequestId,
+    "requestId",
+  );
+  const leaseToken = parseOptionalPositiveInt(row.claim_lease_token);
+  const leaseSeconds = parseOptionalPositiveInt(row.claim_lease_seconds);
+  const leaseExpiresAt = parseRequiredDate(
+    row.claim_lease_expires_at,
+    "claim_lease_expires_at",
+  );
+  if (
+    !requestId.ok ||
+    !leaseToken.ok ||
+    leaseToken.value === null ||
+    !leaseSeconds.ok ||
+    leaseSeconds.value === null ||
+    !leaseExpiresAt.ok
+  ) {
+    return storageFailure("corrupt renew_request_lease_in_tx receipt");
+  }
+
+  return {
+    ok: true,
+    value: {
+      _tag: "Renewed",
+      value: {
+        requestId: requestId.value,
+        leaseToken: leaseToken.value,
+        leaseSeconds: leaseSeconds.value,
+        leaseExpiresAt: leaseExpiresAt.value,
+      },
+    },
+  };
+}
+
+export async function renewRequestLease(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: RenewRequestLeaseInputRecord,
+): Promise<
+  Result<
+    Exclude<RenewRequestLeaseTxOutcome, { readonly _tag: "Rejected" }>,
+    RequestMutationFailure | StorageFailure
+  >
+> {
+  const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
+    renewRequestLeaseInTx(tx, principal, input),
+  );
+  if (!txResult.ok) return txResult;
+  if (txResult.value._tag === "Rejected") {
+    return { ok: false, error: txResult.value.error };
+  }
+  return { ok: true, value: txResult.value };
+}
+
+function rejectedAdminCancel(
+  error: RequestMutationFailure,
+): Result<AdminCancelRequestTxOutcome, StorageFailure> {
+  return { ok: true, value: { _tag: "Rejected", error } };
 }
 
 export async function adminCancelRequestInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: AdminCancelRequestInputRecord,
-): Promise<
-  Result<AdminCancelRequestTxOutcome, RequestMutationFailure | StorageFailure>
-> {
+): Promise<Result<AdminCancelRequestTxOutcome, StorageFailure>> {
   if (principal.kind !== "human") {
-    return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "workspace admin access required" },
-    };
+    return rejectedAdminCancel({
+      _tag: "Forbidden",
+      reason: "workspace admin access required",
+    });
   }
 
   let rows: Iterable<unknown>;
@@ -1058,47 +1417,38 @@ export async function adminCancelRequestInTx(
         },
       };
     case "forbidden":
-      return {
-        ok: false,
-        error: { _tag: "Forbidden", reason: "workspace admin access required" },
-      };
+      return rejectedAdminCancel({
+        _tag: "Forbidden",
+        reason: "workspace admin access required",
+      });
     case "request_unavailable":
-      return {
-        ok: false,
-        error: { _tag: "RequestUnavailable", reason: "request not found" },
-      };
+      return rejectedAdminCancel({
+        _tag: "RequestUnavailable",
+        reason: "request not found",
+      });
     case "idempotency_conflict":
-      return {
-        ok: false,
-        error: {
-          _tag: "IdempotencyConflict",
-          reason: "idempotency key reused with different payload",
-        },
-      };
+      return rejectedAdminCancel({
+        _tag: "IdempotencyConflict",
+        reason: "idempotency key reused with different payload",
+      });
     case "invalid_transition": {
       const currentStatus = isRequestStatus(row.current_status)
         ? row.current_status
         : undefined;
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidTransition",
-          reason:
-            currentStatus !== undefined
-              ? `cannot cancel request while in status "${currentStatus}"`
-              : "cannot cancel request in its current status",
-          currentStatus,
-        },
-      };
+      return rejectedAdminCancel({
+        _tag: "InvalidTransition",
+        reason:
+          currentStatus !== undefined
+            ? `cannot cancel request while in status "${currentStatus}"`
+            : "cannot cancel request in its current status",
+        currentStatus,
+      });
     }
     case "invalid_input":
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason: "invalid admin cancel payload",
-        },
-      };
+      return rejectedAdminCancel({
+        _tag: "InvalidInput",
+        reason: "invalid admin cancel payload",
+      });
     default:
       return storageFailure(
         `unexpected admin_cancel_request_in_tx outcome "${row.outcome}"`,
@@ -1142,11 +1492,19 @@ export async function adminCancelRequest(
   principal: ParticipantPrincipal,
   input: AdminCancelRequestInputRecord,
 ): Promise<
-  Result<AdminCancelRequestTxOutcome, RequestMutationFailure | StorageFailure>
+  Result<
+    Exclude<AdminCancelRequestTxOutcome, { readonly _tag: "Rejected" }>,
+    RequestMutationFailure | StorageFailure
+  >
 > {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
+  const txResult = await withRlsTransaction(rlsDb, principal, (tx) =>
     adminCancelRequestInTx(tx, principal, input),
   );
+  if (!txResult.ok) return txResult;
+  if (txResult.value._tag === "Rejected") {
+    return { ok: false, error: txResult.value.error };
+  }
+  return { ok: true, value: txResult.value };
 }
 
 export async function listRequestsInTx(
@@ -1188,12 +1546,32 @@ export async function listRequestsInTx(
         eq(requests.requesterParticipantId, principal.participantId),
       );
       break;
+    case "claimable":
+      conditions.push(
+        eq(requests.claimable, true),
+        eq(requests.status, "requested"),
+        isNull(requests.assigneeParticipantId),
+        sql`${requests.requesterParticipantId} <> ${principal.participantId}::uuid`,
+        sql`${requests.expiresAt} > pg_catalog.clock_timestamp()`,
+      );
+      break;
     case "any":
       break;
     default: {
       const unhandled: never = query.role;
       return unhandled;
     }
+  }
+
+  if (query.matchCapabilities === true) {
+    conditions.push(
+      sql`${requests.requiredCapabilities} <@ (
+        select p.capabilities
+          from public.participants p
+         where p.workspace_id = ${principal.workspaceId}::uuid
+           and p.id = ${principal.participantId}::uuid
+      )`,
+    );
   }
 
   if (query.conversationId !== undefined) {
@@ -1220,7 +1598,12 @@ export async function listRequestsInTx(
     readonly id: string;
     readonly conversationId: string;
     readonly requesterParticipantId: string;
-    readonly assigneeParticipantId: string;
+    readonly assigneeParticipantId: string | null;
+    readonly claimable: boolean;
+    readonly requiredCapabilities: readonly string[];
+    readonly claimLeaseToken: number;
+    readonly claimLeaseSeconds: number;
+    readonly claimLeaseExpiresAt: Date | null;
     readonly title: string;
     readonly status: string;
     readonly awaiting: string | null;
@@ -1242,6 +1625,11 @@ export async function listRequestsInTx(
         conversationId: requests.conversationId,
         requesterParticipantId: requests.requesterParticipantId,
         assigneeParticipantId: requests.assigneeParticipantId,
+        claimable: requests.claimable,
+        requiredCapabilities: requests.requiredCapabilities,
+        claimLeaseToken: requests.claimLeaseToken,
+        claimLeaseSeconds: requests.claimLeaseSeconds,
+        claimLeaseExpiresAt: requests.claimLeaseExpiresAt,
         title: requests.title,
         status: requests.status,
         awaiting: requests.awaiting,
@@ -1325,6 +1713,11 @@ export async function getRequestStatusInTx(
         conversationId: requests.conversationId,
         requesterParticipantId: requests.requesterParticipantId,
         assigneeParticipantId: requests.assigneeParticipantId,
+        claimable: requests.claimable,
+        requiredCapabilities: requests.requiredCapabilities,
+        claimLeaseToken: requests.claimLeaseToken,
+        claimLeaseSeconds: requests.claimLeaseSeconds,
+        claimLeaseExpiresAt: requests.claimLeaseExpiresAt,
         title: requests.title,
         body: requests.body,
         input: requests.input,
@@ -1376,6 +1769,7 @@ export async function getRequestStatusInTx(
         actorParticipantId: requestTransitions.actorParticipantId,
         viaAdmin: requestTransitions.viaAdmin,
         expiryTrigger: requestTransitions.expiryTrigger,
+        leaseToken: requestTransitions.leaseToken,
         messageId: requestTransitions.messageId,
         responseId: requestTransitions.responseId,
         note: requestTransitions.note,
@@ -1410,6 +1804,7 @@ export async function getRequestStatusInTx(
         parseParticipantId,
         "actorParticipantId",
       );
+      const leaseToken = parseOptionalPositiveInt(tr.leaseToken);
       const messageId = parseOptionalId(
         tr.messageId,
         parseMessageId,
@@ -1434,6 +1829,7 @@ export async function getRequestStatusInTx(
         typeof tr.viaAdmin !== "boolean" ||
         (tr.expiryTrigger !== null &&
           !isRequestExpiryTrigger(tr.expiryTrigger)) ||
+        !leaseToken.ok ||
         !messageId.ok ||
         !responseId.ok ||
         !occurredAt.ok
@@ -1452,6 +1848,7 @@ export async function getRequestStatusInTx(
         actorParticipantId: actorParticipantId.value,
         viaAdmin: tr.viaAdmin,
         expiryTrigger: tr.expiryTrigger,
+        leaseToken: leaseToken.value,
         messageId: messageId.value,
         responseId: responseId.value,
         note: tr.note,
@@ -1544,9 +1941,10 @@ export async function getRequestStatus(
   );
 }
 
-export async function listDueRequestsForWorker(
+async function listDueRequestTargets(
   rlsDb: RlsDb,
-  options: ListDueRequestsOptions = {},
+  options: ListDueRequestsOptions,
+  mode: "overall" | "lease",
 ): Promise<Result<readonly DueRequestTarget[], StorageFailure>> {
   const limit = options.limit ?? DEFAULT_DUE_REQUESTS_LIMIT;
   if (
@@ -1581,6 +1979,19 @@ export async function listDueRequestsForWorker(
     const rows = await client.begin(async (tx) => {
       await tx`set local statement_timeout = '5s'`;
       await tx`set local lock_timeout = '2s'`;
+      if (mode === "lease") {
+        return tx`
+          select
+            workspace_id,
+            request_id,
+            claim_lease_expires_at as expires_at,
+            to_char(claim_lease_expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as expires_at_cursor
+          from private.list_due_request_leases_for_worker(
+            ${afterExpiresAtIso}::timestamptz,
+            ${afterId}::uuid,
+            ${limit}::integer
+          )`;
+      }
       return tx`
         select
           workspace_id,
@@ -1629,6 +2040,20 @@ export async function listDueRequestsForWorker(
   }
 }
 
+export async function listDueRequestsForWorker(
+  rlsDb: RlsDb,
+  options: ListDueRequestsOptions = {},
+): Promise<Result<readonly DueRequestTarget[], StorageFailure>> {
+  return listDueRequestTargets(rlsDb, options, "overall");
+}
+
+export async function listDueRequestLeasesForWorker(
+  rlsDb: RlsDb,
+  options: ListDueRequestsOptions = {},
+): Promise<Result<readonly DueRequestTarget[], StorageFailure>> {
+  return listDueRequestTargets(rlsDb, options, "lease");
+}
+
 export async function expireRequestInTx(
   tx: RlsTx,
   principal: RequestSweepWorkerPrincipal,
@@ -1656,6 +2081,8 @@ export async function expireRequestInTx(
   switch (row.outcome) {
     case "expired":
       return { ok: true, value: { kind: "expired" } };
+    case "lease_released":
+      return { ok: true, value: { kind: "lease_released" } };
     case "busy":
       return { ok: true, value: { kind: "busy" } };
     case "not_due":

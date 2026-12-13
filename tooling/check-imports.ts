@@ -455,6 +455,7 @@ const SERVER_EGRESS_GUARDED_PACKAGES: readonly string[] = [
 ];
 
 const ALLOWED_PINNED_EGRESS_MODULE = "packages/runtime/src/egress.ts";
+const ALLOWED_KNOWLEDGE_SOURCES_READER = "packages/db/src/knowledge.ts";
 
 const EGRESS_ONLY_NETWORK_SPECIFIERS: readonly string[] = [
   "node:dns",
@@ -585,6 +586,104 @@ export function scanServerEgressBoundaryAst(
   return violations;
 }
 
+export function scanKnowledgeSourcesBoundaryAst(
+  dir: string,
+  repoRoot: string,
+): readonly string[] {
+  const violations: string[] = [];
+  for (const file of listCodeFiles(dir)) {
+    const rel = (relative(repoRoot, file) || file).replace(/\\/g, "/");
+    if (rel === ALLOWED_KNOWLEDGE_SOURCES_READER) continue;
+    const content = readFileSync(file, "utf8");
+    const parsed = parseSync(rel, content);
+    if (parsed.errors.length > 0) {
+      const first = parsed.errors[0];
+      violations.push(
+        `${rel}: parse error (fail-closed): ${first?.message ?? "invalid syntax"}`,
+      );
+      continue;
+    }
+
+    let flagged = false;
+    const recordViolation = (detail: string): void => {
+      if (flagged) return;
+      flagged = true;
+      violations.push(
+        `${rel}: forbidden raw knowledge_responses.sources access outside ${ALLOWED_KNOWLEDGE_SOURCES_READER} (${detail})`,
+      );
+    };
+
+    walkAst(parsed.program, (node) => {
+      if (flagged) return;
+      if (
+        node.type === "Identifier" &&
+        node.name === "read_knowledge_response_sources_in_tx"
+      ) {
+        recordViolation("read_knowledge_response_sources_in_tx identifier");
+        return;
+      }
+      if (node.type === "Literal" && typeof node.value === "string") {
+        if (node.value.includes("read_knowledge_response_sources_in_tx")) {
+          recordViolation("read_knowledge_response_sources_in_tx literal");
+          return;
+        }
+        if (
+          /\bknowledge_responses\b/i.test(node.value) &&
+          /\bsources\b/i.test(node.value)
+        ) {
+          recordViolation("direct SQL read of knowledge_responses.sources");
+          return;
+        }
+      }
+      if (node.type === "TemplateLiteral" && Array.isArray(node.quasis)) {
+        const joined = node.quasis
+          .map((q) =>
+            isRecord(q) &&
+            isRecord(q.value) &&
+            typeof q.value.cooked === "string"
+              ? q.value.cooked
+              : "",
+          )
+          .join(" ");
+        if (joined.includes("read_knowledge_response_sources_in_tx")) {
+          recordViolation("read_knowledge_response_sources_in_tx template");
+          return;
+        }
+        if (
+          /\bknowledge_responses\b/i.test(joined) &&
+          /\bsources\b/i.test(joined)
+        ) {
+          recordViolation(
+            "direct SQL template read of knowledge_responses.sources",
+          );
+          return;
+        }
+      }
+      if (
+        node.type === "MemberExpression" &&
+        isRecord(node.object) &&
+        isRecord(node.property)
+      ) {
+        const isKnowledgeResponsesObj =
+          (node.object.type === "Identifier" &&
+            node.object.name === "knowledgeResponses") ||
+          (node.object.type === "MemberExpression" &&
+            isRecord(node.object.property) &&
+            node.object.property.type === "Identifier" &&
+            node.object.property.name === "knowledgeResponses");
+        const isSourcesProp =
+          (node.property.type === "Identifier" &&
+            node.property.name === "sources") ||
+          readStaticString(node.property) === "sources";
+        if (isKnowledgeResponsesObj && isSourcesProp) {
+          recordViolation("knowledgeResponses.sources column reference");
+        }
+      }
+    });
+  }
+  return violations;
+}
+
 export async function checkImportBoundary(
   repoRoot: string = REPO_ROOT,
   options?: { readonly requireWebBuild?: boolean | undefined },
@@ -627,6 +726,9 @@ export async function checkImportBoundary(
     if (manifest === undefined) continue;
     violations.push(
       ...scanServerEgressBoundaryAst(join(manifest.dir, "src"), repoRoot),
+    );
+    violations.push(
+      ...scanKnowledgeSourcesBoundaryAst(join(manifest.dir, "src"), repoRoot),
     );
   }
 

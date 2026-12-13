@@ -6,8 +6,10 @@ import type {
   DeliveryAdminDomainFailure,
   HandoffOperationFailure,
   IssueStreamTicketFailure,
+  KnowledgeOperationFailure,
   LoadWorkspaceShellFailure,
   MessageOperationFailure,
+  ParticipantProfileFailure,
   PostMessageFailure,
   RequestOperationFailure,
   WorkspaceOperationFailure,
@@ -75,7 +77,9 @@ export function mapDomainFailureToApiError(
     | DeliveryAdminDomainFailure
     | RequestOperationFailure
     | ArtefactOperationFailure
-    | HandoffOperationFailure,
+    | HandoffOperationFailure
+    | ParticipantProfileFailure
+    | KnowledgeOperationFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -185,6 +189,48 @@ export function mapDomainFailureToApiError(
         message: redactSecrets(error.reason),
         httpStatus: 404,
         trpcCode: "NOT_FOUND",
+      };
+    case "ParticipantUnavailable":
+      return {
+        code: "PARTICIPANT_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "KnowledgeRequestUnavailable":
+      return {
+        code: "KNOWLEDGE_REQUEST_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "ClaimCapabilityMissing":
+      return {
+        code: "CLAIM_CAPABILITY_MISSING",
+        message: redactSecrets(error.reason),
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
+      };
+    case "HandleTaken":
+      return {
+        code: "HANDLE_TAKEN",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "ClaimLeaseStale":
+      return {
+        code: "CLAIM_LEASE_STALE",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "KnowledgeRequestExpired":
+      return {
+        code: "KNOWLEDGE_REQUEST_EXPIRED",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
       };
     case "PayloadTooLarge":
       return {

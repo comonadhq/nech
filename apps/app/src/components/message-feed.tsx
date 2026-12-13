@@ -31,10 +31,12 @@ import {
 } from "../lib/m4-client-model";
 import { readApiError } from "../lib/shared";
 import {
+  buildEditMessagePatchBody,
   buildEditedMessageBlocks,
   canViewerDeleteMessage,
   parseDeleteMessageResponse,
   parseEditMessageResponse,
+  selectExplicitEditMentions,
   type WebConversationMessage,
   type WebStoredBlock,
   type WorkspaceShellView,
@@ -172,6 +174,16 @@ function renderMessageBlock(
             <span>Open handoff</span>
           </Button>
         </div>
+      );
+    case "knowledge_ref":
+      return (
+        <p
+          key={`${messageId}-${index}`}
+          data-testid="unsupported-block"
+          className="text-xs italic text-ink-muted"
+        >
+          Unsupported content block (knowledge_ref).
+        </p>
       );
     case "unsupported":
       return (
@@ -360,6 +372,7 @@ export function MessageCard({
   const [isEditing, setIsEditing] = React.useState(false);
   const [editText, setEditText] = React.useState("");
   const [editMentions, setEditMentions] = React.useState<readonly string[]>([]);
+  const [editMentionsDirty, setEditMentionsDirty] = React.useState(false);
   const [editOriginalBlocks, setEditOriginalBlocks] = React.useState<
     | readonly [
         { readonly type: "text"; readonly text: string },
@@ -376,6 +389,7 @@ export function MessageCard({
 
   React.useEffect(() => {
     setIsEditing(false);
+    setEditMentionsDirty(false);
     setEditOriginalBlocks(null);
     setEditExpectedRevision(null);
     setConfirmingDelete(false);
@@ -392,7 +406,8 @@ export function MessageCard({
     }
     const [firstText, ...restText] = textBlocks;
     setEditText(textBlocks.map((block) => block.text).join("\n"));
-    setEditMentions(message.mentions.map((mention) => mention.participantId));
+    setEditMentions(selectExplicitEditMentions(message.mentions));
+    setEditMentionsDirty(false);
     setEditOriginalBlocks(
       firstText === undefined ? null : [firstText, ...restText],
     );
@@ -426,13 +441,16 @@ export function MessageCard({
             "content-type": "application/json",
             accept: "application/json",
           },
-          body: JSON.stringify({
-            conversationId: message.conversationId,
-            messageId: message.id,
-            blocks: builtBlocks.blocks,
-            mentionParticipantIds: editMentions,
-            expectedRevision: editExpectedRevision ?? message.revisionCount,
-          }),
+          body: JSON.stringify(
+            buildEditMessagePatchBody({
+              conversationId: message.conversationId,
+              messageId: message.id,
+              blocks: builtBlocks.blocks,
+              expectedRevision: editExpectedRevision ?? message.revisionCount,
+              mentionsDirty: editMentionsDirty,
+              explicitMentionIds: editMentions,
+            }),
+          ),
         },
       );
       if (response.status === 401) {
@@ -583,7 +601,10 @@ export function MessageCard({
                 members={members}
                 selectedIds={editMentions}
                 disabled={busy}
-                onChange={setEditMentions}
+                onChange={(nextIds) => {
+                  setEditMentions(nextIds);
+                  setEditMentionsDirty(true);
+                }}
                 label="Mentions on edited message"
               />
               <div className="flex flex-wrap items-center gap-2">
@@ -602,6 +623,7 @@ export function MessageCard({
                   disabled={busy}
                   onClick={() => {
                     setIsEditing(false);
+                    setEditMentionsDirty(false);
                     setEditExpectedRevision(null);
                     setActionError(null);
                   }}

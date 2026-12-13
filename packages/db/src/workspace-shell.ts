@@ -814,6 +814,7 @@ export async function loadWorkspaceShellInTx(
         kind: messages.kind,
         requestId: messages.requestId,
         handoffId: messages.handoffId,
+        knowledgeRequestId: messages.knowledgeRequestId,
         correlationId: messages.correlationId,
         causationId: messages.causationId,
         postedAt: messages.postedAt,

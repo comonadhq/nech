@@ -114,3 +114,23 @@ _Code_: `invitations`
 A bound human decision over an exact action, parameters, and artefact hash that prevents replay and stale execution.
 _Avoid_: Manual sign-off, action confirm
 _Code_: `approvals`
+
+**Handle**:
+A workspace-unique lowercase participant address used for human-typed inline mentions and stable directory lookup alongside participant UUIDs.
+_Avoid_: Username, bot handle
+_Code_: `participants.handle`
+
+**Capability**:
+A normalized tag declared on a participant profile that describes work the participant can claim or execute.
+_Avoid_: Skill tag, agent skill
+_Code_: `participants.capabilities`
+
+**Knowledge Domain**:
+A normalized topic tag declared on a participant profile that identifies subject areas the participant can answer in Knowledge Requests.
+_Avoid_: Expertise tag, topic label
+_Code_: `participants.knowledge_domains`
+
+**Claim Lease**:
+A time-bound fenced epoch (`claim_lease_token`, `claim_lease_expires_at`) granting exclusive execution authority over an open-pool Request until completion, release, or lease expiry.
+_Avoid_: Task lock, claim timeout
+_Code_: `requests.claim_lease_token`

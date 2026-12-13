@@ -7,6 +7,7 @@ import {
   checkWorkspaceDependencyClosure,
   scanClientSourceTreeAst,
   scanDirectoryForEffectReferences,
+  scanKnowledgeSourcesBoundaryAst,
   scanNextBuildOutputs,
   scanServerEgressBoundaryAst,
   type ImportBoundaryReport,
@@ -218,6 +219,59 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
         dir,
       );
       expect(runtimeViolations).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("[control:b14-sources-single-reader] forbids raw knowledge_responses.sources access outside packages/db/src/knowledge.ts", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nech-knowledge-sources-guard-"));
+    try {
+      mkdirSync(join(dir, "packages", "db", "src"), { recursive: true });
+      mkdirSync(join(dir, "apps", "api", "src"), { recursive: true });
+
+      writeFileSync(
+        join(dir, "packages", "db", "src", "knowledge.ts"),
+        [
+          "export const read = (sql: (s: TemplateStringsArray) => unknown, knowledgeResponses: { sources: unknown }) => [",
+          "  sql`select private.read_knowledge_response_sources_in_tx(array[]::uuid[])`,",
+          "  knowledgeResponses.sources,",
+          "];",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "packages", "db", "src", "bad-rpc.ts"),
+        'export const leak = () => "select private.read_knowledge_response_sources_in_tx(array[]::uuid[])";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "apps", "api", "src", "bad-drizzle.ts"),
+        "export const leak = (knowledgeResponses: { sources: unknown }) => knowledgeResponses.sources;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "apps", "api", "src", "bad-sql.ts"),
+        "export const leak = (sql: (s: TemplateStringsArray) => unknown) => sql`select sources from public.knowledge_responses`;\n",
+        "utf8",
+      );
+
+      const dbViolations = scanKnowledgeSourcesBoundaryAst(
+        join(dir, "packages", "db", "src"),
+        dir,
+      );
+      expect(dbViolations).toHaveLength(1);
+      expect(dbViolations[0]).toContain("bad-rpc.ts");
+
+      const apiViolations = scanKnowledgeSourcesBoundaryAst(
+        join(dir, "apps", "api", "src"),
+        dir,
+      );
+      expect(apiViolations).toHaveLength(2);
+      expect(apiViolations.some((v) => v.includes("bad-drizzle.ts"))).toBe(
+        true,
+      );
+      expect(apiViolations.some((v) => v.includes("bad-sql.ts"))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

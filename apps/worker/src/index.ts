@@ -40,3 +40,11 @@ export {
   type CreateHandoffExportRuntimeOptions,
   type HandoffExportProcessRuntime,
 } from "./handoffs";
+export {
+  createConfiguredKnowledgeSweepRuntime,
+  createKnowledgeSweepRuntime,
+  KNOWLEDGE_SWEEP_TASK_MAX_DURATION_SECONDS,
+  sweepExpiredKnowledgeRequestsTask,
+  type CreateKnowledgeSweepRuntimeOptions,
+  type KnowledgeSweepProcessRuntime,
+} from "./knowledge";

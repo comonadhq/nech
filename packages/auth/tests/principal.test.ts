@@ -7,6 +7,7 @@ import {
   authenticateWebhookBinding,
   authorizeWorkerArtefactScan,
   authorizeWorkerHandoffExport,
+  authorizeWorkerKnowledgeExpiry,
   authorizeWorkerOutbox,
   authorizeWorkerRequest,
   computeSha256Hex,
@@ -30,6 +31,8 @@ import {
   parseHandoffId,
   parseHandoffItemId,
   parseHandoffTransitionId,
+  parseKnowledgeRequestId,
+  parseKnowledgeResponseId,
   parseOutboxId,
   parseParticipantId,
   parseRequestId,
@@ -42,11 +45,13 @@ import {
   type HandoffExportLookupStore,
   type HumanLookupRow,
   type HumanWorkspaceLookupRow,
+  type KnowledgeExpiryLookupStore,
   type RequestSweepLookupStore,
   type StreamTicketConsumeRow,
   type WebhookBindingLookupStore,
   type WorkerArtefactVersionLookupRow,
   type WorkerHandoffExportLookupRow,
+  type WorkerKnowledgeRequestLookupRow,
   type WorkerOutboxLookupRow,
   type WorkerRequestLookupRow,
 } from "../src/principal";
@@ -207,6 +212,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "participant-token",
       });
     }
@@ -232,6 +238,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "external-contact-token",
       });
     }
@@ -370,6 +377,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "supabase-jwt",
       });
       expect(human.value.scopes).toEqual([...PARTICIPANT_SCOPES]);
@@ -395,6 +403,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "worker-task",
       });
     }
@@ -444,6 +453,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: parsedReqId.value,
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "worker-task",
       });
     }
@@ -473,7 +483,8 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
       ok: true,
       value: [...PARTICIPANT_SCOPES],
     });
-    expect(PARTICIPANT_SCOPES.length).toBe(10);
+    expect(PARTICIPANT_SCOPES.length).toBe(14);
+    expect(PARTICIPANT_SCOPES.join(" ").length).toBe(207);
   });
 
   test("lists active workspaces for a verified human JWT and rejects invalid tokens", async () => {
@@ -996,6 +1007,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: verId,
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "worker-task",
       });
     }
@@ -1094,6 +1106,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: expId.value,
+        knowledgeRequestId: "",
         authMode: "worker-task",
       });
     }
@@ -1120,6 +1133,100 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     ).toEqual({
       ok: false,
       error: { _tag: "Forbidden", reason: "handoff export row not found" },
+    });
+  });
+
+  test("[control:b14-worker-auth] parses Knowledge IDs and seals sweep-expired-knowledge-requests WorkerPrincipal", async () => {
+    const wsA = parseWorkspaceId(WORKSPACE_A);
+    const wsB = parseWorkspaceId(WORKSPACE_B);
+    const krId = parseKnowledgeRequestId(
+      "eeeeeeee-5555-4555-8555-555555555555",
+    );
+    const krespId = parseKnowledgeResponseId(
+      "ffffffff-6666-4666-8666-666666666666",
+    );
+    expect(wsA.ok && wsB.ok && krId.ok && krespId.ok).toBe(true);
+    if (!wsA.ok || !wsB.ok || !krId.ok || !krespId.ok) {
+      return;
+    }
+
+    expect(parseKnowledgeRequestId("bad").ok).toBe(false);
+    expect(parseKnowledgeResponseId("bad").ok).toBe(false);
+
+    const knowledgeStore: KnowledgeExpiryLookupStore = {
+      async lookupKnowledgeRequestForWorker(_workspaceId, knowledgeRequestId) {
+        if (knowledgeRequestId !== krId.value) {
+          return { ok: true, value: undefined };
+        }
+        const row: WorkerKnowledgeRequestLookupRow = {
+          workspaceId: WORKSPACE_A,
+          knowledgeRequestId: krId.value,
+        };
+        return { ok: true, value: row };
+      },
+    };
+
+    const workerPrincipal = await authorizeWorkerKnowledgeExpiry(
+      knowledgeStore,
+      wsA.value,
+      krId.value,
+    );
+    expect(workerPrincipal.ok).toBe(true);
+    if (workerPrincipal.ok) {
+      expect(isVerifiedPrincipal(workerPrincipal.value)).toBe(true);
+      expect(
+        isVerifiedPrincipal({
+          ...workerPrincipal.value,
+          workspaceId: wsB.value,
+        }),
+      ).toBe(false);
+      expect(workerPrincipal.value.task).toBe(
+        "sweep-expired-knowledge-requests",
+      );
+      expect(toRlsBinding(workerPrincipal.value)).toEqual({
+        role: "nech_worker",
+        workspaceId: wsA.value,
+        principalKind: "worker",
+        participantId: "",
+        userId: "",
+        credentialId: "",
+        connectionId: "",
+        contactId: "",
+        outboxId: "",
+        requestId: "",
+        artefactVersionId: "",
+        handoffExportId: "",
+        knowledgeRequestId: krId.value,
+        authMode: "worker-task",
+      });
+    }
+
+    expect(
+      await authorizeWorkerKnowledgeExpiry(
+        knowledgeStore,
+        wsB.value,
+        krId.value,
+      ),
+    ).toEqual({
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "knowledge request workspace mismatch",
+      },
+    });
+    expect(
+      await authorizeWorkerKnowledgeExpiry(
+        {
+          async lookupKnowledgeRequestForWorker() {
+            return { ok: true, value: undefined };
+          },
+        },
+        wsA.value,
+        krId.value,
+      ),
+    ).toEqual({
+      ok: false,
+      error: { _tag: "Forbidden", reason: "knowledge request row not found" },
     });
   });
 });

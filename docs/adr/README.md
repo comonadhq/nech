@@ -1,17 +1,18 @@
 # Architecture decision records
 
-| Number                                                               | Title                                                                                                   | Status   |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------- |
-| [0001](./0001-agpl-license-and-permissive-dependencies.md)           | Nech ships under AGPL-3.0 with MIT SDK packages and permissive dependencies                             | Accepted |
-| [0002](./0002-workspace-isolation-and-sql-first-schema.md)           | Workspaces isolate data through SQL-first migrations, RLS, and one membership table                     | Accepted |
-| [0003](./0003-effect-v4-domain-core-and-all-doors-hono-api.md)       | Effect 4 runs domain logic behind an all-doors Hono API and Node 22 workers                             | Accepted |
-| [0004](./0004-ui-sdk-primitives-and-vercel-fly-split.md)             | Web UI runs on UI SDK and Next.js on Vercel while API runs on Fly.io                                    | Accepted |
-| [0005](./0005-credential-lookup-and-revoke-write-locking.md)         | Restricted credential lookup and row locks linearize revocation with writes                             | Accepted |
-| [0006](./0006-atomic-connection-scoped-webhook-replays.md)           | Atomic connection-scoped replay records guard webhook intake across restarts                            | Accepted |
-| [0007](./0007-api-sse-realtime-and-scoped-stream-tickets.md)         | Realtime updates stream over API SSE with PostgreSQL notifications and scoped tickets                   | Accepted |
-| [0008](./0008-encrypted-connection-secrets-and-pinned-egress.md)     | Encrypted connection secrets, overlap rotation, and pinned HTTPS egress protect M3 connectivity         | Accepted |
-| [0009](./0009-leased-outbox-fencing-and-serialized-inbox-cursors.md) | Leased per-delivery outbox fencing and serialized inbox cursors protect M3 delivery and offline polling | Accepted |
-| [0010](./0010-mcp-oauth-pkce-and-admin-connections-ui.md)            | Nech-hosted MCP OAuth 2.1 PKCE and admin Connections UI close M3 connectivity                           | Accepted |
-| [0011](./0011-request-state-machine-and-correlated-messages.md)      | Atomic request state machine, correlated messages, and granular scopes start M4                         | Accepted |
-| [0012](./0012-private-artefacts-quarantine-and-revocation.md)        | Private artefacts, quarantine scanning, and instant revocation advance M4                               | Accepted |
-| [0013](./0013-portable-handoffs-zip-exports-and-m4-ui.md)            | Portable handoffs, deterministic ZIP exports, and M4 web views complete M4                              | Accepted |
+| Number                                                                 | Title                                                                                                   | Status   |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------- |
+| [0001](./0001-agpl-license-and-permissive-dependencies.md)             | Nech ships under AGPL-3.0 with MIT SDK packages and permissive dependencies                             | Accepted |
+| [0002](./0002-workspace-isolation-and-sql-first-schema.md)             | Workspaces isolate data through SQL-first migrations, RLS, and one membership table                     | Accepted |
+| [0003](./0003-effect-v4-domain-core-and-all-doors-hono-api.md)         | Effect 4 runs domain logic behind an all-doors Hono API and Node 22 workers                             | Accepted |
+| [0004](./0004-ui-sdk-primitives-and-vercel-fly-split.md)               | Web UI runs on UI SDK and Next.js on Vercel while API runs on Fly.io                                    | Accepted |
+| [0005](./0005-credential-lookup-and-revoke-write-locking.md)           | Restricted credential lookup and row locks linearize revocation with writes                             | Accepted |
+| [0006](./0006-atomic-connection-scoped-webhook-replays.md)             | Atomic connection-scoped replay records guard webhook intake across restarts                            | Accepted |
+| [0007](./0007-api-sse-realtime-and-scoped-stream-tickets.md)           | Realtime updates stream over API SSE with PostgreSQL notifications and scoped tickets                   | Accepted |
+| [0008](./0008-encrypted-connection-secrets-and-pinned-egress.md)       | Encrypted connection secrets, overlap rotation, and pinned HTTPS egress protect M3 connectivity         | Accepted |
+| [0009](./0009-leased-outbox-fencing-and-serialized-inbox-cursors.md)   | Leased per-delivery outbox fencing and serialized inbox cursors protect M3 delivery and offline polling | Accepted |
+| [0010](./0010-mcp-oauth-pkce-and-admin-connections-ui.md)              | Nech-hosted MCP OAuth 2.1 PKCE and admin Connections UI close M3 connectivity                           | Accepted |
+| [0011](./0011-request-state-machine-and-correlated-messages.md)        | Atomic request state machine, correlated messages, and granular scopes start M4                         | Accepted |
+| [0012](./0012-private-artefacts-quarantine-and-revocation.md)          | Private artefacts, quarantine scanning, and instant revocation advance M4                               | Accepted |
+| [0013](./0013-portable-handoffs-zip-exports-and-m4-ui.md)              | Portable handoffs, deterministic ZIP exports, and M4 web views complete M4                              | Accepted |
+| [0014](./0014-knowledge-requests-profiles-mentions-and-pool-claims.md) | Knowledge requests, participant profiles, inline mentions, and leased pool claims start M5              | Accepted |

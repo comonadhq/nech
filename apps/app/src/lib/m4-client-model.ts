@@ -65,6 +65,9 @@ const REQUEST_ACTION_SET: Readonly<Record<RequestAction, true>> = {
   fail: true,
   cancel: true,
   expire: true,
+  claim: true,
+  release: true,
+  lease_expire: true,
 };
 
 const SCAN_STATUS_SET: Readonly<Record<ArtefactScanStatus, true>> = {
@@ -220,6 +223,27 @@ function isConversationKind(
   );
 }
 
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+function parseRequestLease(
+  raw: unknown,
+): RequestSummaryDto["lease"] | undefined {
+  if (raw === null) return null;
+  if (
+    !isRecord(raw) ||
+    !isPositiveInt(raw.token) ||
+    !isNullableString(raw.expiresAt)
+  ) {
+    return undefined;
+  }
+  return {
+    token: raw.token,
+    expiresAt: raw.expiresAt,
+  };
+}
+
 export function parseRequestSummary(
   raw: unknown,
 ): RequestSummaryDto | undefined {
@@ -228,7 +252,9 @@ export function parseRequestSummary(
     typeof raw.id !== "string" ||
     typeof raw.conversationId !== "string" ||
     typeof raw.requesterParticipantId !== "string" ||
-    typeof raw.assigneeParticipantId !== "string" ||
+    !isNullableString(raw.assigneeParticipantId) ||
+    typeof raw.claimable !== "boolean" ||
+    !isStringArray(raw.requiredCapabilities) ||
     typeof raw.title !== "string" ||
     !isRequestStatus(raw.status) ||
     !isAwaiting(raw.awaiting) ||
@@ -243,11 +269,18 @@ export function parseRequestSummary(
   ) {
     return undefined;
   }
+  const lease = parseRequestLease(raw.lease);
+  if (lease === undefined) {
+    return undefined;
+  }
   return {
     id: raw.id,
     conversationId: raw.conversationId,
     requesterParticipantId: raw.requesterParticipantId,
     assigneeParticipantId: raw.assigneeParticipantId,
+    claimable: raw.claimable,
+    requiredCapabilities: [...raw.requiredCapabilities],
+    lease,
     title: raw.title,
     status: raw.status,
     awaiting: raw.awaiting,
@@ -298,6 +331,7 @@ function parseRequestTransition(
     !isNullableString(raw.messageId) ||
     !isNullableString(raw.responseId) ||
     !isNullableString(raw.note) ||
+    (raw.leaseToken !== null && !isPositiveInt(raw.leaseToken)) ||
     typeof raw.viaAdmin !== "boolean" ||
     typeof raw.occurredAt !== "string"
   ) {
@@ -313,6 +347,7 @@ function parseRequestTransition(
     actorParticipantId: raw.actorParticipantId,
     awaitingAfter: raw.awaitingAfter,
     expiryTrigger: raw.expiryTrigger,
+    leaseToken: raw.leaseToken,
     messageId: raw.messageId,
     responseId: raw.responseId,
     note: raw.note,

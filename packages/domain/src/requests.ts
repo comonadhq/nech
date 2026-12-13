@@ -32,11 +32,16 @@ import {
   RequestStatusSchema,
   SequenceStringSchema,
   StorageUnavailable,
+  TagSchema,
   Unauthenticated,
   UuidStringSchema,
   type RequestAction,
   type RequestStatus,
 } from "./messaging";
+import {
+  MAX_REQUEST_REQUIRED_CAPABILITIES,
+  normalizeTags,
+} from "./participant-profiles";
 
 export {
   REQUEST_ACTION_VALUES,
@@ -50,6 +55,9 @@ export {
 export const MIN_REQUEST_TTL_SECONDS = 60;
 export const DEFAULT_REQUEST_TTL_SECONDS = 259_200;
 export const MAX_REQUEST_TTL_SECONDS = 2_592_000;
+export const MIN_REQUEST_CLAIM_LEASE_SECONDS = 60;
+export const DEFAULT_REQUEST_CLAIM_LEASE_SECONDS = 900;
+export const MAX_REQUEST_CLAIM_LEASE_SECONDS = 3_600;
 export const MAX_REQUEST_TITLE_CODE_POINTS = 200;
 export const MAX_REQUEST_BODY_CODE_POINTS = 12_000;
 export const MAX_REQUEST_RESPONSE_TEXT_CODE_POINTS = 12_000;
@@ -97,6 +105,8 @@ export const REQUEST_PARTICIPANT_TRANSITION_ACTION_VALUES = [
   "return",
   "fail",
   "cancel",
+  "claim",
+  "release",
 ] as const;
 export type RequestParticipantTransitionAction =
   (typeof REQUEST_PARTICIPANT_TRANSITION_ACTION_VALUES)[number];
@@ -110,6 +120,7 @@ export type RequestAwaiting = (typeof REQUEST_AWAITING_VALUES)[number];
 export const REQUEST_ACTOR_ROLE_VALUES = [
   "requester",
   "assignee",
+  "candidate",
   "admin",
   "system",
 ] as const;
@@ -135,6 +146,7 @@ export const REQUEST_LIST_ROLE_VALUES = [
   "assignee",
   "requester",
   "any",
+  "claimable",
 ] as const;
 export const RequestListRoleSchema = Schema.Literals([
   ...REQUEST_LIST_ROLE_VALUES,
@@ -152,12 +164,34 @@ export const RequestListStatusFilterSchema = Schema.Literals([
 export type RequestListStatusFilter =
   (typeof REQUEST_LIST_STATUS_FILTER_VALUES)[number];
 
+export interface RequestLeaseSnapshot {
+  readonly token: number;
+  readonly expiresAt: Date | null;
+}
+
+export interface ActivePoolClaim {
+  readonly assigneeParticipantId: ParticipantId;
+  readonly leaseToken: number;
+  readonly leaseExpiresAt: Date | null;
+}
+
+export type RequestAssignment =
+  | {
+      readonly kind: "directed";
+      readonly assigneeParticipantId: ParticipantId;
+    }
+  | {
+      readonly kind: "pool";
+      readonly requiredCapabilities: readonly string[];
+      readonly claim: ActivePoolClaim | null;
+    };
+
 export interface RequestAggregate {
   readonly id: RequestId;
   readonly workspaceId: WorkspaceId;
   readonly conversationId: ConversationId;
   readonly requesterParticipantId: ParticipantId;
-  readonly assigneeParticipantId: ParticipantId;
+  readonly assignment: RequestAssignment;
   readonly title: string;
   readonly body: string;
   readonly input: Readonly<Record<string, unknown>>;
@@ -178,6 +212,7 @@ export interface RequestTransitionCheck {
   readonly actorRole: RequestActorRole;
   readonly requiresReview: boolean;
   readonly awaiting: RequestAwaiting | null;
+  readonly claimable: boolean;
 }
 
 export type RequestTransitionVerdict =
@@ -244,7 +279,8 @@ export function isRequestOverdue(
 export function nextRequestState(
   check: RequestTransitionCheck,
 ): RequestTransitionVerdict {
-  const { fromStatus, action, actorRole, requiresReview, awaiting } = check;
+  const { fromStatus, action, actorRole, requiresReview, awaiting, claimable } =
+    check;
 
   if (action === "create") {
     return { allowed: false, errorCode: "invalid_transition" };
@@ -256,7 +292,13 @@ export function nextRequestState(
     case "ask_input":
     case "respond":
     case "fail":
+    case "release":
       if (actorRole !== "assignee") {
+        return { allowed: false, errorCode: "forbidden_actor" };
+      }
+      break;
+    case "claim":
+      if (actorRole !== "candidate") {
         return { allowed: false, errorCode: "forbidden_actor" };
       }
       break;
@@ -273,6 +315,7 @@ export function nextRequestState(
       }
       break;
     case "expire":
+    case "lease_expire":
       if (actorRole !== "system") {
         return { allowed: false, errorCode: "forbidden_actor" };
       }
@@ -287,6 +330,15 @@ export function nextRequestState(
     return { allowed: false, errorCode: "invalid_transition" };
   }
   if (fromStatus === "submitted" && !requiresReview) {
+    return { allowed: false, errorCode: "invalid_transition" };
+  }
+  if (claimable && (action === "accept" || action === "decline")) {
+    return { allowed: false, errorCode: "invalid_transition" };
+  }
+  if (
+    !claimable &&
+    (action === "claim" || action === "release" || action === "lease_expire")
+  ) {
     return { allowed: false, errorCode: "invalid_transition" };
   }
 
@@ -309,7 +361,18 @@ export function nextRequestState(
             needsCounterpartActive: false,
             messageKind: "event",
           };
+        case "claim":
+          return {
+            allowed: true,
+            toStatus: "accepted",
+            awaitingAfter: null,
+            needsCounterpartActive: true,
+            messageKind: "event",
+          };
         case "respond":
+          if (claimable) {
+            return { allowed: false, errorCode: "invalid_transition" };
+          }
           return requiresReview
             ? {
                 allowed: true,
@@ -346,6 +409,8 @@ export function nextRequestState(
         case "complete":
         case "return":
         case "fail":
+        case "release":
+        case "lease_expire":
           return { allowed: false, errorCode: "invalid_transition" };
         default: {
           const unhandled: never = action;
@@ -387,6 +452,22 @@ export function nextRequestState(
             needsCounterpartActive: false,
             messageKind: "event",
           };
+        case "release":
+          return {
+            allowed: true,
+            toStatus: "requested",
+            awaitingAfter: null,
+            needsCounterpartActive: false,
+            messageKind: "event",
+          };
+        case "lease_expire":
+          return {
+            allowed: true,
+            toStatus: "requested",
+            awaitingAfter: null,
+            needsCounterpartActive: false,
+            messageKind: null,
+          };
         case "cancel":
           return {
             allowed: true,
@@ -405,6 +486,7 @@ export function nextRequestState(
           };
         case "accept":
         case "decline":
+        case "claim":
         case "provide_input":
         case "complete":
         case "return":
@@ -429,6 +511,9 @@ export function nextRequestState(
             messageKind: "event",
           };
         case "respond":
+          if (claimable && awaiting !== "assignee") {
+            return { allowed: false, errorCode: "invalid_transition" };
+          }
           return requiresReview
             ? {
                 allowed: true,
@@ -445,12 +530,37 @@ export function nextRequestState(
                 messageKind: "response",
               };
         case "fail":
+          if (claimable && awaiting !== "assignee") {
+            return { allowed: false, errorCode: "invalid_transition" };
+          }
           return {
             allowed: true,
             toStatus: "failed",
             awaitingAfter: null,
             needsCounterpartActive: false,
             messageKind: "event",
+          };
+        case "release":
+          if (awaiting !== "assignee") {
+            return { allowed: false, errorCode: "invalid_transition" };
+          }
+          return {
+            allowed: true,
+            toStatus: "requested",
+            awaitingAfter: null,
+            needsCounterpartActive: false,
+            messageKind: "event",
+          };
+        case "lease_expire":
+          if (awaiting !== "assignee") {
+            return { allowed: false, errorCode: "invalid_transition" };
+          }
+          return {
+            allowed: true,
+            toStatus: "requested",
+            awaitingAfter: null,
+            needsCounterpartActive: false,
+            messageKind: null,
           };
         case "cancel":
           return {
@@ -470,6 +580,7 @@ export function nextRequestState(
           };
         case "accept":
         case "decline":
+        case "claim":
         case "ask_input":
         case "complete":
         case "return":
@@ -508,6 +619,9 @@ export function nextRequestState(
           };
         case "accept":
         case "decline":
+        case "claim":
+        case "release":
+        case "lease_expire":
         case "ask_input":
         case "provide_input":
         case "respond":
@@ -546,6 +660,16 @@ export class RequestExpired extends Data.TaggedError("RequestExpired")<{
   readonly reason: string;
 }> {}
 
+export class ClaimLeaseStale extends Data.TaggedError("ClaimLeaseStale")<{
+  readonly reason: string;
+}> {}
+
+export class ClaimCapabilityMissing extends Data.TaggedError(
+  "ClaimCapabilityMissing",
+)<{
+  readonly reason: string;
+}> {}
+
 export type RequestOperationFailure =
   | InvalidInput
   | Unauthenticated
@@ -555,6 +679,8 @@ export type RequestOperationFailure =
   | RequestUnavailable
   | InvalidTransition
   | RequestExpired
+  | ClaimLeaseStale
+  | ClaimCapabilityMissing
   | IdempotencyConflict
   | Conflict
   | OutputEncodingFailure
@@ -612,13 +738,31 @@ const RequestTtlSecondsSchema = Schema.Int.check(
   Schema.isLessThanOrEqualTo(MAX_REQUEST_TTL_SECONDS),
 );
 
+const RequestClaimLeaseSecondsSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(MIN_REQUEST_CLAIM_LEASE_SECONDS),
+  Schema.isLessThanOrEqualTo(MAX_REQUEST_CLAIM_LEASE_SECONDS),
+);
+
+const PositiveLeaseTokenSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(1),
+  Schema.isLessThanOrEqualTo(MAX_INT4),
+);
+
 const JsonObjectSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+export const RequestLeaseWireSchema = Schema.Struct({
+  token: NonNegativeIntSchema,
+  expiresAt: Schema.NullOr(IsoUtcTimestampSchema),
+});
 
 export const RequestSummarySchema = Schema.Struct({
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
   requesterParticipantId: UuidStringSchema,
-  assigneeParticipantId: UuidStringSchema,
+  assigneeParticipantId: Schema.NullOr(UuidStringSchema),
+  claimable: Schema.Boolean,
+  requiredCapabilities: Schema.Array(TagSchema),
+  lease: Schema.NullOr(RequestLeaseWireSchema),
   title: Schema.String,
   status: RequestStatusSchema,
   awaiting: Schema.NullOr(RequestAwaitingSchema),
@@ -636,7 +780,10 @@ export const RequestDetailSchema = Schema.Struct({
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
   requesterParticipantId: UuidStringSchema,
-  assigneeParticipantId: UuidStringSchema,
+  assigneeParticipantId: Schema.NullOr(UuidStringSchema),
+  claimable: Schema.Boolean,
+  requiredCapabilities: Schema.Array(TagSchema),
+  lease: Schema.NullOr(RequestLeaseWireSchema),
   title: Schema.String,
   body: Schema.String,
   input: JsonObjectSchema,
@@ -663,6 +810,7 @@ export const RequestTransitionWireSchema = Schema.Struct({
   actorParticipantId: Schema.NullOr(UuidStringSchema),
   viaAdmin: Schema.Boolean,
   expiryTrigger: Schema.NullOr(RequestExpiryTriggerSchema),
+  leaseToken: Schema.NullOr(NonNegativeIntSchema),
   messageId: Schema.NullOr(UuidStringSchema),
   responseId: Schema.NullOr(UuidStringSchema),
   note: Schema.NullOr(Schema.String),
@@ -680,7 +828,13 @@ export const RequestResponseWireSchema = Schema.Struct({
 
 export const CreateRequestInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
-  assigneeParticipantId: UuidStringSchema,
+  assigneeParticipantId: Schema.optionalKey(UuidStringSchema),
+  claimable: Schema.optionalKey(Schema.Boolean),
+  requiredCapabilities: Schema.optionalKey(
+    Schema.Array(Schema.String).check(
+      Schema.isMaxLength(MAX_REQUEST_REQUIRED_CAPABILITIES * 2),
+    ),
+  ),
   title: RequestTitleSchema,
   body: RequestBodySchema,
   input: Schema.optionalKey(JsonObjectSchema),
@@ -702,6 +856,7 @@ export const ListRequestsInputSchema = Schema.Struct({
   role: Schema.optionalKey(RequestListRoleSchema),
   status: Schema.optionalKey(RequestListStatusFilterSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
+  matchCapabilities: Schema.optionalKey(Schema.Boolean),
   cursor: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
   ),
@@ -745,6 +900,7 @@ export const AskRequestInputInputSchema = Schema.Struct({
   requestId: UuidStringSchema,
   idempotencyKey: RequestIdempotencyKeySchema,
   question: RequestNoteSchema,
+  leaseToken: Schema.optionalKey(PositiveLeaseTokenSchema),
 });
 
 export const ProvideRequestInputInputSchema = Schema.Struct({
@@ -758,6 +914,7 @@ export const RespondToRequestInputSchema = Schema.Struct({
   idempotencyKey: RequestIdempotencyKeySchema,
   text: RequestResponseTextSchema,
   data: Schema.optionalKey(JsonObjectSchema),
+  leaseToken: Schema.optionalKey(PositiveLeaseTokenSchema),
 });
 
 export const CompleteRequestInputSchema = Schema.Struct({
@@ -777,10 +934,45 @@ export const FailRequestInputSchema = Schema.Struct({
   requestId: UuidStringSchema,
   idempotencyKey: RequestIdempotencyKeySchema,
   reason: Schema.optionalKey(RequestNoteSchema),
+  leaseToken: Schema.optionalKey(PositiveLeaseTokenSchema),
 });
 
 export const CancelRequestInputSchema = Schema.Struct({
   requestId: UuidStringSchema,
+  idempotencyKey: RequestIdempotencyKeySchema,
+  reason: Schema.optionalKey(RequestNoteSchema),
+});
+
+export const ClaimRequestInputSchema = Schema.Struct({
+  requestId: UuidStringSchema,
+  idempotencyKey: RequestIdempotencyKeySchema,
+  leaseSeconds: Schema.optionalKey(RequestClaimLeaseSecondsSchema),
+});
+
+export const ClaimRequestResponseSchema = Schema.Struct({
+  request: RequestSummarySchema,
+  transitionSeq: NonNegativeIntSchema,
+  messageId: Schema.NullOr(UuidStringSchema),
+  claimedLeaseToken: PositiveLeaseTokenSchema,
+  claimedLeaseExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
+  replayed: Schema.Boolean,
+});
+
+export const RenewRequestLeaseInputSchema = Schema.Struct({
+  requestId: UuidStringSchema,
+  leaseToken: PositiveLeaseTokenSchema,
+  leaseSeconds: Schema.optionalKey(RequestClaimLeaseSecondsSchema),
+});
+
+export const RenewRequestLeaseResponseSchema = Schema.Struct({
+  requestId: UuidStringSchema,
+  leaseToken: PositiveLeaseTokenSchema,
+  leaseExpiresAt: IsoUtcTimestampSchema,
+});
+
+export const ReleaseRequestInputSchema = Schema.Struct({
+  requestId: UuidStringSchema,
+  leaseToken: PositiveLeaseTokenSchema,
   idempotencyKey: RequestIdempotencyKeySchema,
   reason: Schema.optionalKey(RequestNoteSchema),
 });
@@ -806,6 +998,9 @@ export const AdminCancelRequestResponseSchema = Schema.Struct({
   replayed: Schema.Boolean,
 });
 
+export type RequestLeaseWire = Schema.Schema.Type<
+  typeof RequestLeaseWireSchema
+>;
 export type RequestSummaryWire = Schema.Schema.Type<
   typeof RequestSummarySchema
 >;
@@ -860,6 +1055,21 @@ export type FailRequestInput = Schema.Schema.Type<
 >;
 export type CancelRequestInput = Schema.Schema.Type<
   typeof CancelRequestInputSchema
+>;
+export type ClaimRequestInput = Schema.Schema.Type<
+  typeof ClaimRequestInputSchema
+>;
+export type ClaimRequestResponse = Schema.Schema.Type<
+  typeof ClaimRequestResponseSchema
+>;
+export type RenewRequestLeaseInput = Schema.Schema.Type<
+  typeof RenewRequestLeaseInputSchema
+>;
+export type RenewRequestLeaseResponse = Schema.Schema.Type<
+  typeof RenewRequestLeaseResponseSchema
+>;
+export type ReleaseRequestInput = Schema.Schema.Type<
+  typeof ReleaseRequestInputSchema
 >;
 export type TransitionRequestResponse = Schema.Schema.Type<
   typeof TransitionRequestResponseSchema
@@ -979,10 +1189,23 @@ function validateJsonObjectSize(
   return { ok: true, value: obj };
 }
 
+export type CreateRequestAssignmentCommand =
+  | {
+      readonly kind: "directed";
+      readonly assigneeParticipantId: ParticipantId;
+    }
+  | {
+      readonly kind: "pool";
+      readonly requiredCapabilities: readonly string[];
+    };
+
 export interface CreateRequestCommand {
   readonly _tag: "CreateRequestCommand";
   readonly conversationId: ConversationId;
-  readonly assigneeParticipantId: ParticipantId;
+  readonly assignment: CreateRequestAssignmentCommand;
+  readonly assigneeParticipantId: ParticipantId | null;
+  readonly claimable: boolean;
+  readonly requiredCapabilities: readonly string[];
   readonly title: string;
   readonly body: string;
   readonly input: Readonly<Record<string, unknown>>;
@@ -998,6 +1221,7 @@ export interface ListRequestsQuery {
   readonly role: RequestListRole;
   readonly status: RequestListStatusFilter | undefined;
   readonly conversationId: ConversationId | undefined;
+  readonly matchCapabilities: boolean;
   readonly cursor: RequestListCursor | undefined;
   readonly limit: number;
 }
@@ -1016,6 +1240,15 @@ export interface TransitionRequestCommand {
   readonly responseText: string | null;
   readonly responseData: Readonly<Record<string, unknown>> | null;
   readonly expiresInSeconds: number | null;
+  readonly leaseToken: number | null;
+  readonly leaseSeconds: number | null;
+}
+
+export interface RenewRequestLeaseCommand {
+  readonly _tag: "RenewRequestLeaseCommand";
+  readonly requestId: RequestId;
+  readonly leaseToken: number;
+  readonly leaseSeconds: number | null;
 }
 
 export interface AdminCancelRequestCommand {
@@ -1029,7 +1262,10 @@ export interface RequestSummarySnapshot {
   readonly id: RequestId;
   readonly conversationId: ConversationId;
   readonly requesterParticipantId: ParticipantId;
-  readonly assigneeParticipantId: ParticipantId;
+  readonly assigneeParticipantId: ParticipantId | null;
+  readonly claimable: boolean;
+  readonly requiredCapabilities: readonly string[];
+  readonly lease: RequestLeaseSnapshot | null;
   readonly title: string;
   readonly status: RequestStatus;
   readonly awaiting: RequestAwaiting | null;
@@ -1058,6 +1294,7 @@ export interface RequestTransitionSnapshot {
   readonly actorParticipantId: ParticipantId | null;
   readonly viaAdmin: boolean;
   readonly expiryTrigger: RequestExpiryTrigger | null;
+  readonly leaseToken: number | null;
   readonly messageId: MessageId | null;
   readonly responseId: RequestResponseId | null;
   readonly note: string | null;
@@ -1100,7 +1337,25 @@ export interface TransitionedRequestSnapshot {
   readonly messageId: MessageId | null;
   readonly outboxId: OutboxId | null;
   readonly responseId: RequestResponseId | null;
+  readonly claimedLeaseToken?: number | null | undefined;
+  readonly claimedLeaseExpiresAt?: Date | null | undefined;
   readonly replayed: boolean;
+}
+
+export interface ClaimedRequestSnapshot {
+  readonly request: RequestSummarySnapshot;
+  readonly transitionSeq: number;
+  readonly messageId: MessageId | null;
+  readonly outboxId: OutboxId | null;
+  readonly claimedLeaseToken: number;
+  readonly claimedLeaseExpiresAt: Date | null;
+  readonly replayed: boolean;
+}
+
+export interface RenewedRequestLeaseSnapshot {
+  readonly requestId: RequestId;
+  readonly leaseToken: number;
+  readonly leaseExpiresAt: Date;
 }
 
 export interface AdminCancelledRequestSnapshot {
@@ -1121,6 +1376,7 @@ export interface DueRequestRow {
 export interface RequestSweepResult {
   readonly scanned: number;
   readonly expired: number;
+  readonly leaseReleased: number;
   readonly busy: number;
   readonly notDue: number;
   readonly alreadyTerminal: number;
@@ -1149,16 +1405,59 @@ export function parseCreateRequestCommand(
   if (!conversationId.ok) {
     return failInvalid("invalid conversationId");
   }
-  const assigneeParticipantId = parseParticipantId(input.assigneeParticipantId);
-  if (!assigneeParticipantId.ok) {
-    return failInvalid("invalid assigneeParticipantId");
+
+  const claimable = input.claimable ?? false;
+  let assignment: CreateRequestAssignmentCommand;
+  let assigneeParticipantId: ParticipantId | null = null;
+  let requiredCapabilities: readonly string[] = [];
+
+  if (claimable) {
+    if (input.assigneeParticipantId !== undefined) {
+      return failInvalid(
+        "assigneeParticipantId must be omitted when claimable is true",
+      );
+    }
+    if (input.requiredCapabilities !== undefined) {
+      const normalizedCaps = normalizeTags(
+        input.requiredCapabilities,
+        MAX_REQUEST_REQUIRED_CAPABILITIES,
+        "requiredCapabilities",
+      );
+      if (!normalizedCaps.ok) return failInvalid(normalizedCaps.error);
+      requiredCapabilities = normalizedCaps.value;
+    }
+    assignment = { kind: "pool", requiredCapabilities };
+  } else {
+    if (input.assigneeParticipantId === undefined) {
+      return failInvalid(
+        "assigneeParticipantId is required when claimable is false",
+      );
+    }
+    if (
+      input.requiredCapabilities !== undefined &&
+      input.requiredCapabilities.length > 0
+    ) {
+      return failInvalid(
+        "requiredCapabilities is only allowed when claimable is true",
+      );
+    }
+    const parsedAssignee = parseParticipantId(input.assigneeParticipantId);
+    if (!parsedAssignee.ok) {
+      return failInvalid("invalid assigneeParticipantId");
+    }
+    if (
+      requesterParticipantId !== undefined &&
+      requesterParticipantId === parsedAssignee.value
+    ) {
+      return failInvalid("assigneeParticipantId must differ from requester");
+    }
+    assigneeParticipantId = parsedAssignee.value;
+    assignment = {
+      kind: "directed",
+      assigneeParticipantId: parsedAssignee.value,
+    };
   }
-  if (
-    requesterParticipantId !== undefined &&
-    requesterParticipantId === assigneeParticipantId.value
-  ) {
-    return failInvalid("assigneeParticipantId must differ from requester");
-  }
+
   const idempotencyKey = parseIdempotencyKey(input.idempotencyKey);
   if (!idempotencyKey.ok) {
     return failInvalid(idempotencyKey.error);
@@ -1215,7 +1514,10 @@ export function parseCreateRequestCommand(
   return Effect.succeed({
     _tag: "CreateRequestCommand",
     conversationId: conversationId.value,
-    assigneeParticipantId: assigneeParticipantId.value,
+    assignment,
+    assigneeParticipantId,
+    claimable,
+    requiredCapabilities,
     title,
     body: input.body,
     input: checkedInput.value,
@@ -1256,6 +1558,7 @@ export function parseListRequestsQuery(
     role,
     status: input.status,
     conversationId,
+    matchCapabilities: input.matchCapabilities ?? false,
     cursor,
     limit,
   });
@@ -1287,6 +1590,33 @@ function parseTransitionIds(
     ok: true,
     value: { requestId: requestId.value, idempotencyKey: idempotencyKey.value },
   };
+}
+
+function validateOptionalLeaseToken(
+  raw: number | undefined,
+): Result<number | null, string> {
+  if (raw === undefined) return { ok: true, value: null };
+  if (!Number.isSafeInteger(raw) || raw < 1 || raw > MAX_INT4) {
+    return { ok: false, error: "leaseToken must be a positive integer" };
+  }
+  return { ok: true, value: raw };
+}
+
+function validateOptionalLeaseSeconds(
+  raw: number | undefined,
+): Result<number | null, string> {
+  if (raw === undefined) return { ok: true, value: null };
+  if (
+    !Number.isSafeInteger(raw) ||
+    raw < MIN_REQUEST_CLAIM_LEASE_SECONDS ||
+    raw > MAX_REQUEST_CLAIM_LEASE_SECONDS
+  ) {
+    return {
+      ok: false,
+      error: `leaseSeconds must be between ${MIN_REQUEST_CLAIM_LEASE_SECONDS} and ${MAX_REQUEST_CLAIM_LEASE_SECONDS}`,
+    };
+  }
+  return { ok: true, value: raw };
 }
 
 function validateOptionalNote(
@@ -1334,6 +1664,8 @@ export function parseAcceptRequestCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds: null,
+    leaseToken: null,
+    leaseSeconds: null,
   });
 }
 
@@ -1353,6 +1685,8 @@ export function parseDeclineRequestCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds: null,
+    leaseToken: null,
+    leaseSeconds: null,
   });
 }
 
@@ -1363,6 +1697,8 @@ export function parseAskRequestInputCommand(
   if (!ids.ok) return failInvalid(ids.error);
   const question = validateRequiredNote(input.question, "question");
   if (!question.ok) return failInvalid(question.error);
+  const leaseToken = validateOptionalLeaseToken(input.leaseToken);
+  if (!leaseToken.ok) return failInvalid(leaseToken.error);
   return Effect.succeed({
     _tag: "TransitionRequestCommand",
     requestId: ids.value.requestId,
@@ -1372,6 +1708,8 @@ export function parseAskRequestInputCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds: null,
+    leaseToken: leaseToken.value,
+    leaseSeconds: null,
   });
 }
 
@@ -1391,6 +1729,8 @@ export function parseProvideRequestInputCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds: null,
+    leaseToken: null,
+    leaseSeconds: null,
   });
 }
 
@@ -1415,6 +1755,8 @@ export function parseRespondToRequestCommand(
     "data",
   );
   if (!checkedData.ok) return failInvalid(checkedData.error);
+  const leaseToken = validateOptionalLeaseToken(input.leaseToken);
+  if (!leaseToken.ok) return failInvalid(leaseToken.error);
   return Effect.succeed({
     _tag: "TransitionRequestCommand",
     requestId: ids.value.requestId,
@@ -1424,6 +1766,8 @@ export function parseRespondToRequestCommand(
     responseText: input.text,
     responseData: checkedData.value,
     expiresInSeconds: null,
+    leaseToken: leaseToken.value,
+    leaseSeconds: null,
   });
 }
 
@@ -1443,6 +1787,8 @@ export function parseCompleteRequestCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds: null,
+    leaseToken: null,
+    leaseSeconds: null,
   });
 }
 
@@ -1473,6 +1819,8 @@ export function parseReturnRequestCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds,
+    leaseToken: null,
+    leaseSeconds: null,
   });
 }
 
@@ -1483,6 +1831,8 @@ export function parseFailRequestCommand(
   if (!ids.ok) return failInvalid(ids.error);
   const reason = validateOptionalNote(input.reason, "reason");
   if (!reason.ok) return failInvalid(reason.error);
+  const leaseToken = validateOptionalLeaseToken(input.leaseToken);
+  if (!leaseToken.ok) return failInvalid(leaseToken.error);
   return Effect.succeed({
     _tag: "TransitionRequestCommand",
     requestId: ids.value.requestId,
@@ -1492,6 +1842,8 @@ export function parseFailRequestCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds: null,
+    leaseToken: leaseToken.value,
+    leaseSeconds: null,
   });
 }
 
@@ -1511,6 +1863,73 @@ export function parseCancelRequestCommand(
     responseText: null,
     responseData: null,
     expiresInSeconds: null,
+    leaseToken: null,
+    leaseSeconds: null,
+  });
+}
+
+export function parseClaimRequestCommand(
+  input: ClaimRequestInput,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  const ids = parseTransitionIds(input.requestId, input.idempotencyKey);
+  if (!ids.ok) return failInvalid(ids.error);
+  const leaseSeconds = validateOptionalLeaseSeconds(input.leaseSeconds);
+  if (!leaseSeconds.ok) return failInvalid(leaseSeconds.error);
+  return Effect.succeed({
+    _tag: "TransitionRequestCommand",
+    requestId: ids.value.requestId,
+    action: "claim",
+    idempotencyKey: ids.value.idempotencyKey,
+    note: null,
+    responseText: null,
+    responseData: null,
+    expiresInSeconds: null,
+    leaseToken: null,
+    leaseSeconds: leaseSeconds.value,
+  });
+}
+
+export function parseRenewRequestLeaseCommand(
+  input: RenewRequestLeaseInput,
+): Effect.Effect<RenewRequestLeaseCommand, InvalidInput> {
+  const requestId = parseRequestId(input.requestId);
+  if (!requestId.ok) return failInvalid("invalid requestId");
+  const leaseToken = validateOptionalLeaseToken(input.leaseToken);
+  if (!leaseToken.ok || leaseToken.value === null) {
+    return failInvalid("leaseToken must be a positive integer");
+  }
+  const leaseSeconds = validateOptionalLeaseSeconds(input.leaseSeconds);
+  if (!leaseSeconds.ok) return failInvalid(leaseSeconds.error);
+  return Effect.succeed({
+    _tag: "RenewRequestLeaseCommand",
+    requestId: requestId.value,
+    leaseToken: leaseToken.value,
+    leaseSeconds: leaseSeconds.value,
+  });
+}
+
+export function parseReleaseRequestCommand(
+  input: ReleaseRequestInput,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  const ids = parseTransitionIds(input.requestId, input.idempotencyKey);
+  if (!ids.ok) return failInvalid(ids.error);
+  const leaseToken = validateOptionalLeaseToken(input.leaseToken);
+  if (!leaseToken.ok || leaseToken.value === null) {
+    return failInvalid("leaseToken must be a positive integer");
+  }
+  const reason = validateOptionalNote(input.reason, "reason");
+  if (!reason.ok) return failInvalid(reason.error);
+  return Effect.succeed({
+    _tag: "TransitionRequestCommand",
+    requestId: ids.value.requestId,
+    action: "release",
+    idempotencyKey: ids.value.idempotencyKey,
+    note: reason.value,
+    responseText: null,
+    responseData: null,
+    expiresInSeconds: null,
+    leaseToken: leaseToken.value,
+    leaseSeconds: null,
   });
 }
 
@@ -1538,6 +1957,18 @@ export function toRequestSummaryWireRecord(
     conversationId: summary.conversationId,
     requesterParticipantId: summary.requesterParticipantId,
     assigneeParticipantId: summary.assigneeParticipantId,
+    claimable: summary.claimable,
+    requiredCapabilities: [...summary.requiredCapabilities],
+    lease:
+      summary.lease === null
+        ? null
+        : {
+            token: summary.lease.token,
+            expiresAt:
+              summary.lease.expiresAt === null
+                ? null
+                : summary.lease.expiresAt.toISOString(),
+          },
     title: summary.title,
     status: summary.status,
     awaiting: summary.awaiting,
@@ -1609,6 +2040,7 @@ export function toGetRequestStatusWireRecord(
       actorParticipantId: tr.actorParticipantId,
       viaAdmin: tr.viaAdmin,
       expiryTrigger: tr.expiryTrigger,
+      leaseToken: tr.leaseToken,
       messageId: tr.messageId,
       responseId: tr.responseId,
       note: tr.note,
@@ -1636,6 +2068,33 @@ export function toTransitionRequestWireRecord(
     messageId: transitioned.messageId,
     responseId: transitioned.responseId,
     replayed: transitioned.replayed,
+  };
+}
+
+export function toClaimRequestWireRecord(
+  claimed: ClaimedRequestSnapshot,
+  now: Date,
+): ClaimRequestResponse {
+  return {
+    request: toRequestSummaryWireRecord(claimed.request, now),
+    transitionSeq: claimed.transitionSeq,
+    messageId: claimed.messageId,
+    claimedLeaseToken: claimed.claimedLeaseToken,
+    claimedLeaseExpiresAt:
+      claimed.claimedLeaseExpiresAt === null
+        ? null
+        : claimed.claimedLeaseExpiresAt.toISOString(),
+    replayed: claimed.replayed,
+  };
+}
+
+export function toRenewRequestLeaseWireRecord(
+  renewed: RenewedRequestLeaseSnapshot,
+): RenewRequestLeaseResponse {
+  return {
+    requestId: renewed.requestId,
+    leaseToken: renewed.leaseToken,
+    leaseExpiresAt: renewed.leaseExpiresAt.toISOString(),
   };
 }
 

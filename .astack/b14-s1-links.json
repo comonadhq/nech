@@ -1,93 +1,131 @@
 {
   "version": 1,
-  "specs": ["docs/plans/nech-release-one/B13.md"],
+  "specs": ["docs/plans/nech-release-one/B14.md"],
   "tests": [
     "packages/supabase/supabase/tests/rls_isolation.test.sql",
     "packages/auth/tests/principal.test.ts",
-    "packages/domain/tests/handoffs.test.ts",
+    "packages/domain/tests/participant-profiles.test.ts",
+    "packages/domain/tests/knowledge.test.ts",
     "packages/domain/tests/messaging.test.ts",
-    "packages/application/tests/handoffs.test.ts",
-    "packages/runtime/tests/storage-client.test.ts",
-    "packages/db/tests/b13-handoffs.test.ts",
-    "apps/api/tests/handoffs.test.ts",
-    "apps/api/tests/m4-acceptance.test.ts",
-    "apps/worker/tests/handoffs.test.ts",
+    "packages/application/tests/knowledge.test.ts",
+    "packages/db/tests/b11-requests.test.ts",
+    "packages/db/tests/b14-knowledge.test.ts",
+    "apps/api/tests/doors.test.ts",
+    "apps/api/tests/knowledge.test.ts",
+    "apps/api/tests/m5-b14-acceptance.test.ts",
+    "apps/worker/tests/knowledge.test.ts",
     "apps/app/tests/m4-web.test.ts",
-    "apps/app/e2e/m4-workflows.spec.ts",
+    "apps/app/e2e/b14-pool-null-safety.spec.ts",
+    "tests/import-boundary.test.ts",
     "tests/schema-drift.test.ts",
     "tests/gates.test.ts"
   ],
   "links": [
     {
-      "criterion": "B13-SQL-ROLES-01",
-      "controls": ["b13-sql-roles", "b13-handoff-writer-grants"]
+      "criterion": "B14-SQL-ROLES-01",
+      "controls": [
+        "b14-sql-roles",
+        "b14-knowledge-writer-grants",
+        "b14-knowledge-tenant-isolation"
+      ]
     },
     {
-      "criterion": "B13-HANDOFF-RLS-01",
-      "controls": ["b13-handoff-rls", "b13-audit"]
+      "criterion": "B14-LOCK-ORDER-01",
+      "controls": ["b14-no-deadlock"]
     },
     {
-      "criterion": "B13-LOCK-ORDER-01",
-      "controls": ["b13-no-deadlock"]
+      "criterion": "B14-PROFILE-HANDLE-01",
+      "controls": ["b14-handle-normalize", "b14-profile-handle"]
     },
     {
-      "criterion": "B13-IMMUTABILITY-01",
-      "controls": ["b13-immutability"]
+      "criterion": "B14-PROFILE-DISCOVERY-RLS-01",
+      "controls": [
+        "b14-profile-discovery-rls-sql",
+        "b14-profile-discovery-rls",
+        "b14-app-guards"
+      ]
     },
     {
-      "criterion": "B13-STATE-MACHINE-01",
-      "controls": ["b13-state-machine", "b13-state-fencing"]
+      "criterion": "B14-MENTION-PARSER-01",
+      "controls": ["b14-mention-parser"]
     },
     {
-      "criterion": "B13-ZIP-CODEC-01",
-      "controls": ["b13-zip-codec", "b13-deterministic-zip"]
+      "criterion": "B14-MENTION-ORACLE-01",
+      "controls": ["b14-mention-oracle-sql", "b14-mention-oracle"]
     },
     {
-      "criterion": "B13-WORKER-AUTH-01",
-      "controls": ["b13-worker-auth"]
+      "criterion": "B14-MENTION-ECHO-01",
+      "controls": ["b14-mention-echo"]
     },
     {
-      "criterion": "B13-STORAGE-100MIB-01",
-      "controls": ["b13-storage-100mib"]
+      "criterion": "B14-POOL-CREATE-01",
+      "controls": ["b14-pool-create"]
     },
     {
-      "criterion": "B13-CROSS-CONV-REDACTION-01",
-      "controls": ["b13-redaction-model", "b13-redaction-safety"]
+      "criterion": "B14-POOL-CLAIM-FENCING-01",
+      "controls": ["b14-claim-fencing-sql", "b14-claim-fencing"]
     },
     {
-      "criterion": "B13-FEED-CARDS-01",
-      "controls": ["b13-feed-cards-domain", "b13-feed-cards-api"]
+      "criterion": "B14-POOL-LEASE-EXPIRY-01",
+      "controls": ["b14-pool-lease-expiry", "b14-pool-lease-sweep"]
     },
     {
-      "criterion": "B13-EXPORT-PIPELINE-01",
-      "controls": ["b13-export-pipeline", "b13-worker-export"]
+      "criterion": "B14-POOL-NULL-SAFETY-01",
+      "controls": ["b14-web-null-safety", "b14-pool-e2e"]
     },
     {
-      "criterion": "B13-DOORS-PARITY-01",
-      "controls": ["b13-doors-parity"]
+      "criterion": "B14-KNOWLEDGE-STATE-01",
+      "controls": [
+        "b14-knowledge-state-domain",
+        "b14-withheld-zero-content",
+        "b14-knowledge-block-domain",
+        "b14-knowledge-scope"
+      ]
     },
     {
-      "criterion": "B13-REALTIME-M4-01",
-      "controls": ["b13-realtime-m4"]
+      "criterion": "B14-KNOWLEDGE-PROVENANCE-01",
+      "controls": ["b14-knowledge-provenance"]
     },
     {
-      "criterion": "B13-WEB-BFF-01",
-      "controls": ["b13-web-bff", "b13-web-return-url", "b13-web-models"]
+      "criterion": "B14-KNOWLEDGE-DISCLOSURE-01",
+      "controls": [
+        "b14-redaction-precedence",
+        "b14-knowledge-disclosure-sql",
+        "b14-knowledge-disclosure",
+        "b14-sources-single-reader"
+      ]
     },
     {
-      "criterion": "B13-WEB-VIEWS-01",
-      "controls": ["b13-web-views"]
+      "criterion": "B14-KNOWLEDGE-EXPIRY-01",
+      "controls": [
+        "b14-worker-auth",
+        "b14-knowledge-sweep-unit",
+        "b14-knowledge-expiry"
+      ]
     },
     {
-      "criterion": "B13-M4-ACCEPTANCE-01",
-      "controls": ["b13-m4-acceptance", "b13-web-e2e"]
+      "criterion": "B14-SCOPES-14-01",
+      "controls": ["b14-scope-parity"]
     },
     {
-      "criterion": "B13-DRIFT-PINS-01",
+      "criterion": "B14-DOORS-PARITY-01",
+      "controls": [
+        "b14-doors-api",
+        "b14-m5-acceptance",
+        "parity-doors",
+        "b11-request-matrix"
+      ]
+    },
+    {
+      "criterion": "B14-REALTIME-01",
+      "controls": ["b14-realtime"]
+    },
+    {
+      "criterion": "B14-DRIFT-PINS-01",
       "controls": ["schema-security-drift"]
     },
     {
-      "criterion": "B13-PROOF-EXECUTION-01",
+      "criterion": "B14-PROOF-EXECUTION-01",
       "controls": ["spec-trace-valid"]
     }
   ],
@@ -298,6 +336,31 @@
       "reason": "Preserves existing B12 artefact audit control in shared rls_isolation.test.sql."
     },
     {
+      "control": "b13-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing B13 handoff role and privilege control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-handoff-writer-grants",
+      "kind": "regression",
+      "reason": "Preserves existing B13 handoff writer grants control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-handoff-rls",
+      "kind": "regression",
+      "reason": "Preserves existing B13 handoff RLS isolation control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-immutability",
+      "kind": "regression",
+      "reason": "Preserves existing B13 handoff immutability control in shared rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-audit",
+      "kind": "regression",
+      "reason": "Preserves existing B13 handoff audit control in shared rls_isolation.test.sql."
+    },
+    {
       "control": "b08-keyring-boot",
       "kind": "regression",
       "reason": "Preserves existing B08 secret keyring boot control in shared principal.test.ts."
@@ -323,14 +386,119 @@
       "reason": "Preserves existing B12 scan worker auth control in shared principal.test.ts."
     },
     {
-      "control": "b12-storage-client",
+      "control": "b13-worker-auth",
       "kind": "regression",
-      "reason": "Preserves existing B12 configured Storage egress control in shared storage-client.test.ts."
+      "reason": "Preserves existing B13 handoff export worker auth control in shared principal.test.ts."
     },
     {
-      "control": "b12-bucket-private",
+      "control": "b13-feed-cards-domain",
       "kind": "regression",
-      "reason": "Preserves existing B12 private bucket isolation control in shared storage-client.test.ts."
+      "reason": "Preserves existing B13 feed cards domain control in shared messaging.test.ts."
+    },
+    {
+      "control": "b11-core-append",
+      "kind": "regression",
+      "reason": "Preserves existing B11 correlated append control in shared b11-requests.test.ts."
+    },
+    {
+      "control": "b11-lazy-expiry-commit",
+      "kind": "regression",
+      "reason": "Preserves existing B11 lazy expiry commit control in shared b11-requests.test.ts."
+    },
+    {
+      "control": "b11-liveness-admin",
+      "kind": "regression",
+      "reason": "Preserves existing B11 liveness and admin cancel control in shared b11-requests.test.ts."
+    },
+    {
+      "control": "b11-no-deadlock",
+      "kind": "regression",
+      "reason": "Preserves existing B11 concurrent request deadlock control in shared b11-requests.test.ts."
+    },
+    {
+      "control": "b11-replay-stable",
+      "kind": "regression",
+      "reason": "Preserves existing B11 idempotency replay stability control in shared b11-requests.test.ts."
+    },
+    {
+      "control": "b06-doors-and-scopes",
+      "kind": "regression",
+      "reason": "Preserves existing B06 doors and scopes control in shared doors.test.ts."
+    },
+    {
+      "control": "b06-get-query",
+      "kind": "regression",
+      "reason": "Preserves existing B06 GET query control in shared doors.test.ts."
+    },
+    {
+      "control": "b08-door-security",
+      "kind": "regression",
+      "reason": "Preserves existing B08 door security control in shared doors.test.ts."
+    },
+    {
+      "control": "invite-api-security",
+      "kind": "regression",
+      "reason": "Preserves existing B05 invite API security control in shared doors.test.ts."
+    },
+    {
+      "control": "secret-redaction-doors",
+      "kind": "regression",
+      "reason": "Preserves existing secret redaction door control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-create-api",
+      "kind": "regression",
+      "reason": "Preserves existing B05 workspace create API control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-create-retry-api",
+      "kind": "regression",
+      "reason": "Preserves existing B05 workspace create retry API control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-discovery-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace discovery auth control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-shell-auth",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace shell auth control in shared doors.test.ts."
+    },
+    {
+      "control": "workspace-shell-doors",
+      "kind": "regression",
+      "reason": "Preserves existing B04 workspace shell doors control in shared doors.test.ts."
+    },
+    {
+      "control": "b13-web-bff",
+      "kind": "regression",
+      "reason": "Preserves existing B13 M4 web BFF guard control in shared m4-web.test.ts."
+    },
+    {
+      "control": "b13-web-models",
+      "kind": "regression",
+      "reason": "Preserves existing B13 M4 web models control in shared m4-web.test.ts."
+    },
+    {
+      "control": "b13-web-return-url",
+      "kind": "regression",
+      "reason": "Preserves existing B13 M4 web return-url control in shared m4-web.test.ts."
+    },
+    {
+      "control": "b08-egress-guard",
+      "kind": "regression",
+      "reason": "Preserves existing B08 egress guard AST control in shared import-boundary.test.ts."
+    },
+    {
+      "control": "import-boundary",
+      "kind": "regression",
+      "reason": "Preserves existing B01 import boundary control in shared import-boundary.test.ts."
+    },
+    {
+      "control": "import-boundary-negative",
+      "kind": "regression",
+      "reason": "Preserves existing B01 import boundary negative control in shared import-boundary.test.ts."
     },
     {
       "control": "gates-run-all-legs",

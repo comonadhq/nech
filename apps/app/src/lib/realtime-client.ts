@@ -230,6 +230,12 @@ export type RealtimeEvent =
       readonly workspaceId: string;
       readonly conversationId: string;
       readonly handoffId: string;
+    }
+  | {
+      readonly type: "knowledge_request.updated";
+      readonly workspaceId: string;
+      readonly conversationId: string;
+      readonly knowledgeRequestId: string;
     };
 
 export function parseRealtimeEventFrame(
@@ -374,6 +380,20 @@ export function parseRealtimeEventFrame(
           workspaceId: parsed.workspaceId,
           conversationId: parsed.conversationId,
           handoffId: parsed.handoffId,
+        };
+      }
+      return undefined;
+    case "knowledge_request.updated":
+      if (
+        typeof parsed.workspaceId === "string" &&
+        typeof parsed.conversationId === "string" &&
+        typeof parsed.knowledgeRequestId === "string"
+      ) {
+        return {
+          type: "knowledge_request.updated",
+          workspaceId: parsed.workspaceId,
+          conversationId: parsed.conversationId,
+          knowledgeRequestId: parsed.knowledgeRequestId,
         };
       }
       return undefined;

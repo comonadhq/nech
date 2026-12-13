@@ -92,6 +92,22 @@ export async function POST(
   if (!ctx.ok) return ctx.response;
 
   const opts = { signal: request.signal };
+  const currentStatus = await getRequestStatus(
+    ctx.accessToken,
+    ctx.workspaceId,
+    requestId,
+    opts,
+  );
+  if (!currentStatus.ok) {
+    return relayApiResult(currentStatus);
+  }
+  if (currentStatus.data.request.claimable) {
+    return jsonError(
+      409,
+      "CONFLICT",
+      "open-pool requests are read-only in this view",
+    );
+  }
 
   switch (body.action) {
     case "accept":

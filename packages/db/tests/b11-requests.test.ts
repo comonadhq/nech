@@ -263,7 +263,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b11-request-matrix] SQL private.request_next_status matches TS nextRequestState across all 2,376 combinations and SQL scopes match PARTICIPANT_SCOPES", async () => {
+  test("[control:b11-request-matrix] SQL private.request_next_status matches TS nextRequestState across all 7,560 combinations and SQL scopes match PARTICIPANT_SCOPES", async () => {
     const scopeRows = await admin<{ readonly scopes: readonly string[] }[]>`
       select private.participant_scopes() as scopes`;
     expect(scopeRows[0]?.scopes).toEqual([...PARTICIPANT_SCOPES]);
@@ -279,6 +279,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         readonly actor_role: string;
         readonly requires_review: boolean;
         readonly awaiting: string | null;
+        readonly claimable: boolean;
         readonly allowed: boolean;
         readonly error_code: string | null;
         readonly to_status: string | null;
@@ -293,12 +294,14 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
           ac as action,
           ar as actor_role,
           rr as requires_review,
-          aw as awaiting
+          aw as awaiting,
+          cl as claimable
         from unnest(${[...REQUEST_STATUS_VALUES]}::text[]) as fs
         cross join unnest(${[...REQUEST_ACTION_VALUES]}::text[]) as ac
         cross join unnest(${[...REQUEST_ACTOR_ROLE_VALUES]}::text[]) as ar
         cross join unnest(array[false, true]::boolean[]) as rr
         cross join unnest(array[null::text, 'requester'::text, 'assignee'::text]) as aw
+        cross join unnest(array[false, true]::boolean[]) as cl
       )
       select
         c.from_status,
@@ -306,6 +309,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         c.actor_role,
         c.requires_review,
         c.awaiting,
+        c.claimable,
         r.allowed,
         r.error_code,
         r.to_status,
@@ -318,7 +322,8 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         c.action,
         c.actor_role,
         c.requires_review,
-        c.awaiting
+        c.awaiting,
+        c.claimable
       ) as r`;
 
     expect(rows.length).toBe(
@@ -326,8 +331,10 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         REQUEST_ACTION_VALUES.length *
         REQUEST_ACTOR_ROLE_VALUES.length *
         2 *
-        awaitingCases.length,
+        awaitingCases.length *
+        2,
     );
+    expect(rows.length).toBe(7_560);
 
     const allowedPairs = new Set<string>();
     const allowedEdges = new Set<string>();
@@ -361,6 +368,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         actorRole,
         requiresReview: sqlRow.requires_review,
         awaiting,
+        claimable: sqlRow.claimable,
       });
 
       expect(sqlRow.allowed).toBe(tsVerdict.allowed);
@@ -385,8 +393,8 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
       }
     }
 
-    expect(allowedPairs.size).toBe(18);
-    expect(allowedEdges.size).toBe(21);
+    expect(allowedPairs.size).toBe(23);
+    expect(allowedEdges.size).toBe(26);
   });
 
   test("[control:b11-lazy-expiry-commit] lazy expiry commits status=expired and system_worker audit row on both participant transitions and adminCancel", async () => {

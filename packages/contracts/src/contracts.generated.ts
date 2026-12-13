@@ -1,4 +1,4 @@
-export type ParticipantScopeDto = "messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write";
+export type ParticipantScopeDto = "messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write";
 
 export interface TextBlockDto {
   readonly text: string;
@@ -6,7 +6,7 @@ export interface TextBlockDto {
 }
 
 export interface RequestRefBlockDto {
-  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
   readonly requestId: string;
   readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
   readonly type: "request_ref";
@@ -30,11 +30,19 @@ export interface HandoffRefBlockDto {
   readonly type: "handoff_ref";
 }
 
+export interface KnowledgeRefBlockDto {
+  readonly action: "ask" | "answer" | "cancel";
+  readonly knowledgeRequestId: string;
+  readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+  readonly status: "open" | "responded" | "cancelled";
+  readonly type: "knowledge_ref";
+}
+
 export type StoredBlockDto = {
   readonly text: string;
   readonly type: "text";
 } | {
-  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
   readonly requestId: string;
   readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
   readonly type: "request_ref";
@@ -52,13 +60,21 @@ export type StoredBlockDto = {
   readonly handoffId: string;
   readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
   readonly type: "handoff_ref";
+} | {
+  readonly action: "ask" | "answer" | "cancel";
+  readonly knowledgeRequestId: string;
+  readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+  readonly status: "open" | "responded" | "cancelled";
+  readonly type: "knowledge_ref";
 };
 
-export type MessageKindDto = "message" | "request" | "response" | "event" | "handoff";
+export type MessageKindDto = "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
 
 export interface MessageMentionDto {
   readonly displayName: string;
+  readonly handle: string | null;
   readonly participantId: string;
+  readonly source: "explicit" | "inline";
 }
 
 export type ConversationMessageDto = {
@@ -66,7 +82,7 @@ export type ConversationMessageDto = {
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -84,11 +100,17 @@ export type ConversationMessageDto = {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -106,6 +128,12 @@ export type ConversationMessageDto = {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly causationId: string | null;
@@ -115,11 +143,14 @@ export type ConversationMessageDto = {
   readonly editedAt: string | null;
   readonly handoffId: string | null;
   readonly id: string;
-  readonly kind: "message" | "request" | "response" | "event" | "handoff";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+  readonly knowledgeRequestId: string | null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
+    readonly handle: string | null;
     readonly participantId: string;
+    readonly source: "explicit" | "inline";
   })[];
   readonly postedAt: string;
   readonly replyCount: number;
@@ -141,6 +172,7 @@ export type ConversationMessageDto = {
   readonly handoffId: null;
   readonly id: string;
   readonly kind: "message";
+  readonly knowledgeRequestId: null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
@@ -201,7 +233,7 @@ export interface EditMessageResponseDto {
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -219,11 +251,17 @@ export interface EditMessageResponseDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -241,6 +279,12 @@ export interface EditMessageResponseDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly conversationId: string;
@@ -283,7 +327,7 @@ export interface ListThreadMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -301,11 +345,17 @@ export interface ListThreadMessagesResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -323,6 +373,12 @@ export interface ListThreadMessagesResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -332,11 +388,14 @@ export interface ListThreadMessagesResponseDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly knowledgeRequestId: string | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
+      readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -358,6 +417,7 @@ export interface ListThreadMessagesResponseDto {
     readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
+    readonly knowledgeRequestId: null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -375,7 +435,7 @@ export interface ListThreadMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -393,11 +453,17 @@ export interface ListThreadMessagesResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -415,6 +481,12 @@ export interface ListThreadMessagesResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -424,11 +496,14 @@ export interface ListThreadMessagesResponseDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly knowledgeRequestId: string | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
+      readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -450,6 +525,7 @@ export interface ListThreadMessagesResponseDto {
     readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
+    readonly knowledgeRequestId: null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -473,7 +549,7 @@ export interface MessageRevisionDto {
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -491,11 +567,17 @@ export interface MessageRevisionDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -513,6 +595,12 @@ export interface MessageRevisionDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   })[]];
   readonly revisionNumber: number;
 }
@@ -528,7 +616,7 @@ export interface ListMessageRevisionsResponseDto {
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -546,11 +634,17 @@ export interface ListMessageRevisionsResponseDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -568,6 +662,12 @@ export interface ListMessageRevisionsResponseDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   })[]];
   readonly editedAt: string | null;
   readonly messageId: string;
@@ -581,7 +681,7 @@ export interface ListMessageRevisionsResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -599,11 +699,17 @@ export interface ListMessageRevisionsResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -621,6 +727,12 @@ export interface ListMessageRevisionsResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly revisionNumber: number;
   })[];
@@ -631,7 +743,7 @@ export interface SearchMessageHitDto {
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -649,11 +761,17 @@ export interface SearchMessageHitDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -671,6 +789,12 @@ export interface SearchMessageHitDto {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly causationId: string | null;
@@ -681,10 +805,13 @@ export interface SearchMessageHitDto {
   readonly correlationId: string | null;
   readonly editedAt: string | null;
   readonly handoffId: string | null;
-  readonly kind: "message" | "request" | "response" | "event" | "handoff";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+  readonly knowledgeRequestId: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
+    readonly handle: string | null;
     readonly participantId: string;
+    readonly source: "explicit" | "inline";
   })[];
   readonly messageId: string;
   readonly postedAt: string;
@@ -709,7 +836,7 @@ export interface SearchMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -727,11 +854,17 @@ export interface SearchMessagesResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -749,6 +882,12 @@ export interface SearchMessagesResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -759,10 +898,13 @@ export interface SearchMessagesResponseDto {
     readonly correlationId: string | null;
     readonly editedAt: string | null;
     readonly handoffId: string | null;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly knowledgeRequestId: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
+      readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly messageId: string;
     readonly postedAt: string;
@@ -1182,7 +1324,7 @@ export type WorkspaceShellMessageDto = {
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -1200,11 +1342,17 @@ export type WorkspaceShellMessageDto = {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -1222,6 +1370,12 @@ export type WorkspaceShellMessageDto = {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   })[]];
   readonly broadcastToChannel: boolean;
   readonly causationId: string | null;
@@ -1231,11 +1385,14 @@ export type WorkspaceShellMessageDto = {
   readonly editedAt: string | null;
   readonly handoffId: string | null;
   readonly id: string;
-  readonly kind: "message" | "request" | "response" | "event" | "handoff";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+  readonly knowledgeRequestId: string | null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
+    readonly handle: string | null;
     readonly participantId: string;
+    readonly source: "explicit" | "inline";
   })[];
   readonly postedAt: string;
   readonly replyCount: number;
@@ -1257,6 +1414,7 @@ export type WorkspaceShellMessageDto = {
   readonly handoffId: null;
   readonly id: string;
   readonly kind: "message";
+  readonly knowledgeRequestId: null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
@@ -1392,7 +1550,7 @@ export interface WorkspaceShellResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -1410,11 +1568,17 @@ export interface WorkspaceShellResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -1432,6 +1596,12 @@ export interface WorkspaceShellResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -1441,11 +1611,14 @@ export interface WorkspaceShellResponseDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly knowledgeRequestId: string | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
+      readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -1467,6 +1640,7 @@ export interface WorkspaceShellResponseDto {
     readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
+    readonly knowledgeRequestId: null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -1586,7 +1760,7 @@ export interface RevokeConnectionResponseDto {
 export interface IssueCredentialInputDto {
   readonly connectionId: string;
   readonly expiresAt?: string | null;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[]];
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[]];
 }
 
 export interface IssueCredentialResponseDto {
@@ -1596,7 +1770,7 @@ export interface IssueCredentialResponseDto {
   readonly expiresAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }
@@ -1615,7 +1789,7 @@ export interface CredentialSummaryDto {
   readonly revokedAt: string | null;
   readonly rotatedAt: string | null;
   readonly rotatedFromCredentialId: string | null;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
   readonly tokenHint: string | null;
   readonly tokenPrefix: string | null;
   readonly workspaceId: string;
@@ -1632,7 +1806,7 @@ export interface ListConnectionCredentialsResponseDto {
     readonly revokedAt: string | null;
     readonly rotatedAt: string | null;
     readonly rotatedFromCredentialId: string | null;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
     readonly tokenHint: string | null;
     readonly tokenPrefix: string | null;
     readonly workspaceId: string;
@@ -1653,7 +1827,7 @@ export interface RotateCredentialResponseDto {
   readonly oldRevokedAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }
@@ -1732,7 +1906,7 @@ export interface ApproveOAuthInputDto {
   readonly codeChallengeMethod: "S256";
   readonly redirectUri: string;
   readonly resource?: string;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[]];
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[]];
   readonly state?: string;
   readonly target: {
     readonly connectionId: string;
@@ -1754,7 +1928,7 @@ export interface ApproveOAuthResponseDto {
   readonly connectionId: string;
   readonly expiresAt: string;
   readonly redirectTo: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
 }
 
 export interface InboxPollInputDto {
@@ -1773,7 +1947,7 @@ export interface InboxItemDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -1791,11 +1965,17 @@ export interface InboxItemDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -1813,6 +1993,12 @@ export interface InboxItemDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly causationId: string | null;
@@ -1822,11 +2008,14 @@ export interface InboxItemDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly knowledgeRequestId: string | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
+      readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -1848,6 +2037,7 @@ export interface InboxItemDto {
     readonly handoffId: null;
     readonly id: string;
     readonly kind: "message";
+    readonly knowledgeRequestId: null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -1875,7 +2065,7 @@ export interface InboxPollResponseDto {
         readonly text: string;
         readonly type: "text";
       } | {
-        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
         readonly type: "request_ref";
@@ -1893,11 +2083,17 @@ export interface InboxPollResponseDto {
         readonly handoffId: string;
         readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
         readonly type: "handoff_ref";
+      } | {
+        readonly action: "ask" | "answer" | "cancel";
+        readonly knowledgeRequestId: string;
+        readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+        readonly status: "open" | "responded" | "cancelled";
+        readonly type: "knowledge_ref";
       }, ...({
         readonly text: string;
         readonly type: "text";
       } | {
-        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
         readonly type: "request_ref";
@@ -1915,6 +2111,12 @@ export interface InboxPollResponseDto {
         readonly handoffId: string;
         readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
         readonly type: "handoff_ref";
+      } | {
+        readonly action: "ask" | "answer" | "cancel";
+        readonly knowledgeRequestId: string;
+        readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+        readonly status: "open" | "responded" | "cancelled";
+        readonly type: "knowledge_ref";
       })[]];
       readonly broadcastToChannel: boolean;
       readonly causationId: string | null;
@@ -1924,11 +2126,14 @@ export interface InboxPollResponseDto {
       readonly editedAt: string | null;
       readonly handoffId: string | null;
       readonly id: string;
-      readonly kind: "message" | "request" | "response" | "event" | "handoff";
+      readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+      readonly knowledgeRequestId: string | null;
       readonly latestReplyAt: string | null;
       readonly mentions: readonly ({
         readonly displayName: string;
+        readonly handle: string | null;
         readonly participantId: string;
+        readonly source: "explicit" | "inline";
       })[];
       readonly postedAt: string;
       readonly replyCount: number;
@@ -1950,6 +2155,7 @@ export interface InboxPollResponseDto {
       readonly handoffId: null;
       readonly id: string;
       readonly kind: "message";
+      readonly knowledgeRequestId: null;
       readonly latestReplyAt: string | null;
       readonly mentions: readonly [];
       readonly postedAt: string;
@@ -2041,15 +2247,21 @@ export interface RedriveDeliveriesResponseDto {
 }
 
 export interface RequestSummaryDto {
-  readonly assigneeParticipantId: string;
+  readonly assigneeParticipantId: string | null;
   readonly awaiting: "requester" | "assignee" | null;
+  readonly claimable: boolean;
   readonly conversationId: string;
   readonly correlationId: string;
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly id: string;
+  readonly lease: {
+    readonly expiresAt: string | null;
+    readonly token: number;
+  } | null;
   readonly overdue: boolean;
   readonly requesterParticipantId: string;
+  readonly requiredCapabilities: readonly (string)[];
   readonly requiresReview: boolean;
   readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
   readonly terminalAt: string | null;
@@ -2059,17 +2271,23 @@ export interface RequestSummaryDto {
 }
 
 export interface RequestDetailDto {
-  readonly assigneeParticipantId: string;
+  readonly assigneeParticipantId: string | null;
   readonly awaiting: "requester" | "assignee" | null;
   readonly body: string;
+  readonly claimable: boolean;
   readonly conversationId: string;
   readonly correlationId: string;
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly id: string;
   readonly input: Readonly<Record<string, unknown>>;
+  readonly lease: {
+    readonly expiresAt: string | null;
+    readonly token: number;
+  } | null;
   readonly overdue: boolean;
   readonly requesterParticipantId: string;
+  readonly requiredCapabilities: readonly (string)[];
   readonly requiresReview: boolean;
   readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
   readonly terminalAt: string | null;
@@ -2079,13 +2297,14 @@ export interface RequestDetailDto {
 }
 
 export interface RequestTransitionDto {
-  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+  readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
   readonly actorKind: "participant" | "system_worker";
   readonly actorParticipantId: string | null;
   readonly awaitingAfter: "requester" | "assignee" | null;
   readonly expiryTrigger: "lazy" | "sweep" | null;
   readonly fromStatus: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | null;
   readonly id: string;
+  readonly leaseToken: number | null;
   readonly messageId: string | null;
   readonly note: string | null;
   readonly occurredAt: string;
@@ -2105,13 +2324,15 @@ export interface RequestResponseDto {
 }
 
 export interface CreateRequestInputDto {
-  readonly assigneeParticipantId: string;
+  readonly assigneeParticipantId?: string;
   readonly body: string;
   readonly causationMessageId?: string;
+  readonly claimable?: boolean;
   readonly conversationId: string;
   readonly expiresInSeconds?: number;
   readonly idempotencyKey: string;
   readonly input?: Readonly<Record<string, unknown>>;
+  readonly requiredCapabilities?: readonly (string)[];
   readonly requiresReview?: boolean;
   readonly threadRootMessageId?: string;
   readonly title: string;
@@ -2121,15 +2342,21 @@ export interface CreateRequestResponseDto {
   readonly messageId: string;
   readonly replayed: boolean;
   readonly request: {
-    readonly assigneeParticipantId: string;
+    readonly assigneeParticipantId: string | null;
     readonly awaiting: "requester" | "assignee" | null;
+    readonly claimable: boolean;
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
     readonly expiresAt: string;
     readonly id: string;
+    readonly lease: {
+      readonly expiresAt: string | null;
+      readonly token: number;
+    } | null;
     readonly overdue: boolean;
     readonly requesterParticipantId: string;
+    readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -2144,7 +2371,8 @@ export interface ListRequestsInputDto {
   readonly conversationId?: string;
   readonly cursor?: string;
   readonly limit?: number;
-  readonly role?: "assignee" | "requester" | "any";
+  readonly matchCapabilities?: boolean;
+  readonly role?: "assignee" | "requester" | "any" | "claimable";
   readonly status?: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | "open" | "terminal";
 }
 
@@ -2152,15 +2380,21 @@ export interface ListRequestsResponseDto {
   readonly hasMore: boolean;
   readonly nextCursor: string | null;
   readonly requests: readonly ({
-    readonly assigneeParticipantId: string;
+    readonly assigneeParticipantId: string | null;
     readonly awaiting: "requester" | "assignee" | null;
+    readonly claimable: boolean;
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
     readonly expiresAt: string;
     readonly id: string;
+    readonly lease: {
+      readonly expiresAt: string | null;
+      readonly token: number;
+    } | null;
     readonly overdue: boolean;
     readonly requesterParticipantId: string;
+    readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -2177,17 +2411,23 @@ export interface GetRequestStatusInputDto {
 export interface GetRequestStatusResponseDto {
   readonly historyTruncated: boolean;
   readonly request: {
-    readonly assigneeParticipantId: string;
+    readonly assigneeParticipantId: string | null;
     readonly awaiting: "requester" | "assignee" | null;
     readonly body: string;
+    readonly claimable: boolean;
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
     readonly expiresAt: string;
     readonly id: string;
     readonly input: Readonly<Record<string, unknown>>;
+    readonly lease: {
+      readonly expiresAt: string | null;
+      readonly token: number;
+    } | null;
     readonly overdue: boolean;
     readonly requesterParticipantId: string;
+    readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -2204,13 +2444,14 @@ export interface GetRequestStatusResponseDto {
     readonly text: string;
   })[];
   readonly transitions: readonly ({
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly actorKind: "participant" | "system_worker";
     readonly actorParticipantId: string | null;
     readonly awaitingAfter: "requester" | "assignee" | null;
     readonly expiryTrigger: "lazy" | "sweep" | null;
     readonly fromStatus: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | null;
     readonly id: string;
+    readonly leaseToken: number | null;
     readonly messageId: string | null;
     readonly note: string | null;
     readonly occurredAt: string;
@@ -2234,6 +2475,7 @@ export interface DeclineRequestInputDto {
 
 export interface AskRequestInputInputDto {
   readonly idempotencyKey: string;
+  readonly leaseToken?: number;
   readonly question: string;
   readonly requestId: string;
 }
@@ -2247,6 +2489,7 @@ export interface ProvideRequestInputInputDto {
 export interface RespondToRequestInputDto {
   readonly data?: Readonly<Record<string, unknown>>;
   readonly idempotencyKey: string;
+  readonly leaseToken?: number;
   readonly requestId: string;
   readonly text: string;
 }
@@ -2266,6 +2509,7 @@ export interface ReturnRequestInputDto {
 
 export interface FailRequestInputDto {
   readonly idempotencyKey: string;
+  readonly leaseToken?: number;
   readonly reason?: string;
   readonly requestId: string;
 }
@@ -2280,15 +2524,21 @@ export interface TransitionRequestResponseDto {
   readonly messageId: string | null;
   readonly replayed: boolean;
   readonly request: {
-    readonly assigneeParticipantId: string;
+    readonly assigneeParticipantId: string | null;
     readonly awaiting: "requester" | "assignee" | null;
+    readonly claimable: boolean;
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
     readonly expiresAt: string;
     readonly id: string;
+    readonly lease: {
+      readonly expiresAt: string | null;
+      readonly token: number;
+    } | null;
     readonly overdue: boolean;
     readonly requesterParticipantId: string;
+    readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -2621,7 +2871,7 @@ export type HandoffManifestItemDto = {
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -2639,11 +2889,17 @@ export type HandoffManifestItemDto = {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   }, ...({
     readonly text: string;
     readonly type: "text";
   } | {
-    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+    readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
     readonly type: "request_ref";
@@ -2661,6 +2917,12 @@ export type HandoffManifestItemDto = {
     readonly handoffId: string;
     readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
     readonly type: "handoff_ref";
+  } | {
+    readonly action: "ask" | "answer" | "cancel";
+    readonly knowledgeRequestId: string;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly status: "open" | "responded" | "cancelled";
+    readonly type: "knowledge_ref";
   })[]];
   readonly itemId: string;
   readonly itemKind: "message";
@@ -2769,7 +3031,7 @@ export interface HandoffManifestDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -2787,11 +3049,17 @@ export interface HandoffManifestDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -2809,6 +3077,12 @@ export interface HandoffManifestDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly itemId: string;
     readonly itemKind: "message";
@@ -3038,7 +3312,7 @@ export interface GetHandoffResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -3056,11 +3330,17 @@ export interface GetHandoffResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     }, ...({
       readonly text: string;
       readonly type: "text";
     } | {
-      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
       readonly type: "request_ref";
@@ -3078,6 +3358,12 @@ export interface GetHandoffResponseDto {
       readonly handoffId: string;
       readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
       readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
     })[]];
     readonly itemId: string;
     readonly itemKind: "message";
@@ -3152,7 +3438,7 @@ export interface GetHandoffResponseDto {
         readonly text: string;
         readonly type: "text";
       } | {
-        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
         readonly type: "request_ref";
@@ -3170,11 +3456,17 @@ export interface GetHandoffResponseDto {
         readonly handoffId: string;
         readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
         readonly type: "handoff_ref";
+      } | {
+        readonly action: "ask" | "answer" | "cancel";
+        readonly knowledgeRequestId: string;
+        readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+        readonly status: "open" | "responded" | "cancelled";
+        readonly type: "knowledge_ref";
       }, ...({
         readonly text: string;
         readonly type: "text";
       } | {
-        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire";
+        readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
         readonly type: "request_ref";
@@ -3192,6 +3484,12 @@ export interface GetHandoffResponseDto {
         readonly handoffId: string;
         readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
         readonly type: "handoff_ref";
+      } | {
+        readonly action: "ask" | "answer" | "cancel";
+        readonly knowledgeRequestId: string;
+        readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+        readonly status: "open" | "responded" | "cancelled";
+        readonly type: "knowledge_ref";
       })[]];
       readonly itemId: string;
       readonly itemKind: "message";
@@ -3385,6 +3683,424 @@ export interface GetHandoffExportResponseDto {
   };
 }
 
+export interface ParticipantProfileDto {
+  readonly active: boolean;
+  readonly capabilities: readonly (string)[];
+  readonly description: string | null;
+  readonly displayName: string;
+  readonly handle: string;
+  readonly kind: "human" | "agent" | "service" | "external_contact";
+  readonly knowledgeDomains: readonly (string)[];
+  readonly participantId: string;
+  readonly profileRevision: number;
+  readonly role: "owner" | "admin" | "member" | "contact";
+}
+
+export interface KnowledgeSourceProfileDto {
+  readonly active: boolean;
+  readonly capabilities: readonly (string)[];
+  readonly description: string | null;
+  readonly displayName: string;
+  readonly handle: string;
+  readonly kind: "human" | "agent" | "service" | "external_contact";
+  readonly knowledgeDomains: readonly (string)[];
+  readonly matchedDomains: readonly (string)[];
+  readonly participantId: string;
+  readonly profileRevision: number;
+  readonly role: "owner" | "admin" | "member" | "contact";
+}
+
+export interface GetParticipantInputDto {
+  readonly participantId: string;
+}
+
+export interface GetParticipantResponseDto {
+  readonly participant: {
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly participantId: string;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  };
+}
+
+export interface FindAgentsInputDto {
+  readonly capabilities?: readonly (string)[];
+  readonly cursor?: string;
+  readonly kinds?: readonly ("human" | "agent" | "service")[];
+  readonly limit?: number;
+  readonly query?: string;
+}
+
+export interface FindAgentsResponseDto {
+  readonly agents: readonly ({
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly participantId: string;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  })[];
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+}
+
+export interface FindKnowledgeSourcesInputDto {
+  readonly cursor?: string;
+  readonly domains: readonly [string, ...(string)[]];
+  readonly kinds?: readonly ("human" | "agent" | "service")[];
+  readonly limit?: number;
+}
+
+export interface FindKnowledgeSourcesResponseDto {
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+  readonly sources: readonly ({
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly matchedDomains: readonly (string)[];
+    readonly participantId: string;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  })[];
+}
+
+export interface UpdateParticipantProfileInputDto {
+  readonly capabilities?: readonly (string)[];
+  readonly description?: string | null;
+  readonly expectedRevision?: number;
+  readonly handle?: string;
+  readonly knowledgeDomains?: readonly (string)[];
+}
+
+export interface UpdateParticipantProfileResponseDto {
+  readonly participant: {
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly participantId: string;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  };
+}
+
+export interface AdminUpdateParticipantProfileInputDto {
+  readonly capabilities?: readonly (string)[];
+  readonly description?: string | null;
+  readonly expectedRevision?: number;
+  readonly handle?: string;
+  readonly knowledgeDomains?: readonly (string)[];
+  readonly participantId: string;
+}
+
+export interface AdminUpdateParticipantProfileResponseDto {
+  readonly participant: {
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly participantId: string;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  };
+}
+
+export interface ClaimRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly leaseSeconds?: number;
+  readonly requestId: string;
+}
+
+export interface ClaimRequestResponseDto {
+  readonly claimedLeaseExpiresAt: string | null;
+  readonly claimedLeaseToken: number;
+  readonly messageId: string | null;
+  readonly replayed: boolean;
+  readonly request: {
+    readonly assigneeParticipantId: string | null;
+    readonly awaiting: "requester" | "assignee" | null;
+    readonly claimable: boolean;
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly lease: {
+      readonly expiresAt: string | null;
+      readonly token: number;
+    } | null;
+    readonly overdue: boolean;
+    readonly requesterParticipantId: string;
+    readonly requiredCapabilities: readonly (string)[];
+    readonly requiresReview: boolean;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly transitionCount: number;
+    readonly updatedAt: string;
+  };
+  readonly transitionSeq: number;
+}
+
+export interface RenewRequestLeaseInputDto {
+  readonly leaseSeconds?: number;
+  readonly leaseToken: number;
+  readonly requestId: string;
+}
+
+export interface RenewRequestLeaseResponseDto {
+  readonly leaseExpiresAt: string;
+  readonly leaseToken: number;
+  readonly requestId: string;
+}
+
+export interface ReleaseRequestInputDto {
+  readonly idempotencyKey: string;
+  readonly leaseToken: number;
+  readonly reason?: string;
+  readonly requestId: string;
+}
+
+export interface KnowledgeRequestSummaryDto {
+  readonly conversationId: string;
+  readonly correlationId: string;
+  readonly createdAt: string;
+  readonly domains: readonly (string)[];
+  readonly expiresAt: string;
+  readonly expiryTrigger: "lazy" | "sweep" | null;
+  readonly followUpAllowed: boolean;
+  readonly id: string;
+  readonly originMessageId: string | null;
+  readonly overdue: boolean;
+  readonly persistencePreference: "none" | "thread" | "personal" | "shared";
+  readonly purpose: string;
+  readonly question: string;
+  readonly recipientParticipantId: string;
+  readonly requesterParticipantId: string;
+  readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+  readonly sourcesRequested: boolean;
+  readonly status: "open" | "responded" | "cancelled" | "expired";
+  readonly terminalAt: string | null;
+  readonly updatedAt: string;
+}
+
+export interface AskKnowledgeInputDto {
+  readonly conversationId: string;
+  readonly domains?: readonly (string)[];
+  readonly expiresInSeconds?: number;
+  readonly followUpAllowed?: boolean;
+  readonly idempotencyKey: string;
+  readonly persistencePreference?: "none" | "thread" | "personal" | "shared";
+  readonly purpose: string;
+  readonly question: string;
+  readonly recipientParticipantId: string;
+  readonly sourcesRequested?: boolean;
+}
+
+export interface AskKnowledgeResponseDto {
+  readonly messageId: string;
+  readonly replayed: boolean;
+  readonly request: {
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly domains: readonly (string)[];
+    readonly expiresAt: string;
+    readonly expiryTrigger: "lazy" | "sweep" | null;
+    readonly followUpAllowed: boolean;
+    readonly id: string;
+    readonly originMessageId: string | null;
+    readonly overdue: boolean;
+    readonly persistencePreference: "none" | "thread" | "personal" | "shared";
+    readonly purpose: string;
+    readonly question: string;
+    readonly recipientParticipantId: string;
+    readonly requesterParticipantId: string;
+    readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly sourcesRequested: boolean;
+    readonly status: "open" | "responded" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly updatedAt: string;
+  };
+  readonly sequence: string;
+}
+
+export interface ListKnowledgeRequestsInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly role?: "requester" | "recipient" | "any";
+  readonly status?: "open" | "responded" | "cancelled" | "expired" | "terminal";
+}
+
+export interface ListKnowledgeRequestsResponseDto {
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+  readonly requests: readonly ({
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly domains: readonly (string)[];
+    readonly expiresAt: string;
+    readonly expiryTrigger: "lazy" | "sweep" | null;
+    readonly followUpAllowed: boolean;
+    readonly id: string;
+    readonly originMessageId: string | null;
+    readonly overdue: boolean;
+    readonly persistencePreference: "none" | "thread" | "personal" | "shared";
+    readonly purpose: string;
+    readonly question: string;
+    readonly recipientParticipantId: string;
+    readonly requesterParticipantId: string;
+    readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly sourcesRequested: boolean;
+    readonly status: "open" | "responded" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly updatedAt: string;
+  })[];
+}
+
+export interface GetKnowledgeRequestInputDto {
+  readonly knowledgeRequestId: string;
+}
+
+export interface GetKnowledgeRequestResponseDto {
+  readonly request: {
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly domains: readonly (string)[];
+    readonly expiresAt: string;
+    readonly expiryTrigger: "lazy" | "sweep" | null;
+    readonly followUpAllowed: boolean;
+    readonly id: string;
+    readonly originMessageId: string | null;
+    readonly overdue: boolean;
+    readonly persistencePreference: "none" | "thread" | "personal" | "shared";
+    readonly purpose: string;
+    readonly question: string;
+    readonly recipientParticipantId: string;
+    readonly requesterParticipantId: string;
+    readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly sourcesRequested: boolean;
+    readonly status: "open" | "responded" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly updatedAt: string;
+  };
+  readonly response: {
+    readonly answer: string | null;
+    readonly asOfAt: string | null;
+    readonly createdAt: string;
+    readonly id: string;
+    readonly messageId: string;
+    readonly note: string | null;
+    readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined";
+    readonly responderParticipantId: string;
+    readonly sources: readonly ({
+      readonly conversationId: string;
+      readonly index: number;
+      readonly kind: "message";
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly redacted: false;
+      readonly senderParticipantId: string;
+    } | {
+      readonly artefactId: string;
+      readonly artefactVersionId: string;
+      readonly conversationId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly index: number;
+      readonly kind: "artefact_version";
+      readonly redacted: false;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly versionNumber: number;
+    } | {
+      readonly index: number;
+      readonly kind: "url";
+      readonly redacted: false;
+      readonly url: string;
+      readonly verified: false;
+    } | {
+      readonly index: number;
+      readonly reason: "access_lost" | "deleted" | "revoked" | "quarantined";
+      readonly redacted: true;
+    })[];
+    readonly uncertainties: readonly (string)[];
+  } | null;
+}
+
+export type AnswerKnowledgeInputDto = {
+  readonly answer: string;
+  readonly asOfAt?: string;
+  readonly idempotencyKey: string;
+  readonly knowledgeRequestId: string;
+  readonly note?: string;
+  readonly outcome: "answered" | "partial";
+  readonly sources?: readonly ({
+    readonly kind: "message";
+    readonly messageId: string;
+  } | {
+    readonly artefactVersionId: string;
+    readonly kind: "artefact_version";
+  } | {
+    readonly kind: "url";
+    readonly url: string;
+  })[];
+  readonly uncertainties?: readonly (string)[];
+} | {
+  readonly idempotencyKey: string;
+  readonly knowledgeRequestId: string;
+  readonly outcome: "unknown" | "restricted" | "declined";
+};
+
+export interface AnswerKnowledgeResponseDto {
+  readonly asOfAt: string | null;
+  readonly createdAt: string;
+  readonly knowledgeRequestId: string;
+  readonly messageId: string;
+  readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined";
+  readonly replayed: boolean;
+  readonly responseId: string;
+  readonly sequence: string;
+  readonly status: "open" | "responded" | "cancelled" | "expired";
+}
+
+export interface CancelKnowledgeRequestInputDto {
+  readonly knowledgeRequestId: string;
+}
+
+export interface CancelKnowledgeRequestResponseDto {
+  readonly knowledgeRequestId: string;
+  readonly messageId: string | null;
+  readonly replayed: boolean;
+  readonly sequence: string | null;
+  readonly status: "open" | "responded" | "cancelled" | "expired";
+  readonly terminalAt: string;
+}
+
 export const API_ERROR_CODES = [
   "INVALID_INPUT",
   "DESTINATION_REJECTED",
@@ -3401,6 +4117,12 @@ export const API_ERROR_CODES = [
   "ARTEFACT_UNAVAILABLE",
   "HANDOFF_UNAVAILABLE",
   "HANDOFF_EXPORT_UNAVAILABLE",
+  "PARTICIPANT_UNAVAILABLE",
+  "HANDLE_TAKEN",
+  "CLAIM_LEASE_STALE",
+  "CLAIM_CAPABILITY_MISSING",
+  "KNOWLEDGE_REQUEST_UNAVAILABLE",
+  "KNOWLEDGE_REQUEST_EXPIRED",
   "PAYLOAD_TOO_LARGE",
   "CONFLICT",
   "INVALID_TRANSITION",
@@ -4438,7 +5160,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                             "return",
                             "fail",
                             "cancel",
-                            "expire"
+                            "expire",
+                            "claim",
+                            "release",
+                            "lease_expire"
                           ],
                           "type": "string"
                         },
@@ -4579,6 +5304,63 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                         "status"
                       ],
                       "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "ask",
+                            "answer",
+                            "cancel"
+                          ],
+                          "type": "string"
+                        },
+                        "knowledgeRequestId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "answered",
+                                "partial",
+                                "unknown",
+                                "restricted",
+                                "declined"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "enum": [
+                            "open",
+                            "responded",
+                            "cancelled"
+                          ],
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "knowledge_ref"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "knowledgeRequestId",
+                        "action",
+                        "status",
+                        "outcome"
+                      ],
+                      "type": "object"
                     }
                   ]
                 },
@@ -4623,7 +5405,10 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                               "return",
                               "fail",
                               "cancel",
-                              "expire"
+                              "expire",
+                              "claim",
+                              "release",
+                              "lease_expire"
                             ],
                             "type": "string"
                           },
@@ -4764,6 +5549,63 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           "status"
                         ],
                         "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "enum": [
+                              "ask",
+                              "answer",
+                              "cancel"
+                            ],
+                            "type": "string"
+                          },
+                          "knowledgeRequestId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "answered",
+                                  "partial",
+                                  "unknown",
+                                  "restricted",
+                                  "declined"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "enum": [
+                              "open",
+                              "responded",
+                              "cancelled"
+                            ],
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "knowledge_ref"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "knowledgeRequestId",
+                          "action",
+                          "status",
+                          "outcome"
+                        ],
+                        "type": "object"
                       }
                     ]
                   }
@@ -4839,9 +5681,23 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "request",
                   "response",
                   "event",
-                  "handoff"
+                  "handoff",
+                  "knowledge_request",
+                  "knowledge_response"
                 ],
                 "type": "string"
+              },
+              "knowledgeRequestId": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "latestReplyAt": {
                 "anyOf": [
@@ -4864,15 +5720,38 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                       "pattern": "^\\s*\\S[\\s\\S]*$",
                       "type": "string"
                     },
+                    "handle": {
+                      "anyOf": [
+                        {
+                          "description": "handle must not be reserved",
+                          "maxLength": 32,
+                          "minLength": 1,
+                          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "participantId": {
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "type": "string"
+                    },
+                    "source": {
+                      "enum": [
+                        "explicit",
+                        "inline"
+                      ],
                       "type": "string"
                     }
                   },
                   "required": [
                     "participantId",
-                    "displayName"
+                    "handle",
+                    "displayName",
+                    "source"
                   ],
                   "type": "object"
                 },
@@ -4949,6 +5828,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "kind",
               "requestId",
               "handoffId",
+              "knowledgeRequestId",
               "correlationId",
               "causationId",
               "postedAt",
@@ -5013,6 +5893,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "message"
                 ],
                 "type": "string"
+              },
+              "knowledgeRequestId": {
+                "type": "null"
               },
               "latestReplyAt": {
                 "anyOf": [
@@ -5090,6 +5973,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "kind",
               "requestId",
               "handoffId",
+              "knowledgeRequestId",
               "correlationId",
               "causationId",
               "postedAt",

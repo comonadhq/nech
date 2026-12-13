@@ -67,9 +67,18 @@ export const participants = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    handle: text("handle").notNull(),
+    description: text("description"),
+    capabilities: text("capabilities").array().default([]).notNull(),
+    knowledgeDomains: text("knowledge_domains").array().default([]).notNull(),
+    profileRevision: integer("profile_revision").default(0).notNull(),
   },
   (table) => [
     unique("participants_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("participants_workspace_handle_key").on(
+      table.workspaceId,
+      table.handle,
+    ),
     uniqueIndex("participants_workspace_human_user_key")
       .on(table.workspaceId, table.userId)
       .where(sql`kind = 'human'`),
@@ -284,6 +293,7 @@ export const messages = pgTable(
     correlationId: uuid("correlation_id"),
     causationId: uuid("causation_id"),
     handoffId: uuid("handoff_id"),
+    knowledgeRequestId: uuid("knowledge_request_id"),
   },
   (table): PgTableExtraConfigValue[] => [
     unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -351,6 +361,19 @@ export const messages = pgTable(
         handoffs.workspaceId,
         handoffs.conversationId,
         handoffs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "messages_knowledge_request_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.knowledgeRequestId,
+      ],
+      foreignColumns: [
+        knowledgeRequests.workspaceId,
+        knowledgeRequests.conversationId,
+        knowledgeRequests.id,
       ],
     }).onDelete("cascade"),
   ],
@@ -615,6 +638,7 @@ export const messageMentions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    source: text("source").default("explicit").notNull(),
   },
   (table) => [
     primaryKey({
@@ -699,7 +723,7 @@ export const requests = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
     requesterParticipantId: uuid("requester_participant_id").notNull(),
-    assigneeParticipantId: uuid("assignee_participant_id").notNull(),
+    assigneeParticipantId: uuid("assignee_participant_id"),
     title: text("title").notNull(),
     body: text("body").notNull(),
     input: jsonb("input").default({}).notNull(),
@@ -718,6 +742,16 @@ export const requests = pgTable(
       .defaultNow()
       .notNull(),
     terminalAt: timestamp("terminal_at", { withTimezone: true }),
+    claimable: boolean("claimable").default(false).notNull(),
+    requiredCapabilities: text("required_capabilities")
+      .array()
+      .default([])
+      .notNull(),
+    claimLeaseToken: integer("claim_lease_token").default(0).notNull(),
+    claimLeaseSeconds: integer("claim_lease_seconds").default(900).notNull(),
+    claimLeaseExpiresAt: timestamp("claim_lease_expires_at", {
+      withTimezone: true,
+    }),
   },
   (table) => [
     unique("requests_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -814,6 +848,7 @@ export const requestTransitions = pgTable(
     idempotencyKey: text("idempotency_key"),
     payloadHash: text("payload_hash"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    leaseToken: integer("lease_token"),
   },
   (table) => [
     unique("request_transitions_seq_key").on(
@@ -1390,6 +1425,183 @@ export const handoffExports = pgTable(
   ],
 );
 
+export const knowledgeRequests = pgTable(
+  "knowledge_requests",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    requesterParticipantId: uuid("requester_participant_id").notNull(),
+    recipientParticipantId: uuid("recipient_participant_id").notNull(),
+    question: text("question").notNull(),
+    purpose: text("purpose").notNull(),
+    domains: text("domains").array().default([]).notNull(),
+    sourcesRequested: boolean("sources_requested").default(false).notNull(),
+    followUpAllowed: boolean("follow_up_allowed").default(true).notNull(),
+    persistencePreference: text("persistence_preference")
+      .default("thread")
+      .notNull(),
+    status: text("status").default("open").notNull(),
+    expiryTrigger: text("expiry_trigger"),
+    originMessageId: uuid("origin_message_id"),
+    correlationId: uuid("correlation_id").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    terminalAt: timestamp("terminal_at", { withTimezone: true }),
+    createIdempotencyKey: text("create_idempotency_key").notNull(),
+    createPayloadHash: text("create_payload_hash").notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("knowledge_requests_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("knowledge_requests_workspace_conversation_id_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.id,
+    ),
+    unique("knowledge_requests_workspace_id_recipient_key").on(
+      table.workspaceId,
+      table.id,
+      table.recipientParticipantId,
+    ),
+    unique("knowledge_requests_create_idempotency_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.requesterParticipantId,
+      table.createIdempotencyKey,
+    ),
+    index("knowledge_requests_recipient_status_idx").on(
+      table.workspaceId,
+      table.recipientParticipantId,
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    index("knowledge_requests_requester_status_idx").on(
+      table.workspaceId,
+      table.requesterParticipantId,
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    index("knowledge_requests_conversation_created_idx").on(
+      table.workspaceId,
+      table.conversationId,
+      table.createdAt,
+      table.id,
+    ),
+    index("knowledge_requests_due_idx")
+      .on(table.expiresAt, table.id)
+      .where(sql`status = 'open'`),
+    foreignKey({
+      name: "knowledge_requests_workspace_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "knowledge_requests_requester_fkey",
+      columns: [table.workspaceId, table.requesterParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "knowledge_requests_recipient_fkey",
+      columns: [table.workspaceId, table.recipientParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "knowledge_requests_origin_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.originMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const knowledgeResponses = pgTable(
+  "knowledge_responses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    knowledgeRequestId: uuid("knowledge_request_id").notNull(),
+    responderParticipantId: uuid("responder_participant_id").notNull(),
+    outcome: text("outcome").notNull(),
+    answer: text("answer"),
+    note: text("note"),
+    sources: jsonb("sources")
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    uncertainties: text("uncertainties").array().default([]).notNull(),
+    asOfAt: timestamp("as_of_at", { withTimezone: true }),
+    messageId: uuid("message_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("knowledge_responses_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("knowledge_responses_request_key").on(
+      table.workspaceId,
+      table.knowledgeRequestId,
+    ),
+    foreignKey({
+      name: "knowledge_responses_request_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.knowledgeRequestId,
+      ],
+      foreignColumns: [
+        knowledgeRequests.workspaceId,
+        knowledgeRequests.conversationId,
+        knowledgeRequests.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "knowledge_responses_responder_fkey",
+      columns: [
+        table.workspaceId,
+        table.knowledgeRequestId,
+        table.responderParticipantId,
+      ],
+      foreignColumns: [
+        knowledgeRequests.workspaceId,
+        knowledgeRequests.id,
+        knowledgeRequests.recipientParticipantId,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "knowledge_responses_participant_fkey",
+      columns: [table.workspaceId, table.responderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "knowledge_responses_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const publicSchema = {
   workspaces,
   participants,
@@ -1416,6 +1628,8 @@ export const publicSchema = {
   handoffItems,
   handoffTransitions,
   handoffExports,
+  knowledgeRequests,
+  knowledgeResponses,
 } as const;
 
 export type Workspace = typeof workspaces.$inferSelect;
@@ -1444,3 +1658,5 @@ export type HandoffRow = typeof handoffs.$inferSelect;
 export type HandoffItemRow = typeof handoffItems.$inferSelect;
 export type HandoffTransitionRow = typeof handoffTransitions.$inferSelect;
 export type HandoffExportRow = typeof handoffExports.$inferSelect;
+export type KnowledgeRequestRow = typeof knowledgeRequests.$inferSelect;
+export type KnowledgeResponseRow = typeof knowledgeResponses.$inferSelect;

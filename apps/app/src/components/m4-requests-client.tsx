@@ -544,10 +544,46 @@ export function M4RequestsClient({
   const isRequester =
     req !== null && req.requesterParticipantId === viewerParticipantId;
   const isAssignee =
-    req !== null && req.assigneeParticipantId === viewerParticipantId;
+    req !== null &&
+    !req.claimable &&
+    req.assigneeParticipantId !== null &&
+    req.assigneeParticipantId === viewerParticipantId;
   const assigneeActions =
-    req !== null ? getAssigneeRequestActions(req.status) : null;
+    req !== null && !req.claimable
+      ? getAssigneeRequestActions(req.status)
+      : null;
   const reqTerminal = req !== null && isRequestTerminal(req.status);
+
+  function formatPoolBadgeLabel(item: RequestSummaryDto): string | null {
+    if (!item.claimable) return null;
+    if (item.assigneeParticipantId !== null) return "Claimed pool";
+    if (isRequestTerminal(item.status)) {
+      return `Unassigned pool (${item.status})`;
+    }
+    return "Open pool";
+  }
+
+  function formatAssigneeLabel(item: RequestSummaryDto): string {
+    if (item.claimable) {
+      if (item.assigneeParticipantId !== null) {
+        const claimant =
+          participantNames.get(item.assigneeParticipantId) ??
+          item.assigneeParticipantId.slice(0, 8);
+        return `Claimed pool (${claimant})`;
+      }
+      if (isRequestTerminal(item.status)) {
+        return `Unassigned pool (${item.status})`;
+      }
+      return "Open pool";
+    }
+    if (item.assigneeParticipantId === null) {
+      return "Unassigned";
+    }
+    return (
+      participantNames.get(item.assigneeParticipantId) ??
+      item.assigneeParticipantId.slice(0, 8)
+    );
+  }
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
@@ -892,10 +928,7 @@ export function M4RequestsClient({
                               </Badge>
                             </span>
                             <span className="text-xs opacity-80">
-                              Assignee:{" "}
-                              {participantNames.get(
-                                item.assigneeParticipantId,
-                              ) ?? item.assigneeParticipantId.slice(0, 8)}
+                              Assignee: {formatAssigneeLabel(item)}
                             </span>
                           </Button>
                         </li>
@@ -955,9 +988,7 @@ export function M4RequestsClient({
                     Status: {req.status} · Requester:{" "}
                     {participantNames.get(req.requesterParticipantId) ??
                       req.requesterParticipantId}{" "}
-                    · Assignee:{" "}
-                    {participantNames.get(req.assigneeParticipantId) ??
-                      req.assigneeParticipantId}
+                    · Assignee: {formatAssigneeLabel(req)}
                   </CardDescription>
                 ) : null}
               </CardHeader>
@@ -1000,13 +1031,35 @@ export function M4RequestsClient({
                       {req.overdue ? (
                         <Badge tone="danger">Overdue</Badge>
                       ) : null}
+                      {formatPoolBadgeLabel(req) !== null ? (
+                        <Badge tone="neutral" data-testid="request-pool-badge">
+                          {formatPoolBadgeLabel(req)}
+                        </Badge>
+                      ) : null}
                     </div>
+
+                    {req.claimable && req.requiredCapabilities.length > 0 ? (
+                      <p className="text-xs text-ink-muted">
+                        Required capabilities:{" "}
+                        {req.requiredCapabilities.join(", ")}
+                      </p>
+                    ) : null}
 
                     <p className="whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-3 text-sm text-ink">
                       {req.body}
                     </p>
 
-                    {!reqTerminal ? (
+                    {req.claimable ? (
+                      <p
+                        className="rounded-lg border border-edge bg-surface-subtle px-3 py-2 text-xs text-ink-muted"
+                        data-testid="pool-request-readonly"
+                      >
+                        Open-pool requests are read-only in this view. Manage
+                        claims and transitions through API or MCP.
+                      </p>
+                    ) : null}
+
+                    {!reqTerminal && !req.claimable ? (
                       <div className="space-y-3 rounded-lg border border-edge p-3">
                         <h2 className="text-sm font-semibold text-ink">
                           Transitions

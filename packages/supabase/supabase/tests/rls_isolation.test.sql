@@ -1,6 +1,6 @@
 begin;
 
-select plan(457);
+select plan(506);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  33,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] all 33 tables enable and force RLS'
+  35,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] all 35 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  16,
-  'all 16 restricted roles lack superuser, bypassrls, and inherit'
+  17,
+  'all 17 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -113,10 +113,20 @@ select is(
 
 select is(
   (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_knowledge_writer'
+  ),
+  false,
+  'nech_knowledge_writer cannot log in directly'
+);
+
+select is(
+  (
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -129,7 +139,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -174,7 +184,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -358,6 +368,11 @@ select is(
   'nech_runtime is not a member of nech_handoff_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_knowledge_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_knowledge_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -416,6 +431,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_handoff_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_handoff_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_knowledge_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_knowledge_writer'
 );
 
 set local role nech_runtime;
@@ -1587,7 +1607,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'stream_tickets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   '[control:b07-ticket-writer-sql] only nech_ticket_writer holds privileges on private.stream_tickets'
@@ -1612,7 +1632,7 @@ select is(
   (
     select count(*)::integer
     from (
-      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer']) as role_name
+      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer']) as role_name
     ) r
     where (
       (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_m4_row()', 'EXECUTE')))
@@ -1620,7 +1640,7 @@ select is(
     )
   ),
   0,
-  'realtime trigger functions revoke EXECUTE from all 19 audited roles'
+  'realtime trigger functions revoke EXECUTE from all 20 audited roles'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -1829,7 +1849,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'connection_secrets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   '[control:b08-connection-writer-sql] only nech_connection_writer holds privileges on private.connection_secrets'
@@ -2151,7 +2171,7 @@ select is(
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
       and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   '[control:b09-attempt-immutability] no audited role holds UPDATE, DELETE, or TRUNCATE on private.delivery_attempts'
@@ -2163,7 +2183,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   'only nech_delivery_writer holds privileges on private.delivery_attempts'
@@ -2425,7 +2445,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name in ('oauth_clients', 'oauth_authorization_codes', 'oauth_refresh_tokens')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   '[control:b10-oauth-rls-context] only nech_oauth_writer holds privileges on private OAuth tables'
@@ -2808,7 +2828,7 @@ select is(
 select is(
   (
     select count(*)::integer
-    from unnest(array['id', 'workspace_id', 'conversation_id', 'requester_participant_id', 'assignee_participant_id', 'title', 'body', 'input', 'requires_review', 'correlation_id', 'create_idempotency_key', 'create_payload_hash', 'created_at']) as col
+    from unnest(array['id', 'workspace_id', 'conversation_id', 'requester_participant_id', 'claimable', 'required_capabilities', 'title', 'body', 'input', 'requires_review', 'correlation_id', 'create_idempotency_key', 'create_payload_hash', 'created_at']) as col
     where has_column_privilege('nech_request_writer', 'public.requests', col, 'UPDATE')
   ),
   0,
@@ -3471,17 +3491,17 @@ select is(
   (
     select
       outcome = 'ok'
-      and cardinality(scopes) = 10
+      and cardinality(scopes) = 14
     from private.register_oauth_client(
       'pgTAP 10-Scope Client',
       array['http://127.0.0.1:8787/cb10'],
       array['authorization_code', 'refresh_token'],
       array['code'],
-      array['messages:send', 'messages:read', 'channels:write', 'conversations:write', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write']
+      array['messages:send', 'messages:read', 'channels:write', 'conversations:write', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write']
     )
   ),
   true,
-  'private.participant_scopes() exposes all 10 M4 scopes and allows 10-scope OAuth client registration'
+  'private.participant_scopes() exposes all 14 M4+M5 scopes and allows 14-scope OAuth client registration'
 );
 reset role;
 
@@ -3630,7 +3650,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name in ('artefacts', 'artefact_versions')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
   ),
   0,
   '[control:b12-artefact-writer-grants] only nech_tenant and nech_artefact_writer hold privileges on artefact tables'
@@ -4111,7 +4131,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name in ('handoffs', 'handoff_items', 'handoff_transitions', 'handoff_exports')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_knowledge_writer')
   ),
   0,
   '[control:b13-handoff-writer-grants] only nech_tenant and nech_handoff_writer hold privileges on handoff tables'
@@ -4906,6 +4926,1347 @@ select is(
   ),
   13,
   'all 9 B13 handoff RPCs and 4 internal helpers are declared volatile'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'public'
+      and table_name in ('knowledge_requests', 'knowledge_responses')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+  ),
+  0,
+  '[control:b14-knowledge-writer-grants] only nech_tenant and nech_knowledge_writer hold privileges on knowledge tables'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where grantee = 'nech_knowledge_writer'
+      and (table_schema, table_name) not in (
+        ('public', 'knowledge_requests'),
+        ('public', 'knowledge_responses'),
+        ('public', 'participants'),
+        ('public', 'contacts'),
+        ('public', 'conversations'),
+        ('public', 'conversation_members'),
+        ('public', 'messages')
+      )
+  ),
+  0,
+  'nech_knowledge_writer holds zero privileges outside knowledge tables and locked upstream tables (zero on artefacts, requests, handoffs, audit_events)'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from (
+      select 'public.knowledge_requests' as tbl, unnest(array['create_idempotency_key', 'create_payload_hash']) as col
+      union all
+      select 'public.knowledge_responses' as tbl, unnest(array['sources', 'idempotency_key', 'payload_hash']) as col
+    ) c
+    where has_column_privilege('nech_tenant', c.tbl, c.col, 'SELECT')
+  ),
+  0,
+  'nech_tenant lacks SELECT privilege on knowledge_responses.sources and knowledge idempotency/hash columns'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from information_schema.role_table_grants
+    where table_schema = 'public'
+      and table_name = 'knowledge_responses'
+      and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+  ),
+  0,
+  'no audited role holds UPDATE, DELETE, or TRUNCATE privilege on immutable public.knowledge_responses'
+);
+
+grant usage on schema extensions to nech_knowledge_writer;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+set local role nech_knowledge_writer;
+select throws_ok($$update public.contacts set revoked_at = now() where id = '50000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_knowledge_writer lock-only policy blocks updating public.contacts');
+select throws_ok($$update public.conversations set updated_at = now() where id = '70000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_knowledge_writer lock-only policy blocks updating public.conversations');
+select throws_ok($$update public.conversation_members set revoked_at = now() where conversation_id = '70000000-0000-4000-8000-000000000001' and participant_id = '20000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_knowledge_writer lock-only policy blocks updating public.conversation_members');
+select throws_ok($$update public.messages set edited_at = now() where id = '80000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_knowledge_writer lock-only policy blocks updating public.messages');
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+select throws_ok(
+  $$select * from private.peek_artefact_version_conversations_in_tx(array[gen_random_uuid()])$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute peek_artefact_version_conversations_in_tx'
+);
+select throws_ok(
+  $$select * from private.lock_and_verify_citable_artefact_versions_in_tx(array[gen_random_uuid()], '20000000-0000-4000-8000-000000000001'::uuid)$$,
+  '42501',
+  null,
+  'nech_tenant cannot execute lock_and_verify_citable_artefact_versions_in_tx'
+);
+reset role;
+
+select is(
+  (
+    select count(*)::integer
+    from unnest(array[
+      'private.list_due_knowledge_requests_for_worker(timestamp with time zone, uuid, integer)',
+      'private.lookup_knowledge_request_for_worker(uuid, uuid)',
+      'private.expire_knowledge_request_in_tx(uuid)',
+      'private.list_due_request_leases_for_worker(timestamp with time zone, uuid, integer)'
+    ]) as fn_sig
+    where has_function_privilege('nech_tenant', fn_sig, 'EXECUTE')
+  ),
+  0,
+  'nech_tenant lacks EXECUTE on B14 worker RPCs'
+);
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.principal_kind', '', true);
+set local role nech_runtime;
+select throws_ok(
+  $$select * from private.ask_knowledge_in_tx('70000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000002'::uuid, 'q', null, '{}'::text[], true, true, 'ephemeral', 60, 'k-rt')$$,
+  '42501',
+  null,
+  'nech_runtime cannot execute ask_knowledge_in_tx'
+);
+reset role;
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-00000000b141', '10000000-0000-4000-8000-000000000001', 'agent', 'member', null, 'Alice'),
+  ('20000000-0000-4000-8000-00000000b142', '10000000-0000-4000-8000-000000000001', 'agent', 'member', null, 'Helper B14');
+
+select is(
+  (
+    select string_agg(id::text || '=' || handle, ',' order by id)
+    from public.participants
+    where id in (
+      '20000000-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000002',
+      '20000000-0000-4000-8000-000000000003',
+      '20000000-0000-4000-8000-00000000b141'
+    )
+  ),
+  '20000000-0000-4000-8000-000000000001=alice,20000000-0000-4000-8000-000000000002=agent-a,20000000-0000-4000-8000-000000000003=guest-a,20000000-0000-4000-8000-00000000b141=alice-2',
+  'participants BEFORE INSERT trigger derives collision-free handles'
+);
+
+select throws_ok(
+  $$insert into public.participants (id, workspace_id, kind, role, display_name, handle)
+    values ('20000000-0000-4000-8000-00000000b149', '10000000-0000-4000-8000-000000000001', 'agent', 'member', 'Reserved', 'here')$$,
+  '23514',
+  null,
+  'participants_handle_check rejects reserved handle'
+);
+
+select throws_ok(
+  $$insert into public.participants (id, workspace_id, kind, role, display_name, capabilities)
+    values ('20000000-0000-4000-8000-00000000b148', '10000000-0000-4000-8000-000000000001', 'agent', 'member', 'Unsorted', array['z-tag', 'a-tag'])$$,
+  '23514',
+  null,
+  'participants_assert_canonical_tags rejects unsorted capabilities'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select
+      (select outcome || ':' || handle || ':' || profile_revision::text from private.update_participant_profile_in_tx(true, 'alice-lead', true, 'Team lead', true, array['code-review', 'triage'], true, array['billing', 'ops'], 0))
+      || '|' ||
+      (select outcome from private.update_participant_profile_in_tx(false, null, true, 'Stale write', false, null, false, null, 0))
+      || '|' ||
+      (select outcome || ':' || handle || ':' || profile_revision::text from private.update_participant_profile_in_tx(true, 'alice', false, null, false, null, false, null, 1))
+  ),
+  'ok:alice-lead:1|stale_revision|ok:alice:2',
+  'update_participant_profile_in_tx updates human handle/tags, enforces CAS revision, and restores handle'
+);
+
+select is(
+  (
+    select
+      (select outcome || ':' || handle || ':' || profile_revision::text from private.admin_update_participant_profile_in_tx('20000000-0000-4000-8000-000000000002'::uuid, true, 'agent-alpha', true, 'Primary worker', true, array['deploy', 'sql'], true, array['infra'], 0))
+      || '|' ||
+      (select outcome from private.admin_update_participant_profile_in_tx('20000000-0000-4000-8000-00000000b141'::uuid, true, 'agent-alpha', false, null, false, null, false, null, null))
+      || '|' ||
+      (select outcome from private.admin_update_participant_profile_in_tx('20000000-0000-4000-8000-000000000001'::uuid, true, 'alice-admin', false, null, false, null, false, null, null))
+      || '|' ||
+      (select outcome from private.admin_update_participant_profile_in_tx('20000000-0000-4000-8000-000000000002'::uuid, true, 'agent-a', false, null, false, null, false, null, 1))
+  ),
+  'ok:agent-alpha:1|handle_taken|forbidden_target|ok',
+  'admin_update_participant_profile_in_tx renames agent, enforces handle uniqueness, and blocks human target'
+);
+reset role;
+
+update private.credentials
+   set scopes = array['messages:send', 'messages:read', 'channels:write', 'conversations:write', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write']
+ where id = '60000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select
+      (select outcome from private.update_participant_profile_in_tx(true, 'agent-spoof', false, null, false, null, false, null, null))
+      || '|' ||
+      (select outcome || ':' || array_to_string(capabilities, ',') from private.update_participant_profile_in_tx(false, null, true, 'Agent self bio', true, array['deploy', 'sql'], true, array['infra'], null))
+  ),
+  'forbidden_field|ok:deploy,sql',
+  'update_participant_profile_in_tx blocks agent self-rename and allows updating bio/capabilities/domains'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.update_participant_profile_in_tx(false, null, true, 'Blocked', false, null, false, null, null)),
+  'forbidden_actor',
+  'update_participant_profile_in_tx rejects external-contact callers'
+);
+
+select is(
+  (select count(*)::integer from public.participants where id in ('20000000-0000-4000-8000-00000000b141', '20000000-0000-4000-8000-00000000b142')),
+  0,
+  '[control:b14-profile-discovery-rls-sql] external_contact SELECT on public.participants cannot enumerate non-co-member workspace agents'
+);
+reset role;
+
+select is(
+  (
+    with vectors(name, txt, expected) as (
+      values
+        ('v01', 'ping @alice', 'h:alice'),
+        ('v02', 'mail a@b.com', ''),
+        ('v03', 'use `@alice` here', ''),
+        ('v04', E'```\n@bob\n```', ''),
+        ('v05', '@Alice, @[nech:p:20000000-0000-4000-8000-000000000002]', 'h:alice,p:20000000-0000-4000-8000-000000000002'),
+        ('v06', '@alice.', 'h:alice'),
+        ('v07', '@alice.example.com', ''),
+        ('v08', '@a', ''),
+        ('v09', '@here', ''),
+        ('v10', '@@alice', ''),
+        ('v11', '(@alice)', 'h:alice'),
+        ('v12', '@alice @alice', 'h:alice'),
+        ('v13', E'```\n~~~\n@bob\n```', ''),
+        ('v14', E'intro\n\n    @bob', ''),
+        ('v15', '``a `@bob` b``', ''),
+        ('v16', E'`a\n@bob', 'h:bob'),
+        ('v17', E'`x\n@bob`', ''),
+        ('v18', E'- ```\n  @bob\n  ```', ''),
+        ('v19', E'1. ```\n   @bob\n   ```', ''),
+        ('v20', E'- intro\n\n      @bob', ''),
+        ('v21', E'> ```\n> @bob\n> ```', ''),
+        ('v22', E'>     @bob', ''),
+        ('v23', E'> - ```\n>   @bob\n>   ```\n> @alice', 'h:alice'),
+        ('v24', E'# Heading @alice\n    @bob', 'h:alice'),
+        ('v25', E'---\n    @bob', ''),
+        ('v26', E'```\n@bob\n```\t\n@alice', 'h:alice'),
+        ('v27', '@[nech:p:20000000-0000-4000-8000-000000000001]@[nech:p:20000000-0000-4000-8000-000000000002]', 'p:20000000-0000-4000-8000-000000000001,p:20000000-0000-4000-8000-000000000002'),
+        ('v28', E'\\@bob \\\\@alice', 'h:alice'),
+        ('v29', E'\\` @alice \\`', 'h:alice'),
+        ('v30', 'https://example.com/@bob <https://example.com/@bob> [x](https://example.com/@bob) @alice', 'h:alice'),
+        ('v31', E'`foo\\` @alice', 'h:alice'),
+        ('v32', E'\\\\`@bob`', ''),
+        ('v33', E'> ```\n> @bob\n@alice', 'h:alice'),
+        ('v34', E'- ```\n  @bob\n- @alice', 'h:alice'),
+        ('v35', E'-     @bob', ''),
+        ('v36', E'intro\n    @bob', 'h:bob'),
+        ('v37', E'- Run:\n  ```\n  > npm test\n  @bob\n  ```', ''),
+        ('v38', E'1. ```\n   >>> print(1)\n   @bob\n   ```', ''),
+        ('v39', E'```\n> ```\n@bob\n```', ''),
+        ('v40', E'- ```\n  > ```\n  @bob\n  ```\n@alice', 'h:alice'),
+        ('v41', E'> ```\n> > ```\n> @bob\n> ```\n@alice', 'h:alice'),
+        ('v42', E'> - ```\n>   > npm test\n>   @bob\n>   ```\n> @alice', 'h:alice')
+    ),
+    evaluated as (
+      select
+        v.name,
+        v.expected,
+        coalesce(
+          (
+            select string_agg(
+              case when t.token_kind = 'handle' then 'h:' || t.handle else 'p:' || t.participant_id::text end,
+              ',' order by t.ord
+            )
+            from private.extract_inline_mention_tokens(jsonb_build_array(jsonb_build_object('type', 'text', 'text', v.txt)), 200) as t
+          ),
+          ''
+        ) as actual
+      from vectors v
+    )
+    select coalesce(string_agg(name || '(got=' || actual || ',want=' || expected || ')', '; ' order by name), '')
+    from evaluated
+    where actual <> expected
+  ),
+  '',
+  'private.extract_inline_mention_tokens matches all 42 CommonMark and token conformance vectors'
+);
+
+insert into public.conversations (id, workspace_id, kind) values
+  ('70000000-0000-4000-8000-00000000b140', '10000000-0000-4000-8000-000000000001', 'private_channel');
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-00000000b140', '10000000-0000-4000-8000-000000000001', 'b14-pgtap', 'B14 pgTAP');
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b140', '20000000-0000-4000-8000-000000000001', 'owner'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b140', '20000000-0000-4000-8000-000000000002', 'member'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b140', '20000000-0000-4000-8000-00000000b141', 'member');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b14_mention_msg_id',
+  (
+    select message_id::text
+    from private.append_message_in_tx(
+      '70000000-0000-4000-8000-00000000b140'::uuid,
+      'b14-mention-k1',
+      repeat('1', 64),
+      jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Ping @agent-a and @alice-2 and @helper-b14 and @nonexistent')),
+      null,
+      false,
+      array['20000000-0000-4000-8000-000000000002'::uuid],
+      null,
+      null,
+      null
+    )
+  ),
+  true
+);
+
+select is(
+  (
+    select
+      (select outcome || ':' || array_to_string(mention_participant_ids, ',') || ':' || replayed::text
+         from private.append_message_in_tx(
+           '70000000-0000-4000-8000-00000000b140'::uuid,
+           'b14-mention-k1',
+           repeat('1', 64),
+           jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Ping @agent-a and @alice-2 and @helper-b14 and @nonexistent')),
+           null,
+           false,
+           array['20000000-0000-4000-8000-000000000002'::uuid],
+           null,
+           null,
+           null
+         ))
+      || '|' ||
+      (select outcome || ':' || coalesce(array_to_string(mention_participant_ids, ','), '')
+         from private.append_message_in_tx(
+           '70000000-0000-4000-8000-00000000b140'::uuid,
+           'b14-mention-oracle-1',
+           repeat('2', 64),
+           jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Probe @helper-b14 @[nech:p:20000000-0000-4000-8000-000000000004] @missing-handle')),
+           null,
+           false,
+           '{}'::uuid[],
+           null,
+           null,
+           null
+         ))
+      || '|' ||
+      (select string_agg(mentioned_participant_id::text || '=' || source, ',' order by mentioned_participant_id)
+         from public.message_mentions
+        where message_id = current_setting('pgtap.b14_mention_msg_id')::uuid)
+  ),
+  'ok:20000000-0000-4000-8000-000000000002,20000000-0000-4000-8000-00000000b141:true|ok:|20000000-0000-4000-8000-000000000002=explicit,20000000-0000-4000-8000-00000000b141=inline',
+  '[control:b14-mention-oracle-sql] append_message_in_tx returns stored mentions on replay, records explicit vs inline provenance, and drops non-member/unknown/cross-workspace tokens silently'
+);
+
+do $$
+begin
+  perform set_config(
+    'pgtap.b14_edit_out',
+    (
+      select outcome || ':' || array_to_string(mention_participant_ids, ',')
+        from private.edit_message_in_tx(
+          '70000000-0000-4000-8000-00000000b140'::uuid,
+          current_setting('pgtap.b14_mention_msg_id')::uuid,
+          jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'Ping @agent-a and @alice-2 and @helper-b14 and @nonexistent')),
+          true,
+          '{}'::uuid[],
+          0
+        )
+    ),
+    true
+  );
+end;
+$$;
+
+select is(
+  current_setting('pgtap.b14_edit_out')
+  || '|' ||
+  (select string_agg(mentioned_participant_id::text || '=' || source, ',' order by mentioned_participant_id)
+     from public.message_mentions
+    where message_id = current_setting('pgtap.b14_mention_msg_id')::uuid),
+  'ok:20000000-0000-4000-8000-000000000002,20000000-0000-4000-8000-00000000b141|20000000-0000-4000-8000-000000000002=inline,20000000-0000-4000-8000-00000000b141=inline',
+  'edit_message_in_tx returns stored mention ids and reconciles explicit-to-inline provenance when text keeps @agent-a'
+);
+
+select set_config(
+  'pgtap.b14_pool_req_id',
+  (
+    select request_id::text
+    from private.create_request_in_tx(
+      '70000000-0000-4000-8000-00000000b140'::uuid,
+      null::uuid,
+      'Pool deploy task',
+      'Needs deploy capability',
+      '{}'::jsonb,
+      false,
+      3600,
+      null,
+      null,
+      'b14-pool-create-1',
+      true,
+      array['deploy']
+    )
+  ),
+  true
+);
+
+select is(
+  (
+    select
+      (select claimable::text || ':' || coalesce(assignee_participant_id::text, 'null') || ':' || array_to_string(required_capabilities, ',')
+         from public.requests
+        where id = current_setting('pgtap.b14_pool_req_id')::uuid)
+      || '|' ||
+      (select outcome from private.create_request_in_tx(
+        '70000000-0000-4000-8000-000000000005'::uuid,
+        null::uuid,
+        'DM Pool',
+        'Invalid DM pool',
+        '{}'::jsonb,
+        false,
+        3600,
+        null,
+        null,
+        'b14-pool-dm-bad',
+        true,
+        '{}'::text[]
+      ))
+      || '|' ||
+      (select outcome from private.create_request_in_tx(
+        '70000000-0000-4000-8000-00000000b140'::uuid,
+        '20000000-0000-4000-8000-000000000002'::uuid,
+        'Directed with caps',
+        'Invalid caps',
+        '{}'::jsonb,
+        false,
+        3600,
+        null,
+        null,
+        'b14-dir-caps-bad',
+        false,
+        array['deploy']
+      ))
+  ),
+  'true:null:deploy|invalid_input|invalid_input',
+  'create_request_in_tx creates open-pool request with null assignee and rejects DM pool or directed required_capabilities'
+);
+reset role;
+
+select throws_ok(
+  $$update public.requests
+       set assignee_participant_id = '20000000-0000-4000-8000-00000000b141'
+     where id = current_setting('pgtap.b11_req_id')::uuid$$,
+  '42501',
+  null,
+  'guard_request_update blocks mutating assignee_participant_id on directed requests'
+);
+
+insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+  ('40000000-0000-4000-8000-00000000b141', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b141', 'mcp', 'chatgpt');
+insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+  ('60000000-0000-4000-8000-00000000b141', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b141', '40000000-0000-4000-8000-00000000b141', null, 'machine', repeat('9', 64), array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'knowledge:read', 'knowledge:write']);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select
+      (select outcome from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'claim', 'b14-claim-nocap', null, null, null, null, null, 300))
+      || '|' ||
+      (select outcome from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'accept', 'b14-accept-pool', null, null, null, null, null, null))
+  ),
+  'claim_capability_missing|forbidden_actor',
+  'open-pool request rejects claim without required capability and rejects accept'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform set_config(
+    'pgtap.b14_c1_out',
+    (select outcome || ':' || status || ':' || claimed_lease_token::text || ':' || (claimed_lease_expires_at is not null)::text
+       from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'claim', 'b14-claim-a-1', null, null, null, null, null, 300)),
+    true
+  );
+  perform set_config(
+    'pgtap.b14_r1_out',
+    (select outcome || ':' || claim_lease_token::text || ':' || (claim_lease_expires_at is not null)::text
+       from private.renew_request_lease_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 1, 600)),
+    true
+  );
+end;
+$$;
+
+select is(
+  current_setting('pgtap.b14_c1_out')
+  || '|' ||
+  current_setting('pgtap.b14_r1_out')
+  || '|' ||
+  (select count(*)::text from public.request_transitions where request_id = current_setting('pgtap.b14_pool_req_id')::uuid),
+  'ok:accepted:1:true|ok:1:true|2',
+  'open-pool claim transitions to accepted with lease token 1 and renew extends lease without adding a transition'
+);
+
+select is(
+  (
+    select
+      (select outcome from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'release', 'b14-rel-stale', null, null, null, null, 99, null))
+      || '|' ||
+      (select outcome || ':' || status from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'release', 'b14-rel-1', 'Handing back', null, null, null, 1, null))
+  ),
+  'stale_lease|ok:requested',
+  '[control:b14-claim-fencing-sql] stale lease token returns stale_lease and valid token releases back to requested'
+);
+reset role;
+
+update public.participants set capabilities = array['deploy'] where id = '20000000-0000-4000-8000-00000000b141';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'claim', 'b14-claim-b-2', null, null, null, null, null, 300);
+end;
+$$;
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome || ':' || replayed::text || ':' || claimed_lease_token::text || ':' || (claimed_lease_expires_at is null)::text
+    from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'claim', 'b14-claim-a-1', null, null, null, null, null, 300)
+  ),
+  'ok:true:1:true',
+  'claim replay after another participant claims epoch 2 returns original epoch 1 and null lease expiry'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b141', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform set_config(
+    'pgtap.b14_ask_out',
+    (select outcome || ':' || status from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'ask_input', 'b14-ask-1', 'Need input', null, null, null, 2, null)),
+    true
+  );
+end;
+$$;
+
+select is(
+  current_setting('pgtap.b14_ask_out')
+  || '|' ||
+  (select outcome from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'respond', 'b14-resp-paused', null, 'Premature', '{}'::jsonb, null, 2, null)),
+  'ok:needs_input|invalid_transition',
+  'open-pool ask_input pauses lease and rejects respond while awaiting requester input'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b14_pool_exp_id',
+  (
+    select request_id::text
+    from private.create_request_in_tx(
+      '70000000-0000-4000-8000-00000000b140'::uuid,
+      null::uuid,
+      'Pool expiry priority',
+      'Both deadlines pass',
+      '{}'::jsonb,
+      false,
+      3600,
+      null,
+      null,
+      'b14-pool-exp-1',
+      true,
+      '{}'::text[]
+    )
+  ),
+  true
+);
+
+select set_config(
+  'pgtap.b14_pool_admin_id',
+  (
+    select request_id::text
+    from private.create_request_in_tx(
+      '70000000-0000-4000-8000-00000000b140'::uuid,
+      null::uuid,
+      'Pool admin cancel',
+      'Cancel claimed pool',
+      '{}'::jsonb,
+      false,
+      3600,
+      null,
+      null,
+      'b14-pool-adm-1',
+      true,
+      '{}'::text[]
+    )
+  ),
+  true
+);
+
+select set_config(
+  'pgtap.b14_pool_worker_id',
+  (
+    select request_id::text
+    from private.create_request_in_tx(
+      '70000000-0000-4000-8000-00000000b140'::uuid,
+      null::uuid,
+      'Pool worker lease sweep',
+      'Release due lease',
+      '{}'::jsonb,
+      false,
+      3600,
+      null,
+      null,
+      'b14-pool-wrk-1',
+      true,
+      '{}'::text[]
+    )
+  ),
+  true
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform private.transition_request_in_tx(current_setting('pgtap.b14_pool_exp_id')::uuid, 'claim', 'b14-exp-clm', null, null, null, null, null, 300);
+  perform private.transition_request_in_tx(current_setting('pgtap.b14_pool_admin_id')::uuid, 'claim', 'b14-adm-clm', null, null, null, null, null, 300);
+  perform private.transition_request_in_tx(current_setting('pgtap.b14_pool_worker_id')::uuid, 'claim', 'b14-wrk-clm', null, null, null, null, null, 300);
+end;
+$$;
+reset role;
+
+update public.requests
+   set expires_at = created_at + interval '1 microsecond',
+       claim_lease_expires_at = created_at + interval '1 microsecond'
+ where id = current_setting('pgtap.b14_pool_exp_id')::uuid;
+
+update public.requests
+   set claim_lease_expires_at = created_at + interval '1 microsecond'
+ where id = current_setting('pgtap.b14_pool_worker_id')::uuid;
+
+select pg_sleep(0.01);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform set_config(
+    'pgtap.b14_exp_out',
+    (select outcome from private.transition_request_in_tx(current_setting('pgtap.b14_pool_exp_id')::uuid, 'respond', 'b14-exp-stale', null, 'Late', '{}'::jsonb, null, 999, null)),
+    true
+  );
+end;
+$$;
+
+select is(
+  current_setting('pgtap.b14_exp_out')
+  || '|' ||
+  (select status || ':' || (claim_lease_expires_at is null)::text from public.requests where id = current_setting('pgtap.b14_pool_exp_id')::uuid)
+  || '|' ||
+  (select count(*)::text from public.request_transitions where request_id = current_setting('pgtap.b14_pool_exp_id')::uuid and action = 'lease_expire'),
+  'request_expired|expired:true|0',
+  'overall expiry takes precedence over stale lease token and clears claim_lease_expires_at without lease_expire'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform set_config(
+    'pgtap.b14_adm_out',
+    (select outcome || ':' || status from private.admin_cancel_request_in_tx(current_setting('pgtap.b14_pool_admin_id')::uuid, 'Admin stop', 'b14-adm-stop-1')),
+    true
+  );
+end;
+$$;
+
+select is(
+  current_setting('pgtap.b14_adm_out')
+  || '|' ||
+  (select (claim_lease_expires_at is null)::text from public.requests where id = current_setting('pgtap.b14_pool_admin_id')::uuid),
+  'ok:cancelled|true',
+  'admin_cancel_request_in_tx cancels claimed pool request and clears claim_lease_expires_at'
+);
+reset role;
+
+select set_config('nech.workspace_id', '', true);
+select set_config('nech.principal_kind', '', true);
+select set_config('nech.request_id', '', true);
+set local role nech_worker_runtime;
+
+select is(
+  (
+    select
+      (select count(*)::text from private.list_due_request_leases_for_worker(null, null, 20) where request_id = current_setting('pgtap.b14_pool_worker_id')::uuid)
+  ),
+  '1',
+  'nech_worker_runtime discovers due pool lease via list_due_request_leases_for_worker'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.request_id', current_setting('pgtap.b14_pool_worker_id'), true);
+set local role nech_worker;
+
+select is(
+  (
+    select outcome
+    from private.expire_request_in_tx(current_setting('pgtap.b14_pool_worker_id')::uuid)
+  ),
+  'lease_released',
+  'expire_request_in_tx releases due pool lease back to requested'
+);
+reset role;
+
+insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number) values
+  ('91000000-0000-4000-8000-00000000b141', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b140', '20000000-0000-4000-8000-000000000002', 'Runbook', 1);
+insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash) values
+  ('92000000-0000-4000-8000-00000000b141', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b140', '91000000-0000-4000-8000-00000000b141', 1, '20000000-0000-4000-8000-000000000002', 'runbook.md', 'text/markdown', 'text/markdown', 128, repeat('a', 64), 'artefacts', '10000000-0000-4000-8000-000000000001/91000000-0000-4000-8000-00000000b141/92000000-0000-4000-8000-00000000b141', 'clean', now(), 'b14-art-k1', repeat('b', 64));
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.ask_knowledge_in_tx('70000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000001'::uuid, 'Blocked?', 'Check external block', '{}'::text[], true, true, 'none', 60, 'b14-kr-ext-1')),
+  'forbidden_actor',
+  'ask_knowledge_in_tx rejects external-contact requester'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b14_kr_id',
+  (
+    select knowledge_request_id::text
+    from private.ask_knowledge_in_tx(
+      '70000000-0000-4000-8000-00000000b140'::uuid,
+      '20000000-0000-4000-8000-000000000002'::uuid,
+      'What is the deploy runbook?',
+      'Release readiness',
+      array['infra'],
+      true,
+      true,
+      'none',
+      3600,
+      'b14-kr-create-1'
+    )
+  ),
+  true
+);
+
+select set_config(
+  'pgtap.b14_kr_cancel_id',
+  (
+    select knowledge_request_id::text
+    from private.ask_knowledge_in_tx(
+      '70000000-0000-4000-8000-00000000b140'::uuid,
+      '20000000-0000-4000-8000-000000000002'::uuid,
+      'Will be cancelled',
+      'Cancel test',
+      '{}'::text[],
+      true,
+      true,
+      'none',
+      3600,
+      'b14-kr-cancel-create'
+    )
+  ),
+  true
+);
+
+select is(
+  (
+    select
+      (select outcome from private.ask_knowledge_in_tx('70000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-4000-8000-000000000003'::uuid, 'Ask contact?', 'External target check', '{}'::text[], true, true, 'none', 60, 'b14-kr-ext-recip'))
+      || '|' ||
+      (select outcome || ':' || replayed::text from private.ask_knowledge_in_tx('70000000-0000-4000-8000-00000000b140'::uuid, '20000000-0000-4000-8000-000000000002'::uuid, 'What is the deploy runbook?', 'Release readiness', array['infra'], true, true, 'none', 3600, 'b14-kr-create-1'))
+      || '|' ||
+      (select kind from public.messages where knowledge_request_id = current_setting('pgtap.b14_kr_id')::uuid)
+  ),
+  'invalid_recipient|ok:true|knowledge_request',
+  'ask_knowledge_in_tx blocks external_contact recipient, creates correlated knowledge_request message, and replays cleanly'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome
+    from private.answer_knowledge_request_in_tx(
+      current_setting('pgtap.b14_kr_id')::uuid,
+      'restricted',
+      null,
+      'Leaked note forbidden',
+      '[]'::jsonb,
+      '{}'::text[],
+      null,
+      'b14-ans-withheld-note'
+    )
+  ),
+  'invalid_input',
+  'answer_knowledge_request_in_tx rejects non-null note on withheld outcome'
+);
+reset role;
+
+update private.credentials
+   set scopes = array['knowledge:write', 'artefacts:read']
+ where id = '60000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b14_noscope_msg',
+  (
+    select outcome
+    from private.answer_knowledge_request_in_tx(
+      current_setting('pgtap.b14_kr_id')::uuid,
+      'answered',
+      'Answer text',
+      null,
+      jsonb_build_array(jsonb_build_object('kind', 'message', 'messageId', current_setting('pgtap.b14_mention_msg_id'))),
+      '{}'::text[],
+      null,
+      'b14-ans-noscope-msg'
+    )
+  ),
+  true
+);
+reset role;
+
+update private.credentials
+   set scopes = array['knowledge:write', 'messages:read']
+ where id = '60000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b14_noscope_art',
+  (
+    select outcome
+    from private.answer_knowledge_request_in_tx(
+      current_setting('pgtap.b14_kr_id')::uuid,
+      'answered',
+      'Answer text',
+      null,
+      jsonb_build_array(jsonb_build_object('kind', 'artefact_version', 'artefactVersionId', '92000000-0000-4000-8000-00000000b141')),
+      '{}'::text[],
+      null,
+      'b14-ans-noscope-art'
+    )
+  ),
+  true
+);
+reset role;
+
+update private.credentials
+   set scopes = array['messages:send', 'messages:read', 'channels:write', 'conversations:write', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write']
+ where id = '60000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select
+      current_setting('pgtap.b14_noscope_msg')
+      || '|' ||
+      current_setting('pgtap.b14_noscope_art')
+      || '|' ||
+      (select outcome || ':' || invalid_source_index::text from private.answer_knowledge_request_in_tx(
+        current_setting('pgtap.b14_kr_id')::uuid,
+        'answered',
+        'Answer text',
+        null,
+        jsonb_build_array(
+          jsonb_build_object('kind', 'message', 'messageId', current_setting('pgtap.b14_mention_msg_id')),
+          jsonb_build_object('kind', 'artefact_version', 'artefactVersionId', '92000000-0000-4000-8000-000000000999')
+        ),
+        '{}'::text[],
+        null,
+        'b14-ans-bad-src'
+      ))
+      || '|' ||
+      (select count(*)::text from public.messages where knowledge_request_id = current_setting('pgtap.b14_kr_id')::uuid and kind = 'knowledge_response')
+  ),
+  'forbidden_scope|forbidden_scope|invalid_source:1|0',
+  'answer_knowledge_request_in_tx enforces write-time source scopes and validates all citations before appending with zero residue'
+);
+
+select set_config(
+  'pgtap.b14_ans_as_of',
+  (
+    select as_of_at::text
+    from private.answer_knowledge_request_in_tx(
+      current_setting('pgtap.b14_kr_id')::uuid,
+      'answered',
+      'Use runbook v1',
+      'Verified live',
+      jsonb_build_array(
+        jsonb_build_object('kind', 'message', 'messageId', current_setting('pgtap.b14_mention_msg_id')),
+        jsonb_build_object('kind', 'artefact_version', 'artefactVersionId', '92000000-0000-4000-8000-00000000b141')
+      ),
+      array['Verify canary'],
+      null,
+      'b14-ans-ok-1'
+    )
+  ),
+  true
+);
+
+select is(
+  (
+    select
+      (select outcome || ':' || replayed::text || ':' || (as_of_at::text = current_setting('pgtap.b14_ans_as_of'))::text
+         from private.answer_knowledge_request_in_tx(
+           current_setting('pgtap.b14_kr_id')::uuid,
+           'answered',
+           'Use runbook v1',
+           'Verified live',
+           jsonb_build_array(
+             jsonb_build_object('kind', 'message', 'messageId', current_setting('pgtap.b14_mention_msg_id')),
+             jsonb_build_object('kind', 'artefact_version', 'artefactVersionId', '92000000-0000-4000-8000-00000000b141')
+           ),
+           array['Verify canary'],
+           null,
+           'b14-ans-ok-1'
+         ))
+      || '|' ||
+      (select outcome from private.answer_knowledge_request_in_tx(
+        current_setting('pgtap.b14_kr_id')::uuid,
+        'declined',
+        null,
+        null,
+        '[]'::jsonb,
+        '{}'::text[],
+        null,
+        'b14-ans-second-key'
+      ))
+  ),
+  'ok:true:true|invalid_transition',
+  'answer_knowledge_request_in_tx replays same key past deadline with original as_of_at and enforces single response'
+);
+
+select throws_ok(
+  $$select sources from public.knowledge_responses$$,
+  '42501',
+  null,
+  'direct SELECT of knowledge_responses.sources as nech_tenant fails with 42501'
+);
+
+select set_config(
+  'pgtap.b14_src_ok_count',
+  (select jsonb_array_length(sources)::text from private.read_knowledge_response_sources_in_tx(array[current_setting('pgtap.b14_kr_id')::uuid])),
+  true
+);
+reset role;
+
+update private.credentials
+   set scopes = array['messages:read']
+ where id = '60000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  current_setting('pgtap.b14_src_ok_count')
+  || '|' ||
+  (select count(*)::text from private.read_knowledge_response_sources_in_tx(array[current_setting('pgtap.b14_kr_id')::uuid])),
+  '2|0',
+  '[control:b14-knowledge-disclosure-sql] read_knowledge_response_sources_in_tx returns sources only with live knowledge:read scope'
+);
+reset role;
+
+update private.credentials
+   set scopes = array['messages:send', 'messages:read', 'channels:write', 'conversations:write', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write']
+ where id = '60000000-0000-4000-8000-000000000001';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform set_config(
+    'pgtap.b14_kr_can1',
+    (select outcome || ':' || status || ':' || replayed::text from private.cancel_knowledge_request_in_tx(current_setting('pgtap.b14_kr_cancel_id')::uuid)),
+    true
+  );
+end;
+$$;
+
+select is(
+  current_setting('pgtap.b14_kr_can1')
+  || '|' ||
+  (select outcome || ':' || status || ':' || replayed::text from private.cancel_knowledge_request_in_tx(current_setting('pgtap.b14_kr_cancel_id')::uuid)),
+  'ok:cancelled:false|ok:cancelled:true',
+  'cancel_knowledge_request_in_tx cancels open knowledge request and replays idempotently'
+);
+reset role;
+
+insert into public.knowledge_requests (
+  id,
+  workspace_id,
+  conversation_id,
+  requester_participant_id,
+  recipient_participant_id,
+  question,
+  purpose,
+  domains,
+  sources_requested,
+  follow_up_allowed,
+  persistence_preference,
+  status,
+  correlation_id,
+  expires_at,
+  create_idempotency_key,
+  create_payload_hash,
+  created_at,
+  updated_at
+) values (
+  '93000000-0000-4000-8000-00000000b141',
+  '10000000-0000-4000-8000-000000000001',
+  '70000000-0000-4000-8000-00000000b140',
+  '20000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000002',
+  'Will expire via worker',
+  'Expiry test',
+  '{}'::text[],
+  true,
+  true,
+  'none',
+  'open',
+  '93000000-0000-4000-8000-00000000b141',
+  clock_timestamp() - interval '5 seconds',
+  'b14-kr-exp-direct',
+  repeat('e', 64),
+  clock_timestamp() - interval '2 minutes',
+  clock_timestamp() - interval '2 minutes'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.knowledge_request_id', '93000000-0000-4000-8000-00000000b141', true);
+set local role nech_worker;
+
+do $$
+begin
+  perform set_config(
+    'pgtap.b14_kr_exp1',
+    (select outcome from private.expire_knowledge_request_in_tx('93000000-0000-4000-8000-00000000b141'::uuid)),
+    true
+  );
+end;
+$$;
+
+select is(
+  current_setting('pgtap.b14_kr_exp1')
+  || '|' ||
+  (select outcome from private.expire_knowledge_request_in_tx('93000000-0000-4000-8000-00000000b141'::uuid)),
+  'expired|already_terminal',
+  'expire_knowledge_request_in_tx transitions due open knowledge request to expired and is idempotent'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000002', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000004', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000002', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select count(*)::integer from public.knowledge_requests) + (select count(*)::integer from public.knowledge_responses),
+  0,
+  '[control:b14-knowledge-tenant-isolation] Workspace B sees zero Workspace A knowledge_requests and knowledge_responses'
+);
+reset role;
+
+insert into public.conversations (id, workspace_id, kind) values
+  ('70000000-0000-4000-8000-00000000b149', '10000000-0000-4000-8000-000000000001', 'private_channel');
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-00000000b149', '10000000-0000-4000-8000-000000000001', 'b14-cascade', 'B14 Cascade');
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b149', '20000000-0000-4000-8000-000000000001', 'owner'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b149', '20000000-0000-4000-8000-000000000002', 'member');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b14_kr_cas_id',
+  (
+    select knowledge_request_id::text
+    from private.ask_knowledge_in_tx(
+      '70000000-0000-4000-8000-00000000b149'::uuid,
+      '20000000-0000-4000-8000-000000000002'::uuid,
+      'Cascade question?',
+      'Cascade verify',
+      '{}'::text[],
+      false,
+      false,
+      'none',
+      3600,
+      'b14-kr-cas-1'
+    )
+  ),
+  true
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000002', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000001', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-000000000001', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+do $$
+begin
+  perform private.answer_knowledge_request_in_tx(
+    current_setting('pgtap.b14_kr_cas_id')::uuid,
+    'unknown',
+    null,
+    null,
+    '[]'::jsonb,
+    '{}'::text[],
+    null,
+    'b14-kr-cas-ans-1'
+  );
+end;
+$$;
+reset role;
+
+delete from public.conversations where id = '70000000-0000-4000-8000-00000000b149';
+select is(
+  (select count(*)::integer from public.knowledge_requests where conversation_id = '70000000-0000-4000-8000-00000000b149')
+    + (select count(*)::integer from public.knowledge_responses where conversation_id = '70000000-0000-4000-8000-00000000b149'),
+  0,
+  'single-statement DELETE FROM public.conversations cascades knowledge_requests and knowledge_responses cleanly'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and (
+        (
+          p.proname in (
+            'next_free_participant_handle',
+            'update_participant_profile_in_tx',
+            'admin_update_participant_profile_in_tx',
+            'renew_request_lease_in_tx',
+            'list_due_request_leases_for_worker',
+            'ask_knowledge_in_tx',
+            'answer_knowledge_request_in_tx',
+            'cancel_knowledge_request_in_tx',
+            'list_due_knowledge_requests_for_worker',
+            'lookup_knowledge_request_for_worker',
+            'expire_knowledge_request_in_tx',
+            'lock_and_verify_citable_artefact_versions_in_tx'
+          )
+          and p.provolatile = 'v'
+        )
+        or (
+          p.proname in (
+            'peek_artefact_version_conversations_in_tx',
+            'read_knowledge_response_sources_in_tx'
+          )
+          and p.provolatile = 's'
+        )
+      )
+  ),
+  14,
+  'all 12 B14 write/clock/handle RPCs are volatile and both read-only helpers are stable'
 );
 
 select * from finish();

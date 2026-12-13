@@ -1130,6 +1130,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           "20261211000100_b11_requests.sql",
           "20261212000100_b12_artefacts.sql",
           "20261213000100_b13_handoffs.sql",
+          "20261214000100_b14_knowledge.sql",
         ];
         for (const file of postB08Migrations) {
           await upgAdmin.unsafe(
