@@ -21,7 +21,7 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { parseStoredBlocks } from "./messaging";
 import {
   isRecord,
@@ -36,8 +36,6 @@ import {
   memoryConflicts,
   memoryRecords,
   memoryVersions,
-  messages,
-  participants,
 } from "./schema/workspaces";
 
 export type MemoryScopeDb = "personal" | "conversation" | "workspace";
@@ -393,6 +391,14 @@ export interface LoadedExtractionMessageDb {
   readonly authorKind: ParticipantKindDb;
   readonly postedAt: string;
   readonly text: string;
+}
+
+export interface FindMemoryExtractionDbInput {
+  readonly conversationId: ConversationId;
+  readonly scope: MemoryExtractScopeDb;
+  readonly messageIds: readonly [MessageId, ...MessageId[]];
+  readonly idempotencyKey: IdempotencyKey;
+  readonly maxTotalCodePoints: number;
 }
 
 export type FindMemoryExtractionDbResult =
@@ -2338,12 +2344,7 @@ export async function listMemoryConflictsInTx(
 export async function findMemoryExtractionAndLoadMessagesInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
-  input: {
-    readonly conversationId: ConversationId;
-    readonly scope: MemoryExtractScopeDb;
-    readonly messageIds: readonly [MessageId, ...MessageId[]];
-    readonly idempotencyKey: IdempotencyKey;
-  },
+  input: FindMemoryExtractionDbInput,
 ): Promise<Result<FindMemoryExtractionDbResult, MemoryDbFailure>> {
   if (principal.kind === "external-contact") {
     return {
@@ -2365,6 +2366,18 @@ export async function findMemoryExtractionAndLoadMessagesInTx(
         _tag: "Forbidden",
         reason:
           "memory extraction requires memory:write, memory:read, and messages:read scopes",
+      },
+    };
+  }
+  if (
+    !Number.isSafeInteger(input.maxTotalCodePoints) ||
+    input.maxTotalCodePoints <= 0
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: "maxTotalCodePoints must be a positive safe integer",
       },
     };
   }
@@ -2465,31 +2478,88 @@ export async function findMemoryExtractionAndLoadMessagesInTx(
       };
   }
 
-  await tx.execute(sql`set local statement_timeout = '5s'`);
-  const sizeRows = await tx.execute(sql`
-    select
-      m.id::text as id,
-      coalesce((
-        select sum(pg_catalog.char_length(elem->>'text'))
-        from pg_catalog.jsonb_array_elements(m.blocks) elem
-        where elem->>'type' = 'text'
-      ), 0)::bigint as text_code_points,
-      greatest(
-        0,
-        coalesce((
-          select count(*) - 1
-          from pg_catalog.jsonb_array_elements(m.blocks) elem
-          where elem->>'type' = 'text'
-        ), 0)
-      )::bigint as join_newlines
-    from public.messages m
-    where m.workspace_id = ${principal.workspaceId}::uuid
-      and m.conversation_id = ${input.conversationId}::uuid
-      and m.id = any(${idsLiteral}::uuid[])
-      and m.deleted_at is null
-  `);
-  const sizeRowList = Array.from(sizeRows);
-  if (sizeRowList.length !== input.messageIds.length) {
+  let loadedRows: Iterable<unknown>;
+  try {
+    await tx.execute(sql`set local statement_timeout = '5s'`);
+    loadedRows = await tx.execute(sql`
+      with matched as materialized (
+        select
+          m.id,
+          m.posted_at,
+          m.blocks,
+          m.revision_count,
+          p.kind as author_kind,
+          coalesce((
+            select
+              coalesce(sum(pg_catalog.char_length(elem->>'text')), 0)::bigint
+              + greatest(0, count(*) - 1)::bigint
+            from pg_catalog.jsonb_array_elements(m.blocks) elem
+            where elem->>'type' = 'text'
+          ), 0)::bigint as message_code_points
+        from public.messages m
+        inner join public.participants p
+          on p.workspace_id = m.workspace_id
+         and p.id = m.sender_participant_id
+        where m.workspace_id = ${principal.workspaceId}::uuid
+          and m.conversation_id = ${input.conversationId}::uuid
+          and m.id = any(${idsLiteral}::uuid[])
+          and m.deleted_at is null
+      ),
+      totals as (
+        select
+          count(*)::int as matched_count,
+          coalesce(sum(message_code_points), 0)::bigint as total_code_points
+        from matched
+      )
+      select
+        t.matched_count,
+        t.total_code_points,
+        m.id::text as id,
+        m.posted_at,
+        case
+          when t.matched_count = ${input.messageIds.length}
+           and t.total_code_points <= ${input.maxTotalCodePoints}::bigint
+          then m.blocks
+          else null::jsonb
+        end as blocks,
+        m.revision_count,
+        m.author_kind
+      from totals t
+      left join matched m
+        on t.matched_count = ${input.messageIds.length}
+       and t.total_code_points <= ${input.maxTotalCodePoints}::bigint
+    `);
+  } catch (error) {
+    return {
+      ok: false,
+      error: storageFailure(
+        `load extraction messages failed (${readPgErrorCode(error) ?? "unknown"})`,
+      ),
+    };
+  }
+
+  const rowList = Array.from(loadedRows);
+  const firstRow = rowList[0];
+  if (!isRecord(firstRow)) {
+    return {
+      ok: false,
+      error: storageFailure("corrupt extraction message snapshot"),
+    };
+  }
+  const matchedCount = Number(firstRow.matched_count);
+  const totalCodePoints = Number(firstRow.total_code_points);
+  if (
+    !Number.isSafeInteger(matchedCount) ||
+    matchedCount < 0 ||
+    !Number.isSafeInteger(totalCodePoints) ||
+    totalCodePoints < 0
+  ) {
+    return {
+      ok: false,
+      error: storageFailure("corrupt extraction code point count"),
+    };
+  }
+  if (matchedCount !== input.messageIds.length) {
     return {
       ok: false,
       error: {
@@ -2498,77 +2568,44 @@ export async function findMemoryExtractionAndLoadMessagesInTx(
       },
     };
   }
-  const MAX_EXTRACT_TOTAL_CODE_POINTS = 200_000;
-  let totalPreloadCodePoints = 0;
-  for (const sRow of sizeRowList) {
-    if (!isRecord(sRow)) {
-      return {
-        ok: false,
-        error: storageFailure("corrupt extraction size row"),
-      };
-    }
-    const textCp = Number(sRow.text_code_points ?? 0);
-    const joinNl = Number(sRow.join_newlines ?? 0);
-    if (!Number.isFinite(textCp) || !Number.isFinite(joinNl)) {
-      return {
-        ok: false,
-        error: storageFailure("corrupt extraction code point count"),
-      };
-    }
-    totalPreloadCodePoints += textCp + joinNl;
-    if (totalPreloadCodePoints > MAX_EXTRACT_TOTAL_CODE_POINTS) {
-      return {
-        ok: false,
-        error: {
-          _tag: "InvalidInput",
-          reason: `selected messages exceed maximum extraction size of ${MAX_EXTRACT_TOTAL_CODE_POINTS} code points`,
-        },
-      };
-    }
-  }
-
-  const msgRows = await tx
-    .select({
-      id: messages.id,
-      conversationId: messages.conversationId,
-      postedAt: messages.postedAt,
-      blocks: messages.blocks,
-      revisionCount: messages.revisionCount,
-      authorKind: participants.kind,
-    })
-    .from(messages)
-    .innerJoin(
-      participants,
-      and(
-        eq(participants.workspaceId, messages.workspaceId),
-        eq(participants.id, messages.senderParticipantId),
-      ),
-    )
-    .where(
-      and(
-        eq(messages.workspaceId, principal.workspaceId),
-        eq(messages.conversationId, input.conversationId),
-        inArray(messages.id, [...input.messageIds]),
-        isNull(messages.deletedAt),
-      ),
-    );
-
-  if (msgRows.length !== input.messageIds.length) {
+  if (totalCodePoints > input.maxTotalCodePoints) {
     return {
       ok: false,
       error: {
-        _tag: "MessageUnavailable",
-        reason: "one or more source messages are unavailable in conversation",
+        _tag: "InvalidInput",
+        reason: `selected messages exceed maximum extraction size of ${input.maxTotalCodePoints} code points`,
       },
+    };
+  }
+  if (rowList.length !== input.messageIds.length) {
+    return {
+      ok: false,
+      error: storageFailure("corrupt extraction message count"),
     };
   }
 
   const captured: CapturedExtractionMessageDb[] = [];
   const loaded: LoadedExtractionMessageDb[] = [];
-  for (const m of msgRows) {
+  for (const m of rowList) {
+    if (!isRecord(m) || typeof m.id !== "string") {
+      return {
+        ok: false,
+        error: storageFailure("corrupt message row during extraction"),
+      };
+    }
+    const revCount = Number(m.revision_count);
     const parsedId = parseMessageId(m.id);
+    const parsedPostedAt = parseOptionalDate(m.posted_at);
     const parsedBlocks = parseStoredBlocks(m.blocks);
-    if (!parsedId.ok || !parsedBlocks.ok || !isParticipantKind(m.authorKind)) {
+    if (
+      !Number.isSafeInteger(revCount) ||
+      revCount < 0 ||
+      !parsedId.ok ||
+      !parsedPostedAt.ok ||
+      parsedPostedAt.value === null ||
+      !parsedBlocks.ok ||
+      !isParticipantKind(m.author_kind)
+    ) {
       return {
         ok: false,
         error: storageFailure("corrupt message row during extraction"),
@@ -2580,12 +2617,12 @@ export async function findMemoryExtractionAndLoadMessagesInTx(
       .join("\n");
     captured.push({
       messageId: parsedId.value,
-      revision: m.revisionCount,
+      revision: revCount,
     });
     loaded.push({
       id: parsedId.value,
-      authorKind: m.authorKind,
-      postedAt: m.postedAt.toISOString(),
+      authorKind: m.author_kind,
+      postedAt: parsedPostedAt.value.toISOString(),
       text,
     });
   }
@@ -2816,12 +2853,7 @@ export async function listMemoryConflicts(
 export async function findMemoryExtractionAndLoadMessages(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
-  input: {
-    readonly conversationId: ConversationId;
-    readonly scope: MemoryExtractScopeDb;
-    readonly messageIds: readonly [MessageId, ...MessageId[]];
-    readonly idempotencyKey: IdempotencyKey;
-  },
+  input: FindMemoryExtractionDbInput,
 ): Promise<Result<FindMemoryExtractionDbResult, MemoryDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     findMemoryExtractionAndLoadMessagesInTx(tx, principal, input),

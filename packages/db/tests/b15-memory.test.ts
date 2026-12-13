@@ -34,6 +34,7 @@ import {
   deleteMessage,
   editMessage,
   findMemoryExtractionAndLoadMessages,
+  findMemoryExtractionAndLoadMessagesInTx,
   getMemory,
   listMemories,
   listMemoryConflicts,
@@ -55,6 +56,7 @@ import {
 import {
   decodeMemorySearchCursor,
   encodeMemorySearchCursor,
+  MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
   MEMORY_ACTION_VALUES,
   MEMORY_CONFLICT_PROMPT_V1,
   MEMORY_EXTRACTION_PROMPT_V1,
@@ -1569,6 +1571,7 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
         scope: "conversation",
         messageIds: [msg.id],
         idempotencyKey: extractKey,
+        maxTotalCodePoints: MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
       }),
     );
     expect(replayedExtract.kind).toBe("replayed");
@@ -3768,5 +3771,188 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
     expect(firstPage.hasMore).toBe(true);
     expect(firstPage.nextCursor).not.toBeNull();
     expect(elapsedMs).toBeLessThan(500);
+  });
+
+  test("enforces the extraction code-point cap atomically in one snapshot under concurrent message edits", async () => {
+    const paddingBlocks = Array.from({ length: 13 }, () => ({
+      type: "text" as const,
+      text: "race ".repeat(3_200),
+    }));
+    const target = must(
+      await appendMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        idempotencyKey: makeKey("ext-race-tgt"),
+        blocks: [{ type: "text", text: "short" }],
+      }),
+    );
+
+    let executedAfterRpc = 0;
+    let selectCalls = 0;
+    let editTriggered = false;
+    const raceResult = await withRlsTransaction(rlsDb, owner, async (tx) => {
+      const originalExecute = tx.execute.bind(tx);
+      const originalSelect = tx.select.bind(tx);
+      const patchedExecute = async (...args: Parameters<typeof tx.execute>) => {
+        const res = await originalExecute(...args);
+        executedAfterRpc += 1;
+        if (executedAfterRpc === 3 && !editTriggered) {
+          editTriggered = true;
+          must(
+            await editMessage(rlsDb, owner, {
+              conversationId: mainChannelId,
+              messageId: target.id,
+              blocks: paddingBlocks,
+            }),
+          );
+        }
+        return res;
+      };
+      const patchedSelect = (...args: Parameters<typeof tx.select>) => {
+        selectCalls += 1;
+        return originalSelect(...args);
+      };
+      Reflect.set(tx, "execute", patchedExecute);
+      Reflect.set(tx, "select", patchedSelect);
+      try {
+        return await findMemoryExtractionAndLoadMessagesInTx(tx, owner, {
+          conversationId: mainChannelId,
+          scope: "conversation",
+          messageIds: [target.id],
+          idempotencyKey: makeKey("ext-race-load"),
+          maxTotalCodePoints: MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+        });
+      } finally {
+        Reflect.deleteProperty(tx, "execute");
+        Reflect.deleteProperty(tx, "select");
+      }
+    });
+
+    expect(editTriggered).toBe(true);
+    expect(raceResult.ok).toBe(true);
+    if (raceResult.ok) {
+      expect(raceResult.value.kind).toBe("loaded");
+      if (raceResult.value.kind === "loaded") {
+        let loadedTotal = 0;
+        for (const m of raceResult.value.messages) {
+          loadedTotal += Array.from(m.text).length;
+        }
+        expect(loadedTotal).toBe(5);
+        expect(loadedTotal).toBeLessThanOrEqual(
+          MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+        );
+      }
+    }
+    expect(selectCalls).toBe(0);
+    expect(executedAfterRpc).toBe(3);
+
+    const preReadTarget = must(
+      await appendMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        idempotencyKey: makeKey("ext-race-pre-tgt"),
+        blocks: [{ type: "text", text: "short" }],
+      }),
+    );
+    let preReadExecCount = 0;
+    let preReadEditTriggered = false;
+    let observedNullBlocksOnOversize = false;
+    const preReadRace = await withRlsTransaction(rlsDb, owner, async (tx) => {
+      const originalExecute = tx.execute.bind(tx);
+      const patchedExecute = async (...args: Parameters<typeof tx.execute>) => {
+        const res = await originalExecute(...args);
+        preReadExecCount += 1;
+        if (preReadExecCount === 2 && !preReadEditTriggered) {
+          preReadEditTriggered = true;
+          must(
+            await editMessage(rlsDb, owner, {
+              conversationId: mainChannelId,
+              messageId: preReadTarget.id,
+              blocks: paddingBlocks,
+            }),
+          );
+        }
+        if (preReadExecCount === 3) {
+          const rows = Array.from(res);
+          const first = rows[0];
+          observedNullBlocksOnOversize =
+            rows.length === 1 &&
+            typeof first === "object" &&
+            first !== null &&
+            "blocks" in first &&
+            first.blocks === null;
+        }
+        return res;
+      };
+      Reflect.set(tx, "execute", patchedExecute);
+      try {
+        return await findMemoryExtractionAndLoadMessagesInTx(tx, owner, {
+          conversationId: mainChannelId,
+          scope: "conversation",
+          messageIds: [preReadTarget.id],
+          idempotencyKey: makeKey("ext-race-pre-load"),
+          maxTotalCodePoints: MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+        });
+      } finally {
+        Reflect.deleteProperty(tx, "execute");
+      }
+    });
+    expect(preReadEditTriggered).toBe(true);
+    expect(preReadExecCount).toBe(3);
+    expect(observedNullBlocksOnOversize).toBe(true);
+    expect(preReadRace.ok).toBe(false);
+    if (!preReadRace.ok) {
+      expect(preReadRace.error._tag).toBe("InvalidInput");
+    }
+
+    const postEditRes = await findMemoryExtractionAndLoadMessages(
+      rlsDb,
+      owner,
+      {
+        conversationId: mainChannelId,
+        scope: "conversation",
+        messageIds: [target.id],
+        idempotencyKey: makeKey("ext-race-post"),
+        maxTotalCodePoints: MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+      },
+    );
+    expect(postEditRes.ok).toBe(false);
+    if (!postEditRes.ok) {
+      expect(postEditRes.error._tag).toBe("InvalidInput");
+    }
+
+    const customCapMsg = must(
+      await appendMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        idempotencyKey: makeKey("ext-cap-custom-msg"),
+        blocks: [{ type: "text", text: "short" }],
+      }),
+    );
+    const overCustomCap = await findMemoryExtractionAndLoadMessages(
+      rlsDb,
+      owner,
+      {
+        conversationId: mainChannelId,
+        scope: "conversation",
+        messageIds: [customCapMsg.id],
+        idempotencyKey: makeKey("ext-cap-custom-over"),
+        maxTotalCodePoints: 4,
+      },
+    );
+    expect(overCustomCap.ok).toBe(false);
+    if (!overCustomCap.ok) {
+      expect(overCustomCap.error._tag).toBe("InvalidInput");
+    }
+    const atCustomCap = must(
+      await findMemoryExtractionAndLoadMessages(rlsDb, owner, {
+        conversationId: mainChannelId,
+        scope: "conversation",
+        messageIds: [customCapMsg.id],
+        idempotencyKey: makeKey("ext-cap-custom-exact"),
+        maxTotalCodePoints: 5,
+      }),
+    );
+    expect(atCustomCap.kind).toBe("loaded");
+    if (atCustomCap.kind === "loaded") {
+      expect(atCustomCap.messages[0]?.text).toBe("short");
+    }
   });
 });

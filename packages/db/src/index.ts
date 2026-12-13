@@ -604,6 +604,7 @@ export {
   type AiUsageDbRecord,
   type CapturedExtractionMessageDb,
   type CreateMemoryDbInput,
+  type FindMemoryExtractionDbInput,
   type FindMemoryExtractionDbResult,
   type ListMemoriesDbQuery,
   type ListMemoriesDbResult,
