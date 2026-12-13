@@ -50,6 +50,7 @@ import {
   type MemoryActionDb,
   type MemoryDbFailure,
   type RlsDb,
+  type SearchMemoriesDbResult,
 } from "@nech/db";
 import {
   decodeMemorySearchCursor,
@@ -3605,4 +3606,106 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
 
     expect(runs).toBe(26);
   }, 60000);
+
+  test("preserves exact float4 ranks in search cursors under extra_float_digits=0 without skipping or looping", async () => {
+    const downA = `fltdna${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+    const downB = `fltdnb${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+    const downIds: string[] = [];
+    for (let i = 0; i < 9; i += 1) {
+      const created = must(
+        await createMemory(rlsDb, owner, {
+          scope: "workspace",
+          conversationId: null,
+          kind: "fact",
+          requestedStatus: "active",
+          content: {
+            title: `${downA} fillerone fillertwo ${downB}`,
+            summary: null,
+            body: null,
+            tags: [],
+            knowledgeDomains: [],
+          },
+          sources: [],
+          replacesMemoryId: null,
+          idempotencyKey: makeKey(`flt-down-${i}`),
+        }),
+      );
+      downIds.push(created.record.id);
+    }
+
+    const collectAllPages = async (
+      text: string,
+      limit: number,
+    ): Promise<{ ids: string[]; pages: number }> => {
+      const ids: string[] = [];
+      let cursor: {
+        readonly rankText: string;
+        readonly updatedAtText: string;
+        readonly id: MemoryId;
+      } | null = null;
+      let pages = 0;
+      for (;;) {
+        pages += 1;
+        expect(pages).toBeLessThanOrEqual(10);
+        const page: SearchMemoriesDbResult = must(
+          await searchMemories(rlsDb, owner, {
+            text,
+            filters: {
+              scope: "workspace",
+              conversationId: null,
+              kinds: null,
+              statuses: ["active"],
+              tags: null,
+              knowledgeDomains: null,
+            },
+            limit,
+            cursor,
+          }),
+        );
+        for (const hit of page.hits) {
+          ids.push(hit.record.id);
+        }
+        if (page.nextCursor === null) {
+          break;
+        }
+        cursor = page.nextCursor;
+      }
+      return { ids, pages };
+    };
+
+    const downWalk = await collectAllPages(`${downA} ${downB}`, 3);
+    expect(downWalk.pages).toBe(3);
+    expect(downWalk.ids).toHaveLength(9);
+    expect(new Set(downWalk.ids)).toEqual(new Set(downIds));
+
+    const upA = `fltupa${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+    const upB = `fltupb${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+    const upIds: string[] = [];
+    for (let i = 0; i < 9; i += 1) {
+      const created = must(
+        await createMemory(rlsDb, owner, {
+          scope: "workspace",
+          conversationId: null,
+          kind: "fact",
+          requestedStatus: "active",
+          content: {
+            title: "Plain title for rounded-up body rank",
+            summary: null,
+            body: `${upA} fillerone fillertwo ${upB}`,
+            tags: [],
+            knowledgeDomains: [],
+          },
+          sources: [],
+          replacesMemoryId: null,
+          idempotencyKey: makeKey(`flt-up-${i}`),
+        }),
+      );
+      upIds.push(created.record.id);
+    }
+
+    const upWalk = await collectAllPages(`${upA} ${upB}`, 3);
+    expect(upWalk.pages).toBe(3);
+    expect(upWalk.ids).toHaveLength(9);
+    expect(new Set(upWalk.ids)).toEqual(new Set(upIds));
+  });
 });

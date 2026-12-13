@@ -1927,6 +1927,7 @@ export async function searchMemories(
     rlsDb,
     principal,
     async (tx) => {
+      await tx.execute(sql`set local extra_float_digits = 3`);
       const access = await assertMemoryReadAccessInTx(tx, principal);
       if (!access.ok) return access;
 
