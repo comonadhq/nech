@@ -99,7 +99,7 @@ async function main(): Promise<number> {
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
       (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;

@@ -55,6 +55,7 @@ export type WebConversationMessage =
       readonly kind: WebMessageKind;
       readonly requestId: string | null;
       readonly handoffId: string | null;
+      readonly knowledgeRequestId: string | null;
       readonly correlationId: string | null;
       readonly causationId: string | null;
       readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
@@ -78,6 +79,7 @@ export type WebConversationMessage =
       readonly kind: "message";
       readonly requestId: null;
       readonly handoffId: null;
+      readonly knowledgeRequestId: null;
       readonly correlationId: null;
       readonly causationId: null;
       readonly blocks: readonly [];
@@ -175,6 +177,9 @@ const REQUEST_ACTIONS: Readonly<Record<RequestRefBlockDto["action"], true>> = {
   fail: true,
   cancel: true,
   expire: true,
+  claim: true,
+  release: true,
+  lease_expire: true,
 };
 
 const REQUEST_STATUSES: Readonly<Record<RequestRefBlockDto["status"], true>> = {
@@ -253,7 +258,9 @@ function parseMessageKind(value: unknown): WebMessageKind | undefined {
     value === "request" ||
     value === "response" ||
     value === "event" ||
-    value === "handoff"
+    value === "handoff" ||
+    value === "knowledge_request" ||
+    value === "knowledge_response"
   ) {
     return value;
   }
@@ -376,16 +383,20 @@ function parseMentionList(
   if (!Array.isArray(raw)) return undefined;
   const mentions: MessageMentionDto[] = [];
   for (const item of raw) {
+    const rawHandle =
+      isRecord(item) && item.handle !== undefined ? item.handle : null;
     if (
       !isRecord(item) ||
       typeof item.participantId !== "string" ||
-      typeof item.displayName !== "string"
+      typeof item.displayName !== "string" ||
+      !isNullableString(rawHandle)
     ) {
       return undefined;
     }
     mentions.push({
       participantId: item.participantId,
       displayName: item.displayName,
+      handle: rawHandle,
     });
   }
   return mentions;
@@ -607,10 +618,13 @@ export function parseConversationMessage(
 
   const kind = parseMessageKind(value.kind);
   const rawHandoffId = value.handoffId === undefined ? null : value.handoffId;
+  const rawKnowledgeRequestId =
+    value.knowledgeRequestId === undefined ? null : value.knowledgeRequestId;
   if (
     kind === undefined ||
     !isNullableString(value.requestId) ||
     !isNullableString(rawHandoffId) ||
+    !isNullableString(rawKnowledgeRequestId) ||
     !isNullableString(value.correlationId) ||
     !isNullableString(value.causationId)
   ) {
@@ -645,6 +659,7 @@ export function parseConversationMessage(
       kind,
       requestId: value.requestId,
       handoffId: rawHandoffId,
+      knowledgeRequestId: rawKnowledgeRequestId,
       correlationId: value.correlationId,
       causationId: value.causationId,
       blocks,
@@ -658,6 +673,7 @@ export function parseConversationMessage(
       kind !== "message" ||
       value.requestId !== null ||
       rawHandoffId !== null ||
+      rawKnowledgeRequestId !== null ||
       value.correlationId !== null ||
       value.causationId !== null ||
       !Array.isArray(value.blocks) ||
@@ -685,6 +701,7 @@ export function parseConversationMessage(
       kind: "message",
       requestId: null,
       handoffId: null,
+      knowledgeRequestId: null,
       correlationId: null,
       causationId: null,
       blocks: [],
@@ -1025,6 +1042,8 @@ export function parseSearchMessagesResponse(
       kind === undefined ||
       !isNullableString(item.requestId) ||
       (item.handoffId !== undefined && !isNullableString(item.handoffId)) ||
+      (item.knowledgeRequestId !== undefined &&
+        !isNullableString(item.knowledgeRequestId)) ||
       !isNullableString(item.correlationId) ||
       !isNullableString(item.causationId) ||
       blocks === undefined ||
@@ -1048,6 +1067,10 @@ export function parseSearchMessagesResponse(
       kind,
       requestId: item.requestId,
       handoffId: typeof item.handoffId === "string" ? item.handoffId : null,
+      knowledgeRequestId:
+        typeof item.knowledgeRequestId === "string"
+          ? item.knowledgeRequestId
+          : null,
       correlationId: item.correlationId,
       causationId: item.causationId,
       snippet: item.snippet,

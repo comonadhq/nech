@@ -11,6 +11,10 @@ import {
   HandoffExportService,
   HandoffExportServiceLive,
   HandoffExportUnitOfWork,
+  KnowledgeSweepEnvironment,
+  KnowledgeSweepService,
+  KnowledgeSweepServiceLive,
+  KnowledgeSweepUnitOfWork,
   LocalMalwareScannerLive,
   MalwareScanner,
   OutboundWebhookSender,
@@ -28,18 +32,22 @@ import {
   type ExpandOutboxOutcome,
   type HandoffExportEnvironmentService,
   type HandoffExportUnitOfWorkService,
+  type KnowledgeSweepEnvironmentService,
+  type KnowledgeSweepUnitOfWorkService,
   type MalwareScannerService,
   type RequestSweepEnvironmentService,
   type RequestSweepUnitOfWorkService,
   type RunArtefactSweepOptions,
   type RunDeliverySweepOptions,
   type RunHandoffExportSweepOptions,
+  type RunKnowledgeSweepOptions,
   type RunRequestSweepOptions,
   type WorkerUnitOfWorkService,
 } from "@nech/application";
 import {
   authorizeWorkerArtefactScan,
   authorizeWorkerHandoffExport,
+  authorizeWorkerKnowledgeExpiry,
   authorizeWorkerOutbox,
   authorizeWorkerRequest,
   isVerifiedPrincipal,
@@ -60,13 +68,17 @@ import {
   createPgArtefactScanLookupStore,
   createPgCredentialLookupStore,
   createPgHandoffExportLookupStore,
+  createPgKnowledgeExpiryLookupStore,
   createPgRequestSweepLookupStore,
   createRlsDb,
   expandOutbox,
+  expireKnowledgeRequest,
   expireRequest,
   listDueArtefactWorkForWorker,
   listDueHandoffExportsForWorker,
+  listDueKnowledgeRequestsForWorker,
   listDueOutboxForWorker,
+  listDueRequestLeasesForWorker,
   listDueRequestsForWorker,
   loadDeliveryPayloadInTx,
   loadHandoffExportContext,
@@ -88,6 +100,8 @@ import {
   HANDOFF_EXPORT_SWEEP_BUDGET_MS,
   HANDOFF_EXPORT_SWEEP_PAGE_SIZE,
   InvalidInput,
+  KNOWLEDGE_SWEEP_BUDGET_MS,
+  KNOWLEDGE_SWEEP_PAGE_SIZE,
   parseDeliveryJobCommand,
   REQUEST_SWEEP_BUDGET_MS,
   REQUEST_SWEEP_PAGE_SIZE,
@@ -102,6 +116,7 @@ import {
   type ExportHandoffZipInput,
   type ExportHandoffZipResult,
   type HandoffExportSweepResult,
+  type KnowledgeSweepResult,
   type RequestSweepResult,
   type ScanArtefactVersionInput,
   type ScanArtefactVersionResult,
@@ -583,6 +598,28 @@ export function makeRequestSweepUnitOfWorkService(
       Effect.tryPromise({
         try: () =>
           listDueRequestsForWorker(workerDb, {
+            afterExpiresAt: input.afterExpiresAt,
+            afterId: input.afterId,
+            limit: input.limit,
+          }),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      ),
+
+    listDueRequestLeases: (input) =>
+      Effect.tryPromise({
+        try: () =>
+          listDueRequestLeasesForWorker(workerDb, {
             afterExpiresAt: input.afterExpiresAt,
             afterId: input.afterId,
             limit: input.limit,
@@ -1366,6 +1403,171 @@ export function createHandoffExportRuntime(
         ok: false,
         error: new StorageUnavailable({
           reason: "handoff export sweep failed unexpectedly",
+        }),
+      };
+    },
+    dispose: () => managed.dispose(),
+  };
+}
+
+export function makeKnowledgeSweepUnitOfWorkService(
+  workerDb: RlsDb,
+): KnowledgeSweepUnitOfWorkService {
+  const lookupStore = createPgKnowledgeExpiryLookupStore(workerDb);
+  return {
+    listDueKnowledgeRequests: (input) =>
+      Effect.tryPromise({
+        try: () =>
+          listDueKnowledgeRequestsForWorker(workerDb, {
+            afterExpiresAt: input.afterExpiresAt,
+            afterId: input.afterId,
+            limit: input.limit,
+          }),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      ),
+
+    authorizeWorkerKnowledgeExpiry: (workspaceId, knowledgeRequestId) =>
+      Effect.tryPromise({
+        try: () =>
+          authorizeWorkerKnowledgeExpiry(
+            lookupStore,
+            workspaceId,
+            knowledgeRequestId,
+          ),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapWorkerAuthFailure(result.error)),
+        ),
+      ),
+
+    expireKnowledgeRequest: (principal, knowledgeRequestId) => {
+      if (!isVerifiedPrincipal(principal)) {
+        return Effect.fail(
+          new StorageUnavailable({
+            reason: "unverified worker principal rejected at runtime boundary",
+          }),
+        );
+      }
+      return Effect.tryPromise({
+        try: () =>
+          expireKnowledgeRequest(workerDb, principal, knowledgeRequestId),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      );
+    },
+  };
+}
+
+export function makeKnowledgeSweepUnitOfWorkLayer(
+  workerDb: RlsDb,
+): Layer.Layer<KnowledgeSweepUnitOfWork> {
+  return Layer.succeed(
+    KnowledgeSweepUnitOfWork,
+    makeKnowledgeSweepUnitOfWorkService(workerDb),
+  );
+}
+
+export interface CreateKnowledgeSweepRuntimeOptions {
+  readonly nowMs?: (() => number) | undefined;
+  readonly pageSize?: number | undefined;
+  readonly budgetMs?: number | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
+}
+
+export type KnowledgeSweepProcessServices =
+  KnowledgeSweepUnitOfWork | KnowledgeSweepEnvironment | KnowledgeSweepService;
+
+export function createKnowledgeSweepLayer(
+  workerDb: RlsDb,
+  options?: CreateKnowledgeSweepRuntimeOptions,
+): Layer.Layer<KnowledgeSweepProcessServices> {
+  const envService: KnowledgeSweepEnvironmentService = {
+    nowMs: options?.nowMs ?? (() => Date.now()),
+    defaultPageSize: options?.pageSize ?? KNOWLEDGE_SWEEP_PAGE_SIZE,
+    defaultBudgetMs: options?.budgetMs ?? KNOWLEDGE_SWEEP_BUDGET_MS,
+  };
+  const depsLayer = Layer.merge(
+    makeKnowledgeSweepUnitOfWorkLayer(workerDb),
+    Layer.succeed(KnowledgeSweepEnvironment, envService),
+  );
+  return Layer.provideMerge(KnowledgeSweepServiceLive, depsLayer);
+}
+
+export interface KnowledgeSweepProcessRuntime {
+  readonly runKnowledgeSweep: (
+    options?: RunKnowledgeSweepOptions,
+  ) => Promise<Result<KnowledgeSweepResult, StorageUnavailable>>;
+  readonly dispose: () => Promise<void>;
+}
+
+export function createKnowledgeSweepRuntime(
+  workerDb: RlsDb,
+  options?: CreateKnowledgeSweepRuntimeOptions,
+): KnowledgeSweepProcessRuntime {
+  const managed = ManagedRuntime.make(
+    createKnowledgeSweepLayer(workerDb, options),
+  );
+  return {
+    runKnowledgeSweep: async (
+      sweepOptions?: RunKnowledgeSweepOptions,
+    ): Promise<Result<KnowledgeSweepResult, StorageUnavailable>> => {
+      const effectiveOptions: RunKnowledgeSweepOptions = {
+        ...sweepOptions,
+        onTargetError:
+          sweepOptions?.onTargetError ??
+          (options?.onWarning !== undefined
+            ? (target, error) => {
+                options.onWarning?.(
+                  `knowledge expiry sweep target ${target.knowledgeRequestId} failed (${error._tag}): ${redactSecrets(error.reason)}`,
+                );
+              }
+            : undefined),
+      };
+      const program = Effect.gen(function* () {
+        const service = yield* KnowledgeSweepService;
+        return yield* service.sweep(effectiveOptions);
+      });
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) {
+        return { ok: true, value: exit.value };
+      }
+      const failure = Cause.findFail(exit.cause);
+      if (failure._tag === "Success") {
+        return { ok: false, error: failure.success.error };
+      }
+      return {
+        ok: false,
+        error: new StorageUnavailable({
+          reason: "knowledge expiry sweep failed unexpectedly",
         }),
       };
     },

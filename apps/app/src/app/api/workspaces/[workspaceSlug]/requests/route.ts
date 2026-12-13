@@ -19,7 +19,7 @@ interface RouteParams {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
 }
 
-const VALID_ROLES = new Set(["requester", "assignee", "any"]);
+const VALID_ROLES = new Set(["requester", "assignee", "any", "claimable"]);
 const VALID_STATUSES = new Set([
   "requested",
   "accepted",

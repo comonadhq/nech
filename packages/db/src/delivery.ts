@@ -161,6 +161,7 @@ export interface OutboundSignEnvelopeRecord {
 export interface RawDeliveryMention {
   readonly participantId: ParticipantId;
   readonly displayName: string | null;
+  readonly handle: string | null;
 }
 
 export interface DeliveryPayloadRecord {
@@ -710,6 +711,9 @@ export async function loadDeliveryPayloadInTx(
     (rawMsg.handoffId !== undefined &&
       rawMsg.handoffId !== null &&
       typeof rawMsg.handoffId !== "string") ||
+    (rawMsg.knowledgeRequestId !== undefined &&
+      rawMsg.knowledgeRequestId !== null &&
+      typeof rawMsg.knowledgeRequestId !== "string") ||
     (rawMsg.correlationId !== null &&
       typeof rawMsg.correlationId !== "string") ||
     (rawMsg.causationId !== null && typeof rawMsg.causationId !== "string") ||
@@ -734,6 +738,10 @@ export async function loadDeliveryPayloadInTx(
     kind: rawMsg.kind,
     requestId: rawMsg.requestId,
     handoffId: typeof rawMsg.handoffId === "string" ? rawMsg.handoffId : null,
+    knowledgeRequestId:
+      typeof rawMsg.knowledgeRequestId === "string"
+        ? rawMsg.knowledgeRequestId
+        : null,
     correlationId: rawMsg.correlationId,
     causationId: rawMsg.causationId,
     postedAt: msgPostedAt.value,
@@ -754,7 +762,10 @@ export async function loadDeliveryPayloadInTx(
     if (
       !isRecord(item) ||
       typeof item.participantId !== "string" ||
-      (item.displayName !== null && typeof item.displayName !== "string")
+      (item.displayName !== null && typeof item.displayName !== "string") ||
+      (item.handle !== undefined &&
+        item.handle !== null &&
+        typeof item.handle !== "string")
     ) {
       return storageError("corrupt delivery payload mention entry");
     }
@@ -765,6 +776,7 @@ export async function loadDeliveryPayloadInTx(
     mentions.push({
       participantId: parsedMentionPid.value,
       displayName: item.displayName,
+      handle: typeof item.handle === "string" ? item.handle : null,
     });
   }
 

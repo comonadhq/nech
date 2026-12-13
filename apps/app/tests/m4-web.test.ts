@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { PARTICIPANT_SCOPES } from "@nech/auth";
 import { NextRequest } from "next/server";
+import { ALL_PARTICIPANT_SCOPES } from "../src/lib/connections-model";
 import * as downloadArtefactModule from "../src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/download/route";
 import { POST as postArtefactRoute } from "../src/app/api/workspaces/[workspaceSlug]/artefacts/route";
 import { downloadArtefactBinary } from "../src/lib/api-client";
@@ -18,6 +20,7 @@ import {
   isAmbiguousSubmissionStatus,
   mergePaginatedItemsById,
   parseGetHandoffResponse,
+  parseGetRequestStatusResponse,
   parseListArtefactsResponse,
   parseListRequestsResponse,
   realtimeStatusBadgeTone,
@@ -906,5 +909,185 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
         guard.currentKey(),
       ),
     ).toBe("cursor-from-completed");
+  });
+
+  test("[control:b14-web-null-safety] parses nullable pool requests, 14 scopes, knowledge_request.updated frames, and knowledge_ref block fallback", () => {
+    expect([...ALL_PARTICIPANT_SCOPES].sort()).toEqual(
+      [...PARTICIPANT_SCOPES].sort(),
+    );
+    expect(ALL_PARTICIPANT_SCOPES).toHaveLength(14);
+
+    const parsedPoolList = parseListRequestsResponse({
+      requests: [
+        {
+          id: REQ_ID,
+          conversationId: CONV_ID,
+          requesterParticipantId: USER_ID,
+          assigneeParticipantId: null,
+          claimable: true,
+          requiredCapabilities: ["sql"],
+          lease: null,
+          title: "Open Pool Task",
+          status: "requested",
+          awaiting: "assignee",
+          requiresReview: false,
+          overdue: false,
+          expiresAt: "2026-12-14T12:00:00.000Z",
+          createdAt: "2026-12-13T12:00:00.000Z",
+          updatedAt: "2026-12-13T12:00:00.000Z",
+          terminalAt: null,
+          correlationId: "corr-pool-1",
+          transitionCount: 1,
+        },
+      ],
+      hasMore: false,
+      nextCursor: null,
+    });
+    expect(parsedPoolList?.requests[0]?.assigneeParticipantId).toBeNull();
+    expect(parsedPoolList?.requests[0]?.claimable).toBe(true);
+    expect(parsedPoolList?.requests[0]?.requiredCapabilities).toEqual(["sql"]);
+    expect(parsedPoolList?.requests[0]?.lease).toBeNull();
+
+    const parsedPoolStatus = parseGetRequestStatusResponse({
+      request: {
+        id: REQ_ID,
+        conversationId: CONV_ID,
+        requesterParticipantId: USER_ID,
+        assigneeParticipantId: USER_ID,
+        claimable: true,
+        requiredCapabilities: ["sql"],
+        lease: { token: 2, expiresAt: "2026-12-13T12:15:00.000Z" },
+        title: "Claimed Pool Task",
+        body: "Process queue",
+        input: {},
+        status: "accepted",
+        awaiting: "assignee",
+        requiresReview: false,
+        overdue: false,
+        expiresAt: "2026-12-14T12:00:00.000Z",
+        createdAt: "2026-12-13T12:00:00.000Z",
+        updatedAt: "2026-12-13T12:00:00.000Z",
+        terminalAt: null,
+        correlationId: "corr-pool-2",
+        transitionCount: 3,
+      },
+      transitions: [
+        {
+          id: "99999999-9999-4999-8999-999999999991",
+          seq: 1,
+          action: "claim",
+          fromStatus: "requested",
+          toStatus: "accepted",
+          awaitingAfter: "assignee",
+          actorKind: "participant",
+          actorParticipantId: USER_ID,
+          viaAdmin: false,
+          expiryTrigger: null,
+          leaseToken: 1,
+          messageId: MSG_ID,
+          responseId: null,
+          note: null,
+          occurredAt: "2026-12-13T12:01:00.000Z",
+        },
+        {
+          id: "99999999-9999-4999-8999-999999999992",
+          seq: 2,
+          action: "lease_expire",
+          fromStatus: "accepted",
+          toStatus: "requested",
+          awaitingAfter: "assignee",
+          actorKind: "system_worker",
+          actorParticipantId: null,
+          viaAdmin: false,
+          expiryTrigger: "sweep",
+          leaseToken: 1,
+          messageId: null,
+          responseId: null,
+          note: null,
+          occurredAt: "2026-12-13T12:06:00.000Z",
+        },
+        {
+          id: "99999999-9999-4999-8999-999999999993",
+          seq: 3,
+          action: "release",
+          fromStatus: "accepted",
+          toStatus: "requested",
+          awaitingAfter: "assignee",
+          actorKind: "participant",
+          actorParticipantId: USER_ID,
+          viaAdmin: false,
+          expiryTrigger: null,
+          leaseToken: 2,
+          messageId: MSG_ID,
+          responseId: null,
+          note: "Handing back",
+          occurredAt: "2026-12-13T12:08:00.000Z",
+        },
+      ],
+      responses: [],
+      historyTruncated: false,
+    });
+    expect(parsedPoolStatus?.request.lease?.token).toBe(2);
+    expect(parsedPoolStatus?.transitions.map((t) => t.action)).toEqual([
+      "claim",
+      "lease_expire",
+      "release",
+    ]);
+
+    const parsedKnowledgeMsg = parseConversationMessage({
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: USER_ID,
+      senderDisplayName: "Alice",
+      sequence: "5",
+      kind: "knowledge_request",
+      requestId: null,
+      knowledgeRequestId: HANDOFF_ID,
+      correlationId: "corr-kr-1",
+      causationId: null,
+      postedAt: "2026-12-13T12:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      status: "live",
+      blocks: [
+        { type: "text", text: "Knowledge question: What is the SLA?" },
+        { type: "knowledge_ref", knowledgeRequestId: HANDOFF_ID },
+      ],
+      mentions: [
+        {
+          participantId: USER_ID,
+          displayName: "Former Member",
+          handle: null,
+        },
+      ],
+    });
+    expect(parsedKnowledgeMsg?.kind).toBe("knowledge_request");
+    expect(parsedKnowledgeMsg?.knowledgeRequestId).toBe(HANDOFF_ID);
+    expect(parsedKnowledgeMsg?.mentions[0]?.handle).toBeNull();
+    expect(parsedKnowledgeMsg?.blocks[1]).toEqual({
+      type: "unsupported",
+      rawType: "knowledge_ref",
+    });
+
+    expect(
+      parseRealtimeEventFrame({
+        event: "knowledge_request.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          conversationId: CONV_ID,
+          knowledgeRequestId: HANDOFF_ID,
+        }),
+      }),
+    ).toEqual({
+      type: "knowledge_request.updated",
+      workspaceId: WS_ID,
+      conversationId: CONV_ID,
+      knowledgeRequestId: HANDOFF_ID,
+    });
   });
 });

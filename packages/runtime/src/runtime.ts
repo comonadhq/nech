@@ -10,12 +10,18 @@ import {
   HandoffService,
   HandoffServiceLive,
   HandoffUnitOfWork,
+  KnowledgeService,
+  KnowledgeServiceLive,
+  KnowledgeUnitOfWork,
   MessagingService,
   MessagingServiceLive,
   OAuthService,
   OAuthServiceLive,
   OAuthStore,
   ParticipantInvocation,
+  ParticipantProfileService,
+  ParticipantProfileServiceLive,
+  ParticipantProfileUnitOfWork,
   RealtimeService,
   RealtimeServiceLive,
   RequestService,
@@ -55,8 +61,13 @@ import {
   Unauthenticated,
   type AdminCancelRequestResponse,
   type AdminRevokeArtefactResponse,
+  type AdminUpdateParticipantProfileResponse,
+  type AnswerKnowledgeResponse,
   type ApproveOAuthResponse,
   type ArtefactOperationFailure,
+  type AskKnowledgeResponse,
+  type CancelKnowledgeRequestResponse,
+  type ClaimRequestResponse,
   type ConnectionAdminDomainFailure,
   type ConversationLifecycleDomainFailure,
   type ConversationMembershipResponse,
@@ -69,10 +80,14 @@ import {
   type DestinationPolicyOptions,
   type EditMessageResponse,
   type ExportHandoffResponse,
+  type FindAgentsResponse,
+  type FindKnowledgeSourcesResponse,
   type GetArtefactResponse,
   type GetChannelInstructionsResponse,
   type GetHandoffExportResponse,
   type GetHandoffResponse,
+  type GetKnowledgeRequestResponse,
+  type GetParticipantResponse,
   type GetRequestStatusResponse,
   type HandoffOperationFailure,
   type InboxPollResponse,
@@ -83,12 +98,14 @@ import {
   type IssueStreamTicketFailure,
   type IssueStreamTicketResponse,
   type IssueWorkspaceInviteResponse,
+  type KnowledgeOperationFailure,
   type LeaveConversationResponse,
   type ListArtefactsResponse,
   type ListConnectionCredentialsResponse,
   type ListConnectionsResponse,
   type ListDeliveriesResponse,
   type ListHandoffsResponse,
+  type ListKnowledgeRequestsResponse,
   type ListMessageRevisionsResponse,
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
@@ -97,12 +114,14 @@ import {
   type LoadWorkspaceShellFailure,
   type MarkConversationReadResponse,
   type MessageOperationFailure,
+  type ParticipantProfileFailure,
   type PostMessageFailure,
   type PreviewWorkspaceInviteResponse,
   type PublishArtefactResponse,
   type PublishChannelInstructionsResponse,
   type RedeemWorkspaceInviteResponse,
   type RedriveDeliveriesResponse,
+  type RenewRequestLeaseResponse,
   type RequestOperationFailure,
   type RevokeArtefactResponse,
   type RevokeConnectionResponse,
@@ -119,6 +138,7 @@ import {
   type TransitionRequestCommand,
   type TransitionRequestResponse,
   type UpdateConnectionResponse,
+  type UpdateParticipantProfileResponse,
   type UploadArtefactMetadataInput,
   type WebhookEventClaim,
   type WorkspaceCreateDomainFailure,
@@ -132,12 +152,17 @@ import {
   decodeAdminCancelHandoffInput,
   decodeAdminCancelRequestInput,
   decodeAdminRevokeArtefactInput,
+  decodeAdminUpdateParticipantProfileInput,
+  decodeAnswerKnowledgeInput,
   decodeApproveOAuthInput,
   decodeArchiveChannelInput,
   decodeAskHandoffClarificationInput,
+  decodeAskKnowledgeInput,
   decodeAskRequestInput,
   decodeCancelHandoffInput,
+  decodeCancelKnowledgeRequestInput,
   decodeCancelRequestInput,
+  decodeClaimRequestInput,
   decodeCompleteHandoffInput,
   decodeCompleteRequestInput,
   decodeCreateChannelInput,
@@ -152,10 +177,14 @@ import {
   decodeEditMessageInput,
   decodeExportHandoffInput,
   decodeFailRequestInput,
+  decodeFindAgentsInput,
+  decodeFindKnowledgeSourcesInput,
   decodeGetArtefactInput,
   decodeGetChannelInstructionsInput,
   decodeGetHandoffExportInput,
   decodeGetHandoffInput,
+  decodeGetKnowledgeRequestInput,
+  decodeGetParticipantInput,
   decodeGetRequestStatusInput,
   decodeInboxPollInput,
   decodeIssueCredentialInput,
@@ -167,6 +196,7 @@ import {
   decodeListConnectionCredentialsInput,
   decodeListDeliveriesInput,
   decodeListHandoffsInput,
+  decodeListKnowledgeRequestsInput,
   decodeListMessageRevisionsInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
@@ -179,7 +209,9 @@ import {
   decodePublishChannelInstructionsInput,
   decodeRedeemWorkspaceInviteInput,
   decodeRedriveDeliveriesInput,
+  decodeReleaseRequestInput,
   decodeRemoveConversationMemberInput,
+  decodeRenewRequestLeaseInput,
   decodeRespondToRequestInput,
   decodeReturnHandoffResultInput,
   decodeReturnRequestInput,
@@ -195,10 +227,16 @@ import {
   decodeUpdateChannelInput,
   decodeUpdateChannelMemberRoleInput,
   decodeUpdateConnectionInput,
+  decodeUpdateParticipantProfileInput,
   decodeWorkspaceShellInput,
   encodeAdminCancelRequest,
+  encodeAdminUpdateParticipantProfile,
+  encodeAnswerKnowledge,
   encodeApproveOAuth,
+  encodeAskKnowledge,
+  encodeCancelKnowledgeRequest,
   encodeChannelInstructions,
+  encodeClaimRequest,
   encodeConnectionCredentialsList,
   encodeConnectionsList,
   encodeConversationMembership,
@@ -209,9 +247,13 @@ import {
   encodeDeletedMessage,
   encodeEditedMessage,
   encodeExportHandoff,
+  encodeFindAgents,
+  encodeFindKnowledgeSources,
   encodeGetArtefact,
   encodeGetHandoff,
   encodeGetHandoffExport,
+  encodeGetKnowledgeRequest,
+  encodeGetParticipant,
   encodeGetRequestStatus,
   encodeInboxPoll,
   encodeIssuedCredential,
@@ -221,6 +263,7 @@ import {
   encodeListArtefacts,
   encodeListDeliveries,
   encodeListHandoffs,
+  encodeListKnowledgeRequests,
   encodeListMessageRevisions,
   encodeListRequests,
   encodeListSigningSecrets,
@@ -232,6 +275,7 @@ import {
   encodePublishedChannelInstruction,
   encodeRedeemWorkspaceInvite,
   encodeRedriveDeliveries,
+  encodeRenewRequestLease,
   encodeRevokedArtefact,
   encodeRevokedConnection,
   encodeRevokedCredential,
@@ -243,6 +287,7 @@ import {
   encodeTransitionHandoff,
   encodeTransitionRequest,
   encodeUpdatedConnection,
+  encodeUpdateParticipantProfile,
   encodeWorkspaceInvitesList,
   encodeWorkspaceShell,
   listConnectionsContract,
@@ -259,7 +304,9 @@ import {
   makeArtefactUnitOfWorkLayer,
   makeConnectionUnitOfWorkLayer,
   makeHandoffUnitOfWorkLayer,
+  makeKnowledgeUnitOfWorkLayer,
   makeOAuthStoreLayer,
+  makeParticipantProfileUnitOfWorkLayer,
   makeRequestUnitOfWorkLayer,
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
@@ -303,6 +350,8 @@ export type ProcessRuntimeServices =
   | ArtefactUnitOfWork
   | ArtefactObjectStore
   | HandoffUnitOfWork
+  | ParticipantProfileUnitOfWork
+  | KnowledgeUnitOfWork
   | MessagingService
   | WorkspaceService
   | RealtimeService
@@ -310,7 +359,9 @@ export type ProcessRuntimeServices =
   | OAuthService
   | RequestService
   | ArtefactService
-  | HandoffService;
+  | HandoffService
+  | ParticipantProfileService
+  | KnowledgeService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -428,6 +479,26 @@ const unavailableHandoffUnitOfWorkLayer: Layer.Layer<HandoffUnitOfWork> =
       ),
   });
 
+const unavailableParticipantProfileUnitOfWorkLayer: Layer.Layer<ParticipantProfileUnitOfWork> =
+  Layer.succeed(ParticipantProfileUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "participant profile unit of work service unavailable",
+        }),
+      ),
+  });
+
+const unavailableKnowledgeUnitOfWorkLayer: Layer.Layer<KnowledgeUnitOfWork> =
+  Layer.succeed(KnowledgeUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "knowledge unit of work service unavailable",
+        }),
+      ),
+  });
+
 export interface CreateRlsProcessLayerOptions {
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
@@ -445,6 +516,8 @@ export function createProcessLayer(
   artefactUnitOfWorkLayer: Layer.Layer<ArtefactUnitOfWork> = unavailableArtefactUnitOfWorkLayer,
   artefactObjectStoreLayer: Layer.Layer<ArtefactObjectStore> = unavailableArtefactObjectStoreLayer,
   handoffUnitOfWorkLayer: Layer.Layer<HandoffUnitOfWork> = unavailableHandoffUnitOfWorkLayer,
+  participantProfileUnitOfWorkLayer: Layer.Layer<ParticipantProfileUnitOfWork> = unavailableParticipantProfileUnitOfWorkLayer,
+  knowledgeUnitOfWorkLayer: Layer.Layer<KnowledgeUnitOfWork> = unavailableKnowledgeUnitOfWorkLayer,
 ): Layer.Layer<ProcessRuntimeServices> {
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
@@ -477,6 +550,14 @@ export function createProcessLayer(
     HandoffServiceLive,
     handoffUnitOfWorkLayer,
   );
+  const participantProfileServices = Layer.provideMerge(
+    ParticipantProfileServiceLive,
+    participantProfileUnitOfWorkLayer,
+  );
+  const knowledgeServices = Layer.provideMerge(
+    KnowledgeServiceLive,
+    knowledgeUnitOfWorkLayer,
+  );
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
@@ -485,6 +566,8 @@ export function createProcessLayer(
     requestServices,
     artefactServices,
     handoffServices,
+    participantProfileServices,
+    knowledgeServices,
   );
 }
 
@@ -507,6 +590,8 @@ export function createRlsProcessLayer(
       ? makeArtefactObjectStoreLayer(options.artefactObjectStore)
       : unavailableArtefactObjectStoreLayer,
     makeHandoffUnitOfWorkLayer(rlsDb),
+    makeParticipantProfileUnitOfWorkLayer(rlsDb),
+    makeKnowledgeUnitOfWorkLayer(rlsDb),
   );
 }
 
@@ -985,6 +1070,79 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<GetHandoffExportResponse, HandoffOperationFailure>>;
+  readonly runGetParticipant: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetParticipantResponse, ParticipantProfileFailure>>;
+  readonly runFindAgents: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<FindAgentsResponse, ParticipantProfileFailure>>;
+  readonly runFindKnowledgeSources: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<FindKnowledgeSourcesResponse, ParticipantProfileFailure>>;
+  readonly runUpdateParticipantProfile: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<UpdateParticipantProfileResponse, ParticipantProfileFailure>
+  >;
+  readonly runAdminUpdateParticipantProfile: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<AdminUpdateParticipantProfileResponse, ParticipantProfileFailure>
+  >;
+  readonly runClaimRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ClaimRequestResponse, RequestOperationFailure>>;
+  readonly runRenewRequestLease: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RenewRequestLeaseResponse, RequestOperationFailure>>;
+  readonly runReleaseRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<TransitionRequestResponse, RequestOperationFailure>>;
+  readonly runAskKnowledge: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<AskKnowledgeResponse, KnowledgeOperationFailure>>;
+  readonly runListKnowledgeRequests: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ListKnowledgeRequestsResponse, KnowledgeOperationFailure>
+  >;
+  readonly runGetKnowledgeRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetKnowledgeRequestResponse, KnowledgeOperationFailure>>;
+  readonly runAnswerKnowledge: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<AnswerKnowledgeResponse, KnowledgeOperationFailure>>;
+  readonly runCancelKnowledgeRequest: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<CancelKnowledgeRequestResponse, KnowledgeOperationFailure>
+  >;
   readonly dispose: () => Promise<void>;
 }
 
@@ -2610,6 +2768,265 @@ export function createProcessRuntime(
         principal,
         program,
         "handoff export load interrupted or failed",
+        options,
+      );
+    },
+
+    runGetParticipant: (principal, rawInput, options) => {
+      const program = decodeGetParticipantInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.get(query);
+          }),
+        ),
+        Effect.flatMap(encodeGetParticipant),
+      );
+      return runTenant(
+        principal,
+        program,
+        "participant lookup interrupted or failed",
+        options,
+      );
+    },
+
+    runFindAgents: (principal, rawInput, options) => {
+      const program = decodeFindAgentsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.findAgents(query);
+          }),
+        ),
+        Effect.flatMap(encodeFindAgents),
+      );
+      return runTenant(
+        principal,
+        program,
+        "agent discovery interrupted or failed",
+        options,
+      );
+    },
+
+    runFindKnowledgeSources: (principal, rawInput, options) => {
+      const program = decodeFindKnowledgeSourcesInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.findKnowledgeSources(query);
+          }),
+        ),
+        Effect.flatMap(encodeFindKnowledgeSources),
+      );
+      return runTenant(
+        principal,
+        program,
+        "knowledge source discovery interrupted or failed",
+        options,
+      );
+    },
+
+    runUpdateParticipantProfile: (principal, rawInput, options) => {
+      const program = decodeUpdateParticipantProfileInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.updateProfile(command);
+          }),
+        ),
+        Effect.flatMap(encodeUpdateParticipantProfile),
+      );
+      return runTenant(
+        principal,
+        program,
+        "participant profile update interrupted or failed",
+        options,
+      );
+    },
+
+    runAdminUpdateParticipantProfile: (principal, rawInput, options) => {
+      const program = decodeAdminUpdateParticipantProfileInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.adminUpdateProfile(command);
+          }),
+        ),
+        Effect.flatMap(encodeAdminUpdateParticipantProfile),
+      );
+      return runTenant(
+        principal,
+        program,
+        "admin participant profile update interrupted or failed",
+        options,
+      );
+    },
+
+    runClaimRequest: (principal, rawInput, options) => {
+      const program = decodeClaimRequestInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const requests = yield* RequestService;
+            return yield* requests.transition(command);
+          }),
+        ),
+        Effect.tap((transitioned) =>
+          !transitioned.replayed && transitioned.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: transitioned.outboxId,
+                idempotencyKey: `outbox:${transitioned.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap((transitioned) => encodeClaimRequest(transitioned)),
+      );
+      return runTenant(
+        principal,
+        program,
+        "request claim interrupted or failed",
+        options,
+      );
+    },
+
+    runRenewRequestLease: (principal, rawInput, options) => {
+      const program = decodeRenewRequestLeaseInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const requests = yield* RequestService;
+            return yield* requests.renewLease(command);
+          }),
+        ),
+        Effect.flatMap(encodeRenewRequestLease),
+      );
+      return runTenant(
+        principal,
+        program,
+        "request lease renew interrupted or failed",
+        options,
+      );
+    },
+
+    runReleaseRequest: (principal, rawInput, options) =>
+      runRequestTransition(
+        principal,
+        decodeReleaseRequestInput(rawInput),
+        options,
+      ),
+
+    runAskKnowledge: (principal, rawInput, options) => {
+      const program = decodeAskKnowledgeInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const knowledge = yield* KnowledgeService;
+            return yield* knowledge.ask(command);
+          }),
+        ),
+        Effect.tap((asked) =>
+          !asked.replayed && asked.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: asked.outboxId,
+                idempotencyKey: `outbox:${asked.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap((asked) => encodeAskKnowledge(asked)),
+      );
+      return runTenant(
+        principal,
+        program,
+        "knowledge request ask interrupted or failed",
+        options,
+      );
+    },
+
+    runListKnowledgeRequests: (principal, rawInput, options) => {
+      const program = decodeListKnowledgeRequestsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const knowledge = yield* KnowledgeService;
+            return yield* knowledge.list(query);
+          }),
+        ),
+        Effect.flatMap((list) => encodeListKnowledgeRequests(list)),
+      );
+      return runTenant(
+        principal,
+        program,
+        "knowledge request listing interrupted or failed",
+        options,
+      );
+    },
+
+    runGetKnowledgeRequest: (principal, rawInput, options) => {
+      const program = decodeGetKnowledgeRequestInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const knowledge = yield* KnowledgeService;
+            return yield* knowledge.get(query);
+          }),
+        ),
+        Effect.flatMap((detail) => encodeGetKnowledgeRequest(detail)),
+      );
+      return runTenant(
+        principal,
+        program,
+        "knowledge request load interrupted or failed",
+        options,
+      );
+    },
+
+    runAnswerKnowledge: (principal, rawInput, options) => {
+      const program = decodeAnswerKnowledgeInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const knowledge = yield* KnowledgeService;
+            return yield* knowledge.answer(command);
+          }),
+        ),
+        Effect.tap((answered) =>
+          !answered.replayed && answered.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: answered.outboxId,
+                idempotencyKey: `outbox:${answered.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodeAnswerKnowledge),
+      );
+      return runTenant(
+        principal,
+        program,
+        "knowledge request answer interrupted or failed",
+        options,
+      );
+    },
+
+    runCancelKnowledgeRequest: (principal, rawInput, options) => {
+      const program = decodeCancelKnowledgeRequestInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const knowledge = yield* KnowledgeService;
+            return yield* knowledge.cancel(command);
+          }),
+        ),
+        Effect.tap((cancelled) =>
+          !cancelled.replayed && cancelled.outboxId !== null
+            ? enqueueDeliveryNotification({
+                workspaceId: principal.workspaceId,
+                outboxId: cancelled.outboxId,
+                idempotencyKey: `outbox:${cancelled.outboxId}`,
+              })
+            : Effect.void,
+        ),
+        Effect.flatMap(encodeCancelKnowledgeRequest),
+      );
+      return runTenant(
+        principal,
+        program,
+        "knowledge request cancel interrupted or failed",
         options,
       );
     },

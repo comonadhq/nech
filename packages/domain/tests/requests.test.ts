@@ -17,12 +17,17 @@ import {
   MAX_REQUEST_RESPONSE_TEXT_CODE_POINTS,
   MAX_REQUEST_TITLE_CODE_POINTS,
   MAX_REQUEST_TTL_SECONDS,
+  MAX_REQUEST_CLAIM_LEASE_SECONDS,
+  MIN_REQUEST_CLAIM_LEASE_SECONDS,
   MIN_REQUEST_TTL_SECONDS,
   nextRequestState,
   parseAdminCancelRequestCommand,
+  parseClaimRequestCommand,
   parseCreateRequestCommand,
   validateCreateRequestParticipants,
   parseListRequestsQuery,
+  parseReleaseRequestCommand,
+  parseRenewRequestLeaseCommand,
   parseRespondToRequestCommand,
   parseReturnRequestCommand,
   REQUEST_ACTION_VALUES,
@@ -34,39 +39,52 @@ import {
 } from "../src";
 
 describe("B11 pure Request domain and correlated message contracts", () => {
-  test("[control:b11-state-matrix] enforces exact 18 (from, action) pairs and 21 directed edges across 9 states", () => {
-    const allowedPairs = new Set<string>();
-    const allowedDirectedEdges = new Set<string>();
+  test("[control:b11-state-matrix] enforces exact 18 directed pairs / 21 directed edges and 23 combined pairs / 26 combined edges across 7,560 combinations", () => {
+    const directedPairs = new Set<string>();
+    const directedEdges = new Set<string>();
+    const combinedPairs = new Set<string>();
+    const combinedEdges = new Set<string>();
     const awaitingOptions: readonly (RequestAwaiting | null)[] = [
       null,
       "requester",
       "assignee",
     ];
+    let totalCombinations = 0;
 
     for (const fromStatus of REQUEST_STATUS_VALUES) {
       for (const action of REQUEST_ACTION_VALUES) {
         for (const actorRole of REQUEST_ACTOR_ROLE_VALUES) {
           for (const requiresReview of [false, true]) {
             for (const awaiting of awaitingOptions) {
-              const verdict = nextRequestState({
-                fromStatus,
-                action,
-                actorRole,
-                requiresReview,
-                awaiting,
-              });
-              if (verdict.allowed) {
-                allowedPairs.add(`${fromStatus}:${action}`);
-                allowedDirectedEdges.add(
-                  `${fromStatus}:${action}->${verdict.toStatus}:${String(verdict.awaitingAfter)}`,
-                );
-                expect(isRequestTerminal(fromStatus)).toBe(false);
-                if (verdict.toStatus === "submitted") {
-                  expect(requiresReview).toBe(true);
+              for (const claimable of [false, true]) {
+                totalCombinations += 1;
+                const verdict = nextRequestState({
+                  fromStatus,
+                  action,
+                  actorRole,
+                  requiresReview,
+                  awaiting,
+                  claimable,
+                });
+                if (verdict.allowed) {
+                  combinedPairs.add(`${fromStatus}:${action}`);
+                  combinedEdges.add(
+                    `${fromStatus}:${action}->${verdict.toStatus}:${String(verdict.awaitingAfter)}`,
+                  );
+                  if (!claimable) {
+                    directedPairs.add(`${fromStatus}:${action}`);
+                    directedEdges.add(
+                      `${fromStatus}:${action}->${verdict.toStatus}:${String(verdict.awaitingAfter)}`,
+                    );
+                  }
+                  expect(isRequestTerminal(fromStatus)).toBe(false);
+                  if (verdict.toStatus === "submitted") {
+                    expect(requiresReview).toBe(true);
+                  }
+                  expect(verdict.toStatus === "needs_input").toBe(
+                    verdict.awaitingAfter !== null,
+                  );
                 }
-                expect(verdict.toStatus === "needs_input").toBe(
-                  verdict.awaitingAfter !== null,
-                );
               }
             }
           }
@@ -74,8 +92,11 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       }
     }
 
-    expect(allowedPairs.size).toBe(18);
-    expect(allowedDirectedEdges.size).toBe(21);
+    expect(totalCombinations).toBe(7560);
+    expect(directedPairs.size).toBe(18);
+    expect(directedEdges.size).toBe(21);
+    expect(combinedPairs.size).toBe(23);
+    expect(combinedEdges.size).toBe(26);
 
     expect(
       nextRequestState({
@@ -84,6 +105,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
         actorRole: "requester",
         requiresReview: true,
         awaiting: "assignee",
+        claimable: false,
       }),
     ).toEqual({ allowed: false, errorCode: "invalid_transition" });
 
@@ -94,8 +116,59 @@ describe("B11 pure Request domain and correlated message contracts", () => {
         actorRole: "requester",
         requiresReview: false,
         awaiting: null,
+        claimable: false,
       }),
     ).toEqual({ allowed: false, errorCode: "forbidden_actor" });
+
+    expect(
+      nextRequestState({
+        fromStatus: "requested",
+        action: "accept",
+        actorRole: "assignee",
+        requiresReview: false,
+        awaiting: null,
+        claimable: true,
+      }),
+    ).toEqual({ allowed: false, errorCode: "invalid_transition" });
+
+    expect(
+      nextRequestState({
+        fromStatus: "requested",
+        action: "claim",
+        actorRole: "candidate",
+        requiresReview: false,
+        awaiting: null,
+        claimable: true,
+      }),
+    ).toEqual({
+      allowed: true,
+      toStatus: "accepted",
+      awaitingAfter: null,
+      needsCounterpartActive: true,
+      messageKind: "event",
+    });
+
+    expect(
+      nextRequestState({
+        fromStatus: "needs_input",
+        action: "respond",
+        actorRole: "assignee",
+        requiresReview: false,
+        awaiting: "requester",
+        claimable: true,
+      }),
+    ).toEqual({ allowed: false, errorCode: "invalid_transition" });
+
+    expect(
+      nextRequestState({
+        fromStatus: "needs_input",
+        action: "fail",
+        actorRole: "assignee",
+        requiresReview: false,
+        awaiting: "requester",
+        claimable: true,
+      }),
+    ).toEqual({ allowed: false, errorCode: "invalid_transition" });
 
     expect(
       nextRequestState({
@@ -104,6 +177,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
         actorRole: "system",
         requiresReview: true,
         awaiting: null,
+        claimable: false,
       }),
     ).toEqual({ allowed: false, errorCode: "invalid_transition" });
 
@@ -114,6 +188,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
         actorRole: "admin",
         requiresReview: true,
         awaiting: null,
+        claimable: false,
       }),
     ).toEqual({
       allowed: true,
@@ -170,6 +245,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       kind: "request",
       requestId: reqId,
       handoffId: null,
+      knowledgeRequestId: null,
       correlationId: reqId,
       causationId: null,
       postedAt: "2026-12-08T12:00:00.000Z",
@@ -199,6 +275,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       kind: "event",
       requestId: reqId,
       handoffId: null,
+      knowledgeRequestId: null,
       correlationId: reqId,
       causationId: msgId,
       threadRootMessageId: msgId,
@@ -403,5 +480,105 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       ),
     );
     expect(Exit.isSuccess(okCmdWithRequester)).toBe(true);
+
+    const poolCreate = Effect.runSync(
+      parseCreateRequestCommand(
+        {
+          conversationId: randomUUID(),
+          claimable: true,
+          requiredCapabilities: ["TypeScript", "postgres", "typescript"],
+          title: "Open pool task",
+          body: "Any capable worker can claim",
+          idempotencyKey: "k-pool-1",
+        },
+        pSelf.value,
+      ),
+    );
+    expect(poolCreate.assignment).toEqual({
+      kind: "pool",
+      requiredCapabilities: ["postgres", "typescript"],
+    });
+
+    const badBothMode = Effect.runSyncExit(
+      parseCreateRequestCommand({
+        conversationId: randomUUID(),
+        assigneeParticipantId: pOther.value,
+        claimable: true,
+        title: "Ambiguous",
+        body: "Both directed and pool",
+        idempotencyKey: "k-pool-bad-both",
+      }),
+    );
+    expect(Exit.isFailure(badBothMode)).toBe(true);
+
+    const badNeitherMode = Effect.runSyncExit(
+      parseCreateRequestCommand({
+        conversationId: randomUUID(),
+        title: "Missing assignment",
+        body: "Neither directed nor pool",
+        idempotencyKey: "k-pool-bad-none",
+      }),
+    );
+    expect(Exit.isFailure(badNeitherMode)).toBe(true);
+
+    const badDirectedCaps = Effect.runSyncExit(
+      parseCreateRequestCommand({
+        conversationId: randomUUID(),
+        assigneeParticipantId: pOther.value,
+        requiredCapabilities: ["postgres"],
+        title: "Directed with caps",
+        body: "Not allowed",
+        idempotencyKey: "k-pool-bad-caps",
+      }),
+    );
+    expect(Exit.isFailure(badDirectedCaps)).toBe(true);
+
+    const claimCmd = Effect.runSync(
+      parseClaimRequestCommand({
+        requestId: parsedId.value,
+        leaseSeconds: MIN_REQUEST_CLAIM_LEASE_SECONDS,
+        idempotencyKey: "k-claim-1",
+      }),
+    );
+    expect(claimCmd.leaseSeconds).toBe(MIN_REQUEST_CLAIM_LEASE_SECONDS);
+
+    const badLeaseLow = Effect.runSyncExit(
+      parseClaimRequestCommand({
+        requestId: parsedId.value,
+        leaseSeconds: MIN_REQUEST_CLAIM_LEASE_SECONDS - 1,
+        idempotencyKey: "k-claim-low",
+      }),
+    );
+    expect(Exit.isFailure(badLeaseLow)).toBe(true);
+
+    const renewCmd = Effect.runSync(
+      parseRenewRequestLeaseCommand({
+        requestId: parsedId.value,
+        leaseToken: 2,
+        leaseSeconds: MAX_REQUEST_CLAIM_LEASE_SECONDS,
+      }),
+    );
+    expect(renewCmd.leaseToken).toBe(2);
+    expect(renewCmd.leaseSeconds).toBe(MAX_REQUEST_CLAIM_LEASE_SECONDS);
+
+    const releaseCmd = Effect.runSync(
+      parseReleaseRequestCommand({
+        requestId: parsedId.value,
+        leaseToken: 2,
+        reason: "Handing back to pool",
+        idempotencyKey: "k-rel-1",
+      }),
+    );
+    expect(releaseCmd.leaseToken).toBe(2);
+    expect(releaseCmd.note).toBe("Handing back to pool");
+
+    const claimableList = Effect.runSync(
+      parseListRequestsQuery({
+        role: "claimable",
+        matchCapabilities: true,
+      }),
+    );
+    expect(claimableList.role).toBe("claimable");
+    expect(claimableList.matchCapabilities).toBe(true);
   });
 });

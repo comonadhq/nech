@@ -5718,6 +5718,13 @@ begin
     );
   end if;
 
+  if not v_req.claimable
+     and v_caller_id <> v_req.requester_participant_id
+     and v_caller_id is distinct from v_req.assignee_participant_id then
+    return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status, v_req.claimable, v_req.required_capabilities, v_req.claim_lease_token, v_req.claim_lease_seconds, v_req.claim_lease_expires_at, null::integer, null::timestamptz;
+    return;
+  end if;
+
   select *
     into v_existing_tr
     from public.request_transitions rt
@@ -5728,6 +5735,14 @@ begin
    limit 1;
 
   if found then
+    if v_existing_tr.via_admin is true
+       and v_caller_id <> v_req.requester_participant_id
+       and v_caller_id is distinct from v_req.assignee_participant_id
+       and p_action <> 'claim' then
+      return query select 'forbidden_actor'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status, v_req.claimable, v_req.required_capabilities, v_req.claim_lease_token, v_req.claim_lease_seconds, v_req.claim_lease_expires_at, null::integer, null::timestamptz;
+      return;
+    end if;
+
     if v_existing_tr.via_admin is distinct from false
        or v_existing_tr.payload_hash <> v_payload_hash then
       return query select 'idempotency_conflict'::text, v_req.id, v_req.conversation_id, v_req.requester_participant_id, v_req.assignee_participant_id, v_req.title, v_req.status, v_req.awaiting, v_req.requires_review, v_req.expires_at, v_req.created_at, v_req.updated_at, v_req.terminal_at, v_req.correlation_id, v_req.transition_count, null::integer, null::uuid, null::uuid, null::uuid, false, v_req.status, v_req.claimable, v_req.required_capabilities, v_req.claim_lease_token, v_req.claim_lease_seconds, v_req.claim_lease_expires_at, null::integer, null::timestamptz;

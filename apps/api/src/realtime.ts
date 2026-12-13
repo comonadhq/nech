@@ -217,7 +217,11 @@ export interface RealtimeBroker {
 }
 
 type RequiredRealtimeScope =
-  "messages:read" | "requests:read" | "artefacts:read" | "handoffs:read";
+  | "messages:read"
+  | "requests:read"
+  | "artefacts:read"
+  | "handoffs:read"
+  | "knowledge:read";
 
 interface OutboundSseFrame {
   readonly frame: string;
@@ -742,6 +746,11 @@ export function createRealtimeBroker(
             return verified.value.canReadArtefacts;
           case "handoffs:read":
             return verified.value.canReadHandoffs;
+          case "knowledge:read":
+            return (
+              sub.principal.kind !== "external-contact" &&
+              verified.value.canReadKnowledge
+            );
           default: {
             const unhandled: never = scope;
             return unhandled;
@@ -909,6 +918,24 @@ export function createRealtimeBroker(
               );
             }
             break;
+          case "knowledge_request.updated":
+            if (
+              sub.principal.kind !== "external-contact" &&
+              verified.value.canReadKnowledge &&
+              verified.value.allowed.has(evt.c)
+            ) {
+              enqueueFrame(
+                sub,
+                formatSseFrame("knowledge_request.updated", {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  knowledgeRequestId: evt.k,
+                }),
+                evt.c,
+                "knowledge:read",
+              );
+            }
+            break;
           case "auth.participant":
           case "auth.connection":
           case "auth.contact":
@@ -1015,6 +1042,12 @@ export function createRealtimeBroker(
         (event.t === "artefact.updated" || event.t === "handoff.updated") &&
         event.p !== undefined &&
         sub.participantId !== event.p
+      ) {
+        continue;
+      }
+      if (
+        event.t === "knowledge_request.updated" &&
+        sub.principal.kind === "external-contact"
       ) {
         continue;
       }

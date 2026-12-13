@@ -6,6 +6,7 @@ import {
   parseConversationId,
   parseCredentialId,
   parseHandoffId,
+  parseKnowledgeRequestId,
   parseMessageId,
   parseParticipantId,
   parseRequestId,
@@ -18,6 +19,7 @@ import {
   type CredentialId,
   type CredentialLookupStore,
   type HandoffId,
+  type KnowledgeRequestId,
   type MessageId,
   type ParticipantId,
   type ParticipantPrincipal,
@@ -109,6 +111,12 @@ export type RealtimeNotification =
       readonly p?: ParticipantId;
     }
   | {
+      readonly t: "knowledge_request.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly k: KnowledgeRequestId;
+    }
+  | {
       readonly t: "auth.participant";
       readonly w: WorkspaceId;
       readonly p: ParticipantId;
@@ -158,6 +166,7 @@ export interface VerifiedRealtimeAccess {
   readonly canReadRequests: boolean;
   readonly canReadArtefacts: boolean;
   readonly canReadHandoffs: boolean;
+  readonly canReadKnowledge: boolean;
 }
 
 export interface RealtimeListenerConfig {
@@ -496,6 +505,41 @@ export function parseRealtimeNotification(
         },
       };
     }
+    case "knowledge_request.updated": {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "k"]))) {
+        return {
+          ok: false,
+          error: "unexpected fields on knowledge_request.updated event",
+        };
+      }
+      const w = readStringField(parsed, "w");
+      const c = readStringField(parsed, "c");
+      const k = readStringField(parsed, "k");
+      if (w === undefined || c === undefined || k === undefined) {
+        return {
+          ok: false,
+          error: "invalid fields on knowledge_request.updated event",
+        };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedC = parseConversationId(c);
+      const parsedK = parseKnowledgeRequestId(k);
+      if (!parsedW.ok || !parsedC.ok || !parsedK.ok) {
+        return {
+          ok: false,
+          error: "invalid UUIDs on knowledge_request.updated event",
+        };
+      }
+      return {
+        ok: true,
+        value: {
+          t: "knowledge_request.updated",
+          w: parsedW.value,
+          c: parsedC.value,
+          k: parsedK.value,
+        },
+      };
+    }
     case "auth.participant": {
       if (!hasOnlyKeys(parsed, new Set(["t", "w", "p"]))) {
         return {
@@ -768,6 +812,7 @@ export async function verifyRealtimeAccess(
         private.has_scope('requests:read') as can_read_requests,
         private.has_scope('artefacts:read') as can_read_artefacts,
         private.has_scope('handoffs:read') as can_read_handoffs,
+        (private.current_principal_kind() is distinct from 'external-contact' and private.has_scope('knowledge:read')) as can_read_knowledge,
         private.current_credential_expires_at() as credential_expires_at`,
       );
       const status = statusRows[0];
@@ -785,12 +830,16 @@ export async function verifyRealtimeAccess(
             canReadRequests: false,
             canReadArtefacts: false,
             canReadHandoffs: false,
+            canReadKnowledge: false,
           },
         };
       }
       const canReadRequests = status.can_read_requests === true;
       const canReadArtefacts = status.can_read_artefacts === true;
       const canReadHandoffs = status.can_read_handoffs === true;
+      const canReadKnowledge =
+        principal.kind !== "external-contact" &&
+        status.can_read_knowledge === true;
       const parsedExpiry = parseOptionalDate(status.credential_expires_at);
       if (!parsedExpiry.ok) {
         return {
@@ -811,6 +860,7 @@ export async function verifyRealtimeAccess(
             canReadRequests,
             canReadArtefacts,
             canReadHandoffs,
+            canReadKnowledge,
           },
         };
       }
@@ -842,6 +892,7 @@ export async function verifyRealtimeAccess(
           canReadRequests,
           canReadArtefacts,
           canReadHandoffs,
+          canReadKnowledge,
         },
       };
     },

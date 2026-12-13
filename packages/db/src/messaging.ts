@@ -50,7 +50,20 @@ export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_SNIPPET_CODE_POINTS = 240;
 
 export type MessageKind =
-  "message" | "request" | "response" | "event" | "handoff";
+  | "message"
+  | "request"
+  | "response"
+  | "event"
+  | "handoff"
+  | "knowledge_request"
+  | "knowledge_response";
+
+export type StoredKnowledgeAction = "ask" | "answer" | "cancel";
+
+export type StoredKnowledgeStatus = "open" | "responded" | "cancelled";
+
+export type StoredKnowledgeOutcome =
+  "answered" | "partial" | "unknown" | "restricted" | "declined";
 
 export type StoredHandoffAction =
   | "create"
@@ -71,18 +84,24 @@ export type StoredHandoffStatus =
   | "declined"
   | "cancelled";
 
-export type StoredRequestAction =
-  | "create"
-  | "accept"
-  | "decline"
-  | "ask_input"
-  | "provide_input"
-  | "respond"
-  | "complete"
-  | "return"
-  | "fail"
-  | "cancel"
-  | "expire";
+export const REQUEST_ACTION_VALUES = [
+  "create",
+  "accept",
+  "decline",
+  "ask_input",
+  "provide_input",
+  "respond",
+  "complete",
+  "return",
+  "fail",
+  "cancel",
+  "expire",
+  "claim",
+  "release",
+  "lease_expire",
+] as const;
+
+export type StoredRequestAction = (typeof REQUEST_ACTION_VALUES)[number];
 
 export type StoredRequestStatus =
   | "requested"
@@ -125,12 +144,25 @@ export interface HandoffRefBlock {
   readonly status: StoredHandoffStatus;
 }
 
+export interface KnowledgeRefBlock {
+  readonly type: "knowledge_ref";
+  readonly knowledgeRequestId: string;
+  readonly action: StoredKnowledgeAction;
+  readonly status: StoredKnowledgeStatus;
+  readonly outcome: StoredKnowledgeOutcome | null;
+}
+
 export type StoredBlock =
-  TextBlock | RequestRefBlock | ArtefactRefBlock | HandoffRefBlock;
+  | TextBlock
+  | RequestRefBlock
+  | ArtefactRefBlock
+  | HandoffRefBlock
+  | KnowledgeRefBlock;
 
 export interface MessageMentionRecord {
   readonly participantId: ParticipantId;
   readonly displayName: string;
+  readonly handle: string | null;
 }
 
 export interface LiveConversationMessageRecord {
@@ -143,6 +175,7 @@ export interface LiveConversationMessageRecord {
   readonly kind: MessageKind;
   readonly requestId: string | null;
   readonly handoffId: string | null;
+  readonly knowledgeRequestId: string | null;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -167,6 +200,7 @@ export interface DeletedConversationMessageRecord {
   readonly kind: "message";
   readonly requestId: null;
   readonly handoffId: null;
+  readonly knowledgeRequestId: null;
   readonly correlationId: null;
   readonly causationId: null;
   readonly postedAt: Date;
@@ -241,7 +275,7 @@ export interface EditedMessageRecord {
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
   readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
-  readonly mentionParticipantIds: readonly ParticipantId[] | null;
+  readonly mentionParticipantIds: readonly ParticipantId[];
 }
 
 export interface DeleteMessageInput {
@@ -312,6 +346,7 @@ export interface SearchMessageHitRecord {
   readonly kind: MessageKind;
   readonly requestId: string | null;
   readonly handoffId: string | null;
+  readonly knowledgeRequestId: string | null;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly threadRootMessageId: MessageId | null;
@@ -456,7 +491,33 @@ function isMessageKind(value: unknown): value is MessageKind {
     value === "request" ||
     value === "response" ||
     value === "event" ||
-    value === "handoff"
+    value === "handoff" ||
+    value === "knowledge_request" ||
+    value === "knowledge_response"
+  );
+}
+
+function isStoredKnowledgeAction(
+  value: unknown,
+): value is StoredKnowledgeAction {
+  return value === "ask" || value === "answer" || value === "cancel";
+}
+
+function isStoredKnowledgeStatus(
+  value: unknown,
+): value is StoredKnowledgeStatus {
+  return value === "open" || value === "responded" || value === "cancelled";
+}
+
+function isStoredKnowledgeOutcome(
+  value: unknown,
+): value is StoredKnowledgeOutcome {
+  return (
+    value === "answered" ||
+    value === "partial" ||
+    value === "unknown" ||
+    value === "restricted" ||
+    value === "declined"
   );
 }
 
@@ -486,19 +547,11 @@ function isStoredHandoffStatus(value: unknown): value is StoredHandoffStatus {
 }
 
 function isStoredRequestAction(value: unknown): value is StoredRequestAction {
-  return (
-    value === "create" ||
-    value === "accept" ||
-    value === "decline" ||
-    value === "ask_input" ||
-    value === "provide_input" ||
-    value === "respond" ||
-    value === "complete" ||
-    value === "return" ||
-    value === "fail" ||
-    value === "cancel" ||
-    value === "expire"
-  );
+  if (typeof value !== "string") return false;
+  for (const candidate of REQUEST_ACTION_VALUES) {
+    if (candidate === value) return true;
+  }
+  return false;
 }
 
 function isStoredRequestStatus(value: unknown): value is StoredRequestStatus {
@@ -633,6 +686,26 @@ export function parseStoredBlocks(
       });
       continue;
     }
+    if (item.type === "knowledge_ref") {
+      if (
+        Object.keys(item).length !== 5 ||
+        typeof item.knowledgeRequestId !== "string" ||
+        !STORED_UUID_PATTERN.test(item.knowledgeRequestId) ||
+        !isStoredKnowledgeAction(item.action) ||
+        !isStoredKnowledgeStatus(item.status) ||
+        (item.outcome !== null && !isStoredKnowledgeOutcome(item.outcome))
+      ) {
+        return { ok: false, error: "corrupt stored knowledge_ref block" };
+      }
+      parsed.push({
+        type: "knowledge_ref",
+        knowledgeRequestId: item.knowledgeRequestId,
+        action: item.action,
+        status: item.status,
+        outcome: item.outcome,
+      });
+      continue;
+    }
     return { ok: false, error: "corrupt stored message block" };
   }
   const [first, ...rest] = parsed;
@@ -692,6 +765,36 @@ function isSearchConversationKind(
   );
 }
 
+function parsePgParticipantIdArray(
+  value: unknown,
+): Result<readonly ParticipantId[], string> {
+  let rawStrings: readonly unknown[];
+  if (Array.isArray(value)) {
+    rawStrings = value;
+  } else if (
+    typeof value === "string" &&
+    value.startsWith("{") &&
+    value.endsWith("}")
+  ) {
+    const inner = value.slice(1, -1);
+    rawStrings = inner.length === 0 ? [] : inner.split(",");
+  } else {
+    return { ok: false, error: "corrupt mention_participant_ids array" };
+  }
+  const parsed: ParticipantId[] = [];
+  for (const item of rawStrings) {
+    if (typeof item !== "string") {
+      return { ok: false, error: "corrupt mention_participant_ids element" };
+    }
+    const id = parseParticipantId(item);
+    if (!id.ok) {
+      return { ok: false, error: "corrupt mention_participant_ids UUID" };
+    }
+    parsed.push(id.value);
+  }
+  return { ok: true, value: parsed };
+}
+
 export interface RawStoredMessageRow {
   readonly id: string;
   readonly conversationId: string;
@@ -701,6 +804,7 @@ export interface RawStoredMessageRow {
   readonly kind: string;
   readonly requestId: string | null;
   readonly handoffId?: string | null | undefined;
+  readonly knowledgeRequestId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -729,6 +833,7 @@ export async function loadMentionsByMessageIdsInTx(
       messageId: messageMentions.messageId,
       participantId: messageMentions.mentionedParticipantId,
       displayName: participants.displayName,
+      handle: participants.handle,
     })
     .from(messageMentions)
     .leftJoin(
@@ -764,6 +869,7 @@ export async function loadMentionsByMessageIdsInTx(
     list.push({
       participantId: parsedParticipant.value,
       displayName: row.displayName ?? "Former Member",
+      handle: row.handle ?? null,
     });
     byMessage.set(row.messageId, list);
   }
@@ -774,6 +880,7 @@ export async function loadMentionsByMessageIdsInTx(
 export interface RawMessageMentionInput {
   readonly participantId: ParticipantId;
   readonly displayName: string | null;
+  readonly handle?: string | null | undefined;
 }
 
 export interface ReplyStatsEntry {
@@ -858,6 +965,7 @@ export function assembleConversationMessages(
         row.kind !== "message" ||
         row.requestId !== null ||
         (row.handoffId ?? null) !== null ||
+        (row.knowledgeRequestId ?? null) !== null ||
         row.correlationId !== null ||
         row.causationId !== null
       ) {
@@ -879,6 +987,7 @@ export function assembleConversationMessages(
         kind: "message",
         requestId: null,
         handoffId: null,
+        knowledgeRequestId: null,
         correlationId: null,
         causationId: null,
         postedAt: row.postedAt,
@@ -910,6 +1019,7 @@ export function assembleConversationMessages(
     const mentions: MessageMentionRecord[] = rawMentions.map((mention) => ({
       participantId: mention.participantId,
       displayName: mention.displayName ?? "Former Member",
+      handle: mention.handle ?? null,
     }));
 
     hydrated.push({
@@ -922,6 +1032,7 @@ export function assembleConversationMessages(
       kind: row.kind,
       requestId: row.requestId,
       handoffId: row.handoffId ?? null,
+      knowledgeRequestId: row.knowledgeRequestId ?? null,
       correlationId: row.correlationId,
       causationId: row.causationId,
       postedAt: row.postedAt,
@@ -1098,7 +1209,8 @@ export async function appendMessageInTx(
         inbox_count,
         replayed,
         thread_root_message_id,
-        broadcast_to_channel
+        broadcast_to_channel,
+        mention_participant_ids
       from private.append_message_in_tx(
         ${input.conversationId}::uuid,
         ${input.idempotencyKey}::text,
@@ -1122,7 +1234,8 @@ export async function appendMessageInTx(
         inbox_count,
         replayed,
         thread_root_message_id,
-        broadcast_to_channel
+        broadcast_to_channel,
+        mention_participant_ids
       from private.append_message_in_tx(
         ${input.conversationId}::uuid,
         ${input.idempotencyKey}::text,
@@ -1325,6 +1438,7 @@ export async function appendMessageInTx(
       : typeof row.thread_root_message_id === "string"
         ? parseMessageId(row.thread_root_message_id)
         : { ok: false as const, error: "invalid thread_root_message_id" };
+  const parsedMentions = parsePgParticipantIdArray(row.mention_participant_ids);
 
   if (
     !parsedId.ok ||
@@ -1334,6 +1448,7 @@ export async function appendMessageInTx(
     !parsedInboxCount.ok ||
     !parsedOutbox.ok ||
     !parsedRoot.ok ||
+    !parsedMentions.ok ||
     typeof row.replayed !== "boolean" ||
     typeof row.broadcast_to_channel !== "boolean"
   ) {
@@ -1358,7 +1473,7 @@ export async function appendMessageInTx(
       replayed: row.replayed,
       threadRootMessageId: parsedRoot.value,
       broadcastToChannel: row.broadcast_to_channel,
-      mentionParticipantIds: normalizedMentions,
+      mentionParticipantIds: parsedMentions.value,
     },
   };
 }
@@ -1425,7 +1540,8 @@ export async function editMessageInTx(
         thread_root_message_id,
         broadcast_to_channel,
         sender_participant_id,
-        blocks
+        blocks,
+        mention_participant_ids
       from private.edit_message_in_tx(
         ${input.conversationId}::uuid,
         ${input.messageId}::uuid,
@@ -1520,7 +1636,8 @@ export async function editMessageInTx(
         ok: false,
         error: {
           _tag: "Conflict",
-          reason: "correlated request or handoff messages cannot be edited",
+          reason:
+            "correlated request, handoff, or knowledge messages cannot be edited",
         },
       };
     case "message_deleted":
@@ -1624,6 +1741,18 @@ export async function editMessageInTx(
       },
     };
   }
+  const parsedEditedMentions = parsePgParticipantIdArray(
+    row.mention_participant_ids,
+  );
+  if (!parsedEditedMentions.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: parsedEditedMentions.error,
+      },
+    };
+  }
   const finalBlocks: readonly [StoredBlock, ...StoredBlock[]] =
     parsedSaved.value;
 
@@ -1640,7 +1769,7 @@ export async function editMessageInTx(
       threadRootMessageId: parsedRoot.value,
       broadcastToChannel: row.broadcast_to_channel,
       blocks: finalBlocks,
-      mentionParticipantIds: replaceMentions ? normalizedMentions : null,
+      mentionParticipantIds: parsedEditedMentions.value,
     },
   };
 }
@@ -1762,7 +1891,8 @@ export async function deleteMessageInTx(
         ok: false,
         error: {
           _tag: "Conflict",
-          reason: "correlated request or handoff messages cannot be deleted",
+          reason:
+            "correlated request, handoff, or knowledge messages cannot be deleted",
         },
       };
     case "message_unavailable":
@@ -1894,6 +2024,7 @@ export async function listThreadMessagesInTx(
       kind: messages.kind,
       requestId: messages.requestId,
       handoffId: messages.handoffId,
+      knowledgeRequestId: messages.knowledgeRequestId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       postedAt: messages.postedAt,
@@ -1951,6 +2082,7 @@ export async function listThreadMessagesInTx(
       kind: messages.kind,
       requestId: messages.requestId,
       handoffId: messages.handoffId,
+      knowledgeRequestId: messages.knowledgeRequestId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       postedAt: messages.postedAt,
@@ -2317,6 +2449,7 @@ export async function searchMessagesInTx(
       kind: messages.kind,
       requestId: messages.requestId,
       handoffId: messages.handoffId,
+      knowledgeRequestId: messages.knowledgeRequestId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       threadRootMessageId: messages.threadRootMessageId,
@@ -2426,6 +2559,7 @@ export async function searchMessagesInTx(
       kind: row.kind,
       requestId: row.requestId,
       handoffId: row.handoffId ?? null,
+      knowledgeRequestId: row.knowledgeRequestId ?? null,
       correlationId: row.correlationId,
       causationId: row.causationId,
       threadRootMessageId: parsedRootId,
@@ -2751,6 +2885,7 @@ export async function pollInboxInTx(
       kind: messages.kind,
       requestId: messages.requestId,
       handoffId: messages.handoffId,
+      knowledgeRequestId: messages.knowledgeRequestId,
       correlationId: messages.correlationId,
       causationId: messages.causationId,
       postedAt: messages.postedAt,

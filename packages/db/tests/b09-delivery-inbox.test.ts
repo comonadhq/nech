@@ -1602,45 +1602,6 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const maxLegacy = BigInt(legacyCursors[1]?.cursor ?? "0");
       expect(maxLegacy > BigInt(legacyCursors[0]?.cursor ?? "0")).toBe(true);
 
-      const tempRuntimeUrl = new URL(RUNTIME_URL);
-      tempRuntimeUrl.pathname = `/${tempDbName}`;
-      const tempRlsDb = createRlsDb({
-        connectionString: tempRuntimeUrl.toString(),
-        max: 2,
-      });
-      try {
-        const tempLookup = createPgCredentialLookupStore(tempRlsDb);
-        const upgJwt = await signHumanTestJwt(upgOwnerUser);
-        const upgAuth = await authenticateHumanJwt(
-          jwtVerifier,
-          tempLookup,
-          upgJwt,
-          must(parseWorkspaceId(upgWs)),
-        );
-        expect(upgAuth.ok).toBe(true);
-        if (!upgAuth.ok) return;
-        const appendedAfterUpgrade = await appendMessage(
-          tempRlsDb,
-          upgAuth.value,
-          {
-            conversationId: must(parseConversationId(upgConv)),
-            idempotencyKey: must(parseIdempotencyKey("post-upgrade-k3")),
-            blocks: [{ type: "text", text: "post upgrade via nech_tenant" }],
-          },
-        );
-        expect(appendedAfterUpgrade.ok).toBe(true);
-        if (!appendedAfterUpgrade.ok) return;
-        const postCursors = await tempAdmin<{ readonly cursor: string }[]>`
-          select inbox_cursor::text as cursor
-          from public.inbox_items
-          where workspace_id = ${upgWs}::uuid
-            and message_id = ${appendedAfterUpgrade.value.id}::uuid`;
-        expect(postCursors.length).toBe(1);
-        expect(BigInt(postCursors[0]?.cursor ?? "0") > maxLegacy).toBe(true);
-      } finally {
-        await tempRlsDb.close();
-      }
-
       const dueAfterUpgrade = await tempAdmin<{ readonly outbox_id: string }[]>`
         select outbox_id from private.list_due_outbox_for_worker(10)`;
       expect(dueAfterUpgrade.map((row) => row.outbox_id)).toContain(upgOutbox);
@@ -1707,6 +1668,45 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         "alice-2",
         "alice-2-2",
       ]);
+
+      const tempRuntimeUrl = new URL(RUNTIME_URL);
+      tempRuntimeUrl.pathname = `/${tempDbName}`;
+      const tempRlsDb = createRlsDb({
+        connectionString: tempRuntimeUrl.toString(),
+        max: 2,
+      });
+      try {
+        const tempLookup = createPgCredentialLookupStore(tempRlsDb);
+        const upgJwt = await signHumanTestJwt(upgOwnerUser);
+        const upgAuth = await authenticateHumanJwt(
+          jwtVerifier,
+          tempLookup,
+          upgJwt,
+          must(parseWorkspaceId(upgWs)),
+        );
+        expect(upgAuth.ok).toBe(true);
+        if (!upgAuth.ok) return;
+        const appendedAfterUpgrade = await appendMessage(
+          tempRlsDb,
+          upgAuth.value,
+          {
+            conversationId: must(parseConversationId(upgConv)),
+            idempotencyKey: must(parseIdempotencyKey("post-upgrade-k3")),
+            blocks: [{ type: "text", text: "post upgrade via nech_tenant" }],
+          },
+        );
+        expect(appendedAfterUpgrade.ok).toBe(true);
+        if (!appendedAfterUpgrade.ok) return;
+        const postCursors = await tempAdmin<{ readonly cursor: string }[]>`
+          select inbox_cursor::text as cursor
+          from public.inbox_items
+          where workspace_id = ${upgWs}::uuid
+            and message_id = ${appendedAfterUpgrade.value.id}::uuid`;
+        expect(postCursors.length).toBe(1);
+        expect(BigInt(postCursors[0]?.cursor ?? "0") > maxLegacy).toBe(true);
+      } finally {
+        await tempRlsDb.close();
+      }
 
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
@@ -1881,7 +1881,11 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       (item) => item.message.id === formerMsg.value.id,
     );
     expect(formerItem?.message.mentions).toEqual([
-      { participantId: formerSenderId, displayName: "Former Member" },
+      {
+        participantId: formerSenderId,
+        displayName: "Former Member",
+        handle: null,
+      },
     ]);
 
     const assembledFallback = assembleConversationMessages(

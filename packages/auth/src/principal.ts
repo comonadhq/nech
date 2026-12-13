@@ -49,6 +49,8 @@ export type HandoffId = Id<"Handoff">;
 export type HandoffItemId = Id<"HandoffItem">;
 export type HandoffTransitionId = Id<"HandoffTransition">;
 export type HandoffExportId = Id<"HandoffExport">;
+export type KnowledgeRequestId = Id<"KnowledgeRequest">;
+export type KnowledgeResponseId = Id<"KnowledgeResponse">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
 
 export const PARTICIPANT_SCOPES = [
@@ -62,6 +64,10 @@ export const PARTICIPANT_SCOPES = [
   "artefacts:write",
   "handoffs:read",
   "handoffs:write",
+  "knowledge:read",
+  "knowledge:write",
+  "memory:read",
+  "memory:write",
 ] as const;
 export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
 
@@ -203,6 +209,18 @@ export function parseHandoffExportId(
   return parseUuid(raw, "HandoffExport");
 }
 
+export function parseKnowledgeRequestId(
+  raw: string,
+): Result<KnowledgeRequestId, string> {
+  return parseUuid(raw, "KnowledgeRequest");
+}
+
+export function parseKnowledgeResponseId(
+  raw: string,
+): Result<KnowledgeResponseId, string> {
+  return parseUuid(raw, "KnowledgeResponse");
+}
+
 export function generateArtefactId(): ArtefactId {
   const parsed = parseArtefactId(randomUUID());
   if (!parsed.ok) {
@@ -315,11 +333,18 @@ export interface HandoffExportWorkerPrincipal extends VerifiedWorkspace {
   readonly handoffExportId: HandoffExportId;
 }
 
+export interface KnowledgeExpiryWorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "sweep-expired-knowledge-requests";
+  readonly knowledgeRequestId: KnowledgeRequestId;
+}
+
 export type WorkerPrincipal =
   | DeliveryWorkerPrincipal
   | RequestSweepWorkerPrincipal
   | ArtefactScanWorkerPrincipal
-  | HandoffExportWorkerPrincipal;
+  | HandoffExportWorkerPrincipal
+  | KnowledgeExpiryWorkerPrincipal;
 
 export type ParticipantPrincipal =
   HumanPrincipal | MachinePrincipal | ExternalContactPrincipal;
@@ -416,6 +441,18 @@ export interface HandoffExportLookupStore {
     workspaceId: WorkspaceId,
     handoffExportId: HandoffExportId,
   ): Promise<Result<WorkerHandoffExportLookupRow | undefined, AuthFailure>>;
+}
+
+export interface WorkerKnowledgeRequestLookupRow {
+  readonly workspaceId: string;
+  readonly knowledgeRequestId: string;
+}
+
+export interface KnowledgeExpiryLookupStore {
+  lookupKnowledgeRequestForWorker(
+    workspaceId: WorkspaceId,
+    knowledgeRequestId: KnowledgeRequestId,
+  ): Promise<Result<WorkerKnowledgeRequestLookupRow | undefined, AuthFailure>>;
 }
 
 export interface StreamTicketConsumeRow {
@@ -1317,6 +1354,58 @@ export async function authorizeWorkerHandoffExport(
   };
 }
 
+export async function authorizeWorkerKnowledgeExpiry(
+  store: KnowledgeExpiryLookupStore,
+  workspaceId: WorkspaceId,
+  knowledgeRequestId: KnowledgeRequestId,
+): Promise<Result<KnowledgeExpiryWorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupKnowledgeRequestForWorker(
+    workspaceId,
+    knowledgeRequestId,
+  );
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "knowledge request row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedRequest = parseKnowledgeRequestId(row.knowledgeRequestId);
+  if (!parsedWorkspace.ok || !parsedRequest.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "invalid knowledge request lookup row",
+      },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedRequest.value !== knowledgeRequestId
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "knowledge request workspace mismatch",
+      },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "sweep-expired-knowledge-requests" as const,
+      knowledgeRequestId: parsedRequest.value,
+    }),
+  };
+}
+
 export async function authenticateWebhookBinding(
   store: WebhookBindingLookupStore,
   connectionId: ConnectionId,
@@ -1414,6 +1503,7 @@ export interface RlsBinding {
   readonly requestId: string;
   readonly artefactVersionId: string;
   readonly handoffExportId: string;
+  readonly knowledgeRequestId: string;
   readonly authMode: string;
 }
 
@@ -1433,6 +1523,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "supabase-jwt",
       };
     case "machine":
@@ -1449,6 +1540,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "participant-token",
       };
     case "external-contact":
@@ -1465,6 +1557,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        knowledgeRequestId: "",
         authMode: "external-contact-token",
       };
     case "worker": {
@@ -1483,6 +1576,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: "",
             artefactVersionId: "",
             handoffExportId: "",
+            knowledgeRequestId: "",
             authMode: "worker-task",
           };
         case "sweep-expired-requests":
@@ -1499,6 +1593,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: principal.requestId,
             artefactVersionId: "",
             handoffExportId: "",
+            knowledgeRequestId: "",
             authMode: "worker-task",
           };
         case "scan-artefact-version":
@@ -1515,6 +1610,7 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: "",
             artefactVersionId: principal.artefactVersionId,
             handoffExportId: "",
+            knowledgeRequestId: "",
             authMode: "worker-task",
           };
         case "export-handoff-zip":
@@ -1531,6 +1627,24 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: "",
             artefactVersionId: "",
             handoffExportId: principal.handoffExportId,
+            knowledgeRequestId: "",
+            authMode: "worker-task",
+          };
+        case "sweep-expired-knowledge-requests":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: "",
+            requestId: "",
+            artefactVersionId: "",
+            handoffExportId: "",
+            knowledgeRequestId: principal.knowledgeRequestId,
             authMode: "worker-task",
           };
         default: {

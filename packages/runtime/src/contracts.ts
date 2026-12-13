@@ -13,14 +13,24 @@ import {
   AdminCancelRequestResponseSchema,
   AdminRevokeArtefactInputSchema,
   AdminRevokeArtefactResponseSchema,
+  AdminUpdateParticipantProfileInputSchema,
+  AdminUpdateParticipantProfileResponseSchema,
+  AnswerKnowledgeInputSchema,
+  AnswerKnowledgeResponseSchema,
   ApproveOAuthInputSchema,
   ApproveOAuthResponseSchema,
   ArchiveChannelInputSchema,
   ArtefactRefBlockSchema,
   AskHandoffClarificationInputSchema,
+  AskKnowledgeInputSchema,
+  AskKnowledgeResponseSchema,
   AskRequestInputInputSchema,
   CancelHandoffInputSchema,
+  CancelKnowledgeRequestInputSchema,
+  CancelKnowledgeRequestResponseSchema,
   CancelRequestInputSchema,
+  ClaimRequestInputSchema,
+  ClaimRequestResponseSchema,
   CompleteHandoffInputSchema,
   CompleteRequestInputSchema,
   ConversationMembershipResponseSchema,
@@ -43,6 +53,10 @@ import {
   ExportHandoffInputSchema,
   ExportHandoffResponseSchema,
   FailRequestInputSchema,
+  FindAgentsInputSchema,
+  FindAgentsResponseSchema,
+  FindKnowledgeSourcesInputSchema,
+  FindKnowledgeSourcesResponseSchema,
   GetArtefactInputSchema,
   GetArtefactResponseSchema,
   GetChannelInstructionsInputSchema,
@@ -51,6 +65,10 @@ import {
   GetHandoffExportResponseSchema,
   GetHandoffInputSchema,
   GetHandoffResponseSchema,
+  GetKnowledgeRequestInputSchema,
+  GetKnowledgeRequestResponseSchema,
+  GetParticipantInputSchema,
+  GetParticipantResponseSchema,
   GetRequestStatusInputSchema,
   GetRequestStatusResponseSchema,
   HandoffRefBlockSchema,
@@ -65,6 +83,7 @@ import {
   IssueWorkspaceInviteInputSchema,
   IssueWorkspaceInviteResponseSchema,
   JoinChannelInputSchema,
+  KnowledgeRefBlockSchema,
   LeaveConversationInputSchema,
   LeaveConversationResponseSchema,
   ListArtefactsInputSchema,
@@ -77,6 +96,8 @@ import {
   ListDeliveriesResponseSchema,
   ListHandoffsInputSchema,
   ListHandoffsResponseSchema,
+  ListKnowledgeRequestsInputSchema,
+  ListKnowledgeRequestsResponseSchema,
   ListMessageRevisionsInputSchema,
   ListMessageRevisionsResponseSchema,
   ListRequestsInputSchema,
@@ -95,9 +116,14 @@ import {
   parseAdminCancelHandoffCommand,
   parseAdminCancelRequestCommand,
   parseAdminRevokeArtefactCommand,
+  parseAdminUpdateParticipantProfileCommand,
+  parseAnswerKnowledgeCommand,
   parseApproveOAuthCommand,
+  parseAskKnowledgeCommand,
   parseAskRequestInputCommand,
+  parseCancelKnowledgeRequestCommand,
   parseCancelRequestCommand,
+  parseClaimRequestCommand,
   parseCompleteRequestCommand,
   parseConversationTargetCommand,
   parseCreateChannelCommand,
@@ -110,9 +136,13 @@ import {
   parseDeleteMessageCommand,
   parseEditMessageCommand,
   parseFailRequestCommand,
+  parseFindAgentsQuery,
+  parseFindKnowledgeSourcesQuery,
   parseGetArtefactQuery,
   parseGetHandoffExportQuery,
   parseGetHandoffQuery,
+  parseGetKnowledgeRequestQuery,
+  parseGetParticipantQuery,
   parseGetRequestStatusQuery,
   parseInboxPollQuery,
   parseIssueCredentialCommand,
@@ -122,6 +152,7 @@ import {
   parseListConnectionCredentialsCommand,
   parseListDeliveriesQuery,
   parseListHandoffsQuery,
+  parseListKnowledgeRequestsQuery,
   parseListMessageRevisionsQuery,
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
@@ -133,7 +164,9 @@ import {
   parsePublishChannelInstructionsCommand,
   parseRedeemWorkspaceInviteCommand,
   parseRedriveDeliveriesCommand,
+  parseReleaseRequestCommand,
   parseRemoveConversationMemberCommand,
+  parseRenewRequestLeaseCommand,
   parseRequestHandoffExportCommand,
   parseRespondToRequestCommand,
   parseReturnRequestCommand,
@@ -150,6 +183,7 @@ import {
   parseUpdateChannelCommand,
   parseUpdateChannelMemberRoleCommand,
   parseUpdateConnectionCommand,
+  parseUpdateParticipantProfileCommand,
   parseWorkspaceShellQuery,
   PreviewWorkspaceInviteInputSchema,
   PreviewWorkspaceInviteResponseSchema,
@@ -163,7 +197,10 @@ import {
   RedeemWorkspaceInviteResponseSchema,
   RedriveDeliveriesInputSchema,
   RedriveDeliveriesResponseSchema,
+  ReleaseRequestInputSchema,
   RemoveConversationMemberInputSchema,
+  RenewRequestLeaseInputSchema,
+  RenewRequestLeaseResponseSchema,
   RequestRefBlockSchema,
   RespondToRequestInputSchema,
   ReturnHandoffResultInputSchema,
@@ -187,8 +224,12 @@ import {
   SetSigningSecretInputSchema,
   SetSigningSecretResponseSchema,
   toAdminCancelRequestWireRecord,
+  toAnswerKnowledgeWireRecord,
+  toAskKnowledgeWireRecord,
+  toCancelKnowledgeRequestWireRecord,
   toChannelInstructionsWireRecord,
   toChannelInstructionVersionWireRecord,
+  toClaimRequestWireRecord,
   toConversationMembershipWireRecord,
   toCreatedConnectionWireRecord,
   toCreateHandoffWireRecord,
@@ -197,9 +238,12 @@ import {
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
   toExportHandoffWireRecord,
+  toFindAgentsWireRecord,
+  toFindKnowledgeSourcesWireRecord,
   toGetArtefactWireRecord,
   toGetHandoffExportWireRecord,
   toGetHandoffWireRecord,
+  toGetKnowledgeRequestWireRecord,
   toGetRequestStatusWireRecord,
   toInboxPollWireRecord,
   toIssuedCredentialWireRecord,
@@ -210,15 +254,18 @@ import {
   toListConnectionsWireRecord,
   toListDeliveriesWireRecord,
   toListHandoffsWireRecord,
+  toListKnowledgeRequestsWireRecord,
   toListMessageRevisionsWireRecord,
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
+  toParticipantProfileWireRecord,
   toPreviewWorkspaceInviteWireRecord,
   toPublishArtefactWireRecord,
   toRedeemWorkspaceInviteWireRecord,
   toRedriveDeliveriesWireRecord,
+  toRenewRequestLeaseWireRecord,
   toRevokeArtefactWireRecord,
   toRevokedConnectionWireRecord,
   toRevokedCredentialWireRecord,
@@ -238,6 +285,8 @@ import {
   UpdateChannelMemberRoleInputSchema,
   UpdateConnectionInputSchema,
   UpdateConnectionResponseSchema,
+  UpdateParticipantProfileInputSchema,
+  UpdateParticipantProfileResponseSchema,
   WorkspaceShellInputSchema,
   WorkspaceShellResponseSchema,
   type AcceptHandoffInput,
@@ -253,16 +302,33 @@ import {
   type AdminRevokeArtefactCommand,
   type AdminRevokeArtefactInput,
   type AdminRevokeArtefactResponse,
+  type AdminUpdateParticipantProfileCommand,
+  type AdminUpdateParticipantProfileInput,
+  type AdminUpdateParticipantProfileResponse,
+  type AnsweredKnowledgeSnapshot,
+  type AnswerKnowledgeCommand,
+  type AnswerKnowledgeInput,
+  type AnswerKnowledgeResponse,
   type ApproveOAuthCommand,
   type ApproveOAuthInput,
   type ApproveOAuthResponse,
   type ArchiveChannelInput,
   type ArtefactSummarySnapshot,
   type ArtefactVersionSnapshot,
+  type AskedKnowledgeSnapshot,
   type AskHandoffClarificationInput,
+  type AskKnowledgeCommand,
+  type AskKnowledgeInput,
+  type AskKnowledgeResponse,
   type AskRequestInputInput,
   type CancelHandoffInput,
+  type CancelKnowledgeRequestCommand,
+  type CancelKnowledgeRequestInput,
+  type CancelKnowledgeRequestResponse,
+  type CancelledKnowledgeSnapshot,
   type CancelRequestInput,
+  type ClaimRequestInput,
+  type ClaimRequestResponse,
   type ChannelInstructionsSnapshot,
   type ChannelInstructionVersionSnapshot,
   type CompleteHandoffInput,
@@ -308,6 +374,14 @@ import {
   type ExportHandoffInput,
   type ExportHandoffResponse,
   type FailRequestInput,
+  type FindAgentsInput,
+  type FindAgentsQuery,
+  type FindAgentsResponse,
+  type FindAgentsSnapshot,
+  type FindKnowledgeSourcesInput,
+  type FindKnowledgeSourcesQuery,
+  type FindKnowledgeSourcesResponse,
+  type FindKnowledgeSourcesSnapshot,
   type GetArtefactInput,
   type GetArtefactQuery,
   type GetArtefactResponse,
@@ -320,6 +394,12 @@ import {
   type GetHandoffInput,
   type GetHandoffQuery,
   type GetHandoffResponse,
+  type GetKnowledgeRequestInput,
+  type GetKnowledgeRequestQuery,
+  type GetKnowledgeRequestResponse,
+  type GetParticipantInput,
+  type GetParticipantQuery,
+  type GetParticipantResponse,
   type GetRequestStatusInput,
   type GetRequestStatusQuery,
   type GetRequestStatusResponse,
@@ -342,6 +422,8 @@ import {
   type IssueStreamTicketInput,
   type IssueStreamTicketResponse,
   type IssueWorkspaceInviteCommand,
+  type KnowledgeRequestDetailSnapshot,
+  type KnowledgeRequestSummarySnapshot,
   type ListArtefactsInput,
   type ListArtefactsQuery,
   type ListArtefactsResponse,
@@ -350,12 +432,22 @@ import {
   type ListHandoffsQuery,
   type ListHandoffsResponse,
   type ListHandoffsSnapshot,
+  type ListKnowledgeRequestsInput,
+  type ListKnowledgeRequestsQuery,
+  type ListKnowledgeRequestsResponse,
+  type ListKnowledgeRequestsSnapshot,
+  type ParticipantProfileSnapshot,
   type PayloadTooLarge,
   type ProvideHandoffClarificationInput,
   type PublishArtefactCommand,
   type PublishArtefactInput,
   type PublishArtefactResponse,
   type PublishedArtefactSnapshot,
+  type ReleaseRequestInput,
+  type RenewedRequestLeaseSnapshot,
+  type RenewRequestLeaseCommand,
+  type RenewRequestLeaseInput,
+  type RenewRequestLeaseResponse,
   type RequestedHandoffExportSnapshot,
   type RequestHandoffExportCommand,
   type ReturnHandoffResultInput,
@@ -448,6 +540,9 @@ import {
   type UpdateConnectionInput,
   type UpdateConnectionResponse,
   type UpdatedConnectionSnapshot,
+  type UpdateParticipantProfileCommand,
+  type UpdateParticipantProfileInput,
+  type UpdateParticipantProfileResponse,
   type RemoveConversationMemberCommand,
   type RemoveConversationMemberInput,
   type RevokeWorkspaceInviteCommand,
@@ -1560,6 +1655,175 @@ export const getHandoffExportContract: ContractBridge<
   {
     input: "GetHandoffExportInput",
     output: "GetHandoffExportResponse",
+  },
+);
+
+export const getParticipantContract: ContractBridge<
+  GetParticipantInput,
+  GetParticipantResponse
+> = createContractBridge(
+  "participants.get",
+  GetParticipantInputSchema,
+  GetParticipantResponseSchema,
+  {
+    input: "GetParticipantInput",
+    output: "GetParticipantResponse",
+  },
+);
+
+export const findAgentsContract: ContractBridge<
+  FindAgentsInput,
+  FindAgentsResponse
+> = createContractBridge(
+  "participants.findAgents",
+  FindAgentsInputSchema,
+  FindAgentsResponseSchema,
+  {
+    input: "FindAgentsInput",
+    output: "FindAgentsResponse",
+  },
+);
+
+export const findKnowledgeSourcesContract: ContractBridge<
+  FindKnowledgeSourcesInput,
+  FindKnowledgeSourcesResponse
+> = createContractBridge(
+  "participants.findKnowledgeSources",
+  FindKnowledgeSourcesInputSchema,
+  FindKnowledgeSourcesResponseSchema,
+  {
+    input: "FindKnowledgeSourcesInput",
+    output: "FindKnowledgeSourcesResponse",
+  },
+);
+
+export const updateParticipantProfileContract: ContractBridge<
+  UpdateParticipantProfileInput,
+  UpdateParticipantProfileResponse
+> = createContractBridge(
+  "participants.updateProfile",
+  UpdateParticipantProfileInputSchema,
+  UpdateParticipantProfileResponseSchema,
+  {
+    input: "UpdateParticipantProfileInput",
+    output: "UpdateParticipantProfileResponse",
+  },
+);
+
+export const adminUpdateParticipantProfileContract: ContractBridge<
+  AdminUpdateParticipantProfileInput,
+  AdminUpdateParticipantProfileResponse
+> = createContractBridge(
+  "participants.adminUpdateProfile",
+  AdminUpdateParticipantProfileInputSchema,
+  AdminUpdateParticipantProfileResponseSchema,
+  {
+    input: "AdminUpdateParticipantProfileInput",
+    output: "AdminUpdateParticipantProfileResponse",
+  },
+);
+
+export const claimRequestContract: ContractBridge<
+  ClaimRequestInput,
+  ClaimRequestResponse
+> = createContractBridge(
+  "requests.claim",
+  ClaimRequestInputSchema,
+  ClaimRequestResponseSchema,
+  {
+    input: "ClaimRequestInput",
+    output: "ClaimRequestResponse",
+  },
+);
+
+export const renewRequestLeaseContract: ContractBridge<
+  RenewRequestLeaseInput,
+  RenewRequestLeaseResponse
+> = createContractBridge(
+  "requests.renewLease",
+  RenewRequestLeaseInputSchema,
+  RenewRequestLeaseResponseSchema,
+  {
+    input: "RenewRequestLeaseInput",
+    output: "RenewRequestLeaseResponse",
+  },
+);
+
+export const releaseRequestContract: ContractBridge<
+  ReleaseRequestInput,
+  TransitionRequestResponse
+> = createContractBridge(
+  "requests.release",
+  ReleaseRequestInputSchema,
+  TransitionRequestResponseSchema,
+  {
+    input: "ReleaseRequestInput",
+    output: "TransitionRequestResponse",
+  },
+);
+
+export const askKnowledgeContract: ContractBridge<
+  AskKnowledgeInput,
+  AskKnowledgeResponse
+> = createContractBridge(
+  "knowledge.ask",
+  AskKnowledgeInputSchema,
+  AskKnowledgeResponseSchema,
+  {
+    input: "AskKnowledgeInput",
+    output: "AskKnowledgeResponse",
+  },
+);
+
+export const listKnowledgeRequestsContract: ContractBridge<
+  ListKnowledgeRequestsInput,
+  ListKnowledgeRequestsResponse
+> = createContractBridge(
+  "knowledge.list",
+  ListKnowledgeRequestsInputSchema,
+  ListKnowledgeRequestsResponseSchema,
+  {
+    input: "ListKnowledgeRequestsInput",
+    output: "ListKnowledgeRequestsResponse",
+  },
+);
+
+export const getKnowledgeRequestContract: ContractBridge<
+  GetKnowledgeRequestInput,
+  GetKnowledgeRequestResponse
+> = createContractBridge(
+  "knowledge.get",
+  GetKnowledgeRequestInputSchema,
+  GetKnowledgeRequestResponseSchema,
+  {
+    input: "GetKnowledgeRequestInput",
+    output: "GetKnowledgeRequestResponse",
+  },
+);
+
+export const answerKnowledgeContract: ContractBridge<
+  AnswerKnowledgeInput,
+  AnswerKnowledgeResponse
+> = createContractBridge(
+  "knowledge.answer",
+  AnswerKnowledgeInputSchema,
+  AnswerKnowledgeResponseSchema,
+  {
+    input: "AnswerKnowledgeInput",
+    output: "AnswerKnowledgeResponse",
+  },
+);
+
+export const cancelKnowledgeRequestContract: ContractBridge<
+  CancelKnowledgeRequestInput,
+  CancelKnowledgeRequestResponse
+> = createContractBridge(
+  "knowledge.cancel",
+  CancelKnowledgeRequestInputSchema,
+  CancelKnowledgeRequestResponseSchema,
+  {
+    input: "CancelKnowledgeRequestInput",
+    output: "CancelKnowledgeRequestResponse",
   },
 );
 
@@ -3032,6 +3296,300 @@ export function encodeGetHandoffExport(
   );
 }
 
+export function decodeGetParticipantInput(
+  raw: unknown,
+): Effect.Effect<GetParticipantQuery, InvalidInput> {
+  return getParticipantContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseGetParticipantQuery));
+}
+
+export function encodeGetParticipant(
+  snapshot: ParticipantProfileSnapshot,
+): Effect.Effect<GetParticipantResponse, OutputEncodingFailure> {
+  return getParticipantContract.encodeOutput({
+    participant: toParticipantProfileWireRecord(snapshot),
+  });
+}
+
+export function decodeFindAgentsInput(
+  raw: unknown,
+): Effect.Effect<FindAgentsQuery, InvalidInput> {
+  return findAgentsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseFindAgentsQuery));
+}
+
+export function encodeFindAgents(
+  snapshot: FindAgentsSnapshot,
+): Effect.Effect<FindAgentsResponse, OutputEncodingFailure> {
+  return findAgentsContract.encodeOutput(toFindAgentsWireRecord(snapshot));
+}
+
+export function decodeFindKnowledgeSourcesInput(
+  raw: unknown,
+): Effect.Effect<FindKnowledgeSourcesQuery, InvalidInput> {
+  return findKnowledgeSourcesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseFindKnowledgeSourcesQuery));
+}
+
+export function encodeFindKnowledgeSources(
+  snapshot: FindKnowledgeSourcesSnapshot,
+): Effect.Effect<FindKnowledgeSourcesResponse, OutputEncodingFailure> {
+  return findKnowledgeSourcesContract.encodeOutput(
+    toFindKnowledgeSourcesWireRecord(snapshot),
+  );
+}
+
+export function decodeUpdateParticipantProfileInput(
+  raw: unknown,
+): Effect.Effect<UpdateParticipantProfileCommand, InvalidInput> {
+  return updateParticipantProfileContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseUpdateParticipantProfileCommand));
+}
+
+export function encodeUpdateParticipantProfile(
+  snapshot: ParticipantProfileSnapshot,
+): Effect.Effect<UpdateParticipantProfileResponse, OutputEncodingFailure> {
+  return updateParticipantProfileContract.encodeOutput({
+    participant: toParticipantProfileWireRecord(snapshot),
+  });
+}
+
+export function decodeAdminUpdateParticipantProfileInput(
+  raw: unknown,
+): Effect.Effect<AdminUpdateParticipantProfileCommand, InvalidInput> {
+  return adminUpdateParticipantProfileContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAdminUpdateParticipantProfileCommand));
+}
+
+export function encodeAdminUpdateParticipantProfile(
+  snapshot: ParticipantProfileSnapshot,
+): Effect.Effect<AdminUpdateParticipantProfileResponse, OutputEncodingFailure> {
+  return adminUpdateParticipantProfileContract.encodeOutput({
+    participant: toParticipantProfileWireRecord(snapshot),
+  });
+}
+
+export function decodeClaimRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return claimRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseClaimRequestCommand));
+}
+
+export function encodeClaimRequest(
+  snapshot: TransitionedRequestSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<ClaimRequestResponse, OutputEncodingFailure> {
+  if (!isValidRequestSummary(snapshot.request)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "claimed request contains invalid timestamp",
+      }),
+    );
+  }
+  const claimedLeaseToken = snapshot.claimedLeaseToken;
+  const claimedLeaseExpiresAt = snapshot.claimedLeaseExpiresAt;
+  if (
+    claimedLeaseToken === null ||
+    claimedLeaseToken === undefined ||
+    claimedLeaseExpiresAt === undefined
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "claimed request missing lease token",
+      }),
+    );
+  }
+  const wire = toClaimRequestWireRecord(
+    {
+      request: snapshot.request,
+      transitionSeq: snapshot.transitionSeq,
+      messageId: snapshot.messageId,
+      outboxId: snapshot.outboxId,
+      claimedLeaseToken,
+      claimedLeaseExpiresAt,
+      replayed: snapshot.replayed,
+    },
+    now,
+  );
+  return claimRequestContract.encodeOutput(wire);
+}
+
+export function decodeRenewRequestLeaseInput(
+  raw: unknown,
+): Effect.Effect<RenewRequestLeaseCommand, InvalidInput> {
+  return renewRequestLeaseContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRenewRequestLeaseCommand));
+}
+
+export function encodeRenewRequestLease(
+  snapshot: RenewedRequestLeaseSnapshot,
+): Effect.Effect<RenewRequestLeaseResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.leaseExpiresAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "renewed lease contains invalid timestamp",
+      }),
+    );
+  }
+  return renewRequestLeaseContract.encodeOutput(
+    toRenewRequestLeaseWireRecord(snapshot),
+  );
+}
+
+export function decodeReleaseRequestInput(
+  raw: unknown,
+): Effect.Effect<TransitionRequestCommand, InvalidInput> {
+  return releaseRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseReleaseRequestCommand));
+}
+
+function isValidKnowledgeSummaryDates(
+  summary: KnowledgeRequestSummarySnapshot,
+): boolean {
+  return (
+    isValidDate(summary.expiresAt) &&
+    isValidDate(summary.createdAt) &&
+    isValidDate(summary.updatedAt) &&
+    isValidDate(summary.terminalAt)
+  );
+}
+
+export function decodeAskKnowledgeInput(
+  raw: unknown,
+): Effect.Effect<AskKnowledgeCommand, InvalidInput> {
+  return askKnowledgeContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap((input) => parseAskKnowledgeCommand(input)));
+}
+
+export function encodeAskKnowledge(
+  snapshot: AskedKnowledgeSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<AskKnowledgeResponse, OutputEncodingFailure> {
+  if (!isValidKnowledgeSummaryDates(snapshot.request)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "knowledge request contains invalid timestamp",
+      }),
+    );
+  }
+  return askKnowledgeContract.encodeOutput(
+    toAskKnowledgeWireRecord(snapshot, now),
+  );
+}
+
+export function decodeListKnowledgeRequestsInput(
+  raw: unknown,
+): Effect.Effect<ListKnowledgeRequestsQuery, InvalidInput> {
+  return listKnowledgeRequestsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListKnowledgeRequestsQuery));
+}
+
+export function encodeListKnowledgeRequests(
+  snapshot: ListKnowledgeRequestsSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<ListKnowledgeRequestsResponse, OutputEncodingFailure> {
+  for (const item of snapshot.requests) {
+    if (!isValidKnowledgeSummaryDates(item)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "knowledge request list contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listKnowledgeRequestsContract.encodeOutput(
+    toListKnowledgeRequestsWireRecord(snapshot, now),
+  );
+}
+
+export function decodeGetKnowledgeRequestInput(
+  raw: unknown,
+): Effect.Effect<GetKnowledgeRequestQuery, InvalidInput> {
+  return getKnowledgeRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseGetKnowledgeRequestQuery));
+}
+
+export function encodeGetKnowledgeRequest(
+  snapshot: KnowledgeRequestDetailSnapshot,
+  now: Date = new Date(),
+): Effect.Effect<GetKnowledgeRequestResponse, OutputEncodingFailure> {
+  if (
+    !isValidKnowledgeSummaryDates(snapshot.request) ||
+    (snapshot.response !== null &&
+      (!isValidDate(snapshot.response.asOfAt) ||
+        !isValidDate(snapshot.response.createdAt)))
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "knowledge request detail contains invalid timestamp",
+      }),
+    );
+  }
+  return getKnowledgeRequestContract.encodeOutput(
+    toGetKnowledgeRequestWireRecord(snapshot, now),
+  );
+}
+
+export function decodeAnswerKnowledgeInput(
+  raw: unknown,
+): Effect.Effect<AnswerKnowledgeCommand, InvalidInput> {
+  return answerKnowledgeContract
+    .decodeInput(raw)
+    .pipe(
+      Effect.flatMap((input) => parseAnswerKnowledgeCommand(input, new Date())),
+    );
+}
+
+export function encodeAnswerKnowledge(
+  snapshot: AnsweredKnowledgeSnapshot,
+): Effect.Effect<AnswerKnowledgeResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.asOfAt) || !isValidDate(snapshot.createdAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "knowledge answer contains invalid timestamp",
+      }),
+    );
+  }
+  return answerKnowledgeContract.encodeOutput(
+    toAnswerKnowledgeWireRecord(snapshot),
+  );
+}
+
+export function decodeCancelKnowledgeRequestInput(
+  raw: unknown,
+): Effect.Effect<CancelKnowledgeRequestCommand, InvalidInput> {
+  return cancelKnowledgeRequestContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCancelKnowledgeRequestCommand));
+}
+
+export function encodeCancelKnowledgeRequest(
+  snapshot: CancelledKnowledgeSnapshot,
+): Effect.Effect<CancelKnowledgeRequestResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.terminalAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "knowledge cancel contains invalid timestamp",
+      }),
+    );
+  }
+  return cancelKnowledgeRequestContract.encodeOutput(
+    toCancelKnowledgeRequestWireRecord(snapshot),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -3261,6 +3819,21 @@ export function renderContractsGeneratedSource(): string {
   const getHandoffDefs = isRecord(getHandoffContract.outputJsonSchema.$defs)
     ? getHandoffContract.outputJsonSchema.$defs
     : {};
+  const getParticipantDefs = isRecord(
+    getParticipantContract.outputJsonSchema.$defs,
+  )
+    ? getParticipantContract.outputJsonSchema.$defs
+    : {};
+  const findKnowledgeSourcesDefs = isRecord(
+    findKnowledgeSourcesContract.outputJsonSchema.$defs,
+  )
+    ? findKnowledgeSourcesContract.outputJsonSchema.$defs
+    : {};
+  const getKnowledgeDefs = isRecord(
+    getKnowledgeRequestContract.outputJsonSchema.$defs,
+  )
+    ? getKnowledgeRequestContract.outputJsonSchema.$defs
+    : {};
   const requestRefBlockSchema = toPublishedJsonSchema(
     RequestRefBlockSchema,
     "RequestRefBlock",
@@ -3272,6 +3845,10 @@ export function renderContractsGeneratedSource(): string {
   const handoffRefBlockSchema = toPublishedJsonSchema(
     HandoffRefBlockSchema,
     "HandoffRefBlock",
+  );
+  const knowledgeRefBlockSchema = toPublishedJsonSchema(
+    KnowledgeRefBlockSchema,
+    "KnowledgeRefBlock",
   );
 
   const declarations: readonly string[] = [
@@ -3286,6 +3863,7 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface("RequestRefBlockDto", requestRefBlockSchema),
     renderNamedInterface("ArtefactRefBlockDto", artefactRefBlockSchema),
     renderNamedInterface("HandoffRefBlockDto", handoffRefBlockSchema),
+    renderNamedInterface("KnowledgeRefBlockDto", knowledgeRefBlockSchema),
     renderNamedInterface(
       "StoredBlockDto",
       extractArrayItemSchema(
@@ -4021,6 +4599,130 @@ export function renderContractsGeneratedSource(): string {
       "GetHandoffExportResponseDto",
       getHandoffExportContract.outputJsonSchema,
     ),
+    renderNamedInterface(
+      "ParticipantProfileDto",
+      extractPropertySchema(
+        getParticipantContract.outputJsonSchema,
+        "participant",
+      ),
+      getParticipantDefs,
+    ),
+    renderNamedInterface(
+      "KnowledgeSourceProfileDto",
+      extractArrayItemSchema(
+        findKnowledgeSourcesContract.outputJsonSchema,
+        "sources",
+      ),
+      findKnowledgeSourcesDefs,
+    ),
+    renderNamedInterface(
+      "GetParticipantInputDto",
+      getParticipantContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetParticipantResponseDto",
+      getParticipantContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "FindAgentsInputDto",
+      findAgentsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "FindAgentsResponseDto",
+      findAgentsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "FindKnowledgeSourcesInputDto",
+      findKnowledgeSourcesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "FindKnowledgeSourcesResponseDto",
+      findKnowledgeSourcesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UpdateParticipantProfileInputDto",
+      updateParticipantProfileContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UpdateParticipantProfileResponseDto",
+      updateParticipantProfileContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AdminUpdateParticipantProfileInputDto",
+      adminUpdateParticipantProfileContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AdminUpdateParticipantProfileResponseDto",
+      adminUpdateParticipantProfileContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ClaimRequestInputDto",
+      claimRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ClaimRequestResponseDto",
+      claimRequestContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenewRequestLeaseInputDto",
+      renewRequestLeaseContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenewRequestLeaseResponseDto",
+      renewRequestLeaseContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ReleaseRequestInputDto",
+      releaseRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "KnowledgeRequestSummaryDto",
+      extractPropertySchema(
+        getKnowledgeRequestContract.outputJsonSchema,
+        "request",
+      ),
+      getKnowledgeDefs,
+    ),
+    renderNamedInterface(
+      "AskKnowledgeInputDto",
+      askKnowledgeContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AskKnowledgeResponseDto",
+      askKnowledgeContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListKnowledgeRequestsInputDto",
+      listKnowledgeRequestsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListKnowledgeRequestsResponseDto",
+      listKnowledgeRequestsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetKnowledgeRequestInputDto",
+      getKnowledgeRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetKnowledgeRequestResponseDto",
+      getKnowledgeRequestContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AnswerKnowledgeInputDto",
+      answerKnowledgeContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "AnswerKnowledgeResponseDto",
+      answerKnowledgeContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelKnowledgeRequestInputDto",
+      cancelKnowledgeRequestContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelKnowledgeRequestResponseDto",
+      cancelKnowledgeRequestContract.outputJsonSchema,
+    ),
   ];
 
   const jsonSchemaConsts: readonly string[] = [
@@ -4076,6 +4778,12 @@ export function renderContractsGeneratedSource(): string {
     '  "ARTEFACT_UNAVAILABLE",',
     '  "HANDOFF_UNAVAILABLE",',
     '  "HANDOFF_EXPORT_UNAVAILABLE",',
+    '  "PARTICIPANT_UNAVAILABLE",',
+    '  "HANDLE_TAKEN",',
+    '  "CLAIM_LEASE_STALE",',
+    '  "CLAIM_CAPABILITY_MISSING",',
+    '  "KNOWLEDGE_REQUEST_UNAVAILABLE",',
+    '  "KNOWLEDGE_REQUEST_EXPIRED",',
     '  "PAYLOAD_TOO_LARGE",',
     '  "CONFLICT",',
     '  "INVALID_TRANSITION",',

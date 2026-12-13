@@ -95,6 +95,7 @@ export function buildDeliveryWebhookBody(
     readonly {
       readonly participantId: DeliveryPayloadRecord["mentions"][number]["participantId"];
       readonly displayName: string | null;
+      readonly handle: string | null;
     }[]
   >();
   mentionsByMessage.set(payload.rawMessage.id, payload.mentions);

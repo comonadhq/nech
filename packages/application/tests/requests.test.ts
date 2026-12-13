@@ -173,6 +173,7 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
     expect(drained).toEqual({
       scanned: 4,
       expired: 1,
+      leaseReleased: 0,
       busy: 1,
       notDue: 0,
       alreadyTerminal: 1,
@@ -299,7 +300,13 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
         return yield* svc.create({
           _tag: "CreateRequestCommand",
           conversationId: must(parseConversationId(randomUUID())),
+          assignment: {
+            kind: "directed",
+            assigneeParticipantId: writer.participantId,
+          },
           assigneeParticipantId: writer.participantId,
+          claimable: false,
+          requiredCapabilities: [],
           title: "Self-assigned task",
           body: "Must fail in domain validation",
           input: {},
@@ -337,7 +344,13 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
         return yield* svc.create({
           _tag: "CreateRequestCommand",
           conversationId: must(parseConversationId(randomUUID())),
+          assignment: {
+            kind: "directed",
+            assigneeParticipantId: noWriteScope.participantId,
+          },
           assigneeParticipantId: noWriteScope.participantId,
+          claimable: false,
+          requiredCapabilities: [],
           title: "Unscoped self-assigned task",
           body: "Missing requests:write must still fail Forbidden first",
           input: {},
@@ -374,7 +387,13 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
         return yield* svc.create({
           _tag: "CreateRequestCommand",
           conversationId: must(parseConversationId(randomUUID())),
+          assignment: {
+            kind: "directed",
+            assigneeParticipantId: distinctAssignee,
+          },
           assigneeParticipantId: distinctAssignee,
+          claimable: false,
+          requiredCapabilities: [],
           title: "Valid delegation",
           body: "Reaches transaction layer",
           input: {},

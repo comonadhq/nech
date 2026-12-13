@@ -512,7 +512,7 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
     expect(editOmitMentions.ok).toBe(true);
     if (!editOmitMentions.ok) return;
     expect(editOmitMentions.value.revisionCount).toBe(1);
-    expect(editOmitMentions.value.mentionParticipantIds).toBeNull();
+    expect(editOmitMentions.value.mentionParticipantIds).toEqual([bobPartId]);
 
     const editReplaceMentions = await editMessage(rlsDb, alice, {
       conversationId: generalAId,

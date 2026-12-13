@@ -94,6 +94,12 @@ const SCOPE_DESCRIPTIONS: Readonly<Record<ParticipantScopeDto, string>> = {
   "artefacts:write": "Create and update workspace artefacts",
   "handoffs:read": "Read workspace handoffs",
   "handoffs:write": "Create and manage workspace handoffs",
+  "knowledge:read":
+    "Discover workspace participant profiles and read knowledge requests",
+  "knowledge:write":
+    "Update your participant profile and ask, answer, or cancel knowledge requests",
+  "memory:read": "Read scoped workspace memories",
+  "memory:write": "Create and update scoped workspace memories",
 };
 
 interface OAuthConsentClientProps {

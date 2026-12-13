@@ -709,7 +709,7 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     expect(pcRes.status).toBe(200);
   });
 
-  test("[control:b11-errors] [control:b11-scopes] enforces committed lazy expiry 409 REQUEST_EXPIRED across doors, forged request_ref rejection, immutability, requests:write without messages:send, and 10-scope OAuth DCR", async () => {
+  test("[control:b11-errors] [control:b11-scopes] enforces committed lazy expiry 409 REQUEST_EXPIRED across doors, forged request_ref rejection, immutability, requests:write without messages:send, and 14-scope OAuth DCR", async () => {
     const writeOnlyCreate = await app.fetch(
       new Request("http://localhost/v1/requests", {
         method: "POST",

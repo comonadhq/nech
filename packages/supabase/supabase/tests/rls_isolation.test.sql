@@ -5156,7 +5156,7 @@ select is(
 select is(
   (select count(*)::integer from public.participants where id in ('20000000-0000-4000-8000-00000000b141', '20000000-0000-4000-8000-00000000b142')),
   0,
-  '[control:b14-profile-discovery-rls] external_contact SELECT on public.participants cannot enumerate non-co-member workspace agents'
+  '[control:b14-profile-discovery-rls-sql] external_contact SELECT on public.participants cannot enumerate non-co-member workspace agents'
 );
 reset role;
 
@@ -5280,7 +5280,7 @@ select is(
         where message_id = current_setting('pgtap.b14_mention_msg_id')::uuid)
   ),
   'ok:20000000-0000-4000-8000-000000000002,20000000-0000-4000-8000-00000000b141:true|ok:|20000000-0000-4000-8000-000000000002=explicit,20000000-0000-4000-8000-00000000b141=inline',
-  '[control:b14-mention-oracle] append_message_in_tx returns stored mentions on replay, records explicit vs inline provenance, and drops non-member/unknown/cross-workspace tokens silently'
+  '[control:b14-mention-oracle-sql] append_message_in_tx returns stored mentions on replay, records explicit vs inline provenance, and drops non-member/unknown/cross-workspace tokens silently'
 );
 
 do $$
@@ -5456,7 +5456,7 @@ select is(
       (select outcome || ':' || status from private.transition_request_in_tx(current_setting('pgtap.b14_pool_req_id')::uuid, 'release', 'b14-rel-1', 'Handing back', null, null, null, 1, null))
   ),
   'stale_lease|ok:requested',
-  '[control:b14-claim-fencing] stale lease token returns stale_lease and valid token releases back to requested'
+  '[control:b14-claim-fencing-sql] stale lease token returns stale_lease and valid token releases back to requested'
 );
 reset role;
 
@@ -6020,7 +6020,7 @@ select is(
   || '|' ||
   (select count(*)::text from private.read_knowledge_response_sources_in_tx(array[current_setting('pgtap.b14_kr_id')::uuid])),
   '2|0',
-  '[control:b14-knowledge-disclosure] read_knowledge_response_sources_in_tx returns sources only with live knowledge:read scope'
+  '[control:b14-knowledge-disclosure-sql] read_knowledge_response_sources_in_tx returns sources only with live knowledge:read scope'
 );
 reset role;
 

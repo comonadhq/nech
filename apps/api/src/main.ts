@@ -199,14 +199,27 @@ function parseQueryInput(
     : {};
   const result: Record<string, unknown> = {};
   for (const [key, values] of Object.entries(rawQueries)) {
+    const propSchema = Object.hasOwn(properties, key)
+      ? properties[key]
+      : undefined;
+    if (isRecord(propSchema) && propSchema.type === "array") {
+      if (values.length > 64) {
+        return { ok: false, message: "too many query parameter values" };
+      }
+      const items = values.flatMap((entry) => entry.split(","));
+      Object.defineProperty(result, key, {
+        value: items,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      continue;
+    }
     if (values.length > 1) {
       return { ok: false, message: "duplicate query parameter" };
     }
     const rawValue = values[0];
     if (rawValue === undefined) continue;
-    const propSchema = Object.hasOwn(properties, key)
-      ? properties[key]
-      : undefined;
     let parsedValue: unknown = rawValue;
     if (
       isRecord(propSchema) &&

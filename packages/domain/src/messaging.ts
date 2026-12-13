@@ -73,6 +73,42 @@ const NonBlankDisplayNameSchema = Schema.String.check(
   }),
 );
 
+export const MIN_HANDLE_LENGTH = 2;
+export const MAX_HANDLE_LENGTH = 32;
+export const RESERVED_HANDLES = [
+  "all",
+  "channel",
+  "everyone",
+  "here",
+  "nech",
+  "system",
+] as const;
+export const RESERVED_HANDLE_SET: ReadonlySet<string> = new Set(
+  RESERVED_HANDLES,
+);
+export const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$/;
+export const TAG_PATTERN = /^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$/;
+
+export const HandleSchema = Schema.String.check(
+  Schema.isMinLength(MIN_HANDLE_LENGTH),
+  Schema.isMaxLength(MAX_HANDLE_LENGTH),
+  Schema.isPattern(HANDLE_PATTERN, {
+    toJsonSchema: () => ({ pattern: HANDLE_PATTERN.source }),
+  }),
+  Schema.makeFilter((value: string) => !RESERVED_HANDLE_SET.has(value), {
+    description: "handle must not be reserved",
+    toJsonSchema: () => ({}),
+  }),
+);
+
+export const TagSchema = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(64),
+  Schema.isPattern(TAG_PATTERN, {
+    toJsonSchema: () => ({ pattern: TAG_PATTERN.source }),
+  }),
+);
+
 export const REQUEST_STATUS_VALUES = [
   "requested",
   "accepted",
@@ -99,6 +135,9 @@ export const REQUEST_ACTION_VALUES = [
   "fail",
   "cancel",
   "expire",
+  "claim",
+  "release",
+  "lease_expire",
 ] as const;
 export const RequestActionSchema = Schema.Literals([...REQUEST_ACTION_VALUES]);
 export type RequestAction = (typeof REQUEST_ACTION_VALUES)[number];
@@ -128,12 +167,43 @@ export const HANDOFF_ACTION_VALUES = [
 export const HandoffActionSchema = Schema.Literals([...HANDOFF_ACTION_VALUES]);
 export type HandoffAction = (typeof HANDOFF_ACTION_VALUES)[number];
 
+export const KNOWLEDGE_STATUS_VALUES = [
+  "open",
+  "responded",
+  "cancelled",
+  "expired",
+] as const;
+export const KnowledgeStatusSchema = Schema.Literals([
+  ...KNOWLEDGE_STATUS_VALUES,
+]);
+export type KnowledgeStatus = (typeof KNOWLEDGE_STATUS_VALUES)[number];
+
+export const KNOWLEDGE_OUTCOME_VALUES = [
+  "answered",
+  "partial",
+  "unknown",
+  "restricted",
+  "declined",
+] as const;
+export const KnowledgeOutcomeSchema = Schema.Literals([
+  ...KNOWLEDGE_OUTCOME_VALUES,
+]);
+export type KnowledgeOutcome = (typeof KNOWLEDGE_OUTCOME_VALUES)[number];
+
+export const KNOWLEDGE_ACTION_VALUES = ["ask", "answer", "cancel"] as const;
+export const KnowledgeActionSchema = Schema.Literals([
+  ...KNOWLEDGE_ACTION_VALUES,
+]);
+export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_VALUES)[number];
+
 export const MESSAGE_KIND_VALUES = [
   "message",
   "request",
   "response",
   "event",
   "handoff",
+  "knowledge_request",
+  "knowledge_response",
 ] as const;
 export const MessageKindSchema = Schema.Literals([...MESSAGE_KIND_VALUES]);
 export type MessageKind = (typeof MESSAGE_KIND_VALUES)[number];
@@ -187,11 +257,20 @@ export const HandoffRefBlockSchema = Schema.Struct({
   status: HandoffStatusSchema,
 });
 
+export const KnowledgeRefBlockSchema = Schema.Struct({
+  type: Schema.Literal("knowledge_ref"),
+  knowledgeRequestId: UuidStringSchema,
+  action: KnowledgeActionSchema,
+  status: Schema.Literals(["open", "responded", "cancelled"]),
+  outcome: Schema.NullOr(KnowledgeOutcomeSchema),
+});
+
 export const StoredBlockSchema = Schema.Union([
   TextBlockSchema,
   RequestRefBlockSchema,
   ArtefactRefBlockSchema,
   HandoffRefBlockSchema,
+  KnowledgeRefBlockSchema,
 ]);
 
 export const LiveBlocksSchema = Schema.NonEmptyArray(TextBlockSchema).check(
@@ -204,6 +283,7 @@ export const StoredBlocksSchema = Schema.NonEmptyArray(StoredBlockSchema).check(
 
 export const MessageMentionSchema = Schema.Struct({
   participantId: UuidStringSchema,
+  handle: Schema.NullOr(HandleSchema),
   displayName: NonBlankDisplayNameSchema,
 });
 
@@ -217,6 +297,7 @@ export const LiveConversationMessageSchema = Schema.Struct({
   kind: MessageKindSchema,
   requestId: Schema.NullOr(UuidStringSchema),
   handoffId: Schema.NullOr(UuidStringSchema),
+  knowledgeRequestId: Schema.NullOr(UuidStringSchema),
   correlationId: Schema.NullOr(UuidStringSchema),
   causationId: Schema.NullOr(UuidStringSchema),
   postedAt: IsoUtcTimestampSchema,
@@ -243,6 +324,7 @@ export const DeletedConversationMessageSchema = Schema.Struct({
   kind: Schema.Literal("message"),
   requestId: Schema.Null,
   handoffId: Schema.Null,
+  knowledgeRequestId: Schema.Null,
   correlationId: Schema.Null,
   causationId: Schema.Null,
   postedAt: IsoUtcTimestampSchema,
@@ -440,6 +522,7 @@ export const SearchMessageHitSchema = Schema.Struct({
   kind: MessageKindSchema,
   requestId: Schema.NullOr(UuidStringSchema),
   handoffId: Schema.NullOr(UuidStringSchema),
+  knowledgeRequestId: Schema.NullOr(UuidStringSchema),
   correlationId: Schema.NullOr(UuidStringSchema),
   causationId: Schema.NullOr(UuidStringSchema),
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
@@ -480,6 +563,9 @@ export type ArtefactRefBlock = Schema.Schema.Type<
   typeof ArtefactRefBlockSchema
 >;
 export type HandoffRefBlock = Schema.Schema.Type<typeof HandoffRefBlockSchema>;
+export type KnowledgeRefBlock = Schema.Schema.Type<
+  typeof KnowledgeRefBlockSchema
+>;
 export type StoredBlock = Schema.Schema.Type<typeof StoredBlockSchema>;
 export type MessageMention = Schema.Schema.Type<typeof MessageMentionSchema>;
 export type LiveConversationMessage = Schema.Schema.Type<
@@ -641,6 +727,7 @@ export interface WebhookEventClaim {
 
 export interface MessageMentionSnapshot {
   readonly participantId: ParticipantId;
+  readonly handle?: string | null | undefined;
   readonly displayName: string;
 }
 
@@ -654,6 +741,7 @@ export interface LiveConversationMessageSnapshot {
   readonly kind: MessageKind;
   readonly requestId: string | null;
   readonly handoffId?: string | null | undefined;
+  readonly knowledgeRequestId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -678,6 +766,7 @@ export interface DeletedConversationMessageSnapshot {
   readonly kind: "message";
   readonly requestId: null;
   readonly handoffId?: null | undefined;
+  readonly knowledgeRequestId?: null | undefined;
   readonly correlationId: null;
   readonly causationId: null;
   readonly postedAt: Date;
@@ -830,6 +919,7 @@ export interface SearchMessageHitSnapshot {
   readonly kind: MessageKind;
   readonly requestId: string | null;
   readonly handoffId?: string | null | undefined;
+  readonly knowledgeRequestId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly threadRootMessageId: MessageId | null;
@@ -1280,6 +1370,7 @@ export function toConversationMessageWireRecord(
         kind: message.kind,
         requestId: message.requestId,
         handoffId: message.handoffId ?? null,
+        knowledgeRequestId: message.knowledgeRequestId ?? null,
         correlationId: message.correlationId,
         causationId: message.causationId,
         postedAt: message.postedAt.toISOString(),
@@ -1297,6 +1388,7 @@ export function toConversationMessageWireRecord(
         blocks: message.blocks,
         mentions: message.mentions.map((mention) => ({
           participantId: mention.participantId,
+          handle: mention.handle ?? null,
           displayName: mention.displayName,
         })),
       };
@@ -1311,6 +1403,7 @@ export function toConversationMessageWireRecord(
         kind: "message",
         requestId: null,
         handoffId: null,
+        knowledgeRequestId: null,
         correlationId: null,
         causationId: null,
         postedAt: message.postedAt.toISOString(),
@@ -1436,6 +1529,7 @@ export function toSearchMessagesWireRecord(
       kind: hit.kind,
       requestId: hit.requestId,
       handoffId: hit.handoffId ?? null,
+      knowledgeRequestId: hit.knowledgeRequestId ?? null,
       correlationId: hit.correlationId,
       causationId: hit.causationId,
       threadRootMessageId: hit.threadRootMessageId,
@@ -1446,6 +1540,7 @@ export function toSearchMessagesWireRecord(
       blocks: hit.blocks,
       mentions: hit.mentions.map((mention) => ({
         participantId: mention.participantId,
+        handle: mention.handle ?? null,
         displayName: mention.displayName,
       })),
     })),

@@ -10,12 +10,17 @@ import {
   adminCancelHandoffContract,
   adminCancelRequestContract,
   adminRevokeArtefactContract,
+  adminUpdateParticipantProfileContract,
+  answerKnowledgeContract,
   approveOAuthContract,
   archiveChannelContract,
   askHandoffClarificationContract,
+  askKnowledgeContract,
   askRequestInputContract,
   cancelHandoffContract,
+  cancelKnowledgeRequestContract,
   cancelRequestContract,
+  claimRequestContract,
   completeHandoffContract,
   completeRequestContract,
   createChannelContract,
@@ -29,10 +34,14 @@ import {
   editMessageContract,
   exportHandoffContract,
   failRequestContract,
+  findAgentsContract,
+  findKnowledgeSourcesContract,
   getArtefactContract,
   getChannelInstructionsContract,
   getHandoffContract,
   getHandoffExportContract,
+  getKnowledgeRequestContract,
+  getParticipantContract,
   getRequestStatusContract,
   inboxPollContract,
   isRecord,
@@ -45,6 +54,7 @@ import {
   listConnectionsContract,
   listDeliveriesContract,
   listHandoffsContract,
+  listKnowledgeRequestsContract,
   listMessageRevisionsContract,
   listRequestsContract,
   listSigningSecretsContract,
@@ -56,7 +66,9 @@ import {
   publishArtefactContract,
   publishChannelInstructionsContract,
   redriveDeliveriesContract,
+  releaseRequestContract,
   removeConversationMemberContract,
+  renewRequestLeaseContract,
   respondToRequestContract,
   returnHandoffResultContract,
   returnRequestContract,
@@ -72,6 +84,7 @@ import {
   updateChannelContract,
   updateChannelMemberRoleContract,
   updateConnectionContract,
+  updateParticipantProfileContract,
   workspaceShellContract,
   type JsonSchemaObject,
   type NechProcessRuntime,
@@ -1563,6 +1576,85 @@ export function createAppRouter() {
             }),
           ),
         ),
+
+      claim: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/claim", status: 200 },
+          mcp: {
+            name: "claim_request",
+            description:
+              "Claim an unclaimed open-pool Request with a fenced lease token after checking capabilities and active membership",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: claimRequestContract.inputJsonSchema,
+            outputJsonSchema: claimRequestContract.outputJsonSchema,
+          },
+        })
+        .input(claimRequestContract.inputStandardSchema)
+        .output(claimRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runClaimRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      renewLease: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/requests/renew-lease",
+            status: 200,
+          },
+          mcp: {
+            name: "renew_request_lease",
+            description:
+              "Extend the active claim lease on a claimed open-pool Request using its current fencing token",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: renewRequestLeaseContract.inputJsonSchema,
+            outputJsonSchema: renewRequestLeaseContract.outputJsonSchema,
+          },
+        })
+        .input(renewRequestLeaseContract.inputStandardSchema)
+        .output(renewRequestLeaseContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRenewRequestLease(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      release: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/requests/release", status: 200 },
+          mcp: {
+            name: "release_request",
+            description:
+              "Voluntarily release a claimed open-pool Request back to requested status using its current fencing token",
+          },
+          scope: "requests:write",
+          contract: {
+            inputJsonSchema: releaseRequestContract.inputJsonSchema,
+            outputJsonSchema: releaseRequestContract.outputJsonSchema,
+          },
+        })
+        .input(releaseRequestContract.inputStandardSchema)
+        .output(releaseRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runReleaseRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
     }),
 
     artefacts: t.router({
@@ -2031,6 +2123,306 @@ export function createAppRouter() {
         .query(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runGetHandoffExport(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    participants: t.router({
+      get: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "GET",
+            path: "/v1/participants/detail",
+            status: 200,
+          },
+          mcp: {
+            name: "get_participant",
+            description:
+              "Read a visible Participant profile including handle, description, capabilities, knowledge domains, and revision",
+          },
+          scope: "knowledge:read",
+          contract: {
+            inputJsonSchema: getParticipantContract.inputJsonSchema,
+            outputJsonSchema: getParticipantContract.outputJsonSchema,
+          },
+        })
+        .input(getParticipantContract.inputStandardSchema)
+        .output(getParticipantContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetParticipant(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      findAgents: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "GET",
+            path: "/v1/participants/agents",
+            status: 200,
+          },
+          mcp: {
+            name: "find_agents",
+            description:
+              "Discover active Workspace Participants filtered by capabilities, text query, and kinds using deterministic handle keyset pagination",
+          },
+          scope: "knowledge:read",
+          contract: {
+            inputJsonSchema: findAgentsContract.inputJsonSchema,
+            outputJsonSchema: findAgentsContract.outputJsonSchema,
+          },
+        })
+        .input(findAgentsContract.inputStandardSchema)
+        .output(findAgentsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runFindAgents(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      findKnowledgeSources: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "GET",
+            path: "/v1/participants/knowledge-sources",
+            status: 200,
+          },
+          mcp: {
+            name: "find_knowledge_sources",
+            description:
+              "Discover active Workspace Participants whose declared knowledge domains match any requested domain tag",
+          },
+          scope: "knowledge:read",
+          contract: {
+            inputJsonSchema: findKnowledgeSourcesContract.inputJsonSchema,
+            outputJsonSchema: findKnowledgeSourcesContract.outputJsonSchema,
+          },
+        })
+        .input(findKnowledgeSourcesContract.inputStandardSchema)
+        .output(findKnowledgeSourcesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runFindKnowledgeSources(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      updateProfile: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/participants/profile",
+            status: 200,
+          },
+          mcp: {
+            name: "update_participant_profile",
+            description:
+              "Update your own Participant profile fields with optional compare-and-swap revision check (agents cannot change their own handle)",
+          },
+          scope: "knowledge:write",
+          contract: {
+            inputJsonSchema: updateParticipantProfileContract.inputJsonSchema,
+            outputJsonSchema: updateParticipantProfileContract.outputJsonSchema,
+          },
+        })
+        .input(updateParticipantProfileContract.inputStandardSchema)
+        .output(updateParticipantProfileContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUpdateParticipantProfile(
+              ctx.principal,
+              input,
+              {
+                signal: ctx.signal,
+              },
+            ),
+          ),
+        ),
+
+      adminUpdateProfile: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/participants/admin-profile",
+            status: 200,
+          },
+          description:
+            "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin",
+          contract: {
+            inputJsonSchema:
+              adminUpdateParticipantProfileContract.inputJsonSchema,
+            outputJsonSchema:
+              adminUpdateParticipantProfileContract.outputJsonSchema,
+          },
+        })
+        .input(adminUpdateParticipantProfileContract.inputStandardSchema)
+        .output(adminUpdateParticipantProfileContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAdminUpdateParticipantProfile(
+              ctx.principal,
+              input,
+              {
+                signal: ctx.signal,
+              },
+            ),
+          ),
+        ),
+    }),
+
+    knowledge: t.router({
+      ask: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/knowledge/requests",
+            status: 201,
+          },
+          mcp: {
+            name: "ask_agent",
+            description:
+              "Send a structured Knowledge Request to a co-member in an active Conversation and append its correlated origin message",
+          },
+          scope: "knowledge:write",
+          contract: {
+            inputJsonSchema: askKnowledgeContract.inputJsonSchema,
+            outputJsonSchema: askKnowledgeContract.outputJsonSchema,
+          },
+        })
+        .input(askKnowledgeContract.inputStandardSchema)
+        .output(askKnowledgeContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAskKnowledge(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "GET",
+            path: "/v1/knowledge/requests",
+            status: 200,
+          },
+          mcp: {
+            name: "list_knowledge_requests",
+            description:
+              "List Knowledge Requests in accessible Conversations with optional role, status, conversation, and cursor filters",
+          },
+          scope: "knowledge:read",
+          contract: {
+            inputJsonSchema: listKnowledgeRequestsContract.inputJsonSchema,
+            outputJsonSchema: listKnowledgeRequestsContract.outputJsonSchema,
+          },
+        })
+        .input(listKnowledgeRequestsContract.inputStandardSchema)
+        .output(listKnowledgeRequestsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListKnowledgeRequests(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      get: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "GET",
+            path: "/v1/knowledge/requests/detail",
+            status: 200,
+          },
+          mcp: {
+            name: "get_knowledge_request",
+            description:
+              "Read a Knowledge Request and its response with live RLS-redacted provenance sources",
+          },
+          scope: "knowledge:read",
+          contract: {
+            inputJsonSchema: getKnowledgeRequestContract.inputJsonSchema,
+            outputJsonSchema: getKnowledgeRequestContract.outputJsonSchema,
+          },
+        })
+        .input(getKnowledgeRequestContract.inputStandardSchema)
+        .output(getKnowledgeRequestContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetKnowledgeRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      answer: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/knowledge/requests/answer",
+            status: 201,
+          },
+          mcp: {
+            name: "answer_knowledge_request",
+            description:
+              "Answer an open Knowledge Request once as its recipient with validated accessible provenance or an explicit withheld outcome",
+          },
+          scope: "knowledge:write",
+          contract: {
+            inputJsonSchema: answerKnowledgeContract.inputJsonSchema,
+            outputJsonSchema: answerKnowledgeContract.outputJsonSchema,
+          },
+        })
+        .input(answerKnowledgeContract.inputStandardSchema)
+        .output(answerKnowledgeContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runAnswerKnowledge(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      cancel: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/knowledge/requests/cancel",
+            status: 200,
+          },
+          mcp: {
+            name: "cancel_knowledge_request",
+            description:
+              "Cancel an open Knowledge Request as its requester and post a correlated event reply",
+          },
+          scope: "knowledge:write",
+          contract: {
+            inputJsonSchema: cancelKnowledgeRequestContract.inputJsonSchema,
+            outputJsonSchema: cancelKnowledgeRequestContract.outputJsonSchema,
+          },
+        })
+        .input(cancelKnowledgeRequestContract.inputStandardSchema)
+        .output(cancelKnowledgeRequestContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCancelKnowledgeRequest(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

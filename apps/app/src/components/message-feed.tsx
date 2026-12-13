@@ -173,6 +173,16 @@ function renderMessageBlock(
           </Button>
         </div>
       );
+    case "knowledge_ref":
+      return (
+        <p
+          key={`${messageId}-${index}`}
+          data-testid="unsupported-block"
+          className="text-xs italic text-ink-muted"
+        >
+          Unsupported content block (knowledge_ref).
+        </p>
+      );
     case "unsupported":
       return (
         <p

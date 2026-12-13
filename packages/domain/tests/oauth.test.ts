@@ -245,7 +245,7 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
     );
     expect(String(parsedListSecrets.connectionId)).toBe(connId);
 
-    const allTenScopeString = [
+    const allFourteenScopeString = [
       "messages:send",
       "messages:read",
       "channels:write",
@@ -256,14 +256,19 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       "artefacts:write",
       "handoffs:read",
       "handoffs:write",
+      "knowledge:read",
+      "knowledge:write",
+      "memory:read",
+      "memory:write",
     ].join(" ");
-    expect(allTenScopeString.length).toBeLessThanOrEqual(256);
-    const parsedAllTen = parseOAuthScopeString(allTenScopeString);
-    expect(parsedAllTen.ok).toBe(true);
-    if (parsedAllTen.ok) {
-      expect(parsedAllTen.value.length).toBe(10);
+    expect(allFourteenScopeString.length).toBe(207);
+    expect(allFourteenScopeString.length).toBeLessThanOrEqual(256);
+    const parsedAllFourteen = parseOAuthScopeString(allFourteenScopeString);
+    expect(parsedAllFourteen.ok).toBe(true);
+    if (parsedAllFourteen.ok) {
+      expect(parsedAllFourteen.value.length).toBe(14);
     }
-    const parsedTenApprove = await Effect.runPromise(
+    const parsedFourteenApprove = await Effect.runPromise(
       parseApproveOAuthCommand({
         clientId: randomUUID(),
         redirectUri: "http://127.0.0.1:8787/callback",
@@ -280,6 +285,10 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
           "artefacts:write",
           "handoffs:read",
           "handoffs:write",
+          "knowledge:read",
+          "knowledge:write",
+          "memory:read",
+          "memory:write",
         ],
         target: {
           mode: "existing",
@@ -287,6 +296,6 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
         },
       }),
     );
-    expect(parsedTenApprove.scopes.length).toBe(10);
+    expect(parsedFourteenApprove.scopes.length).toBe(14);
   });
 });
