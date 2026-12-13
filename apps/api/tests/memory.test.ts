@@ -1631,4 +1631,103 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
     );
     expect(okExtract.status).toBe(201);
   });
+
+  test("resolves conflict neighbours across combining-mark scripts, Turkish dotted I, Greek capitals, and NFD accents", async () => {
+    const scripts: readonly {
+      readonly label: string;
+      readonly token: string;
+    }[] = [
+      { label: "Hindi", token: "बैकअप" },
+      { label: "Tamil", token: "காப்புப்பிரதி" },
+      { label: "Thai", token: "สำรองข้อมูล" },
+      { label: "Arabic", token: "احْتِيَاطِيٌّ" },
+      { label: "Turkish", token: "İstanbul" },
+      { label: "Greek", token: "ΑΝΤΙΓΡΑΦΩΝ" },
+      { label: "NFD", token: "cafe\u0301" },
+    ];
+
+    const seedByTitle = new Map<string, string>();
+    for (const s of scripts) {
+      const seedRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: mainConvId,
+            kind: "instruction",
+            requestedStatus: "active",
+            title: `Always ${s.token}`,
+            summary: null,
+            body: `Always ${s.token}`,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `script-seed-${s.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(seedRes.status).toBe(201);
+      const seedBody = await seedRes.json();
+      const seedId =
+        isRecord(seedBody) && isRecord(seedBody.record)
+          ? String(seedBody.record.id)
+          : "";
+      seedByTitle.set(`Never ${s.token}`, seedId);
+    }
+
+    const msgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          idempotencyKey: `script-msg-${randomUUID()}`,
+          blocks: [
+            {
+              type: "text",
+              text: scripts.map((s) => `Never ${s.token}`).join("\n"),
+            },
+          ],
+        }),
+      }),
+    );
+    expect(msgRes.status).toBe(201);
+    const msgBody = await msgRes.json();
+    const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+    const extractRes = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `script-ext-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(extractRes.status).toBe(201);
+    const extractBody = await extractRes.json();
+    const records =
+      isRecord(extractBody) && Array.isArray(extractBody.records)
+        ? extractBody.records
+        : [];
+    const replacesByTitle = new Map<string, string | null>();
+    for (const rec of records) {
+      if (isRecord(rec) && typeof rec.title === "string") {
+        replacesByTitle.set(
+          rec.title,
+          typeof rec.replacesMemoryId === "string"
+            ? rec.replacesMemoryId
+            : null,
+        );
+      }
+    }
+    for (const s of scripts) {
+      const title = `Never ${s.token}`;
+      expect(replacesByTitle.get(title)).toBe(seedByTitle.get(title));
+    }
+  });
 });

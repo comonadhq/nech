@@ -691,9 +691,10 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
                 {
                   kind: "instruction",
                   content: {
-                    title: "Never deploy with --force flag --- to München 東京",
+                    title:
+                      "Never deploy with --force flag --- to İstanbul बैकअप cafe\u0301 東京",
                     summary: null,
-                    body: "Never deploy with --force flag to München 東京",
+                    body: "Never deploy with --force flag to İstanbul बैकअप cafe\u0301 東京",
                     tags: [],
                     knowledgeDomains: [],
                   },
@@ -751,9 +752,9 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
     );
 
     expect(queries).toHaveLength(3);
-    expect(queries[0]).toBe('"utc" or "offset" or "is" or "-4" or "hours"');
+    expect(queries[0]).toBe('"UTC" or "offset" or "is" or "-4" or "hours"');
     expect(queries[1]).toBe(
-      '"never" or "deploy" or "with" or "--force" or "flag" or "to" or "münchen" or "東京"',
+      '"Never" or "deploy" or "with" or "--force" or "flag" or "to" or "İstanbul" or "बैकअप" or "cafe\u0301" or "東京"',
     );
     const boundedQuery = queries[2] ?? "";
     expect(Array.from(boundedQuery).length).toBeLessThanOrEqual(256);

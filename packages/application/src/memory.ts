@@ -12,6 +12,7 @@ import {
   HumanConfirmationRequired,
   InvalidInput,
   MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+  truncateUnicodeCodePoints,
   type AiFailureCode,
   type Conflict,
   type ConversationUnavailable,
@@ -290,15 +291,15 @@ function buildNeighbourSearchText(title: string): string {
   const quotedWords: string[] = [];
   let totalChars = 0;
   for (const token of title.split(/\s+/)) {
-    const cleaned = token.replace(/[^\p{L}\p{N}_-]/gu, "").toLowerCase();
+    const cleaned = token.replace(/[^\p{L}\p{M}\p{N}_-]/gu, "");
     if (cleaned.length === 0 || !/[\p{L}\p{N}]/u.test(cleaned)) continue;
-    if (seen.has(cleaned)) continue;
-    seen.add(cleaned);
-    const chars = Array.from(cleaned);
-    const bounded = chars.length > 254 ? chars.slice(0, 254).join("") : cleaned;
+    const dedupeKey = cleaned.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    const bounded = truncateUnicodeCodePoints(cleaned, 254);
     const quoted = `"${bounded}"`;
     const separatorLen = quotedWords.length === 0 ? 0 : 4;
-    const nextLen = totalChars + separatorLen + Array.from(quoted).length;
+    const nextLen = totalChars + separatorLen + countUnicodeCodePoints(quoted);
     if (nextLen > 256) break;
     quotedWords.push(quoted);
     totalChars = nextLen;
