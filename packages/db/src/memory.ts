@@ -1948,18 +1948,21 @@ export async function searchMemories(
       if (!access.ok) return access;
 
       const normalizedSearchExpr = sql`
-        pg_catalog.translate(
-          pg_catalog.replace(
+        normalize(
+          pg_catalog.translate(
             pg_catalog.replace(
-              normalize(${trimmedText}, NFC),
-              ${"i\u0307"},
-              ${"i"}
+              pg_catalog.replace(
+                pg_catalog.lower(normalize(${trimmedText}, NFD)),
+                ${"i\u0307"},
+                ${"i"}
+              ),
+              ${"\u03C2"},
+              ${"\u03C3"}
             ),
-            ${"\u03C2"},
-            ${"\u03C3"}
+            ${"\uA7CB\uA7D2\uA7D4\uA7DC"},
+            ${"\u0264\uA7D3\uA7D5\u019B"}
           ),
-          ${"\uA7CB\uA7D2\uA7D4\uA7DC"},
-          ${"\u0264\uA7D3\uA7D5\u019B"}
+          NFC
         )
       `;
       const parsedQueryRows = await tx.execute(sql`

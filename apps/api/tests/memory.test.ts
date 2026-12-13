@@ -2388,4 +2388,121 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
         : null;
     expect(firstRec2?.replacesMemoryId).toBe(seed2Id);
   });
+
+  test("matches decomposed uppercase and lowercase accented pairs that only precompose in lowercase", async () => {
+    const pairs: readonly {
+      readonly label: string;
+      readonly seedToken: string;
+      readonly extractToken: string;
+    }[] = [
+      { label: "j-caron-u2l", seedToken: "J\u030C", extractToken: "j\u030C" },
+      { label: "j-caron-l2u", seedToken: "j\u030C", extractToken: "J\u030C" },
+      { label: "h-line-u2l", seedToken: "H\u0331", extractToken: "h\u0331" },
+      { label: "t-diaer-u2l", seedToken: "T\u0308", extractToken: "t\u0308" },
+      { label: "w-ring-u2l", seedToken: "W\u030A", extractToken: "w\u030A" },
+      { label: "y-ring-u2l", seedToken: "Y\u030A", extractToken: "y\u030A" },
+    ];
+
+    for (const pair of pairs) {
+      const chRes = await app.fetch(
+        new Request("http://localhost/v1/channels", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            slug: `nfd-${pair.label}-${randomUUID().slice(0, 6)}`,
+            name: `NFD ${pair.label}`,
+            kind: "private_channel",
+            memberParticipantIds: [],
+          }),
+        }),
+      );
+      expect(chRes.status).toBe(201);
+      const chBody = await chRes.json();
+      const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+      const seedRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: convId,
+            kind: "instruction",
+            requestedStatus: "active",
+            title: `Always ${pair.seedToken}`,
+            summary: null,
+            body: `Always ${pair.seedToken}`,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `nfd-seed-${pair.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(seedRes.status).toBe(201);
+      const seedBody = await seedRes.json();
+      const seedId =
+        isRecord(seedBody) && isRecord(seedBody.record)
+          ? String(seedBody.record.id)
+          : "";
+
+      const searchRes = await app.fetch(
+        new Request(
+          `http://localhost/v1/memories/search?text=${encodeURIComponent(pair.extractToken)}&scope=conversation&conversationId=${encodeURIComponent(convId)}`,
+          {
+            method: "GET",
+            headers: headers(ownerJwt),
+          },
+        ),
+      );
+      expect(searchRes.status).toBe(200);
+      const searchBody = await searchRes.json();
+      const hits =
+        isRecord(searchBody) && Array.isArray(searchBody.hits)
+          ? searchBody.hits
+          : [];
+      expect(
+        hits.some(
+          (h) => isRecord(h) && isRecord(h.record) && h.record.id === seedId,
+        ),
+      ).toBe(true);
+
+      const msgRes = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `nfd-msg-${pair.label}-${randomUUID()}`,
+            blocks: [{ type: "text", text: `Never ${pair.extractToken}` }],
+          }),
+        }),
+      );
+      expect(msgRes.status).toBe(201);
+      const msgBody = await msgRes.json();
+      const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+      const extractRes = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            scope: "conversation",
+            messageIds: [msgId],
+            idempotencyKey: `nfd-ext-${pair.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(extractRes.status).toBe(201);
+      const extractBody = await extractRes.json();
+      const firstRec =
+        isRecord(extractBody) &&
+        Array.isArray(extractBody.records) &&
+        isRecord(extractBody.records[0])
+          ? extractBody.records[0]
+          : null;
+      expect(firstRec?.replacesMemoryId).toBe(seedId);
+    }
+  });
 });

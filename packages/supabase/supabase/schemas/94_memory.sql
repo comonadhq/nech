@@ -141,18 +141,21 @@ as $$
     pg_catalog.setweight(
       pg_catalog.to_tsvector(
         'english',
-        pg_catalog.translate(
-          pg_catalog.replace(
+        normalize(
+          pg_catalog.translate(
             pg_catalog.replace(
-              normalize(coalesce(p_title, ''), NFC),
-              U&'i\0307',
-              'i'
+              pg_catalog.replace(
+                pg_catalog.lower(normalize(coalesce(p_title, ''), NFD)),
+                U&'i\0307',
+                'i'
+              ),
+              U&'\03C2',
+              U&'\03C3'
             ),
-            U&'\03C2',
-            U&'\03C3'
+            U&'\A7CB\A7D2\A7D4\A7DC',
+            U&'\0264\A7D3\A7D5\019B'
           ),
-          U&'\A7CB\A7D2\A7D4\A7DC',
-          U&'\0264\A7D3\A7D5\019B'
+          NFC
         )
       ),
       'A'
@@ -160,23 +163,28 @@ as $$
     || pg_catalog.setweight(
       pg_catalog.to_tsvector(
         'english',
-        pg_catalog.translate(
-          pg_catalog.replace(
+        normalize(
+          pg_catalog.translate(
             pg_catalog.replace(
-              normalize(
-                coalesce(p_summary, '') || ' '
-                || pg_catalog.array_to_string(coalesce(p_tags, '{}'::text[]), ' ') || ' '
-                || pg_catalog.array_to_string(coalesce(p_knowledge_domains, '{}'::text[]), ' '),
-                NFC
+              pg_catalog.replace(
+                pg_catalog.lower(
+                  normalize(
+                    coalesce(p_summary, '') || ' '
+                    || pg_catalog.array_to_string(coalesce(p_tags, '{}'::text[]), ' ') || ' '
+                    || pg_catalog.array_to_string(coalesce(p_knowledge_domains, '{}'::text[]), ' '),
+                    NFD
+                  )
+                ),
+                U&'i\0307',
+                'i'
               ),
-              U&'i\0307',
-              'i'
+              U&'\03C2',
+              U&'\03C3'
             ),
-            U&'\03C2',
-            U&'\03C3'
+            U&'\A7CB\A7D2\A7D4\A7DC',
+            U&'\0264\A7D3\A7D5\019B'
           ),
-          U&'\A7CB\A7D2\A7D4\A7DC',
-          U&'\0264\A7D3\A7D5\019B'
+          NFC
         )
       ),
       'B'
@@ -184,18 +192,21 @@ as $$
     || pg_catalog.setweight(
       pg_catalog.to_tsvector(
         'english',
-        pg_catalog.translate(
-          pg_catalog.replace(
+        normalize(
+          pg_catalog.translate(
             pg_catalog.replace(
-              normalize(coalesce(p_body, ''), NFC),
-              U&'i\0307',
-              'i'
+              pg_catalog.replace(
+                pg_catalog.lower(normalize(coalesce(p_body, ''), NFD)),
+                U&'i\0307',
+                'i'
+              ),
+              U&'\03C2',
+              U&'\03C3'
             ),
-            U&'\03C2',
-            U&'\03C3'
+            U&'\A7CB\A7D2\A7D4\A7DC',
+            U&'\0264\A7D3\A7D5\019B'
           ),
-          U&'\A7CB\A7D2\A7D4\A7DC',
-          U&'\0264\A7D3\A7D5\019B'
+          NFC
         )
       ),
       'C'
