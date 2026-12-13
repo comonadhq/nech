@@ -4146,6 +4146,754 @@ export interface CancelKnowledgeRequestResponseDto {
   readonly terminalAt: string;
 }
 
+export interface MemoryRecordDto {
+  readonly body: string | null;
+  readonly confirmedAt: string | null;
+  readonly confirmedByParticipantId: string | null;
+  readonly conversationId: string | null;
+  readonly createdAt: string;
+  readonly currentVersion: number;
+  readonly id: string;
+  readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+  readonly knowledgeDomains: readonly (string)[];
+  readonly origin: "direct" | "ai_extracted";
+  readonly ownerParticipantId: string | null;
+  readonly replacesMemoryId: string | null;
+  readonly scope: "personal" | "conversation" | "workspace";
+  readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+  readonly summary: string | null;
+  readonly supersededByMemoryId: string | null;
+  readonly tags: readonly (string)[];
+  readonly terminalAt: string | null;
+  readonly title: string;
+  readonly updatedAt: string;
+  readonly workspaceId: string;
+}
+
+export interface MemoryVersionSnapshotDto {
+  readonly authorParticipantId: string;
+  readonly body: string | null;
+  readonly confirmedAt: string | null;
+  readonly confirmedByParticipantId: string | null;
+  readonly conversationId: string | null;
+  readonly id: string;
+  readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+  readonly knowledgeDomains: readonly (string)[];
+  readonly origin: "direct" | "ai_extracted";
+  readonly ownerParticipantId: string | null;
+  readonly recordCreatedAt: string;
+  readonly replacesMemoryId: string | null;
+  readonly scope: "personal" | "conversation" | "workspace";
+  readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+  readonly summary: string | null;
+  readonly supersededByMemoryId: string | null;
+  readonly tags: readonly (string)[];
+  readonly title: string;
+  readonly version: number;
+  readonly versionCreatedAt: string;
+  readonly workspaceId: string;
+}
+
+export type MemorySourceViewDto = {
+  readonly index: number;
+  readonly reason: "access_lost" | "deleted" | "revoked" | "quarantined";
+  readonly redacted: true;
+} | {
+  readonly conversationId: string;
+  readonly index: number;
+  readonly kind: "message";
+  readonly messageId: string;
+  readonly redacted: false;
+} | {
+  readonly artefactId: string;
+  readonly artefactVersionId: string;
+  readonly filename: string;
+  readonly index: number;
+  readonly kind: "artefact_version";
+  readonly redacted: false;
+  readonly versionNumber: number;
+} | {
+  readonly conversationId: string;
+  readonly index: number;
+  readonly kind: "knowledge_request";
+  readonly knowledgeRequestId: string;
+  readonly redacted: false;
+} | {
+  readonly index: number;
+  readonly kind: "url";
+  readonly redacted: false;
+  readonly url: string;
+  readonly verified: false;
+};
+
+export interface MemoryVersionViewDto {
+  readonly action: "create" | "extract" | "update" | "confirm" | "reject" | "dispute" | "resolve" | "supersede" | "archive";
+  readonly authorKind: "human" | "agent" | "service";
+  readonly authorParticipantId: string;
+  readonly body: string | null;
+  readonly changeReason: string | null;
+  readonly confirmedAt: string | null;
+  readonly confirmedByParticipantId: string | null;
+  readonly createdAt: string;
+  readonly fromStatus: "proposed" | "active" | "disputed" | "superseded" | "archived" | null;
+  readonly knowledgeDomains: readonly (string)[];
+  readonly memoryId: string;
+  readonly relatedMemoryId: string | null;
+  readonly sources: readonly ({
+    readonly index: number;
+    readonly reason: "access_lost" | "deleted" | "revoked" | "quarantined";
+    readonly redacted: true;
+  } | {
+    readonly conversationId: string;
+    readonly index: number;
+    readonly kind: "message";
+    readonly messageId: string;
+    readonly redacted: false;
+  } | {
+    readonly artefactId: string;
+    readonly artefactVersionId: string;
+    readonly filename: string;
+    readonly index: number;
+    readonly kind: "artefact_version";
+    readonly redacted: false;
+    readonly versionNumber: number;
+  } | {
+    readonly conversationId: string;
+    readonly index: number;
+    readonly kind: "knowledge_request";
+    readonly knowledgeRequestId: string;
+    readonly redacted: false;
+  } | {
+    readonly index: number;
+    readonly kind: "url";
+    readonly redacted: false;
+    readonly url: string;
+    readonly verified: false;
+  })[];
+  readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+  readonly summary: string | null;
+  readonly tags: readonly (string)[];
+  readonly title: string;
+  readonly version: number;
+}
+
+export interface MemoryConflictDto {
+  readonly claim: string | null;
+  readonly conflictingMemoryId: string | null;
+  readonly createdAt: string;
+  readonly id: string;
+  readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+  readonly memoryId: string;
+  readonly openedAction: "dispute";
+  readonly openedVersion: number;
+  readonly raisedByParticipantId: string;
+  readonly reason: string;
+  readonly resolutionAction: "resolve" | "supersede" | "archive" | null;
+  readonly resolutionNote: string | null;
+  readonly resolutionVersion: number | null;
+  readonly resolvedAt: string | null;
+  readonly resolvedByParticipantId: string | null;
+  readonly scope: "personal" | "conversation" | "workspace";
+  readonly status: "open" | "resolved_kept" | "resolved_updated" | "resolved_superseded" | "resolved_archived";
+  readonly workspaceId: string;
+}
+
+export interface MemorySearchHitDto {
+  readonly rank: number;
+  readonly record: {
+    readonly body: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly currentVersion: number;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly origin: "direct" | "ai_extracted";
+    readonly ownerParticipantId: string | null;
+    readonly replacesMemoryId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly supersededByMemoryId: string | null;
+    readonly tags: readonly (string)[];
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  };
+}
+
+export type AiStepReportDto = {
+  readonly status: "completed";
+  readonly usage: {
+    readonly inputTokens: number;
+    readonly latencyMs: number;
+    readonly model: string;
+    readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+    readonly outputTokens: number;
+    readonly promptSha256: string;
+    readonly promptVersion: number;
+    readonly provider: string;
+  };
+} | {
+  readonly errorCode: "timeout" | "provider_error" | "invalid_output" | "disabled";
+  readonly status: "fell_back";
+  readonly usage: {
+    readonly inputTokens: number;
+    readonly latencyMs: number;
+    readonly model: string;
+    readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+    readonly outputTokens: number;
+    readonly promptSha256: string;
+    readonly promptVersion: number;
+    readonly provider: string;
+  };
+};
+
+export type ConflictDetectionReportDto = {
+  readonly status: "completed";
+  readonly usage: {
+    readonly inputTokens: number;
+    readonly latencyMs: number;
+    readonly model: string;
+    readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+    readonly outputTokens: number;
+    readonly promptSha256: string;
+    readonly promptVersion: number;
+    readonly provider: string;
+  };
+} | {
+  readonly errorCode: "timeout" | "provider_error" | "invalid_output" | "disabled";
+  readonly status: "fell_back";
+  readonly usage: {
+    readonly inputTokens: number;
+    readonly latencyMs: number;
+    readonly model: string;
+    readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+    readonly outputTokens: number;
+    readonly promptSha256: string;
+    readonly promptVersion: number;
+    readonly provider: string;
+  };
+} | {
+  readonly status: "not_run";
+};
+
+export interface CreateMemoryInputDto {
+  readonly body?: string | null;
+  readonly conversationId?: string;
+  readonly idempotencyKey: string;
+  readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+  readonly knowledgeDomains?: readonly (string)[];
+  readonly replacesMemoryId?: string;
+  readonly requestedStatus?: "active" | "proposed";
+  readonly scope: "personal" | "conversation" | "workspace";
+  readonly sources?: readonly ({
+    readonly kind: "message";
+    readonly messageId: string;
+  } | {
+    readonly artefactVersionId: string;
+    readonly kind: "artefact_version";
+  } | {
+    readonly kind: "knowledge_request";
+    readonly knowledgeRequestId: string;
+  } | {
+    readonly kind: "url";
+    readonly url: string;
+  })[];
+  readonly summary?: string | null;
+  readonly tags?: readonly (string)[];
+  readonly title: string;
+}
+
+export interface MemoryWriteResponseDto {
+  readonly record: {
+    readonly authorParticipantId: string;
+    readonly body: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly conversationId: string | null;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly origin: "direct" | "ai_extracted";
+    readonly ownerParticipantId: string | null;
+    readonly recordCreatedAt: string;
+    readonly replacesMemoryId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly supersededByMemoryId: string | null;
+    readonly tags: readonly (string)[];
+    readonly title: string;
+    readonly version: number;
+    readonly versionCreatedAt: string;
+    readonly workspaceId: string;
+  };
+  readonly replaced: {
+    readonly authorParticipantId: string;
+    readonly body: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly conversationId: string | null;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly origin: "direct" | "ai_extracted";
+    readonly ownerParticipantId: string | null;
+    readonly recordCreatedAt: string;
+    readonly replacesMemoryId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly supersededByMemoryId: string | null;
+    readonly tags: readonly (string)[];
+    readonly title: string;
+    readonly version: number;
+    readonly versionCreatedAt: string;
+    readonly workspaceId: string;
+  } | null;
+  readonly replayed: boolean;
+}
+
+export interface ListMemoriesInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly kinds?: readonly ("fact" | "decision" | "instruction" | "preference" | "procedure")[];
+  readonly knowledgeDomains?: readonly (string)[];
+  readonly limit?: number;
+  readonly scope?: "personal" | "conversation" | "workspace";
+  readonly statuses?: readonly ("proposed" | "active" | "disputed" | "superseded" | "archived")[];
+  readonly tags?: readonly (string)[];
+}
+
+export interface ListMemoriesResponseDto {
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+  readonly records: readonly ({
+    readonly body: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly currentVersion: number;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly origin: "direct" | "ai_extracted";
+    readonly ownerParticipantId: string | null;
+    readonly replacesMemoryId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly supersededByMemoryId: string | null;
+    readonly tags: readonly (string)[];
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  })[];
+}
+
+export interface GetMemoryInputDto {
+  readonly memoryId: string;
+}
+
+export interface GetMemoryResponseDto {
+  readonly latestSources: readonly ({
+    readonly index: number;
+    readonly reason: "access_lost" | "deleted" | "revoked" | "quarantined";
+    readonly redacted: true;
+  } | {
+    readonly conversationId: string;
+    readonly index: number;
+    readonly kind: "message";
+    readonly messageId: string;
+    readonly redacted: false;
+  } | {
+    readonly artefactId: string;
+    readonly artefactVersionId: string;
+    readonly filename: string;
+    readonly index: number;
+    readonly kind: "artefact_version";
+    readonly redacted: false;
+    readonly versionNumber: number;
+  } | {
+    readonly conversationId: string;
+    readonly index: number;
+    readonly kind: "knowledge_request";
+    readonly knowledgeRequestId: string;
+    readonly redacted: false;
+  } | {
+    readonly index: number;
+    readonly kind: "url";
+    readonly redacted: false;
+    readonly url: string;
+    readonly verified: false;
+  })[];
+  readonly openConflict: {
+    readonly claim: string | null;
+    readonly conflictingMemoryId: string | null;
+    readonly createdAt: string;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly memoryId: string;
+    readonly openedAction: "dispute";
+    readonly openedVersion: number;
+    readonly raisedByParticipantId: string;
+    readonly reason: string;
+    readonly resolutionAction: "resolve" | "supersede" | "archive" | null;
+    readonly resolutionNote: string | null;
+    readonly resolutionVersion: number | null;
+    readonly resolvedAt: string | null;
+    readonly resolvedByParticipantId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "open" | "resolved_kept" | "resolved_updated" | "resolved_superseded" | "resolved_archived";
+    readonly workspaceId: string;
+  } | null;
+  readonly record: {
+    readonly body: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly currentVersion: number;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly origin: "direct" | "ai_extracted";
+    readonly ownerParticipantId: string | null;
+    readonly replacesMemoryId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly supersededByMemoryId: string | null;
+    readonly tags: readonly (string)[];
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly updatedAt: string;
+    readonly workspaceId: string;
+  };
+}
+
+export interface MemorySearchInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly kinds?: readonly ("fact" | "decision" | "instruction" | "preference" | "procedure")[];
+  readonly knowledgeDomains?: readonly (string)[];
+  readonly limit?: number;
+  readonly scope?: "personal" | "conversation" | "workspace";
+  readonly statuses?: readonly ("proposed" | "active" | "disputed" | "superseded" | "archived")[];
+  readonly tags?: readonly (string)[];
+  readonly text: string;
+}
+
+export interface MemorySearchResponseDto {
+  readonly hasMore: boolean;
+  readonly hits: readonly ({
+    readonly rank: number;
+    readonly record: {
+      readonly body: string | null;
+      readonly confirmedAt: string | null;
+      readonly confirmedByParticipantId: string | null;
+      readonly conversationId: string | null;
+      readonly createdAt: string;
+      readonly currentVersion: number;
+      readonly id: string;
+      readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+      readonly knowledgeDomains: readonly (string)[];
+      readonly origin: "direct" | "ai_extracted";
+      readonly ownerParticipantId: string | null;
+      readonly replacesMemoryId: string | null;
+      readonly scope: "personal" | "conversation" | "workspace";
+      readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+      readonly summary: string | null;
+      readonly supersededByMemoryId: string | null;
+      readonly tags: readonly (string)[];
+      readonly terminalAt: string | null;
+      readonly title: string;
+      readonly updatedAt: string;
+      readonly workspaceId: string;
+    };
+  })[];
+  readonly nextCursor: string | null;
+}
+
+export interface UpdateMemoryInputDto {
+  readonly body?: string | null;
+  readonly changeReason?: string;
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string;
+  readonly knowledgeDomains?: readonly (string)[];
+  readonly memoryId: string;
+  readonly sources?: readonly ({
+    readonly kind: "message";
+    readonly messageId: string;
+  } | {
+    readonly artefactVersionId: string;
+    readonly kind: "artefact_version";
+  } | {
+    readonly kind: "knowledge_request";
+    readonly knowledgeRequestId: string;
+  } | {
+    readonly kind: "url";
+    readonly url: string;
+  })[] | null;
+  readonly summary?: string | null;
+  readonly tags?: readonly (string)[];
+  readonly title: string;
+}
+
+export interface ConfirmMemoryInputDto {
+  readonly expectedReplacedVersion?: number | null;
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string;
+  readonly memoryId: string;
+  readonly note?: string;
+}
+
+export interface RejectMemoryInputDto {
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string;
+  readonly memoryId: string;
+  readonly note?: string;
+}
+
+export interface DisputeMemoryInputDto {
+  readonly claim?: string;
+  readonly conflictingMemoryId?: string;
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string;
+  readonly memoryId: string;
+  readonly reason: string;
+}
+
+export interface ResolveMemoryInputDto {
+  readonly body?: string | null;
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string;
+  readonly knowledgeDomains?: readonly (string)[];
+  readonly memoryId: string;
+  readonly note?: string;
+  readonly resolution: "kept" | "updated";
+  readonly sources?: readonly ({
+    readonly kind: "message";
+    readonly messageId: string;
+  } | {
+    readonly artefactVersionId: string;
+    readonly kind: "artefact_version";
+  } | {
+    readonly kind: "knowledge_request";
+    readonly knowledgeRequestId: string;
+  } | {
+    readonly kind: "url";
+    readonly url: string;
+  })[] | null;
+  readonly summary?: string | null;
+  readonly tags?: readonly (string)[];
+  readonly title?: string;
+}
+
+export interface SupersedeMemoryInputDto {
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string;
+  readonly memoryId: string;
+  readonly note?: string;
+  readonly replacementMemoryId: string;
+}
+
+export interface ArchiveMemoryInputDto {
+  readonly expectedVersion: number;
+  readonly idempotencyKey: string;
+  readonly memoryId: string;
+  readonly note?: string;
+}
+
+export interface ListMemoryVersionsInputDto {
+  readonly beforeVersion?: number;
+  readonly limit?: number;
+  readonly memoryId: string;
+}
+
+export interface ListMemoryVersionsResponseDto {
+  readonly hasMore: boolean;
+  readonly nextBeforeVersion: number | null;
+  readonly versions: readonly ({
+    readonly action: "create" | "extract" | "update" | "confirm" | "reject" | "dispute" | "resolve" | "supersede" | "archive";
+    readonly authorKind: "human" | "agent" | "service";
+    readonly authorParticipantId: string;
+    readonly body: string | null;
+    readonly changeReason: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly createdAt: string;
+    readonly fromStatus: "proposed" | "active" | "disputed" | "superseded" | "archived" | null;
+    readonly knowledgeDomains: readonly (string)[];
+    readonly memoryId: string;
+    readonly relatedMemoryId: string | null;
+    readonly sources: readonly ({
+      readonly index: number;
+      readonly reason: "access_lost" | "deleted" | "revoked" | "quarantined";
+      readonly redacted: true;
+    } | {
+      readonly conversationId: string;
+      readonly index: number;
+      readonly kind: "message";
+      readonly messageId: string;
+      readonly redacted: false;
+    } | {
+      readonly artefactId: string;
+      readonly artefactVersionId: string;
+      readonly filename: string;
+      readonly index: number;
+      readonly kind: "artefact_version";
+      readonly redacted: false;
+      readonly versionNumber: number;
+    } | {
+      readonly conversationId: string;
+      readonly index: number;
+      readonly kind: "knowledge_request";
+      readonly knowledgeRequestId: string;
+      readonly redacted: false;
+    } | {
+      readonly index: number;
+      readonly kind: "url";
+      readonly redacted: false;
+      readonly url: string;
+      readonly verified: false;
+    })[];
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly tags: readonly (string)[];
+    readonly title: string;
+    readonly version: number;
+  })[];
+}
+
+export interface ListMemoryConflictsInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly memoryId?: string;
+  readonly scope?: "personal" | "conversation" | "workspace";
+  readonly status?: "open" | "resolved_kept" | "resolved_updated" | "resolved_superseded" | "resolved_archived";
+}
+
+export interface ListMemoryConflictsResponseDto {
+  readonly conflicts: readonly ({
+    readonly claim: string | null;
+    readonly conflictingMemoryId: string | null;
+    readonly createdAt: string;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly memoryId: string;
+    readonly openedAction: "dispute";
+    readonly openedVersion: number;
+    readonly raisedByParticipantId: string;
+    readonly reason: string;
+    readonly resolutionAction: "resolve" | "supersede" | "archive" | null;
+    readonly resolutionNote: string | null;
+    readonly resolutionVersion: number | null;
+    readonly resolvedAt: string | null;
+    readonly resolvedByParticipantId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "open" | "resolved_kept" | "resolved_updated" | "resolved_superseded" | "resolved_archived";
+    readonly workspaceId: string;
+  })[];
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+}
+
+export interface ExtractMemoriesInputDto {
+  readonly conversationId: string;
+  readonly idempotencyKey: string;
+  readonly messageIds: readonly (string)[];
+  readonly scope: "conversation" | "personal";
+}
+
+export interface ExtractMemoriesResponseDto {
+  readonly conflictDetection: {
+    readonly status: "completed";
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly latencyMs: number;
+      readonly model: string;
+      readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+      readonly outputTokens: number;
+      readonly promptSha256: string;
+      readonly promptVersion: number;
+      readonly provider: string;
+    };
+  } | {
+    readonly errorCode: "timeout" | "provider_error" | "invalid_output" | "disabled";
+    readonly status: "fell_back";
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly latencyMs: number;
+      readonly model: string;
+      readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+      readonly outputTokens: number;
+      readonly promptSha256: string;
+      readonly promptVersion: number;
+      readonly provider: string;
+    };
+  } | {
+    readonly status: "not_run";
+  };
+  readonly extraction: {
+    readonly status: "completed";
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly latencyMs: number;
+      readonly model: string;
+      readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+      readonly outputTokens: number;
+      readonly promptSha256: string;
+      readonly promptVersion: number;
+      readonly provider: string;
+    };
+  } | {
+    readonly errorCode: "timeout" | "provider_error" | "invalid_output" | "disabled";
+    readonly status: "fell_back";
+    readonly usage: {
+      readonly inputTokens: number;
+      readonly latencyMs: number;
+      readonly model: string;
+      readonly operation: "memory.extract_candidates" | "memory.detect_conflicts";
+      readonly outputTokens: number;
+      readonly promptSha256: string;
+      readonly promptVersion: number;
+      readonly provider: string;
+    };
+  };
+  readonly records: readonly ({
+    readonly authorParticipantId: string;
+    readonly body: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly conversationId: string | null;
+    readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly origin: "direct" | "ai_extracted";
+    readonly ownerParticipantId: string | null;
+    readonly recordCreatedAt: string;
+    readonly replacesMemoryId: string | null;
+    readonly scope: "personal" | "conversation" | "workspace";
+    readonly status: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly summary: string | null;
+    readonly supersededByMemoryId: string | null;
+    readonly tags: readonly (string)[];
+    readonly title: string;
+    readonly version: number;
+    readonly versionCreatedAt: string;
+    readonly workspaceId: string;
+  })[];
+  readonly replayed: boolean;
+}
+
 export const API_ERROR_CODES = [
   "INVALID_INPUT",
   "DESTINATION_REJECTED",
@@ -4168,6 +4916,9 @@ export const API_ERROR_CODES = [
   "CLAIM_CAPABILITY_MISSING",
   "KNOWLEDGE_REQUEST_UNAVAILABLE",
   "KNOWLEDGE_REQUEST_EXPIRED",
+  "MEMORY_UNAVAILABLE",
+  "MEMORY_VERSION_CONFLICT",
+  "HUMAN_CONFIRMATION_REQUIRED",
   "PAYLOAD_TOO_LARGE",
   "CONFLICT",
   "INVALID_TRANSITION",
@@ -4191,10 +4942,21 @@ export function isApiErrorCode(value: unknown): value is ApiErrorCode {
   );
 }
 
-export interface ApiErrorDto {
-  readonly code: ApiErrorCode;
-  readonly message: string;
+export interface MemoryVersionConflictDetailsDto {
+  readonly memoryId: string;
+  readonly currentVersion: number;
 }
+
+export type ApiErrorDto =
+  | {
+      readonly code: Exclude<ApiErrorCode, "MEMORY_VERSION_CONFLICT">;
+      readonly message: string;
+    }
+  | {
+      readonly code: "MEMORY_VERSION_CONFLICT";
+      readonly message: string;
+      readonly details: MemoryVersionConflictDetailsDto;
+    };
 
 export type DoorName = "trpc" | "rest" | "mcp";
 

@@ -1,0 +1,1331 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  hashBearerToken,
+  PARTICIPANT_SCOPES,
+  type ConversationId,
+  type ParticipantPrincipal,
+} from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  verifyRealtimeAccess,
+  type RlsDb,
+  type StorageFailure,
+  type VerifiedRealtimeAccess,
+} from "@nech/db";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  isRecord,
+  type NechProcessRuntime,
+} from "@nech/runtime";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import postgres from "postgres";
+import {
+  createApiApp,
+  createJoseJwtVerifier,
+  createRealtimeBroker,
+  type RealtimeBroker,
+} from "../src";
+
+const ADMIN_URL =
+  process.env.NECH_TEST_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const RUNTIME_URL =
+  process.env.NECH_TEST_RUNTIME_DB_URL ??
+  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
+const TEST_AUDIENCE = "authenticated";
+
+interface ParsedSseEvent {
+  readonly event: string;
+  readonly data: unknown;
+}
+
+function collectSse(response: Response): {
+  readonly events: ParsedSseEvent[];
+  readonly waitFor: (
+    predicate: (events: readonly ParsedSseEvent[]) => boolean,
+    timeoutMs?: number,
+  ) => Promise<readonly ParsedSseEvent[]>;
+  readonly cancel: () => Promise<void>;
+} {
+  const events: ParsedSseEvent[] = [];
+  const reader = response.body?.getReader();
+  if (reader === undefined) {
+    throw new Error("expected SSE response body");
+  }
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let closed = false;
+  let waiters: (() => void)[] = [];
+
+  const notify = (): void => {
+    const current = waiters;
+    waiters = [];
+    for (const w of current) w();
+  };
+
+  const pump = (async () => {
+    try {
+      while (!closed) {
+        const chunk = await reader.read();
+        if (chunk.done || chunk.value === undefined) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        let idx = buffer.indexOf("\n\n");
+        while (idx !== -1) {
+          const block = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          idx = buffer.indexOf("\n\n");
+          let evName = "message";
+          let dataLine = "";
+          for (const line of block.split("\n")) {
+            if (line.startsWith("event:")) evName = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLine += line.slice(5).trim();
+          }
+          if (dataLine !== "") {
+            try {
+              events.push({ event: evName, data: JSON.parse(dataLine) });
+            } catch {
+              events.push({ event: evName, data: dataLine });
+            }
+            notify();
+          }
+        }
+      }
+    } catch {
+      closed = true;
+    } finally {
+      closed = true;
+      notify();
+    }
+  })();
+
+  return {
+    events,
+    async waitFor(predicate, timeoutMs = 2500) {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline && !predicate(events) && !closed) {
+        await Promise.race([
+          new Promise<void>((resolve) => {
+            waiters.push(resolve);
+          }),
+          Bun.sleep(Math.max(10, deadline - Date.now())),
+        ]);
+      }
+      return events;
+    },
+    async cancel() {
+      closed = true;
+      await reader.cancel().catch(() => {});
+      await pump.catch(() => {});
+    },
+  };
+}
+
+describe("apps/api B15 Memory doors, human doors, write scopes, search filters, and memory.updated Realtime", () => {
+  const admin = postgres(ADMIN_URL, {
+    max: 6,
+    prepare: false,
+    onnotice: () => {},
+  });
+
+  const wsId = randomUUID();
+  const otherWsId = randomUUID();
+  const ownerUserId = randomUUID();
+  const adminUserId = randomUUID();
+  const memberUserId = randomUUID();
+  const ownerPartId = randomUUID();
+  const adminPartId = randomUUID();
+  const memberPartId = randomUUID();
+  const fullAgentPartId = randomUUID();
+  const writeOnlyPartId = randomUUID();
+  const readOnlyPartId = randomUUID();
+  const twoScopePartId = randomUUID();
+  const msgOnlyPartId = randomUUID();
+  const memReadOnlyPartId = randomUUID();
+  const contactPartId = randomUUID();
+
+  const fullConnId = randomUUID();
+  const writeOnlyConnId = randomUUID();
+  const readOnlyConnId = randomUUID();
+  const twoScopeConnId = randomUUID();
+  const msgOnlyConnId = randomUUID();
+  const memReadOnlyConnId = randomUUID();
+  const contactId = randomUUID();
+
+  const fullAgentCredId = randomUUID();
+  const fullAgentToken = `nech_pat_b15_full_${randomBytes(12).toString("hex")}`;
+  const writeOnlyToken = `nech_pat_b15_wo_${randomBytes(12).toString("hex")}`;
+  const readOnlyToken = `nech_pat_b15_ro_${randomBytes(12).toString("hex")}`;
+  const twoScopeToken = `nech_pat_b15_2s_${randomBytes(12).toString("hex")}`;
+  const msgOnlyToken = `nech_pat_b15_mo_${randomBytes(12).toString("hex")}`;
+  const memReadOnlyToken = `nech_pat_b15_mr_${randomBytes(12).toString("hex")}`;
+  const contactToken = `nech_pat_b15_ct_${randomBytes(12).toString("hex")}`;
+
+  const mainConvId = randomUUID();
+  const secondConvId = randomUUID();
+
+  let runtimeDb: RlsDb;
+  let lookupStore: ReturnType<typeof createPgCredentialLookupStore>;
+  let runtime: NechProcessRuntime;
+  let broker: RealtimeBroker;
+  let app: ReturnType<typeof createApiApp>;
+  let ownerJwt = "";
+  let adminJwt = "";
+  let memberJwt = "";
+
+  function headers(
+    token: string,
+    workspaceId: string = wsId,
+  ): Record<string, string> {
+    return {
+      authorization: `Bearer ${token}`,
+      "x-nech-workspace-id": workspaceId,
+      "content-type": "application/json",
+    };
+  }
+
+  async function callTrpc(
+    token: string,
+    procedure: string,
+    input: unknown,
+    method: "GET" | "POST" = "POST",
+  ): Promise<{ readonly status: number; readonly body: unknown }> {
+    const url =
+      method === "GET"
+        ? `http://localhost/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`
+        : `http://localhost/trpc/${procedure}`;
+    const res = await app.fetch(
+      new Request(url, {
+        method,
+        headers: headers(token),
+        ...(method === "POST" ? { body: JSON.stringify(input) } : {}),
+      }),
+    );
+    return { status: res.status, body: await res.json() };
+  }
+
+  async function callMcp(
+    token: string,
+    method: "tools/list" | "tools/call",
+    params: Record<string, unknown>,
+  ): Promise<{ readonly status: number; readonly body: unknown }> {
+    const res = await app.fetch(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          ...headers(token),
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: randomUUID(),
+          method,
+          params,
+        }),
+      }),
+    );
+    return { status: res.status, body: await res.json() };
+  }
+
+  beforeAll(async () => {
+    const { publicKey, privateKey } = await generateKeyPair("ES256");
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = "b15-api-es256";
+    const signJwt = (sub: string) =>
+      new SignJWT({ role: "authenticated" })
+        .setProtectedHeader({ alg: "ES256", kid: "b15-api-es256" })
+        .setSubject(sub)
+        .setIssuer(TEST_ISSUER)
+        .setAudience(TEST_AUDIENCE)
+        .setExpirationTime("1h")
+        .sign(privateKey);
+
+    ownerJwt = await signJwt(ownerUserId);
+    adminJwt = await signJwt(adminUserId);
+    memberJwt = await signJwt(memberUserId);
+
+    const jwtVerifier = createJoseJwtVerifier({
+      mode: "jwks",
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+      jwks: { keys: [jwk] },
+    });
+
+    await admin`
+      insert into public.workspaces (id, slug, name) values
+        (${wsId}::uuid, ${`b15-api-${wsId.slice(0, 8)}`}, 'B15 API Workspace'),
+        (${otherWsId}::uuid, ${`b15-other-${otherWsId.slice(0, 8)}`}, 'B15 Other Workspace')
+    `;
+
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+        (${ownerPartId}::uuid, ${wsId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Owner'),
+        (${adminPartId}::uuid, ${wsId}::uuid, 'human', 'admin', ${adminUserId}::uuid, 'Admin'),
+        (${memberPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${memberUserId}::uuid, 'Member'),
+        (${fullAgentPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Full Agent'),
+        (${writeOnlyPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Write Only Agent'),
+        (${readOnlyPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Read Only Agent'),
+        (${twoScopePartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Two Scope Agent'),
+        (${msgOnlyPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Msg Only Agent'),
+        (${memReadOnlyPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Mem Read Only Agent'),
+        (${contactPartId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', null, 'Guest Contact')
+    `;
+
+    await admin`
+      insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url) values
+        (${fullConnId}::uuid, ${wsId}::uuid, ${fullAgentPartId}::uuid, 'mcp', 'chatgpt', null),
+        (${writeOnlyConnId}::uuid, ${wsId}::uuid, ${writeOnlyPartId}::uuid, 'mcp', 'chatgpt', null),
+        (${readOnlyConnId}::uuid, ${wsId}::uuid, ${readOnlyPartId}::uuid, 'mcp', 'chatgpt', null),
+        (${twoScopeConnId}::uuid, ${wsId}::uuid, ${twoScopePartId}::uuid, 'mcp', 'chatgpt', null),
+        (${msgOnlyConnId}::uuid, ${wsId}::uuid, ${msgOnlyPartId}::uuid, 'mcp', 'chatgpt', null),
+        (${memReadOnlyConnId}::uuid, ${wsId}::uuid, ${memReadOnlyPartId}::uuid, 'mcp', 'chatgpt', null)
+    `;
+
+    await admin`
+      insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+        (${contactId}::uuid, ${wsId}::uuid, ${contactPartId}::uuid, 'b15-api-guest@external.test', array['messages:read', 'messages:send']::text[])
+    `;
+
+    await admin`
+      insert into private.credentials (
+        id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes
+      ) values
+        (${fullAgentCredId}::uuid, ${wsId}::uuid, ${fullAgentPartId}::uuid, ${fullConnId}::uuid, null, 'machine', ${hashBearerToken(fullAgentToken)}, ${[...PARTICIPANT_SCOPES]}::text[]),
+        (${randomUUID()}::uuid, ${wsId}::uuid, ${writeOnlyPartId}::uuid, ${writeOnlyConnId}::uuid, null, 'machine', ${hashBearerToken(writeOnlyToken)}, array['memory:write']::text[]),
+        (${randomUUID()}::uuid, ${wsId}::uuid, ${readOnlyPartId}::uuid, ${readOnlyConnId}::uuid, null, 'machine', ${hashBearerToken(readOnlyToken)}, array['memory:read']::text[]),
+        (${randomUUID()}::uuid, ${wsId}::uuid, ${twoScopePartId}::uuid, ${twoScopeConnId}::uuid, null, 'machine', ${hashBearerToken(twoScopeToken)}, array['memory:read', 'memory:write']::text[]),
+        (${randomUUID()}::uuid, ${wsId}::uuid, ${msgOnlyPartId}::uuid, ${msgOnlyConnId}::uuid, null, 'machine', ${hashBearerToken(msgOnlyToken)}, array['messages:read']::text[]),
+        (${randomUUID()}::uuid, ${wsId}::uuid, ${memReadOnlyPartId}::uuid, ${memReadOnlyConnId}::uuid, null, 'machine', ${hashBearerToken(memReadOnlyToken)}, array['memory:read']::text[]),
+        (${randomUUID()}::uuid, ${wsId}::uuid, ${contactPartId}::uuid, null, ${contactId}::uuid, 'external-contact', ${hashBearerToken(contactToken)}, array['messages:read', 'messages:send']::text[])
+    `;
+
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, dm_pair_key) values
+        (${mainConvId}::uuid, ${wsId}::uuid, 'public_channel', null),
+        (${secondConvId}::uuid, ${wsId}::uuid, 'private_channel', null)
+    `;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name) values
+        (${mainConvId}::uuid, ${wsId}::uuid, 'main', 'Main'),
+        (${secondConvId}::uuid, ${wsId}::uuid, 'second', 'Second')
+    `;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+        (${wsId}::uuid, ${mainConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${adminPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${memberPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${fullAgentPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${writeOnlyPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${readOnlyPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${twoScopePartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${msgOnlyPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${memReadOnlyPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${contactPartId}::uuid, 'guest'),
+        (${wsId}::uuid, ${secondConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsId}::uuid, ${secondConvId}::uuid, ${memberPartId}::uuid, 'member'),
+        (${wsId}::uuid, ${secondConvId}::uuid, ${fullAgentPartId}::uuid, 'member')
+    `;
+
+    runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 12 });
+    lookupStore = createPgCredentialLookupStore(runtimeDb);
+    runtime = createProcessRuntime(createRlsProcessLayer(runtimeDb));
+    broker = createRealtimeBroker({
+      rlsDb: runtimeDb,
+      lookupStore,
+      directDatabaseUrl: RUNTIME_URL,
+      coalesceMs: 15,
+    });
+    const started = await broker.start();
+    if (!started.ok) {
+      throw new Error(started.error.reason);
+    }
+
+    app = createApiApp({
+      runtime,
+      lookupStore,
+      jwtVerifier,
+      realtimeBroker: broker,
+    });
+  });
+
+  afterAll(async () => {
+    await broker.shutdown();
+    await runtime.dispose();
+    await runtimeDb.close();
+    await admin.end();
+  });
+
+  test("[control:b15-human-door] [control:b15-doors-api] human-only confirm and reject doors succeed for humans on REST and tRPC, reject agents with 403, and are excluded from MCP", async () => {
+    const createRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(fullAgentToken),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: mainConvId,
+          kind: "decision",
+          requestedStatus: "active",
+          title: "Agent proposed decision",
+          summary: null,
+          body: "Must be human confirmed",
+          tags: ["door-test"],
+          knowledgeDomains: ["api"],
+          sources: [],
+          idempotencyKey: `hd-create-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const createdBody = await createRes.json();
+    expect(isRecord(createdBody) && isRecord(createdBody.record)).toBe(true);
+    if (!isRecord(createdBody) || !isRecord(createdBody.record)) return;
+    const memId = String(createdBody.record.id);
+    expect(createdBody.record.status).toBe("proposed");
+
+    const agentConfirmRest = await app.fetch(
+      new Request("http://localhost/v1/memories/confirm", {
+        method: "POST",
+        headers: headers(fullAgentToken),
+        body: JSON.stringify({
+          memoryId: memId,
+          expectedVersion: 1,
+          expectedReplacedVersion: null,
+          idempotencyKey: `hd-ac-rest-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(agentConfirmRest.status).toBe(403);
+    const agentConfirmErr = await agentConfirmRest.json();
+    expect(agentConfirmErr).toMatchObject({
+      error: { code: "FORBIDDEN" },
+    });
+
+    const agentConfirmTrpc = await callTrpc(
+      fullAgentToken,
+      "memories.confirm",
+      {
+        memoryId: memId,
+        expectedVersion: 1,
+        expectedReplacedVersion: null,
+        idempotencyKey: `hd-ac-trpc-${randomUUID()}`,
+      },
+    );
+    expect(agentConfirmTrpc.status).toBe(403);
+
+    const mcpList = await callMcp(ownerJwt, "tools/list", {});
+    expect(mcpList.status).toBe(200);
+    const listText = JSON.stringify(mcpList.body);
+    expect(listText).not.toContain("confirm_memory");
+    expect(listText).not.toContain("reject_memory");
+
+    const mcpDirectConfirm = await callMcp(ownerJwt, "tools/call", {
+      name: "confirm_memory",
+      arguments: {
+        memoryId: memId,
+        expectedVersion: 1,
+        expectedReplacedVersion: null,
+        idempotencyKey: `hd-mcp-${randomUUID()}`,
+      },
+    });
+    expect(JSON.stringify(mcpDirectConfirm.body)).toContain("INVALID_INPUT");
+
+    const humanConfirmRest = await app.fetch(
+      new Request("http://localhost/v1/memories/confirm", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          memoryId: memId,
+          expectedVersion: 1,
+          expectedReplacedVersion: null,
+          idempotencyKey: `hd-hc-rest-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(humanConfirmRest.status).toBe(200);
+    const confirmedBody = await humanConfirmRest.json();
+    expect(
+      isRecord(confirmedBody) &&
+        isRecord(confirmedBody.record) &&
+        confirmedBody.record.status === "active",
+    ).toBe(true);
+
+    const staleUpdate = await app.fetch(
+      new Request("http://localhost/v1/memories/update", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          memoryId: memId,
+          expectedVersion: 1,
+          title: "Stale edit",
+          idempotencyKey: `hd-stale-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(staleUpdate.status).toBe(409);
+    const staleBody = await staleUpdate.json();
+    expect(staleBody).toMatchObject({
+      error: {
+        code: "MEMORY_VERSION_CONFLICT",
+        details: { memoryId: memId, currentVersion: 2 },
+      },
+    });
+
+    const missingGet = await app.fetch(
+      new Request(
+        `http://localhost/v1/memories/detail?memoryId=${randomUUID()}`,
+        {
+          method: "GET",
+          headers: headers(ownerJwt),
+        },
+      ),
+    );
+    expect(missingGet.status).toBe(404);
+    expect(await missingGet.json()).toMatchObject({
+      error: { code: "MEMORY_UNAVAILABLE" },
+    });
+
+    const create2 = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(fullAgentToken),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: mainConvId,
+          kind: "decision",
+          requestedStatus: "active",
+          title: "Decision to reject",
+          summary: null,
+          body: null,
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `hd-rej-c-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(create2.status).toBe(201);
+    const c2Body = await create2.json();
+    if (!isRecord(c2Body) || !isRecord(c2Body.record)) return;
+    const mem2Id = String(c2Body.record.id);
+
+    const rejectTrpc = await callTrpc(ownerJwt, "memories.reject", {
+      memoryId: mem2Id,
+      expectedVersion: 1,
+      note: "Not agreed",
+      idempotencyKey: `hd-rej-ok-${randomUUID()}`,
+    });
+    expect(rejectTrpc.status).toBe(200);
+  });
+
+  test("[control:b15-write-scopes] enforces alsoRequires memory:read on all memory write doors and messages:read on extract across REST, tRPC, and MCP", async () => {
+    const msgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          idempotencyKey: `ws-msg-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Fact: Write scope source" }],
+        }),
+      }),
+    );
+    expect(msgRes.status).toBe(201);
+    const msgBody = await msgRes.json();
+    if (!isRecord(msgBody)) return;
+    const msgId = String(msgBody.id);
+
+    const countRows = async () => {
+      const [r, v, u] = await Promise.all([
+        admin<
+          { readonly c: string }[]
+        >`select count(*)::text as c from public.memory_records where workspace_id = ${wsId}::uuid`,
+        admin<
+          { readonly c: string }[]
+        >`select count(*)::text as c from public.memory_versions where workspace_id = ${wsId}::uuid`,
+        admin<
+          { readonly c: string }[]
+        >`select count(*)::text as c from private.ai_usage_events where workspace_id = ${wsId}::uuid`,
+      ]);
+      return {
+        r: Number(r[0]?.c ?? "0"),
+        v: Number(v[0]?.c ?? "0"),
+        u: Number(u[0]?.c ?? "0"),
+      };
+    };
+
+    const seedRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: mainConvId,
+          kind: "fact",
+          requestedStatus: "active",
+          title: "Seed for scope checks",
+          summary: null,
+          body: null,
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `ws-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedRes.status).toBe(201);
+    const seedBody = await seedRes.json();
+    if (!isRecord(seedBody) || !isRecord(seedBody.record)) return;
+    const seedMemId = String(seedBody.record.id);
+
+    const beforeDenied = await countRows();
+    for (const deniedToken of [writeOnlyToken, readOnlyToken] as const) {
+      const restCreate = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(deniedToken),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: mainConvId,
+            kind: "fact",
+            requestedStatus: "active",
+            title: "Denied create",
+            summary: null,
+            body: null,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `ws-den-c-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(restCreate.status).toBe(403);
+
+      const trpcUpdate = await callTrpc(deniedToken, "memories.update", {
+        memoryId: seedMemId,
+        expectedVersion: 1,
+        title: "Denied update",
+        idempotencyKey: `ws-den-u-${randomUUID()}`,
+      });
+      expect(trpcUpdate.status).toBe(403);
+
+      const mcpDispute = await callMcp(deniedToken, "tools/call", {
+        name: "dispute_memory",
+        arguments: {
+          memoryId: seedMemId,
+          expectedVersion: 1,
+          reason: "Denied dispute",
+          idempotencyKey: `ws-den-d-${randomUUID()}`,
+        },
+      });
+      expect(JSON.stringify(mcpDispute.body)).toContain("FORBIDDEN");
+
+      const restExtract = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(deniedToken),
+          body: JSON.stringify({
+            conversationId: mainConvId,
+            scope: "conversation",
+            messageIds: [msgId],
+            idempotencyKey: `ws-den-e-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(restExtract.status).toBe(403);
+    }
+    expect(await countRows()).toEqual(beforeDenied);
+
+    const twoScopeList = await callMcp(twoScopeToken, "tools/list", {});
+    const twoTools =
+      isRecord(twoScopeList.body) &&
+      isRecord(twoScopeList.body.result) &&
+      Array.isArray(twoScopeList.body.result.tools)
+        ? twoScopeList.body.result.tools
+            .map((t) =>
+              isRecord(t) && typeof t.name === "string" ? t.name : "",
+            )
+            .filter((n) => n.includes("memor"))
+        : [];
+    expect(twoTools).toHaveLength(11);
+    expect(twoTools).not.toContain("extract_memory_candidates");
+
+    const twoCreate = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(twoScopeToken),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: mainConvId,
+          kind: "fact",
+          requestedStatus: "active",
+          title: "Two scope allowed",
+          summary: null,
+          body: null,
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `ws-2s-c-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(twoCreate.status).toBe(201);
+
+    const twoExtract = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(twoScopeToken),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `ws-2s-e-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(twoExtract.status).toBe(403);
+
+    const threeScopeList = await callMcp(fullAgentToken, "tools/list", {});
+    const threeTools =
+      isRecord(threeScopeList.body) &&
+      isRecord(threeScopeList.body.result) &&
+      Array.isArray(threeScopeList.body.result.tools)
+        ? threeScopeList.body.result.tools
+            .map((t) =>
+              isRecord(t) && typeof t.name === "string" ? t.name : "",
+            )
+            .filter((n) => n.includes("memor"))
+        : [];
+    expect(threeTools).toHaveLength(12);
+    expect(threeTools).toContain("extract_memory_candidates");
+
+    const threeExtract = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(fullAgentToken),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `ws-3s-e-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(threeExtract.status).toBe(201);
+
+    const faultKey = `ws-fault-${randomUUID()}`;
+    let injectEncodingFault = true;
+    const faultApp = createApiApp({
+      runtime: {
+        ...runtime,
+        async runCreateMemory(principal, input) {
+          const result = await runtime.runCreateMemory(principal, input);
+          if (injectEncodingFault) {
+            injectEncodingFault = false;
+            throw new Error("simulated post-commit encoding fault");
+          }
+          return result;
+        },
+      },
+      lookupStore,
+      jwtVerifier: createJoseJwtVerifier({
+        mode: "jwks",
+        issuer: TEST_ISSUER,
+        audience: TEST_AUDIENCE,
+        jwks: { keys: [] },
+      }),
+    });
+    const faultBody = JSON.stringify({
+      scope: "conversation",
+      conversationId: mainConvId,
+      kind: "fact",
+      requestedStatus: "active",
+      title: "Faulted encode then replay",
+      summary: null,
+      body: null,
+      tags: [],
+      knowledgeDomains: [],
+      sources: [],
+      idempotencyKey: faultKey,
+    });
+    const firstFaultRes = await faultApp.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(fullAgentToken),
+        body: faultBody,
+      }),
+    );
+    expect(firstFaultRes.status).toBe(500);
+    const receiptRows = await admin<{ readonly c: string }[]>`
+      select count(*)::text as c
+      from public.memory_versions
+      where workspace_id = ${wsId}::uuid
+        and idempotency_key = ${faultKey}
+    `;
+    expect(Number(receiptRows[0]?.c ?? "0")).toBe(1);
+    const retryAfterFault = await faultApp.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(fullAgentToken),
+        body: faultBody,
+      }),
+    );
+    expect(retryAfterFault.status).toBe(201);
+    const replayJson = await retryAfterFault.json();
+    expect(isRecord(replayJson) && replayJson.replayed === true).toBe(true);
+  });
+
+  test("[control:b15-search-filters] enforces identical search filter semantics across REST, tRPC, and MCP", async () => {
+    const token = `flt${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+    const cRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "workspace",
+          kind: "fact",
+          requestedStatus: "active",
+          title: `Filter match ${token}`,
+          summary: null,
+          body: null,
+          tags: ["alpha", "beta"],
+          knowledgeDomains: ["infra"],
+          sources: [],
+          idempotencyKey: `flt-c-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(cRes.status).toBe(201);
+
+    const restComma = await app.fetch(
+      new Request(
+        `http://localhost/v1/memories/search?text=${token}&tags=alpha,beta`,
+        { method: "GET", headers: headers(fullAgentToken) },
+      ),
+    );
+    const restRepeated = await app.fetch(
+      new Request(
+        `http://localhost/v1/memories/search?text=${token}&tags=alpha&tags=beta`,
+        { method: "GET", headers: headers(fullAgentToken) },
+      ),
+    );
+    const trpcTags = await callTrpc(
+      fullAgentToken,
+      "memories.search",
+      { text: token, tags: ["alpha", "beta"] },
+      "GET",
+    );
+    const mcpTags = await callMcp(fullAgentToken, "tools/call", {
+      name: "search_memories",
+      arguments: { text: token, tags: ["alpha", "beta"] },
+    });
+    expect(restComma.status).toBe(200);
+    expect(restRepeated.status).toBe(200);
+    expect(trpcTags.status).toBe(200);
+    expect(mcpTags.status).toBe(200);
+    const commaJson = await restComma.json();
+    const repJson = await restRepeated.json();
+    expect(commaJson).toEqual(repJson);
+
+    const restEmpty = await app.fetch(
+      new Request(
+        `http://localhost/v1/memories/search?text=${token}&statuses=`,
+        { method: "GET", headers: headers(fullAgentToken) },
+      ),
+    );
+    const trpcEmpty = await callTrpc(
+      fullAgentToken,
+      "memories.search",
+      { text: token, statuses: [] },
+      "GET",
+    );
+    const mcpEmpty = await callMcp(fullAgentToken, "tools/call", {
+      name: "search_memories",
+      arguments: { text: token, statuses: [] },
+    });
+    expect(restEmpty.status).toBe(400);
+    expect(trpcEmpty.status).toBe(400);
+    expect(JSON.stringify(mcpEmpty.body)).toContain("INVALID_INPUT");
+
+    const restBadEnum = await app.fetch(
+      new Request(
+        `http://localhost/v1/memories/search?text=${token}&kinds=bogus`,
+        { method: "GET", headers: headers(fullAgentToken) },
+      ),
+    );
+    const trpcBadEnum = await callTrpc(
+      fullAgentToken,
+      "memories.search",
+      { text: token, kinds: ["bogus"] },
+      "GET",
+    );
+    expect(restBadEnum.status).toBe(400);
+    expect(trpcBadEnum.status).toBe(400);
+
+    const overLongText = "a".repeat(257);
+    const restOverLong = await app.fetch(
+      new Request(`http://localhost/v1/memories/search?text=${overLongText}`, {
+        method: "GET",
+        headers: headers(fullAgentToken),
+      }),
+    );
+    const trpcOverLong = await callTrpc(
+      fullAgentToken,
+      "memories.search",
+      { text: overLongText },
+      "GET",
+    );
+    expect(restOverLong.status).toBe(400);
+    expect(trpcOverLong.status).toBe(400);
+  });
+
+  test("[control:b15-realtime] enforces 7-principal memory.updated visibility, scope gating, and M18 queued pull re-check during in-flight heartbeat", async () => {
+    const memReadOnlyStream = await app.fetch(
+      new Request("http://localhost/v1/realtime/events", {
+        method: "GET",
+        headers: headers(memReadOnlyToken),
+      }),
+    );
+    expect(memReadOnlyStream.status).toBe(403);
+    expect(await memReadOnlyStream.json()).toMatchObject({
+      error: { code: "FORBIDDEN", message: "missing messages:read scope" },
+    });
+
+    const issueHumanStream = async (jwt: string) => {
+      const ticketRes = await app.fetch(
+        new Request("http://localhost/v1/realtime/tickets", {
+          method: "POST",
+          headers: headers(jwt),
+          body: JSON.stringify({}),
+        }),
+      );
+      expect(ticketRes.status).toBe(201);
+      const tBody = await ticketRes.json();
+      if (!isRecord(tBody) || typeof tBody.ticket !== "string") {
+        throw new Error("missing stream ticket");
+      }
+      const abort = new AbortController();
+      const res = await app.fetch(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${tBody.ticket}`,
+            "x-nech-workspace-id": wsId,
+          },
+          signal: abort.signal,
+        }),
+      );
+      expect(res.status).toBe(200);
+      const col = collectSse(res);
+      await col.waitFor((evts) => evts.some((e) => e.event === "ready"));
+      return { col, abort };
+    };
+
+    const openBearerStream = async (tok: string) => {
+      const abort = new AbortController();
+      const res = await app.fetch(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: headers(tok),
+          signal: abort.signal,
+        }),
+      );
+      expect(res.status).toBe(200);
+      const col = collectSse(res);
+      await col.waitFor((evts) => evts.some((e) => e.event === "ready"));
+      return { col, abort };
+    };
+
+    const ownerStream = await issueHumanStream(ownerJwt);
+    const adminStream = await issueHumanStream(adminJwt);
+    const memberStream = await issueHumanStream(memberJwt);
+    const fullAgentStream = await openBearerStream(fullAgentToken);
+    const msgOnlyStream = await openBearerStream(msgOnlyToken);
+    const contactStream = await openBearerStream(contactToken);
+
+    try {
+      const personalRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "personal",
+            kind: "fact",
+            requestedStatus: "active",
+            title: "Owner personal realtime",
+            summary: null,
+            body: null,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `rt-pers-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(personalRes.status).toBe(201);
+      const pBody = await personalRes.json();
+      const pMemId =
+        isRecord(pBody) && isRecord(pBody.record)
+          ? String(pBody.record.id)
+          : "";
+
+      await ownerStream.col.waitFor((evts) =>
+        evts.some(
+          (e) =>
+            e.event === "memory.updated" &&
+            isRecord(e.data) &&
+            e.data.memoryId === pMemId,
+        ),
+      );
+
+      const secondConvMem = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: secondConvId,
+            kind: "fact",
+            requestedStatus: "active",
+            title: "Second channel realtime",
+            summary: null,
+            body: null,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `rt-sec-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(secondConvMem.status).toBe(201);
+      const sBody = await secondConvMem.json();
+      const sMemId =
+        isRecord(sBody) && isRecord(sBody.record)
+          ? String(sBody.record.id)
+          : "";
+
+      const wsMem = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "workspace",
+            kind: "fact",
+            requestedStatus: "active",
+            title: "Workspace realtime",
+            summary: null,
+            body: null,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `rt-ws-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(wsMem.status).toBe(201);
+      const wBody = await wsMem.json();
+      const wMemId =
+        isRecord(wBody) && isRecord(wBody.record)
+          ? String(wBody.record.id)
+          : "";
+
+      const sentinelMsg = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: mainConvId,
+            idempotencyKey: `rt-sent-${randomUUID()}`,
+            blocks: [{ type: "text", text: "Realtime flush sentinel" }],
+          }),
+        }),
+      );
+      expect(sentinelMsg.status).toBe(201);
+      const sentBody = await sentinelMsg.json();
+      const sentMsgId = isRecord(sentBody) ? String(sentBody.id) : "";
+
+      const otherWsMemId = randomUUID();
+      broker.injectNotification(
+        JSON.stringify({
+          t: "memory.updated",
+          w: otherWsId,
+          m: otherWsMemId,
+          s: "w",
+        }),
+      );
+
+      for (const s of [
+        ownerStream,
+        adminStream,
+        memberStream,
+        fullAgentStream,
+        msgOnlyStream,
+        contactStream,
+      ] as const) {
+        await s.col.waitFor((evts) =>
+          evts.some(
+            (e) =>
+              e.event === "message.created" &&
+              isRecord(e.data) &&
+              e.data.messageId === sentMsgId,
+          ),
+        );
+      }
+
+      const memIdsOf = (evts: readonly ParsedSseEvent[]): string[] =>
+        evts
+          .filter((e) => e.event === "memory.updated" && isRecord(e.data))
+          .map((e) => (isRecord(e.data) ? String(e.data.memoryId) : ""));
+
+      expect(memIdsOf(ownerStream.col.events)).toContain(pMemId);
+      expect(memIdsOf(ownerStream.col.events)).toContain(sMemId);
+      expect(memIdsOf(ownerStream.col.events)).toContain(wMemId);
+      expect(memIdsOf(ownerStream.col.events)).not.toContain(otherWsMemId);
+
+      expect(memIdsOf(adminStream.col.events)).not.toContain(pMemId);
+      expect(memIdsOf(adminStream.col.events)).not.toContain(sMemId);
+      expect(memIdsOf(adminStream.col.events)).toContain(wMemId);
+
+      expect(memIdsOf(memberStream.col.events)).not.toContain(pMemId);
+      expect(memIdsOf(memberStream.col.events)).toContain(sMemId);
+      expect(memIdsOf(memberStream.col.events)).toContain(wMemId);
+
+      expect(memIdsOf(fullAgentStream.col.events)).not.toContain(pMemId);
+      expect(memIdsOf(fullAgentStream.col.events)).toContain(sMemId);
+      expect(memIdsOf(fullAgentStream.col.events)).toContain(wMemId);
+
+      expect(memIdsOf(msgOnlyStream.col.events)).toHaveLength(0);
+      expect(memIdsOf(contactStream.col.events)).toHaveLength(0);
+    } finally {
+      for (const s of [
+        ownerStream,
+        adminStream,
+        memberStream,
+        fullAgentStream,
+        msgOnlyStream,
+        contactStream,
+      ] as const) {
+        s.abort.abort();
+        await s.col.cancel();
+      }
+    }
+
+    const runM18BackpressureRace = async (
+      mode:
+        "conv-revoke-with-hb" | "scope-revoke-with-hb" | "scope-revoke-no-hb",
+    ): Promise<void> => {
+      const m18PartId = randomUUID();
+      const m18ConnId = randomUUID();
+      const m18CredId = randomUUID();
+      const m18Token = `nech_pat_m18_${randomBytes(12).toString("hex")}`;
+      await admin`
+        insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+        values (${m18PartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, ${`M18 ${mode}`})
+      `;
+      await admin`
+        insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url)
+        values (${m18ConnId}::uuid, ${wsId}::uuid, ${m18PartId}::uuid, 'mcp', 'chatgpt', null)
+      `;
+      await admin`
+        insert into private.credentials (
+          id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes
+        ) values (
+          ${m18CredId}::uuid, ${wsId}::uuid, ${m18PartId}::uuid, ${m18ConnId}::uuid,
+          null, 'machine', ${hashBearerToken(m18Token)},
+          array['messages:read', 'memory:read']::text[]
+        )
+      `;
+      await admin`
+        insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+          (${wsId}::uuid, ${mainConvId}::uuid, ${m18PartId}::uuid, 'member'),
+          (${wsId}::uuid, ${secondConvId}::uuid, ${m18PartId}::uuid, 'member')
+      `;
+
+      let pauseNextHeartbeat = false;
+      const hbReadActive = Promise.withResolvers<void>();
+      const releaseHb = Promise.withResolvers<void>();
+      const queuedVerified = Promise.withResolvers<void>();
+      let verifyCount = 0;
+
+      const m18Broker = createRealtimeBroker({
+        rlsDb: runtimeDb,
+        lookupStore,
+        coalesceMs: 10,
+        heartbeatMs: mode === "scope-revoke-no-hb" ? 60_000 : 40,
+        verifyAccess: async (
+          db: RlsDb,
+          principal: ParticipantPrincipal,
+          conversationIds: readonly ConversationId[],
+        ): Promise<
+          import("@nech/auth").Result<VerifiedRealtimeAccess, StorageFailure>
+        > => {
+          verifyCount += 1;
+          const result = await verifyRealtimeAccess(
+            db,
+            principal,
+            conversationIds,
+          );
+          if (verifyCount === 2) {
+            queuedVerified.resolve();
+          } else if (pauseNextHeartbeat) {
+            pauseNextHeartbeat = false;
+            hbReadActive.resolve();
+            await releaseHb.promise;
+          }
+          return result;
+        },
+      });
+      m18Broker.setListenerReadyForTest(true);
+
+      const abort = new AbortController();
+      try {
+        const res = await m18Broker.handleStreamRequest(
+          new Request("http://localhost/v1/realtime/events", {
+            method: "GET",
+            headers: headers(m18Token),
+            signal: abort.signal,
+          }),
+        );
+        expect(res.status).toBe(200);
+        const reader = res.body?.getReader();
+        if (reader === undefined) throw new Error("missing stream body");
+
+        const secretMemId = randomUUID();
+        m18Broker.injectNotification(
+          JSON.stringify({
+            t: "memory.updated",
+            w: wsId,
+            m: secretMemId,
+            s: "c",
+            c: secondConvId,
+          }),
+        );
+        await queuedVerified.promise;
+        await Bun.sleep(20);
+
+        if (mode !== "scope-revoke-no-hb") {
+          pauseNextHeartbeat = true;
+          await hbReadActive.promise;
+        }
+
+        if (mode === "conv-revoke-with-hb") {
+          await admin`
+            update public.conversation_members
+            set revoked_at = now()
+            where workspace_id = ${wsId}::uuid
+              and conversation_id = ${secondConvId}::uuid
+              and participant_id = ${m18PartId}::uuid
+          `;
+        } else {
+          await admin`
+            update private.credentials
+            set scopes = array['messages:read']::text[]
+            where id = ${m18CredId}::uuid
+          `;
+        }
+
+        const decoder = new TextDecoder();
+        const collected: ParsedSseEvent[] = [];
+        let buf = "";
+        const parseChunk = (bytes: Uint8Array): void => {
+          buf += decoder.decode(bytes, { stream: true });
+          let idx = buf.indexOf("\n\n");
+          while (idx !== -1) {
+            const block = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            idx = buf.indexOf("\n\n");
+            let ev = "message";
+            let data = "";
+            for (const line of block.split("\n")) {
+              if (line.startsWith("event:")) ev = line.slice(6).trim();
+              else if (line.startsWith("data:")) data += line.slice(5).trim();
+            }
+            if (data !== "") {
+              try {
+                collected.push({ event: ev, data: JSON.parse(data) });
+              } catch {
+                collected.push({ event: ev, data });
+              }
+            }
+          }
+        };
+
+        const firstChunk = await reader.read();
+        if (!firstChunk.done && firstChunk.value !== undefined) {
+          parseChunk(firstChunk.value);
+        }
+        const pullPromise = reader.read();
+        await Bun.sleep(25);
+        if (mode !== "scope-revoke-no-hb") {
+          releaseHb.resolve();
+        }
+
+        const followMsgId = randomUUID();
+        m18Broker.injectNotification(
+          JSON.stringify({
+            t: "message.created",
+            w: wsId,
+            c: mainConvId,
+            m: followMsgId,
+            s: "1",
+          }),
+        );
+
+        const secondChunk = await pullPromise;
+        if (!secondChunk.done && secondChunk.value !== undefined) {
+          parseChunk(secondChunk.value);
+        }
+
+        const deadline = Date.now() + 2500;
+        while (
+          Date.now() < deadline &&
+          !collected.some(
+            (e) =>
+              e.event === "message.created" &&
+              isRecord(e.data) &&
+              e.data.messageId === followMsgId,
+          )
+        ) {
+          const next = await Promise.race([
+            reader.read(),
+            Bun.sleep(100).then(() => ({
+              done: false as const,
+              value: undefined,
+            })),
+          ]);
+          if (next.done) break;
+          if (next.value !== undefined) parseChunk(next.value);
+        }
+
+        expect(
+          collected.some(
+            (e) =>
+              e.event === "message.created" &&
+              isRecord(e.data) &&
+              e.data.messageId === followMsgId,
+          ),
+        ).toBe(true);
+        expect(
+          collected.some(
+            (e) =>
+              e.event === "memory.updated" &&
+              isRecord(e.data) &&
+              e.data.memoryId === secretMemId,
+          ),
+        ).toBe(false);
+
+        abort.abort();
+        await reader.cancel().catch(() => {});
+      } finally {
+        releaseHb.resolve();
+        await m18Broker.shutdown();
+      }
+    };
+
+    await runM18BackpressureRace("conv-revoke-with-hb");
+    await runM18BackpressureRace("scope-revoke-with-hb");
+    await runM18BackpressureRace("scope-revoke-no-hb");
+  }, 20000);
+});

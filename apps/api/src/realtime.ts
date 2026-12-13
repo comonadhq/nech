@@ -221,7 +221,8 @@ type RequiredRealtimeScope =
   | "requests:read"
   | "artefacts:read"
   | "handoffs:read"
-  | "knowledge:read";
+  | "knowledge:read"
+  | "memory:read";
 
 interface OutboundSseFrame {
   readonly frame: string;
@@ -751,6 +752,11 @@ export function createRealtimeBroker(
               sub.principal.kind !== "external-contact" &&
               verified.value.canReadKnowledge
             );
+          case "memory:read":
+            return (
+              sub.principal.kind !== "external-contact" &&
+              verified.value.canReadMemory
+            );
           default: {
             const unhandled: never = scope;
             return unhandled;
@@ -936,6 +942,54 @@ export function createRealtimeBroker(
               );
             }
             break;
+          case "memory.updated":
+            if (
+              sub.principal.kind !== "external-contact" &&
+              verified.value.canReadMemory
+            ) {
+              if (evt.s === "p") {
+                if (evt.p === sub.participantId) {
+                  enqueueFrame(
+                    sub,
+                    formatSseFrame("memory.updated", {
+                      workspaceId: evt.w,
+                      memoryId: evt.m,
+                      scope: "personal",
+                      conversationId: null,
+                    }),
+                    null,
+                    "memory:read",
+                  );
+                }
+              } else if (evt.s === "c") {
+                if (verified.value.allowed.has(evt.c)) {
+                  enqueueFrame(
+                    sub,
+                    formatSseFrame("memory.updated", {
+                      workspaceId: evt.w,
+                      memoryId: evt.m,
+                      scope: "conversation",
+                      conversationId: evt.c,
+                    }),
+                    evt.c,
+                    "memory:read",
+                  );
+                }
+              } else {
+                enqueueFrame(
+                  sub,
+                  formatSseFrame("memory.updated", {
+                    workspaceId: evt.w,
+                    memoryId: evt.m,
+                    scope: "workspace",
+                    conversationId: null,
+                  }),
+                  null,
+                  "memory:read",
+                );
+              }
+            }
+            break;
           case "auth.participant":
           case "auth.connection":
           case "auth.contact":
@@ -1032,9 +1086,26 @@ export function createRealtimeBroker(
     }
 
     for (const sub of wsSubs) {
+      if (event.t === "memory.updated") {
+        if (sub.principal.kind === "external-contact") {
+          continue;
+        }
+        if (event.s === "p" && event.p !== sub.participantId) {
+          continue;
+        }
+        if (
+          sub.scopedConversationId !== null &&
+          (event.s !== "c" || sub.scopedConversationId !== event.c)
+        ) {
+          continue;
+        }
+        pushPendingNotification(sub, event);
+        scheduleCoalescedFlush(sub);
+        continue;
+      }
       if (
         sub.scopedConversationId !== null &&
-        sub.scopedConversationId !== event.c
+        (!("c" in event) || sub.scopedConversationId !== event.c)
       ) {
         continue;
       }
@@ -1523,6 +1594,17 @@ export function createRealtimeBroker(
           }
         },
         pull() {
+          if (
+            !sub.resyncPending &&
+            sub.outboundQueue.some(
+              (item) =>
+                item.conversationId !== null || item.requiredScope !== null,
+            )
+          ) {
+            sub.pendingAuthCheck = true;
+            void flushPending(sub);
+            return;
+          }
           drainOutboundQueue(sub);
         },
         cancel() {

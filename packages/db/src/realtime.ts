@@ -7,6 +7,7 @@ import {
   parseCredentialId,
   parseHandoffId,
   parseKnowledgeRequestId,
+  parseMemoryId,
   parseMessageId,
   parseParticipantId,
   parseRequestId,
@@ -20,6 +21,7 @@ import {
   type CredentialLookupStore,
   type HandoffId,
   type KnowledgeRequestId,
+  type MemoryId,
   type MessageId,
   type ParticipantId,
   type ParticipantPrincipal,
@@ -117,6 +119,26 @@ export type RealtimeNotification =
       readonly k: KnowledgeRequestId;
     }
   | {
+      readonly t: "memory.updated";
+      readonly w: WorkspaceId;
+      readonly m: MemoryId;
+      readonly s: "p";
+      readonly p: ParticipantId;
+    }
+  | {
+      readonly t: "memory.updated";
+      readonly w: WorkspaceId;
+      readonly m: MemoryId;
+      readonly s: "c";
+      readonly c: ConversationId;
+    }
+  | {
+      readonly t: "memory.updated";
+      readonly w: WorkspaceId;
+      readonly m: MemoryId;
+      readonly s: "w";
+    }
+  | {
       readonly t: "auth.participant";
       readonly w: WorkspaceId;
       readonly p: ParticipantId;
@@ -167,6 +189,7 @@ export interface VerifiedRealtimeAccess {
   readonly canReadArtefacts: boolean;
   readonly canReadHandoffs: boolean;
   readonly canReadKnowledge: boolean;
+  readonly canReadMemory: boolean;
 }
 
 export interface RealtimeListenerConfig {
@@ -540,6 +563,111 @@ export function parseRealtimeNotification(
         },
       };
     }
+    case "memory.updated": {
+      const w = readStringField(parsed, "w");
+      const m = readStringField(parsed, "m");
+      const s = readStringField(parsed, "s");
+      if (w === undefined || m === undefined || s === undefined) {
+        return { ok: false, error: "invalid fields on memory.updated event" };
+      }
+      const parsedW = parseWorkspaceId(w);
+      const parsedM = parseMemoryId(m);
+      if (!parsedW.ok || !parsedM.ok) {
+        return { ok: false, error: "invalid UUIDs on memory.updated event" };
+      }
+      if (s === "p") {
+        if (
+          Object.keys(parsed).length !== 5 ||
+          !hasOnlyKeys(parsed, new Set(["t", "w", "m", "s", "p"]))
+        ) {
+          return {
+            ok: false,
+            error: "unexpected fields on personal memory.updated event",
+          };
+        }
+        const p = readStringField(parsed, "p");
+        if (p === undefined) {
+          return {
+            ok: false,
+            error: "missing owner on personal memory.updated event",
+          };
+        }
+        const parsedP = parseParticipantId(p);
+        if (!parsedP.ok) {
+          return {
+            ok: false,
+            error: "invalid owner UUID on personal memory.updated event",
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            t: "memory.updated",
+            w: parsedW.value,
+            m: parsedM.value,
+            s: "p",
+            p: parsedP.value,
+          },
+        };
+      }
+      if (s === "c") {
+        if (
+          Object.keys(parsed).length !== 5 ||
+          !hasOnlyKeys(parsed, new Set(["t", "w", "m", "s", "c"]))
+        ) {
+          return {
+            ok: false,
+            error: "unexpected fields on conversation memory.updated event",
+          };
+        }
+        const c = readStringField(parsed, "c");
+        if (c === undefined) {
+          return {
+            ok: false,
+            error: "missing conversation on conversation memory.updated event",
+          };
+        }
+        const parsedC = parseConversationId(c);
+        if (!parsedC.ok) {
+          return {
+            ok: false,
+            error:
+              "invalid conversation UUID on conversation memory.updated event",
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            t: "memory.updated",
+            w: parsedW.value,
+            m: parsedM.value,
+            s: "c",
+            c: parsedC.value,
+          },
+        };
+      }
+      if (s === "w") {
+        if (
+          Object.keys(parsed).length !== 4 ||
+          !hasOnlyKeys(parsed, new Set(["t", "w", "m", "s"]))
+        ) {
+          return {
+            ok: false,
+            error: "unexpected fields on workspace memory.updated event",
+          };
+        }
+        return {
+          ok: true,
+          value: {
+            t: "memory.updated",
+            w: parsedW.value,
+            m: parsedM.value,
+            s: "w",
+          },
+        };
+      }
+      return { ok: false, error: "invalid scope on memory.updated event" };
+    }
     case "auth.participant": {
       if (!hasOnlyKeys(parsed, new Set(["t", "w", "p"]))) {
         return {
@@ -813,6 +941,7 @@ export async function verifyRealtimeAccess(
         private.has_scope('artefacts:read') as can_read_artefacts,
         private.has_scope('handoffs:read') as can_read_handoffs,
         (private.current_principal_kind() is distinct from 'external-contact' and private.has_scope('knowledge:read')) as can_read_knowledge,
+        (private.current_principal_kind() is distinct from 'external-contact' and private.has_scope('memory:read')) as can_read_memory,
         private.current_credential_expires_at() as credential_expires_at`,
       );
       const status = statusRows[0];
@@ -831,6 +960,7 @@ export async function verifyRealtimeAccess(
             canReadArtefacts: false,
             canReadHandoffs: false,
             canReadKnowledge: false,
+            canReadMemory: false,
           },
         };
       }
@@ -840,6 +970,9 @@ export async function verifyRealtimeAccess(
       const canReadKnowledge =
         principal.kind !== "external-contact" &&
         status.can_read_knowledge === true;
+      const canReadMemory =
+        principal.kind !== "external-contact" &&
+        status.can_read_memory === true;
       const parsedExpiry = parseOptionalDate(status.credential_expires_at);
       if (!parsedExpiry.ok) {
         return {
@@ -861,6 +994,7 @@ export async function verifyRealtimeAccess(
             canReadArtefacts,
             canReadHandoffs,
             canReadKnowledge,
+            canReadMemory,
           },
         };
       }
@@ -893,6 +1027,7 @@ export async function verifyRealtimeAccess(
           canReadArtefacts,
           canReadHandoffs,
           canReadKnowledge,
+          canReadMemory,
         },
       };
     },

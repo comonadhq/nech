@@ -10,9 +10,13 @@ import {
   HandoffService,
   HandoffServiceLive,
   HandoffUnitOfWork,
+  InternalAiPort,
   KnowledgeService,
   KnowledgeServiceLive,
   KnowledgeUnitOfWork,
+  MemoryService,
+  MemoryServiceLive,
+  MemoryUnitOfWork,
   MessagingService,
   MessagingServiceLive,
   OAuthService,
@@ -27,10 +31,12 @@ import {
   RequestService,
   RequestServiceLive,
   RequestUnitOfWork,
+  SemanticSearchPort,
   UnitOfWork,
   WorkspaceBootstrap,
   WorkspaceService,
   WorkspaceServiceLive,
+  type AiModelService,
   type DownloadedArtefactPayload,
   type OAuthAuthorizeValidationOutcome,
   type OAuthAuthorizeValidationRequest,
@@ -80,6 +86,7 @@ import {
   type DestinationPolicyOptions,
   type EditMessageResponse,
   type ExportHandoffResponse,
+  type ExtractMemoriesResponse,
   type FindAgentsResponse,
   type FindKnowledgeSourcesResponse,
   type GetArtefactResponse,
@@ -87,6 +94,7 @@ import {
   type GetHandoffExportResponse,
   type GetHandoffResponse,
   type GetKnowledgeRequestResponse,
+  type GetMemoryResponse,
   type GetParticipantResponse,
   type GetRequestStatusResponse,
   type HandoffOperationFailure,
@@ -106,6 +114,9 @@ import {
   type ListDeliveriesResponse,
   type ListHandoffsResponse,
   type ListKnowledgeRequestsResponse,
+  type ListMemoriesResponse,
+  type ListMemoryConflictsResponse,
+  type ListMemoryVersionsResponse,
   type ListMessageRevisionsResponse,
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
@@ -113,6 +124,9 @@ import {
   type ListWorkspaceInvitesResponse,
   type LoadWorkspaceShellFailure,
   type MarkConversationReadResponse,
+  type MemoryOperationFailure,
+  type MemorySearchResponse,
+  type MemoryWriteResponse,
   type MessageOperationFailure,
   type ParticipantProfileFailure,
   type PostMessageFailure,
@@ -135,6 +149,7 @@ import {
   type SetSigningSecretResponse,
   type TransitionHandoffCommand,
   type TransitionHandoffResponse,
+  type TransitionMemoryCommand,
   type TransitionRequestCommand,
   type TransitionRequestResponse,
   type UpdateConnectionResponse,
@@ -156,6 +171,7 @@ import {
   decodeAnswerKnowledgeInput,
   decodeApproveOAuthInput,
   decodeArchiveChannelInput,
+  decodeArchiveMemoryInput,
   decodeAskHandoffClarificationInput,
   decodeAskKnowledgeInput,
   decodeAskRequestInput,
@@ -165,17 +181,21 @@ import {
   decodeClaimRequestInput,
   decodeCompleteHandoffInput,
   decodeCompleteRequestInput,
+  decodeConfirmMemoryInput,
   decodeCreateChannelInput,
   decodeCreateConnectionInput,
   decodeCreateDirectMessageInput,
   decodeCreateHandoffInput,
+  decodeCreateMemoryInput,
   decodeCreateRequestInput,
   decodeCreateWorkspaceInput,
   decodeDeclineHandoffInput,
   decodeDeclineRequestInput,
   decodeDeleteMessageInput,
+  decodeDisputeMemoryInput,
   decodeEditMessageInput,
   decodeExportHandoffInput,
+  decodeExtractMemoriesInput,
   decodeFailRequestInput,
   decodeFindAgentsInput,
   decodeFindKnowledgeSourcesInput,
@@ -184,6 +204,7 @@ import {
   decodeGetHandoffExportInput,
   decodeGetHandoffInput,
   decodeGetKnowledgeRequestInput,
+  decodeGetMemoryInput,
   decodeGetParticipantInput,
   decodeGetRequestStatusInput,
   decodeInboxPollInput,
@@ -197,6 +218,9 @@ import {
   decodeListDeliveriesInput,
   decodeListHandoffsInput,
   decodeListKnowledgeRequestsInput,
+  decodeListMemoriesInput,
+  decodeListMemoryConflictsInput,
+  decodeListMemoryVersionsInput,
   decodeListMessageRevisionsInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
@@ -209,9 +233,11 @@ import {
   decodePublishChannelInstructionsInput,
   decodeRedeemWorkspaceInviteInput,
   decodeRedriveDeliveriesInput,
+  decodeRejectMemoryInput,
   decodeReleaseRequestInput,
   decodeRemoveConversationMemberInput,
   decodeRenewRequestLeaseInput,
+  decodeResolveMemoryInput,
   decodeRespondToRequestInput,
   decodeReturnHandoffResultInput,
   decodeReturnRequestInput,
@@ -221,12 +247,15 @@ import {
   decodeRevokeSigningSecretInput,
   decodeRevokeWorkspaceInviteInput,
   decodeRotateCredentialInput,
+  decodeSearchMemoriesInput,
   decodeSearchMessagesInput,
   decodeSend,
   decodeSetSigningSecretInput,
+  decodeSupersedeMemoryInput,
   decodeUpdateChannelInput,
   decodeUpdateChannelMemberRoleInput,
   decodeUpdateConnectionInput,
+  decodeUpdateMemoryInput,
   decodeUpdateParticipantProfileInput,
   decodeWorkspaceShellInput,
   encodeAdminCancelRequest,
@@ -247,12 +276,14 @@ import {
   encodeDeletedMessage,
   encodeEditedMessage,
   encodeExportHandoff,
+  encodeExtractMemories,
   encodeFindAgents,
   encodeFindKnowledgeSources,
   encodeGetArtefact,
   encodeGetHandoff,
   encodeGetHandoffExport,
   encodeGetKnowledgeRequest,
+  encodeGetMemory,
   encodeGetParticipant,
   encodeGetRequestStatus,
   encodeInboxPoll,
@@ -264,11 +295,15 @@ import {
   encodeListDeliveries,
   encodeListHandoffs,
   encodeListKnowledgeRequests,
+  encodeListMemories,
+  encodeListMemoryConflicts,
+  encodeListMemoryVersions,
   encodeListMessageRevisions,
   encodeListRequests,
   encodeListSigningSecrets,
   encodeListThreadMessages,
   encodeMarkConversationRead,
+  encodeMemoryWrite,
   encodePosted,
   encodePreviewWorkspaceInvite,
   encodePublishedArtefact,
@@ -282,6 +317,7 @@ import {
   encodeRevokedSigningSecret,
   encodeRevokedWorkspaceInvite,
   encodeRotatedCredential,
+  encodeSearchMemories,
   encodeSearchMessages,
   encodeSetSigningSecret,
   encodeTransitionHandoff,
@@ -293,6 +329,7 @@ import {
   listConnectionsContract,
   listWorkspaceInvitesContract,
 } from "./contracts";
+import { makeInternalAiLayer } from "./ai-adapter";
 import {
   makeDestinationResolverLayer,
   type DnsLookupFn,
@@ -305,9 +342,11 @@ import {
   makeConnectionUnitOfWorkLayer,
   makeHandoffUnitOfWorkLayer,
   makeKnowledgeUnitOfWorkLayer,
+  makeMemoryUnitOfWorkLayer,
   makeOAuthStoreLayer,
   makeParticipantProfileUnitOfWorkLayer,
   makeRequestUnitOfWorkLayer,
+  makeSemanticSearchLayer,
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
 } from "./rls";
@@ -352,6 +391,9 @@ export type ProcessRuntimeServices =
   | HandoffUnitOfWork
   | ParticipantProfileUnitOfWork
   | KnowledgeUnitOfWork
+  | MemoryUnitOfWork
+  | SemanticSearchPort
+  | InternalAiPort
   | MessagingService
   | WorkspaceService
   | RealtimeService
@@ -361,7 +403,8 @@ export type ProcessRuntimeServices =
   | ArtefactService
   | HandoffService
   | ParticipantProfileService
-  | KnowledgeService;
+  | KnowledgeService
+  | MemoryService;
 
 const unavailableBootstrapLayer: Layer.Layer<WorkspaceBootstrap> =
   Layer.succeed(WorkspaceBootstrap, {
@@ -499,11 +542,37 @@ const unavailableKnowledgeUnitOfWorkLayer: Layer.Layer<KnowledgeUnitOfWork> =
       ),
   });
 
+const unavailableMemoryUnitOfWorkLayer: Layer.Layer<MemoryUnitOfWork> =
+  Layer.succeed(MemoryUnitOfWork, {
+    transaction: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "memory unit of work service unavailable",
+        }),
+      ),
+  });
+
+const unavailableSemanticSearchLayer: Layer.Layer<SemanticSearchPort> =
+  Layer.succeed(SemanticSearchPort, {
+    capabilities: {
+      modes: ["fts"],
+      vectorEnabled: false,
+    },
+    searchMemories: () =>
+      Effect.fail(
+        new StorageUnavailable({
+          reason: "semantic search service unavailable",
+        }),
+      ),
+  });
+
 export interface CreateRlsProcessLayerOptions {
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
   readonly dnsLookup?: DnsLookupFn | undefined;
   readonly artefactObjectStore?: ArtefactObjectStoreClient | undefined;
+  readonly aiModel?: AiModelService | undefined;
+  readonly aiTimeoutMs?: number | undefined;
 }
 
 export function createProcessLayer(
@@ -518,6 +587,9 @@ export function createProcessLayer(
   handoffUnitOfWorkLayer: Layer.Layer<HandoffUnitOfWork> = unavailableHandoffUnitOfWorkLayer,
   participantProfileUnitOfWorkLayer: Layer.Layer<ParticipantProfileUnitOfWork> = unavailableParticipantProfileUnitOfWorkLayer,
   knowledgeUnitOfWorkLayer: Layer.Layer<KnowledgeUnitOfWork> = unavailableKnowledgeUnitOfWorkLayer,
+  memoryUnitOfWorkLayer: Layer.Layer<MemoryUnitOfWork> = unavailableMemoryUnitOfWorkLayer,
+  semanticSearchLayer: Layer.Layer<SemanticSearchPort> = unavailableSemanticSearchLayer,
+  internalAiLayer: Layer.Layer<InternalAiPort> = makeInternalAiLayer(),
 ): Layer.Layer<ProcessRuntimeServices> {
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
@@ -558,6 +630,12 @@ export function createProcessLayer(
     KnowledgeServiceLive,
     knowledgeUnitOfWorkLayer,
   );
+  const memoryDeps = Layer.mergeAll(
+    memoryUnitOfWorkLayer,
+    semanticSearchLayer,
+    internalAiLayer,
+  );
+  const memoryServices = Layer.provideMerge(MemoryServiceLive, memoryDeps);
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
@@ -568,6 +646,7 @@ export function createProcessLayer(
     handoffServices,
     participantProfileServices,
     knowledgeServices,
+    memoryServices,
   );
 }
 
@@ -592,6 +671,12 @@ export function createRlsProcessLayer(
     makeHandoffUnitOfWorkLayer(rlsDb),
     makeParticipantProfileUnitOfWorkLayer(rlsDb),
     makeKnowledgeUnitOfWorkLayer(rlsDb),
+    makeMemoryUnitOfWorkLayer(rlsDb),
+    makeSemanticSearchLayer(rlsDb),
+    makeInternalAiLayer({
+      model: options?.aiModel,
+      timeoutMs: options?.aiTimeoutMs,
+    }),
   );
 }
 
@@ -1143,6 +1228,76 @@ export interface NechProcessRuntime {
   ) => Promise<
     Result<CancelKnowledgeRequestResponse, KnowledgeOperationFailure>
   >;
+  readonly runCreateMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runListMemories: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListMemoriesResponse, MemoryOperationFailure>>;
+  readonly runGetMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetMemoryResponse, MemoryOperationFailure>>;
+  readonly runSearchMemories: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemorySearchResponse, MemoryOperationFailure>>;
+  readonly runUpdateMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runConfirmMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runRejectMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runDisputeMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runResolveMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runSupersedeMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runArchiveMemory: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<MemoryWriteResponse, MemoryOperationFailure>>;
+  readonly runListMemoryVersions: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListMemoryVersionsResponse, MemoryOperationFailure>>;
+  readonly runListMemoryConflicts: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListMemoryConflictsResponse, MemoryOperationFailure>>;
+  readonly runExtractMemories: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ExtractMemoriesResponse, MemoryOperationFailure>>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -1443,6 +1598,28 @@ export function createProcessRuntime(
       principal,
       program,
       "request transition interrupted or failed",
+      options,
+    );
+  };
+
+  const runMemoryTransition = (
+    principal: ParticipantPrincipal,
+    decoded: Effect.Effect<TransitionMemoryCommand, MemoryOperationFailure>,
+    options?: RunInvocationOptions,
+  ): Promise<Result<MemoryWriteResponse, MemoryOperationFailure>> => {
+    const program = decoded.pipe(
+      Effect.flatMap((command) =>
+        Effect.gen(function* () {
+          const memories = yield* MemoryService;
+          return yield* memories.transition(command);
+        }),
+      ),
+      Effect.flatMap(encodeMemoryWrite),
+    );
+    return runTenant(
+      principal,
+      program,
+      "memory transition interrupted or failed",
       options,
     );
   };
@@ -3027,6 +3204,181 @@ export function createProcessRuntime(
         principal,
         program,
         "knowledge request cancel interrupted or failed",
+        options,
+      );
+    },
+
+    runCreateMemory: (principal, rawInput, options) => {
+      const program = decodeCreateMemoryInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const memories = yield* MemoryService;
+            return yield* memories.create(command);
+          }),
+        ),
+        Effect.flatMap(encodeMemoryWrite),
+      );
+      return runTenant(
+        principal,
+        program,
+        "memory creation interrupted or failed",
+        options,
+      );
+    },
+
+    runListMemories: (principal, rawInput, options) => {
+      const program = decodeListMemoriesInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const memories = yield* MemoryService;
+            return yield* memories.list(query);
+          }),
+        ),
+        Effect.flatMap(encodeListMemories),
+      );
+      return runTenant(
+        principal,
+        program,
+        "memory listing interrupted or failed",
+        options,
+      );
+    },
+
+    runGetMemory: (principal, rawInput, options) => {
+      const program = decodeGetMemoryInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const memories = yield* MemoryService;
+            return yield* memories.get(query);
+          }),
+        ),
+        Effect.flatMap(encodeGetMemory),
+      );
+      return runTenant(
+        principal,
+        program,
+        "memory load interrupted or failed",
+        options,
+      );
+    },
+
+    runSearchMemories: (principal, rawInput, options) => {
+      const program = decodeSearchMemoriesInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const memories = yield* MemoryService;
+            return yield* memories.search(query);
+          }),
+        ),
+        Effect.flatMap(encodeSearchMemories),
+      );
+      return runTenant(
+        principal,
+        program,
+        "memory search interrupted or failed",
+        options,
+      );
+    },
+
+    runUpdateMemory: (principal, rawInput, options) =>
+      runMemoryTransition(
+        principal,
+        decodeUpdateMemoryInput(rawInput),
+        options,
+      ),
+
+    runConfirmMemory: (principal, rawInput, options) =>
+      runMemoryTransition(
+        principal,
+        decodeConfirmMemoryInput(rawInput),
+        options,
+      ),
+
+    runRejectMemory: (principal, rawInput, options) =>
+      runMemoryTransition(
+        principal,
+        decodeRejectMemoryInput(rawInput),
+        options,
+      ),
+
+    runDisputeMemory: (principal, rawInput, options) =>
+      runMemoryTransition(
+        principal,
+        decodeDisputeMemoryInput(rawInput),
+        options,
+      ),
+
+    runResolveMemory: (principal, rawInput, options) =>
+      runMemoryTransition(
+        principal,
+        decodeResolveMemoryInput(rawInput),
+        options,
+      ),
+
+    runSupersedeMemory: (principal, rawInput, options) =>
+      runMemoryTransition(
+        principal,
+        decodeSupersedeMemoryInput(rawInput),
+        options,
+      ),
+
+    runArchiveMemory: (principal, rawInput, options) =>
+      runMemoryTransition(
+        principal,
+        decodeArchiveMemoryInput(rawInput),
+        options,
+      ),
+
+    runListMemoryVersions: (principal, rawInput, options) => {
+      const program = decodeListMemoryVersionsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const memories = yield* MemoryService;
+            return yield* memories.listVersions(query);
+          }),
+        ),
+        Effect.flatMap(encodeListMemoryVersions),
+      );
+      return runTenant(
+        principal,
+        program,
+        "memory versions listing interrupted or failed",
+        options,
+      );
+    },
+
+    runListMemoryConflicts: (principal, rawInput, options) => {
+      const program = decodeListMemoryConflictsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const memories = yield* MemoryService;
+            return yield* memories.listConflicts(query);
+          }),
+        ),
+        Effect.flatMap(encodeListMemoryConflicts),
+      );
+      return runTenant(
+        principal,
+        program,
+        "memory conflicts listing interrupted or failed",
+        options,
+      );
+    },
+
+    runExtractMemories: (principal, rawInput, options) => {
+      const program = decodeExtractMemoriesInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const memories = yield* MemoryService;
+            return yield* memories.extract(command);
+          }),
+        ),
+        Effect.flatMap(encodeExtractMemories),
+      );
+      return runTenant(
+        principal,
+        program,
+        "memory extraction interrupted or failed",
         options,
       );
     },

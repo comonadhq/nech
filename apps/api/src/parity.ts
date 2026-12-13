@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { parseMemoryId } from "@nech/auth";
 import {
   isApiErrorCode,
   type ApiErrorCode,
   type DoorName,
+  type MemoryVersionConflictDetailsDto,
   type SendMessageResponseDto,
   type WorkspaceShellResponseDto,
 } from "@nech/contracts";
@@ -20,6 +22,8 @@ export interface DoorParityFixture {
   readonly agentToken: string;
   readonly readOnlyToken: string;
   readonly sendOnlyToken?: string | undefined;
+  readonly memoryWriteOnlyToken?: string | undefined;
+  readonly memoryTwoScopeToken?: string | undefined;
   readonly externalContactToken?: string | undefined;
   readonly preB11AgentToken?: string | undefined;
   readonly requestAssigneeParticipantId?: string | undefined;
@@ -44,6 +48,7 @@ export type DoorNormalizedOutcome<T = SendMessageResponseDto> =
       readonly ok: false;
       readonly code: ApiErrorCode;
       readonly message: string;
+      readonly details?: unknown;
       readonly rawText: string;
     };
 
@@ -68,12 +73,90 @@ export interface DoorParityReport {
   readonly openApiHasB12Paths: boolean;
   readonly openApiHasB13Paths: boolean;
   readonly openApiHasB14Paths: boolean;
+  readonly openApiHasB15Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
+  readonly mcpExcludesHumanTools: boolean;
   readonly mcpScopeFiltered: boolean;
   readonly cases: readonly DoorCaseResult[];
   readonly leakedSentinels: readonly string[];
+}
+
+function parseMemoryVersionConflictDetails(
+  value: unknown,
+): MemoryVersionConflictDetailsDto | undefined {
+  if (!isRecord(value) || Object.keys(value).length !== 2) {
+    return undefined;
+  }
+  const memoryId = value.memoryId;
+  const currentVersion = value.currentVersion;
+  if (
+    typeof memoryId !== "string" ||
+    !parseMemoryId(memoryId).ok ||
+    typeof currentVersion !== "number" ||
+    !Number.isSafeInteger(currentVersion) ||
+    currentVersion < 1
+  ) {
+    return undefined;
+  }
+  return { memoryId, currentVersion };
+}
+
+function normalizeErrorOutcome(
+  code: ApiErrorCode,
+  message: string,
+  rawDetails: unknown,
+  rawText: string,
+): DoorNormalizedOutcome<never> {
+  if (code === "MEMORY_VERSION_CONFLICT") {
+    const details = parseMemoryVersionConflictDetails(rawDetails);
+    if (details === undefined) {
+      return {
+        ok: false,
+        code: "INTERNAL_ERROR",
+        message: "missing conflict details",
+        rawText,
+      };
+    }
+    return {
+      ok: false,
+      code,
+      message,
+      details,
+      rawText,
+    };
+  }
+  return {
+    ok: false,
+    code,
+    message,
+    ...(rawDetails !== undefined ? { details: rawDetails } : {}),
+    rawText,
+  };
+}
+
+function sameJsonValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left === undefined || right === undefined) return false;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((item, idx) => sameJsonValue(item, right[idx]))
+    );
+  }
+  if (isRecord(left) && isRecord(right)) {
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every(
+        (key, idx) =>
+          key === rightKeys[idx] && sameJsonValue(left[key], right[key]),
+      )
+    );
+  }
+  return false;
 }
 
 function isSendMessageResponse(
@@ -155,12 +238,12 @@ async function callRestDoorRaw(
     isApiErrorCode(parsed.error.code) &&
     typeof parsed.error.message === "string"
   ) {
-    return {
-      ok: false,
-      code: parsed.error.code,
-      message: parsed.error.message,
+    return normalizeErrorOutcome(
+      parsed.error.code,
+      parsed.error.message,
+      parsed.error.details,
       rawText,
-    };
+    );
   }
   return {
     ok: false,
@@ -511,6 +594,36 @@ async function callMcpShellDoor(
   };
 }
 
+export function normalizeGenericRestResponse(
+  status: number,
+  ok: boolean,
+  rawText: string,
+): DoorNormalizedOutcome<unknown> {
+  const parsed = parseJsonSafely(rawText);
+  if (ok && parsed !== undefined) {
+    return { ok: true, body: parsed, rawText };
+  }
+  if (
+    isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isApiErrorCode(parsed.error.code) &&
+    typeof parsed.error.message === "string"
+  ) {
+    return normalizeErrorOutcome(
+      parsed.error.code,
+      parsed.error.message,
+      parsed.error.details,
+      rawText,
+    );
+  }
+  return {
+    ok: false,
+    code: "INTERNAL_ERROR",
+    message: `unexpected REST response (${status})`,
+    rawText,
+  };
+}
+
 async function callGenericRestDoor(
   app: Hono,
   method: "GET" | "POST" | "PATCH" | "DELETE",
@@ -545,27 +658,42 @@ async function callGenericRestDoor(
     }),
   );
   const rawText = await res.text();
+  return normalizeGenericRestResponse(res.status, res.ok, rawText);
+}
+
+export function normalizeGenericTrpcResponse(
+  status: number,
+  ok: boolean,
+  rawText: string,
+): DoorNormalizedOutcome<unknown> {
   const parsed = parseJsonSafely(rawText);
-  if (res.ok && parsed !== undefined) {
-    return { ok: true, body: parsed, rawText };
+  if (
+    ok &&
+    isRecord(parsed) &&
+    isRecord(parsed.result) &&
+    "data" in parsed.result
+  ) {
+    return { ok: true, body: parsed.result.data, rawText };
   }
   if (
     isRecord(parsed) &&
     isRecord(parsed.error) &&
-    isApiErrorCode(parsed.error.code) &&
-    typeof parsed.error.message === "string"
+    isRecord(parsed.error.data) &&
+    isRecord(parsed.error.data.apiError) &&
+    isApiErrorCode(parsed.error.data.apiError.code) &&
+    typeof parsed.error.data.apiError.message === "string"
   ) {
-    return {
-      ok: false,
-      code: parsed.error.code,
-      message: parsed.error.message,
+    return normalizeErrorOutcome(
+      parsed.error.data.apiError.code,
+      parsed.error.data.apiError.message,
+      parsed.error.data.apiError.details,
       rawText,
-    };
+    );
   }
   return {
     ok: false,
     code: "INTERNAL_ERROR",
-    message: `unexpected REST response (${res.status})`,
+    message: `unexpected tRPC response (${status})`,
     rawText,
   };
 }
@@ -589,34 +717,64 @@ async function callGenericTrpcDoor(
     }),
   );
   const rawText = await res.text();
+  return normalizeGenericTrpcResponse(res.status, res.ok, rawText);
+}
+
+export function normalizeGenericMcpResponse(
+  status: number,
+  ok: boolean,
+  rawText: string,
+): DoorNormalizedOutcome<unknown> {
   const parsed = parseJsonSafely(rawText);
   if (
-    res.ok &&
-    isRecord(parsed) &&
-    isRecord(parsed.result) &&
-    "data" in parsed.result
-  ) {
-    return { ok: true, body: parsed.result.data, rawText };
-  }
-  if (
+    !ok &&
     isRecord(parsed) &&
     isRecord(parsed.error) &&
-    isRecord(parsed.error.data) &&
-    isRecord(parsed.error.data.apiError) &&
-    isApiErrorCode(parsed.error.data.apiError.code) &&
-    typeof parsed.error.data.apiError.message === "string"
+    isApiErrorCode(parsed.error.code) &&
+    typeof parsed.error.message === "string"
   ) {
-    return {
-      ok: false,
-      code: parsed.error.data.apiError.code,
-      message: parsed.error.data.apiError.message,
+    return normalizeErrorOutcome(
+      parsed.error.code,
+      parsed.error.message,
+      parsed.error.details,
       rawText,
-    };
+    );
+  }
+  if (isRecord(parsed) && isRecord(parsed.result)) {
+    if (parsed.result.isError === true) {
+      const firstContent = Array.isArray(parsed.result.content)
+        ? parsed.result.content[0]
+        : undefined;
+      const errorEnvelope =
+        isRecord(firstContent) && typeof firstContent.text === "string"
+          ? parseJsonSafely(firstContent.text)
+          : undefined;
+      if (
+        isRecord(errorEnvelope) &&
+        isRecord(errorEnvelope.error) &&
+        isApiErrorCode(errorEnvelope.error.code) &&
+        typeof errorEnvelope.error.message === "string" &&
+        parsed.result.structuredContent === undefined
+      ) {
+        return normalizeErrorOutcome(
+          errorEnvelope.error.code,
+          errorEnvelope.error.message,
+          errorEnvelope.error.details,
+          rawText,
+        );
+      }
+    }
+    if (
+      parsed.result.isError !== true &&
+      parsed.result.structuredContent !== undefined
+    ) {
+      return { ok: true, body: parsed.result.structuredContent, rawText };
+    }
   }
   return {
     ok: false,
     code: "INTERNAL_ERROR",
-    message: `unexpected tRPC response (${res.status})`,
+    message: `unexpected MCP response (${status})`,
     rawText,
   };
 }
@@ -646,58 +804,7 @@ async function callGenericMcpDoor(
     }),
   );
   const rawText = await res.text();
-  const parsed = parseJsonSafely(rawText);
-  if (
-    !res.ok &&
-    isRecord(parsed) &&
-    isRecord(parsed.error) &&
-    isApiErrorCode(parsed.error.code) &&
-    typeof parsed.error.message === "string"
-  ) {
-    return {
-      ok: false,
-      code: parsed.error.code,
-      message: parsed.error.message,
-      rawText,
-    };
-  }
-  if (isRecord(parsed) && isRecord(parsed.result)) {
-    if (parsed.result.isError === true) {
-      const firstContent = Array.isArray(parsed.result.content)
-        ? parsed.result.content[0]
-        : undefined;
-      const errorEnvelope =
-        isRecord(firstContent) && typeof firstContent.text === "string"
-          ? parseJsonSafely(firstContent.text)
-          : undefined;
-      if (
-        isRecord(errorEnvelope) &&
-        isRecord(errorEnvelope.error) &&
-        isApiErrorCode(errorEnvelope.error.code) &&
-        typeof errorEnvelope.error.message === "string" &&
-        parsed.result.structuredContent === undefined
-      ) {
-        return {
-          ok: false,
-          code: errorEnvelope.error.code,
-          message: errorEnvelope.error.message,
-          rawText,
-        };
-      }
-    }
-    if (
-      parsed.result.isError !== true &&
-      parsed.result.structuredContent !== undefined
-    ) {
-      return { ok: true, body: parsed.result.structuredContent, rawText };
-    }
-  }
-  return {
-    ok: false,
-    code: "INTERNAL_ERROR",
-    message: `unexpected MCP response (${res.status})`,
-    rawText,
-  };
+  return normalizeGenericMcpResponse(res.status, res.ok, rawText);
 }
 
 async function listMcpToolNames(
@@ -740,10 +847,11 @@ async function listMcpToolNames(
   return names;
 }
 
-function checkErrorParity(
+export function checkErrorParity(
   name: string,
   expectedCode: ApiErrorCode,
   outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome<unknown>>>,
+  expectedDetails?: MemoryVersionConflictDetailsDto,
 ): DoorCaseResult {
   const doors: readonly DoorName[] = ["trpc", "rest", "mcp"];
   const codesMatch = doors.every((door) => {
@@ -751,19 +859,88 @@ function checkErrorParity(
     return !out.ok && out.code === expectedCode;
   });
   const firstMsg = !outcomes.trpc.ok ? outcomes.trpc.message : "";
+  const firstDetails = !outcomes.trpc.ok ? outcomes.trpc.details : undefined;
   const messagesMatch =
     codesMatch &&
     doors.every((door) => {
       const out = outcomes[door];
       return !out.ok && out.message === firstMsg;
     });
+  const requiresDetails = expectedCode === "MEMORY_VERSION_CONFLICT";
+  const detailsMatch =
+    codesMatch &&
+    (!requiresDetails || expectedDetails !== undefined) &&
+    doors.every((door) => {
+      const out = outcomes[door];
+      if (out.ok) return false;
+      if (!sameJsonValue(out.details, firstDetails)) return false;
+      if (expectedDetails !== undefined) {
+        return sameJsonValue(out.details, expectedDetails);
+      }
+      return true;
+    });
   const detail = doors
     .map((door) => {
       const out = outcomes[door];
-      return `${door}=${out.ok ? "OK" : `${out.code}(${out.message})`}`;
+      return `${door}=${out.ok ? "OK" : `${out.code}(${out.message}${out.details !== undefined ? `, details=${JSON.stringify(out.details)}` : ""})`}`;
     })
     .join(", ");
-  return { name, matched: codesMatch && messagesMatch, outcomes, detail };
+  return {
+    name,
+    matched: codesMatch && messagesMatch && detailsMatch,
+    outcomes,
+    detail,
+  };
+}
+
+export function checkHumanErrorParity(
+  name: string,
+  expectedCode: ApiErrorCode,
+  outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome<unknown>>>,
+  expectedDetails?: MemoryVersionConflictDetailsDto,
+): DoorCaseResult {
+  const humanDoors: readonly ("trpc" | "rest")[] = ["trpc", "rest"];
+  const codesMatch = humanDoors.every((door) => {
+    const out = outcomes[door];
+    return !out.ok && out.code === expectedCode;
+  });
+  const firstMsg = !outcomes.trpc.ok ? outcomes.trpc.message : "";
+  const firstDetails = !outcomes.trpc.ok ? outcomes.trpc.details : undefined;
+  const messagesMatch =
+    codesMatch &&
+    humanDoors.every((door) => {
+      const out = outcomes[door];
+      return !out.ok && out.message === firstMsg;
+    });
+  const requiresDetails = expectedCode === "MEMORY_VERSION_CONFLICT";
+  const detailsMatch =
+    codesMatch &&
+    (!requiresDetails || expectedDetails !== undefined) &&
+    humanDoors.every((door) => {
+      const out = outcomes[door];
+      if (out.ok) return false;
+      if (!sameJsonValue(out.details, firstDetails)) return false;
+      if (expectedDetails !== undefined) {
+        return sameJsonValue(out.details, expectedDetails);
+      }
+      return true;
+    });
+  const mcpUnknown =
+    !outcomes.mcp.ok &&
+    outcomes.mcp.code === "INVALID_INPUT" &&
+    outcomes.mcp.message === "unknown tool";
+  const detail = (["trpc", "rest", "mcp"] as const)
+    .map((door) => {
+      const out = outcomes[door];
+      return `${door}=${out.ok ? "OK" : `${out.code}(${out.message}${out.details !== undefined ? `, details=${JSON.stringify(out.details)}` : ""})`}`;
+    })
+    .join(", ");
+  return {
+    name,
+    matched: codesMatch && messagesMatch && detailsMatch && mcpUnknown,
+    outcomes,
+    detail,
+  };
 }
 
 export async function runDoorParitySuite(
@@ -1779,6 +1956,290 @@ export async function runDoorParitySuite(
       );
     });
 
+  const openApiHasHumanParticipantJwtAuth =
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.components) &&
+    isRecord(openApiDoc.components.securitySchemes) &&
+    isRecord(openApiDoc.components.securitySchemes.humanParticipantJwtAuth) &&
+    openApiDoc.components.securitySchemes.humanParticipantJwtAuth.type ===
+      "http" &&
+    openApiDoc.components.securitySchemes.humanParticipantJwtAuth.scheme ===
+      "bearer" &&
+    openApiDoc.components.securitySchemes.humanParticipantJwtAuth
+      .bearerFormat === "JWT";
+
+  const openApiSchemas =
+    isRecord(openApiDoc) &&
+    isRecord(openApiDoc.components) &&
+    isRecord(openApiDoc.components.schemas)
+      ? openApiDoc.components.schemas
+      : undefined;
+  const openApiHasErrorSchemas =
+    openApiSchemas !== undefined &&
+    isRecord(openApiSchemas.ApiError) &&
+    openApiSchemas.ApiError.additionalProperties === false &&
+    isRecord(openApiSchemas.ApiError.properties) &&
+    isRecord(openApiSchemas.ApiError.properties.code) &&
+    Array.isArray(openApiSchemas.ApiError.properties.code.enum) &&
+    !openApiSchemas.ApiError.properties.code.enum.includes(
+      "MEMORY_VERSION_CONFLICT",
+    ) &&
+    openApiSchemas.ApiError.properties.code.enum.includes(
+      "MEMORY_UNAVAILABLE",
+    ) &&
+    openApiSchemas.ApiError.properties.code.enum.includes(
+      "HUMAN_CONFIRMATION_REQUIRED",
+    ) &&
+    isRecord(openApiSchemas.MemoryVersionConflictError) &&
+    openApiSchemas.MemoryVersionConflictError.additionalProperties === false &&
+    isRecord(openApiSchemas.MemoryVersionConflictError.properties) &&
+    isRecord(openApiSchemas.MemoryVersionConflictError.properties.code) &&
+    openApiSchemas.MemoryVersionConflictError.properties.code.const ===
+      "MEMORY_VERSION_CONFLICT" &&
+    isRecord(openApiSchemas.MemoryVersionConflictError.properties.details) &&
+    openApiSchemas.MemoryVersionConflictError.properties.details
+      .additionalProperties === false;
+
+  const hasDisjoint409Schema = (
+    op: Readonly<Record<string, unknown>>,
+  ): boolean => {
+    const responses = isRecord(op.responses) ? op.responses : undefined;
+    const r409 =
+      responses !== undefined && isRecord(responses["409"])
+        ? responses["409"]
+        : undefined;
+    const content =
+      r409 !== undefined && isRecord(r409.content) ? r409.content : undefined;
+    const appJson =
+      content !== undefined && isRecord(content["application/json"])
+        ? content["application/json"]
+        : undefined;
+    const schema =
+      appJson !== undefined && isRecord(appJson.schema)
+        ? appJson.schema
+        : undefined;
+    const branches =
+      schema !== undefined && Array.isArray(schema.oneOf)
+        ? schema.oneOf
+        : undefined;
+    if (branches === undefined || branches.length !== 2) return false;
+    const refs = branches
+      .map((branch) =>
+        isRecord(branch) &&
+        isRecord(branch.properties) &&
+        isRecord(branch.properties.error) &&
+        typeof branch.properties.error.$ref === "string"
+          ? branch.properties.error.$ref
+          : "",
+      )
+      .sort();
+    return (
+      refs[0] === "#/components/schemas/ApiError" &&
+      refs[1] === "#/components/schemas/MemoryVersionConflictError"
+    );
+  };
+
+  const b15ParticipantOps: readonly {
+    readonly path: string;
+    readonly method: "get" | "post";
+    readonly operationId: string;
+    readonly scope: "memory:read" | "memory:write";
+    readonly alsoRequires: readonly string[];
+    readonly mcpTool: string;
+    readonly expects409Union: boolean;
+  }[] = [
+    {
+      path: "/v1/memories",
+      method: "post",
+      operationId: "memories.create",
+      scope: "memory:write",
+      alsoRequires: ["memory:read"],
+      mcpTool: "create_memory",
+      expects409Union: true,
+    },
+    {
+      path: "/v1/memories",
+      method: "get",
+      operationId: "memories.list",
+      scope: "memory:read",
+      alsoRequires: [],
+      mcpTool: "list_memories",
+      expects409Union: false,
+    },
+    {
+      path: "/v1/memories/detail",
+      method: "get",
+      operationId: "memories.get",
+      scope: "memory:read",
+      alsoRequires: [],
+      mcpTool: "get_memory",
+      expects409Union: false,
+    },
+    {
+      path: "/v1/memories/search",
+      method: "get",
+      operationId: "memories.search",
+      scope: "memory:read",
+      alsoRequires: [],
+      mcpTool: "search_memories",
+      expects409Union: false,
+    },
+    {
+      path: "/v1/memories/update",
+      method: "post",
+      operationId: "memories.update",
+      scope: "memory:write",
+      alsoRequires: ["memory:read"],
+      mcpTool: "update_memory",
+      expects409Union: true,
+    },
+    {
+      path: "/v1/memories/dispute",
+      method: "post",
+      operationId: "memories.dispute",
+      scope: "memory:write",
+      alsoRequires: ["memory:read"],
+      mcpTool: "dispute_memory",
+      expects409Union: true,
+    },
+    {
+      path: "/v1/memories/resolve",
+      method: "post",
+      operationId: "memories.resolve",
+      scope: "memory:write",
+      alsoRequires: ["memory:read"],
+      mcpTool: "resolve_memory_dispute",
+      expects409Union: true,
+    },
+    {
+      path: "/v1/memories/supersede",
+      method: "post",
+      operationId: "memories.supersede",
+      scope: "memory:write",
+      alsoRequires: ["memory:read"],
+      mcpTool: "supersede_memory",
+      expects409Union: true,
+    },
+    {
+      path: "/v1/memories/archive",
+      method: "post",
+      operationId: "memories.archive",
+      scope: "memory:write",
+      alsoRequires: ["memory:read"],
+      mcpTool: "archive_memory",
+      expects409Union: true,
+    },
+    {
+      path: "/v1/memories/versions",
+      method: "get",
+      operationId: "memories.listVersions",
+      scope: "memory:read",
+      alsoRequires: [],
+      mcpTool: "list_memory_versions",
+      expects409Union: false,
+    },
+    {
+      path: "/v1/memories/conflicts",
+      method: "get",
+      operationId: "memories.listConflicts",
+      scope: "memory:read",
+      alsoRequires: [],
+      mcpTool: "list_memory_conflicts",
+      expects409Union: false,
+    },
+    {
+      path: "/v1/memories/extract",
+      method: "post",
+      operationId: "memories.extract",
+      scope: "memory:write",
+      alsoRequires: ["memory:read", "messages:read"],
+      mcpTool: "extract_memory_candidates",
+      expects409Union: true,
+    },
+  ];
+
+  const b15HumanOps: readonly {
+    readonly path: string;
+    readonly operationId: string;
+  }[] = [
+    { path: "/v1/memories/confirm", operationId: "memories.confirm" },
+    { path: "/v1/memories/reject", operationId: "memories.reject" },
+  ];
+
+  const handoffCreateOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/handoffs"]) &&
+    isRecord(openApiPaths["/v1/handoffs"].post)
+      ? openApiPaths["/v1/handoffs"].post
+      : undefined;
+
+  const openApiHasB15Paths =
+    openApiRes.ok &&
+    openApiHasHumanParticipantJwtAuth &&
+    openApiHasErrorSchemas &&
+    openApiPaths !== undefined &&
+    handoffCreateOp !== undefined &&
+    hasDisjoint409Schema(handoffCreateOp) &&
+    b15ParticipantOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj[spec.method];
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      const queryOnlyOk =
+        spec.method === "get" ? !("requestBody" in op) : "requestBody" in op;
+      const alsoRequiresOk =
+        spec.alsoRequires.length === 0
+          ? !("x-nech-also-requires" in op)
+          : sameJsonValue(op["x-nech-also-requires"], spec.alsoRequires);
+      const conflict409Ok = !spec.expects409Union || hasDisjoint409Schema(op);
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-scope"] === spec.scope &&
+        op["x-nech-mcp-tool"] === spec.mcpTool &&
+        hasWorkspaceHeader &&
+        queryOnlyOk &&
+        alsoRequiresOk &&
+        conflict409Ok
+      );
+    }) &&
+    b15HumanOps.every((spec) => {
+      const pathObj = openApiPaths[spec.path];
+      if (!isRecord(pathObj)) return false;
+      const op = pathObj.post;
+      if (!isRecord(op)) return false;
+      const params = Array.isArray(op.parameters) ? op.parameters : [];
+      const hasWorkspaceHeader = params.some(
+        (param) =>
+          isRecord(param) &&
+          param.in === "header" &&
+          param.name === "x-nech-workspace-id" &&
+          param.required === true,
+      );
+      return (
+        op.operationId === spec.operationId &&
+        op["x-nech-access"] === "human" &&
+        !("x-nech-mcp-tool" in op) &&
+        !("x-nech-scope" in op) &&
+        !("x-nech-roles" in op) &&
+        "requestBody" in op &&
+        hasWorkspaceHeader &&
+        Array.isArray(op.security) &&
+        op.security.some(
+          (entry) =>
+            isRecord(entry) && Array.isArray(entry.humanParticipantJwtAuth),
+        ) &&
+        hasDisjoint409Schema(op)
+      );
+    });
+
   const mcpListRes = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -1917,6 +2378,61 @@ export async function runDoorParitySuite(
     ) &&
     adminMcpDirectCallOutcomes.every(
       (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",
+    );
+
+  const humanToolProbes = [
+    "confirm_memory",
+    "memories_confirm",
+    "memories.confirm",
+    "reject_memory",
+    "memories_reject",
+    "memories.reject",
+  ];
+  const humanMcpDirectCallOutcomes = await Promise.all(
+    humanToolProbes.flatMap((toolName) => [
+      callGenericMcpDoor(
+        app,
+        toolName,
+        buildAuthHeaders(fixture.humanJwt, fixture.workspaceId),
+        {},
+      ),
+      callGenericMcpDoor(
+        app,
+        toolName,
+        buildAuthHeaders(fixture.agentToken, fixture.workspaceId),
+        {},
+      ),
+    ]),
+  );
+  for (const outcome of humanMcpDirectCallOutcomes) {
+    rawTexts.push(outcome.rawText);
+  }
+  const mcpExcludesHumanTools =
+    mcpListRes.ok &&
+    isRecord(mcpListDoc) &&
+    isRecord(mcpListDoc.result) &&
+    Array.isArray(mcpListDoc.result.tools) &&
+    !mcpListDoc.result.tools.some(
+      (tool) =>
+        isRecord(tool) &&
+        typeof tool.name === "string" &&
+        (tool.name.includes("confirm") || tool.name.includes("reject")),
+    ) &&
+    humanMcpListRes.ok &&
+    isRecord(humanMcpListDoc) &&
+    isRecord(humanMcpListDoc.result) &&
+    Array.isArray(humanMcpListDoc.result.tools) &&
+    !humanMcpListDoc.result.tools.some(
+      (tool) =>
+        isRecord(tool) &&
+        typeof tool.name === "string" &&
+        (tool.name.includes("confirm") || tool.name.includes("reject")),
+    ) &&
+    humanMcpDirectCallOutcomes.every(
+      (outcome) =>
+        !outcome.ok &&
+        outcome.code === "INVALID_INPUT" &&
+        outcome.message === "unknown tool",
     );
 
   const projectedDoors = listProjectedDoors(createAppRouter());
@@ -2336,6 +2852,23 @@ export async function runDoorParitySuite(
           rawTexts,
         )
       : undefined;
+  const agentToolNames = await listMcpToolNames(app, agentHeaders, rawTexts);
+  const memoryWriteOnlyToolNames =
+    fixture.memoryWriteOnlyToken !== undefined
+      ? await listMcpToolNames(
+          app,
+          buildAuthHeaders(fixture.memoryWriteOnlyToken, fixture.workspaceId),
+          rawTexts,
+        )
+      : undefined;
+  const memoryTwoScopeToolNames =
+    fixture.memoryTwoScopeToken !== undefined
+      ? await listMcpToolNames(
+          app,
+          buildAuthHeaders(fixture.memoryTwoScopeToken, fixture.workspaceId),
+          rawTexts,
+        )
+      : undefined;
   const allRequestMcpTools = [
     "send_request",
     "list_requests",
@@ -2384,6 +2917,23 @@ export async function runDoorParitySuite(
     "answer_knowledge_request",
     "cancel_knowledge_request",
   ] as const;
+  const allMemoryMcpTools = [
+    "create_memory",
+    "list_memories",
+    "get_memory",
+    "search_memories",
+    "update_memory",
+    "dispute_memory",
+    "resolve_memory_dispute",
+    "supersede_memory",
+    "archive_memory",
+    "list_memory_versions",
+    "list_memory_conflicts",
+    "extract_memory_candidates",
+  ] as const;
+  const memoryToolsWithoutExtract = allMemoryMcpTools.filter(
+    (tool) => tool !== "extract_memory_candidates",
+  );
   const mcpScopeFiltered =
     readOnlyToolNames.includes("workspaces_shell") &&
     readOnlyToolNames.includes("get_channel_instructions") &&
@@ -2401,6 +2951,7 @@ export async function runDoorParitySuite(
     allArtefactMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allHandoffMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allKnowledgeMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
+    allMemoryMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
     sendOnlyToolNames.includes("messages_edit") &&
     sendOnlyToolNames.includes("messages_delete") &&
@@ -2415,18 +2966,29 @@ export async function runDoorParitySuite(
     allArtefactMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     allHandoffMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     allKnowledgeMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
+    allMemoryMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     (preB11ToolNames === undefined ||
       (preB11ToolNames.includes("messages_send") &&
         preB11ToolNames.includes("inbox_poll") &&
         allRequestMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
         allArtefactMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
         allHandoffMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
-        allKnowledgeMcpTools.every(
-          (tool) => !preB11ToolNames.includes(tool),
-        ))) &&
+        allKnowledgeMcpTools.every((tool) => !preB11ToolNames.includes(tool)) &&
+        allMemoryMcpTools.every((tool) => !preB11ToolNames.includes(tool)))) &&
+    (memoryWriteOnlyToolNames === undefined ||
+      allMemoryMcpTools.every(
+        (tool) => !memoryWriteOnlyToolNames.includes(tool),
+      )) &&
+    (memoryTwoScopeToolNames === undefined ||
+      (memoryToolsWithoutExtract.every((tool) =>
+        memoryTwoScopeToolNames.includes(tool),
+      ) &&
+        !memoryTwoScopeToolNames.includes("extract_memory_candidates"))) &&
+    allMemoryMcpTools.every((tool) => agentToolNames.includes(tool)) &&
     allArtefactMcpTools.every((tool) => humanToolNames.includes(tool)) &&
     allHandoffMcpTools.every((tool) => humanToolNames.includes(tool)) &&
     allKnowledgeMcpTools.every((tool) => humanToolNames.includes(tool)) &&
+    allMemoryMcpTools.every((tool) => humanToolNames.includes(tool)) &&
     humanToolNames.includes("get_channel_instructions") &&
     humanToolNames.includes("messages_list_thread") &&
     humanToolNames.includes("messages_list_revisions") &&
@@ -4975,6 +5537,1322 @@ export async function runDoorParitySuite(
     }
   }
 
+  {
+    const unknownMemoryId = randomUUID();
+    const memoryUnavailableOutcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        "query",
+        "memories.get",
+        humanHeaders,
+        { memoryId: unknownMemoryId },
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/memories/detail",
+        humanHeaders,
+        { memoryId: unknownMemoryId },
+      ),
+      mcp: await callGenericMcpDoor(app, "get_memory", humanHeaders, {
+        memoryId: unknownMemoryId,
+      }),
+    };
+    rawTexts.push(
+      memoryUnavailableOutcomes.trpc.rawText,
+      memoryUnavailableOutcomes.rest.rawText,
+      memoryUnavailableOutcomes.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "b15-memory-unavailable-parity",
+        "MEMORY_UNAVAILABLE",
+        memoryUnavailableOutcomes,
+      ),
+    );
+
+    if (fixture.preB11AgentToken !== undefined) {
+      const preB11Headers = buildAuthHeaders(
+        fixture.preB11AgentToken,
+        fixture.workspaceId,
+      );
+      const preB11ListOutcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "query",
+          "memories.list",
+          preB11Headers,
+          {},
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          "GET",
+          "/v1/memories",
+          preB11Headers,
+          {},
+        ),
+        mcp: await callGenericMcpDoor(app, "list_memories", preB11Headers, {}),
+      };
+      rawTexts.push(
+        preB11ListOutcomes.trpc.rawText,
+        preB11ListOutcomes.rest.rawText,
+        preB11ListOutcomes.mcp.rawText,
+      );
+      cases.push(
+        checkErrorParity(
+          "b15-pre-b11-token-denied-memories-list",
+          "FORBIDDEN",
+          preB11ListOutcomes,
+        ),
+      );
+    }
+
+    if (fixture.memoryWriteOnlyToken !== undefined) {
+      const writeOnlyHeaders = buildAuthHeaders(
+        fixture.memoryWriteOnlyToken,
+        fixture.workspaceId,
+      );
+      const writeOnlyPayload = {
+        scope: "conversation",
+        conversationId: fixture.conversationId,
+        kind: "fact",
+        title: "Write-only credential must be denied",
+        idempotencyKey: `parity-mem-wo-${randomUUID()}`,
+      };
+      const writeOnlyOutcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "memories.create",
+          writeOnlyHeaders,
+          writeOnlyPayload,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/memories",
+          writeOnlyHeaders,
+          writeOnlyPayload,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          "create_memory",
+          writeOnlyHeaders,
+          writeOnlyPayload,
+        ),
+      };
+      rawTexts.push(
+        writeOnlyOutcomes.trpc.rawText,
+        writeOnlyOutcomes.rest.rawText,
+        writeOnlyOutcomes.mcp.rawText,
+      );
+      cases.push(
+        checkErrorParity(
+          "b15-memory-write-only-denied-parity",
+          "FORBIDDEN",
+          writeOnlyOutcomes,
+        ),
+      );
+    }
+
+    const createDecisionPayload = {
+      scope: "conversation",
+      conversationId: fixture.conversationId,
+      kind: "decision",
+      title: "Always verify rollback checklists before deployment",
+      summary: "Agent governance decision proposal for parity",
+      tags: ["release", "rollback"],
+      knowledgeDomains: ["ops"],
+      idempotencyKey: `parity-mem-dec-${randomUUID()}`,
+    };
+    const trpcMemCreate = await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "memories.create",
+      agentHeaders,
+      createDecisionPayload,
+    );
+    const restMemCreate = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/memories",
+      agentHeaders,
+      createDecisionPayload,
+    );
+    const mcpMemCreate = await callGenericMcpDoor(
+      app,
+      "create_memory",
+      agentHeaders,
+      createDecisionPayload,
+    );
+    rawTexts.push(
+      trpcMemCreate.rawText,
+      restMemCreate.rawText,
+      mcpMemCreate.rawText,
+    );
+    const decisionId =
+      trpcMemCreate.ok &&
+      isRecord(trpcMemCreate.body) &&
+      isRecord(trpcMemCreate.body.record) &&
+      typeof trpcMemCreate.body.record.id === "string"
+        ? trpcMemCreate.body.record.id
+        : undefined;
+    const memCreateMatched =
+      trpcMemCreate.ok &&
+      restMemCreate.ok &&
+      mcpMemCreate.ok &&
+      decisionId !== undefined &&
+      isRecord(trpcMemCreate.body) &&
+      isRecord(restMemCreate.body) &&
+      isRecord(mcpMemCreate.body) &&
+      trpcMemCreate.body.replayed === false &&
+      restMemCreate.body.replayed === true &&
+      mcpMemCreate.body.replayed === true &&
+      isRecord(trpcMemCreate.body.record) &&
+      trpcMemCreate.body.record.status === "proposed" &&
+      sameJsonValue(trpcMemCreate.body.record, restMemCreate.body.record) &&
+      sameJsonValue(trpcMemCreate.body.record, mcpMemCreate.body.record) &&
+      sameJsonValue(trpcMemCreate.body.replaced, restMemCreate.body.replaced) &&
+      sameJsonValue(trpcMemCreate.body.replaced, mcpMemCreate.body.replaced);
+    cases.push({
+      name: "b15-memory-create-and-replay-parity",
+      matched: memCreateMatched,
+      outcomes: {
+        trpc: trpcMemCreate,
+        rest: restMemCreate,
+        mcp: mcpMemCreate,
+      },
+      detail: memCreateMatched
+        ? "agent decision created proposed and replayed identically across all 3 doors"
+        : "mismatch across doors on memories.create",
+    });
+
+    if (decisionId !== undefined) {
+      const confirmPayload = {
+        memoryId: decisionId,
+        expectedVersion: 1,
+        note: "Confirmed in parity suite",
+        idempotencyKey: `parity-mem-confirm-${randomUUID()}`,
+      };
+      const trpcConfirm = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "memories.confirm",
+        humanHeaders,
+        confirmPayload,
+      );
+      const restConfirm = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories/confirm",
+        humanHeaders,
+        confirmPayload,
+      );
+      const mcpConfirm = await callGenericMcpDoor(
+        app,
+        "confirm_memory",
+        humanHeaders,
+        confirmPayload,
+      );
+      const agentRestConfirm = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories/confirm",
+        agentHeaders,
+        confirmPayload,
+      );
+      rawTexts.push(
+        trpcConfirm.rawText,
+        restConfirm.rawText,
+        mcpConfirm.rawText,
+        agentRestConfirm.rawText,
+      );
+      const confirmHumanOnlyMatched =
+        trpcConfirm.ok &&
+        restConfirm.ok &&
+        isRecord(trpcConfirm.body) &&
+        isRecord(restConfirm.body) &&
+        trpcConfirm.body.replayed === false &&
+        restConfirm.body.replayed === true &&
+        isRecord(trpcConfirm.body.record) &&
+        trpcConfirm.body.record.status === "active" &&
+        trpcConfirm.body.record.version === 2 &&
+        sameJsonValue(trpcConfirm.body.record, restConfirm.body.record) &&
+        !mcpConfirm.ok &&
+        mcpConfirm.code === "INVALID_INPUT" &&
+        mcpConfirm.message === "unknown tool" &&
+        !agentRestConfirm.ok &&
+        agentRestConfirm.code === "FORBIDDEN" &&
+        agentRestConfirm.message === "human participant session required";
+      cases.push({
+        name: "b15-memory-confirm-human-only-parity",
+        matched: confirmHumanOnlyMatched,
+        outcomes: {
+          trpc: trpcConfirm,
+          rest: restConfirm,
+          mcp: mcpConfirm,
+        },
+        detail: confirmHumanOnlyMatched
+          ? "human confirm succeeded on tRPC and REST; MCP rejected unknown tool and agent REST got FORBIDDEN"
+          : "mismatch on human-only memories.confirm",
+      });
+
+      const humanUpdateV3 = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories/update",
+        humanHeaders,
+        {
+          memoryId: decisionId,
+          expectedVersion: 2,
+          title: "Always verify rollback checklists before deployment v3",
+          summary: "Bumped to version 3 for CAS conflict test",
+          tags: ["release", "rollback"],
+          knowledgeDomains: ["ops"],
+          changeReason: "Bump to v3",
+          idempotencyKey: `parity-mem-upd3-${randomUUID()}`,
+        },
+      );
+      rawTexts.push(humanUpdateV3.rawText);
+
+      const staleUpdatePayload = {
+        memoryId: decisionId,
+        expectedVersion: 2,
+        title: "Stale update at version 2",
+        idempotencyKey: `parity-mem-stale-${randomUUID()}`,
+      };
+      const staleUpdateOutcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "memories.update",
+          humanHeaders,
+          staleUpdatePayload,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/memories/update",
+          humanHeaders,
+          staleUpdatePayload,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          "update_memory",
+          humanHeaders,
+          staleUpdatePayload,
+        ),
+      };
+      rawTexts.push(
+        staleUpdateOutcomes.trpc.rawText,
+        staleUpdateOutcomes.rest.rawText,
+        staleUpdateOutcomes.mcp.rawText,
+      );
+      cases.push(
+        checkErrorParity(
+          "b15-memory-version-conflict-parity",
+          "MEMORY_VERSION_CONFLICT",
+          staleUpdateOutcomes,
+          { memoryId: decisionId, currentVersion: 3 },
+        ),
+      );
+
+      const proposalSwapRes = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories",
+        agentHeaders,
+        {
+          scope: "conversation",
+          conversationId: fixture.conversationId,
+          kind: "decision",
+          title: "Proposed replacement decision for rollback checks",
+          replacesMemoryId: decisionId,
+          idempotencyKey: `parity-mem-swap-prop-${randomUUID()}`,
+        },
+      );
+      rawTexts.push(proposalSwapRes.rawText);
+      const proposalId =
+        proposalSwapRes.ok &&
+        isRecord(proposalSwapRes.body) &&
+        isRecord(proposalSwapRes.body.record) &&
+        typeof proposalSwapRes.body.record.id === "string"
+          ? proposalSwapRes.body.record.id
+          : undefined;
+
+      const humanUpdateV4 = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories/update",
+        humanHeaders,
+        {
+          memoryId: decisionId,
+          expectedVersion: 3,
+          title: "Always verify rollback checklists before deployment v4",
+          summary: "Bumped to version 4 before replacement confirm",
+          tags: ["release", "rollback"],
+          knowledgeDomains: ["ops"],
+          changeReason: "Bump to v4",
+          idempotencyKey: `parity-mem-upd4-${randomUUID()}`,
+        },
+      );
+      rawTexts.push(humanUpdateV4.rawText);
+
+      if (proposalId !== undefined) {
+        const staleSwapConfirmPayload = {
+          memoryId: proposalId,
+          expectedVersion: 1,
+          expectedReplacedVersion: 3,
+          idempotencyKey: `parity-mem-swap-stale-${randomUUID()}`,
+        };
+        const staleSwapOutcomes = {
+          trpc: await callGenericTrpcDoor(
+            app,
+            "mutation",
+            "memories.confirm",
+            humanHeaders,
+            staleSwapConfirmPayload,
+          ),
+          rest: await callGenericRestDoor(
+            app,
+            "POST",
+            "/v1/memories/confirm",
+            humanHeaders,
+            staleSwapConfirmPayload,
+          ),
+          mcp: await callGenericMcpDoor(
+            app,
+            "confirm_memory",
+            humanHeaders,
+            staleSwapConfirmPayload,
+          ),
+        };
+        rawTexts.push(
+          staleSwapOutcomes.trpc.rawText,
+          staleSwapOutcomes.rest.rawText,
+          staleSwapOutcomes.mcp.rawText,
+        );
+        cases.push(
+          checkHumanErrorParity(
+            "b15-memory-confirm-swap-stale-target-parity",
+            "MEMORY_VERSION_CONFLICT",
+            staleSwapOutcomes,
+            { memoryId: decisionId, currentVersion: 4 },
+          ),
+        );
+      }
+
+      const agentGovUpdatePayload = {
+        memoryId: decisionId,
+        expectedVersion: 4,
+        title: "Agent attempting direct governance edit",
+        idempotencyKey: `parity-mem-gov-${randomUUID()}`,
+      };
+      const govOutcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "memories.update",
+          agentHeaders,
+          agentGovUpdatePayload,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/memories/update",
+          agentHeaders,
+          agentGovUpdatePayload,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          "update_memory",
+          agentHeaders,
+          agentGovUpdatePayload,
+        ),
+      };
+      rawTexts.push(
+        govOutcomes.trpc.rawText,
+        govOutcomes.rest.rawText,
+        govOutcomes.mcp.rawText,
+      );
+      cases.push(
+        checkErrorParity(
+          "b15-memory-governance-parity",
+          "HUMAN_CONFIRMATION_REQUIRED",
+          govOutcomes,
+        ),
+      );
+
+      const listVersionsQuery = { memoryId: decisionId };
+      const trpcVersions = await callGenericTrpcDoor(
+        app,
+        "query",
+        "memories.listVersions",
+        humanHeaders,
+        listVersionsQuery,
+      );
+      const restVersions = await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/memories/versions",
+        humanHeaders,
+        listVersionsQuery,
+      );
+      const mcpVersions = await callGenericMcpDoor(
+        app,
+        "list_memory_versions",
+        humanHeaders,
+        listVersionsQuery,
+      );
+      rawTexts.push(
+        trpcVersions.rawText,
+        restVersions.rawText,
+        mcpVersions.rawText,
+      );
+      const listVersionsMatched =
+        trpcVersions.ok &&
+        restVersions.ok &&
+        mcpVersions.ok &&
+        isRecord(trpcVersions.body) &&
+        Array.isArray(trpcVersions.body.versions) &&
+        trpcVersions.body.versions.length === 4 &&
+        sameJsonValue(trpcVersions.body, restVersions.body) &&
+        sameJsonValue(trpcVersions.body, mcpVersions.body);
+      cases.push({
+        name: "b15-memory-list-versions-parity",
+        matched: listVersionsMatched,
+        outcomes: {
+          trpc: trpcVersions,
+          rest: restVersions,
+          mcp: mcpVersions,
+        },
+        detail: listVersionsMatched
+          ? "all 3 doors returned identical 4-version memory history"
+          : "mismatch across doors on memories.listVersions",
+      });
+    }
+
+    const factCreateRes = await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/memories",
+      humanHeaders,
+      {
+        scope: "conversation",
+        conversationId: fixture.conversationId,
+        kind: "fact",
+        title: "Staging rollback window is 15 minutes",
+        tags: ["ops"],
+        knowledgeDomains: ["ops"],
+        idempotencyKey: `parity-mem-fact-${randomUUID()}`,
+      },
+    );
+    rawTexts.push(factCreateRes.rawText);
+    const factId =
+      factCreateRes.ok &&
+      isRecord(factCreateRes.body) &&
+      isRecord(factCreateRes.body.record) &&
+      typeof factCreateRes.body.record.id === "string"
+        ? factCreateRes.body.record.id
+        : undefined;
+
+    if (factId !== undefined) {
+      const disputePayload = {
+        memoryId: factId,
+        expectedVersion: 1,
+        reason: "Staging window may be 30 minutes",
+        claim: "Observed 30 minute staging rollback",
+        idempotencyKey: `parity-mem-dispute-${randomUUID()}`,
+      };
+      const trpcDispute = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "memories.dispute",
+        humanHeaders,
+        disputePayload,
+      );
+      const restDispute = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories/dispute",
+        humanHeaders,
+        disputePayload,
+      );
+      const mcpDispute = await callGenericMcpDoor(
+        app,
+        "dispute_memory",
+        humanHeaders,
+        disputePayload,
+      );
+      rawTexts.push(
+        trpcDispute.rawText,
+        restDispute.rawText,
+        mcpDispute.rawText,
+      );
+
+      const resolvePayload = {
+        memoryId: factId,
+        expectedVersion: 2,
+        resolution: "updated",
+        title: "Staging rollback window is 30 minutes",
+        tags: ["ops"],
+        knowledgeDomains: ["ops"],
+        note: "Verified updated staging rollback window",
+        idempotencyKey: `parity-mem-resolve-${randomUUID()}`,
+      };
+      const trpcResolve = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "memories.resolve",
+        humanHeaders,
+        resolvePayload,
+      );
+      const restResolve = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories/resolve",
+        humanHeaders,
+        resolvePayload,
+      );
+      const mcpResolve = await callGenericMcpDoor(
+        app,
+        "resolve_memory_dispute",
+        humanHeaders,
+        resolvePayload,
+      );
+      rawTexts.push(
+        trpcResolve.rawText,
+        restResolve.rawText,
+        mcpResolve.rawText,
+      );
+      const disputeResolveMatched =
+        trpcDispute.ok &&
+        restDispute.ok &&
+        mcpDispute.ok &&
+        isRecord(trpcDispute.body) &&
+        isRecord(restDispute.body) &&
+        isRecord(mcpDispute.body) &&
+        isRecord(trpcDispute.body.record) &&
+        trpcDispute.body.record.status === "disputed" &&
+        trpcDispute.body.replayed === false &&
+        restDispute.body.replayed === true &&
+        mcpDispute.body.replayed === true &&
+        sameJsonValue(trpcDispute.body.record, restDispute.body.record) &&
+        sameJsonValue(trpcDispute.body.record, mcpDispute.body.record) &&
+        trpcResolve.ok &&
+        restResolve.ok &&
+        mcpResolve.ok &&
+        isRecord(trpcResolve.body) &&
+        isRecord(restResolve.body) &&
+        isRecord(mcpResolve.body) &&
+        isRecord(trpcResolve.body.record) &&
+        trpcResolve.body.record.status === "active" &&
+        trpcResolve.body.record.version === 3 &&
+        trpcResolve.body.replayed === false &&
+        restResolve.body.replayed === true &&
+        mcpResolve.body.replayed === true &&
+        sameJsonValue(trpcResolve.body.record, restResolve.body.record) &&
+        sameJsonValue(trpcResolve.body.record, mcpResolve.body.record);
+      cases.push({
+        name: "b15-memory-dispute-resolve-parity",
+        matched: disputeResolveMatched,
+        outcomes: {
+          trpc: trpcResolve,
+          rest: restResolve,
+          mcp: mcpResolve,
+        },
+        detail: disputeResolveMatched
+          ? "all 3 doors disputed and resolved fact with identical snapshots and replay"
+          : "mismatch across doors on memories.dispute / memories.resolve",
+      });
+
+      const listConflictsQuery = { memoryId: factId };
+      const trpcConflicts = await callGenericTrpcDoor(
+        app,
+        "query",
+        "memories.listConflicts",
+        humanHeaders,
+        listConflictsQuery,
+      );
+      const restConflicts = await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/memories/conflicts",
+        humanHeaders,
+        listConflictsQuery,
+      );
+      const mcpConflicts = await callGenericMcpDoor(
+        app,
+        "list_memory_conflicts",
+        humanHeaders,
+        listConflictsQuery,
+      );
+      rawTexts.push(
+        trpcConflicts.rawText,
+        restConflicts.rawText,
+        mcpConflicts.rawText,
+      );
+      const listConflictsMatched =
+        trpcConflicts.ok &&
+        restConflicts.ok &&
+        mcpConflicts.ok &&
+        isRecord(trpcConflicts.body) &&
+        Array.isArray(trpcConflicts.body.conflicts) &&
+        trpcConflicts.body.conflicts.length === 1 &&
+        isRecord(trpcConflicts.body.conflicts[0]) &&
+        trpcConflicts.body.conflicts[0].status === "resolved_updated" &&
+        sameJsonValue(trpcConflicts.body, restConflicts.body) &&
+        sameJsonValue(trpcConflicts.body, mcpConflicts.body);
+      cases.push({
+        name: "b15-memory-list-conflicts-parity",
+        matched: listConflictsMatched,
+        outcomes: {
+          trpc: trpcConflicts,
+          rest: restConflicts,
+          mcp: mcpConflicts,
+        },
+        detail: listConflictsMatched
+          ? "all 3 doors returned identical resolved conflict history"
+          : "mismatch across doors on memories.listConflicts",
+      });
+
+      const replacementFactRes = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories",
+        humanHeaders,
+        {
+          scope: "conversation",
+          conversationId: fixture.conversationId,
+          kind: "fact",
+          title: "Production rollback window is 45 minutes",
+          tags: ["ops"],
+          knowledgeDomains: ["ops"],
+          idempotencyKey: `parity-mem-fact-repl-${randomUUID()}`,
+        },
+      );
+      rawTexts.push(replacementFactRes.rawText);
+      const replacementFactId =
+        replacementFactRes.ok &&
+        isRecord(replacementFactRes.body) &&
+        isRecord(replacementFactRes.body.record) &&
+        typeof replacementFactRes.body.record.id === "string"
+          ? replacementFactRes.body.record.id
+          : undefined;
+
+      if (replacementFactId !== undefined) {
+        const supersedePayload = {
+          memoryId: factId,
+          expectedVersion: 3,
+          replacementMemoryId: replacementFactId,
+          note: "Superseded by production rollback fact",
+          idempotencyKey: `parity-mem-supersede-${randomUUID()}`,
+        };
+        const trpcSupersede = await callGenericTrpcDoor(
+          app,
+          "mutation",
+          "memories.supersede",
+          humanHeaders,
+          supersedePayload,
+        );
+        const restSupersede = await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/memories/supersede",
+          humanHeaders,
+          supersedePayload,
+        );
+        const mcpSupersede = await callGenericMcpDoor(
+          app,
+          "supersede_memory",
+          humanHeaders,
+          supersedePayload,
+        );
+        rawTexts.push(
+          trpcSupersede.rawText,
+          restSupersede.rawText,
+          mcpSupersede.rawText,
+        );
+        const supersedeMatched =
+          trpcSupersede.ok &&
+          restSupersede.ok &&
+          mcpSupersede.ok &&
+          isRecord(trpcSupersede.body) &&
+          isRecord(restSupersede.body) &&
+          isRecord(mcpSupersede.body) &&
+          isRecord(trpcSupersede.body.record) &&
+          trpcSupersede.body.record.status === "superseded" &&
+          trpcSupersede.body.record.supersededByMemoryId ===
+            replacementFactId &&
+          trpcSupersede.body.replayed === false &&
+          restSupersede.body.replayed === true &&
+          mcpSupersede.body.replayed === true &&
+          sameJsonValue(trpcSupersede.body.record, restSupersede.body.record) &&
+          sameJsonValue(trpcSupersede.body.record, mcpSupersede.body.record);
+        cases.push({
+          name: "b15-memory-supersede-parity",
+          matched: supersedeMatched,
+          outcomes: {
+            trpc: trpcSupersede,
+            rest: restSupersede,
+            mcp: mcpSupersede,
+          },
+          detail: supersedeMatched
+            ? "all 3 doors superseded fact with identical snapshot and replay"
+            : "mismatch across doors on memories.supersede",
+        });
+
+        const archiveTerminalPayload = {
+          memoryId: factId,
+          expectedVersion: 4,
+          note: "Cannot archive terminal superseded record",
+          idempotencyKey: `parity-mem-arch-term-${randomUUID()}`,
+        };
+        const archiveTerminalOutcomes = {
+          trpc: await callGenericTrpcDoor(
+            app,
+            "mutation",
+            "memories.archive",
+            humanHeaders,
+            archiveTerminalPayload,
+          ),
+          rest: await callGenericRestDoor(
+            app,
+            "POST",
+            "/v1/memories/archive",
+            humanHeaders,
+            archiveTerminalPayload,
+          ),
+          mcp: await callGenericMcpDoor(
+            app,
+            "archive_memory",
+            humanHeaders,
+            archiveTerminalPayload,
+          ),
+        };
+        rawTexts.push(
+          archiveTerminalOutcomes.trpc.rawText,
+          archiveTerminalOutcomes.rest.rawText,
+          archiveTerminalOutcomes.mcp.rawText,
+        );
+        cases.push(
+          checkErrorParity(
+            "b15-memory-archive-invalid-transition-parity",
+            "INVALID_TRANSITION",
+            archiveTerminalOutcomes,
+          ),
+        );
+      }
+
+      const searchQuery = {
+        text: "rollback",
+        scope: "conversation",
+        conversationId: fixture.conversationId,
+      };
+      const trpcSearch = await callGenericTrpcDoor(
+        app,
+        "query",
+        "memories.search",
+        humanHeaders,
+        searchQuery,
+      );
+      const restSearch = await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/memories/search",
+        humanHeaders,
+        searchQuery,
+      );
+      const mcpSearch = await callGenericMcpDoor(
+        app,
+        "search_memories",
+        humanHeaders,
+        searchQuery,
+      );
+      const badScopeFilter = {
+        text: "rollback",
+        scope: "personal",
+        conversationId: fixture.conversationId,
+      };
+      const trpcBadScope = await callGenericTrpcDoor(
+        app,
+        "query",
+        "memories.search",
+        humanHeaders,
+        badScopeFilter,
+      );
+      const restBadScope = await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/memories/search",
+        humanHeaders,
+        badScopeFilter,
+      );
+      const mcpBadScope = await callGenericMcpDoor(
+        app,
+        "search_memories",
+        humanHeaders,
+        badScopeFilter,
+      );
+      const trpcEmptyStatuses = await callGenericTrpcDoor(
+        app,
+        "query",
+        "memories.search",
+        humanHeaders,
+        { text: "rollback", statuses: [] },
+      );
+      const restEmptyStatuses = await callGenericRestDoor(
+        app,
+        "GET",
+        "/v1/memories/search",
+        humanHeaders,
+        { text: "rollback", statuses: "" },
+      );
+      const mcpEmptyStatuses = await callGenericMcpDoor(
+        app,
+        "search_memories",
+        humanHeaders,
+        { text: "rollback", statuses: [] },
+      );
+      rawTexts.push(
+        trpcSearch.rawText,
+        restSearch.rawText,
+        mcpSearch.rawText,
+        trpcBadScope.rawText,
+        restBadScope.rawText,
+        mcpBadScope.rawText,
+        trpcEmptyStatuses.rawText,
+        restEmptyStatuses.rawText,
+        mcpEmptyStatuses.rawText,
+      );
+      const searchHits =
+        trpcSearch.ok &&
+        isRecord(trpcSearch.body) &&
+        Array.isArray(trpcSearch.body.hits)
+          ? trpcSearch.body.hits
+          : [];
+      const defaultExcludesSuperseded = !searchHits.some(
+        (hit) =>
+          isRecord(hit) && isRecord(hit.record) && hit.record.id === factId,
+      );
+      const searchMatched =
+        trpcSearch.ok &&
+        restSearch.ok &&
+        mcpSearch.ok &&
+        searchHits.length >= 1 &&
+        defaultExcludesSuperseded &&
+        sameJsonValue(trpcSearch.body, restSearch.body) &&
+        sameJsonValue(trpcSearch.body, mcpSearch.body) &&
+        !trpcBadScope.ok &&
+        trpcBadScope.code === "INVALID_INPUT" &&
+        !restBadScope.ok &&
+        restBadScope.code === "INVALID_INPUT" &&
+        !mcpBadScope.ok &&
+        mcpBadScope.code === "INVALID_INPUT" &&
+        trpcBadScope.message === restBadScope.message &&
+        trpcBadScope.message === mcpBadScope.message &&
+        !trpcEmptyStatuses.ok &&
+        trpcEmptyStatuses.code === "INVALID_INPUT" &&
+        !restEmptyStatuses.ok &&
+        restEmptyStatuses.code === "INVALID_INPUT" &&
+        !mcpEmptyStatuses.ok &&
+        mcpEmptyStatuses.code === "INVALID_INPUT";
+      cases.push({
+        name: "b15-memory-search-parity",
+        matched: searchMatched,
+        outcomes: {
+          trpc: trpcSearch,
+          rest: restSearch,
+          mcp: mcpSearch,
+        },
+        detail: searchMatched
+          ? "all 3 doors returned identical search hits and enforced filter contracts"
+          : `mismatch on memories.search: trpcOk=${String(trpcSearch.ok)}(${trpcSearch.ok ? searchHits.length : trpcSearch.code}:${trpcSearch.ok ? "" : trpcSearch.message}), restOk=${String(restSearch.ok)}, mcpOk=${String(mcpSearch.ok)}, badScope=[${trpcBadScope.ok ? "ok" : trpcBadScope.code},${restBadScope.ok ? "ok" : restBadScope.code},${mcpBadScope.ok ? "ok" : mcpBadScope.code}], emptyStatuses=[${trpcEmptyStatuses.ok ? "ok" : trpcEmptyStatuses.code},${restEmptyStatuses.ok ? "ok" : restEmptyStatuses.code},${mcpEmptyStatuses.ok ? "ok" : mcpEmptyStatuses.code}]`,
+      });
+    }
+
+    const extractSourceMsg = await callRestDoor(app, humanHeaders, {
+      conversationId: fixture.conversationId,
+      idempotencyKey: `parity-mem-ext-msg-${randomUUID()}`,
+      blocks: [
+        {
+          type: "text",
+          text: "Decision: Pin B15 search cursors to exact microsecond text",
+        },
+      ],
+    });
+    rawTexts.push(extractSourceMsg.rawText);
+    if (extractSourceMsg.ok) {
+      const extractPayload = {
+        conversationId: fixture.conversationId,
+        scope: "conversation",
+        messageIds: [extractSourceMsg.body.id],
+        idempotencyKey: `parity-mem-extract-${randomUUID()}`,
+      };
+      const trpcExtract = await callGenericTrpcDoor(
+        app,
+        "mutation",
+        "memories.extract",
+        agentHeaders,
+        extractPayload,
+      );
+      const restExtract = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories/extract",
+        agentHeaders,
+        extractPayload,
+      );
+      const mcpExtract = await callGenericMcpDoor(
+        app,
+        "extract_memory_candidates",
+        agentHeaders,
+        extractPayload,
+      );
+      rawTexts.push(
+        trpcExtract.rawText,
+        restExtract.rawText,
+        mcpExtract.rawText,
+      );
+      const extractMatched =
+        trpcExtract.ok &&
+        restExtract.ok &&
+        mcpExtract.ok &&
+        isRecord(trpcExtract.body) &&
+        isRecord(restExtract.body) &&
+        isRecord(mcpExtract.body) &&
+        trpcExtract.body.replayed === false &&
+        restExtract.body.replayed === true &&
+        mcpExtract.body.replayed === true &&
+        Array.isArray(trpcExtract.body.records) &&
+        trpcExtract.body.records.length === 1 &&
+        isRecord(trpcExtract.body.records[0]) &&
+        trpcExtract.body.records[0].status === "proposed" &&
+        sameJsonValue(trpcExtract.body.records, restExtract.body.records) &&
+        sameJsonValue(trpcExtract.body.records, mcpExtract.body.records) &&
+        sameJsonValue(
+          trpcExtract.body.extraction,
+          restExtract.body.extraction,
+        ) &&
+        sameJsonValue(
+          trpcExtract.body.extraction,
+          mcpExtract.body.extraction,
+        ) &&
+        sameJsonValue(
+          trpcExtract.body.conflictDetection,
+          restExtract.body.conflictDetection,
+        ) &&
+        sameJsonValue(
+          trpcExtract.body.conflictDetection,
+          mcpExtract.body.conflictDetection,
+        );
+      cases.push({
+        name: "b15-memory-extract-and-replay-parity",
+        matched: extractMatched,
+        outcomes: {
+          trpc: trpcExtract,
+          rest: restExtract,
+          mcp: mcpExtract,
+        },
+        detail: extractMatched
+          ? "all 3 doors extracted proposed memory and replayed identical receipt"
+          : "mismatch across doors on memories.extract",
+      });
+    }
+
+    if (fixture.requestAssigneeParticipantId !== undefined) {
+      const privChanSlug = `parity-mem-${randomUUID().slice(0, 8)}`;
+      const privChanRes = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/channels",
+        humanHeaders,
+        {
+          slug: privChanSlug,
+          name: "Parity Private Memory Channel",
+          kind: "private_channel",
+          memberParticipantIds: [fixture.requestAssigneeParticipantId],
+        },
+      );
+      rawTexts.push(privChanRes.rawText);
+      const privConvId =
+        privChanRes.ok &&
+        isRecord(privChanRes.body) &&
+        typeof privChanRes.body.conversationId === "string"
+          ? privChanRes.body.conversationId
+          : undefined;
+
+      const visMemRes = await callGenericRestDoor(
+        app,
+        "POST",
+        "/v1/memories",
+        humanHeaders,
+        {
+          scope: "conversation",
+          conversationId: fixture.conversationId,
+          kind: "fact",
+          title: "Visible handoff memory entry",
+          idempotencyKey: `parity-ho-m1-${randomUUID()}`,
+        },
+      );
+      rawTexts.push(visMemRes.rawText);
+      const visMemId =
+        visMemRes.ok &&
+        isRecord(visMemRes.body) &&
+        isRecord(visMemRes.body.record) &&
+        typeof visMemRes.body.record.id === "string"
+          ? visMemRes.body.record.id
+          : undefined;
+
+      if (privConvId !== undefined && visMemId !== undefined) {
+        const privMemRes = await callGenericRestDoor(
+          app,
+          "POST",
+          "/v1/memories",
+          humanHeaders,
+          {
+            scope: "conversation",
+            conversationId: privConvId,
+            kind: "fact",
+            title: "Private channel handoff memory entry",
+            idempotencyKey: `parity-ho-m2-${randomUUID()}`,
+          },
+        );
+        rawTexts.push(privMemRes.rawText);
+        const privMemId =
+          privMemRes.ok &&
+          isRecord(privMemRes.body) &&
+          isRecord(privMemRes.body.record) &&
+          typeof privMemRes.body.record.id === "string"
+            ? privMemRes.body.record.id
+            : undefined;
+
+        if (privMemId !== undefined) {
+          const hoCreateRes = await callGenericRestDoor(
+            app,
+            "POST",
+            "/v1/handoffs",
+            humanHeaders,
+            {
+              conversationId: fixture.conversationId,
+              recipientParticipantId: fixture.requestAssigneeParticipantId,
+              title: "Parity handoff with memories",
+              objective: "Verify visible and access_lost memory preview parity",
+              summary:
+                "One shared visible memory and one revoked private memory",
+              expectedResult: "Identical 17-key and 4-key manifest memories",
+              memories: [
+                { memoryId: visMemId, expectedVersion: 1 },
+                { memoryId: privMemId, expectedVersion: 1 },
+              ],
+              idempotencyKey: `parity-ho-mem-${randomUUID()}`,
+            },
+          );
+          rawTexts.push(hoCreateRes.rawText);
+          const hoId =
+            hoCreateRes.ok &&
+            isRecord(hoCreateRes.body) &&
+            isRecord(hoCreateRes.body.handoff) &&
+            typeof hoCreateRes.body.handoff.id === "string"
+              ? hoCreateRes.body.handoff.id
+              : undefined;
+
+          const removeMemberRes = await callGenericRestDoor(
+            app,
+            "DELETE",
+            "/v1/channel-members",
+            humanHeaders,
+            {
+              conversationId: privConvId,
+              participantId: fixture.requestAssigneeParticipantId,
+            },
+          );
+          rawTexts.push(removeMemberRes.rawText);
+
+          if (hoId !== undefined && removeMemberRes.ok) {
+            const trpcHoGet = await callGenericTrpcDoor(
+              app,
+              "query",
+              "handoffs.get",
+              agentHeaders,
+              { handoffId: hoId },
+            );
+            const restHoGet = await callGenericRestDoor(
+              app,
+              "GET",
+              "/v1/handoffs/detail",
+              agentHeaders,
+              { handoffId: hoId },
+            );
+            const mcpHoGet = await callGenericMcpDoor(
+              app,
+              "get_handoff",
+              agentHeaders,
+              { handoffId: hoId },
+            );
+            rawTexts.push(
+              trpcHoGet.rawText,
+              restHoGet.rawText,
+              mcpHoGet.rawText,
+            );
+            const hoMemories =
+              trpcHoGet.ok &&
+              isRecord(trpcHoGet.body) &&
+              isRecord(trpcHoGet.body.manifest) &&
+              Array.isArray(trpcHoGet.body.manifest.memories)
+                ? trpcHoGet.body.manifest.memories
+                : [];
+            const firstMem = hoMemories[0];
+            const secondMem = hoMemories[1];
+            const hoPreviewMatched =
+              trpcHoGet.ok &&
+              restHoGet.ok &&
+              mcpHoGet.ok &&
+              hoMemories.length === 2 &&
+              isRecord(firstMem) &&
+              firstMem.redacted === false &&
+              firstMem.id === visMemId &&
+              Object.keys(firstMem).length === 17 &&
+              isRecord(secondMem) &&
+              secondMem.redacted === true &&
+              secondMem.reason === "access_lost" &&
+              Object.keys(secondMem).length === 4 &&
+              isRecord(trpcHoGet.body) &&
+              isRecord(trpcHoGet.body.manifest) &&
+              trpcHoGet.body.manifest.redactedItemCount === 1 &&
+              sameJsonValue(trpcHoGet.body, restHoGet.body) &&
+              sameJsonValue(trpcHoGet.body, mcpHoGet.body);
+            cases.push({
+              name: "b15-handoff-memories-preview-parity",
+              matched: hoPreviewMatched,
+              outcomes: {
+                trpc: trpcHoGet,
+                rest: restHoGet,
+                mcp: mcpHoGet,
+              },
+              detail: hoPreviewMatched
+                ? "all 3 doors returned identical 17-key visible and 4-key access_lost handoff memories"
+                : "mismatch across doors on handoffs.get with memories",
+            });
+          }
+
+          const humanParticipantId =
+            hoCreateRes.ok &&
+            isRecord(hoCreateRes.body) &&
+            isRecord(hoCreateRes.body.handoff) &&
+            typeof hoCreateRes.body.handoff.senderParticipantId === "string"
+              ? hoCreateRes.body.handoff.senderParticipantId
+              : fixture.requestAssigneeParticipantId;
+
+          const invisibleAttachPayload = {
+            conversationId: fixture.conversationId,
+            recipientParticipantId: humanParticipantId,
+            title: "Agent attaching invisible memory",
+            objective: "Must fail MEMORY_UNAVAILABLE identically across doors",
+            summary: "Sender lost access to private channel memory",
+            expectedResult: "404 MEMORY_UNAVAILABLE",
+            memories: [{ memoryId: privMemId, expectedVersion: 1 }],
+            idempotencyKey: `parity-ho-unavail-${randomUUID()}`,
+          };
+          const invisibleAttachOutcomes = {
+            trpc: await callGenericTrpcDoor(
+              app,
+              "mutation",
+              "handoffs.create",
+              agentHeaders,
+              invisibleAttachPayload,
+            ),
+            rest: await callGenericRestDoor(
+              app,
+              "POST",
+              "/v1/handoffs",
+              agentHeaders,
+              invisibleAttachPayload,
+            ),
+            mcp: await callGenericMcpDoor(
+              app,
+              "create_handoff",
+              agentHeaders,
+              invisibleAttachPayload,
+            ),
+          };
+          rawTexts.push(
+            invisibleAttachOutcomes.trpc.rawText,
+            invisibleAttachOutcomes.rest.rawText,
+            invisibleAttachOutcomes.mcp.rawText,
+          );
+          cases.push(
+            checkErrorParity(
+              "b15-handoff-create-memory-unavailable-parity",
+              "MEMORY_UNAVAILABLE",
+              invisibleAttachOutcomes,
+            ),
+          );
+
+          const bumpVisMemRes = await callGenericRestDoor(
+            app,
+            "POST",
+            "/v1/memories/update",
+            humanHeaders,
+            {
+              memoryId: visMemId,
+              expectedVersion: 1,
+              title: "Visible handoff memory entry v2",
+              idempotencyKey: `parity-ho-m1-v2-${randomUUID()}`,
+            },
+          );
+          rawTexts.push(bumpVisMemRes.rawText);
+
+          const staleAttachPayload = {
+            conversationId: fixture.conversationId,
+            recipientParticipantId: fixture.requestAssigneeParticipantId,
+            title: "Stale memory attachment version",
+            objective: "Must fail MEMORY_VERSION_CONFLICT with details",
+            summary: "Expected version 1 while record is at version 2",
+            expectedResult: "409 MEMORY_VERSION_CONFLICT with details",
+            memories: [{ memoryId: visMemId, expectedVersion: 1 }],
+            idempotencyKey: `parity-ho-stale-${randomUUID()}`,
+          };
+          const staleAttachOutcomes = {
+            trpc: await callGenericTrpcDoor(
+              app,
+              "mutation",
+              "handoffs.create",
+              humanHeaders,
+              staleAttachPayload,
+            ),
+            rest: await callGenericRestDoor(
+              app,
+              "POST",
+              "/v1/handoffs",
+              humanHeaders,
+              staleAttachPayload,
+            ),
+            mcp: await callGenericMcpDoor(
+              app,
+              "create_handoff",
+              humanHeaders,
+              staleAttachPayload,
+            ),
+          };
+          rawTexts.push(
+            staleAttachOutcomes.trpc.rawText,
+            staleAttachOutcomes.rest.rawText,
+            staleAttachOutcomes.mcp.rawText,
+          );
+          cases.push(
+            checkErrorParity(
+              "b15-handoff-create-memory-version-conflict-parity",
+              "MEMORY_VERSION_CONFLICT",
+              staleAttachOutcomes,
+              { memoryId: visMemId, currentVersion: 2 },
+            ),
+          );
+        }
+      }
+    }
+  }
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -4989,10 +6867,12 @@ export async function runDoorParitySuite(
     openApiHasB12Paths &&
     openApiHasB13Paths &&
     openApiHasB14Paths &&
+    openApiHasB15Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
     mcpExcludesAdminTools &&
+    mcpExcludesHumanTools &&
     trpcExcludesRealtime &&
     mcpScopeFiltered &&
     leakedSentinels.length === 0 &&
@@ -5012,9 +6892,11 @@ export async function runDoorParitySuite(
     openApiHasB12Paths,
     openApiHasB13Paths,
     openApiHasB14Paths,
+    openApiHasB15Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,
+    mcpExcludesHumanTools,
     mcpScopeFiltered,
     cases,
     leakedSentinels,

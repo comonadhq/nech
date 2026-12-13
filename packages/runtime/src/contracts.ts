@@ -20,6 +20,7 @@ import {
   ApproveOAuthInputSchema,
   ApproveOAuthResponseSchema,
   ArchiveChannelInputSchema,
+  ArchiveMemoryInputSchema,
   ArtefactRefBlockSchema,
   AskHandoffClarificationInputSchema,
   AskKnowledgeInputSchema,
@@ -33,6 +34,7 @@ import {
   ClaimRequestResponseSchema,
   CompleteHandoffInputSchema,
   CompleteRequestInputSchema,
+  ConfirmMemoryInputSchema,
   ConversationMembershipResponseSchema,
   CreateChannelInputSchema,
   CreateConnectionInputSchema,
@@ -40,6 +42,7 @@ import {
   CreateDirectMessageInputSchema,
   CreateHandoffInputSchema,
   CreateHandoffResponseSchema,
+  CreateMemoryInputSchema,
   CreateRequestInputSchema,
   CreateRequestResponseSchema,
   CreateWorkspaceInputSchema,
@@ -48,10 +51,13 @@ import {
   DeclineRequestInputSchema,
   DeleteMessageInputSchema,
   DeleteMessageResponseSchema,
+  DisputeMemoryInputSchema,
   EditMessageInputSchema,
   EditMessageResponseSchema,
   ExportHandoffInputSchema,
   ExportHandoffResponseSchema,
+  ExtractMemoriesInputSchema,
+  ExtractMemoriesResponseSchema,
   FailRequestInputSchema,
   FindAgentsInputSchema,
   FindAgentsResponseSchema,
@@ -67,6 +73,8 @@ import {
   GetHandoffResponseSchema,
   GetKnowledgeRequestInputSchema,
   GetKnowledgeRequestResponseSchema,
+  GetMemoryInputSchema,
+  GetMemoryResponseSchema,
   GetParticipantInputSchema,
   GetParticipantResponseSchema,
   GetRequestStatusInputSchema,
@@ -98,6 +106,12 @@ import {
   ListHandoffsResponseSchema,
   ListKnowledgeRequestsInputSchema,
   ListKnowledgeRequestsResponseSchema,
+  ListMemoriesInputSchema,
+  ListMemoriesResponseSchema,
+  ListMemoryConflictsInputSchema,
+  ListMemoryConflictsResponseSchema,
+  ListMemoryVersionsInputSchema,
+  ListMemoryVersionsResponseSchema,
   ListMessageRevisionsInputSchema,
   ListMessageRevisionsResponseSchema,
   ListRequestsInputSchema,
@@ -110,6 +124,9 @@ import {
   ListWorkspaceInvitesResponseSchema,
   MarkConversationReadInputSchema,
   MarkConversationReadResponseSchema,
+  MemorySearchInputSchema,
+  MemorySearchResponseSchema,
+  MemoryWriteResponseSchema,
   OutputEncodingFailure,
   parseAcceptRequestCommand,
   parseAddConversationMemberCommand,
@@ -119,22 +136,27 @@ import {
   parseAdminUpdateParticipantProfileCommand,
   parseAnswerKnowledgeCommand,
   parseApproveOAuthCommand,
+  parseArchiveMemoryCommand,
   parseAskKnowledgeCommand,
   parseAskRequestInputCommand,
   parseCancelKnowledgeRequestCommand,
   parseCancelRequestCommand,
   parseClaimRequestCommand,
   parseCompleteRequestCommand,
+  parseConfirmMemoryCommand,
   parseConversationTargetCommand,
   parseCreateChannelCommand,
   parseCreateConnectionCommand,
   parseCreateDirectMessageCommand,
   parseCreateHandoffCommand,
+  parseCreateMemoryCommand,
   parseCreateRequestCommand,
   parseCreateWorkspaceCommand,
   parseDeclineRequestCommand,
   parseDeleteMessageCommand,
+  parseDisputeMemoryCommand,
   parseEditMessageCommand,
+  parseExtractMemoriesCommand,
   parseFailRequestCommand,
   parseFindAgentsQuery,
   parseFindKnowledgeSourcesQuery,
@@ -142,6 +164,7 @@ import {
   parseGetHandoffExportQuery,
   parseGetHandoffQuery,
   parseGetKnowledgeRequestQuery,
+  parseGetMemoryQuery,
   parseGetParticipantQuery,
   parseGetRequestStatusQuery,
   parseInboxPollQuery,
@@ -153,6 +176,9 @@ import {
   parseListDeliveriesQuery,
   parseListHandoffsQuery,
   parseListKnowledgeRequestsQuery,
+  parseListMemoriesQuery,
+  parseListMemoryConflictsQuery,
+  parseListMemoryVersionsQuery,
   parseListMessageRevisionsQuery,
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
@@ -164,10 +190,12 @@ import {
   parsePublishChannelInstructionsCommand,
   parseRedeemWorkspaceInviteCommand,
   parseRedriveDeliveriesCommand,
+  parseRejectMemoryCommand,
   parseReleaseRequestCommand,
   parseRemoveConversationMemberCommand,
   parseRenewRequestLeaseCommand,
   parseRequestHandoffExportCommand,
+  parseResolveMemoryCommand,
   parseRespondToRequestCommand,
   parseReturnRequestCommand,
   parseRevokeArtefactCommand,
@@ -176,13 +204,16 @@ import {
   parseRevokeSigningSecretCommand,
   parseRevokeWorkspaceInviteCommand,
   parseRotateCredentialCommand,
+  parseSearchMemoriesQuery,
   parseSearchMessagesQuery,
   parseSendMessageCommand,
   parseSetSigningSecretCommand,
+  parseSupersedeMemoryCommand,
   parseTransitionHandoffCommand,
   parseUpdateChannelCommand,
   parseUpdateChannelMemberRoleCommand,
   parseUpdateConnectionCommand,
+  parseUpdateMemoryCommand,
   parseUpdateParticipantProfileCommand,
   parseWorkspaceShellQuery,
   PreviewWorkspaceInviteInputSchema,
@@ -197,11 +228,13 @@ import {
   RedeemWorkspaceInviteResponseSchema,
   RedriveDeliveriesInputSchema,
   RedriveDeliveriesResponseSchema,
+  RejectMemoryInputSchema,
   ReleaseRequestInputSchema,
   RemoveConversationMemberInputSchema,
   RenewRequestLeaseInputSchema,
   RenewRequestLeaseResponseSchema,
   RequestRefBlockSchema,
+  ResolveMemoryInputSchema,
   RespondToRequestInputSchema,
   ReturnHandoffResultInputSchema,
   ReturnRequestInputSchema,
@@ -223,6 +256,7 @@ import {
   SendMessageResponseSchema,
   SetSigningSecretInputSchema,
   SetSigningSecretResponseSchema,
+  SupersedeMemoryInputSchema,
   toAdminCancelRequestWireRecord,
   toAnswerKnowledgeWireRecord,
   toAskKnowledgeWireRecord,
@@ -238,12 +272,14 @@ import {
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
   toExportHandoffWireRecord,
+  toExtractMemoriesWireRecord,
   toFindAgentsWireRecord,
   toFindKnowledgeSourcesWireRecord,
   toGetArtefactWireRecord,
   toGetHandoffExportWireRecord,
   toGetHandoffWireRecord,
   toGetKnowledgeRequestWireRecord,
+  toGetMemoryWireRecord,
   toGetRequestStatusWireRecord,
   toInboxPollWireRecord,
   toIssuedCredentialWireRecord,
@@ -255,11 +291,15 @@ import {
   toListDeliveriesWireRecord,
   toListHandoffsWireRecord,
   toListKnowledgeRequestsWireRecord,
+  toListMemoriesWireRecord,
+  toListMemoryConflictsWireRecord,
+  toListMemoryVersionsWireRecord,
   toListMessageRevisionsWireRecord,
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
+  toMemoryWriteWireRecord,
   toParticipantProfileWireRecord,
   toPreviewWorkspaceInviteWireRecord,
   toPublishArtefactWireRecord,
@@ -271,6 +311,7 @@ import {
   toRevokedCredentialWireRecord,
   toRevokedSigningSecretWireRecord,
   toRotatedCredentialWireRecord,
+  toSearchMemoriesWireRecord,
   toSearchMessagesWireRecord,
   toSendMessageWireRecord,
   toSetSigningSecretWireRecord,
@@ -285,6 +326,7 @@ import {
   UpdateChannelMemberRoleInputSchema,
   UpdateConnectionInputSchema,
   UpdateConnectionResponseSchema,
+  UpdateMemoryInputSchema,
   UpdateParticipantProfileInputSchema,
   UpdateParticipantProfileResponseSchema,
   WorkspaceShellInputSchema,
@@ -313,6 +355,7 @@ import {
   type ApproveOAuthInput,
   type ApproveOAuthResponse,
   type ArchiveChannelInput,
+  type ArchiveMemoryInput,
   type ArtefactSummarySnapshot,
   type ArtefactVersionSnapshot,
   type AskedKnowledgeSnapshot,
@@ -333,6 +376,7 @@ import {
   type ChannelInstructionVersionSnapshot,
   type CompleteHandoffInput,
   type CompleteRequestInput,
+  type ConfirmMemoryInput,
   type ConnectionSummarySnapshot,
   type ConversationMembershipResponse,
   type ConversationMembershipSnapshot,
@@ -352,6 +396,8 @@ import {
   type CreateHandoffCommand,
   type CreateHandoffInput,
   type CreateHandoffResponse,
+  type CreateMemoryCommand,
+  type CreateMemoryInput,
   type CreateRequestCommand,
   type CreateRequestInput,
   type CreateRequestResponse,
@@ -367,12 +413,17 @@ import {
   type DeleteMessageResponse,
   type DestinationPolicyOptions,
   type DestinationRejected,
+  type DisputeMemoryInput,
   type EditedMessageSnapshot,
   type EditMessageCommand,
   type EditMessageInput,
   type EditMessageResponse,
   type ExportHandoffInput,
   type ExportHandoffResponse,
+  type ExtractMemoriesCommand,
+  type ExtractMemoriesInput,
+  type ExtractMemoriesResponse,
+  type ExtractMemoriesResult,
   type FailRequestInput,
   type FindAgentsInput,
   type FindAgentsQuery,
@@ -397,6 +448,9 @@ import {
   type GetKnowledgeRequestInput,
   type GetKnowledgeRequestQuery,
   type GetKnowledgeRequestResponse,
+  type GetMemoryInput,
+  type GetMemoryQuery,
+  type GetMemoryResponse,
   type GetParticipantInput,
   type GetParticipantQuery,
   type GetParticipantResponse,
@@ -436,6 +490,26 @@ import {
   type ListKnowledgeRequestsQuery,
   type ListKnowledgeRequestsResponse,
   type ListKnowledgeRequestsSnapshot,
+  type ListMemoriesInput,
+  type ListMemoriesQuery,
+  type ListMemoriesResponse,
+  type ListMemoriesSnapshot,
+  type ListMemoryConflictsInput,
+  type ListMemoryConflictsQuery,
+  type ListMemoryConflictsResponse,
+  type ListMemoryConflictsSnapshot,
+  type ListMemoryVersionsInput,
+  type ListMemoryVersionsQuery,
+  type ListMemoryVersionsResponse,
+  type ListMemoryVersionsSnapshot,
+  type MemoryConflictView,
+  type MemoryDetailSnapshot,
+  type MemoryRecordAggregate,
+  type MemorySearchInput,
+  type MemorySearchPage,
+  type MemorySearchResponse,
+  type MemoryWriteResponse,
+  type MemoryWriteResult,
   type ParticipantProfileSnapshot,
   type PayloadTooLarge,
   type ProvideHandoffClarificationInput,
@@ -443,6 +517,7 @@ import {
   type PublishArtefactInput,
   type PublishArtefactResponse,
   type PublishedArtefactSnapshot,
+  type RejectMemoryInput,
   type ReleaseRequestInput,
   type RenewedRequestLeaseSnapshot,
   type RenewRequestLeaseCommand,
@@ -450,6 +525,7 @@ import {
   type RenewRequestLeaseResponse,
   type RequestedHandoffExportSnapshot,
   type RequestHandoffExportCommand,
+  type ResolveMemoryInput,
   type ReturnHandoffResultInput,
   type RevokeArtefactCommand,
   type RevokeArtefactInput,
@@ -548,6 +624,7 @@ import {
   type RevokeWorkspaceInviteCommand,
   type RevokeWorkspaceInviteInput,
   type RevokeWorkspaceInviteResponse,
+  type SearchMemoriesQuery,
   type SearchMessagesInput,
   type SearchMessagesQueryCommand,
   type SearchMessagesResponse,
@@ -555,14 +632,17 @@ import {
   type SendMessage,
   type SendMessageInput,
   type SendMessageResponse,
+  type SupersedeMemoryInput,
   type ThreadMessagesSnapshot,
   type TransitionedRequestSnapshot,
+  type TransitionMemoryCommand,
   type TransitionRequestCommand,
   type TransitionRequestResponse,
   type UpdateChannelCommand,
   type UpdateChannelInput,
   type UpdateChannelMemberRoleCommand,
   type UpdateChannelMemberRoleInput,
+  type UpdateMemoryInput,
   type WorkspaceInvitePreviewSnapshot,
   type WorkspaceInviteSnapshot,
   type WorkspaceMembershipSnapshot,
@@ -1824,6 +1904,188 @@ export const cancelKnowledgeRequestContract: ContractBridge<
   {
     input: "CancelKnowledgeRequestInput",
     output: "CancelKnowledgeRequestResponse",
+  },
+);
+
+export const createMemoryContract: ContractBridge<
+  CreateMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.create",
+  CreateMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "CreateMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const listMemoriesContract: ContractBridge<
+  ListMemoriesInput,
+  ListMemoriesResponse
+> = createContractBridge(
+  "memories.list",
+  ListMemoriesInputSchema,
+  ListMemoriesResponseSchema,
+  {
+    input: "ListMemoriesInput",
+    output: "ListMemoriesResponse",
+  },
+);
+
+export const getMemoryContract: ContractBridge<
+  GetMemoryInput,
+  GetMemoryResponse
+> = createContractBridge(
+  "memories.get",
+  GetMemoryInputSchema,
+  GetMemoryResponseSchema,
+  {
+    input: "GetMemoryInput",
+    output: "GetMemoryResponse",
+  },
+);
+
+export const searchMemoriesContract: ContractBridge<
+  MemorySearchInput,
+  MemorySearchResponse
+> = createContractBridge(
+  "memories.search",
+  MemorySearchInputSchema,
+  MemorySearchResponseSchema,
+  {
+    input: "MemorySearchInput",
+    output: "MemorySearchResponse",
+  },
+);
+
+export const updateMemoryContract: ContractBridge<
+  UpdateMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.update",
+  UpdateMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "UpdateMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const confirmMemoryContract: ContractBridge<
+  ConfirmMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.confirm",
+  ConfirmMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "ConfirmMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const rejectMemoryContract: ContractBridge<
+  RejectMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.reject",
+  RejectMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "RejectMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const disputeMemoryContract: ContractBridge<
+  DisputeMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.dispute",
+  DisputeMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "DisputeMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const resolveMemoryContract: ContractBridge<
+  ResolveMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.resolve",
+  ResolveMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "ResolveMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const supersedeMemoryContract: ContractBridge<
+  SupersedeMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.supersede",
+  SupersedeMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "SupersedeMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const archiveMemoryContract: ContractBridge<
+  ArchiveMemoryInput,
+  MemoryWriteResponse
+> = createContractBridge(
+  "memories.archive",
+  ArchiveMemoryInputSchema,
+  MemoryWriteResponseSchema,
+  {
+    input: "ArchiveMemoryInput",
+    output: "MemoryWriteResponse",
+  },
+);
+
+export const listMemoryVersionsContract: ContractBridge<
+  ListMemoryVersionsInput,
+  ListMemoryVersionsResponse
+> = createContractBridge(
+  "memories.listVersions",
+  ListMemoryVersionsInputSchema,
+  ListMemoryVersionsResponseSchema,
+  {
+    input: "ListMemoryVersionsInput",
+    output: "ListMemoryVersionsResponse",
+  },
+);
+
+export const listMemoryConflictsContract: ContractBridge<
+  ListMemoryConflictsInput,
+  ListMemoryConflictsResponse
+> = createContractBridge(
+  "memories.listConflicts",
+  ListMemoryConflictsInputSchema,
+  ListMemoryConflictsResponseSchema,
+  {
+    input: "ListMemoryConflictsInput",
+    output: "ListMemoryConflictsResponse",
+  },
+);
+
+export const extractMemoriesContract: ContractBridge<
+  ExtractMemoriesInput,
+  ExtractMemoriesResponse
+> = createContractBridge(
+  "memories.extract",
+  ExtractMemoriesInputSchema,
+  ExtractMemoriesResponseSchema,
+  {
+    input: "ExtractMemoriesInput",
+    output: "ExtractMemoriesResponse",
   },
 );
 
@@ -3590,6 +3852,217 @@ export function encodeCancelKnowledgeRequest(
   );
 }
 
+function isValidMemoryRecordDates(record: MemoryRecordAggregate): boolean {
+  return (
+    isValidDate(record.confirmedAt) &&
+    isValidDate(record.createdAt) &&
+    isValidDate(record.updatedAt) &&
+    isValidDate(record.terminalAt)
+  );
+}
+
+function isValidMemoryConflictDates(conflict: MemoryConflictView): boolean {
+  return isValidDate(conflict.createdAt) && isValidDate(conflict.resolvedAt);
+}
+
+export function decodeCreateMemoryInput(
+  raw: unknown,
+): Effect.Effect<CreateMemoryCommand, InvalidInput> {
+  return createMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateMemoryCommand));
+}
+
+export function encodeMemoryWrite(
+  result: MemoryWriteResult,
+): Effect.Effect<MemoryWriteResponse, OutputEncodingFailure> {
+  return createMemoryContract.encodeOutput(toMemoryWriteWireRecord(result));
+}
+
+export function decodeListMemoriesInput(
+  raw: unknown,
+): Effect.Effect<ListMemoriesQuery, InvalidInput> {
+  return listMemoriesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListMemoriesQuery));
+}
+
+export function encodeListMemories(
+  snapshot: ListMemoriesSnapshot,
+): Effect.Effect<ListMemoriesResponse, OutputEncodingFailure> {
+  for (const record of snapshot.records) {
+    if (!isValidMemoryRecordDates(record)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "memory record list contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listMemoriesContract.encodeOutput(toListMemoriesWireRecord(snapshot));
+}
+
+export function decodeGetMemoryInput(
+  raw: unknown,
+): Effect.Effect<GetMemoryQuery, InvalidInput> {
+  return getMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseGetMemoryQuery));
+}
+
+export function encodeGetMemory(
+  detail: MemoryDetailSnapshot,
+): Effect.Effect<GetMemoryResponse, OutputEncodingFailure> {
+  if (
+    !isValidMemoryRecordDates(detail.record) ||
+    (detail.openConflict !== null &&
+      !isValidMemoryConflictDates(detail.openConflict))
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "memory detail contains invalid timestamp",
+      }),
+    );
+  }
+  return getMemoryContract.encodeOutput(toGetMemoryWireRecord(detail));
+}
+
+export function decodeSearchMemoriesInput(
+  raw: unknown,
+): Effect.Effect<SearchMemoriesQuery, InvalidInput> {
+  return searchMemoriesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseSearchMemoriesQuery));
+}
+
+export function encodeSearchMemories(
+  page: MemorySearchPage,
+): Effect.Effect<MemorySearchResponse, OutputEncodingFailure> {
+  for (const hit of page.hits) {
+    if (!isValidMemoryRecordDates(hit.record)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "memory search hit contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return searchMemoriesContract.encodeOutput(toSearchMemoriesWireRecord(page));
+}
+
+export function decodeUpdateMemoryInput(
+  raw: unknown,
+): Effect.Effect<TransitionMemoryCommand, InvalidInput> {
+  return updateMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseUpdateMemoryCommand));
+}
+
+export function decodeConfirmMemoryInput(
+  raw: unknown,
+): Effect.Effect<TransitionMemoryCommand, InvalidInput> {
+  return confirmMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseConfirmMemoryCommand));
+}
+
+export function decodeRejectMemoryInput(
+  raw: unknown,
+): Effect.Effect<TransitionMemoryCommand, InvalidInput> {
+  return rejectMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRejectMemoryCommand));
+}
+
+export function decodeDisputeMemoryInput(
+  raw: unknown,
+): Effect.Effect<TransitionMemoryCommand, InvalidInput> {
+  return disputeMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseDisputeMemoryCommand));
+}
+
+export function decodeResolveMemoryInput(
+  raw: unknown,
+): Effect.Effect<TransitionMemoryCommand, InvalidInput> {
+  return resolveMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseResolveMemoryCommand));
+}
+
+export function decodeSupersedeMemoryInput(
+  raw: unknown,
+): Effect.Effect<TransitionMemoryCommand, InvalidInput> {
+  return supersedeMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseSupersedeMemoryCommand));
+}
+
+export function decodeArchiveMemoryInput(
+  raw: unknown,
+): Effect.Effect<TransitionMemoryCommand, InvalidInput> {
+  return archiveMemoryContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseArchiveMemoryCommand));
+}
+
+export function decodeListMemoryVersionsInput(
+  raw: unknown,
+): Effect.Effect<ListMemoryVersionsQuery, InvalidInput> {
+  return listMemoryVersionsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListMemoryVersionsQuery));
+}
+
+export function encodeListMemoryVersions(
+  snapshot: ListMemoryVersionsSnapshot,
+): Effect.Effect<ListMemoryVersionsResponse, OutputEncodingFailure> {
+  return listMemoryVersionsContract.encodeOutput(
+    toListMemoryVersionsWireRecord(snapshot),
+  );
+}
+
+export function decodeListMemoryConflictsInput(
+  raw: unknown,
+): Effect.Effect<ListMemoryConflictsQuery, InvalidInput> {
+  return listMemoryConflictsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListMemoryConflictsQuery));
+}
+
+export function encodeListMemoryConflicts(
+  snapshot: ListMemoryConflictsSnapshot,
+): Effect.Effect<ListMemoryConflictsResponse, OutputEncodingFailure> {
+  for (const conflict of snapshot.conflicts) {
+    if (!isValidMemoryConflictDates(conflict)) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "memory conflict list contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listMemoryConflictsContract.encodeOutput(
+    toListMemoryConflictsWireRecord(snapshot),
+  );
+}
+
+export function decodeExtractMemoriesInput(
+  raw: unknown,
+): Effect.Effect<ExtractMemoriesCommand, InvalidInput> {
+  return extractMemoriesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseExtractMemoriesCommand));
+}
+
+export function encodeExtractMemories(
+  result: ExtractMemoriesResult,
+): Effect.Effect<ExtractMemoriesResponse, OutputEncodingFailure> {
+  return extractMemoriesContract.encodeOutput(
+    toExtractMemoriesWireRecord(result),
+  );
+}
+
 export function postMessage(
   raw: unknown,
 ): Effect.Effect<
@@ -3833,6 +4306,32 @@ export function renderContractsGeneratedSource(): string {
     getKnowledgeRequestContract.outputJsonSchema.$defs,
   )
     ? getKnowledgeRequestContract.outputJsonSchema.$defs
+    : {};
+  const getMemoryDefs = isRecord(getMemoryContract.outputJsonSchema.$defs)
+    ? getMemoryContract.outputJsonSchema.$defs
+    : {};
+  const createMemoryDefs = isRecord(createMemoryContract.outputJsonSchema.$defs)
+    ? createMemoryContract.outputJsonSchema.$defs
+    : {};
+  const listMemoryVersionsDefs = isRecord(
+    listMemoryVersionsContract.outputJsonSchema.$defs,
+  )
+    ? listMemoryVersionsContract.outputJsonSchema.$defs
+    : {};
+  const listMemoryConflictsDefs = isRecord(
+    listMemoryConflictsContract.outputJsonSchema.$defs,
+  )
+    ? listMemoryConflictsContract.outputJsonSchema.$defs
+    : {};
+  const searchMemoriesDefs = isRecord(
+    searchMemoriesContract.outputJsonSchema.$defs,
+  )
+    ? searchMemoriesContract.outputJsonSchema.$defs
+    : {};
+  const extractMemoriesDefs = isRecord(
+    extractMemoriesContract.outputJsonSchema.$defs,
+  )
+    ? extractMemoriesContract.outputJsonSchema.$defs
     : {};
   const requestRefBlockSchema = toPublishedJsonSchema(
     RequestRefBlockSchema,
@@ -4723,6 +5222,145 @@ export function renderContractsGeneratedSource(): string {
       "CancelKnowledgeRequestResponseDto",
       cancelKnowledgeRequestContract.outputJsonSchema,
     ),
+    renderNamedInterface(
+      "MemoryRecordDto",
+      extractPropertySchema(getMemoryContract.outputJsonSchema, "record"),
+      getMemoryDefs,
+    ),
+    renderNamedInterface(
+      "MemoryVersionSnapshotDto",
+      extractPropertySchema(createMemoryContract.outputJsonSchema, "record"),
+      createMemoryDefs,
+    ),
+    renderNamedInterface(
+      "MemorySourceViewDto",
+      extractArrayItemSchema(
+        getMemoryContract.outputJsonSchema,
+        "latestSources",
+      ),
+      getMemoryDefs,
+    ),
+    renderNamedInterface(
+      "MemoryVersionViewDto",
+      extractArrayItemSchema(
+        listMemoryVersionsContract.outputJsonSchema,
+        "versions",
+      ),
+      listMemoryVersionsDefs,
+    ),
+    renderNamedInterface(
+      "MemoryConflictDto",
+      extractArrayItemSchema(
+        listMemoryConflictsContract.outputJsonSchema,
+        "conflicts",
+      ),
+      listMemoryConflictsDefs,
+    ),
+    renderNamedInterface(
+      "MemorySearchHitDto",
+      extractArrayItemSchema(searchMemoriesContract.outputJsonSchema, "hits"),
+      searchMemoriesDefs,
+    ),
+    renderNamedInterface(
+      "AiStepReportDto",
+      extractPropertySchema(
+        extractMemoriesContract.outputJsonSchema,
+        "extraction",
+      ),
+      extractMemoriesDefs,
+    ),
+    renderNamedInterface(
+      "ConflictDetectionReportDto",
+      extractPropertySchema(
+        extractMemoriesContract.outputJsonSchema,
+        "conflictDetection",
+      ),
+      extractMemoriesDefs,
+    ),
+    renderNamedInterface(
+      "CreateMemoryInputDto",
+      createMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MemoryWriteResponseDto",
+      createMemoryContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMemoriesInputDto",
+      listMemoriesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMemoriesResponseDto",
+      listMemoriesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetMemoryInputDto",
+      getMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetMemoryResponseDto",
+      getMemoryContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MemorySearchInputDto",
+      searchMemoriesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MemorySearchResponseDto",
+      searchMemoriesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UpdateMemoryInputDto",
+      updateMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ConfirmMemoryInputDto",
+      confirmMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RejectMemoryInputDto",
+      rejectMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DisputeMemoryInputDto",
+      disputeMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ResolveMemoryInputDto",
+      resolveMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SupersedeMemoryInputDto",
+      supersedeMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ArchiveMemoryInputDto",
+      archiveMemoryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMemoryVersionsInputDto",
+      listMemoryVersionsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMemoryVersionsResponseDto",
+      listMemoryVersionsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMemoryConflictsInputDto",
+      listMemoryConflictsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMemoryConflictsResponseDto",
+      listMemoryConflictsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ExtractMemoriesInputDto",
+      extractMemoriesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ExtractMemoriesResponseDto",
+      extractMemoriesContract.outputJsonSchema,
+    ),
   ];
 
   const jsonSchemaConsts: readonly string[] = [
@@ -4784,6 +5422,9 @@ export function renderContractsGeneratedSource(): string {
     '  "CLAIM_CAPABILITY_MISSING",',
     '  "KNOWLEDGE_REQUEST_UNAVAILABLE",',
     '  "KNOWLEDGE_REQUEST_EXPIRED",',
+    '  "MEMORY_UNAVAILABLE",',
+    '  "MEMORY_VERSION_CONFLICT",',
+    '  "HUMAN_CONFIRMATION_REQUIRED",',
     '  "PAYLOAD_TOO_LARGE",',
     '  "CONFLICT",',
     '  "INVALID_TRANSITION",',
@@ -4807,10 +5448,21 @@ export function renderContractsGeneratedSource(): string {
     "  );",
     "}",
     "",
-    "export interface ApiErrorDto {",
-    "  readonly code: ApiErrorCode;",
-    "  readonly message: string;",
+    "export interface MemoryVersionConflictDetailsDto {",
+    "  readonly memoryId: string;",
+    "  readonly currentVersion: number;",
     "}",
+    "",
+    "export type ApiErrorDto =",
+    "  | {",
+    '      readonly code: Exclude<ApiErrorCode, "MEMORY_VERSION_CONFLICT">;',
+    "      readonly message: string;",
+    "    }",
+    "  | {",
+    '      readonly code: "MEMORY_VERSION_CONFLICT";',
+    "      readonly message: string;",
+    "      readonly details: MemoryVersionConflictDetailsDto;",
+    "    };",
     "",
     'export type DoorName = "trpc" | "rest" | "mcp";',
     "",

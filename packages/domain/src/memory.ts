@@ -2008,6 +2008,15 @@ function parseMemoryFilters(
     if (!parsed.ok) issues.push("invalid conversationId");
     else conversationId = parsed.value;
   }
+  if (
+    conversationId !== null &&
+    input.scope !== undefined &&
+    input.scope !== "conversation"
+  ) {
+    issues.push(
+      "conversationId is only allowed when scope is conversation or omitted",
+    );
+  }
   const kinds = parseUniqueFilterList(
     input.kinds,
     MEMORY_KIND_VALUES.length,
@@ -2668,6 +2677,15 @@ export function parseListMemoryConflictsQuery(
     const parsed = parseConversationId(input.conversationId);
     if (!parsed.ok) issues.push("invalid conversationId");
     else conversationId = parsed.value;
+  }
+  if (
+    conversationId !== null &&
+    input.scope !== undefined &&
+    input.scope !== "conversation"
+  ) {
+    issues.push(
+      "conversationId is only allowed when scope is conversation or omitted",
+    );
   }
   const limit = input.limit ?? DEFAULT_MEMORY_CONFLICTS_LIMIT;
   if (

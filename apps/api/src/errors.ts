@@ -1,5 +1,9 @@
 import type { AuthFailure } from "@nech/auth";
-import type { ApiErrorCode, ApiErrorDto } from "@nech/contracts";
+import type {
+  ApiErrorCode,
+  ApiErrorDto,
+  MemoryVersionConflictDetailsDto,
+} from "@nech/contracts";
 import type {
   ArtefactOperationFailure,
   ConnectionAdminDomainFailure,
@@ -8,6 +12,7 @@ import type {
   IssueStreamTicketFailure,
   KnowledgeOperationFailure,
   LoadWorkspaceShellFailure,
+  MemoryOperationFailure,
   MessageOperationFailure,
   ParticipantProfileFailure,
   PostMessageFailure,
@@ -19,12 +24,20 @@ import { TRPCError } from "@trpc/server";
 
 export type TrpcErrorCode = TRPCError["code"];
 
-export interface ApiErrorSpec {
-  readonly code: ApiErrorCode;
-  readonly message: string;
-  readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503;
-  readonly trpcCode: TrpcErrorCode;
-}
+export type ApiErrorSpec =
+  | {
+      readonly code: Exclude<ApiErrorCode, "MEMORY_VERSION_CONFLICT">;
+      readonly message: string;
+      readonly httpStatus: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503;
+      readonly trpcCode: TrpcErrorCode;
+    }
+  | {
+      readonly code: "MEMORY_VERSION_CONFLICT";
+      readonly message: string;
+      readonly httpStatus: 409;
+      readonly trpcCode: "CONFLICT";
+      readonly details: MemoryVersionConflictDetailsDto;
+    };
 
 export class ApiDomainError extends Error {
   readonly spec: ApiErrorSpec;
@@ -79,7 +92,8 @@ export function mapDomainFailureToApiError(
     | ArtefactOperationFailure
     | HandoffOperationFailure
     | ParticipantProfileFailure
-    | KnowledgeOperationFailure,
+    | KnowledgeOperationFailure
+    | MemoryOperationFailure,
 ): ApiErrorSpec {
   switch (error._tag) {
     case "InvalidInput":
@@ -203,6 +217,31 @@ export function mapDomainFailureToApiError(
         message: redactSecrets(error.reason),
         httpStatus: 404,
         trpcCode: "NOT_FOUND",
+      };
+    case "MemoryUnavailable":
+      return {
+        code: "MEMORY_UNAVAILABLE",
+        message: redactSecrets(error.reason),
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
+      };
+    case "MemoryVersionConflict":
+      return {
+        code: "MEMORY_VERSION_CONFLICT",
+        message: redactSecrets(error.reason),
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+        details: {
+          memoryId: error.memoryId,
+          currentVersion: error.currentVersion,
+        },
+      };
+    case "HumanConfirmationRequired":
+      return {
+        code: "HUMAN_CONFIRMATION_REQUIRED",
+        message: redactSecrets(error.reason),
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
       };
     case "ClaimCapabilityMissing":
       return {
@@ -422,6 +461,16 @@ export function extractApiErrorSpec(error: unknown): ApiErrorSpec {
 }
 
 export function toApiErrorDto(spec: ApiErrorSpec): ApiErrorDto {
+  if (spec.code === "MEMORY_VERSION_CONFLICT") {
+    return {
+      code: spec.code,
+      message: redactSecrets(spec.message),
+      details: {
+        memoryId: spec.details.memoryId,
+        currentVersion: spec.details.currentVersion,
+      },
+    };
+  }
   return {
     code: spec.code,
     message: redactSecrets(spec.message),

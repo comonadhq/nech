@@ -57,6 +57,8 @@ import {
   MemoryKindSchema,
   MemoryStatusSchema,
   type MemoryKind,
+  type MemoryUnavailable,
+  type MemoryVersionConflict,
 } from "./memory";
 import type { RequestUnavailable } from "./requests";
 import {
@@ -204,6 +206,8 @@ export type HandoffOperationFailure =
   | RequestUnavailable
   | MessageUnavailable
   | ArtefactUnavailable
+  | MemoryUnavailable
+  | MemoryVersionConflict
   | HandoffUnavailable
   | HandoffExportUnavailable
   | IdempotencyConflict
@@ -662,9 +666,10 @@ export const HandoffManifestSchema = Schema.Struct({
 });
 export type HandoffManifest = Schema.Schema.Type<typeof HandoffManifestSchema>;
 
-export function countHandoffRedactions(
-  manifest: Pick<HandoffManifest, "items" | "memories">,
-): number {
+export function countHandoffRedactions(manifest: {
+  readonly items: readonly { readonly redacted: boolean }[];
+  readonly memories?: readonly { readonly redacted: boolean }[] | undefined;
+}): number {
   const redactedItems = manifest.items.filter((i) => i.redacted).length;
   const redactedMemories = (manifest.memories ?? []).filter(
     (m) => m.redacted,

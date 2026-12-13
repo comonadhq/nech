@@ -49,10 +49,13 @@ import {
   revokeArtefact,
   transitionHandoff,
   createHandoff,
+  createMemory,
+  transitionMemory,
   withRlsTransaction,
   type RealtimeNotification,
   type RlsDb,
 } from "../src";
+import { sql } from "drizzle-orm";
 import {
   ADMIN_URL,
   RUNTIME_URL,
@@ -790,6 +793,8 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
           redactedItemCount: 0,
           errorReason: null,
           retryDelaySeconds: 15,
+          usedSourceConversationIds: [],
+          visibleMemoryItemIds: [],
         },
       );
       expect(staleAttempt.ok && staleAttempt.value.kind === "stale_lease").toBe(
@@ -815,6 +820,8 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
           redactedItemCount: 0,
           errorReason: null,
           retryDelaySeconds: 15,
+          usedSourceConversationIds: [],
+          visibleMemoryItemIds: [],
         },
       );
       expect(committed.ok).toBe(true);
@@ -1086,6 +1093,8 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
       redactedItemCount: 1,
       errorReason: null,
       retryDelaySeconds: 15,
+      usedSourceConversationIds: [],
+      visibleMemoryItemIds: [],
     });
     expect(commitRevoked.ok).toBe(true);
     if (commitRevoked.ok) {
@@ -1151,6 +1160,8 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
         retryDelaySeconds: 15,
         usedMessagesRead: true,
         usedArtefactsRead: false,
+        usedSourceConversationIds: [returnConvId],
+        visibleMemoryItemIds: [],
       },
     );
     expect(commitScopeDropped.ok).toBe(true);
@@ -1448,6 +1459,8 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
         retryDelaySeconds: 15,
         usedMessagesRead: true,
         usedArtefactsRead: false,
+        usedSourceConversationIds: [srcConvId],
+        visibleMemoryItemIds: [],
       },
     );
     expect(commitRevokedDefault.ok).toBe(true);
@@ -1549,6 +1562,7 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
       usedMessagesRead: true,
       usedArtefactsRead: false,
       usedSourceConversationIds: [srcConvId],
+      visibleMemoryItemIds: [],
     });
     expect(commitMixedOk.ok).toBe(true);
     if (commitMixedOk.ok) {
@@ -1607,6 +1621,7 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
         usedMessagesRead: true,
         usedArtefactsRead: false,
         usedSourceConversationIds: [srcConvId],
+        visibleMemoryItemIds: [],
       },
     );
     expect(commitMixedRevoked.ok).toBe(true);
@@ -1676,5 +1691,909 @@ describe("B13 PostgreSQL Handoffs RPCs, dual-party checks, access_lost redaction
     }
 
     expect(collectedIds).toEqual([idHigh, idMid, idLow]);
+  });
+
+  test("[control:b15-upgrade-compat] B14 13-arg create_handoff_in_tx, B14 16-arg complete_handoff_export_in_tx, and B14 load columns work compatibly against B15 schema", async () => {
+    const srcMsg = await appendMessage(rlsDb, owner, {
+      conversationId: returnConvId,
+      idempotencyKey: must(parseIdempotencyKey(`b15-upg-msg-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "Upgrade compatibility source" }],
+    });
+    expect(srcMsg.ok).toBe(true);
+    if (!srcMsg.ok) return;
+
+    const compatKey = must(parseIdempotencyKey(`b15-upg-key-${randomUUID()}`));
+    const itemsJson = JSON.stringify([
+      {
+        itemKind: "message",
+        sourceConversationId: returnConvId,
+        messageId: srcMsg.value.id,
+        note: null,
+      },
+    ]);
+
+    const created13 = await withRlsTransaction(rlsDb, owner, async (tx) => {
+      const rows = await tx.execute(sql`
+        select outcome, handoff_id::text as handoff_id, replayed
+        from private.create_handoff_in_tx(
+          ${returnConvId}::uuid,
+          ${recipientPartId}::uuid,
+          null::uuid,
+          'B14 13-arg Handoff'::text,
+          'Objective'::text,
+          'Summary'::text,
+          'Expected'::text,
+          '[]'::jsonb,
+          '[]'::jsonb,
+          '[]'::jsonb,
+          '[]'::jsonb,
+          ${itemsJson}::jsonb,
+          ${compatKey}::text
+        )
+      `);
+      return { ok: true as const, value: Array.from(rows) };
+    });
+    expect(created13.ok).toBe(true);
+    if (!created13.ok) return;
+    const row13 = created13.value[0];
+    expect(row13).toMatchObject({ outcome: "ok", replayed: false });
+    const handoffId13 =
+      typeof row13 === "object" &&
+      row13 !== null &&
+      "handoff_id" in row13 &&
+      typeof row13.handoff_id === "string"
+        ? row13.handoff_id
+        : "";
+    expect(handoffId13.length).toBeGreaterThan(0);
+
+    const replay14 = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "B14 13-arg Handoff",
+      objective: "Objective",
+      summary: "Summary",
+      expectedResult: "Expected",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: returnConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      memories: [],
+      idempotencyKey: compatKey,
+    });
+    expect(replay14.ok).toBe(true);
+    if (!replay14.ok) return;
+    expect(replay14.value.replayed).toBe(true);
+    expect(String(replay14.value.handoff.id)).toBe(handoffId13);
+
+    const expReqFree = await requestHandoffExport(rlsDb, owner, {
+      handoffId: replay14.value.handoff.id,
+      idempotencyKey: must(
+        parseIdempotencyKey(`b15-upg-exp-free-${randomUUID()}`),
+      ),
+    });
+    expect(expReqFree.ok).toBe(true);
+    if (!expReqFree.ok) return;
+
+    const expWorkerFree = await authorizeWorkerHandoffExport(
+      exportLookup,
+      wsAId,
+      expReqFree.value.export.id,
+    );
+    expect(expWorkerFree.ok).toBe(true);
+    if (!expWorkerFree.ok) return;
+
+    const claimedFree = await claimHandoffExport(
+      workerDb,
+      expWorkerFree.value,
+      90,
+    );
+    expect(claimedFree.ok && claimedFree.value.kind === "claimed").toBe(true);
+    if (!claimedFree.ok || claimedFree.value.kind !== "claimed") return;
+    const freeLeaseToken = claimedFree.value.claim.leaseToken;
+
+    const b14NamedLoad = await withRlsTransaction(
+      workerDb,
+      expWorkerFree.value,
+      async (tx) => {
+        const rows = await tx.execute(sql`
+          select outcome, handoff_json, items_json, transitions_json, return_conversation_json
+          from private.load_handoff_export_context_in_tx(
+            ${expReqFree.value.export.id}::uuid,
+            ${freeLeaseToken}::uuid
+          )
+        `);
+        return { ok: true as const, value: Array.from(rows) };
+      },
+    );
+    expect(b14NamedLoad.ok).toBe(true);
+    if (!b14NamedLoad.ok) return;
+    expect(b14NamedLoad.value[0]).toMatchObject({
+      outcome: "ok",
+    });
+
+    const freeZipArt = generateArtefactId();
+    const freeZipVer = generateArtefactVersionId();
+    const complete16Free = await withRlsTransaction(
+      workerDb,
+      expWorkerFree.value,
+      async (tx) => {
+        const rows = await tx.execute(sql`
+          select outcome, status
+          from private.complete_handoff_export_in_tx(
+            ${expReqFree.value.export.id}::uuid,
+            ${freeLeaseToken}::uuid,
+            'ready'::text,
+            ${freeZipArt}::uuid,
+            ${freeZipVer}::uuid,
+            'Compat export'::text,
+            'compat.zip'::text,
+            ${"a".repeat(64)}::text,
+            ${"b".repeat(64)}::text,
+            128::bigint,
+            0::integer,
+            null::text,
+            15::integer,
+            null::boolean,
+            null::boolean,
+            array[${returnConvId}::uuid]::uuid[]
+          )
+        `);
+        return { ok: true as const, value: Array.from(rows) };
+      },
+    );
+    expect(complete16Free.ok).toBe(true);
+    if (!complete16Free.ok) return;
+    expect(complete16Free.value[0]).toMatchObject({
+      outcome: "committed",
+      status: "ready",
+    });
+
+    const pinMem = await createMemory(rlsDb, owner, {
+      scope: "workspace",
+      conversationId: null,
+      kind: "fact",
+      requestedStatus: "active",
+      content: {
+        title: "Pinned workspace memory for B14 worker check",
+        summary: null,
+        body: null,
+        tags: [],
+        knowledgeDomains: [],
+      },
+      sources: [],
+      replacesMemoryId: null,
+      idempotencyKey: must(parseIdempotencyKey(`b15-upg-mem-${randomUUID()}`)),
+    });
+    expect(pinMem.ok).toBe(true);
+    if (!pinMem.ok) return;
+
+    const pinnedHandoff = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Pinned handoff vs B14 worker",
+      objective: "Obj",
+      summary: "Sum",
+      expectedResult: "Out",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: returnConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      memories: [
+        { memoryId: pinMem.value.record.id, expectedVersion: 1, note: null },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`b15-upg-ph-${randomUUID()}`)),
+    });
+    expect(pinnedHandoff.ok).toBe(true);
+    if (!pinnedHandoff.ok) return;
+
+    const expReqPinned = await requestHandoffExport(rlsDb, owner, {
+      handoffId: pinnedHandoff.value.handoff.id,
+      idempotencyKey: must(
+        parseIdempotencyKey(`b15-upg-exp-pin-${randomUUID()}`),
+      ),
+    });
+    expect(expReqPinned.ok).toBe(true);
+    if (!expReqPinned.ok) return;
+
+    const expWorkerPin = await authorizeWorkerHandoffExport(
+      exportLookup,
+      wsAId,
+      expReqPinned.value.export.id,
+    );
+    expect(expWorkerPin.ok).toBe(true);
+    if (!expWorkerPin.ok) return;
+
+    const claimedPin = await claimHandoffExport(
+      workerDb,
+      expWorkerPin.value,
+      90,
+    );
+    expect(claimedPin.ok && claimedPin.value.kind === "claimed").toBe(true);
+    if (!claimedPin.ok || claimedPin.value.kind !== "claimed") return;
+    const pinLeaseToken = claimedPin.value.claim.leaseToken;
+
+    const complete16Pinned = await withRlsTransaction(
+      workerDb,
+      expWorkerPin.value,
+      async (tx) => {
+        const rows = await tx.execute(sql`
+          select outcome, status
+          from private.complete_handoff_export_in_tx(
+            ${expReqPinned.value.export.id}::uuid,
+            ${pinLeaseToken}::uuid,
+            'ready'::text,
+            ${generateArtefactId()}::uuid,
+            ${generateArtefactVersionId()}::uuid,
+            'Old worker pinned'::text,
+            'old.zip'::text,
+            ${"a".repeat(64)}::text,
+            ${"b".repeat(64)}::text,
+            128::bigint,
+            0::integer,
+            null::text,
+            15::integer,
+            null::boolean,
+            null::boolean,
+            array[${returnConvId}::uuid]::uuid[]
+          )
+        `);
+        return { ok: true as const, value: Array.from(rows) };
+      },
+    );
+    expect(complete16Pinned.ok).toBe(true);
+    if (!complete16Pinned.ok) return;
+    expect(complete16Pinned.value[0]).toMatchObject({
+      outcome: "requeued",
+      status: "pending",
+    });
+  });
+
+  test("[control:b15-handoff-memories] dual-party active shared pins, version CAS, uniform memory_unavailable, and 4-key access_lost preview redaction", async () => {
+    const srcMsg = await appendMessage(rlsDb, owner, {
+      conversationId: returnConvId,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-msg-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "Handoff memories source" }],
+    });
+    expect(srcMsg.ok).toBe(true);
+    if (!srcMsg.ok) return;
+
+    const sharedConvMem = await createMemory(rlsDb, owner, {
+      scope: "conversation",
+      conversationId: privateSrcConvId,
+      kind: "decision",
+      requestedStatus: "active",
+      content: {
+        title: "Pinned private-source decision v1",
+        summary: "v1 summary",
+        body: "v1 body",
+        tags: ["pin"],
+        knowledgeDomains: ["arch"],
+      },
+      sources: [],
+      replacesMemoryId: null,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-cm-${randomUUID()}`)),
+    });
+    expect(sharedConvMem.ok).toBe(true);
+    if (!sharedConvMem.ok) return;
+
+    const wsMem = await createMemory(rlsDb, owner, {
+      scope: "workspace",
+      conversationId: null,
+      kind: "fact",
+      requestedStatus: "active",
+      content: {
+        title: "Pinned workspace fact v1",
+        summary: null,
+        body: null,
+        tags: [],
+        knowledgeDomains: [],
+      },
+      sources: [],
+      replacesMemoryId: null,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-wm-${randomUUID()}`)),
+    });
+    expect(wsMem.ok).toBe(true);
+    if (!wsMem.ok) return;
+
+    const personalMem = await createMemory(rlsDb, owner, {
+      scope: "personal",
+      conversationId: null,
+      kind: "fact",
+      requestedStatus: "active",
+      content: {
+        title: "Owner personal never attachable",
+        summary: null,
+        body: null,
+        tags: [],
+        knowledgeDomains: [],
+      },
+      sources: [],
+      replacesMemoryId: null,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-pm-${randomUUID()}`)),
+    });
+    expect(personalMem.ok).toBe(true);
+    if (!personalMem.ok) return;
+
+    const attachPersonal = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Reject personal pin",
+      objective: "Obj",
+      summary: "Sum",
+      expectedResult: "Out",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: returnConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      memories: [
+        {
+          memoryId: personalMem.value.record.id,
+          expectedVersion: 1,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-rej-p-${randomUUID()}`)),
+    });
+    expect(attachPersonal.ok).toBe(false);
+    if (!attachPersonal.ok) {
+      expect(attachPersonal.error._tag).toBe("MemoryUnavailable");
+    }
+
+    const attachStale = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Reject stale pin",
+      objective: "Obj",
+      summary: "Sum",
+      expectedResult: "Out",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: returnConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      memories: [
+        {
+          memoryId: sharedConvMem.value.record.id,
+          expectedVersion: 99,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-stale-${randomUUID()}`)),
+    });
+    expect(attachStale.ok).toBe(false);
+    if (!attachStale.ok) {
+      expect(attachStale.error._tag).toBe("MemoryVersionConflict");
+      if (attachStale.error._tag === "MemoryVersionConflict") {
+        expect(attachStale.error.memoryId).toBe(sharedConvMem.value.record.id);
+        expect(attachStale.error.currentVersion).toBe(1);
+      }
+    }
+
+    const created = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Handoff with two pinned memories",
+      objective: "Obj",
+      summary: "Sum",
+      expectedResult: "Out",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: returnConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      memories: [
+        {
+          memoryId: sharedConvMem.value.record.id,
+          expectedVersion: 1,
+          note: "Check decision",
+        },
+        {
+          memoryId: wsMem.value.record.id,
+          expectedVersion: 1,
+          note: null,
+        },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-ok-${randomUUID()}`)),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const updatedAfterPin = await transitionMemory(rlsDb, owner, {
+      memoryId: sharedConvMem.value.record.id,
+      action: "update",
+      expectedVersion: 1,
+      title: "Updated title v2",
+      summary: null,
+      body: null,
+      tags: null,
+      knowledgeDomains: null,
+      sources: null,
+      relatedMemoryId: null,
+      resolution: null,
+      reason: null,
+      claim: null,
+      note: null,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hm-upd-${randomUUID()}`)),
+      expectedReplacedVersion: null,
+    });
+    expect(updatedAfterPin.ok).toBe(true);
+
+    const ownerPreview = await getHandoff(
+      rlsDb,
+      owner,
+      created.value.handoff.id,
+    );
+    expect(ownerPreview.ok).toBe(true);
+    if (!ownerPreview.ok) return;
+    expect(ownerPreview.value.memories).toHaveLength(2);
+    const firstPin = ownerPreview.value.memories[0];
+    expect(firstPin?.redacted).toBe(false);
+    if (firstPin !== undefined && !firstPin.redacted) {
+      expect(firstPin.title).toBe("Pinned private-source decision v1");
+      expect(firstPin.version).toBe(1);
+      expect(firstPin.currentVersion).toBe(2);
+      expect(firstPin.note).toBe("Check decision");
+    }
+
+    const thirdPreview = await getHandoff(
+      rlsDb,
+      thirdMember,
+      created.value.handoff.id,
+    );
+    expect(thirdPreview.ok).toBe(true);
+    if (!thirdPreview.ok) return;
+    expect(thirdPreview.value.memories).toHaveLength(2);
+    const hiddenForThird = thirdPreview.value.memories[0];
+    expect(hiddenForThird?.redacted).toBe(true);
+    if (hiddenForThird !== undefined && hiddenForThird.redacted) {
+      expect(Object.keys(hiddenForThird).sort()).toEqual([
+        "memoryItemId",
+        "position",
+        "reason",
+        "redacted",
+      ]);
+      expect(hiddenForThird.reason).toBe("access_lost");
+    }
+    expect(thirdPreview.value.memories[1]?.redacted).toBe(false);
+
+    const noScopePreview = await getHandoff(
+      rlsDb,
+      noMsgScopeAgent,
+      created.value.handoff.id,
+    );
+    expect(noScopePreview.ok).toBe(true);
+    if (!noScopePreview.ok) return;
+    for (const m of noScopePreview.value.memories) {
+      expect(m.redacted).toBe(true);
+      expect(Object.keys(m).sort()).toEqual([
+        "memoryItemId",
+        "position",
+        "reason",
+        "redacted",
+      ]);
+    }
+  });
+
+  test("[control:b15-handoff-export-memories] enforces visible-pin binding, requeue/fail on mismatch or old worker, membership/scope revokes, and expiry during lock wait", async () => {
+    const srcMsg = await appendMessage(rlsDb, owner, {
+      conversationId: returnConvId,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hexp-m-${randomUUID()}`)),
+      blocks: [{ type: "text", text: "Export memory binding source" }],
+    });
+    expect(srcMsg.ok).toBe(true);
+    if (!srcMsg.ok) return;
+
+    const expMemConvId = must(parseConversationId(randomUUID()));
+    await admin`
+      insert into public.conversations (id, workspace_id, kind, dm_pair_key)
+      values (${expMemConvId}::uuid, ${wsAId}::uuid, 'private_channel', null)
+    `;
+    await admin`
+      insert into public.channels (conversation_id, workspace_id, slug, name)
+      values (${expMemConvId}::uuid, ${wsAId}::uuid, ${`expmem-${expMemConvId.slice(0, 6)}`}, 'Export Mem')
+    `;
+
+    const expAgentPartId = must(parseParticipantId(randomUUID()));
+    const expConnId = randomUUID();
+    const expCredId = randomUUID();
+    const expAgentToken = `nech_pat_b15_exp_${randomBytes(16).toString("hex")}`;
+    await admin`
+      insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+      values (${expAgentPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Export Memory Agent')
+    `;
+    await admin`
+      insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url)
+      values (${expConnId}::uuid, ${wsAId}::uuid, ${expAgentPartId}::uuid, 'mcp', 'chatgpt', null)
+    `;
+    await admin`
+      insert into private.credentials (
+        id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes
+      )
+      values (
+        ${expCredId}::uuid, ${wsAId}::uuid, ${expAgentPartId}::uuid, ${expConnId}::uuid,
+        null, 'machine', ${hashBearerToken(expAgentToken)},
+        array['messages:read', 'artefacts:read', 'handoffs:read', 'handoffs:write', 'memory:read', 'memory:write']::text[]
+      )
+    `;
+    await admin`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values
+        (${wsAId}::uuid, ${returnConvId}::uuid, ${expAgentPartId}::uuid, 'member'),
+        (${wsAId}::uuid, ${expMemConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
+        (${wsAId}::uuid, ${expMemConvId}::uuid, ${recipientPartId}::uuid, 'member'),
+        (${wsAId}::uuid, ${expMemConvId}::uuid, ${expAgentPartId}::uuid, 'member')
+    `;
+    const expAgentAuth = await authenticateBearerToken(
+      lookupStore,
+      expAgentToken,
+      wsAId,
+    );
+    expect(expAgentAuth.ok && expAgentAuth.value.kind === "machine").toBe(true);
+    if (!expAgentAuth.ok || expAgentAuth.value.kind !== "machine") return;
+    const expAgent = expAgentAuth.value;
+
+    const pin1 = await createMemory(rlsDb, owner, {
+      scope: "conversation",
+      conversationId: expMemConvId,
+      kind: "fact",
+      requestedStatus: "active",
+      content: {
+        title: "Export bound pin 1",
+        summary: null,
+        body: null,
+        tags: [],
+        knowledgeDomains: [],
+      },
+      sources: [],
+      replacesMemoryId: null,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hexp-p1-${randomUUID()}`)),
+    });
+    expect(pin1.ok).toBe(true);
+    if (!pin1.ok) return;
+
+    const pin2 = await createMemory(rlsDb, owner, {
+      scope: "workspace",
+      conversationId: null,
+      kind: "fact",
+      requestedStatus: "active",
+      content: {
+        title: "Export bound pin 2",
+        summary: null,
+        body: null,
+        tags: [],
+        knowledgeDomains: [],
+      },
+      sources: [],
+      replacesMemoryId: null,
+      idempotencyKey: must(parseIdempotencyKey(`b15-hexp-p2-${randomUUID()}`)),
+    });
+    expect(pin2.ok).toBe(true);
+    if (!pin2.ok) return;
+
+    const handoff = await createHandoff(rlsDb, owner, {
+      conversationId: returnConvId,
+      recipientParticipantId: recipientPartId,
+      requestId: null,
+      title: "Export memory binding handoff",
+      objective: "Obj",
+      summary: "Sum",
+      expectedResult: "Out",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      items: [
+        {
+          itemKind: "message",
+          sourceConversationId: returnConvId,
+          messageId: srcMsg.value.id,
+          note: null,
+        },
+      ],
+      memories: [
+        { memoryId: pin1.value.record.id, expectedVersion: 1, note: null },
+        { memoryId: pin2.value.record.id, expectedVersion: 1, note: null },
+      ],
+      idempotencyKey: must(parseIdempotencyKey(`b15-hexp-h-${randomUUID()}`)),
+    });
+    expect(handoff.ok).toBe(true);
+    if (!handoff.ok) return;
+
+    const makeExportAndClaim = async (
+      requester: HumanPrincipal | MachinePrincipal,
+    ) => {
+      const req = await requestHandoffExport(rlsDb, requester, {
+        handoffId: handoff.value.handoff.id,
+        idempotencyKey: must(parseIdempotencyKey(`b15-hexp-e-${randomUUID()}`)),
+      });
+      expect(req.ok).toBe(true);
+      if (!req.ok) throw new Error("requestHandoffExport failed");
+      const wp = await authorizeWorkerHandoffExport(
+        exportLookup,
+        wsAId,
+        req.value.export.id,
+      );
+      expect(wp.ok).toBe(true);
+      if (!wp.ok) throw new Error("authorizeWorkerHandoffExport failed");
+      const cl = await claimHandoffExport(workerDb, wp.value, 90);
+      expect(cl.ok && cl.value.kind === "claimed").toBe(true);
+      if (!cl.ok || cl.value.kind !== "claimed")
+        throw new Error("claim failed");
+      const ctx = await loadHandoffExportContext(
+        workerDb,
+        wp.value,
+        cl.value.claim.leaseToken,
+      );
+      expect(ctx.ok && ctx.value.kind === "ok").toBe(true);
+      if (!ctx.ok || ctx.value.kind !== "ok") throw new Error("load failed");
+      const visIds = ctx.value.context.memories
+        .filter((m) => !m.redacted)
+        .map((m) => m.memoryItemId);
+      return {
+        exportId: req.value.export.id,
+        worker: wp.value,
+        leaseToken: cl.value.claim.leaseToken,
+        visIds,
+      };
+    };
+
+    const e1 = await makeExportAndClaim(expAgent);
+    expect(e1.visIds).toHaveLength(2);
+    const omitOne = await completeHandoffExport(workerDb, e1.worker, {
+      handoffExportId: e1.exportId,
+      leaseToken: e1.leaseToken,
+      resultStatus: "ready",
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      title: "Omit one",
+      filename: "omit.zip",
+      manifestSha256: "a".repeat(64),
+      archiveSha256: "b".repeat(64),
+      archiveSizeBytes: 128,
+      redactedItemCount: 0,
+      errorReason: null,
+      retryDelaySeconds: 15,
+      usedSourceConversationIds: [returnConvId],
+      visibleMemoryItemIds: [e1.visIds[0] ?? ""],
+    });
+    expect(omitOne.ok && omitOne.value.kind === "requeued").toBe(true);
+
+    const e2 = await makeExportAndClaim(expAgent);
+    const sendEmpty = await completeHandoffExport(workerDb, e2.worker, {
+      handoffExportId: e2.exportId,
+      leaseToken: e2.leaseToken,
+      resultStatus: "ready",
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      title: "Send empty",
+      filename: "empty.zip",
+      manifestSha256: "a".repeat(64),
+      archiveSha256: "b".repeat(64),
+      archiveSizeBytes: 128,
+      redactedItemCount: 0,
+      errorReason: null,
+      retryDelaySeconds: 15,
+      usedSourceConversationIds: [returnConvId],
+      visibleMemoryItemIds: [],
+    });
+    expect(sendEmpty.ok && sendEmpty.value.kind === "requeued").toBe(true);
+
+    const e3 = await makeExportAndClaim(expAgent);
+    await admin`
+      update public.handoff_exports
+      set attempt = 5
+      where id = ${e3.exportId}::uuid
+    `;
+    const oldWorkerAt5 = await withRlsTransaction(
+      workerDb,
+      e3.worker,
+      async (tx) => {
+        const rows = await tx.execute(sql`
+          select outcome, status
+          from private.complete_handoff_export_in_tx(
+            ${e3.exportId}::uuid,
+            ${e3.leaseToken}::uuid,
+            'ready'::text,
+            ${generateArtefactId()}::uuid,
+            ${generateArtefactVersionId()}::uuid,
+            'Old worker attempt 5'::text,
+            'old5.zip'::text,
+            ${"a".repeat(64)}::text,
+            ${"b".repeat(64)}::text,
+            128::bigint,
+            0::integer,
+            null::text,
+            15::integer,
+            null::boolean,
+            null::boolean,
+            array[${returnConvId}::uuid]::uuid[]
+          )
+        `);
+        return { ok: true as const, value: Array.from(rows) };
+      },
+    );
+    expect(oldWorkerAt5.ok).toBe(true);
+    if (oldWorkerAt5.ok) {
+      expect(oldWorkerAt5.value[0]).toMatchObject({
+        outcome: "committed",
+        status: "failed",
+      });
+    }
+    const errRow = await admin<{ readonly error_reason: string | null }[]>`
+      select error_reason from public.handoff_exports where id = ${e3.exportId}::uuid
+    `;
+    expect(errRow[0]?.error_reason).toBe("memory_pins_need_current_worker");
+
+    const e4 = await makeExportAndClaim(expAgent);
+    await admin`
+      update public.conversation_members
+      set revoked_at = now()
+      where workspace_id = ${wsAId}::uuid
+        and conversation_id = ${expMemConvId}::uuid
+        and participant_id = ${expAgentPartId}::uuid
+    `;
+    const afterMemRevoke = await completeHandoffExport(workerDb, e4.worker, {
+      handoffExportId: e4.exportId,
+      leaseToken: e4.leaseToken,
+      resultStatus: "ready",
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      title: "After conv revoke",
+      filename: "rev.zip",
+      manifestSha256: "a".repeat(64),
+      archiveSha256: "b".repeat(64),
+      archiveSizeBytes: 128,
+      redactedItemCount: 0,
+      errorReason: null,
+      retryDelaySeconds: 15,
+      usedSourceConversationIds: [returnConvId],
+      visibleMemoryItemIds: e4.visIds,
+    });
+    expect(
+      afterMemRevoke.ok &&
+        afterMemRevoke.value.kind === "requester_access_lost",
+    ).toBe(true);
+
+    await admin`
+      update public.conversation_members
+      set revoked_at = null
+      where workspace_id = ${wsAId}::uuid
+        and conversation_id = ${expMemConvId}::uuid
+        and participant_id = ${expAgentPartId}::uuid
+    `;
+
+    const e5 = await makeExportAndClaim(expAgent);
+    await admin`
+      update private.credentials
+      set scopes = array['messages:read', 'artefacts:read', 'handoffs:read', 'handoffs:write']::text[]
+      where id = ${expCredId}::uuid
+    `;
+    const afterScopeDrop = await completeHandoffExport(workerDb, e5.worker, {
+      handoffExportId: e5.exportId,
+      leaseToken: e5.leaseToken,
+      resultStatus: "ready",
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      title: "After scope drop",
+      filename: "scope.zip",
+      manifestSha256: "a".repeat(64),
+      archiveSha256: "b".repeat(64),
+      archiveSizeBytes: 128,
+      redactedItemCount: 0,
+      errorReason: null,
+      retryDelaySeconds: 15,
+      usedSourceConversationIds: [returnConvId],
+      visibleMemoryItemIds: e5.visIds,
+    });
+    expect(
+      afterScopeDrop.ok &&
+        afterScopeDrop.value.kind === "requester_access_lost",
+    ).toBe(true);
+
+    await admin`
+      update private.credentials
+      set scopes = array['messages:read', 'artefacts:read', 'handoffs:read', 'handoffs:write', 'memory:read', 'memory:write']::text[],
+          expires_at = now() + interval '350 milliseconds'
+      where id = ${expCredId}::uuid
+    `;
+    const e6 = await makeExportAndClaim(expAgent);
+    const holder = admin.begin(async (tx) => {
+      await tx`
+        select 1 from public.conversation_members
+        where workspace_id = ${wsAId}::uuid
+          and conversation_id = ${expMemConvId}::uuid
+          and participant_id = ${expAgentPartId}::uuid
+        for update
+      `;
+      await Bun.sleep(500);
+    });
+    await Bun.sleep(40);
+    const expiryDuringLock = await completeHandoffExport(workerDb, e6.worker, {
+      handoffExportId: e6.exportId,
+      leaseToken: e6.leaseToken,
+      resultStatus: "ready",
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      title: "Expiry during lock",
+      filename: "exp.zip",
+      manifestSha256: "a".repeat(64),
+      archiveSha256: "b".repeat(64),
+      archiveSizeBytes: 128,
+      redactedItemCount: 0,
+      errorReason: null,
+      retryDelaySeconds: 15,
+      usedSourceConversationIds: [returnConvId],
+      visibleMemoryItemIds: e6.visIds,
+    });
+    await holder;
+    expect(
+      expiryDuringLock.ok &&
+        expiryDuringLock.value.kind === "requester_access_lost",
+    ).toBe(true);
+
+    const e7 = await makeExportAndClaim(owner);
+    const goodArt = generateArtefactId();
+    const goodVer = generateArtefactVersionId();
+    const goodCommit = await completeHandoffExport(workerDb, e7.worker, {
+      handoffExportId: e7.exportId,
+      leaseToken: e7.leaseToken,
+      resultStatus: "ready",
+      artefactId: goodArt,
+      versionId: goodVer,
+      title: "Good pinned export",
+      filename: "good.zip",
+      manifestSha256: "c".repeat(64),
+      archiveSha256: "d".repeat(64),
+      archiveSizeBytes: 256,
+      redactedItemCount: 0,
+      errorReason: null,
+      retryDelaySeconds: 15,
+      usedSourceConversationIds: [returnConvId],
+      visibleMemoryItemIds: e7.visIds,
+    });
+    expect(goodCommit.ok && goodCommit.value.kind === "committed").toBe(true);
   });
 });

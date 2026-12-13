@@ -5,6 +5,7 @@ import {
   parseHandoffExportId,
   parseHandoffId,
   parseHandoffTransitionId,
+  parseMemoryId,
   parseMessageId,
   parseOutboxId,
   parseParticipantId,
@@ -18,6 +19,7 @@ import {
   type HandoffId,
   type HandoffTransitionId,
   type IdempotencyKey,
+  type MemoryId,
   type MessageId,
   type OutboxId,
   type ParticipantId,
@@ -28,6 +30,7 @@ import {
 } from "@nech/auth";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { ArtefactScanStatus } from "./artefacts";
+import type { MemoryKindDb, MemoryStatusDb } from "./memory";
 import {
   parseBigIntString,
   parseStoredBlocks,
@@ -261,6 +264,39 @@ export type CreateHandoffItemInputRecord =
       readonly note: string | null;
     };
 
+export type HandoffManifestMemoryEntryDbRecord =
+  | {
+      readonly memoryItemId: string;
+      readonly position: number;
+      readonly redacted: true;
+      readonly reason: "access_lost";
+    }
+  | {
+      readonly memoryItemId: string;
+      readonly position: number;
+      readonly redacted: false;
+      readonly id: string;
+      readonly title: string;
+      readonly version: number;
+      readonly kind: MemoryKindDb;
+      readonly scope: "conversation" | "workspace";
+      readonly conversationId: string | null;
+      readonly summary: string | null;
+      readonly body: string | null;
+      readonly tags: readonly string[];
+      readonly knowledgeDomains: readonly string[];
+      readonly versionCreatedAt: string;
+      readonly currentStatus: MemoryStatusDb;
+      readonly currentVersion: number;
+      readonly note: string | null;
+    };
+
+export interface CreateHandoffMemoryInputRecord {
+  readonly memoryId: MemoryId;
+  readonly expectedVersion: number | null;
+  readonly note: string | null;
+}
+
 export interface CreateHandoffInputRecord {
   readonly conversationId: ConversationId;
   readonly recipientParticipantId: ParticipantId;
@@ -274,6 +310,7 @@ export interface CreateHandoffInputRecord {
   readonly openQuestions: readonly string[];
   readonly citations: readonly HandoffCitationRecord[];
   readonly items: readonly CreateHandoffItemInputRecord[];
+  readonly memories?: readonly CreateHandoffMemoryInputRecord[] | undefined;
   readonly idempotencyKey: IdempotencyKey;
 }
 
@@ -309,6 +346,7 @@ export interface GetHandoffResultRecord {
   readonly handoff: HandoffSummaryRecord;
   readonly returnConversation: HandoffReturnConversationRecord;
   readonly items: readonly HandoffResolvedItemRecord[];
+  readonly memories: readonly HandoffManifestMemoryEntryDbRecord[];
   readonly transitions: readonly HandoffTransitionRecord[];
   readonly exports: readonly HandoffExportRecord[];
 }
@@ -390,6 +428,7 @@ export interface LoadedHandoffExportContextRecord {
   readonly handoff: HandoffSummaryRecord;
   readonly returnConversation: HandoffReturnConversationRecord;
   readonly items: readonly HandoffExportContextItemRecord[];
+  readonly memories: readonly HandoffManifestMemoryEntryDbRecord[];
   readonly transitions: readonly HandoffTransitionRecord[];
 }
 
@@ -397,10 +436,9 @@ export type LoadHandoffExportContextResult =
   | { readonly kind: "ok"; readonly context: LoadedHandoffExportContextRecord }
   | { readonly kind: "stale_lease" | "requester_access_lost" | "forbidden" };
 
-export interface CompleteHandoffExportInputRecord {
+interface CompleteHandoffExportInputBase {
   readonly handoffExportId: HandoffExportId;
   readonly leaseToken: string;
-  readonly resultStatus: HandoffExportResultStatusDb;
   readonly artefactId: ArtefactId | null;
   readonly versionId: ArtefactVersionId | null;
   readonly title: string | null;
@@ -413,8 +451,20 @@ export interface CompleteHandoffExportInputRecord {
   readonly retryDelaySeconds: number;
   readonly usedMessagesRead?: boolean | undefined;
   readonly usedArtefactsRead?: boolean | undefined;
-  readonly usedSourceConversationIds?: readonly ConversationId[] | undefined;
 }
+
+export type CompleteHandoffExportInputRecord =
+  | (CompleteHandoffExportInputBase & {
+      readonly resultStatus: "ready";
+      readonly usedSourceConversationIds: readonly ConversationId[];
+      readonly visibleMemoryItemIds: readonly string[];
+    })
+  | (CompleteHandoffExportInputBase & {
+      readonly resultStatus: "failed" | "retry";
+      readonly usedSourceConversationIds?:
+        readonly ConversationId[] | undefined;
+      readonly visibleMemoryItemIds?: readonly string[] | undefined;
+    });
 
 export interface CompleteHandoffExportResult {
   readonly kind:
@@ -437,6 +487,13 @@ export type HandoffDbFailure =
   | { readonly _tag: "RequestUnavailable"; readonly reason: string }
   | { readonly _tag: "MessageUnavailable"; readonly reason: string }
   | { readonly _tag: "ArtefactUnavailable"; readonly reason: string }
+  | { readonly _tag: "MemoryUnavailable"; readonly reason: string }
+  | {
+      readonly _tag: "MemoryVersionConflict";
+      readonly reason: string;
+      readonly memoryId: MemoryId;
+      readonly currentVersion: number;
+    }
   | { readonly _tag: "HandoffUnavailable"; readonly reason: string }
   | { readonly _tag: "HandoffExportUnavailable"; readonly reason: string }
   | { readonly _tag: "IdempotencyConflict"; readonly reason: string }
@@ -864,6 +921,20 @@ export async function createHandoffInTx(
     ),
   );
 
+  const memories = input.memories ?? [];
+  const memoriesJson =
+    memories.length === 0
+      ? null
+      : JSON.stringify(
+          memories.map((m) => ({
+            memoryId: m.memoryId,
+            ...(m.expectedVersion !== null
+              ? { expectedVersion: m.expectedVersion }
+              : {}),
+            ...(m.note !== null ? { note: m.note } : {}),
+          })),
+        );
+
   let rows: Iterable<unknown>;
   try {
     await tx.execute(sql`set local lock_timeout = '2s'`);
@@ -882,7 +953,9 @@ export async function createHandoffInTx(
         updated_at,
         replayed,
         closed_at,
-        result_summary
+        result_summary,
+        conflict_memory_id::text as conflict_memory_id,
+        conflict_current_version
       from private.create_handoff_in_tx(
         ${input.conversationId}::uuid,
         ${input.recipientParticipantId}::uuid,
@@ -896,7 +969,8 @@ export async function createHandoffInTx(
         ${JSON.stringify(input.openQuestions)}::jsonb,
         ${JSON.stringify(input.citations)}::jsonb,
         ${itemsJson}::jsonb,
-        ${input.idempotencyKey}::text
+        ${input.idempotencyKey}::text,
+        ${memoriesJson}::jsonb
       )
     `);
   } catch (error) {
@@ -1007,6 +1081,42 @@ export async function createHandoffInTx(
           reason: "bundled message is unavailable",
         },
       };
+    case "memory_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "MemoryUnavailable",
+          reason: "attached memory record is unavailable",
+        },
+      };
+    case "memory_version_conflict": {
+      const conflictMemoryId =
+        typeof row.conflict_memory_id === "string"
+          ? parseMemoryId(row.conflict_memory_id)
+          : { ok: false as const, error: "missing conflict_memory_id" };
+      const conflictVersion = parseSafeInt(row.conflict_current_version);
+      if (
+        !conflictMemoryId.ok ||
+        !conflictVersion.ok ||
+        conflictVersion.value < 1
+      ) {
+        return {
+          ok: false,
+          error: storageFailure(
+            "corrupt create_handoff_in_tx memory_version_conflict details",
+          ),
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          _tag: "MemoryVersionConflict",
+          reason: "attached memory version changed before handoff creation",
+          memoryId: conflictMemoryId.value,
+          currentVersion: conflictVersion.value,
+        },
+      };
+    }
     case "idempotency_conflict":
       return {
         ok: false,
@@ -1776,6 +1886,35 @@ export async function getHandoffInTx(
     parsedExports.push(parsed.value);
   }
 
+  let memRows: Iterable<unknown>;
+  try {
+    memRows = await tx.execute(sql`
+      select private.read_handoff_memories_in_tx(${handoffId}::uuid) as memories_json
+    `);
+  } catch (error) {
+    return {
+      ok: false,
+      error: storageFailure(
+        `read_handoff_memories_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+      ),
+    };
+  }
+  const [memFirst] = Array.from(memRows);
+  if (!isRecord(memFirst)) {
+    return {
+      ok: false,
+      error: storageFailure("read_handoff_memories_in_tx returned no row"),
+    };
+  }
+  if (memFirst.memories_json === null) {
+    return {
+      ok: false,
+      error: { _tag: "HandoffUnavailable", reason: "handoff is unavailable" },
+    };
+  }
+  const parsedMemories = parsePinnedMemoryEntries(memFirst.memories_json);
+  if (!parsedMemories.ok) return parsedMemories;
+
   return {
     ok: true,
     value: {
@@ -1787,6 +1926,7 @@ export async function getHandoffInTx(
         name: convRow.name ?? null,
       },
       items: resolvedItems,
+      memories: parsedMemories.value,
       transitions: parsedTransitions,
       exports: parsedExports,
     },
@@ -2915,6 +3055,126 @@ function parseExportContextTransitions(
   return { ok: true, value: out };
 }
 
+function isPinnedMemoryKind(value: unknown): value is MemoryKindDb {
+  return (
+    value === "fact" ||
+    value === "decision" ||
+    value === "instruction" ||
+    value === "preference" ||
+    value === "procedure"
+  );
+}
+
+function isPinnedMemoryStatus(value: unknown): value is MemoryStatusDb {
+  return (
+    value === "proposed" ||
+    value === "active" ||
+    value === "disputed" ||
+    value === "superseded" ||
+    value === "archived"
+  );
+}
+
+export function parsePinnedMemoryEntries(
+  raw: unknown,
+): Result<readonly HandoffManifestMemoryEntryDbRecord[], StorageFailure> {
+  const val = parseJsonValue(raw);
+  if (!Array.isArray(val) || val.length > 20) {
+    return { ok: false, error: storageFailure("corrupt pinned memory list") };
+  }
+  const out: HandoffManifestMemoryEntryDbRecord[] = [];
+  for (const elem of val) {
+    if (!isRecord(elem) || typeof elem.redacted !== "boolean") {
+      return {
+        ok: false,
+        error: storageFailure("corrupt pinned memory entry"),
+      };
+    }
+    const keys = Object.keys(elem);
+    const pos = parseSafeInt(elem.position);
+    if (
+      typeof elem.memoryItemId !== "string" ||
+      !pos.ok ||
+      pos.value < 1 ||
+      pos.value > 20
+    ) {
+      return {
+        ok: false,
+        error: storageFailure("corrupt pinned memory item metadata"),
+      };
+    }
+    if (elem.redacted) {
+      if (keys.length !== 4 || elem.reason !== "access_lost") {
+        return {
+          ok: false,
+          error: storageFailure("corrupt redacted pinned memory entry"),
+        };
+      }
+      out.push({
+        memoryItemId: elem.memoryItemId,
+        position: pos.value,
+        redacted: true,
+        reason: "access_lost",
+      });
+      continue;
+    }
+    const version = parseSafeInt(elem.version);
+    const currentVersion = parseSafeInt(elem.currentVersion);
+    const convId = parseOptionalString(elem.conversationId);
+    const summary = parseOptionalString(elem.summary);
+    const body = parseOptionalString(elem.body);
+    const note = parseOptionalString(elem.note);
+    const tags = parseStringArrayJson(elem.tags);
+    const domains = parseStringArrayJson(elem.knowledgeDomains);
+    if (
+      keys.length !== 17 ||
+      typeof elem.id !== "string" ||
+      typeof elem.title !== "string" ||
+      !version.ok ||
+      version.value < 1 ||
+      !isPinnedMemoryKind(elem.kind) ||
+      (elem.scope !== "conversation" && elem.scope !== "workspace") ||
+      !convId.ok ||
+      (elem.scope === "conversation" && convId.value === null) ||
+      (elem.scope === "workspace" && convId.value !== null) ||
+      !summary.ok ||
+      !body.ok ||
+      !tags.ok ||
+      !domains.ok ||
+      typeof elem.versionCreatedAt !== "string" ||
+      !isPinnedMemoryStatus(elem.currentStatus) ||
+      !currentVersion.ok ||
+      currentVersion.value < 1 ||
+      !note.ok
+    ) {
+      return {
+        ok: false,
+        error: storageFailure("corrupt visible pinned memory entry"),
+      };
+    }
+    out.push({
+      memoryItemId: elem.memoryItemId,
+      position: pos.value,
+      redacted: false,
+      id: elem.id,
+      title: elem.title,
+      version: version.value,
+      kind: elem.kind,
+      scope: elem.scope,
+      conversationId: convId.value,
+      summary: summary.value,
+      body: body.value,
+      tags: tags.value,
+      knowledgeDomains: domains.value,
+      versionCreatedAt: elem.versionCreatedAt,
+      currentStatus: elem.currentStatus,
+      currentVersion: currentVersion.value,
+      note: note.value,
+    });
+  }
+  return { ok: true, value: out };
+}
+
 export async function loadHandoffExportContextInTx(
   tx: RlsTx,
   handoffExportId: HandoffExportId,
@@ -2927,7 +3187,8 @@ export async function loadHandoffExportContextInTx(
         handoff_json,
         items_json,
         transitions_json,
-        return_conversation_json
+        return_conversation_json,
+        memories_json
       from private.load_handoff_export_context_in_tx(
         ${handoffExportId}::uuid,
         ${leaseToken}::uuid
@@ -2962,6 +3223,8 @@ export async function loadHandoffExportContextInTx(
     if (!handoff.ok) return handoff;
     const items = parseExportContextItems(first.items_json);
     if (!items.ok) return items;
+    const memories = parsePinnedMemoryEntries(first.memories_json);
+    if (!memories.ok) return memories;
     const transitions = parseExportContextTransitions(first.transitions_json);
     if (!transitions.ok) return transitions;
 
@@ -2999,6 +3262,7 @@ export async function loadHandoffExportContextInTx(
             name: rcName.value,
           },
           items: items.value,
+          memories: memories.value,
           transitions: transitions.value,
         },
       },
@@ -3031,6 +3295,10 @@ export async function completeHandoffExportInTx(
     input.usedSourceConversationIds === undefined
       ? null
       : `{${input.usedSourceConversationIds.join(",")}}`;
+  const visibleMemoryIdsLiteral =
+    input.visibleMemoryItemIds === undefined
+      ? null
+      : `{${input.visibleMemoryItemIds.join(",")}}`;
   try {
     const rows = await tx.execute(sql`
       select
@@ -3055,7 +3323,8 @@ export async function completeHandoffExportInTx(
         ${input.retryDelaySeconds}::integer,
         ${input.usedMessagesRead ?? false}::boolean,
         ${input.usedArtefactsRead ?? false}::boolean,
-        ${usedSourceConvLiteral}::uuid[]
+        ${usedSourceConvLiteral}::uuid[],
+        ${visibleMemoryIdsLiteral}::uuid[]
       )
     `);
     const first = rows[0];

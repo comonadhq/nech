@@ -1,0 +1,460 @@
+[
+  {
+    "id": "ext-01-decision-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:00:00.000Z",
+        "text": "Decision: Use PostgreSQL 17 for memory storage"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "decision",
+        "title": "Use PostgreSQL 17 for memory storage"
+      }
+    ]
+  },
+  {
+    "id": "ext-02-instruction-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000002",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:01:00.000Z",
+        "text": "Instruction: Run pgTAP before merging schema changes"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Run pgTAP before merging schema changes"
+      }
+    ]
+  },
+  {
+    "id": "ext-03-preference-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000003",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:02:00.000Z",
+        "text": "Preference: Keep responses concise in STE"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "preference",
+        "title": "Keep responses concise in STE"
+      }
+    ]
+  },
+  {
+    "id": "ext-04-procedure-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000004",
+        "authorKind": "agent",
+        "postedAt": "2026-12-15T10:03:00.000Z",
+        "text": "Procedure: Reset local database before running RLS tests"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "procedure",
+        "title": "Reset local database before running RLS tests"
+      }
+    ]
+  },
+  {
+    "id": "ext-05-steps-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000005",
+        "authorKind": "agent",
+        "postedAt": "2026-12-15T10:04:00.000Z",
+        "text": "Steps: Build contracts, run lint, then run parity"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "procedure",
+        "title": "Build contracts, run lint, then run parity"
+      }
+    ]
+  },
+  {
+    "id": "ext-06-fact-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000006",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:05:00.000Z",
+        "text": "Fact: Staging backup retention is 14 days"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "fact",
+        "title": "Staging backup retention is 14 days"
+      }
+    ]
+  },
+  {
+    "id": "ext-07-note-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000007",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:06:00.000Z",
+        "text": "Note: Production deploys freeze on Fridays"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "fact",
+        "title": "Production deploys freeze on Fridays"
+      }
+    ]
+  },
+  {
+    "id": "ext-08-fyi-label",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000008",
+        "authorKind": "external_contact",
+        "postedAt": "2026-12-15T10:07:00.000Z",
+        "text": "FYI: Billing invoice exports arrive on Monday"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "fact",
+        "title": "Billing invoice exports arrive on Monday"
+      }
+    ]
+  },
+  {
+    "id": "ext-09-fyi-space",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000009",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:08:00.000Z",
+        "text": "FYI staging cluster runs on port 55322"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "fact",
+        "title": "staging cluster runs on port 55322"
+      }
+    ]
+  },
+  {
+    "id": "ext-10-we-decided",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000010",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:09:00.000Z",
+        "text": "We decided to require human review on workspace decisions"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "decision",
+        "title": "We decided to require human review on workspace decisions"
+      }
+    ]
+  },
+  {
+    "id": "ext-11-we-will",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000011",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:10:00.000Z",
+        "text": "We will ship B15 before B16"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "decision",
+        "title": "We will ship B15 before B16"
+      }
+    ]
+  },
+  {
+    "id": "ext-12-prefer",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000012",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:11:00.000Z",
+        "text": "Prefer deterministic fixtures over live LLM calls in CI"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "preference",
+        "title": "Prefer deterministic fixtures over live LLM calls in CI"
+      }
+    ]
+  },
+  {
+    "id": "ext-13-always",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000013",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:12:00.000Z",
+        "text": "Always run backups before schema migrations"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Always run backups before schema migrations"
+      }
+    ]
+  },
+  {
+    "id": "ext-14-never",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000014",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:13:00.000Z",
+        "text": "Never force push to main"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Never force push to main"
+      }
+    ]
+  },
+  {
+    "id": "ext-15-must-and-must-not",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000015",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:14:00.000Z",
+        "text": "Must verify SHA-256 checksums\nMust not log bearer tokens"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Must verify SHA-256 checksums"
+      },
+      {
+        "kind": "instruction",
+        "title": "Must not log bearer tokens"
+      }
+    ]
+  },
+  {
+    "id": "ext-16-do-not-and-dont",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000016",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:15:00.000Z",
+        "text": "Do not bypass RLS policies\nDon't share personal memories in handoffs"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Do not bypass RLS policies"
+      },
+      {
+        "kind": "instruction",
+        "title": "Don't share personal memories in handoffs"
+      }
+    ]
+  },
+  {
+    "id": "ext-17-polarity-pair-one-message",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000017",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:16:00.000Z",
+        "text": "Always run backups\nNever run backups"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Always run backups"
+      },
+      {
+        "kind": "instruction",
+        "title": "Never run backups"
+      }
+    ]
+  },
+  {
+    "id": "ext-18-polarity-pair-two-messages",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000018",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:17:00.000Z",
+        "text": "Always run backups"
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000019",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:18:00.000Z",
+        "text": "Never run backups"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Always run backups"
+      },
+      {
+        "kind": "instruction",
+        "title": "Never run backups"
+      }
+    ]
+  },
+  {
+    "id": "ext-19-polarity-pair-reverse-order",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000020",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:19:00.000Z",
+        "text": "Never run backups"
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000021",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:20:00.000Z",
+        "text": "Always run backups"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "instruction",
+        "title": "Never run backups"
+      },
+      {
+        "kind": "instruction",
+        "title": "Always run backups"
+      }
+    ]
+  },
+  {
+    "id": "ext-20-multilingual-decision",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000022",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:21:00.000Z",
+        "text": "Decision: Usar UTF-8 para búsqueda en español y 日本語メモ"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "decision",
+        "title": "Usar UTF-8 para búsqueda en español y 日本語メモ"
+      }
+    ]
+  },
+  {
+    "id": "ext-21-multilingual-noise",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000023",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:22:00.000Z",
+        "text": "Bonjour tout le monde, gracias por revisar esto hoy."
+      }
+    ],
+    "expected": []
+  },
+  {
+    "id": "ext-22-noise-chat",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000024",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:23:00.000Z",
+        "text": "Hey team, how was lunch?\nLooks good to me!"
+      }
+    ],
+    "expected": []
+  },
+  {
+    "id": "ext-23-prefix-only-labels",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000025",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:24:00.000Z",
+        "text": "Decision:\nInstruction:   \nFYI\nFact:\nNote:"
+      }
+    ],
+    "expected": []
+  },
+  {
+    "id": "ext-24-polarity-word-only",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000026",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:25:00.000Z",
+        "text": "Always\nNever\nMust\nMust not\nDo not\nDon't"
+      }
+    ],
+    "expected": []
+  },
+  {
+    "id": "ext-25-dedup-same-polarity",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000027",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:26:00.000Z",
+        "text": "Fact:   Release   window is Tuesday\nNote: release window is tuesday"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "fact",
+        "title": "Release   window is Tuesday"
+      }
+    ]
+  },
+  {
+    "id": "ext-26-mixed-noise-and-signal",
+    "messages": [
+      {
+        "id": "10000000-0000-4000-8000-000000000028",
+        "authorKind": "human",
+        "postedAt": "2026-12-15T10:27:00.000Z",
+        "text": "Thanks for checking!\nFYI\nFact: API runs on Bun\nPreference: Keep diffs minimal"
+      }
+    ],
+    "expected": [
+      {
+        "kind": "fact",
+        "title": "API runs on Bun"
+      },
+      {
+        "kind": "preference",
+        "title": "Keep diffs minimal"
+      }
+    ]
+  }
+]

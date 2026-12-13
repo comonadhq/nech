@@ -203,10 +203,16 @@ export function createRlsDb(config: RlsDbConfig): RlsDb {
   return handle;
 }
 
+export interface RlsTransactionOptions {
+  readonly isolationLevel?: "read committed" | "repeatable read" | undefined;
+  readonly accessMode?: "read only" | "read write" | undefined;
+}
+
 export async function withRlsTransaction<T, E>(
   rlsDb: RlsDb,
   principal: Principal,
   run: (tx: RlsTx) => Promise<Result<T, E>>,
+  options?: RlsTransactionOptions,
 ): Promise<Result<T, E | StorageFailure>> {
   const internal = rlsHandles.get(rlsDb);
   if (internal === undefined) {
@@ -231,6 +237,17 @@ export async function withRlsTransaction<T, E>(
   let rolledBack: { readonly error: E } | undefined;
 
   try {
+    const txConfig =
+      options === undefined
+        ? undefined
+        : {
+            ...(options.isolationLevel !== undefined
+              ? { isolationLevel: options.isolationLevel }
+              : {}),
+            ...(options.accessMode !== undefined
+              ? { accessMode: options.accessMode }
+              : {}),
+          };
     const value = await internal.db.transaction(async (tx) => {
       await tx.execute(
         sql`select
@@ -270,7 +287,7 @@ export async function withRlsTransaction<T, E>(
         throw new RollbackSentinel();
       }
       return result.value;
-    });
+    }, txConfig);
     return { ok: true, value };
   } catch (error) {
     if (error instanceof RollbackSentinel && rolledBack !== undefined) {
