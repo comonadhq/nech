@@ -3708,4 +3708,65 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
     expect(upWalk.ids).toHaveLength(9);
     expect(new Set(upWalk.ids)).toEqual(new Set(upIds));
   });
+
+  test("scans matching memory records linearly without a quadratic self-join on an unanalyzed workspace", async () => {
+    const bulkToken = `quadprobe${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+    const baseTime = Date.now();
+    await admin.begin(async (tx) => {
+      for (let i = 0; i < 300; i += 1) {
+        const memId = randomUUID();
+        const ts = new Date(baseTime + i * 1000).toISOString();
+        const title = `Linear scan record ${i} ${bulkToken}`;
+        await tx`
+          insert into public.memory_records (
+            id, workspace_id, scope, anchor_id, conversation_id,
+            owner_participant_id, kind, status, origin, current_version,
+            title, summary, body, tags, knowledge_domains,
+            created_at, updated_at
+          ) values (
+            ${memId}::uuid, ${wsId}::uuid, 'workspace', ${wsId}::uuid, null,
+            null, 'fact', 'active', 'direct', 1,
+            ${title}, null, null,
+            array[]::text[], array[]::text[],
+            ${ts}::timestamptz, ${ts}::timestamptz
+          )
+        `;
+        await tx`
+          insert into public.memory_versions (
+            workspace_id, memory_id, version, scope, anchor_id, kind,
+            action, from_status, status, title, summary, body,
+            tags, knowledge_domains, sources, author_participant_id,
+            author_kind, created_at
+          ) values (
+            ${wsId}::uuid, ${memId}::uuid, 1, 'workspace', ${wsId}::uuid, 'fact',
+            'create', null, 'active', ${title}, null, null,
+            array[]::text[], array[]::text[], '[]'::jsonb, ${owner.participantId}::uuid,
+            'human', ${ts}::timestamptz
+          )
+        `;
+      }
+    });
+
+    const start = performance.now();
+    const firstPage = must(
+      await searchMemories(rlsDb, owner, {
+        text: bulkToken,
+        filters: {
+          scope: "workspace",
+          conversationId: null,
+          kinds: null,
+          statuses: ["active"],
+          tags: null,
+          knowledgeDomains: null,
+        },
+        limit: 5,
+        cursor: null,
+      }),
+    );
+    const elapsedMs = performance.now() - start;
+    expect(firstPage.hits).toHaveLength(5);
+    expect(firstPage.hasMore).toBe(true);
+    expect(firstPage.nextCursor).not.toBeNull();
+    expect(elapsedMs).toBeLessThan(500);
+  });
 });

@@ -1927,6 +1927,7 @@ export async function searchMemories(
     rlsDb,
     principal,
     async (tx) => {
+      await tx.execute(sql`set local statement_timeout = '5s'`);
       await tx.execute(sql`set local extra_float_digits = 3`);
       const access = await assertMemoryReadAccessInTx(tx, principal);
       if (!access.ok) return access;
@@ -1979,10 +1980,29 @@ export async function searchMemories(
         with q as (
           select pg_catalog.websearch_to_tsquery('english', ${trimmedText}) as query
         ),
-        ranked as (
+        scored as (
           select
             r.id,
+            r.workspace_id,
+            r.scope,
+            r.conversation_id,
+            r.owner_participant_id,
+            r.kind,
+            r.status,
+            r.origin,
+            r.current_version,
+            r.title,
+            r.summary,
+            r.body,
+            r.tags,
+            r.knowledge_domains,
+            r.replaces_memory_id,
+            r.superseded_by_memory_id,
+            r.confirmed_by_participant_id,
+            r.confirmed_at,
+            r.created_at,
             r.updated_at,
+            r.terminal_at,
             pg_catalog.ts_rank_cd('{0.1, 0.2, 0.4, 1.0}'::real[], r.search_vector, q.query) as rank
           from public.memory_records r, q
           where r.workspace_id = ${principal.workspaceId}::uuid
@@ -1995,43 +2015,40 @@ export async function searchMemories(
             and r.knowledge_domains @> ${domainsLiteral}::text[]
         )
         select
-          r.id::text as id,
-          r.workspace_id::text as workspace_id,
-          r.scope,
-          r.conversation_id::text as conversation_id,
-          r.owner_participant_id::text as owner_participant_id,
-          r.kind,
-          r.status,
-          r.origin,
-          r.current_version,
-          r.title,
-          r.summary,
-          r.body,
-          r.tags,
-          r.knowledge_domains,
-          r.replaces_memory_id::text as replaces_memory_id,
-          r.superseded_by_memory_id::text as superseded_by_memory_id,
-          r.confirmed_by_participant_id::text as confirmed_by_participant_id,
-          r.confirmed_at,
-          r.created_at,
-          r.updated_at,
-          r.terminal_at,
-          k.rank::text as rank_text,
-          pg_catalog.to_char(k.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at_text
-        from ranked k
-        join public.memory_records r
-          on r.workspace_id = ${principal.workspaceId}::uuid
-         and r.id = k.id
+          s.id::text as id,
+          s.workspace_id::text as workspace_id,
+          s.scope,
+          s.conversation_id::text as conversation_id,
+          s.owner_participant_id::text as owner_participant_id,
+          s.kind,
+          s.status,
+          s.origin,
+          s.current_version,
+          s.title,
+          s.summary,
+          s.body,
+          s.tags,
+          s.knowledge_domains,
+          s.replaces_memory_id::text as replaces_memory_id,
+          s.superseded_by_memory_id::text as superseded_by_memory_id,
+          s.confirmed_by_participant_id::text as confirmed_by_participant_id,
+          s.confirmed_at,
+          s.created_at,
+          s.updated_at,
+          s.terminal_at,
+          s.rank::text as rank_text,
+          pg_catalog.to_char(s.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at_text
+        from scored s
         where ${cursorRank}::text is null
-           or k.rank < ${cursorRank}::real
+           or s.rank < ${cursorRank}::real
            or (
-             k.rank = ${cursorRank}::real
+             s.rank = ${cursorRank}::real
              and (
-               k.updated_at < ${cursorUpdatedAt}::timestamptz
-               or (k.updated_at = ${cursorUpdatedAt}::timestamptz and k.id > ${cursorId}::uuid)
+               s.updated_at < ${cursorUpdatedAt}::timestamptz
+               or (s.updated_at = ${cursorUpdatedAt}::timestamptz and s.id > ${cursorId}::uuid)
              )
            )
-        order by k.rank desc, k.updated_at desc, k.id asc
+        order by s.rank desc, s.updated_at desc, s.id asc
         limit ${query.limit + 1}
       `);
 
