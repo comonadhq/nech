@@ -5199,7 +5199,13 @@ select is(
         ('v33', E'> ```\n> @bob\n@alice', 'h:alice'),
         ('v34', E'- ```\n  @bob\n- @alice', 'h:alice'),
         ('v35', E'-     @bob', ''),
-        ('v36', E'intro\n    @bob', 'h:bob')
+        ('v36', E'intro\n    @bob', 'h:bob'),
+        ('v37', E'- Run:\n  ```\n  > npm test\n  @bob\n  ```', ''),
+        ('v38', E'1. ```\n   >>> print(1)\n   @bob\n   ```', ''),
+        ('v39', E'```\n> ```\n@bob\n```', ''),
+        ('v40', E'- ```\n  > ```\n  @bob\n  ```\n@alice', 'h:alice'),
+        ('v41', E'> ```\n> > ```\n> @bob\n> ```\n@alice', 'h:alice'),
+        ('v42', E'> - ```\n>   > npm test\n>   @bob\n>   ```\n> @alice', 'h:alice')
     ),
     evaluated as (
       select
@@ -5222,7 +5228,7 @@ select is(
     where actual <> expected
   ),
   '',
-  'private.extract_inline_mention_tokens matches all 36 CommonMark and token conformance vectors'
+  'private.extract_inline_mention_tokens matches all 42 CommonMark and token conformance vectors'
 );
 
 insert into public.conversations (id, workspace_id, kind) values

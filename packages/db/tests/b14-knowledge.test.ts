@@ -1803,4 +1803,78 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     },
     { timeout: 10_000 },
   );
+
+  test("D2 regression: code lines starting with > or >>> do not close fenced code blocks", async () => {
+    const [agentProfile, bobProfile] = await Promise.all([
+      getParticipant(rlsDb, owner, agentAPartId),
+      getParticipant(rlsDb, owner, memberPartId),
+    ]);
+    expect(agentProfile.ok).toBe(true);
+    expect(bobProfile.ok).toBe(true);
+    if (!agentProfile.ok || !bobProfile.ok) return;
+    const alphaHandle = agentProfile.value.handle;
+    const bobHandle = bobProfile.value.handle;
+
+    const cases: readonly {
+      readonly name: string;
+      readonly text: string;
+      readonly expectedIds: readonly ParticipantId[];
+    }[] = [
+      {
+        name: "list fence with > npm test line",
+        text: `- Run:\n  \`\`\`\n  > npm test\n  @${bobHandle}\n  \`\`\``,
+        expectedIds: [],
+      },
+      {
+        name: "ordered list fence with Python REPL >>> lines",
+        text: `1. \`\`\`\n   >>> print("hi")\n   @${bobHandle}\n   @${alphaHandle}\n   \`\`\``,
+        expectedIds: [],
+      },
+      {
+        name: "top-level fence containing > ```",
+        text: `\`\`\`\n> \`\`\`\n@${bobHandle}\n\`\`\``,
+        expectedIds: [],
+      },
+      {
+        name: "real mention after list fence containing > ```",
+        text: `- \`\`\`\n  > \`\`\`\n  @${bobHandle}\n  \`\`\`\n@${alphaHandle}`,
+        expectedIds: [agentAPartId],
+      },
+      {
+        name: "blockquote fence containing extra > ```",
+        text: `> \`\`\`\n> > \`\`\`\n> @${bobHandle}\n> \`\`\`\n@${alphaHandle}`,
+        expectedIds: [agentAPartId],
+      },
+      {
+        name: "blockquote list fence containing > npm test",
+        text: `> - \`\`\`\n>   > npm test\n>   @${bobHandle}\n>   \`\`\`\n> @${alphaHandle}`,
+        expectedIds: [agentAPartId],
+      },
+      {
+        name: "unclosed blockquote fence still closes when blockquote ends",
+        text: `> \`\`\`\n> @${bobHandle}\n@${alphaHandle}`,
+        expectedIds: [agentAPartId],
+      },
+      {
+        name: "unclosed list fence still closes when list item ends",
+        text: `- \`\`\`\n  @${bobHandle}\n- @${alphaHandle}`,
+        expectedIds: [agentAPartId],
+      },
+    ];
+
+    for (const vector of cases) {
+      const res = await appendMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        idempotencyKey: must(parseIdempotencyKey(`d2-${randomUUID()}`)),
+        blocks: [{ type: "text", text: vector.text }],
+      });
+      expect(res.ok, vector.name).toBe(true);
+      if (res.ok) {
+        expect(
+          [...res.value.mentionParticipantIds].sort(),
+          vector.name,
+        ).toEqual([...vector.expectedIds].sort());
+      }
+    }
+  });
 });

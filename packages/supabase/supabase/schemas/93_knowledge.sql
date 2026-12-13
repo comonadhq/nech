@@ -1653,6 +1653,85 @@ begin
 
     foreach v_line in array v_lines
     loop
+      if v_in_fence then
+        v_rest := v_line;
+        v_bq_depth := 0;
+        if v_fence_bq_depth > 0 then
+          v_bq_match := pg_catalog.regexp_match(v_rest, '^((?: {0,3}>[ \t]?)+)');
+          if v_bq_match is null then
+            v_bq_depth := 0;
+          else
+            v_bq_prefix := v_bq_match[1];
+            v_bq_depth := pg_catalog.char_length(v_bq_prefix)
+              - pg_catalog.char_length(pg_catalog.replace(v_bq_prefix, '>', ''));
+            if v_bq_depth > v_fence_bq_depth then
+              select pg_catalog.string_agg(t.m[1], '' order by t.ord)
+                into v_bq_prefix
+                from pg_catalog.regexp_matches(v_bq_prefix, ' {0,3}>[ \t]?', 'g')
+                  with ordinality as t(m, ord)
+               where t.ord <= v_fence_bq_depth;
+              v_bq_depth := v_fence_bq_depth;
+            end if;
+            v_rest := pg_catalog.substr(v_rest, pg_catalog.char_length(v_bq_prefix) + 1);
+            if pg_catalog.right(v_bq_prefix, 1) = E'\t' then
+              v_rest := '  ' || v_rest;
+            end if;
+          end if;
+        end if;
+
+        if v_bq_depth < v_fence_bq_depth then
+          v_in_fence := false;
+          v_can_start_indented := true;
+          v_in_indented := false;
+          v_list_indents := '{}'::integer[];
+          v_prev_bq_depth := v_bq_depth;
+        else
+          v_ws_match := pg_catalog.regexp_match(v_rest, '^([ \t]+)');
+          if v_ws_match is null then
+            v_ws_chars := 0;
+            v_lead_indent := 0;
+          else
+            v_ws_str := v_ws_match[1];
+            v_ws_chars := pg_catalog.char_length(v_ws_str);
+            v_ws_cap := v_fence_indent + 4;
+            if v_ws_chars >= v_ws_cap then
+              v_lead_indent := v_ws_cap;
+            elsif pg_catalog.strpos(v_ws_str, E'\t') = 0 then
+              v_lead_indent := v_ws_chars;
+            else
+              v_lead_indent := 0;
+              foreach v_ws_ch in array pg_catalog.string_to_array(v_ws_str, null) loop
+                if v_ws_ch = ' ' then
+                  v_lead_indent := v_lead_indent + 1;
+                else
+                  v_lead_indent := v_lead_indent + (4 - (v_lead_indent % 4));
+                end if;
+                exit when v_lead_indent >= v_ws_cap;
+              end loop;
+            end if;
+          end if;
+          v_trimmed := pg_catalog.substr(v_rest, v_ws_chars + 1);
+
+          if v_trimmed <> '' and v_fence_indent > 0 and v_lead_indent < v_fence_indent then
+            v_in_fence := false;
+            v_can_start_indented := true;
+            v_in_indented := false;
+          else
+            if v_trimmed <> '' and (v_lead_indent - v_fence_indent) <= 3 then
+              v_closer_match := pg_catalog.regexp_match(v_trimmed, '^(`{3,}|~{3,})[ \t]*$');
+              if v_closer_match is not null
+                 and pg_catalog.left(v_closer_match[1], 1) = v_fence_char
+                 and pg_catalog.char_length(v_closer_match[1]) >= v_fence_len then
+                v_in_fence := false;
+                v_can_start_indented := true;
+                v_in_indented := false;
+              end if;
+            end if;
+            continue;
+          end if;
+        end if;
+      end if;
+
       v_bq_depth := 0;
       v_rest := v_line;
       v_bq_match := pg_catalog.regexp_match(v_rest, '^((?: {0,3}>[ \t]?)+)');
@@ -1674,8 +1753,7 @@ begin
         v_ws_str := v_ws_match[1];
         v_ws_chars := pg_catalog.char_length(v_ws_str);
         v_list_len := coalesce(pg_catalog.array_length(v_list_indents, 1), 0);
-        v_ws_cap := greatest(
-          v_fence_indent,
+        v_ws_cap := (
           case when v_list_len > 0 then v_list_indents[v_list_len] else 0 end
         ) + 4;
         if v_ws_chars >= v_ws_cap then
@@ -1695,32 +1773,6 @@ begin
         end if;
       end if;
       v_trimmed := pg_catalog.substr(v_rest, v_ws_chars + 1);
-
-      if v_in_fence then
-        if v_bq_depth < v_fence_bq_depth then
-          v_in_fence := false;
-          v_can_start_indented := true;
-          v_in_indented := false;
-          v_list_indents := '{}'::integer[];
-          v_prev_bq_depth := v_bq_depth;
-        elsif v_trimmed <> '' and v_fence_indent > 0 and v_lead_indent < v_fence_indent then
-          v_in_fence := false;
-          v_can_start_indented := true;
-          v_in_indented := false;
-        else
-          if v_trimmed <> '' and (v_lead_indent - v_fence_indent) <= 3 then
-            v_closer_match := pg_catalog.regexp_match(v_trimmed, '^(`{3,}|~{3,})[ \t]*$');
-            if v_closer_match is not null
-               and pg_catalog.left(v_closer_match[1], 1) = v_fence_char
-               and pg_catalog.char_length(v_closer_match[1]) >= v_fence_len then
-              v_in_fence := false;
-              v_can_start_indented := true;
-              v_in_indented := false;
-            end if;
-          end if;
-          continue;
-        end if;
-      end if;
 
       if v_trimmed = '' then
         if coalesce(pg_catalog.array_length(v_para_lines, 1), 0) > 0 then
