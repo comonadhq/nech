@@ -255,6 +255,32 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
       }),
     });
     expect(krRes.status).toBe(201);
+    const krJson: unknown = await krRes.json();
+    if (!isRecord(krJson) || typeof krJson.messageId !== "string") {
+      throw new Error("expected knowledge request messageId");
+    }
+
+    const krHandoffRes = await fetch(`${API_ORIGIN}/v1/handoffs`, {
+      method: "POST",
+      headers: apiHeaders(aliceToken),
+      body: JSON.stringify({
+        conversationId: convGeneralId,
+        recipientParticipantId: bobPartId,
+        title: "Handoff citing Knowledge Request",
+        objective: "Verify knowledge_ref item renders without 503",
+        summary: "Bundles the knowledge_request origin message",
+        expectedResult: "Bob sees the handoff detail",
+        items: [
+          {
+            itemKind: "message",
+            sourceConversationId: convGeneralId,
+            messageId: krJson.messageId,
+          },
+        ],
+        idempotencyKey: `b14-e2e-kr-ho-${randomUUID()}`,
+      }),
+    });
+    expect(krHandoffRes.status).toBe(201);
   });
 
   test.afterAll(async () => {
@@ -338,5 +364,19 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
       page.getByText("Does the feed render knowledge_ref safely?"),
     ).toBeVisible({ timeout: 15_000 });
     await assertZeroAxeViolations(page, "B14 #general feed with knowledge_ref");
+
+    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/handoffs`);
+    const krHandoffItem = page
+      .getByTestId("handoff-list-item")
+      .filter({ hasText: "Handoff citing Knowledge Request" })
+      .first();
+    await expect(krHandoffItem).toBeVisible({ timeout: 15_000 });
+    await krHandoffItem.click();
+    await expect(
+      page.getByText(
+        "Knowledge request: Does the feed render knowledge_ref safely?",
+      ),
+    ).toBeVisible({ timeout: 15_000 });
+    await assertZeroAxeViolations(page, "B14 /handoffs citing knowledge_ref");
   });
 });

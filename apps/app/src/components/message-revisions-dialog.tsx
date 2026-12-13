@@ -177,7 +177,9 @@ export function MessageRevisionsDialog({
                             ? `[Artefact: ${block.filename} v${block.versionNumber}]`
                             : block.type === "handoff_ref"
                               ? `[Handoff: ${block.status}]`
-                              : `[Request: ${block.status}]`}
+                              : block.type === "knowledge_ref"
+                                ? `[Knowledge: ${block.status}]`
+                                : `[Request: ${block.status}]`}
                       </p>
                     ))}
                   </div>
@@ -222,7 +224,9 @@ export function MessageRevisionsDialog({
                                   ? `[Artefact: ${block.filename} v${block.versionNumber}]`
                                   : block.type === "handoff_ref"
                                     ? `[Handoff: ${block.status}]`
-                                    : `[Request: ${block.status}]`}
+                                    : block.type === "knowledge_ref"
+                                      ? `[Knowledge: ${block.status}]`
+                                      : `[Request: ${block.status}]`}
                             </p>
                           ))}
                         </div>

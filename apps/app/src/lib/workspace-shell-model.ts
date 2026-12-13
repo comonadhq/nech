@@ -7,6 +7,7 @@ import type {
   HandoffRefBlockDto,
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
+  KnowledgeRefBlockDto,
   ListMessageRevisionsResponseDto,
   MarkConversationReadResponseDto,
   MessageKindDto,
@@ -251,6 +252,60 @@ function isHandoffStatus(
   );
 }
 
+const KNOWLEDGE_ACTIONS: Readonly<
+  Record<KnowledgeRefBlockDto["action"], true>
+> = {
+  ask: true,
+  answer: true,
+  cancel: true,
+};
+
+const KNOWLEDGE_REF_STATUSES: Readonly<
+  Record<KnowledgeRefBlockDto["status"], true>
+> = {
+  open: true,
+  responded: true,
+  cancelled: true,
+};
+
+const KNOWLEDGE_OUTCOMES: Readonly<
+  Record<Exclude<KnowledgeRefBlockDto["outcome"], null>, true>
+> = {
+  answered: true,
+  partial: true,
+  unknown: true,
+  restricted: true,
+  declined: true,
+};
+
+function isKnowledgeAction(
+  value: unknown,
+): value is KnowledgeRefBlockDto["action"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(KNOWLEDGE_ACTIONS, value)
+  );
+}
+
+function isKnowledgeRefStatus(
+  value: unknown,
+): value is KnowledgeRefBlockDto["status"] {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(KNOWLEDGE_REF_STATUSES, value)
+  );
+}
+
+function isKnowledgeOutcomeOrNull(
+  value: unknown,
+): value is KnowledgeRefBlockDto["outcome"] {
+  return (
+    value === null ||
+    (typeof value === "string" &&
+      Object.prototype.hasOwnProperty.call(KNOWLEDGE_OUTCOMES, value))
+  );
+}
+
 function parseMessageKind(value: unknown): WebMessageKind | undefined {
   if (typeof value !== "string" || value.length === 0) return undefined;
   if (
@@ -331,6 +386,23 @@ function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
         handoffId: item.handoffId,
         action: item.action,
         status: item.status,
+      };
+    }
+    return undefined;
+  }
+  if (item.type === "knowledge_ref") {
+    if (
+      typeof item.knowledgeRequestId === "string" &&
+      isKnowledgeAction(item.action) &&
+      isKnowledgeRefStatus(item.status) &&
+      isKnowledgeOutcomeOrNull(item.outcome)
+    ) {
+      return {
+        type: "knowledge_ref",
+        knowledgeRequestId: item.knowledgeRequestId,
+        action: item.action,
+        status: item.status,
+        outcome: item.outcome,
       };
     }
     return undefined;

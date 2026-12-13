@@ -1090,4 +1090,93 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
       knowledgeRequestId: HANDOFF_ID,
     });
   });
+
+  test("F2 regression: parseGetHandoffResponse parses handoff items citing knowledge_request messages containing knowledge_ref blocks without failing closed to 503", () => {
+    const knowledgeMessageItem = {
+      itemId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      position: 0,
+      itemKind: "message" as const,
+      redacted: false as const,
+      sourceConversationId: CONV_ID,
+      messageId: MSG_ID,
+      sequence: "5",
+      senderParticipantId: USER_ID,
+      senderDisplayName: "Alice",
+      postedAt: "2026-12-13T12:00:00.000Z",
+      note: null,
+      blocks: [
+        { type: "text", text: "Knowledge request: What is the SLA?" },
+        {
+          type: "knowledge_ref",
+          knowledgeRequestId: HANDOFF_ID,
+          action: "ask",
+          status: "open",
+          outcome: null,
+        },
+      ],
+    };
+    const handoffSummary = {
+      id: HANDOFF_ID,
+      workspaceId: WS_ID,
+      conversationId: CONV_ID,
+      requestId: null,
+      senderParticipantId: USER_ID,
+      senderDisplayName: "Alice",
+      recipientParticipantId: "99999999-9999-4999-8999-999999999999",
+      recipientDisplayName: "Bob",
+      status: "open" as const,
+      title: "Knowledge-linked Handoff",
+      objective: "Verify knowledge_ref block parsing",
+      summary: "Includes a knowledge_request origin message",
+      expectedResult: "Handoff detail renders without 503",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      resultSummary: null,
+      originMessageId: MSG_ID,
+      latestMessageId: MSG_ID,
+      closedAt: null,
+      createdAt: "2026-12-13T12:00:00.000Z",
+      updatedAt: "2026-12-13T12:00:00.000Z",
+    };
+    const returnConversation = {
+      id: CONV_ID,
+      kind: "public_channel" as const,
+      slug: "general",
+      name: "General",
+    };
+    const parsed = parseGetHandoffResponse({
+      handoff: handoffSummary,
+      returnConversation,
+      items: [knowledgeMessageItem],
+      transitions: [],
+      exports: [],
+      manifest: {
+        schemaVersion: "nech.handoff.v1",
+        handoff: handoffSummary,
+        returnConversation,
+        items: [knowledgeMessageItem],
+        transitions: [],
+        redactedItemCount: 0,
+        memories: [],
+      },
+      markdown: "# Knowledge-linked Handoff\n",
+    });
+    expect(parsed).toBeDefined();
+    expect(parsed?.items[0]?.redacted).toBe(false);
+    if (
+      parsed !== undefined &&
+      parsed.items[0]?.redacted === false &&
+      parsed.items[0].itemKind === "message"
+    ) {
+      expect(parsed.items[0].blocks[1]).toEqual({
+        type: "knowledge_ref",
+        knowledgeRequestId: HANDOFF_ID,
+        action: "ask",
+        status: "open",
+        outcome: null,
+      });
+    }
+  });
 });
