@@ -5,6 +5,7 @@ import { Effect, Exit, Schema } from "effect";
 import {
   buildDeterministicHandoffZip,
   buildHandoffArchivePath,
+  countHandoffRedactions,
   CreateHandoffInputSchema,
   createDeterministicZip,
   decodeHandoffListCursor,
@@ -14,11 +15,13 @@ import {
   HANDOFF_PARTICIPANT_ACTION_VALUES,
   HANDOFF_SCHEMA_VERSION,
   HANDOFF_STATUS_VALUES,
+  HandoffManifestMemoryEntrySchema,
   HandoffManifestSchema,
   nextHandoffState,
   parseCreateHandoffCommand,
   parseTransitionHandoffCommand,
   readDeterministicZip,
+  renderHandoffMarkdown,
   sanitizeZipFilename,
   validateZipEntryPath,
   type HandoffManifest,
@@ -431,6 +434,181 @@ describe("B13 Handoff state machine, redaction precedence, and deterministic ZIP
       ).toString("base64url");
       expect(decodeHandoffListCursor(invalidDateCursor).ok).toBe(false);
       expect(decodeHandoffListCursor("not-valid").ok).toBe(false);
+    }
+  });
+
+  test("[control:b15-manifest-memories] validates strict 4-key redacted and 17-key visible memory manifest entries, counts redactions, and keeps memory-free markdown byte-identical", async () => {
+    const fixedWs = "10000000-0000-4000-8000-000000000001";
+    const fixedConv = "70000000-0000-4000-8000-000000000001";
+    const fixedSender = "20000000-0000-4000-8000-000000000001";
+    const fixedRecipient = "20000000-0000-4000-8000-000000000002";
+    const fixedHandoff = "90000000-0000-4000-8000-000000000001";
+    const fixedTrans = "91000000-0000-4000-8000-000000000001";
+    const fixedMemItem1 = "92000000-0000-4000-8000-000000000001";
+    const fixedMemItem2 = "92000000-0000-4000-8000-000000000002";
+    const fixedMemId = "93000000-0000-4000-8000-000000000001";
+
+    const baseManifest: HandoffManifest = {
+      schemaVersion: HANDOFF_SCHEMA_VERSION,
+      handoff: {
+        id: fixedHandoff,
+        workspaceId: fixedWs,
+        conversationId: fixedConv,
+        requestId: null,
+        senderParticipantId: fixedSender,
+        senderDisplayName: "Alice",
+        recipientParticipantId: fixedRecipient,
+        recipientDisplayName: "Bot",
+        status: "open",
+        title: "Migration handoff",
+        objective: "Ship migration",
+        summary: "Summary text",
+        expectedResult: "Green gates",
+        decisions: [],
+        constraints: [],
+        openQuestions: [],
+        citations: [],
+        resultSummary: null,
+        originMessageId: null,
+        latestMessageId: null,
+        closedAt: null,
+        createdAt: "2026-12-15T10:00:00.000Z",
+        updatedAt: "2026-12-15T10:00:00.000Z",
+      },
+      returnConversation: {
+        id: fixedConv,
+        kind: "public_channel",
+        slug: "general",
+        name: "General",
+      },
+      items: [],
+      transitions: [
+        {
+          id: fixedTrans,
+          actorParticipantId: fixedSender,
+          actorDisplayName: "Alice",
+          viaAdmin: false,
+          action: "create",
+          fromStatus: null,
+          toStatus: "open",
+          note: null,
+          messageId: null,
+          createdAt: "2026-12-15T10:00:00.000Z",
+        },
+      ],
+      memories: [],
+      redactedItemCount: 0,
+    };
+
+    const { memories: _omitted, ...manifestWithoutMemoriesKey } = baseManifest;
+    const mdWithoutMemoriesKey = renderHandoffMarkdown(
+      manifestWithoutMemoriesKey,
+    );
+    const mdWithEmptyMemories = renderHandoffMarkdown(baseManifest);
+    expect(mdWithEmptyMemories).toBe(mdWithoutMemoriesKey);
+    expect(mdWithEmptyMemories).not.toContain("## Memories");
+
+    const visibleMemory = {
+      memoryItemId: fixedMemItem1,
+      position: 1,
+      redacted: false as const,
+      id: fixedMemId,
+      title: "Use PostgreSQL 17 for the ledger",
+      version: 2,
+      kind: "decision" as const,
+      scope: "conversation" as const,
+      conversationId: fixedConv,
+      summary: "Agreed in the infra review",
+      body: "Full ledger rationale",
+      tags: ["infra"],
+      knowledgeDomains: ["database"],
+      versionCreatedAt: "2026-12-15T09:00:00.000Z",
+      currentStatus: "active" as const,
+      currentVersion: 2,
+      note: "Binding for the migration",
+    };
+    const redactedMemory = {
+      memoryItemId: fixedMemItem2,
+      position: 2,
+      redacted: true as const,
+      reason: "access_lost" as const,
+    };
+
+    const manifestWithMemories: HandoffManifest = {
+      ...baseManifest,
+      memories: [visibleMemory, redactedMemory],
+      redactedItemCount: 1,
+    };
+    expect(countHandoffRedactions(manifestWithMemories)).toBe(1);
+
+    const validated = await Effect.runPromise(
+      Schema.decodeUnknownEffect(HandoffManifestSchema)(manifestWithMemories, {
+        onExcessProperty: "error",
+      }),
+    );
+    expect(validated.memories).toHaveLength(2);
+
+    const leakedRedacted = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(HandoffManifestMemoryEntrySchema)(
+        { ...redactedMemory, memoryId: fixedMemId },
+        { onExcessProperty: "error" },
+      ),
+    );
+    expect(Exit.isFailure(leakedRedacted)).toBe(true);
+
+    const mdWithMemories = renderHandoffMarkdown(manifestWithMemories);
+    expect(mdWithMemories).toContain(
+      `## Memories\n\n1. Decision \`${fixedMemId}\` v2 (conversation, active): Use PostgreSQL 17 for the ledger\n   Agreed in the infra review\n   Note: Binding for the migration\n2. [Redacted: \`access_lost\`] (memory item \`${fixedMemItem2}\`)\n\n## Transitions`,
+    );
+
+    const zip = buildDeterministicHandoffZip({
+      manifest: manifestWithMemories,
+      files: [],
+    });
+    expect(zip.ok).toBe(true);
+    if (zip.ok) {
+      expect(zip.value.redactedItemCount).toBe(1);
+    }
+
+    const dupMemCreate = await Effect.runPromiseExit(
+      parseCreateHandoffCommand({
+        conversationId: fixedConv,
+        recipientParticipantId: fixedRecipient,
+        title: "Dup mem",
+        objective: "Obj",
+        summary: "Sum",
+        expectedResult: "Exp",
+        memories: [{ memoryId: fixedMemId }, { memoryId: fixedMemId }],
+        idempotencyKey: "hf-dup-mem",
+      }),
+    );
+    expect(Exit.isFailure(dupMemCreate)).toBe(true);
+
+    const okMemCreate = await Effect.runPromise(
+      parseCreateHandoffCommand({
+        conversationId: fixedConv,
+        recipientParticipantId: fixedRecipient,
+        title: "With mem",
+        objective: "Obj",
+        summary: "Sum",
+        expectedResult: "Exp",
+        memories: [
+          {
+            memoryId: fixedMemId,
+            expectedVersion: 2,
+            note: "  Binding note  ",
+          },
+        ],
+        idempotencyKey: "hf-ok-mem",
+      }),
+    );
+    expect(okMemCreate.memories).toHaveLength(1);
+    const pinnedMem = okMemCreate.memories[0];
+    expect(pinnedMem).toBeDefined();
+    if (pinnedMem !== undefined) {
+      expect<string>(pinnedMem.memoryId).toBe(fixedMemId);
+      expect(pinnedMem.expectedVersion).toBe(2);
+      expect(pinnedMem.note).toBe("Binding note");
     }
   });
 });

@@ -3114,8 +3114,28 @@ export interface HandoffManifestDto {
     readonly versionNumber: number;
   })[];
   readonly memories?: readonly ({
+    readonly memoryItemId: string;
+    readonly position: number;
+    readonly reason: "access_lost";
+    readonly redacted: true;
+  } | {
+    readonly body: string | null;
+    readonly conversationId: string | null;
+    readonly currentStatus: "proposed" | "active" | "disputed" | "superseded" | "archived";
+    readonly currentVersion: number;
     readonly id: string;
+    readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly memoryItemId: string;
+    readonly note: string | null;
+    readonly position: number;
+    readonly redacted: false;
+    readonly scope: "conversation" | "workspace";
+    readonly summary: string | null;
+    readonly tags: readonly (string)[];
     readonly title: string;
+    readonly version: number;
+    readonly versionCreatedAt: string;
   })[];
   readonly redactedItemCount: number;
   readonly returnConversation: {
@@ -3160,6 +3180,11 @@ export interface CreateHandoffInputDto {
     readonly itemKind: "artefact_version";
     readonly note?: string | null;
     readonly sourceConversationId: string;
+  })[];
+  readonly memories?: readonly ({
+    readonly expectedVersion?: number;
+    readonly memoryId: string;
+    readonly note?: string | null;
   })[];
   readonly objective: string;
   readonly openQuestions?: readonly (string)[];
@@ -3521,8 +3546,28 @@ export interface GetHandoffResponseDto {
       readonly versionNumber: number;
     })[];
     readonly memories?: readonly ({
+      readonly memoryItemId: string;
+      readonly position: number;
+      readonly reason: "access_lost";
+      readonly redacted: true;
+    } | {
+      readonly body: string | null;
+      readonly conversationId: string | null;
+      readonly currentStatus: "proposed" | "active" | "disputed" | "superseded" | "archived";
+      readonly currentVersion: number;
       readonly id: string;
+      readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
+      readonly knowledgeDomains: readonly (string)[];
+      readonly memoryItemId: string;
+      readonly note: string | null;
+      readonly position: number;
+      readonly redacted: false;
+      readonly scope: "conversation" | "workspace";
+      readonly summary: string | null;
+      readonly tags: readonly (string)[];
       readonly title: string;
+      readonly version: number;
+      readonly versionCreatedAt: string;
     })[];
     readonly redactedItemCount: number;
     readonly returnConversation: {

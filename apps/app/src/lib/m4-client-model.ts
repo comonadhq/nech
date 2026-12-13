@@ -40,6 +40,17 @@ export type ArtefactScanStatus = ArtefactVersionDto["scanStatus"];
 export type HandoffStatus = HandoffSummaryDto["status"];
 export type HandoffAction = HandoffTransitionDto["action"];
 export type HandoffExportStatus = HandoffExportDto["status"];
+export type HandoffManifestMemoryEntryDto = NonNullable<
+  HandoffManifestDto["memories"]
+>[number];
+export type MemoryKind = Extract<
+  HandoffManifestMemoryEntryDto,
+  { readonly redacted: false }
+>["kind"];
+export type MemoryStatus = Extract<
+  HandoffManifestMemoryEntryDto,
+  { readonly redacted: false }
+>["currentStatus"];
 
 const REQUEST_STATUS_SET: Readonly<Record<RequestStatus, true>> = {
   requested: true,
@@ -130,6 +141,36 @@ const REDACTION_REASON_SET: Readonly<
   revoked: true,
   quarantined: true,
 };
+
+const MEMORY_KIND_SET: Readonly<Record<MemoryKind, true>> = {
+  fact: true,
+  decision: true,
+  instruction: true,
+  preference: true,
+  procedure: true,
+};
+
+const MEMORY_STATUS_SET: Readonly<Record<MemoryStatus, true>> = {
+  proposed: true,
+  active: true,
+  disputed: true,
+  superseded: true,
+  archived: true,
+};
+
+function isMemoryKind(value: unknown): value is MemoryKind {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(MEMORY_KIND_SET, value)
+  );
+}
+
+function isMemoryStatus(value: unknown): value is MemoryStatus {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(MEMORY_STATUS_SET, value)
+  );
+}
 
 function isNonNegativeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -976,6 +1017,75 @@ function parseHandoffManifestItem(
   };
 }
 
+export function parseHandoffManifestMemory(
+  raw: unknown,
+): HandoffManifestMemoryEntryDto | undefined {
+  if (!isRecord(raw) || typeof raw.redacted !== "boolean") {
+    return undefined;
+  }
+  const keys = Object.keys(raw);
+  if (raw.redacted) {
+    if (
+      keys.length !== 4 ||
+      typeof raw.memoryItemId !== "string" ||
+      !isPositiveInt(raw.position) ||
+      raw.position > 20 ||
+      raw.reason !== "access_lost"
+    ) {
+      return undefined;
+    }
+    return {
+      memoryItemId: raw.memoryItemId,
+      position: raw.position,
+      redacted: true,
+      reason: "access_lost",
+    };
+  }
+  if (
+    keys.length !== 17 ||
+    typeof raw.memoryItemId !== "string" ||
+    !isPositiveInt(raw.position) ||
+    raw.position > 20 ||
+    typeof raw.id !== "string" ||
+    typeof raw.title !== "string" ||
+    !isPositiveInt(raw.version) ||
+    !isMemoryKind(raw.kind) ||
+    (raw.scope !== "conversation" && raw.scope !== "workspace") ||
+    !isNullableString(raw.conversationId) ||
+    (raw.scope === "conversation" && raw.conversationId === null) ||
+    (raw.scope === "workspace" && raw.conversationId !== null) ||
+    !isNullableString(raw.summary) ||
+    !isNullableString(raw.body) ||
+    !isStringArray(raw.tags) ||
+    !isStringArray(raw.knowledgeDomains) ||
+    typeof raw.versionCreatedAt !== "string" ||
+    !isMemoryStatus(raw.currentStatus) ||
+    !isPositiveInt(raw.currentVersion) ||
+    !isNullableString(raw.note)
+  ) {
+    return undefined;
+  }
+  return {
+    memoryItemId: raw.memoryItemId,
+    position: raw.position,
+    redacted: false,
+    id: raw.id,
+    title: raw.title,
+    version: raw.version,
+    kind: raw.kind,
+    scope: raw.scope,
+    conversationId: raw.conversationId,
+    summary: raw.summary,
+    body: raw.body,
+    tags: [...raw.tags],
+    knowledgeDomains: [...raw.knowledgeDomains],
+    versionCreatedAt: raw.versionCreatedAt,
+    currentStatus: raw.currentStatus,
+    currentVersion: raw.currentVersion,
+    note: raw.note,
+  };
+}
+
 function parseHandoffManifest(raw: unknown): HandoffManifestDto | undefined {
   if (
     !isRecord(raw) ||
@@ -1005,21 +1115,16 @@ function parseHandoffManifest(raw: unknown): HandoffManifestDto | undefined {
     if (parsed === undefined) return undefined;
     transitions.push(parsed);
   }
-  let memories:
-    readonly { readonly id: string; readonly title: string }[] | undefined;
+  let memories: readonly HandoffManifestMemoryEntryDto[] | undefined;
   if (raw.memories !== undefined) {
-    if (!Array.isArray(raw.memories)) return undefined;
-    const parsedMemories: { readonly id: string; readonly title: string }[] =
-      [];
+    if (!Array.isArray(raw.memories) || raw.memories.length > 20) {
+      return undefined;
+    }
+    const parsedMemories: HandoffManifestMemoryEntryDto[] = [];
     for (const mem of raw.memories) {
-      if (
-        !isRecord(mem) ||
-        typeof mem.id !== "string" ||
-        typeof mem.title !== "string"
-      ) {
-        return undefined;
-      }
-      parsedMemories.push({ id: mem.id, title: mem.title });
+      const parsed = parseHandoffManifestMemory(mem);
+      if (parsed === undefined) return undefined;
+      parsedMemories.push(parsed);
     }
     memories = parsedMemories;
   }
@@ -1284,6 +1389,23 @@ export function handoffExportTone(status: HandoffExportStatus): BadgeTone {
       return "warning";
     case "failed":
       return "danger";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+export function memoryStatusTone(status: MemoryStatus): BadgeTone {
+  switch (status) {
+    case "active":
+      return "success";
+    case "disputed":
+      return "warning";
+    case "superseded":
+    case "archived":
+    case "proposed":
+      return "neutral";
     default: {
       const unhandled: never = status;
       return unhandled;
