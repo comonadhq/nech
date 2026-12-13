@@ -38,6 +38,7 @@ const RESTRICTED_ROLES = [
   "nech_request_writer",
   "nech_artefact_writer",
   "nech_handoff_writer",
+  "nech_knowledge_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -60,6 +61,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_request_writer",
   "nech_artefact_writer",
   "nech_handoff_writer",
+  "nech_knowledge_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -82,6 +84,7 @@ const AUDITED_ROLES = [
   "nech_request_writer",
   "nech_artefact_writer",
   "nech_handoff_writer",
+  "nech_knowledge_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -177,21 +180,23 @@ function formatForeignKey(
   return `(${cols})->${refSchema.toLowerCase()}.${refTable.toLowerCase()}(${refs})`;
 }
 
-const DOLLAR_TAG_PATTERN =
-  /^\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$/;
+const DOLLAR_TAG_STICKY =
+  /\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$/y;
 
 function readSqlQuotedTokenEnd(
   text: string,
   start: number,
 ): number | undefined {
-  const ch = text[start];
-  if ((ch === "e" || ch === "E") && text[start + 1] === "'") {
+  const code = text.charCodeAt(start);
+  if ((code === 101 || code === 69) && text.charCodeAt(start + 1) === 39) {
     let cursor = start + 2;
-    while (cursor < text.length) {
-      if (text[cursor] === "\\") {
+    const len = text.length;
+    while (cursor < len) {
+      const c = text.charCodeAt(cursor);
+      if (c === 92) {
         cursor += 2;
-      } else if (text[cursor] === "'") {
-        if (text[cursor + 1] === "'") {
+      } else if (c === 39) {
+        if (text.charCodeAt(cursor + 1) === 39) {
           cursor += 2;
         } else {
           return cursor + 1;
@@ -200,25 +205,26 @@ function readSqlQuotedTokenEnd(
         cursor += 1;
       }
     }
-    return text.length;
+    return len;
   }
-  if (ch === "'" || ch === '"') {
+  if (code === 39 || code === 34) {
+    const quoteChar = code === 39 ? "'" : '"';
     let cursor = start + 1;
-    while (cursor < text.length) {
-      if (text[cursor] === ch) {
-        if (text[cursor + 1] === ch) {
-          cursor += 2;
-        } else {
-          return cursor + 1;
-        }
+    const len = text.length;
+    while (cursor < len) {
+      const nextQuote = text.indexOf(quoteChar, cursor);
+      if (nextQuote === -1) return len;
+      if (text.charCodeAt(nextQuote + 1) === code) {
+        cursor = nextQuote + 2;
       } else {
-        cursor += 1;
+        return nextQuote + 1;
       }
     }
-    return text.length;
+    return len;
   }
-  if (ch === "$") {
-    const tagMatch = DOLLAR_TAG_PATTERN.exec(text.slice(start));
+  if (code === 36) {
+    DOLLAR_TAG_STICKY.lastIndex = start;
+    const tagMatch = DOLLAR_TAG_STICKY.exec(text);
     if (tagMatch !== null) {
       const tag = tagMatch[0];
       const endPos = text.indexOf(tag, start + tag.length);
@@ -231,68 +237,105 @@ function readSqlQuotedTokenEnd(
 }
 
 function stripSqlQuotedLiterals(text: string): string {
-  let out = "";
+  const parts: string[] = [];
+  let chunkStart = 0;
   let index = 0;
-  while (index < text.length) {
-    const tokenEnd = readSqlQuotedTokenEnd(text, index);
-    if (tokenEnd !== undefined) {
-      out += text[index] === '"' ? text.slice(index, tokenEnd) : "''";
-      index = tokenEnd;
-      continue;
+  const len = text.length;
+  while (index < len) {
+    const code = text.charCodeAt(index);
+    if (
+      code === 39 ||
+      code === 34 ||
+      code === 36 ||
+      code === 101 ||
+      code === 69
+    ) {
+      const tokenEnd = readSqlQuotedTokenEnd(text, index);
+      if (tokenEnd !== undefined) {
+        if (code !== 34) {
+          if (index > chunkStart) {
+            parts.push(text.slice(chunkStart, index));
+          }
+          parts.push("''");
+          chunkStart = tokenEnd;
+        }
+        index = tokenEnd;
+        continue;
+      }
     }
-    out += text[index];
     index += 1;
   }
-  return out;
+  if (chunkStart === 0) return text;
+  if (chunkStart < len) {
+    parts.push(text.slice(chunkStart));
+  }
+  return parts.join("");
 }
 
 export function stripSqlComments(sqlText: string): string {
-  let out = "";
+  const parts: string[] = [];
+  let chunkStart = 0;
   let index = 0;
   const len = sqlText.length;
 
   while (index < len) {
-    const ch = sqlText[index];
-    const next = sqlText[index + 1];
+    const code = sqlText.charCodeAt(index);
 
-    if (ch === "-" && next === "-") {
-      index += 2;
-      while (index < len && sqlText[index] !== "\n") {
-        index += 1;
+    if (code === 45 && sqlText.charCodeAt(index + 1) === 45) {
+      if (index > chunkStart) {
+        parts.push(sqlText.slice(chunkStart, index));
       }
+      const nl = sqlText.indexOf("\n", index + 2);
+      index = nl === -1 ? len : nl;
+      chunkStart = index;
       continue;
     }
 
-    if (ch === "/" && next === "*") {
+    if (code === 47 && sqlText.charCodeAt(index + 1) === 42) {
+      if (index > chunkStart) {
+        parts.push(sqlText.slice(chunkStart, index));
+      }
       index += 2;
       let depth = 1;
       while (index < len && depth > 0) {
-        if (sqlText[index] === "/" && sqlText[index + 1] === "*") {
+        const c = sqlText.charCodeAt(index);
+        if (c === 47 && sqlText.charCodeAt(index + 1) === 42) {
           depth += 1;
           index += 2;
-        } else if (sqlText[index] === "*" && sqlText[index + 1] === "/") {
+        } else if (c === 42 && sqlText.charCodeAt(index + 1) === 47) {
           depth -= 1;
           index += 2;
         } else {
           index += 1;
         }
       }
-      out += " ";
+      parts.push(" ");
+      chunkStart = index;
       continue;
     }
 
-    const tokenEnd = readSqlQuotedTokenEnd(sqlText, index);
-    if (tokenEnd !== undefined) {
-      out += sqlText.slice(index, tokenEnd);
-      index = tokenEnd;
-      continue;
+    if (
+      code === 39 ||
+      code === 34 ||
+      code === 36 ||
+      code === 101 ||
+      code === 69
+    ) {
+      const tokenEnd = readSqlQuotedTokenEnd(sqlText, index);
+      if (tokenEnd !== undefined) {
+        index = tokenEnd;
+        continue;
+      }
     }
 
-    out += ch;
     index += 1;
   }
 
-  return out;
+  if (chunkStart === 0) return sqlText;
+  if (chunkStart < len) {
+    parts.push(sqlText.slice(chunkStart));
+  }
+  return parts.join("");
 }
 
 function loadConcatenatedSql(dir: string): Result<string, string> {
@@ -348,8 +391,10 @@ function formatUniqueIndex(
     : `${indexName.toLowerCase()}(${cols}) where ${normPred}`;
 }
 
-export function parseSqlTables(sqlText: string): readonly TableSpec[] {
-  const stripped = stripSqlComments(sqlText);
+function parseSqlTablesFromStripped(
+  stripped: string,
+  statements: readonly string[],
+): readonly TableSpec[] {
   const tables: TableSpec[] = [];
   const headerPattern =
     /create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(/gi;
@@ -485,7 +530,7 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
   const alterTablePattern =
     /^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+([\s\S]+)$/i;
 
-  for (const stmt of splitTopLevelStatements(stripped)) {
+  for (const stmt of statements) {
     const alterMatch = alterTablePattern.exec(stmt);
     if (alterMatch !== null) {
       const schema = alterMatch[1]?.toLowerCase();
@@ -614,6 +659,14 @@ export function parseSqlTables(sqlText: string): readonly TableSpec[] {
   return [...byKey.values()];
 }
 
+export function parseSqlTables(sqlText: string): readonly TableSpec[] {
+  const stripped = stripSqlComments(sqlText);
+  return parseSqlTablesFromStripped(
+    stripped,
+    splitTopLevelStatements(stripped),
+  );
+}
+
 function extractDrizzleTables(
   tablesObj: Readonly<Record<string, PgTable>>,
 ): ReadonlyMap<string, TableSpec> {
@@ -727,7 +780,9 @@ function expandTablePrivilegeActions(action: string): readonly string[] {
   return [];
 }
 
-function extractGrantSpecs(strippedSql: string): GrantSpecs {
+function extractGrantSpecsFromStatements(
+  statements: readonly string[],
+): GrantSpecs {
   const tableGrants = new Set<string>();
   const columnGrants = new Set<string>();
   const grantTablePattern =
@@ -737,7 +792,7 @@ function extractGrantSpecs(strippedSql: string): GrantSpecs {
   const revokeAllSchemaTablesPattern =
     /^revoke\s+([\s\S]+?)\s+on\s+all\s+tables\s+in\s+schema\s+([a-z_][a-z0-9_]*)\s+from\s+([\s\S]+)$/i;
 
-  for (const stmt of splitTopLevelStatements(strippedSql)) {
+  for (const stmt of statements) {
     const revokeAllMatch = revokeAllSchemaTablesPattern.exec(stmt);
     if (revokeAllMatch !== null) {
       const privList = revokeAllMatch[1] ?? "";
@@ -955,38 +1010,59 @@ function normalizeSqlOutsideStrings(
   text: string,
   options: { readonly lowercase: boolean; readonly policyMode?: boolean },
 ): string {
-  let out = "";
+  const parts: string[] = [];
+  let hasOutput = false;
+  let lastChar = "";
   let index = 0;
   const len = text.length;
   let pendingSpace = false;
 
+  const pushPart = (segment: string): void => {
+    if (segment.length === 0) return;
+    parts.push(segment);
+    hasOutput = true;
+    lastChar = segment[segment.length - 1] ?? lastChar;
+  };
+
   const flushOutside = (chunk: string): void => {
+    if (chunk.length === 0) return;
     let normalized = options.lowercase ? chunk.toLowerCase() : chunk;
-    if (options.policyMode) {
-      normalized = normalized
-        .replace(/!=/g, "<>")
-        .replace(/\b(from|join)\s+public\./g, "$1 ")
-        .replace(/\s*,\s*/g, ", ")
-        .replace(/\(\s+/g, "(")
-        .replace(/\s+\)/g, ")");
+    if (!options.policyMode) {
+      const collapsed = normalized.trim().replace(/\s+/g, " ");
+      if (collapsed === "") {
+        if (hasOutput) {
+          pendingSpace = true;
+        }
+        return;
+      }
+      if (hasOutput && (pendingSpace || /^\s/.test(normalized))) {
+        pushPart(" ");
+      }
+      pushPart(collapsed);
+      pendingSpace = /\s$/.test(normalized);
+      return;
     }
+
+    normalized = normalized
+      .replace(/!=/g, "<>")
+      .replace(/\b(from|join)\s+public\./g, "$1 ")
+      .replace(/\s*,\s*/g, ", ")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")");
     for (let cursor = 0; cursor < normalized.length; cursor += 1) {
       const ch = normalized[cursor];
       if (ch === undefined) continue;
       if (/\s/.test(ch)) {
-        if (out.length > 0 && !(options.policyMode && out.endsWith("("))) {
+        if (hasOutput && lastChar !== "(") {
           pendingSpace = true;
         }
       } else {
-        if (
-          pendingSpace &&
-          !(options.policyMode && (ch === ")" || ch === ","))
-        ) {
-          out += " ";
+        if (pendingSpace && ch !== ")" && ch !== ",") {
+          pushPart(" ");
         }
         pendingSpace = false;
-        out += ch;
-        if (options.policyMode && ch === ",") {
+        pushPart(ch);
+        if (ch === ",") {
           pendingSpace = true;
         }
       }
@@ -995,30 +1071,38 @@ function normalizeSqlOutsideStrings(
 
   let outsideStart = 0;
   while (index < len) {
-    const tokenEnd = readSqlQuotedTokenEnd(text, index);
-    if (tokenEnd !== undefined) {
-      flushOutside(text.slice(outsideStart, index));
-      if (pendingSpace) {
-        out += " ";
-        pendingSpace = false;
+    const code = text.charCodeAt(index);
+    if (
+      code === 39 ||
+      code === 34 ||
+      code === 36 ||
+      code === 101 ||
+      code === 69
+    ) {
+      const tokenEnd = readSqlQuotedTokenEnd(text, index);
+      if (tokenEnd !== undefined) {
+        flushOutside(text.slice(outsideStart, index));
+        if (pendingSpace) {
+          pushPart(" ");
+          pendingSpace = false;
+        }
+        pushPart(text.slice(index, tokenEnd));
+        index = tokenEnd;
+        if (
+          options.policyMode &&
+          (code === 39 || code === 36) &&
+          text.slice(index, index + 6).toLowerCase() === "::text"
+        ) {
+          index += 6;
+        }
+        outsideStart = index;
+        continue;
       }
-      const ch = text[index];
-      out += text.slice(index, tokenEnd);
-      index = tokenEnd;
-      if (
-        options.policyMode &&
-        (ch === "'" || ch === "$") &&
-        text.slice(index, index + 6).toLowerCase() === "::text"
-      ) {
-        index += 6;
-      }
-      outsideStart = index;
-      continue;
     }
     index += 1;
   }
   flushOutside(text.slice(outsideStart));
-  return out;
+  return parts.join("");
 }
 
 function normalizeSqlBody(rawBody: string): string {
@@ -1027,8 +1111,8 @@ function normalizeSqlBody(rawBody: string): string {
   });
 }
 
-export function extractFunctionSpecs(
-  strippedSql: string,
+function extractFunctionSpecsFromStatements(
+  statements: readonly string[],
 ): ReadonlyMap<string, FunctionSpec> {
   interface MutableFunctionSpec {
     readonly signature: string;
@@ -1053,7 +1137,7 @@ export function extractFunctionSpecs(
   const grantFnPattern =
     /^grant\s+execute\s+on\s+function\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]*)\)\s+to\s+(.+)$/i;
 
-  for (const stmt of splitTopLevelStatements(strippedSql)) {
+  for (const stmt of statements) {
     const createMatch = createFnPattern.exec(stmt);
     if (createMatch !== null) {
       const schema = createMatch[1]?.toLowerCase();
@@ -1159,6 +1243,14 @@ export function extractFunctionSpecs(
   return specs;
 }
 
+export function extractFunctionSpecs(
+  strippedSql: string,
+): ReadonlyMap<string, FunctionSpec> {
+  return extractFunctionSpecsFromStatements(
+    splitTopLevelStatements(strippedSql),
+  );
+}
+
 function normalizeTriggerDef(rawDef: string): string {
   const collapsed = normalizeSqlOutsideStrings(rawDef, { lowercase: true });
   return collapsed.replace(
@@ -1174,14 +1266,14 @@ function normalizeTriggerDef(rawDef: string): string {
   );
 }
 
-export function extractTriggerSpecs(
-  strippedSql: string,
+function extractTriggerSpecsFromStatements(
+  statements: readonly string[],
 ): ReadonlyMap<string, TriggerSpec> {
   const specs = new Map<string, TriggerSpec>();
   const triggerPattern =
     /^create\s+(?:constraint\s+)?trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
 
-  for (const stmt of splitTopLevelStatements(strippedSql)) {
+  for (const stmt of statements) {
     const match = triggerPattern.exec(stmt);
     if (match === null) continue;
     const name = match[1]?.toLowerCase();
@@ -1197,6 +1289,14 @@ export function extractTriggerSpecs(
     });
   }
   return specs;
+}
+
+export function extractTriggerSpecs(
+  strippedSql: string,
+): ReadonlyMap<string, TriggerSpec> {
+  return extractTriggerSpecsFromStatements(
+    splitTopLevelStatements(strippedSql),
+  );
 }
 
 function stripGroupingParens(expr: string): string {
@@ -1273,17 +1373,29 @@ function splitTopLevelStatements(strippedSql: string): readonly string[] {
   const statements: string[] = [];
   let start = 0;
   let index = 0;
+  const len = strippedSql.length;
 
-  while (index < strippedSql.length) {
-    const tokenEnd = readSqlQuotedTokenEnd(strippedSql, index);
-    if (tokenEnd !== undefined) {
-      index = tokenEnd;
-      continue;
-    }
-    if (strippedSql[index] === ";") {
+  while (index < len) {
+    const code = strippedSql.charCodeAt(index);
+    if (code === 59) {
       const stmt = strippedSql.slice(start, index).trim();
       if (stmt !== "") statements.push(stmt);
       start = index + 1;
+      index += 1;
+      continue;
+    }
+    if (
+      code === 39 ||
+      code === 34 ||
+      code === 36 ||
+      code === 101 ||
+      code === 69
+    ) {
+      const tokenEnd = readSqlQuotedTokenEnd(strippedSql, index);
+      if (tokenEnd !== undefined) {
+        index = tokenEnd;
+        continue;
+      }
     }
     index += 1;
   }
@@ -1292,8 +1404,8 @@ function splitTopLevelStatements(strippedSql: string): readonly string[] {
   return statements;
 }
 
-export function extractPolicySpecs(
-  strippedSql: string,
+function extractPolicySpecsFromStatements(
+  statements: readonly string[],
 ): ReadonlyMap<string, PolicySpec> {
   const specs = new Map<string, PolicySpec>();
   const dropPattern =
@@ -1301,7 +1413,7 @@ export function extractPolicySpecs(
   const headerPattern =
     /^create\s+policy\s+([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+(?:as\s+(permissive|restrictive)\s+)?(?:for\s+(all|select|insert|update|delete)\s+)?to\s+([a-z0-9_,\s]+?)(?=\s+using\s*\(|\s+with\s+check\s*\(|$)/i;
 
-  for (const stmt of splitTopLevelStatements(strippedSql)) {
+  for (const stmt of statements) {
     const dropMatch = dropPattern.exec(stmt);
     if (dropMatch !== null) {
       const name = dropMatch[1]?.toLowerCase();
@@ -1382,6 +1494,12 @@ export function extractPolicySpecs(
   return specs;
 }
 
+export function extractPolicySpecs(
+  strippedSql: string,
+): ReadonlyMap<string, PolicySpec> {
+  return extractPolicySpecsFromStatements(splitTopLevelStatements(strippedSql));
+}
+
 function extractPolicyActions(
   policySpecs: ReadonlyMap<string, PolicySpec>,
 ): ReadonlySet<string> {
@@ -1401,44 +1519,57 @@ function extractPolicyActions(
 }
 
 function checkSqlSecurityInvariants(
-  sqlText: string,
+  stripped: string,
+  statements: readonly string[],
   tables: readonly TableSpec[],
+  grantSpecs: GrantSpecs,
+  policySpecs: ReadonlyMap<string, PolicySpec>,
 ): readonly string[] {
-  const stripped = stripSqlComments(sqlText);
   const errors: string[] = [];
+
+  const enabledRlsTables = new Set<string>();
+  const forcedRlsTables = new Set<string>();
+  const enableRlsPattern =
+    /^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+enable\s+row\s+level\s+security$/i;
+  const forceRlsPattern =
+    /^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+force\s+row\s+level\s+security$/i;
+  for (const stmt of statements) {
+    const enableMatch = enableRlsPattern.exec(stmt);
+    if (enableMatch !== null) {
+      enabledRlsTables.add(
+        `${enableMatch[1]?.toLowerCase() ?? ""}.${enableMatch[2]?.toLowerCase() ?? ""}`,
+      );
+      continue;
+    }
+    const forceMatch = forceRlsPattern.exec(stmt);
+    if (forceMatch !== null) {
+      forcedRlsTables.add(
+        `${forceMatch[1]?.toLowerCase() ?? ""}.${forceMatch[2]?.toLowerCase() ?? ""}`,
+      );
+    }
+  }
+
+  const tablesWithPolicies = new Set<string>();
+  for (const spec of policySpecs.values()) {
+    tablesWithPolicies.add(`${spec.schema}.${spec.table}`);
+  }
 
   for (const table of tables) {
     const qualified = `${table.schema}.${table.name}`;
     if (table.name === "channel_members") {
       errors.push("forbidden table channel_members found (ADR 0002 D1)");
     }
-    const enablePattern = new RegExp(
-      `\\balter\\s+table\\s+${qualified.replace(".", "\\.")}\\s+enable\\s+row\\s+level\\s+security\\b`,
-      "i",
-    );
-    const forcePattern = new RegExp(
-      `\\balter\\s+table\\s+${qualified.replace(".", "\\.")}\\s+force\\s+row\\s+level\\s+security\\b`,
-      "i",
-    );
-    if (!enablePattern.test(stripped)) {
+    if (!enabledRlsTables.has(qualified)) {
       errors.push(`missing ENABLE ROW LEVEL SECURITY on ${qualified}`);
     }
-    if (!forcePattern.test(stripped)) {
+    if (!forcedRlsTables.has(qualified)) {
       errors.push(`missing FORCE ROW LEVEL SECURITY on ${qualified}`);
     }
-    if (table.schema === "public") {
-      const policyPattern = new RegExp(
-        `\\bcreate\\s+policy\\s+[a-z_][a-z0-9_]*\\s+on\\s+${qualified.replace(".", "\\.")}\\b`,
-        "i",
-      );
-      if (!policyPattern.test(stripped)) {
-        errors.push(`missing RLS policy on ${qualified}`);
-      }
+    if (table.schema === "public" && !tablesWithPolicies.has(qualified)) {
+      errors.push(`missing RLS policy on ${qualified}`);
     }
   }
 
-  const grantSpecs = extractGrantSpecs(stripped);
-  const policySpecs = extractPolicySpecs(stripped);
   const coveredActions = extractPolicyActions(policySpecs);
   for (const grantKey of grantSpecs.policyRequiredActions) {
     if (!coveredActions.has(grantKey)) {
@@ -2170,7 +2301,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_oauth_writer" &&
         live.owner !== "nech_request_writer" &&
         live.owner !== "nech_artefact_writer" &&
-        live.owner !== "nech_handoff_writer"
+        live.owner !== "nech_handoff_writer" &&
+        live.owner !== "nech_knowledge_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2304,6 +2436,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_request_writer'),
           ('nech_runtime', 'nech_artefact_writer'),
           ('nech_runtime', 'nech_handoff_writer'),
+          ('nech_runtime', 'nech_knowledge_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
@@ -2316,7 +2449,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_oauth_writer'),
           ('nech_worker_runtime', 'nech_request_writer'),
           ('nech_worker_runtime', 'nech_artefact_writer'),
-          ('nech_worker_runtime', 'nech_handoff_writer')
+          ('nech_worker_runtime', 'nech_handoff_writer'),
+          ('nech_worker_runtime', 'nech_knowledge_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {
@@ -2335,13 +2469,14 @@ interface CachedStaticSchemaAnalysis {
   readonly schemaSql: string;
   readonly migrationSql: string;
   readonly drizzleTables: Readonly<Record<string, PgTable>>;
+  readonly statements: readonly string[];
   readonly sqlTables: readonly TableSpec[];
   readonly drizzleTableCount: number;
   readonly staticErrors: readonly string[];
   readonly expectedGrants: GrantSpecs;
   readonly expectedPolicySpecs: ReadonlyMap<string, PolicySpec>;
-  readonly expectedFunctionSpecs: ReadonlyMap<string, FunctionSpec>;
-  readonly expectedTriggerSpecs: ReadonlyMap<string, TriggerSpec>;
+  expectedFunctionSpecs?: ReadonlyMap<string, FunctionSpec>;
+  expectedTriggerSpecs?: ReadonlyMap<string, TriggerSpec>;
 }
 
 let cachedStaticAnalysis: CachedStaticSchemaAnalysis | undefined;
@@ -2361,32 +2496,49 @@ function analyzeStaticSchema(
   }
 
   const staticErrors: string[] = [];
-  const normalizeBody = (text: string): string =>
-    normalizeSqlOutsideStrings(stripSqlComments(text), { lowercase: false });
-  if (normalizeBody(schemaSql) !== normalizeBody(migrationSql)) {
-    staticErrors.push(
-      "hand-written migrations under packages/supabase/supabase/migrations drifted from declarative schemas/*.sql",
+  const strippedSchema = stripSqlComments(schemaSql);
+  if (schemaSql !== migrationSql) {
+    const normalizedSchema = normalizeSqlOutsideStrings(strippedSchema, {
+      lowercase: false,
+    });
+    const normalizedMigration = normalizeSqlOutsideStrings(
+      stripSqlComments(migrationSql),
+      { lowercase: false },
     );
+    if (normalizedSchema !== normalizedMigration) {
+      staticErrors.push(
+        "hand-written migrations under packages/supabase/supabase/migrations drifted from declarative schemas/*.sql",
+      );
+    }
   }
 
-  const sqlTables = parseSqlTables(schemaSql);
+  const statements = splitTopLevelStatements(strippedSchema);
+  const sqlTables = parseSqlTablesFromStripped(strippedSchema, statements);
   const drizzleMap = extractDrizzleTables(drizzleTables);
+  const expectedGrants = extractGrantSpecsFromStatements(statements);
+  const expectedPolicySpecs = extractPolicySpecsFromStatements(statements);
 
-  staticErrors.push(...checkSqlSecurityInvariants(schemaSql, sqlTables));
+  staticErrors.push(
+    ...checkSqlSecurityInvariants(
+      strippedSchema,
+      statements,
+      sqlTables,
+      expectedGrants,
+      expectedPolicySpecs,
+    ),
+  );
   staticErrors.push(...compareTables(sqlTables, drizzleMap));
 
-  const strippedSchema = stripSqlComments(schemaSql);
   const analysis: CachedStaticSchemaAnalysis = {
     schemaSql,
     migrationSql,
     drizzleTables,
+    statements,
     sqlTables,
     drizzleTableCount: drizzleMap.size,
     staticErrors,
-    expectedGrants: extractGrantSpecs(strippedSchema),
-    expectedPolicySpecs: extractPolicySpecs(strippedSchema),
-    expectedFunctionSpecs: extractFunctionSpecs(strippedSchema),
-    expectedTriggerSpecs: extractTriggerSpecs(strippedSchema),
+    expectedGrants,
+    expectedPolicySpecs,
   };
   cachedStaticAnalysis = analysis;
   return analysis;
@@ -2418,13 +2570,21 @@ export async function checkSchemaDrift(
   let liveChecked = false;
   if (options.liveConnectionString !== undefined) {
     liveChecked = true;
+    const expectedFunctionSpecs =
+      analysis.expectedFunctionSpecs ??
+      extractFunctionSpecsFromStatements(analysis.statements);
+    analysis.expectedFunctionSpecs = expectedFunctionSpecs;
+    const expectedTriggerSpecs =
+      analysis.expectedTriggerSpecs ??
+      extractTriggerSpecsFromStatements(analysis.statements);
+    analysis.expectedTriggerSpecs = expectedTriggerSpecs;
     const liveErrors = await checkLiveDatabase(
       options.liveConnectionString,
       analysis.sqlTables,
       analysis.expectedGrants,
       analysis.expectedPolicySpecs,
-      analysis.expectedFunctionSpecs,
-      analysis.expectedTriggerSpecs,
+      expectedFunctionSpecs,
+      expectedTriggerSpecs,
     );
     errors.push(...liveErrors);
   }

@@ -1253,6 +1253,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "20261211000100",
         "20261212000100",
         "20261213000100",
+        "20261214000100",
       ]);
 
       const converged = await checkSchemaDrift({
@@ -1260,7 +1261,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 33, drizzleTables: 25, liveChecked: true },
+        value: { sqlTables: 35, drizzleTables: 27, liveChecked: true },
       });
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });

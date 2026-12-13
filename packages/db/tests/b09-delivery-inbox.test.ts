@@ -1683,10 +1683,35 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         ),
       );
 
+      await tempAdmin`
+        insert into public.participants (id, workspace_id, kind, role, user_id, display_name, created_at) values
+          (${randomUUID()}::uuid, ${upgWs}::uuid, 'agent', 'member', null, 'Alice', '2026-12-13T00:00:01Z'::timestamptz),
+          (${randomUUID()}::uuid, ${upgWs}::uuid, 'agent', 'member', null, 'Alice', '2026-12-13T00:00:02Z'::timestamptz),
+          (${randomUUID()}::uuid, ${upgWs}::uuid, 'agent', 'member', null, 'Alice 2', '2026-12-13T00:00:03Z'::timestamptz)`;
+
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261214000100_b14_knowledge.sql"),
+          "utf8",
+        ),
+      );
+
+      const backfilledHandles = await tempAdmin<{ readonly handle: string }[]>`
+        select handle
+        from public.participants
+        where workspace_id = ${upgWs}::uuid
+          and display_name in ('Alice', 'Alice 2')
+        order by created_at asc, id asc`;
+      expect(backfilledHandles.map((row) => row.handle)).toEqual([
+        "alice",
+        "alice-2",
+        "alice-2-2",
+      ]);
+
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 33, drizzleTables: 25, liveChecked: true },
+        value: { sqlTables: 35, drizzleTables: 27, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });
