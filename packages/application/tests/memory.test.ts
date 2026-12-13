@@ -658,4 +658,105 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
       }
     }
   });
+
+  test("quotes neighbour search tokens so leading hyphens, Unicode words, and 256-code-point bounds stay valid", async () => {
+    const m1: MessageId = must(parseMessageId(randomUUID()));
+    const queries: string[] = [];
+    const longTitle = Array.from(
+      { length: 24 },
+      (_, idx) => `seg${String(idx).padStart(2, "0")}`,
+    ).join(" ");
+
+    const titleModel: AiModelService = {
+      provider: "title-probe",
+      model: "v1",
+      generate: (req) => {
+        if (req.promptId === "memory.extract_candidates") {
+          return Effect.succeed({
+            output: {
+              candidates: [
+                {
+                  kind: "fact",
+                  content: {
+                    title: "UTC offset is -4 hours",
+                    summary: null,
+                    body: "UTC offset is -4 hours",
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+                {
+                  kind: "instruction",
+                  content: {
+                    title: "Never deploy with --force flag --- to München 東京",
+                    summary: null,
+                    body: "Never deploy with --force flag to München 東京",
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+                {
+                  kind: "fact",
+                  content: {
+                    title: longTitle,
+                    summary: null,
+                    body: longTitle,
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+              ],
+            },
+            inputTokens: 12,
+            outputTokens: 12,
+          });
+        }
+        return Effect.succeed({
+          output: { findings: [] },
+          inputTokens: 4,
+          outputTokens: 2,
+        });
+      },
+    };
+
+    const env = makeFakeMemoryLayer({
+      model: titleModel,
+      searchImpl: (_principal, query) => {
+        queries.push(query.text);
+        return Effect.succeed({ hits: [], nextCursor: null });
+      },
+    });
+    const invHuman = Layer.succeed(ParticipantInvocation, {
+      currentPrincipal: Effect.succeed(humanPrincipal),
+    });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* MemoryService;
+        return yield* svc.extract({
+          _tag: "ExtractMemoriesCommand",
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [m1],
+          idempotencyKey: must(parseIdempotencyKey(`nb-q-${randomUUID()}`)),
+        });
+      }).pipe(Effect.provide(Layer.merge(env.serviceLayer, invHuman))),
+    );
+
+    expect(queries).toHaveLength(3);
+    expect(queries[0]).toBe('"utc" or "offset" or "is" or "-4" or "hours"');
+    expect(queries[1]).toBe(
+      '"never" or "deploy" or "with" or "--force" or "flag" or "to" or "münchen" or "東京"',
+    );
+    const boundedQuery = queries[2] ?? "";
+    expect(Array.from(boundedQuery).length).toBeLessThanOrEqual(256);
+    expect(boundedQuery.endsWith('"')).toBe(true);
+    expect(boundedQuery.split('"').length % 2).toBe(1);
+  });
 });

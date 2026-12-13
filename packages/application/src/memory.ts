@@ -285,17 +285,23 @@ function assertCanWriteMemory(
 
 function buildNeighbourSearchText(title: string): string {
   const seen = new Set<string>();
-  const words: string[] = [];
+  const quotedWords: string[] = [];
+  let totalChars = 0;
   for (const token of title.split(/\s+/)) {
-    const cleaned = token.replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase();
-    if (cleaned.length === 0 || seen.has(cleaned)) continue;
+    const cleaned = token.replace(/[^\p{L}\p{N}_-]/gu, "").toLowerCase();
+    if (cleaned.length === 0 || !/[\p{L}\p{N}]/u.test(cleaned)) continue;
+    if (seen.has(cleaned)) continue;
     seen.add(cleaned);
-    words.push(cleaned);
+    const chars = Array.from(cleaned);
+    const bounded = chars.length > 254 ? chars.slice(0, 254).join("") : cleaned;
+    const quoted = `"${bounded}"`;
+    const separatorLen = quotedWords.length === 0 ? 0 : 4;
+    const nextLen = totalChars + separatorLen + Array.from(quoted).length;
+    if (nextLen > 256) break;
+    quotedWords.push(quoted);
+    totalChars = nextLen;
   }
-  const joined = words.join(" or ");
-  const chars = Array.from(joined);
-  if (chars.length <= 256) return joined;
-  return chars.slice(0, 256).join("").trim();
+  return quotedWords.join(" or ");
 }
 
 export function createMemory(

@@ -1328,4 +1328,111 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
     await runM18BackpressureRace("scope-revoke-with-hb");
     await runM18BackpressureRace("scope-revoke-no-hb");
   }, 20000);
+
+  test("extracts replacement hints against active neighbours whose titles contain leading-hyphen tokens", async () => {
+    const seedUtc = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: mainConvId,
+          kind: "fact",
+          requestedStatus: "active",
+          title: "UTC offset is -5 hours",
+          summary: null,
+          body: "Fact: UTC offset is -5 hours",
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `dash-utc-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedUtc.status).toBe(201);
+    const seedUtcBody = await seedUtc.json();
+    const seedUtcId =
+      isRecord(seedUtcBody) && isRecord(seedUtcBody.record)
+        ? String(seedUtcBody.record.id)
+        : "";
+
+    const seedForce = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: mainConvId,
+          kind: "instruction",
+          requestedStatus: "active",
+          title: "Always deploy with --force flag",
+          summary: null,
+          body: "Always deploy with --force flag",
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `dash-force-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedForce.status).toBe(201);
+    const seedForceBody = await seedForce.json();
+    const seedForceId =
+      isRecord(seedForceBody) && isRecord(seedForceBody.record)
+        ? String(seedForceBody.record.id)
+        : "";
+
+    const msgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          idempotencyKey: `dash-msg-${randomUUID()}`,
+          blocks: [
+            {
+              type: "text",
+              text: "Fact: UTC offset is -4 hours\nNever deploy with --force flag",
+            },
+          ],
+        }),
+      }),
+    );
+    expect(msgRes.status).toBe(201);
+    const msgBody = await msgRes.json();
+    const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+    const extractRes = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `dash-ext-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(extractRes.status).toBe(201);
+    const extractBody = await extractRes.json();
+    expect(isRecord(extractBody)).toBe(true);
+    const records =
+      isRecord(extractBody) && Array.isArray(extractBody.records)
+        ? extractBody.records
+        : [];
+    const byTitle = new Map<string, string | null>();
+    for (const rec of records) {
+      if (isRecord(rec) && typeof rec.title === "string") {
+        byTitle.set(
+          rec.title,
+          typeof rec.replacesMemoryId === "string"
+            ? rec.replacesMemoryId
+            : null,
+        );
+      }
+    }
+    expect(byTitle.get("UTC offset is -4 hours")).toBe(seedUtcId);
+    expect(byTitle.get("Never deploy with --force flag")).toBe(seedForceId);
+  });
 });
