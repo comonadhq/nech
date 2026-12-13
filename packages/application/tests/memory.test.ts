@@ -20,6 +20,7 @@ import {
   Conflict,
   Forbidden,
   HumanConfirmationRequired,
+  InvalidInput,
   MessageUnavailable,
   StorageUnavailable,
   type ExtractMemoriesResult,
@@ -758,5 +759,63 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
     expect(Array.from(boundedQuery).length).toBeLessThanOrEqual(256);
     expect(boundedQuery.endsWith('"')).toBe(true);
     expect(boundedQuery.split('"').length % 2).toBe(1);
+  });
+
+  test("rejects extraction input exceeding 200,000 combined code points without calling AiModel", async () => {
+    const m1: MessageId = must(parseMessageId(randomUUID()));
+    let modelCalls = 0;
+    const oversizeModel: AiModelService = {
+      provider: "oversize-probe",
+      model: "v1",
+      generate: () => {
+        modelCalls += 1;
+        return Effect.succeed({
+          output: { candidates: [] },
+          inputTokens: 0,
+          outputTokens: 0,
+        });
+      },
+    };
+    const env = makeFakeMemoryLayer({
+      model: oversizeModel,
+      findOutcome: () =>
+        Effect.succeed({
+          kind: "loaded" as const,
+          captured: [{ messageId: m1, revision: 1 }],
+          messages: [
+            {
+              id: m1,
+              authorKind: "human" as const,
+              postedAt: "2026-12-15T12:00:00.000Z",
+              text: "🚀".repeat(200_001),
+            },
+          ],
+        }),
+    });
+    const invHuman = Layer.succeed(ParticipantInvocation, {
+      currentPrincipal: Effect.succeed(humanPrincipal),
+    });
+
+    const exit = await Effect.runPromiseExit(
+      Effect.gen(function* () {
+        const svc = yield* MemoryService;
+        return yield* svc.extract({
+          _tag: "ExtractMemoriesCommand",
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [m1],
+          idempotencyKey: must(parseIdempotencyKey(`oversize-${randomUUID()}`)),
+        });
+      }).pipe(Effect.provide(Layer.merge(env.serviceLayer, invHuman))),
+    );
+
+    expect(modelCalls).toBe(0);
+    expect(exit._tag).toBe("Failure");
+    if (exit._tag === "Failure") {
+      const err = exit.cause.reasons[0];
+      if (err?._tag === "Fail") {
+        expect(err.error).toBeInstanceOf(InvalidInput);
+      }
+    }
   });
 });

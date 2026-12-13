@@ -2456,6 +2456,68 @@ export async function findMemoryExtractionAndLoadMessagesInTx(
       };
   }
 
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+  const sizeRows = await tx.execute(sql`
+    select
+      m.id::text as id,
+      coalesce((
+        select sum(pg_catalog.char_length(elem->>'text'))
+        from pg_catalog.jsonb_array_elements(m.blocks) elem
+        where elem->>'type' = 'text'
+      ), 0)::bigint as text_code_points,
+      greatest(
+        0,
+        coalesce((
+          select count(*) - 1
+          from pg_catalog.jsonb_array_elements(m.blocks) elem
+          where elem->>'type' = 'text'
+        ), 0)
+      )::bigint as join_newlines
+    from public.messages m
+    where m.workspace_id = ${principal.workspaceId}::uuid
+      and m.conversation_id = ${input.conversationId}::uuid
+      and m.id = any(${idsLiteral}::uuid[])
+      and m.deleted_at is null
+  `);
+  const sizeRowList = Array.from(sizeRows);
+  if (sizeRowList.length !== input.messageIds.length) {
+    return {
+      ok: false,
+      error: {
+        _tag: "MessageUnavailable",
+        reason: "one or more source messages are unavailable in conversation",
+      },
+    };
+  }
+  const MAX_EXTRACT_TOTAL_CODE_POINTS = 200_000;
+  let totalPreloadCodePoints = 0;
+  for (const sRow of sizeRowList) {
+    if (!isRecord(sRow)) {
+      return {
+        ok: false,
+        error: storageFailure("corrupt extraction size row"),
+      };
+    }
+    const textCp = Number(sRow.text_code_points ?? 0);
+    const joinNl = Number(sRow.join_newlines ?? 0);
+    if (!Number.isFinite(textCp) || !Number.isFinite(joinNl)) {
+      return {
+        ok: false,
+        error: storageFailure("corrupt extraction code point count"),
+      };
+    }
+    totalPreloadCodePoints += textCp + joinNl;
+    if (totalPreloadCodePoints > MAX_EXTRACT_TOTAL_CODE_POINTS) {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: `selected messages exceed maximum extraction size of ${MAX_EXTRACT_TOTAL_CODE_POINTS} code points`,
+        },
+      };
+    }
+  }
+
   const msgRows = await tx
     .select({
       id: messages.id,

@@ -1557,4 +1557,78 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       await burstBroker.shutdown();
     }
   }, 15000);
+
+  test("rejects memory extraction whose combined message text exceeds 200,000 code points with 400 INVALID_INPUT", async () => {
+    const overBlocks = Array.from({ length: 13 }, () => ({
+      type: "text" as const,
+      text: "aaaa ".repeat(3_200),
+    }));
+    const overMsgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          idempotencyKey: `ext-over-msg-${randomUUID()}`,
+          blocks: overBlocks,
+        }),
+      }),
+    );
+    expect(overMsgRes.status).toBe(201);
+    const overMsgBody = await overMsgRes.json();
+    const overMsgId = isRecord(overMsgBody) ? String(overMsgBody.id) : "";
+
+    const overExtract = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          scope: "conversation",
+          messageIds: [overMsgId],
+          idempotencyKey: `ext-over-cap-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(overExtract.status).toBe(400);
+    expect(await overExtract.json()).toMatchObject({
+      error: { code: "INVALID_INPUT" },
+    });
+
+    const okBlocks = Array.from({ length: 12 }, (_, idx) => ({
+      type: "text" as const,
+      text:
+        idx === 0
+          ? `Fact: Boundary extract fits cap\n${"bbbb ".repeat(3_190)}`
+          : "bbbb ".repeat(3_200),
+    }));
+    const okMsgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          idempotencyKey: `ext-ok-msg-${randomUUID()}`,
+          blocks: okBlocks,
+        }),
+      }),
+    );
+    expect(okMsgRes.status).toBe(201);
+    const okMsgBody = await okMsgRes.json();
+    const okMsgId = isRecord(okMsgBody) ? String(okMsgBody.id) : "";
+
+    const okExtract = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          scope: "conversation",
+          messageIds: [okMsgId],
+          idempotencyKey: `ext-ok-cap-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(okExtract.status).toBe(201);
+  });
 });

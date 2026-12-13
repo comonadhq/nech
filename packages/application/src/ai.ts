@@ -1,5 +1,6 @@
 import type { MemoryId, MessageId, Result as AuthResult } from "@nech/auth";
 import {
+  countUnicodeCodePoints,
   MAX_AI_CONFLICT_FINDINGS,
   MAX_MEMORY_BODY_CODE_POINTS,
   MAX_MEMORY_TITLE_CODE_POINTS,
@@ -9,6 +10,7 @@ import {
   parseMemoryConflictFindings,
   renderAiPrompt,
   toAiJsonSchema,
+  truncateUnicodeCodePoints,
   type AiFailureCode,
   type AiJsonSchemaObject,
   type AiOutputError,
@@ -330,13 +332,11 @@ export const InternalAiLive: Layer.Layer<
 );
 
 function estimateTokens(text: string): number {
-  return Math.ceil(Array.from(text).length / 4);
+  return Math.ceil(countUnicodeCodePoints(text) / 4);
 }
 
 function truncateCodePoints(text: string, max: number): string {
-  const chars = Array.from(text);
-  if (chars.length <= max) return text;
-  return chars.slice(0, max).join("").trim();
+  return truncateUnicodeCodePoints(text, max);
 }
 
 const LABEL_PREFIX_RULES: readonly {

@@ -188,6 +188,7 @@ export const MAX_MEMORY_SOURCES = 20;
 export const MAX_MEMORY_SOURCE_URL_LENGTH = 2_048;
 export const MAX_HANDOFF_MEMORIES = 20;
 export const MAX_MEMORY_EXTRACT_MESSAGES = 50;
+export const MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS = 200_000;
 export const DEFAULT_MEMORY_LIST_LIMIT = 50;
 export const MAX_MEMORY_LIST_LIMIT = 100;
 export const DEFAULT_MEMORY_VERSIONS_LIMIT = 50;
@@ -1751,8 +1752,45 @@ function hasControlOrWhitespace(value: string): boolean {
   return /\s/.test(value);
 }
 
+export function countUnicodeCodePoints(text: string): number {
+  let count = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        i += 1;
+      }
+    }
+    count += 1;
+  }
+  return count;
+}
+
+export function truncateUnicodeCodePoints(text: string, max: number): string {
+  if (max <= 0) return "";
+  let count = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    const isPair =
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      i + 1 < text.length &&
+      text.charCodeAt(i + 1) >= 0xdc00 &&
+      text.charCodeAt(i + 1) <= 0xdfff;
+    count += 1;
+    if (isPair) {
+      i += 1;
+    }
+    if (count >= max) {
+      return i + 1 >= text.length ? text : text.slice(0, i + 1).trim();
+    }
+  }
+  return text;
+}
+
 export function validateMemorySourceUrl(raw: string): Result<string, string> {
-  const codePoints = Array.from(raw).length;
+  const codePoints = countUnicodeCodePoints(raw);
   if (codePoints < 9 || codePoints > MAX_MEMORY_SOURCE_URL_LENGTH) {
     return {
       ok: false,
@@ -1812,7 +1850,7 @@ function normalizeTrimmedText(
   issues: string[],
 ): string {
   const trimmed = raw.trim();
-  const len = Array.from(trimmed).length;
+  const len = countUnicodeCodePoints(trimmed);
   if (len < 1 || len > maxCodePoints) {
     issues.push(`${field} must be between 1 and ${maxCodePoints} characters`);
   }

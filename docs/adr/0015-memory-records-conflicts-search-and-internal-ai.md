@@ -142,6 +142,7 @@ The future `M8` AI Gateway adapter will inherit the same fail-open behavior with
 `B15` ships a deterministic polarity-safe offline `AiModel` with zero network egress to obey `SERVER_EGRESS_GUARDED_PACKAGES`.
 Golden extraction and `MEMORY-CONFLICT-01` contradiction eval fixtures run inside `bun run test`.
 `memories.extract` runs extraction on caller-readable messages from one conversation sorted by `(postedAt, id)`.
+Extraction rejects selections whose combined text exceeds `200,000` code points with `400 INVALID_INPUT` before loading message blocks.
 It persists candidates only as `proposed` records in that conversation or the caller's personal scope (human-only for personal).
 Tx 2 locks input messages to reject edited or deleted messages and out-of-set citations.
 It commits the extraction receipt (key hash, outcome, tokens, ordered created memory IDs) and any linked detection row atomically so replays need no model call.

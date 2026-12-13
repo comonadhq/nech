@@ -7,8 +7,11 @@ import type {
 } from "@nech/auth";
 import {
   computeMemorySearchQueryHash,
+  countUnicodeCodePoints,
   Forbidden,
   HumanConfirmationRequired,
+  InvalidInput,
+  MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
   type AiFailureCode,
   type Conflict,
   type ConversationUnavailable,
@@ -17,7 +20,6 @@ import {
   type ExtractMemoriesResult,
   type GetMemoryQuery,
   type IdempotencyConflict,
-  type InvalidInput,
   type InvalidTransition,
   type ListMemoriesQuery,
   type ListMemoriesSnapshot,
@@ -447,6 +449,20 @@ export const MemoryServiceLive: Layer.Layer<
           );
           if (preflight.kind === "replayed") {
             return preflight.receipt;
+          }
+
+          let totalExtractCodePoints = 0;
+          for (const msg of preflight.messages) {
+            totalExtractCodePoints += countUnicodeCodePoints(msg.text);
+            if (totalExtractCodePoints > MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS) {
+              const reason = `selected messages exceed maximum extraction size of ${MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS} code points`;
+              return yield* Effect.fail(
+                new InvalidInput({
+                  reason,
+                  issues: [reason],
+                }),
+              );
+            }
           }
 
           const extractionOutcome = yield* internalAi.extractMemoryCandidates({

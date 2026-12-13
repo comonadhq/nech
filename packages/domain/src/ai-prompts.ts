@@ -8,6 +8,7 @@ import {
 } from "@nech/auth";
 import { Schema } from "effect";
 import {
+  countUnicodeCodePoints,
   MAX_MEMORY_BODY_CODE_POINTS,
   MAX_MEMORY_KNOWLEDGE_DOMAINS,
   MAX_MEMORY_SOURCES,
@@ -450,7 +451,7 @@ export function parseMemoryCandidates(
       return invalidOutput("candidate title must be a string");
     }
     const title = rawContent.title.trim();
-    const titleLen = Array.from(title).length;
+    const titleLen = countUnicodeCodePoints(title);
     if (titleLen < 1 || titleLen > MAX_MEMORY_TITLE_CODE_POINTS) {
       return invalidOutput("candidate title length out of bounds");
     }
@@ -461,7 +462,7 @@ export function parseMemoryCandidates(
         return invalidOutput("candidate summary must be a string or null");
       }
       const trimmed = rawContent.summary.trim();
-      const len = Array.from(trimmed).length;
+      const len = countUnicodeCodePoints(trimmed);
       if (len < 1 || len > MAX_AI_CANDIDATE_SUMMARY_CODE_POINTS) {
         return invalidOutput("candidate summary length out of bounds");
       }
@@ -474,7 +475,7 @@ export function parseMemoryCandidates(
         return invalidOutput("candidate body must be a string or null");
       }
       const trimmed = rawContent.body.trim();
-      const len = Array.from(trimmed).length;
+      const len = countUnicodeCodePoints(trimmed);
       if (len < 1 || len > MAX_MEMORY_BODY_CODE_POINTS) {
         return invalidOutput("candidate body length out of bounds");
       }
