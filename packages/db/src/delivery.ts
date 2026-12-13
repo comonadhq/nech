@@ -162,6 +162,7 @@ export interface RawDeliveryMention {
   readonly participantId: ParticipantId;
   readonly displayName: string | null;
   readonly handle: string | null;
+  readonly source: "explicit" | "inline";
 }
 
 export interface DeliveryPayloadRecord {
@@ -765,7 +766,8 @@ export async function loadDeliveryPayloadInTx(
       (item.displayName !== null && typeof item.displayName !== "string") ||
       (item.handle !== undefined &&
         item.handle !== null &&
-        typeof item.handle !== "string")
+        typeof item.handle !== "string") ||
+      (item.source !== "explicit" && item.source !== "inline")
     ) {
       return storageError("corrupt delivery payload mention entry");
     }
@@ -777,6 +779,7 @@ export async function loadDeliveryPayloadInTx(
       participantId: parsedMentionPid.value,
       displayName: item.displayName,
       handle: typeof item.handle === "string" ? item.handle : null,
+      source: item.source,
     });
   }
 

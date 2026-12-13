@@ -797,6 +797,7 @@ alter table public.message_mentions
 alter table public.message_mentions validate constraint message_mentions_source_check;
 
 grant update (source) on table public.message_mentions to nech_message_writer;
+grant select (source) on table public.message_mentions to nech_delivery_writer;
 
 drop policy if exists message_mentions_update_message_writer on public.message_mentions;
 create policy message_mentions_update_message_writer on public.message_mentions
@@ -4991,7 +4992,8 @@ begin
       pg_catalog.jsonb_build_object(
         'participantId', mm.mentioned_participant_id,
         'displayName', mp.display_name,
-        'handle', mp.handle
+        'handle', mp.handle,
+        'source', mm.source
       )
       order by mm.mentioned_participant_id asc
     ),

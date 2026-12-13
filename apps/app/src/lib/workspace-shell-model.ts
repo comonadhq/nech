@@ -457,14 +457,12 @@ function parseMentionList(
   for (const item of raw) {
     const rawHandle =
       isRecord(item) && item.handle !== undefined ? item.handle : null;
-    const rawSource =
-      isRecord(item) && item.source !== undefined ? item.source : "explicit";
     if (
       !isRecord(item) ||
       typeof item.participantId !== "string" ||
       typeof item.displayName !== "string" ||
       !isNullableString(rawHandle) ||
-      (rawSource !== "explicit" && rawSource !== "inline")
+      (item.source !== "explicit" && item.source !== "inline")
     ) {
       return undefined;
     }
@@ -472,7 +470,7 @@ function parseMentionList(
       participantId: item.participantId,
       displayName: item.displayName,
       handle: rawHandle,
-      source: rawSource,
+      source: item.source,
     });
   }
   return mentions;

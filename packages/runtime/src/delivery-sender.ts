@@ -92,11 +92,7 @@ export function buildDeliveryWebhookBody(
   }
   const mentionsByMessage = new Map<
     string,
-    readonly {
-      readonly participantId: DeliveryPayloadRecord["mentions"][number]["participantId"];
-      readonly displayName: string | null;
-      readonly handle: string | null;
-    }[]
+    DeliveryPayloadRecord["mentions"]
   >();
   mentionsByMessage.set(payload.rawMessage.id, payload.mentions);
 

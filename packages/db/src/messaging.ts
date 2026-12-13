@@ -893,7 +893,7 @@ export interface RawMessageMentionInput {
   readonly participantId: ParticipantId;
   readonly displayName: string | null;
   readonly handle?: string | null | undefined;
-  readonly source?: "explicit" | "inline" | undefined;
+  readonly source: "explicit" | "inline";
 }
 
 export interface ReplyStatsEntry {
@@ -1033,7 +1033,7 @@ export function assembleConversationMessages(
       participantId: mention.participantId,
       displayName: mention.displayName ?? "Former Member",
       handle: mention.handle ?? null,
-      source: mention.source ?? "explicit",
+      source: mention.source,
     }));
 
     hydrated.push({

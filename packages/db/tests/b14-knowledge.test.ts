@@ -634,6 +634,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     }
 
     const sentOutboxId = sent.value.outboxId;
+    expect(sentOutboxId).not.toBeNull();
     if (sentOutboxId !== undefined && sentOutboxId !== null) {
       const workerDb = createRlsDb({
         connectionString:
@@ -672,9 +673,15 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
             expect(deliv.ok).toBe(true);
             expect(deliv.ok && deliv.value !== null).toBe(true);
             if (deliv.ok && deliv.value !== null) {
-              expect(
-                deliv.value.mentions.some((m) => m.handle === "alpha-ops"),
-              ).toBe(true);
+              const alphaMention = deliv.value.mentions.find(
+                (m) => m.participantId === agentAPartId,
+              );
+              const bobMention = deliv.value.mentions.find(
+                (m) => m.participantId === memberPartId,
+              );
+              expect(alphaMention?.handle).toBe("alpha-ops");
+              expect(alphaMention?.source).toBe("explicit");
+              expect(bobMention?.source).toBe("inline");
             }
           }
         }

@@ -738,7 +738,7 @@ export interface MessageMentionSnapshot {
   readonly participantId: ParticipantId;
   readonly handle?: string | null | undefined;
   readonly displayName: string;
-  readonly source?: MessageMentionSource | undefined;
+  readonly source: MessageMentionSource;
 }
 
 export interface LiveConversationMessageSnapshot {
@@ -1400,7 +1400,7 @@ export function toConversationMessageWireRecord(
           participantId: mention.participantId,
           handle: mention.handle ?? null,
           displayName: mention.displayName,
-          source: mention.source ?? "explicit",
+          source: mention.source,
         })),
       };
     case "deleted":
@@ -1553,7 +1553,7 @@ export function toSearchMessagesWireRecord(
         participantId: mention.participantId,
         handle: mention.handle ?? null,
         displayName: mention.displayName,
-        source: mention.source ?? "explicit",
+        source: mention.source,
       })),
     })),
   };

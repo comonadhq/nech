@@ -1065,6 +1065,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
           participantId: USER_ID,
           displayName: "Former Member",
           handle: null,
+          source: "explicit",
         },
       ],
     });

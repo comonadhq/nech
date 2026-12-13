@@ -1,12 +1,26 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
-import { hashBearerToken, PARTICIPANT_SCOPES } from "@nech/auth";
 import {
+  authorizeWorkerOutbox,
+  createSecretCipher,
+  hashBearerToken,
+  PARTICIPANT_SCOPES,
+  parseConnectionId,
+  parseConnectionSecretId,
+  parseOutboxId,
+  parseSecretKeyRing,
+  parseWorkspaceId,
+} from "@nech/auth";
+import {
+  claimDelivery,
   createPgCredentialLookupStore,
   createRlsDb,
+  expandOutbox,
+  loadDeliveryPayload,
   type RlsDb,
 } from "@nech/db";
 import {
+  buildDeliveryWebhookBody,
   createProcessRuntime,
   createRlsProcessLayer,
   isRecord,
@@ -484,5 +498,146 @@ describe("Milestone M5 B14 end-to-end API acceptance: profiles, inline @mentions
         sweptJson.request.status === "expired" &&
         sweptJson.request.expiryTrigger === "sweep",
     ).toBe(true);
+  });
+
+  test("D3 regression: message.appended webhook preserves inline and explicit mention source", async () => {
+    const webhookConnId = randomUUID();
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url) values
+      (${webhookConnId}::uuid, ${wsId}::uuid, ${betaPartId}::uuid, 'webhook', 'chatgpt', 'https://hooks.example.test/b14-d3')`;
+
+    const wsBrand = parseWorkspaceId(wsId);
+    const connBrand = parseConnectionId(webhookConnId);
+    const ring = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `b14d3:${randomBytes(32).toString("base64")}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "b14d3",
+    });
+    expect(wsBrand.ok && connBrand.ok && ring.ok).toBe(true);
+    if (!wsBrand.ok || !connBrand.ok || !ring.ok) return;
+
+    const cipher = createSecretCipher(ring.value);
+    const secretBrand = parseConnectionSecretId(randomUUID());
+    expect(secretBrand.ok).toBe(true);
+    if (!secretBrand.ok) return;
+    const rawKey = randomBytes(32);
+    const sealed = cipher.seal(rawKey, {
+      workspaceId: wsBrand.value,
+      connectionId: connBrand.value,
+      purpose: "outbound_sign",
+      secretId: secretBrand.value,
+      keyId: "b14d3",
+    });
+    expect(sealed.ok).toBe(true);
+    if (!sealed.ok) return;
+    await admin`insert into private.connection_secrets (id, workspace_id, connection_id, purpose, version, key_id, iv, ciphertext, auth_tag)
+      values (${secretBrand.value}::uuid, ${wsId}::uuid, ${webhookConnId}::uuid, 'outbound_sign', 1, 'b14d3', ${sealed.value.iv}, ${sealed.value.ciphertext}, ${sealed.value.authTag})`;
+
+    const alphaRows = await admin<{ readonly handle: string }[]>`
+      select handle from public.participants
+       where workspace_id = ${wsId}::uuid
+         and id = ${alphaPartId}::uuid`;
+    const alphaHandle = alphaRows[0]?.handle;
+    expect(typeof alphaHandle).toBe("string");
+    if (typeof alphaHandle !== "string") return;
+
+    const postRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `d3-webhook-${randomUUID()}`,
+          blocks: [{ type: "text", text: `Webhook check @${alphaHandle}` }],
+          mentionParticipantIds: [betaPartId],
+        }),
+      }),
+    );
+    expect(postRes.status).toBe(201);
+    const postJson: unknown = await postRes.json();
+    expect(isRecord(postJson) && typeof postJson.id === "string").toBe(true);
+    if (!isRecord(postJson) || typeof postJson.id !== "string") return;
+
+    const outboxRows = await admin<{ readonly id: string }[]>`
+      select id from public.outbox_events
+       where workspace_id = ${wsId}::uuid
+         and message_id = ${postJson.id}::uuid`;
+    const outboxIdRaw = outboxRows[0]?.id;
+    expect(typeof outboxIdRaw).toBe("string");
+    if (typeof outboxIdRaw !== "string") return;
+    const outboxBrand = parseOutboxId(outboxIdRaw);
+    expect(outboxBrand.ok).toBe(true);
+    if (!outboxBrand.ok) return;
+
+    const workerDb = createRlsDb({
+      connectionString: WORKER_RUNTIME_URL,
+      max: 2,
+    });
+    try {
+      const workerAuth = await authorizeWorkerOutbox(
+        createPgCredentialLookupStore(workerDb),
+        wsBrand.value,
+        outboxBrand.value,
+      );
+      expect(workerAuth.ok).toBe(true);
+      if (!workerAuth.ok) return;
+
+      const expanded = await expandOutbox(
+        workerDb,
+        workerAuth.value,
+        outboxBrand.value,
+      );
+      expect(expanded.ok).toBe(true);
+
+      const claimed = await claimDelivery(
+        workerDb,
+        workerAuth.value,
+        outboxBrand.value,
+      );
+      expect(claimed.ok && claimed.value.kind === "claimed").toBe(true);
+      if (!claimed.ok || claimed.value.kind !== "claimed") return;
+
+      const loaded = await loadDeliveryPayload(
+        workerDb,
+        workerAuth.value,
+        claimed.value.delivery.deliveryId,
+        claimed.value.delivery.leaseToken,
+      );
+      expect(loaded.ok && loaded.value !== null).toBe(true);
+      if (!loaded.ok || loaded.value === null) return;
+
+      const built = buildDeliveryWebhookBody(wsBrand.value, loaded.value);
+      expect(built.ok).toBe(true);
+      if (!built.ok) return;
+
+      const parsed: unknown = JSON.parse(built.rawBody);
+      expect(
+        isRecord(parsed) &&
+          isRecord(parsed.data) &&
+          isRecord(parsed.data.message) &&
+          Array.isArray(parsed.data.message.mentions),
+      ).toBe(true);
+      if (
+        !isRecord(parsed) ||
+        !isRecord(parsed.data) ||
+        !isRecord(parsed.data.message) ||
+        !Array.isArray(parsed.data.message.mentions)
+      ) {
+        return;
+      }
+
+      const byId = new Map<string, string>();
+      for (const item of parsed.data.message.mentions) {
+        if (
+          isRecord(item) &&
+          typeof item.participantId === "string" &&
+          typeof item.source === "string"
+        ) {
+          byId.set(item.participantId, item.source);
+        }
+      }
+      expect(byId.get(alphaPartId)).toBe("inline");
+      expect(byId.get(betaPartId)).toBe("explicit");
+    } finally {
+      await workerDb.close();
+    }
   });
 });
