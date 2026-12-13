@@ -1972,4 +1972,117 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       });
     }
   });
+
+  test("detects conflicts across mixed-case Greek final sigma and Turkish dotted I in both directions", async () => {
+    const pairs: readonly {
+      readonly label: string;
+      readonly seedToken: string;
+      readonly extractToken: string;
+    }[] = [
+      {
+        label: "greek-lower-to-upper",
+        seedToken: "κόσμος",
+        extractToken: "ΚΌΣΜΟΣ",
+      },
+      {
+        label: "greek-upper-to-lower",
+        seedToken: "ΣΤΌΧΟΣ",
+        extractToken: "στόχος",
+      },
+      {
+        label: "turkish-nfc-to-nfd",
+        seedToken: "İskenderun",
+        extractToken: "I\u0307skenderun",
+      },
+      {
+        label: "turkish-nfd-to-nfc",
+        seedToken: "I\u0307zmir",
+        extractToken: "İzmir",
+      },
+    ];
+
+    const seedByExtractTitle = new Map<string, string>();
+    for (const pair of pairs) {
+      const seedRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: mainConvId,
+            kind: "instruction",
+            requestedStatus: "active",
+            title: `Always ${pair.seedToken}`,
+            summary: null,
+            body: `Always ${pair.seedToken}`,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `case-seed-${pair.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(seedRes.status).toBe(201);
+      const seedBody = await seedRes.json();
+      const seedId =
+        isRecord(seedBody) && isRecord(seedBody.record)
+          ? String(seedBody.record.id)
+          : "";
+      seedByExtractTitle.set(`Never ${pair.extractToken}`, seedId);
+    }
+
+    const msgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          idempotencyKey: `case-msg-${randomUUID()}`,
+          blocks: [
+            {
+              type: "text",
+              text: pairs.map((p) => `Never ${p.extractToken}`).join("\n"),
+            },
+          ],
+        }),
+      }),
+    );
+    expect(msgRes.status).toBe(201);
+    const msgBody = await msgRes.json();
+    const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+    const extractRes = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: mainConvId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `case-ext-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(extractRes.status).toBe(201);
+    const extractBody = await extractRes.json();
+    const records =
+      isRecord(extractBody) && Array.isArray(extractBody.records)
+        ? extractBody.records
+        : [];
+    const replacesByTitle = new Map<string, string | null>();
+    for (const rec of records) {
+      if (isRecord(rec) && typeof rec.title === "string") {
+        replacesByTitle.set(
+          rec.title,
+          typeof rec.replacesMemoryId === "string"
+            ? rec.replacesMemoryId
+            : null,
+        );
+      }
+    }
+    for (const pair of pairs) {
+      const title = `Never ${pair.extractToken}`;
+      expect(replacesByTitle.get(title)).toBe(seedByExtractTitle.get(title));
+    }
+  });
 });

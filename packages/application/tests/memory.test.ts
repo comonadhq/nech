@@ -754,7 +754,7 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
     expect(queries).toHaveLength(3);
     expect(queries[0]).toBe('"UTC" or "offset" or "is" or "-4" or "hours"');
     expect(queries[1]).toBe(
-      '"Never" or "deploy" or "with" or "--force" or "flag" or "to" or "İstanbul" or "बैकअप" or "cafe\u0301" or "東京"',
+      '"Never" or "deploy" or "with" or "--force" or "flag" or "to" or "İstanbul" or "i\u0307stanbul" or "बैकअप" or "cafe\u0301" or "東京"',
     );
     const boundedQuery = queries[2] ?? "";
     expect(Array.from(boundedQuery).length).toBeLessThanOrEqual(256);
@@ -818,5 +818,122 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
         expect(err.error).toBeInstanceOf(InvalidInput);
       }
     }
+  });
+
+  test("expands Unicode SpecialCasing variants for Greek final sigma and Turkish dotted I within 256 code points", async () => {
+    const m1: MessageId = must(parseMessageId(randomUUID()));
+    const queries: string[] = [];
+    const variantModel: AiModelService = {
+      provider: "variant-probe",
+      model: "v1",
+      generate: (req) => {
+        if (req.promptId === "memory.extract_candidates") {
+          return Effect.succeed({
+            output: {
+              candidates: [
+                {
+                  kind: "instruction",
+                  content: {
+                    title: "Never ΚΌΣΜΟΣ",
+                    summary: null,
+                    body: "Never ΚΌΣΜΟΣ",
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+                {
+                  kind: "instruction",
+                  content: {
+                    title: "Never κόσμος",
+                    summary: null,
+                    body: "Never κόσμος",
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+                {
+                  kind: "instruction",
+                  content: {
+                    title: "Never Κόσμος",
+                    summary: null,
+                    body: "Never Κόσμος",
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+                {
+                  kind: "instruction",
+                  content: {
+                    title: "Never I\u0307stanbul",
+                    summary: null,
+                    body: "Never I\u0307stanbul",
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+                {
+                  kind: "instruction",
+                  content: {
+                    title: "Never İstanbul",
+                    summary: null,
+                    body: "Never İstanbul",
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+              ],
+            },
+            inputTokens: 12,
+            outputTokens: 12,
+          });
+        }
+        return Effect.succeed({
+          output: { findings: [] },
+          inputTokens: 4,
+          outputTokens: 2,
+        });
+      },
+    };
+    const env = makeFakeMemoryLayer({
+      model: variantModel,
+      searchImpl: (_principal, query) => {
+        queries.push(query.text);
+        return Effect.succeed({ hits: [], nextCursor: null });
+      },
+    });
+    const invHuman = Layer.succeed(ParticipantInvocation, {
+      currentPrincipal: Effect.succeed(humanPrincipal),
+    });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* MemoryService;
+        return yield* svc.extract({
+          _tag: "ExtractMemoriesCommand",
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [m1],
+          idempotencyKey: must(parseIdempotencyKey(`nb-var-${randomUUID()}`)),
+        });
+      }).pipe(Effect.provide(Layer.merge(env.serviceLayer, invHuman))),
+    );
+
+    expect(queries).toEqual([
+      '"Never" or "ΚΌΣΜΟΣ" or "κόσμος"',
+      '"Never" or "κόσμος" or "κόσμοσ"',
+      '"Never" or "Κόσμος" or "Κόσμοσ"',
+      '"Never" or "I\u0307stanbul" or "İstanbul"',
+      '"Never" or "İstanbul" or "i\u0307stanbul"',
+    ]);
   });
 });
