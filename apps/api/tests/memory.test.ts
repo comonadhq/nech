@@ -1435,4 +1435,126 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
     expect(byTitle.get("UTC offset is -4 hours")).toBe(seedUtcId);
     expect(byTitle.get("Never deploy with --force flag")).toBe(seedForceId);
   });
+
+  test("verifies once per burst on active streams and once on backpressured queue resume", async () => {
+    let verifyCount = 0;
+    const burstBroker = createRealtimeBroker({
+      rlsDb: runtimeDb,
+      lookupStore,
+      coalesceMs: 15,
+      heartbeatMs: 60_000,
+      verifyAccess: async (
+        db: RlsDb,
+        principal: ParticipantPrincipal,
+        conversationIds: readonly ConversationId[],
+      ) => {
+        verifyCount += 1;
+        return verifyRealtimeAccess(db, principal, conversationIds);
+      },
+    });
+    burstBroker.setListenerReadyForTest(true);
+
+    const activeAbort = new AbortController();
+    const pausedAbort = new AbortController();
+    try {
+      const activeRes = await burstBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: headers(fullAgentToken),
+          signal: activeAbort.signal,
+        }),
+      );
+      expect(activeRes.status).toBe(200);
+      const activeCol = collectSse(activeRes);
+      await activeCol.waitFor(
+        (evts) =>
+          evts.some((e) => e.event === "ready") &&
+          evts.some((e) => e.event === "resync"),
+      );
+
+      verifyCount = 0;
+      const msgIds: string[] = [];
+      for (let i = 0; i < 40; i += 1) {
+        const id = randomUUID();
+        msgIds.push(id);
+        burstBroker.injectNotification(
+          JSON.stringify({
+            t: "message.created",
+            w: wsId,
+            c: mainConvId,
+            m: id,
+            s: String(100 + i),
+          }),
+        );
+      }
+      await activeCol.waitFor(
+        (evts) =>
+          evts.filter((e) => e.event === "message.created").length === 40,
+      );
+      expect(verifyCount).toBe(1);
+
+      verifyCount = 0;
+      for (let i = 0; i < 40; i += 1) {
+        burstBroker.injectNotification(
+          JSON.stringify({
+            t: "memory.updated",
+            w: wsId,
+            m: randomUUID(),
+            s: "c",
+            c: mainConvId,
+          }),
+        );
+      }
+      await activeCol.waitFor(
+        (evts) =>
+          evts.filter((e) => e.event === "memory.updated").length === 40,
+      );
+      expect(verifyCount).toBe(1);
+
+      activeAbort.abort();
+      await activeCol.cancel();
+
+      const pausedRes = await burstBroker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events", {
+          method: "GET",
+          headers: headers(fullAgentToken),
+          signal: pausedAbort.signal,
+        }),
+      );
+      expect(pausedRes.status).toBe(200);
+
+      verifyCount = 0;
+      for (let i = 0; i < 40; i += 1) {
+        burstBroker.injectNotification(
+          JSON.stringify({
+            t: "memory.updated",
+            w: wsId,
+            m: randomUUID(),
+            s: "c",
+            c: mainConvId,
+          }),
+        );
+      }
+      const waitQueuedDeadline = Date.now() + 2000;
+      while (verifyCount < 1 && Date.now() < waitQueuedDeadline) {
+        await Bun.sleep(10);
+      }
+      await Bun.sleep(25);
+      expect(verifyCount).toBe(1);
+
+      const pausedCol = collectSse(pausedRes);
+      await pausedCol.waitFor(
+        (evts) =>
+          evts.filter((e) => e.event === "memory.updated").length === 40,
+      );
+      expect(verifyCount).toBe(2);
+
+      pausedAbort.abort();
+      await pausedCol.cancel();
+    } finally {
+      activeAbort.abort();
+      pausedAbort.abort();
+      await burstBroker.shutdown();
+    }
+  }, 15000);
 });
