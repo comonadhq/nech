@@ -275,10 +275,8 @@ export function renderAiPrompt<Input, Output>(
   prompt: AiPromptDefinition<Input, Output>,
   input: Input,
 ): { readonly system: string; readonly prompt: string } {
-  const rendered = prompt.template.replace(
-    "{{inputJson}}",
-    canonicalJsonStringify(input),
-  );
+  const inputJson = canonicalJsonStringify(input);
+  const rendered = prompt.template.replace("{{inputJson}}", () => inputJson);
   return { system: prompt.system, prompt: rendered };
 }
 

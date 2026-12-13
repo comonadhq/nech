@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { parseMessageId } from "@nech/auth";
 import { describe, expect, test } from "bun:test";
 import {
   AI_PROMPT_HISTORY,
   AI_PROMPT_IDS,
   AI_PROMPT_REGISTRY,
+  canonicalJsonStringify,
   computeAiPromptSha256,
   MAX_AI_CANDIDATE_SUMMARY_CODE_POINTS,
   MAX_AI_CONFLICT_FINDINGS,
@@ -325,5 +327,98 @@ describe("B15 AI prompt registry pinning and output trust boundary", () => {
       neighbours: [],
     });
     expect(conflictRender.prompt).toContain('"candidates":[]');
+  });
+
+  test("preserves literal dollar replacement patterns in rendered prompt JSON without amplification", () => {
+    const parsedMsgId = parseMessageId(randomUUID());
+    if (!parsedMsgId.ok) {
+      throw new Error("expected valid UUID");
+    }
+    const msgId = parsedMsgId.value;
+    const specialText = "Price is $$5; see $& and $` and $' and $1";
+    const extractInput = {
+      scope: "conversation" as const,
+      maxCandidates: 10,
+      messages: [
+        {
+          id: msgId,
+          authorKind: "human" as const,
+          postedAt: "2026-12-15T10:00:00.000Z",
+          text: specialText,
+        },
+      ],
+    };
+    const extractRendered = renderAiPrompt(
+      MEMORY_EXTRACTION_PROMPT_V1,
+      extractInput,
+    );
+    const extractPrefix = MEMORY_EXTRACTION_PROMPT_V1.template.slice(
+      0,
+      MEMORY_EXTRACTION_PROMPT_V1.template.indexOf("{{inputJson}}"),
+    );
+    expect(extractRendered.prompt.startsWith(extractPrefix)).toBe(true);
+    const embeddedExtractJson = extractRendered.prompt.slice(
+      extractPrefix.length,
+    );
+    expect(embeddedExtractJson).toBe(canonicalJsonStringify(extractInput));
+    expect(JSON.parse(embeddedExtractJson)).toEqual(extractInput);
+
+    const repeatedBacktick = "$`".repeat(5_000);
+    const largeInput = {
+      scope: "conversation" as const,
+      maxCandidates: 10,
+      messages: [
+        {
+          id: msgId,
+          authorKind: "human" as const,
+          postedAt: "2026-12-15T10:00:00.000Z",
+          text: repeatedBacktick,
+        },
+      ],
+    };
+    const largeRendered = renderAiPrompt(
+      MEMORY_EXTRACTION_PROMPT_V1,
+      largeInput,
+    );
+    const expectedLargeLength =
+      MEMORY_EXTRACTION_PROMPT_V1.template.length -
+      "{{inputJson}}".length +
+      canonicalJsonStringify(largeInput).length;
+    expect(largeRendered.prompt.length).toBe(expectedLargeLength);
+    expect(
+      JSON.parse(largeRendered.prompt.slice(extractPrefix.length)),
+    ).toEqual(largeInput);
+
+    const conflictInput = {
+      candidates: [
+        {
+          kind: "fact" as const,
+          content: {
+            title: specialText,
+            summary: null,
+            body: repeatedBacktick,
+            tags: [],
+            knowledgeDomains: [],
+          },
+          sourceMessageIds: [msgId] as const,
+          confidence: 0.9,
+        },
+      ],
+      neighbours: [],
+    };
+    const conflictRendered = renderAiPrompt(
+      MEMORY_CONFLICT_PROMPT_V1,
+      conflictInput,
+    );
+    const conflictPrefix = MEMORY_CONFLICT_PROMPT_V1.template.slice(
+      0,
+      MEMORY_CONFLICT_PROMPT_V1.template.indexOf("{{inputJson}}"),
+    );
+    expect(conflictRendered.prompt.startsWith(conflictPrefix)).toBe(true);
+    const embeddedConflictJson = conflictRendered.prompt.slice(
+      conflictPrefix.length,
+    );
+    expect(embeddedConflictJson).toBe(canonicalJsonStringify(conflictInput));
+    expect(JSON.parse(embeddedConflictJson)).toEqual(conflictInput);
   });
 });
