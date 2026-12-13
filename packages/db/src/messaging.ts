@@ -163,6 +163,7 @@ export interface MessageMentionRecord {
   readonly participantId: ParticipantId;
   readonly displayName: string;
   readonly handle: string | null;
+  readonly source: "explicit" | "inline";
 }
 
 export interface LiveConversationMessageRecord {
@@ -834,6 +835,7 @@ export async function loadMentionsByMessageIdsInTx(
       participantId: messageMentions.mentionedParticipantId,
       displayName: participants.displayName,
       handle: participants.handle,
+      source: messageMentions.source,
     })
     .from(messageMentions)
     .leftJoin(
@@ -865,11 +867,21 @@ export async function loadMentionsByMessageIdsInTx(
         },
       };
     }
+    if (row.source !== "explicit" && row.source !== "inline") {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt message mention source",
+        },
+      };
+    }
     const list = byMessage.get(row.messageId) ?? [];
     list.push({
       participantId: parsedParticipant.value,
       displayName: row.displayName ?? "Former Member",
       handle: row.handle ?? null,
+      source: row.source,
     });
     byMessage.set(row.messageId, list);
   }
@@ -881,6 +893,7 @@ export interface RawMessageMentionInput {
   readonly participantId: ParticipantId;
   readonly displayName: string | null;
   readonly handle?: string | null | undefined;
+  readonly source?: "explicit" | "inline" | undefined;
 }
 
 export interface ReplyStatsEntry {
@@ -1020,6 +1033,7 @@ export function assembleConversationMessages(
       participantId: mention.participantId,
       displayName: mention.displayName ?? "Former Member",
       handle: mention.handle ?? null,
+      source: mention.source ?? "explicit",
     }));
 
     hydrated.push({

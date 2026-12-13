@@ -503,11 +503,13 @@ describe("packages/domain messaging contracts and aggregate", () => {
           participantId: randomUUID(),
           displayName: "Bob",
           handle: "bob",
+          source: "inline",
         },
         {
           participantId: randomUUID(),
           displayName: "Former Member",
           handle: null,
+          source: "explicit",
         },
       ],
     });
@@ -515,7 +517,9 @@ describe("packages/domain messaging contracts and aggregate", () => {
     if (decodedMsg.status === "live") {
       expect(decodedMsg.knowledgeRequestId).toBe(krId);
       expect(decodedMsg.mentions[0]?.handle).toBe("bob");
+      expect(decodedMsg.mentions[0]?.source).toBe("inline");
       expect(decodedMsg.mentions[1]?.handle).toBeNull();
+      expect(decodedMsg.mentions[1]?.source).toBe("explicit");
     }
   });
 });

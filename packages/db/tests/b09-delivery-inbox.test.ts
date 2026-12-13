@@ -1885,6 +1885,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         participantId: formerSenderId,
         displayName: "Former Member",
         handle: null,
+        source: "explicit",
       },
     ]);
 

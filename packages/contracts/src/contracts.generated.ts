@@ -74,6 +74,7 @@ export interface MessageMentionDto {
   readonly displayName: string;
   readonly handle: string | null;
   readonly participantId: string;
+  readonly source: "explicit" | "inline";
 }
 
 export type ConversationMessageDto = {
@@ -149,6 +150,7 @@ export type ConversationMessageDto = {
     readonly displayName: string;
     readonly handle: string | null;
     readonly participantId: string;
+    readonly source: "explicit" | "inline";
   })[];
   readonly postedAt: string;
   readonly replyCount: number;
@@ -393,6 +395,7 @@ export interface ListThreadMessagesResponseDto {
       readonly displayName: string;
       readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -500,6 +503,7 @@ export interface ListThreadMessagesResponseDto {
       readonly displayName: string;
       readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -807,6 +811,7 @@ export interface SearchMessageHitDto {
     readonly displayName: string;
     readonly handle: string | null;
     readonly participantId: string;
+    readonly source: "explicit" | "inline";
   })[];
   readonly messageId: string;
   readonly postedAt: string;
@@ -899,6 +904,7 @@ export interface SearchMessagesResponseDto {
       readonly displayName: string;
       readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly messageId: string;
     readonly postedAt: string;
@@ -1386,6 +1392,7 @@ export type WorkspaceShellMessageDto = {
     readonly displayName: string;
     readonly handle: string | null;
     readonly participantId: string;
+    readonly source: "explicit" | "inline";
   })[];
   readonly postedAt: string;
   readonly replyCount: number;
@@ -1611,6 +1618,7 @@ export interface WorkspaceShellResponseDto {
       readonly displayName: string;
       readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -2007,6 +2015,7 @@ export interface InboxItemDto {
       readonly displayName: string;
       readonly handle: string | null;
       readonly participantId: string;
+      readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
     readonly replyCount: number;
@@ -2124,6 +2133,7 @@ export interface InboxPollResponseDto {
         readonly displayName: string;
         readonly handle: string | null;
         readonly participantId: string;
+        readonly source: "explicit" | "inline";
       })[];
       readonly postedAt: string;
       readonly replyCount: number;
@@ -5728,12 +5738,20 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                       "type": "string"
+                    },
+                    "source": {
+                      "enum": [
+                        "explicit",
+                        "inline"
+                      ],
+                      "type": "string"
                     }
                   },
                   "required": [
                     "participantId",
                     "handle",
-                    "displayName"
+                    "displayName",
+                    "source"
                   ],
                   "type": "object"
                 },

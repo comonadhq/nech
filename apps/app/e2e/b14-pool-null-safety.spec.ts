@@ -117,10 +117,10 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsId}::uuid, ${wsSlug}, 'B14 Pool E2E Workspace')`;
-    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
-      (${alicePartId}::uuid, ${wsId}::uuid, 'human', 'owner', ${aliceUserId}::uuid, 'Alice Owner'),
-      (${bobPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${bobUserId}::uuid, 'Bob Member'),
-      (${botPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Alpha Bot')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, handle) values
+      (${alicePartId}::uuid, ${wsId}::uuid, 'human', 'owner', ${aliceUserId}::uuid, 'Alice Owner', null),
+      (${bobPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${bobUserId}::uuid, 'Bob Member', null),
+      (${botPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Alpha Bot', 'alpha-bot')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${botConnId}::uuid, ${wsId}::uuid, ${botPartId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
@@ -364,6 +364,42 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
       page.getByText("Does the feed render knowledge_ref safely?"),
     ).toBeVisible({ timeout: 15_000 });
     await assertZeroAxeViolations(page, "B14 #general feed with knowledge_ref");
+
+    const composer = page.getByLabel("Message #general");
+    await composer.fill("Ping @alpha-bot before edit");
+    await page.getByRole("button", { name: "Send message" }).click();
+    const inlineCard = page
+      .getByTestId("message-item")
+      .filter({ hasText: "Ping @alpha-bot before edit" })
+      .first();
+    await expect(inlineCard).toBeVisible({ timeout: 15_000 });
+    await expect(inlineCard.getByTestId("mention-chip")).toContainText(
+      "@Alpha Bot",
+    );
+    const inlineMessageId = await inlineCard.getAttribute("data-message-id");
+    expect(inlineMessageId).not.toBeNull();
+    const targetCard = page.locator(
+      `[data-testid="message-item"][data-message-id="${inlineMessageId ?? ""}"]`,
+    );
+
+    await admin`
+      update public.conversation_members
+         set revoked_at = now()
+       where workspace_id = ${wsId}::uuid
+         and conversation_id = ${convGeneralId}::uuid
+         and participant_id = ${botPartId}::uuid`;
+
+    await targetCard.getByRole("button", { name: "Edit" }).click();
+    await targetCard
+      .getByLabel("Edit message")
+      .fill("Updated without inline bot mention");
+    await targetCard.getByRole("button", { name: "Save changes" }).click();
+
+    await expect(targetCard).toContainText(
+      "Updated without inline bot mention",
+      { timeout: 15_000 },
+    );
+    await expect(targetCard.getByTestId("mention-chip")).toHaveCount(0);
 
     await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/handoffs`);
     const krHandoffItem = page

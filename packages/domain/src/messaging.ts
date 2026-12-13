@@ -281,10 +281,19 @@ export const StoredBlocksSchema = Schema.NonEmptyArray(StoredBlockSchema).check(
   Schema.isMaxLength(MAX_STORED_MESSAGE_BLOCKS),
 );
 
+export const MESSAGE_MENTION_SOURCE_VALUES = ["explicit", "inline"] as const;
+export type MessageMentionSource =
+  (typeof MESSAGE_MENTION_SOURCE_VALUES)[number];
+
+export const MessageMentionSourceSchema = Schema.Literals(
+  MESSAGE_MENTION_SOURCE_VALUES,
+);
+
 export const MessageMentionSchema = Schema.Struct({
   participantId: UuidStringSchema,
   handle: Schema.NullOr(HandleSchema),
   displayName: NonBlankDisplayNameSchema,
+  source: MessageMentionSourceSchema,
 });
 
 export const LiveConversationMessageSchema = Schema.Struct({
@@ -729,6 +738,7 @@ export interface MessageMentionSnapshot {
   readonly participantId: ParticipantId;
   readonly handle?: string | null | undefined;
   readonly displayName: string;
+  readonly source?: MessageMentionSource | undefined;
 }
 
 export interface LiveConversationMessageSnapshot {
@@ -1390,6 +1400,7 @@ export function toConversationMessageWireRecord(
           participantId: mention.participantId,
           handle: mention.handle ?? null,
           displayName: mention.displayName,
+          source: mention.source ?? "explicit",
         })),
       };
     case "deleted":
@@ -1542,6 +1553,7 @@ export function toSearchMessagesWireRecord(
         participantId: mention.participantId,
         handle: mention.handle ?? null,
         displayName: mention.displayName,
+        source: mention.source ?? "explicit",
       })),
     })),
   };

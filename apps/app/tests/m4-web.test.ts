@@ -38,12 +38,14 @@ import {
   sanitizeReturnUrl,
 } from "../src/lib/return-url";
 import {
+  buildEditMessagePatchBody,
   canViewerDeleteMessage,
   composeShellMessage,
   parseConversationMessage,
   parseEditMessageResponse,
   parseListMessageRevisionsResponse,
   parseSearchMessagesResponse,
+  selectExplicitEditMentions,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
 
@@ -1178,5 +1180,76 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
         outcome: null,
       });
     }
+  });
+
+  test("F3 regression: preserves mention source provenance on parsed messages so web edit keeps inline mentions out of explicit picker payloads", () => {
+    const bobId = "99999999-9999-4999-8999-999999999999";
+    const carolId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const parsed = parseConversationMessage({
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: USER_ID,
+      senderDisplayName: "Alice",
+      sequence: "6",
+      kind: "message",
+      requestId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      postedAt: "2026-12-13T12:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      status: "live",
+      blocks: [{ type: "text", text: "Hello @bob-member" }],
+      mentions: [
+        {
+          participantId: bobId,
+          displayName: "Bob Member",
+          handle: "bob-member",
+          source: "inline",
+        },
+        {
+          participantId: carolId,
+          displayName: "Carol Explicit",
+          handle: "carol",
+          source: "explicit",
+        },
+      ],
+    });
+    expect(parsed).toBeDefined();
+    if (parsed === undefined) return;
+    expect(parsed.mentions.map((m) => m.source)).toEqual([
+      "inline",
+      "explicit",
+    ]);
+
+    const initialExplicit = selectExplicitEditMentions(parsed.mentions);
+    expect(initialExplicit).toEqual([carolId]);
+
+    const cleanTextPatch = buildEditMessagePatchBody({
+      conversationId: CONV_ID,
+      messageId: MSG_ID,
+      blocks: [{ type: "text", text: "Hello without inline mention" }],
+      expectedRevision: 0,
+      mentionsDirty: false,
+      explicitMentionIds: initialExplicit,
+    });
+    expect("mentionParticipantIds" in cleanTextPatch).toBe(false);
+
+    const pickerEditedPatch = buildEditMessagePatchBody({
+      conversationId: CONV_ID,
+      messageId: MSG_ID,
+      blocks: [{ type: "text", text: "Hello @bob-member" }],
+      expectedRevision: 0,
+      mentionsDirty: true,
+      explicitMentionIds: [...initialExplicit, USER_ID],
+    });
+    expect(pickerEditedPatch.mentionParticipantIds).toEqual([carolId, USER_ID]);
+    expect(pickerEditedPatch.mentionParticipantIds).not.toContain(bobId);
   });
 });

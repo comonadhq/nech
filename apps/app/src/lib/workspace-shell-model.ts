@@ -457,11 +457,14 @@ function parseMentionList(
   for (const item of raw) {
     const rawHandle =
       isRecord(item) && item.handle !== undefined ? item.handle : null;
+    const rawSource =
+      isRecord(item) && item.source !== undefined ? item.source : "explicit";
     if (
       !isRecord(item) ||
       typeof item.participantId !== "string" ||
       typeof item.displayName !== "string" ||
-      !isNullableString(rawHandle)
+      !isNullableString(rawHandle) ||
+      (rawSource !== "explicit" && rawSource !== "inline")
     ) {
       return undefined;
     }
@@ -469,9 +472,49 @@ function parseMentionList(
       participantId: item.participantId,
       displayName: item.displayName,
       handle: rawHandle,
+      source: rawSource,
     });
   }
   return mentions;
+}
+
+export function selectExplicitEditMentions(
+  mentions: readonly MessageMentionDto[],
+): readonly string[] {
+  const explicitIds: string[] = [];
+  for (const mention of mentions) {
+    if (mention.source === "explicit") {
+      explicitIds.push(mention.participantId);
+    }
+  }
+  return explicitIds;
+}
+
+export interface EditMessagePatchBody {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly expectedRevision: number;
+  readonly mentionParticipantIds?: readonly string[] | undefined;
+}
+
+export function buildEditMessagePatchBody(input: {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly expectedRevision: number;
+  readonly mentionsDirty: boolean;
+  readonly explicitMentionIds: readonly string[];
+}): EditMessagePatchBody {
+  return {
+    conversationId: input.conversationId,
+    messageId: input.messageId,
+    blocks: input.blocks,
+    expectedRevision: input.expectedRevision,
+    ...(input.mentionsDirty
+      ? { mentionParticipantIds: [...input.explicitMentionIds] }
+      : {}),
+  };
 }
 
 export function isHumanWorkspaceMembership(
