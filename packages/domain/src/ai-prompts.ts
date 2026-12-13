@@ -9,6 +9,7 @@ import {
 import { Schema } from "effect";
 import {
   countUnicodeCodePoints,
+  isWellFormedUnicode,
   MAX_MEMORY_BODY_CODE_POINTS,
   MAX_MEMORY_KNOWLEDGE_DOMAINS,
   MAX_MEMORY_SOURCES,
@@ -450,8 +451,13 @@ export function parseMemoryCandidates(
     if (typeof rawContent.title !== "string") {
       return invalidOutput("candidate title must be a string");
     }
-    if (rawContent.title.includes("\u0000")) {
-      return invalidOutput("candidate title must not contain NUL characters");
+    if (
+      rawContent.title.includes("\u0000") ||
+      !isWellFormedUnicode(rawContent.title)
+    ) {
+      return invalidOutput(
+        "candidate title must contain well-formed Unicode without NUL characters",
+      );
     }
     const title = rawContent.title.trim();
     const titleLen = countUnicodeCodePoints(title);
@@ -464,9 +470,12 @@ export function parseMemoryCandidates(
       if (typeof rawContent.summary !== "string") {
         return invalidOutput("candidate summary must be a string or null");
       }
-      if (rawContent.summary.includes("\u0000")) {
+      if (
+        rawContent.summary.includes("\u0000") ||
+        !isWellFormedUnicode(rawContent.summary)
+      ) {
         return invalidOutput(
-          "candidate summary must not contain NUL characters",
+          "candidate summary must contain well-formed Unicode without NUL characters",
         );
       }
       const trimmed = rawContent.summary.trim();
@@ -482,8 +491,13 @@ export function parseMemoryCandidates(
       if (typeof rawContent.body !== "string") {
         return invalidOutput("candidate body must be a string or null");
       }
-      if (rawContent.body.includes("\u0000")) {
-        return invalidOutput("candidate body must not contain NUL characters");
+      if (
+        rawContent.body.includes("\u0000") ||
+        !isWellFormedUnicode(rawContent.body)
+      ) {
+        return invalidOutput(
+          "candidate body must contain well-formed Unicode without NUL characters",
+        );
       }
       const trimmed = rawContent.body.trim();
       const len = countUnicodeCodePoints(trimmed);

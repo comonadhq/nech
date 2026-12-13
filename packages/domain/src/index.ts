@@ -1412,6 +1412,7 @@ export {
   validateMemoryIdempotencyKey,
   validateMemorySourceUrl,
   countUnicodeCodePoints,
+  isWellFormedUnicode,
   MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
   type AiFailureCode,
   type AiPromptOperation,

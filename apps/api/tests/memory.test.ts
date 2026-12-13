@@ -1883,4 +1883,93 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       error: { code: "INVALID_INPUT" },
     });
   });
+
+  test("rejects lone UTF-16 surrogates in memory URL sources and NUL or lone surrogates in handoff memory notes with 400 INVALID_INPUT", async () => {
+    const restUrlLone = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "workspace",
+          kind: "fact",
+          requestedStatus: "active",
+          title: "Lone surrogate source url",
+          summary: null,
+          body: null,
+          tags: [],
+          knowledgeDomains: [],
+          sources: [{ kind: "url", url: "https://example.com/\ud800" }],
+          idempotencyKey: `lone-url-rest-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(restUrlLone.status).toBe(400);
+    expect(await restUrlLone.json()).toMatchObject({
+      error: { code: "INVALID_INPUT" },
+    });
+
+    const mcpUrlLone = await callMcp(fullAgentToken, "tools/call", {
+      name: "create_memory",
+      arguments: {
+        scope: "workspace",
+        kind: "fact",
+        requestedStatus: "active",
+        title: "Lone surrogate source url mcp",
+        sources: [{ kind: "url", url: "https://example.com/\udc00" }],
+        idempotencyKey: `lone-url-mcp-${randomUUID()}`,
+      },
+    });
+    expect(JSON.stringify(mcpUrlLone.body)).toContain("INVALID_INPUT");
+    expect(JSON.stringify(mcpUrlLone.body)).not.toContain(
+      "STORAGE_UNAVAILABLE",
+    );
+
+    const seedRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "workspace",
+          kind: "fact",
+          requestedStatus: "active",
+          title: "Seed memory for handoff note test",
+          summary: null,
+          body: null,
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `ho-note-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedRes.status).toBe(201);
+    const seedBody = await seedRes.json();
+    const seedId =
+      isRecord(seedBody) && isRecord(seedBody.record)
+        ? String(seedBody.record.id)
+        : "";
+
+    for (const badNote of ["bad\u0000note", "bad\ud800note"]) {
+      const restHandoff = await app.fetch(
+        new Request("http://localhost/v1/handoffs", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: mainConvId,
+            recipientParticipantId: memberPartId,
+            title: "Handoff memory note validation",
+            objective: "Check invalid unicode rejection",
+            summary: "Summary text",
+            expectedResult: "Expected text",
+            memories: [{ memoryId: seedId, note: badNote }],
+            idempotencyKey: `ho-bad-note-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(restHandoff.status).toBe(400);
+      expect(await restHandoff.json()).toMatchObject({
+        error: { code: "INVALID_INPUT" },
+      });
+    }
+  });
 });

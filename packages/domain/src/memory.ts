@@ -730,10 +730,26 @@ const Sha256HexSchema = Schema.String.check(
   }),
 );
 
-const NoNulCharacterCheck = Schema.makeFilter(
-  (value: string) => !value.includes("\u0000"),
+export function isWellFormedUnicode(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= text.length) return false;
+      const next = text.charCodeAt(i + 1);
+      if (next < 0xdc00 || next > 0xdfff) return false;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const ValidUnicodeTextCheck = Schema.makeFilter(
+  (value: string) => !value.includes("\u0000") && isWellFormedUnicode(value),
   {
-    description: "string must not contain NUL characters",
+    description:
+      "string must contain well-formed Unicode without NUL characters",
     toJsonSchema: () => ({}),
   },
 );
@@ -742,7 +758,7 @@ function nonBlankStringSchema(maxCodePoints: number) {
   return Schema.String.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(maxCodePoints),
-    NoNulCharacterCheck,
+    ValidUnicodeTextCheck,
     Schema.isPattern(/^\s*\S[\s\S]*$/, {
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
@@ -752,7 +768,7 @@ function nonBlankStringSchema(maxCodePoints: number) {
 const HttpsSourceUrlSchema = Schema.String.check(
   Schema.isMinCodePoints(9),
   Schema.isMaxCodePoints(MAX_MEMORY_SOURCE_URL_LENGTH),
-  NoNulCharacterCheck,
+  ValidUnicodeTextCheck,
   Schema.isPattern(/^https:\/\/\S+$/, {
     toJsonSchema: () => ({ pattern: "^https://\\S+$" }),
   }),
@@ -1800,6 +1816,12 @@ export function truncateUnicodeCodePoints(text: string, max: number): string {
 }
 
 export function validateMemorySourceUrl(raw: string): Result<string, string> {
+  if (!isWellFormedUnicode(raw)) {
+    return {
+      ok: false,
+      error: "source url must contain well-formed Unicode",
+    };
+  }
   const codePoints = countUnicodeCodePoints(raw);
   if (codePoints < 9 || codePoints > MAX_MEMORY_SOURCE_URL_LENGTH) {
     return {
@@ -1859,8 +1881,10 @@ function normalizeTrimmedText(
   maxCodePoints: number,
   issues: string[],
 ): string {
-  if (raw.includes("\u0000")) {
-    issues.push(`${field} must not contain NUL characters`);
+  if (raw.includes("\u0000") || !isWellFormedUnicode(raw)) {
+    issues.push(
+      `${field} must contain well-formed Unicode without NUL characters`,
+    );
   }
   const trimmed = raw.trim();
   const len = countUnicodeCodePoints(trimmed);

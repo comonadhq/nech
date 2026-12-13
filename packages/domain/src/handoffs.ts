@@ -53,6 +53,8 @@ import {
 } from "./messaging";
 import type { ArtefactUnavailable } from "./artefacts";
 import {
+  countUnicodeCodePoints,
+  isWellFormedUnicode,
   MAX_HANDOFF_MEMORIES,
   MemoryKindSchema,
   MemoryStatusSchema,
@@ -226,10 +228,20 @@ const Sha256HexSchema = Schema.String.check(
   }),
 );
 
+const ValidUnicodeTextCheck = Schema.makeFilter(
+  (value: string) => !value.includes("\u0000") && isWellFormedUnicode(value),
+  {
+    description:
+      "string must contain well-formed Unicode without NUL characters",
+    toJsonSchema: () => ({}),
+  },
+);
+
 function nonBlankStringSchema(maxCodePoints: number) {
   return Schema.String.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(maxCodePoints),
+    ValidUnicodeTextCheck,
     Schema.isPattern(/^\s*\S[\s\S]*$/, {
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
@@ -1664,8 +1676,13 @@ function normalizeTrimmedText(
   maxCodePoints: number,
   issues: string[],
 ): string {
+  if (raw.includes("\u0000") || !isWellFormedUnicode(raw)) {
+    issues.push(
+      `${field} must contain well-formed Unicode without NUL characters`,
+    );
+  }
   const trimmed = raw.trim();
-  const len = Array.from(trimmed).length;
+  const len = countUnicodeCodePoints(trimmed);
   if (len < 1 || len > maxCodePoints) {
     issues.push(`${field} must be between 1 and ${maxCodePoints} characters`);
   }
