@@ -39,6 +39,7 @@ const RESTRICTED_ROLES = [
   "nech_artefact_writer",
   "nech_handoff_writer",
   "nech_knowledge_writer",
+  "nech_memory_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -62,6 +63,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_artefact_writer",
   "nech_handoff_writer",
   "nech_knowledge_writer",
+  "nech_memory_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -85,6 +87,7 @@ const AUDITED_ROLES = [
   "nech_artefact_writer",
   "nech_handoff_writer",
   "nech_knowledge_writer",
+  "nech_memory_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -1988,7 +1991,9 @@ async function checkLiveDatabase(
       join pg_class i on i.oid = ix.indexrelid
       join pg_class t on t.oid = ix.indrelid
       join pg_namespace ns on ns.oid = t.relnamespace
-      left join pg_constraint con on con.conindid = i.oid
+      left join pg_constraint con
+        on con.conindid = i.oid
+       and con.contype in ('p', 'u', 'x')
       where ns.nspname in ('public', 'private')
         and ix.indisunique = true
         and con.oid is null`;
@@ -2302,7 +2307,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_request_writer" &&
         live.owner !== "nech_artefact_writer" &&
         live.owner !== "nech_handoff_writer" &&
-        live.owner !== "nech_knowledge_writer"
+        live.owner !== "nech_knowledge_writer" &&
+        live.owner !== "nech_memory_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2437,6 +2443,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_artefact_writer'),
           ('nech_runtime', 'nech_handoff_writer'),
           ('nech_runtime', 'nech_knowledge_writer'),
+          ('nech_runtime', 'nech_memory_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
@@ -2450,7 +2457,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_request_writer'),
           ('nech_worker_runtime', 'nech_artefact_writer'),
           ('nech_worker_runtime', 'nech_handoff_writer'),
-          ('nech_worker_runtime', 'nech_knowledge_writer')
+          ('nech_worker_runtime', 'nech_knowledge_writer'),
+          ('nech_worker_runtime', 'nech_memory_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {
