@@ -17,6 +17,7 @@ import {
   type ExternalContactPrincipal,
   type HumanPrincipal,
   type MachinePrincipal,
+  type ParticipantId,
 } from "@nech/auth";
 import {
   adminCancelRequest,
@@ -1518,10 +1519,15 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
   test(
     "F1 regression: handles worst-case 15999-char backtick mention payloads in linear time, rejects unauthenticated/missing-target edits before parsing, and sets statement_timeout and lock_timeout",
     async () => {
-      const agentProfile = await getParticipant(rlsDb, owner, agentAPartId);
+      const [agentProfile, bobProfile] = await Promise.all([
+        getParticipant(rlsDb, owner, agentAPartId),
+        getParticipant(rlsDb, owner, memberPartId),
+      ]);
       expect(agentProfile.ok).toBe(true);
-      if (!agentProfile.ok) return;
+      expect(bobProfile.ok).toBe(true);
+      if (!agentProfile.ok || !bobProfile.ok) return;
       const alphaHandle = agentProfile.value.handle;
+      const bobHandle = bobProfile.value.handle;
 
       let pathological = "";
       for (let len = 1; pathological.length < 15_900; len += 1) {
@@ -1530,7 +1536,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
         pathological += piece;
       }
       const alternating = "`a".repeat(3_950);
-      const payloadText = `${alternating} @${alphaHandle} \`@bob-member\``;
+      const payloadText = `${alternating} @${alphaHandle} \`@${bobHandle}\``;
       expect(payloadText.length).toBeLessThanOrEqual(16_000);
 
       const startAppend = performance.now();
@@ -1597,5 +1603,125 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
       }
     },
     { timeout: 5_000 },
+  );
+
+  test(
+    "F4 regression: skips code blocks in lists, blockquotes, and after headings/thematic breaks, and handles tabs, escapes, URLs, and adjacent ID tokens in linear time",
+    async () => {
+      const [agentProfile, bobProfile] = await Promise.all([
+        getParticipant(rlsDb, owner, agentAPartId),
+        getParticipant(rlsDb, owner, memberPartId),
+      ]);
+      expect(agentProfile.ok).toBe(true);
+      expect(bobProfile.ok).toBe(true);
+      if (!agentProfile.ok || !bobProfile.ok) return;
+      const alphaHandle = agentProfile.value.handle;
+      const bobHandle = bobProfile.value.handle;
+
+      const cases: readonly {
+        readonly name: string;
+        readonly text: string;
+        readonly expectedIds: readonly ParticipantId[];
+      }[] = [
+        {
+          name: "fenced code block inside unordered list",
+          text: `- \`\`\`\n  @${bobHandle}\n  \`\`\``,
+          expectedIds: [],
+        },
+        {
+          name: "fenced code block inside ordered list",
+          text: `1. \`\`\`\n   @${bobHandle}\n   \`\`\``,
+          expectedIds: [],
+        },
+        {
+          name: "indented code block inside list item",
+          text: `- intro\n\n      @${bobHandle}`,
+          expectedIds: [],
+        },
+        {
+          name: "fenced code block inside blockquote",
+          text: `> \`\`\`\n> @${bobHandle}\n> \`\`\``,
+          expectedIds: [],
+        },
+        {
+          name: "indented code block inside blockquote",
+          text: `>     @${bobHandle}`,
+          expectedIds: [],
+        },
+        {
+          name: "nested blockquote and list fenced code block",
+          text: `> - \`\`\`\n>   @${bobHandle}\n>   \`\`\`\n> @${bobHandle}`,
+          expectedIds: [memberPartId],
+        },
+        {
+          name: "indented code block directly after ATX heading",
+          text: `# Title @${alphaHandle}\n    @${bobHandle}`,
+          expectedIds: [agentAPartId],
+        },
+        {
+          name: "indented code block directly after thematic break",
+          text: `---\n    @${bobHandle}`,
+          expectedIds: [],
+        },
+        {
+          name: "closing fence followed by tab closes fence",
+          text: `\`\`\`\n@${bobHandle}\n\`\`\`\t\n@${alphaHandle}`,
+          expectedIds: [agentAPartId],
+        },
+        {
+          name: "adjacent ID tokens both resolve",
+          text: `@[nech:p:${agentAPartId}]@[nech:p:${memberPartId}]`,
+          expectedIds: [agentAPartId, memberPartId],
+        },
+        {
+          name: "backslash-escaped mention is ignored while double-backslash mention resolves",
+          text: `\\@${bobHandle} \\\\@${alphaHandle}`,
+          expectedIds: [agentAPartId],
+        },
+        {
+          name: "escaped backtick does not open a code span",
+          text: `\\\` @${alphaHandle} \\\``,
+          expectedIds: [agentAPartId],
+        },
+        {
+          name: "URL path, autolink, and markdown link target do not create mentions",
+          text: `See https://example.com/@${bobHandle} <https://example.com/@${bobHandle}> [profile](https://example.com/@${bobHandle}) and @${alphaHandle}`,
+          expectedIds: [agentAPartId],
+        },
+      ];
+
+      for (const vector of cases) {
+        const res = await appendMessage(rlsDb, owner, {
+          conversationId: mainChannelId,
+          idempotencyKey: must(parseIdempotencyKey(`f4-${randomUUID()}`)),
+          blocks: [{ type: "text", text: vector.text }],
+        });
+        expect(res.ok, vector.name).toBe(true);
+        if (res.ok) {
+          expect(
+            [...res.value.mentionParticipantIds].sort(),
+            vector.name,
+          ).toEqual([...vector.expectedIds].sort());
+        }
+      }
+
+      const startStress = performance.now();
+      const stressRes = await appendMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        idempotencyKey: must(parseIdempotencyKey(`f4-stress-${randomUUID()}`)),
+        blocks: [
+          { type: "text", text: `${"> ".repeat(3_900)}@${alphaHandle}` },
+          { type: "text", text: `${"- ".repeat(3_900)}@${alphaHandle}` },
+          { type: "text", text: `${"\\`".repeat(3_900)} @${alphaHandle}` },
+        ],
+      });
+      const stressMs = performance.now() - startStress;
+      expect(stressRes.ok).toBe(true);
+      expect(stressMs).toBeLessThan(500);
+      if (stressRes.ok) {
+        expect(stressRes.value.mentionParticipantIds).toEqual([agentAPartId]);
+      }
+    },
+    { timeout: 10_000 },
   );
 });

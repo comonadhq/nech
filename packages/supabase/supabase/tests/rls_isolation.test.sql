@@ -5180,7 +5180,26 @@ select is(
         ('v14', E'intro\n\n    @bob', ''),
         ('v15', '``a `@bob` b``', ''),
         ('v16', E'`a\n@bob', 'h:bob'),
-        ('v17', E'`x\n@bob`', '')
+        ('v17', E'`x\n@bob`', ''),
+        ('v18', E'- ```\n  @bob\n  ```', ''),
+        ('v19', E'1. ```\n   @bob\n   ```', ''),
+        ('v20', E'- intro\n\n      @bob', ''),
+        ('v21', E'> ```\n> @bob\n> ```', ''),
+        ('v22', E'>     @bob', ''),
+        ('v23', E'> - ```\n>   @bob\n>   ```\n> @alice', 'h:alice'),
+        ('v24', E'# Heading @alice\n    @bob', 'h:alice'),
+        ('v25', E'---\n    @bob', ''),
+        ('v26', E'```\n@bob\n```\t\n@alice', 'h:alice'),
+        ('v27', '@[nech:p:20000000-0000-4000-8000-000000000001]@[nech:p:20000000-0000-4000-8000-000000000002]', 'p:20000000-0000-4000-8000-000000000001,p:20000000-0000-4000-8000-000000000002'),
+        ('v28', E'\\@bob \\\\@alice', 'h:alice'),
+        ('v29', E'\\` @alice \\`', 'h:alice'),
+        ('v30', 'https://example.com/@bob <https://example.com/@bob> [x](https://example.com/@bob) @alice', 'h:alice'),
+        ('v31', E'`foo\\` @alice', 'h:alice'),
+        ('v32', E'\\\\`@bob`', ''),
+        ('v33', E'> ```\n> @bob\n@alice', 'h:alice'),
+        ('v34', E'- ```\n  @bob\n- @alice', 'h:alice'),
+        ('v35', E'-     @bob', ''),
+        ('v36', E'intro\n    @bob', 'h:bob')
     ),
     evaluated as (
       select
@@ -5203,7 +5222,7 @@ select is(
     where actual <> expected
   ),
   '',
-  'private.extract_inline_mention_tokens matches all 17 CommonMark and token conformance vectors'
+  'private.extract_inline_mention_tokens matches all 36 CommonMark and token conformance vectors'
 );
 
 insert into public.conversations (id, workspace_id, kind) values
