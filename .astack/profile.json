@@ -98,7 +98,11 @@
       "Handle",
       "Capability",
       "Knowledge Domain",
-      "Claim Lease"
+      "Claim Lease",
+      "Memory Version",
+      "Memory Conflict",
+      "Governance Authority",
+      "AI Usage Event"
     ],
     "headerFields": ["docs/adr/*.md"]
   },
