@@ -286,33 +286,6 @@ function assertCanWriteMemory(
   return Effect.void;
 }
 
-function expandCaseFoldVariants(cleaned: string): readonly string[] {
-  const variants: string[] = [cleaned];
-  const pushUnique = (candidate: string) => {
-    if (candidate.length > 0 && !variants.includes(candidate)) {
-      variants.push(candidate);
-    }
-  };
-  if (cleaned.includes("ς")) {
-    pushUnique(cleaned.replace(/ς/g, "σ"));
-  }
-  const lower = cleaned.toLowerCase();
-  if (lower.includes("ς")) {
-    const cleanedFinalCount = cleaned.split("ς").length - 1;
-    const lowerFinalCount = lower.split("ς").length - 1;
-    if (lowerFinalCount > cleanedFinalCount) {
-      pushUnique(lower);
-    }
-  }
-  if (cleaned.includes("\u0130")) {
-    pushUnique(cleaned.replace(/\u0130/g, "i\u0307"));
-  }
-  if (/[Ii]\u0307/.test(cleaned)) {
-    pushUnique(cleaned.replace(/[Ii]\u0307/g, "\u0130"));
-  }
-  return variants;
-}
-
 function buildNeighbourSearchText(title: string): string {
   const seen = new Set<string>();
   const quotedWords: string[] = [];
@@ -323,16 +296,13 @@ function buildNeighbourSearchText(title: string): string {
     const dedupeKey = cleaned.toLowerCase();
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
-    for (const variant of expandCaseFoldVariants(cleaned)) {
-      const bounded = truncateUnicodeCodePoints(variant, 254);
-      const quoted = `"${bounded}"`;
-      const separatorLen = quotedWords.length === 0 ? 0 : 4;
-      const nextLen =
-        totalChars + separatorLen + countUnicodeCodePoints(quoted);
-      if (nextLen > 256) return quotedWords.join(" or ");
-      quotedWords.push(quoted);
-      totalChars = nextLen;
-    }
+    const bounded = truncateUnicodeCodePoints(cleaned, 254);
+    const quoted = `"${bounded}"`;
+    const separatorLen = quotedWords.length === 0 ? 0 : 4;
+    const nextLen = totalChars + separatorLen + countUnicodeCodePoints(quoted);
+    if (nextLen > 256) continue;
+    quotedWords.push(quoted);
+    totalChars = nextLen;
   }
   return quotedWords.join(" or ");
 }

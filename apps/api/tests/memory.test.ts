@@ -2226,4 +2226,166 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       expect(firstRec?.replacesMemoryId).toBe(seedId);
     }
   });
+
+  test("preserves trailing title words during conflict neighbour search without variant displacement", async () => {
+    const chRes = await app.fetch(
+      new Request("http://localhost/v1/channels", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          slug: `trail-${randomUUID().slice(0, 6)}`,
+          name: "Trailing Word Preservation",
+          kind: "private_channel",
+          memberParticipantIds: [],
+        }),
+      }),
+    );
+    expect(chRes.status).toBe(201);
+    const chBody = await chRes.json();
+    const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+    const seedRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: convId,
+          kind: "instruction",
+          requestedStatus: "active",
+          title: "Always deploy",
+          summary: null,
+          body: "Always deploy",
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `trail-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedRes.status).toBe(201);
+    const seedBody = await seedRes.json();
+    const seedId =
+      isRecord(seedBody) && isRecord(seedBody.record)
+        ? String(seedBody.record.id)
+        : "";
+
+    const extractTitle = `Never İ${"x".repeat(118)} deploy`;
+    const msgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: convId,
+          idempotencyKey: `trail-msg-${randomUUID()}`,
+          blocks: [{ type: "text", text: extractTitle }],
+        }),
+      }),
+    );
+    expect(msgRes.status).toBe(201);
+    const msgBody = await msgRes.json();
+    const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+    const extractRes = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `trail-ext-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(extractRes.status).toBe(201);
+    const extractBody = await extractRes.json();
+    const firstRec =
+      isRecord(extractBody) &&
+      Array.isArray(extractBody.records) &&
+      isRecord(extractBody.records[0])
+        ? extractBody.records[0]
+        : null;
+    expect(firstRec?.replacesMemoryId).toBe(seedId);
+
+    const ch2Res = await app.fetch(
+      new Request("http://localhost/v1/channels", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          slug: `trail-exact-${randomUUID().slice(0, 6)}`,
+          name: "Trailing Exact Match",
+          kind: "private_channel",
+          memberParticipantIds: [],
+        }),
+      }),
+    );
+    expect(ch2Res.status).toBe(201);
+    const ch2Body = await ch2Res.json();
+    const conv2Id = isRecord(ch2Body) ? String(ch2Body.conversationId) : "";
+
+    const seed2Title = `Always I\u0307${"x".repeat(118)} deploy`;
+    const seed2Res = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: conv2Id,
+          kind: "instruction",
+          requestedStatus: "active",
+          title: seed2Title,
+          summary: null,
+          body: seed2Title,
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `trail-seed2-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seed2Res.status).toBe(201);
+    const seed2Body = await seed2Res.json();
+    const seed2Id =
+      isRecord(seed2Body) && isRecord(seed2Body.record)
+        ? String(seed2Body.record.id)
+        : "";
+
+    const msg2Res = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: conv2Id,
+          idempotencyKey: `trail-msg2-${randomUUID()}`,
+          blocks: [{ type: "text", text: extractTitle }],
+        }),
+      }),
+    );
+    expect(msg2Res.status).toBe(201);
+    const msg2Body = await msg2Res.json();
+    const msg2Id = isRecord(msg2Body) ? String(msg2Body.id) : "";
+
+    const ext2Res = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: conv2Id,
+          scope: "conversation",
+          messageIds: [msg2Id],
+          idempotencyKey: `trail-ext2-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(ext2Res.status).toBe(201);
+    const ext2Body = await ext2Res.json();
+    const firstRec2 =
+      isRecord(ext2Body) &&
+      Array.isArray(ext2Body.records) &&
+      isRecord(ext2Body.records[0])
+        ? ext2Body.records[0]
+        : null;
+    expect(firstRec2?.replacesMemoryId).toBe(seed2Id);
+  });
 });

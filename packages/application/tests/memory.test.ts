@@ -754,7 +754,7 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
     expect(queries).toHaveLength(3);
     expect(queries[0]).toBe('"UTC" or "offset" or "is" or "-4" or "hours"');
     expect(queries[1]).toBe(
-      '"Never" or "deploy" or "with" or "--force" or "flag" or "to" or "İstanbul" or "i\u0307stanbul" or "बैकअप" or "cafe\u0301" or "東京"',
+      '"Never" or "deploy" or "with" or "--force" or "flag" or "to" or "İstanbul" or "बैकअप" or "cafe\u0301" or "東京"',
     );
     const boundedQuery = queries[2] ?? "";
     expect(Array.from(boundedQuery).length).toBeLessThanOrEqual(256);
@@ -820,11 +820,18 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
     }
   });
 
-  test("expands Unicode SpecialCasing variants for Greek final sigma and Turkish dotted I within 256 code points", async () => {
+  test("preserves trailing words when earlier tokens are long or carry Turkish dotted I", async () => {
     const m1: MessageId = must(parseMessageId(randomUUID()));
     const queries: string[] = [];
-    const variantModel: AiModelService = {
-      provider: "variant-probe",
+    const longTurkishTitle = `Never İ${"x".repeat(118)} deploy`;
+    const longPrefixTitle = `Never ${"a".repeat(185)} deploy`;
+    const prefixTokens = Array.from(
+      { length: 20 },
+      (_, idx) => `k${String(idx).padStart(2, "0")}`,
+    ).join(" ");
+    const oversizedMidTitle = `${prefixTokens} ${"b".repeat(76)} deploy`;
+    const model: AiModelService = {
+      provider: "trailing-probe",
       model: "v1",
       generate: (req) => {
         if (req.promptId === "memory.extract_candidates") {
@@ -834,9 +841,9 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
                 {
                   kind: "instruction",
                   content: {
-                    title: "Never ΚΌΣΜΟΣ",
+                    title: longTurkishTitle,
                     summary: null,
-                    body: "Never ΚΌΣΜΟΣ",
+                    body: longTurkishTitle,
                     tags: [],
                     knowledgeDomains: [],
                   },
@@ -846,9 +853,9 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
                 {
                   kind: "instruction",
                   content: {
-                    title: "Never κόσμος",
+                    title: longPrefixTitle,
                     summary: null,
-                    body: "Never κόσμος",
+                    body: longPrefixTitle,
                     tags: [],
                     knowledgeDomains: [],
                   },
@@ -858,33 +865,9 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
                 {
                   kind: "instruction",
                   content: {
-                    title: "Never Κόσμος",
+                    title: oversizedMidTitle,
                     summary: null,
-                    body: "Never Κόσμος",
-                    tags: [],
-                    knowledgeDomains: [],
-                  },
-                  sourceMessageIds: [m1],
-                  confidence: 0.9,
-                },
-                {
-                  kind: "instruction",
-                  content: {
-                    title: "Never I\u0307stanbul",
-                    summary: null,
-                    body: "Never I\u0307stanbul",
-                    tags: [],
-                    knowledgeDomains: [],
-                  },
-                  sourceMessageIds: [m1],
-                  confidence: 0.9,
-                },
-                {
-                  kind: "instruction",
-                  content: {
-                    title: "Never İstanbul",
-                    summary: null,
-                    body: "Never İstanbul",
+                    body: oversizedMidTitle,
                     tags: [],
                     knowledgeDomains: [],
                   },
@@ -893,8 +876,8 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
                 },
               ],
             },
-            inputTokens: 12,
-            outputTokens: 12,
+            inputTokens: 10,
+            outputTokens: 10,
           });
         }
         return Effect.succeed({
@@ -905,7 +888,7 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
       },
     };
     const env = makeFakeMemoryLayer({
-      model: variantModel,
+      model,
       searchImpl: (_principal, query) => {
         queries.push(query.text);
         return Effect.succeed({ hits: [], nextCursor: null });
@@ -923,17 +906,19 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
           conversationId: convId,
           scope: "conversation",
           messageIds: [m1],
-          idempotencyKey: must(parseIdempotencyKey(`nb-var-${randomUUID()}`)),
+          idempotencyKey: must(parseIdempotencyKey(`nb-tr-${randomUUID()}`)),
         });
       }).pipe(Effect.provide(Layer.merge(env.serviceLayer, invHuman))),
     );
 
-    expect(queries).toEqual([
-      '"Never" or "ΚΌΣΜΟΣ" or "κόσμος"',
-      '"Never" or "κόσμος" or "κόσμοσ"',
-      '"Never" or "Κόσμος" or "Κόσμοσ"',
-      '"Never" or "I\u0307stanbul" or "İstanbul"',
-      '"Never" or "İstanbul" or "i\u0307stanbul"',
-    ]);
+    expect(queries).toHaveLength(3);
+    expect(queries[0]).toBe(`"Never" or "İ${"x".repeat(118)}" or "deploy"`);
+    expect(queries[1]).toBe(`"Never" or "${"a".repeat(185)}" or "deploy"`);
+    expect(queries[2]).toBe(
+      `${Array.from({ length: 20 }, (_, idx) => `"k${String(idx).padStart(2, "0")}"`).join(" or ")} or "deploy"`,
+    );
+    for (const q of queries) {
+      expect(Array.from(q).length).toBeLessThanOrEqual(256);
+    }
   });
 });
