@@ -229,10 +229,14 @@ LeaseExpiryReturnsToPool ==
   [][(rStatus = "accepted" /\ rStatus' = "requested") => (assignee' = None /\ token' = token)]_vars
 PoolActionsRequireLiveLease ==
   [][(lastAction' \in {"renew", "release", "respond"}) => (lease > 0 /\ ~due /\ rStatus = "accepted" /\ assignee = Owner[lastProc'])]_vars
-StaleCannotRenewOrRelease ==
-  [][(lastAction' \in {"renew", "release"}) => (held[lastProc'] = token /\ Owner[lastProc'] = assignee)]_vars
+StaleCannotAct ==
+  [][(lastAction' \in {"renew", "release", "respond"}) => (held[lastProc'] = token /\ Owner[lastProc'] = assignee)]_vars
+LeaseExpireRequiresZeroLease ==
+  [][(lastAction' = "lease_expire") => (lease = 0 /\ ~due /\ rStatus = "accepted")]_vars
 OverallExpiryAbsorbs ==
   [][(due /\ rStatus \in {"requested", "accepted"}) => rStatus' \in {rStatus, "expired"}]_vars
+KnowledgeExpiryAbsorbs ==
+  [][(kDue /\ kStatus = "open") => kStatus' \in {"open", "expired"}]_vars
 AnswerRequiresLiveAccess ==
   [][(kStatus = "open" /\ kStatus' = "responded") => (recipientActive /\ rSources' \subseteq vis[rResponder'])]_vars
 PoolTerminates      == [](mode = "pool" => <>(rStatus \in Terminal))

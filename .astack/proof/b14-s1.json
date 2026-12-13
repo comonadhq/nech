@@ -408,8 +408,10 @@
       "TerminalAbsorbing",
       "LeaseExpiryReturnsToPool",
       "PoolActionsRequireLiveLease",
-      "StaleCannotRenewOrRelease",
+      "StaleCannotAct",
+      "LeaseExpireRequiresZeroLease",
       "OverallExpiryAbsorbs",
+      "KnowledgeExpiryAbsorbs",
       "AnswerRequiresLiveAccess",
       "PoolTerminates",
       "KnowledgeTerminates"
@@ -487,7 +489,7 @@
     "Model accepted stands for every lease-live claimed state (accepted and needs_input awaiting assignee); needs_input awaiting requester and submitted are omitted because the lease is null and the epoch cannot change there.",
     "Lazy normalization in the SQL RPC releases and re-claims inside one transaction whereas the model takes two steps (LeaseRelease then Claim), which is a valid refinement with no loss of safety.",
     "ask_input and fail fencing share the same SQL guard as Respond and are not modeled separately.",
-    "Fencing for Renew and Release is proved by the PoolActionsRequireLiveLease and StaleCannotRenewOrRelease temporal properties rather than an invariant negative control because a temporal negative control requires a single-property cfg.",
+    "Fencing for Renew, Release, and Respond is proved by PoolActionsRequireLiveLease, StaleCannotAct, and CompletionUnderCurrentEpoch; LeaseExpireRequiresZeroLease and KnowledgeExpiryAbsorbs cover live-lease protection and knowledge-deadline absorption.",
     "Membership is static in the finite model; concurrent participant capability edits and handle assignments serialize under PostgreSQL row locks and advisory lock 9092, proved by pgTAP and b14-no-deadlock.",
     "SourcesVisibleToResponder checks against the initial visibility upper bound while AnswerRequiresLiveAccess and the live vis[r] guard enforce source revocation before the answer."
   ]

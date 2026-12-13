@@ -1,18 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
   authorizeWorkerOutbox,
   computeSha256Hex,
+  createSecretCipher,
   generateArtefactId,
   generateArtefactVersionId,
   hashBearerToken,
   PARTICIPANT_SCOPES,
+  parseConnectionId,
   parseConversationId,
   parseIdempotencyKey,
   parseMessageId,
   parseParticipantId,
+  parseSecretKeyRing,
   parseWorkspaceId,
   type ExternalContactPrincipal,
   type HumanPrincipal,
@@ -46,6 +49,7 @@ import {
   publishArtefactVersion,
   renewRequestLease,
   searchMessages,
+  setConnectionSecret,
   transitionRequest,
   updateParticipantProfile,
   withRlsTransaction,
@@ -113,6 +117,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
   const outsiderPartId = must(parseParticipantId(randomUUID()));
 
   const connAId = randomUUID();
+  const webhookConnAId = must(parseConnectionId(randomUUID()));
   const connBId = randomUUID();
   const connWriteOnlyId = randomUUID();
   const contactId = randomUUID();
@@ -153,7 +158,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
 
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url) values
       (${connAId}::uuid, ${wsId}::uuid, ${agentAPartId}::uuid, 'mcp', 'chatgpt', null),
-      (${randomUUID()}::uuid, ${wsId}::uuid, ${agentAPartId}::uuid, 'webhook', 'chatgpt', 'https://hooks.example.test/b14-alpha'),
+      (${webhookConnAId}::uuid, ${wsId}::uuid, ${agentAPartId}::uuid, 'webhook', 'chatgpt', 'https://hooks.example.test/b14-alpha'),
       (${connBId}::uuid, ${wsId}::uuid, ${agentBPartId}::uuid, 'mcp', 'chatgpt', null),
       (${connWriteOnlyId}::uuid, ${wsId}::uuid, ${writeOnlyAgentPartId}::uuid, 'mcp', 'chatgpt', null)`;
 
@@ -226,6 +231,26 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     agentB = agentBAuth.value;
     writeOnlyAgent = writeOnlyAuth.value;
     contact = contactAuth.value;
+
+    const ring = parseSecretKeyRing({
+      NECH_SECRET_KEYS: `b14db:${randomBytes(32).toString("base64")}`,
+      NECH_SECRET_ACTIVE_KEY_ID: "b14db",
+    });
+    if (!ring.ok) {
+      throw new Error(ring.error.reason);
+    }
+    const seededSecret = await setConnectionSecret(
+      rlsDb,
+      owner,
+      createSecretCipher(ring.value),
+      {
+        connectionId: webhookConnAId,
+        purpose: "outbound_sign",
+      },
+    );
+    if (!seededSecret.ok) {
+      throw new Error(`setConnectionSecret failed: ${seededSecret.error._tag}`);
+    }
   });
 
   afterAll(async () => {
@@ -248,9 +273,11 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
         and t.relname = 'request_transitions'
         and c.conname = 'request_transitions_action_check'`;
     const def = checkRows[0]?.def ?? "";
-    for (const action of REQUEST_ACTION_VALUES) {
-      expect(def).toContain(`'${action}'`);
-    }
+    const sqlActions = Array.from(
+      def.matchAll(/'([a-z_]+)'::text/g),
+      (m) => m[1] ?? "",
+    ).sort();
+    expect(sqlActions).toEqual([...REQUEST_ACTION_VALUES].sort());
     expect(REQUEST_ACTION_VALUES).toHaveLength(14);
   });
 
@@ -634,6 +661,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
             sentOutboxId,
           );
           expect(claimed.ok).toBe(true);
+          expect(claimed.ok && claimed.value.kind).toBe("claimed");
           if (claimed.ok && claimed.value.kind === "claimed") {
             const deliv = await loadDeliveryPayload(
               workerDb,
@@ -642,6 +670,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
               claimed.value.delivery.leaseToken,
             );
             expect(deliv.ok).toBe(true);
+            expect(deliv.ok && deliv.value !== null).toBe(true);
             if (deliv.ok && deliv.value !== null) {
               expect(
                 deliv.value.mentions.some((m) => m.handle === "alpha-ops"),
