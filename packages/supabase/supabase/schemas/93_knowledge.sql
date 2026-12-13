@@ -1560,18 +1560,13 @@ declare
   v_paragraphs text[];
   v_para text;
   v_clean text;
-  v_pos integer;
-  v_len integer;
-  v_rel integer;
-  v_run_start integer;
-  v_run_str text;
-  v_run_len integer;
-  v_scan integer;
-  v_close_rel integer;
-  v_close_start integer;
-  v_close_str text;
-  v_close_len integer;
-  v_found_close boolean;
+  v_remaining_chars integer := 65536;
+  v_text_len integer;
+  v_toks text[];
+  v_closes integer[];
+  v_tok_count integer;
+  v_tok_i integer;
+  v_out_parts text[];
   v_match record;
   v_uuid_text text;
   v_handle text;
@@ -1588,7 +1583,7 @@ begin
       from pg_catalog.jsonb_array_elements(p_blocks) with ordinality as items(elem, item_ord)
      order by item_ord asc
   loop
-    if v_ord >= v_max_limit then
+    if v_ord >= v_max_limit or v_remaining_chars <= 0 then
       return;
     end if;
 
@@ -1599,7 +1594,19 @@ begin
     end if;
 
     v_text := v_block->>'text';
-    if v_text is null or pg_catalog.strpos(v_text, '@') = 0 then
+    if v_text is null then
+      continue;
+    end if;
+
+    v_text_len := pg_catalog.char_length(v_text);
+    if v_text_len > v_remaining_chars then
+      v_text := pg_catalog.left(v_text, v_remaining_chars);
+      v_remaining_chars := 0;
+    else
+      v_remaining_chars := v_remaining_chars - v_text_len;
+    end if;
+
+    if pg_catalog.strpos(v_text, '@') = 0 then
       continue;
     end if;
 
@@ -1688,48 +1695,48 @@ begin
       if pg_catalog.strpos(v_para, '`') = 0 then
         v_clean := v_para;
       else
-        v_clean := '';
-        v_pos := 1;
-        v_len := pg_catalog.char_length(v_para);
-        while v_pos <= v_len loop
-          v_rel := pg_catalog.strpos(pg_catalog.substr(v_para, v_pos), '`');
-          if v_rel = 0 then
-            v_clean := v_clean || pg_catalog.substr(v_para, v_pos);
-            exit;
-          end if;
+        with raw_tokens as (
+          select
+            t.ord::integer as tok_idx,
+            t.m[1] as tok,
+            (pg_catalog.left(t.m[1], 1) = '`') as is_bt,
+            case
+              when pg_catalog.left(t.m[1], 1) = '`'
+                then pg_catalog.char_length(t.m[1])
+              else 0
+            end as bt_len
+          from pg_catalog.regexp_matches(v_para, '(`+|[^`]+)', 'g') with ordinality as t(m, ord)
+        ),
+        paired as (
+          select
+            rt.tok_idx,
+            rt.tok,
+            case
+              when rt.is_bt
+                then lead(rt.tok_idx) over (partition by rt.bt_len order by rt.tok_idx)
+              else null::integer
+            end as close_idx
+          from raw_tokens rt
+        )
+        select
+          coalesce(pg_catalog.array_agg(p.tok order by p.tok_idx), '{}'::text[]),
+          coalesce(pg_catalog.array_agg(p.close_idx order by p.tok_idx), '{}'::integer[])
+          into v_toks, v_closes
+          from paired p;
 
-          v_run_start := v_pos + v_rel - 1;
-          if v_run_start > v_pos then
-            v_clean := v_clean || pg_catalog.substr(v_para, v_pos, v_run_start - v_pos);
-          end if;
-
-          v_run_str := pg_catalog.regexp_substr(pg_catalog.substr(v_para, v_run_start), '^`+');
-          v_run_len := pg_catalog.char_length(v_run_str);
-
-          v_scan := v_run_start + v_run_len;
-          v_found_close := false;
-          while v_scan <= v_len loop
-            v_close_rel := pg_catalog.strpos(pg_catalog.substr(v_para, v_scan), '`');
-            if v_close_rel = 0 then
-              exit;
-            end if;
-            v_close_start := v_scan + v_close_rel - 1;
-            v_close_str := pg_catalog.regexp_substr(pg_catalog.substr(v_para, v_close_start), '^`+');
-            v_close_len := pg_catalog.char_length(v_close_str);
-            if v_close_len = v_run_len then
-              v_found_close := true;
-              v_clean := v_clean || ' ';
-              v_pos := v_close_start + v_close_len;
-              exit;
-            end if;
-            v_scan := v_close_start + v_close_len;
-          end loop;
-
-          if not v_found_close then
-            v_clean := v_clean || v_run_str;
-            v_pos := v_run_start + v_run_len;
+        v_tok_count := coalesce(pg_catalog.array_length(v_toks, 1), 0);
+        v_out_parts := '{}'::text[];
+        v_tok_i := 1;
+        while v_tok_i <= v_tok_count loop
+          if v_closes[v_tok_i] is not null then
+            v_out_parts := pg_catalog.array_append(v_out_parts, ' ');
+            v_tok_i := v_closes[v_tok_i] + 1;
+          else
+            v_out_parts := pg_catalog.array_append(v_out_parts, v_toks[v_tok_i]);
+            v_tok_i := v_tok_i + 1;
           end if;
         end loop;
+        v_clean := pg_catalog.array_to_string(v_out_parts, '');
       end if;
 
       if pg_catalog.strpos(v_clean, '@') = 0 then
@@ -3343,6 +3350,67 @@ begin
     end if;
   end if;
 
+  if v_credential_id is not null then
+    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
+      return query select 'forbidden_credential'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'machine' then
+    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
+      return query select 'forbidden_connection'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'external-contact' then
+    if not exists (
+      select 1
+        from public.contacts ct
+       where ct.workspace_id = v_workspace_id
+         and ct.id = v_contact_id
+         and ct.revoked_at is null
+    ) then
+      return query select 'forbidden_contact'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if not private.has_scope('messages:send') then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
+    return;
+  end if;
+
+  if coalesce(pg_catalog.array_length(v_artefact_version_ids, 1), 0) > 0
+     and not private.has_scope('artefacts:read') then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
+    return;
+  end if;
+
+  if not exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_workspace_id
+       and p.id = v_caller_id
+       and p.revoked_at is null
+  ) then
+    return query select 'forbidden_participant'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
+    return;
+  end if;
+
+  if not exists (
+    select 1
+      from public.conversation_members cm
+     where cm.workspace_id = v_workspace_id
+       and cm.conversation_id = p_conversation_id
+       and cm.participant_id = v_caller_id
+       and cm.revoked_at is null
+  ) then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
+    return;
+  end if;
+
   v_inline_budget := 50 - coalesce(pg_catalog.array_length(v_explicit_mentions, 1), 0);
   if v_inline_budget > 0 then
     select coalesce(
@@ -3374,20 +3442,6 @@ begin
          where tok->>'kind' = 'id'
            and tok->>'participantId' is not null
       ) as cands;
-  end if;
-
-  if v_credential_id is not null then
-    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
-      return query select 'forbidden_credential'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
-      return;
-    end if;
-  end if;
-
-  if v_principal_kind = 'machine' then
-    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
-      return query select 'forbidden_connection'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, 0, false, null::uuid, false, '{}'::uuid[];
-      return;
-    end if;
   end if;
 
   if v_principal_kind = 'external-contact'
@@ -3878,6 +3932,88 @@ begin
     end if;
   end if;
 
+  if v_credential_id is not null then
+    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
+      return query select 'forbidden_credential'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'machine' then
+    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
+      return query select 'forbidden_connection'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'external-contact' then
+    if not exists (
+      select 1
+        from public.contacts ct
+       where ct.workspace_id = v_workspace_id
+         and ct.id = v_contact_id
+         and ct.revoked_at is null
+    ) then
+      return query select 'forbidden_contact'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if not private.has_scope('messages:send') then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if not exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_workspace_id
+       and p.id = v_caller_id
+       and p.revoked_at is null
+  ) then
+    return query select 'forbidden_participant'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if not exists (
+    select 1
+      from public.conversation_members cm
+     where cm.workspace_id = v_workspace_id
+       and cm.conversation_id = p_conversation_id
+       and cm.participant_id = v_caller_id
+       and cm.revoked_at is null
+  ) then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  select m.sender_participant_id, m.kind, m.deleted_at
+    into v_msg
+    from public.messages m
+   where m.workspace_id = v_workspace_id
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id;
+
+  if not found then
+    return query select 'message_unavailable'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.sender_participant_id <> v_caller_id then
+    return query select 'forbidden_author'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.kind <> 'message' then
+    return query select 'message_immutable'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.deleted_at is not null then
+    return query select 'message_deleted'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
   select coalesce(
     pg_catalog.jsonb_agg(
       pg_catalog.jsonb_build_object(
@@ -3907,20 +4043,6 @@ begin
        where tok->>'kind' = 'id'
          and tok->>'participantId' is not null
     ) as cands;
-
-  if v_credential_id is not null then
-    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
-      return query select 'forbidden_credential'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
-      return;
-    end if;
-  end if;
-
-  if v_principal_kind = 'machine' then
-    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
-      return query select 'forbidden_connection'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
-      return;
-    end if;
-  end if;
 
   if v_principal_kind = 'external-contact'
      or (p_replace_mentions and coalesce(pg_catalog.array_length(v_requested_mentions, 1), 0) > 0)

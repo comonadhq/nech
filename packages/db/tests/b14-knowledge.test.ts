@@ -11,6 +11,7 @@ import {
   PARTICIPANT_SCOPES,
   parseConversationId,
   parseIdempotencyKey,
+  parseMessageId,
   parseParticipantId,
   parseWorkspaceId,
   type ExternalContactPrincipal,
@@ -22,6 +23,7 @@ import {
   adminUpdateParticipantProfile,
   answerKnowledgeRequest,
   appendMessage,
+  appendMessageInTx,
   askKnowledge,
   cancelKnowledgeRequest,
   claimDelivery,
@@ -1512,4 +1514,88 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
       order by handle asc`;
     expect(new Set(cloneHandles.map((r) => r.handle)).size).toBe(3);
   });
+
+  test(
+    "F1 regression: handles worst-case 15999-char backtick mention payloads in linear time, rejects unauthenticated/missing-target edits before parsing, and sets statement_timeout and lock_timeout",
+    async () => {
+      const agentProfile = await getParticipant(rlsDb, owner, agentAPartId);
+      expect(agentProfile.ok).toBe(true);
+      if (!agentProfile.ok) return;
+      const alphaHandle = agentProfile.value.handle;
+
+      let pathological = "";
+      for (let len = 1; pathological.length < 15_900; len += 1) {
+        const piece = `${"`".repeat(len)}x`;
+        if (pathological.length + piece.length > 15_900) break;
+        pathological += piece;
+      }
+      const alternating = "`a".repeat(3_950);
+      const payloadText = `${alternating} @${alphaHandle} \`@bob-member\``;
+      expect(payloadText.length).toBeLessThanOrEqual(16_000);
+
+      const startAppend = performance.now();
+      const appended = await appendMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        idempotencyKey: must(parseIdempotencyKey(`f1-dos-${randomUUID()}`)),
+        blocks: [
+          { type: "text", text: payloadText },
+          { type: "text", text: `${pathological} @${alphaHandle}` },
+          { type: "text", text: payloadText },
+          { type: "text", text: pathological },
+          { type: "text", text: payloadText },
+          { type: "text", text: pathological },
+        ],
+      });
+      const appendMs = performance.now() - startAppend;
+      expect(appended.ok).toBe(true);
+      expect(appendMs).toBeLessThan(500);
+      if (appended.ok) {
+        expect(appended.value.mentionParticipantIds).toEqual([agentAPartId]);
+      }
+
+      const startBadEdit = performance.now();
+      const missingEdit = await editMessage(rlsDb, owner, {
+        conversationId: mainChannelId,
+        messageId: must(parseMessageId(randomUUID())),
+        blocks: [
+          { type: "text", text: payloadText },
+          { type: "text", text: payloadText },
+        ],
+      });
+      const editMs = performance.now() - startBadEdit;
+      expect(missingEdit.ok).toBe(false);
+      expect(editMs).toBeLessThan(250);
+      if (!missingEdit.ok) {
+        expect(missingEdit.error._tag).toBe("MessageUnavailable");
+      }
+
+      const timeouts = await withRlsTransaction(rlsDb, owner, async (tx) => {
+        const res = await appendMessageInTx(tx, owner, {
+          conversationId: mainChannelId,
+          idempotencyKey: must(parseIdempotencyKey(`f1-to-${randomUUID()}`)),
+          blocks: [{ type: "text", text: "timeout probe" }],
+        });
+        expect(res.ok).toBe(true);
+        const rows = await tx.execute(
+          sql`select current_setting('statement_timeout') as st, current_setting('lock_timeout') as lt`,
+        );
+        const first = rows[0];
+        const st =
+          typeof first === "object" && first !== null && "st" in first
+            ? String(first.st)
+            : "";
+        const lt =
+          typeof first === "object" && first !== null && "lt" in first
+            ? String(first.lt)
+            : "";
+        return { ok: true as const, value: { st, lt } };
+      });
+      expect(timeouts.ok).toBe(true);
+      if (timeouts.ok) {
+        expect(timeouts.value.st).toBe("5s");
+        expect(timeouts.value.lt).toBe("2s");
+      }
+    },
+    { timeout: 5_000 },
+  );
 });

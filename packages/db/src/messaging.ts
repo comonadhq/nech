@@ -1133,6 +1133,8 @@ export async function appendMessageInTx(
       error: { _tag: "Forbidden", reason: "missing messages:send scope" },
     };
   }
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
 
   const normalizedMentions = normalizeMentionIds(input.mentionParticipantIds);
   if (normalizedMentions.length > MAX_MESSAGE_MENTIONS) {
@@ -1501,6 +1503,8 @@ export async function editMessageInTx(
       error: { _tag: "Forbidden", reason: "missing messages:send scope" },
     };
   }
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
 
   const parsedBlocks = parseStoredLiveBlocks(input.blocks);
   if (!parsedBlocks.ok) {
