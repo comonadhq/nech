@@ -921,4 +921,75 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
       expect(Array.from(q).length).toBeLessThanOrEqual(256);
     }
   });
+
+  test("marks a token as seen only after it fits the 256-code-point budget so a shorter equivalent form fits", async () => {
+    const m1: MessageId = must(parseMessageId(randomUUID()));
+    const queries: string[] = [];
+    const paddedNums = Array.from(
+      { length: 25 },
+      (_, idx) => `k${String(idx + 1).padStart(2, "0")}`,
+    ).join(" ");
+    const boundaryTitle = `Never gate000 ${paddedNums} I\u0307zmir İzmir`;
+    const model: AiModelService = {
+      provider: "dedupe-probe",
+      model: "v1",
+      generate: (req) => {
+        if (req.promptId === "memory.extract_candidates") {
+          return Effect.succeed({
+            output: {
+              candidates: [
+                {
+                  kind: "instruction",
+                  content: {
+                    title: boundaryTitle,
+                    summary: null,
+                    body: boundaryTitle,
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                  sourceMessageIds: [m1],
+                  confidence: 0.9,
+                },
+              ],
+            },
+            inputTokens: 10,
+            outputTokens: 10,
+          });
+        }
+        return Effect.succeed({
+          output: { findings: [] },
+          inputTokens: 4,
+          outputTokens: 2,
+        });
+      },
+    };
+    const env = makeFakeMemoryLayer({
+      model,
+      searchImpl: (_principal, query) => {
+        queries.push(query.text);
+        return Effect.succeed({ hits: [], nextCursor: null });
+      },
+    });
+    const invHuman = Layer.succeed(ParticipantInvocation, {
+      currentPrincipal: Effect.succeed(humanPrincipal),
+    });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* MemoryService;
+        return yield* svc.extract({
+          _tag: "ExtractMemoriesCommand",
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [m1],
+          idempotencyKey: must(parseIdempotencyKey(`nb-ded-${randomUUID()}`)),
+        });
+      }).pipe(Effect.provide(Layer.merge(env.serviceLayer, invHuman))),
+    );
+
+    expect(queries).toHaveLength(1);
+    const q = queries[0] ?? "";
+    expect(Array.from(q).length).toBe(256);
+    expect(q.endsWith(' or "İzmir"')).toBe(true);
+  });
 });

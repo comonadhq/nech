@@ -295,12 +295,12 @@ function buildNeighbourSearchText(title: string): string {
     if (cleaned.length === 0 || !/[\p{L}\p{N}]/u.test(cleaned)) continue;
     const dedupeKey = cleaned.toLowerCase();
     if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
     const bounded = truncateUnicodeCodePoints(cleaned, 254);
     const quoted = `"${bounded}"`;
     const separatorLen = quotedWords.length === 0 ? 0 : 4;
     const nextLen = totalChars + separatorLen + countUnicodeCodePoints(quoted);
     if (nextLen > 256) continue;
+    seen.add(dedupeKey);
     quotedWords.push(quoted);
     totalChars = nextLen;
   }

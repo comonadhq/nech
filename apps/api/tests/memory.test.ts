@@ -2505,4 +2505,90 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       expect(firstRec?.replacesMemoryId).toBe(seedId);
     }
   });
+
+  test("matches a shorter equivalent token when an earlier decomposed form exceeded the 256-code-point budget", async () => {
+    const chRes = await app.fetch(
+      new Request("http://localhost/v1/channels", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          slug: `dedupe-${randomUUID().slice(0, 6)}`,
+          name: "Shorter Form Boundary",
+          kind: "private_channel",
+          memberParticipantIds: [],
+        }),
+      }),
+    );
+    expect(chRes.status).toBe(201);
+    const chBody = await chRes.json();
+    const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+    const seedRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: convId,
+          kind: "instruction",
+          requestedStatus: "active",
+          title: "Always İzmir",
+          summary: null,
+          body: "Always İzmir",
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `dedupe-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedRes.status).toBe(201);
+    const seedBody = await seedRes.json();
+    const seedId =
+      isRecord(seedBody) && isRecord(seedBody.record)
+        ? String(seedBody.record.id)
+        : "";
+
+    const paddedNums = Array.from(
+      { length: 25 },
+      (_, idx) => `k${String(idx + 1).padStart(2, "0")}`,
+    ).join(" ");
+    const extractTitle = `Never gate000 ${paddedNums} I\u0307zmir İzmir`;
+    const msgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: convId,
+          idempotencyKey: `dedupe-msg-${randomUUID()}`,
+          blocks: [{ type: "text", text: extractTitle }],
+        }),
+      }),
+    );
+    expect(msgRes.status).toBe(201);
+    const msgBody = await msgRes.json();
+    const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+    const extractRes = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `dedupe-ext-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(extractRes.status).toBe(201);
+    const extractBody = await extractRes.json();
+    const firstRec =
+      isRecord(extractBody) &&
+      Array.isArray(extractBody.records) &&
+      isRecord(extractBody.records[0])
+        ? extractBody.records[0]
+        : null;
+    expect(firstRec?.replacesMemoryId).toBe(seedId);
+  });
 });
