@@ -60,7 +60,7 @@ So the counts, previews, text, and mentions of one response describe one databas
 `workspaces.shell` adds `handle` to every participant projection and adds `nextBeforeSequence`.
 It adds `description`, `capabilities`, `knowledgeDomains`, and `profileRevision` on `viewer` only.
 So a `messages:read` token cannot bypass the `knowledge:read` rule of discovery.
-The totals become 99 projected doors (78 `participant`, 1 `self`, 18 `workspace-admin`, 2 `human`), 79 MCP tools, and 95 parity cases.
+The totals become 99 projected doors (78 `participant`, 1 `self`, 18 `workspace-admin`, 2 `human`), 79 MCP tools, and 96 parity cases.
 
 ### D3. Pin a pure contracts mention scanner to SQL and link only through stored mentions
 

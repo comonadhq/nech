@@ -330,7 +330,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.mcpExcludesHumanTools).toBe(true);
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
-    expect(report.cases.length).toBeGreaterThanOrEqual(95);
+    expect(report.cases.length).toBe(96);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);
