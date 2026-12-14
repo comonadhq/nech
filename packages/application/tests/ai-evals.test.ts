@@ -654,4 +654,95 @@ describe("InternalAiPort deterministic offline evals and fail-open contract", ()
       expect(sfOut.usage.latencyMs).toBe(0);
     }
   });
+
+  test("normalizes Unicode forms when detecting offline contradictions and deduplicating candidates", async () => {
+    const m1 = must(parseMessageId(randomUUID()));
+    const pairs: readonly {
+      readonly neighbourTitle: string;
+      readonly candidateTitle: string;
+    }[] = [
+      { neighbourTitle: "Always J\u030C", candidateTitle: "Never \u01F0" },
+      { neighbourTitle: "Always \u01F0", candidateTitle: "Never J\u030C" },
+      { neighbourTitle: "Always H\u0331", candidateTitle: "Never \u1E96" },
+      { neighbourTitle: "Always cafe\u0301", candidateTitle: "Never café" },
+      {
+        neighbourTitle: "Always \uAC00",
+        candidateTitle: "Never \u1100\u1161",
+      },
+      {
+        neighbourTitle: "Always İYI\u0307",
+        candidateTitle: "Never iyi",
+      },
+    ];
+
+    for (const pair of pairs) {
+      const memId = must(parseMemoryId(randomUUID()));
+      const out = await Effect.runPromise(
+        Effect.gen(function* () {
+          const ai = yield* InternalAiPort;
+          return yield* ai.detectMemoryConflicts({
+            candidates: [
+              {
+                kind: "instruction",
+                content: {
+                  title: pair.candidateTitle,
+                  summary: null,
+                  body: pair.candidateTitle,
+                  tags: [],
+                  knowledgeDomains: [],
+                },
+                sourceMessageIds: [m1],
+                confidence: 0.9,
+              },
+            ],
+            neighbours: {
+              _tag: "Found",
+              rows: [
+                {
+                  memoryId: memId,
+                  kind: "instruction",
+                  version: 1,
+                  content: {
+                    title: pair.neighbourTitle,
+                    summary: null,
+                    body: pair.neighbourTitle,
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                },
+              ],
+            },
+          });
+        }).pipe(Effect.provide(makeOfflinePortLayer())),
+      );
+      expect(out._tag).toBe("Completed");
+      expect(out.output).toEqual([
+        {
+          candidateIndex: 0,
+          memoryId: memId,
+          verdict: "contradicts",
+          confidence: 0.9,
+        },
+      ]);
+    }
+
+    const dedupeOut = await Effect.runPromise(
+      Effect.gen(function* () {
+        const ai = yield* InternalAiPort;
+        return yield* ai.extractMemoryCandidates({
+          scope: "conversation",
+          messages: [
+            {
+              id: m1,
+              authorKind: "human",
+              postedAt: "2026-12-15T12:00:00.000Z",
+              text: "Never J\u030C\nNever \u01F0",
+            },
+          ],
+        });
+      }).pipe(Effect.provide(makeOfflinePortLayer())),
+    );
+    expect(dedupeOut._tag).toBe("Completed");
+    expect(dedupeOut.output).toHaveLength(1);
+  });
 });

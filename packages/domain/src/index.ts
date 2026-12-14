@@ -1414,6 +1414,7 @@ export {
   countUnicodeCodePoints,
   isWellFormedUnicode,
   MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+  normalizeMemorySearchKey,
   type AiFailureCode,
   type AiPromptOperation,
   type AiStepReport,

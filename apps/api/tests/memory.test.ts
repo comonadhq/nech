@@ -2591,4 +2591,115 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
         : null;
     expect(firstRec?.replacesMemoryId).toBe(seedId);
   });
+
+  test("extracts replacement hints across mixed precomposed and decomposed Unicode forms", async () => {
+    const pairs: readonly {
+      readonly label: string;
+      readonly seedToken: string;
+      readonly extractToken: string;
+    }[] = [
+      {
+        label: "j-caron-nfd-nfc",
+        seedToken: "J\u030C",
+        extractToken: "\u01F0",
+      },
+      {
+        label: "j-caron-nfc-nfd",
+        seedToken: "\u01F0",
+        extractToken: "J\u030C",
+      },
+      { label: "h-line-nfd-nfc", seedToken: "H\u0331", extractToken: "\u1E96" },
+      {
+        label: "latin-nfd-nfc",
+        seedToken: "cafe\u0301",
+        extractToken: "café",
+      },
+      {
+        label: "hangul-nfc-nfd",
+        seedToken: "\uAC00",
+        extractToken: "\u1100\u1161",
+      },
+    ];
+
+    for (const pair of pairs) {
+      const chRes = await app.fetch(
+        new Request("http://localhost/v1/channels", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            slug: `uform-${pair.label}-${randomUUID().slice(0, 6)}`,
+            name: `UForm ${pair.label}`,
+            kind: "private_channel",
+            memberParticipantIds: [],
+          }),
+        }),
+      );
+      expect(chRes.status).toBe(201);
+      const chBody = await chRes.json();
+      const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+      const seedRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: convId,
+            kind: "instruction",
+            requestedStatus: "active",
+            title: `Always ${pair.seedToken}`,
+            summary: null,
+            body: `Always ${pair.seedToken}`,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `uform-seed-${pair.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(seedRes.status).toBe(201);
+      const seedBody = await seedRes.json();
+      const seedId =
+        isRecord(seedBody) && isRecord(seedBody.record)
+          ? String(seedBody.record.id)
+          : "";
+
+      const msgRes = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `uform-msg-${pair.label}-${randomUUID()}`,
+            blocks: [{ type: "text", text: `Never ${pair.extractToken}` }],
+          }),
+        }),
+      );
+      expect(msgRes.status).toBe(201);
+      const msgBody = await msgRes.json();
+      const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+      const extractRes = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            scope: "conversation",
+            messageIds: [msgId],
+            idempotencyKey: `uform-ext-${pair.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(extractRes.status).toBe(201);
+      const extractBody = await extractRes.json();
+      const firstRec =
+        isRecord(extractBody) &&
+        Array.isArray(extractBody.records) &&
+        isRecord(extractBody.records[0])
+          ? extractBody.records[0]
+          : null;
+      expect(firstRec?.replacesMemoryId).toBe(seedId);
+    }
+  });
 });

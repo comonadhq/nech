@@ -1815,6 +1815,15 @@ export function truncateUnicodeCodePoints(text: string, max: number): string {
   return text;
 }
 
+export function normalizeMemorySearchKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/i\u0307/g, "i")
+    .replace(/\u03C2/g, "\u03C3")
+    .normalize("NFC");
+}
+
 export function validateMemorySourceUrl(raw: string): Result<string, string> {
   if (!isWellFormedUnicode(raw)) {
     return {

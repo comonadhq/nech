@@ -6,6 +6,7 @@ import {
   MAX_MEMORY_TITLE_CODE_POINTS,
   MEMORY_CONFLICT_PROMPT_V1,
   MEMORY_EXTRACTION_PROMPT_V1,
+  normalizeMemorySearchKey,
   parseMemoryCandidates,
   parseMemoryConflictFindings,
   renderAiPrompt,
@@ -433,7 +434,7 @@ function computePolarity(title: string): "negative" | "positive" {
 }
 
 function computeSubject(title: string): string {
-  let text = title.trim().toLowerCase();
+  let text = normalizeMemorySearchKey(title.trim());
   text = text.replace(
     /^(?:decision|instruction|preference|procedure|steps|fact|note|fyi)\s*:\s*/,
     "",
@@ -509,8 +510,7 @@ function runOfflineExtraction(input: ExtractCandidatesPromptInput): {
       if (candidates.length >= input.maxCandidates) break;
       const extracted = extractLineCandidate(rawLine);
       if (extracted === null) continue;
-      const dedupeKey = extracted.title
-        .toLowerCase()
+      const dedupeKey = normalizeMemorySearchKey(extracted.title)
         .replace(/\s+/g, " ")
         .trim();
       if (seenKeys.has(dedupeKey)) continue;
