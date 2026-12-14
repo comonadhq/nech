@@ -1,4 +1,5 @@
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -6,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import {
   checkImportBoundary,
@@ -461,14 +462,23 @@ describe("[control:b16-sdk-mit-imports] MIT source and distribution stay local",
         ["import(name)", "non-literal"],
         ['require("x")', '"x"'],
         ["require(name)", "non-literal"],
+        ['(require)("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['require!("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['(0, require)("../../../db/src/index.ts")', "db/src/index.ts"],
         ['module.require("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['(module.require)("../../../db/src/index.ts")', "db/src/index.ts"],
         ['globalThis["require"]("effect")', "effect"],
         ["module.require(name)", "non-literal"],
+        ["const load = require; load('x')", "require"],
         ['createRequire(import.meta.url)("@nech/db")', "createRequire"],
+        ["(createRequire)(import.meta.url)", "createRequire"],
         ["mod.createRequire(import.meta.url)", "createRequire"],
         ['import.meta.resolve("x")', '"x"'],
+        ['(import.meta.resolve)("x")', '"x"'],
         ['/// <reference path="../../../db/index.ts" />', "reference path"],
         ['/// <reference types="node" />', "reference types"],
+        ["/** @jsxImportSource @nech/db */", "jsxImportSource"],
+        ['import { x } from "./a" with { type: "macro" }', "macro"],
         ['import "/etc/file"', "/etc/file"],
         ['import "bun:test"', "bun:test"],
         ['import "./absent"', "absent"],
@@ -534,6 +544,45 @@ describe("[control:b16-sdk-mit-imports] MIT source and distribution stay local",
           `tsconfig.extra.json: forbidden ${key}`,
         ]);
       }
+
+      const repoRoot = resolve(import.meta.dir, "..");
+      const buildRoot = join(root, "build-escape");
+      mkdirSync(join(buildRoot, "cli", "src"), { recursive: true });
+      mkdirSync(join(buildRoot, "cli", "scripts"), { recursive: true });
+      writeFileSync(
+        join(buildRoot, "agpl.ts"),
+        'export const AGPL = "marker";\n',
+        "utf8",
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/scripts/build.ts"),
+        join(buildRoot, "cli/scripts/build.ts"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.json"),
+        join(buildRoot, "cli/tsconfig.json"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.build.json"),
+        join(buildRoot, "cli/tsconfig.build.json"),
+      );
+      writeFileSync(
+        join(buildRoot, "cli/src/operations.ts"),
+        "export const ops = 1;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(buildRoot, "cli/src/nech.ts"),
+        'const leaked = (require)("../../agpl.ts"); console.log(leaked);\n',
+        "utf8",
+      );
+      const escapeBuild = Bun.spawnSync(["bun", "scripts/build.ts"], {
+        cwd: join(buildRoot, "cli"),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(escapeBuild.exitCode).toBe(1);
+      expect(escapeBuild.stderr.toString()).toContain("MIT boundary violation");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

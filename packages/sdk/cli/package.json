@@ -22,7 +22,7 @@
     "node": ">=22.22.0"
   },
   "scripts": {
-    "build": "bun build src/nech.ts src/operations.ts --target node --format esm --outdir dist && bunx --no-install tsc -p tsconfig.build.json && chmod 0755 dist/nech.js",
+    "build": "bun scripts/build.ts",
     "test": "bun test tests",
     "typecheck": "bunx --no-install tsc -p tsconfig.json --noEmit"
   }

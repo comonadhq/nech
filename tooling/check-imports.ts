@@ -114,7 +114,37 @@ function listBuildJsFiles(dir: string): readonly string[] {
   return results;
 }
 
-function readStaticString(node: unknown): string | undefined {
+function unwrapExpression(node: unknown): unknown {
+  let current = node;
+  while (isRecord(current)) {
+    const type = String(current.type);
+    if (
+      type === "ParenthesizedExpression" ||
+      type === "TSAsExpression" ||
+      type === "TSTypeAssertion" ||
+      type === "TSNonNullExpression" ||
+      type === "TSSatisfiesExpression" ||
+      type === "TSInstantiationExpression" ||
+      type === "ChainExpression"
+    ) {
+      current = current.expression;
+      continue;
+    }
+    if (
+      type === "SequenceExpression" &&
+      Array.isArray(current.expressions) &&
+      current.expressions.length > 0
+    ) {
+      current = current.expressions[current.expressions.length - 1];
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function readStaticString(raw: unknown): string | undefined {
+  const node = unwrapExpression(raw);
   if (!isRecord(node)) return undefined;
   if (node.type === "Literal" && typeof node.value === "string") {
     return node.value;
@@ -423,6 +453,9 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
     for (const comment of parsed.comments) {
       const ref = comment.value.match(/^\/\s*<reference\s+(path|types)\s*=/i);
       if (ref) violations.push(label + ": forbidden reference " + ref[1]);
+      if (/@jsxImportSource\b/i.test(comment.value)) {
+        violations.push(label + ": forbidden jsxImportSource pragma");
+      }
     }
     function check(target: unknown) {
       const spec = readStaticString(target);
@@ -463,68 +496,134 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
       }
       violations.push(`${label}: forbidden import "${spec}"`);
     }
-    walkAst(parsed.program, (node) => {
-      if (
-        [
-          "ImportDeclaration",
-          "ExportNamedDeclaration",
-          "ExportAllDeclaration",
-          "TSImportType",
-          "ImportExpression",
-        ].includes(String(node.type)) &&
-        node.source
-      )
-        check(node.source);
-      if (
-        node.type === "TSImportEqualsDeclaration" &&
-        isRecord(node.moduleReference) &&
-        node.moduleReference.type === "TSExternalModuleReference"
-      )
-        check(node.moduleReference.expression);
-      if (
-        node.type !== "CallExpression" ||
-        !isRecord(node.callee) ||
-        !Array.isArray(node.arguments)
-      )
-        return;
-      const callee = node.callee;
-      const memberPropertyName = (
-        expr: Record<string, unknown>,
-      ): string | null => {
-        if (expr.type !== "MemberExpression" || !isRecord(expr.property)) {
-          return null;
-        }
-        if (expr.computed !== true && expr.property.type === "Identifier") {
-          return typeof expr.property.name === "string"
-            ? expr.property.name
-            : null;
-        }
-        if (expr.computed === true && typeof expr.property.value === "string") {
-          return expr.property.value;
-        }
+    const checkedRequireCallees = new Set<object>();
+    const memberPropertyName = (
+      expr: Record<string, unknown>,
+    ): string | null => {
+      if (expr.type !== "MemberExpression" || !isRecord(expr.property)) {
         return null;
-      };
-      const memberName = memberPropertyName(callee);
-      if (
-        (callee.type === "Identifier" && callee.name === "require") ||
-        memberName === "require"
-      )
-        check(node.arguments[0]);
-      if (
-        (callee.type === "Identifier" && callee.name === "createRequire") ||
-        memberName === "createRequire"
-      )
-        violations.push(
-          `${label}: forbidden dynamic require via createRequire`,
-        );
-      if (
-        callee.type === "MemberExpression" &&
-        isRecord(callee.object) &&
-        callee.object.type === "MetaProperty" &&
-        memberName === "resolve"
-      )
-        check(node.arguments[0]);
-    });
+      }
+      if (expr.computed !== true && expr.property.type === "Identifier") {
+        return typeof expr.property.name === "string"
+          ? expr.property.name
+          : null;
+      }
+      if (expr.computed === true) {
+        return readStaticString(expr.property) ?? null;
+      }
+      return null;
+    };
+    const walkWithParent = (
+      node: unknown,
+      parent: Readonly<Record<string, unknown>> | null,
+      parentKey: string | null,
+    ): void => {
+      if (Array.isArray(node)) {
+        for (const item of node) walkWithParent(item, parent, parentKey);
+        return;
+      }
+      if (!isRecord(node)) return;
+      if (typeof node.type === "string") {
+        if (
+          [
+            "ImportDeclaration",
+            "ExportNamedDeclaration",
+            "ExportAllDeclaration",
+            "TSImportType",
+            "ImportExpression",
+          ].includes(node.type) &&
+          node.source
+        ) {
+          check(node.source);
+        }
+        if (node.type === "ImportAttribute") {
+          const value = readStaticString(node.value);
+          if (value === "macro") {
+            violations.push(`${label}: forbidden macro import attribute`);
+          }
+        }
+        if (
+          node.type === "TSImportEqualsDeclaration" &&
+          isRecord(node.moduleReference) &&
+          node.moduleReference.type === "TSExternalModuleReference"
+        ) {
+          check(node.moduleReference.expression);
+        }
+        if (
+          node.type === "CallExpression" &&
+          isRecord(node.callee) &&
+          Array.isArray(node.arguments)
+        ) {
+          const callee = unwrapExpression(node.callee);
+          if (isRecord(callee)) {
+            const memberName = memberPropertyName(callee);
+            if (
+              (callee.type === "Identifier" && callee.name === "require") ||
+              memberName === "require"
+            ) {
+              checkedRequireCallees.add(callee);
+              check(node.arguments[0]);
+            }
+            if (
+              (callee.type === "Identifier" &&
+                callee.name === "createRequire") ||
+              memberName === "createRequire"
+            ) {
+              checkedRequireCallees.add(callee);
+              violations.push(
+                `${label}: forbidden dynamic require via createRequire`,
+              );
+            }
+            if (callee.type === "MemberExpression") {
+              const targetObject = unwrapExpression(callee.object);
+              if (
+                isRecord(targetObject) &&
+                targetObject.type === "MetaProperty" &&
+                memberName === "resolve"
+              ) {
+                check(node.arguments[0]);
+              }
+            }
+          }
+        }
+        if (
+          node.type === "Identifier" &&
+          (node.name === "require" || node.name === "createRequire") &&
+          !checkedRequireCallees.has(node)
+        ) {
+          const isPropertyKey =
+            (parent?.type === "Property" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            (parent?.type === "MemberExpression" &&
+              parentKey === "property" &&
+              parent.computed !== true) ||
+            (parent?.type === "MethodDefinition" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            (parent?.type === "PropertyDefinition" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            (parent?.type === "TSPropertySignature" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            parent?.type === "ImportSpecifier" ||
+            parent?.type === "ExportSpecifier";
+          if (!isPropertyKey) {
+            violations.push(
+              `${label}: forbidden dynamic require reference "${node.name}"`,
+            );
+          }
+        }
+      }
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "start" || key === "end" || key === "loc") continue;
+        if (typeof value === "object" && value !== null) {
+          walkWithParent(value, node, key);
+        }
+      }
+    };
+    walkWithParent(parsed.program, null, null);
   }
   function walk(dir: string, linksOnly = false) {
     for (const item of readdirSync(dir, { withFileTypes: true })) {
