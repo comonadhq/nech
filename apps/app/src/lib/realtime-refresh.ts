@@ -80,3 +80,69 @@ export function planRefresh(
   const unreachable: never = event;
   return unreachable;
 }
+
+export interface RefreshConsumerTarget {
+  readonly intents: readonly RefreshIntent[];
+  readonly handler: (matched: ReadonlySet<RefreshIntent>) => void;
+  readonly context: RefreshContext;
+}
+
+export interface RefreshConsumer {
+  readonly onEvent: (event: RealtimeEvent) => void;
+  readonly flush: () => void;
+  readonly clear: () => void;
+}
+
+function scopeKeyForIntent(
+  intent: RefreshIntent,
+  ctx: RefreshContext,
+): string | null | undefined {
+  switch (intent) {
+    case "thread":
+      return ctx.threadRootMessageId ?? null;
+    case "revisions":
+      return ctx.messageId ?? null;
+    case "request-detail":
+      return ctx.requestId ?? null;
+    case "knowledge-detail":
+      return ctx.knowledgeRequestId ?? null;
+    case "memory-detail":
+      return `${ctx.memoryId ?? ""}:${ctx.replacementId ?? ""}`;
+    default:
+      return undefined;
+  }
+}
+
+export function createRefreshConsumer(
+  readTarget: () => RefreshConsumerTarget,
+): RefreshConsumer {
+  const pending = new Map<RefreshIntent, string | null | undefined>();
+  return {
+    onEvent(event) {
+      const target = readTarget();
+      for (const intent of planRefresh(event, target.context)) {
+        if (target.intents.includes(intent)) {
+          pending.set(intent, scopeKeyForIntent(intent, target.context));
+        }
+      }
+    },
+    flush() {
+      if (pending.size === 0) return;
+      const target = readTarget();
+      const matched = new Set<RefreshIntent>();
+      for (const [intent, expectedScope] of pending) {
+        if (
+          expectedScope === undefined ||
+          scopeKeyForIntent(intent, target.context) === expectedScope
+        ) {
+          matched.add(intent);
+        }
+      }
+      pending.clear();
+      if (matched.size > 0) target.handler(matched);
+    },
+    clear() {
+      pending.clear();
+    },
+  };
+}

@@ -27,6 +27,12 @@ import { NextRequest } from "next/server";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import * as requestDetail from "../src/app/api/workspaces/[workspaceSlug]/requests/[requestId]/route";
 import type { RealtimeEvent } from "../src/lib/realtime-client";
+import {
+  createRefreshConsumer,
+  type RefreshConsumer,
+  type RefreshContext,
+  type RefreshIntent,
+} from "../src/lib/realtime-refresh";
 import * as participantsRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/route";
 import * as knowledgeSourcesRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/knowledge-sources/route";
 import * as selfProfileRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/me/route";
@@ -1443,7 +1449,7 @@ test("a ready child can render under an unavailable provider and only a missing 
             viewer: teamView.viewer,
             sidebar: teamView,
             realtimeStatus: "connected",
-            listeners: new Set<(events: readonly RealtimeEvent[]) => void>(),
+            listeners: new Set<RefreshConsumer>(),
             refreshSidebar: async () => {},
           },
         },
@@ -1455,6 +1461,60 @@ test("a ready child can render under an unavailable provider and only a missing 
     "MissingWorkspaceChromeError",
   );
 });
+test("realtime refresh consumer plans intents at arrival time and drops stale scoped intents across target switches", () => {
+  const deliveries: Array<readonly RefreshIntent[]> = [];
+  const convId = "33333333-3333-4333-8333-333333333333";
+  const threadAId = "44444444-4444-4444-8444-444444444444";
+  const threadBId = "55555555-5555-4555-8555-555555555555";
+  const replyId = "66666666-6666-4666-8666-666666666666";
+  let context: RefreshContext = {
+    conversationId: convId,
+    threadRootMessageId: null,
+    messageId: null,
+  };
+  const consumer = createRefreshConsumer(() => ({
+    intents: ["thread", "revisions", "artefacts"],
+    handler: (matched) => {
+      deliveries.push([...matched].sort());
+    },
+    context,
+  }));
+
+  consumer.onEvent({ type: "resync", reason: "connected" });
+  context = {
+    conversationId: convId,
+    threadRootMessageId: threadAId,
+    messageId: null,
+  };
+  consumer.flush();
+  expect(deliveries).toEqual([["artefacts"]]);
+
+  consumer.onEvent({ type: "resync", reason: "connected" });
+  context = {
+    conversationId: convId,
+    threadRootMessageId: threadBId,
+    messageId: null,
+  };
+  consumer.flush();
+  expect(deliveries).toEqual([["artefacts"], ["artefacts"]]);
+
+  consumer.onEvent({
+    type: "message.created",
+    workspaceId: aliceId,
+    conversationId: convId,
+    messageId: replyId,
+    threadRootMessageId: threadBId,
+    sequence: "102",
+  });
+  consumer.flush();
+  expect(deliveries).toEqual([["artefacts"], ["artefacts"], ["thread"]]);
+
+  consumer.onEvent({ type: "resync", reason: "connected" });
+  consumer.clear();
+  consumer.flush();
+  expect(deliveries).toEqual([["artefacts"], ["artefacts"], ["thread"]]);
+});
+
 test("canonical routes request distinct strict selectors and reject fallback results and malformed parameters", async () => {
   const lookup = spyOn(shell, "loadWorkspaceShell").mockImplementation(
     async (_, selector) => {

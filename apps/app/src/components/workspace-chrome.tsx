@@ -40,11 +40,12 @@ import type { WorkspaceChromeOutcome } from "../lib/workspace-shell";
 import {
   startRealtimeStreamLoop,
   type RealtimeConnectionStatus,
-  type RealtimeEvent,
   type RealtimeStreamLoopHandle,
 } from "../lib/realtime-client";
 import {
+  createRefreshConsumer,
   planRefresh,
+  type RefreshConsumer,
   type RefreshContext,
   type RefreshIntent,
 } from "../lib/realtime-refresh";
@@ -112,7 +113,6 @@ interface Ready {
   readonly sidebar: WorkspaceShellView;
   readonly viewerRole: "owner" | "admin" | "member";
 }
-type Listener = (events: readonly RealtimeEvent[]) => void;
 export type WorkspaceChromeValue = { readonly workspaceSlug: string } & (
   | Unavailable
   | (Ready & {
@@ -120,7 +120,7 @@ export type WorkspaceChromeValue = { readonly workspaceSlug: string } & (
       readonly workspace: WorkspaceShellView["workspace"];
       readonly realtimeStatus: RealtimeConnectionStatus;
       readonly refreshSidebar: () => Promise<void>;
-      readonly listeners: Set<Listener>;
+      readonly listeners: Set<RefreshConsumer>;
     })
 );
 const ChromeContext = React.createContext<WorkspaceChromeValue | null>(null);
@@ -149,18 +149,11 @@ export function useWorkspaceEvent(
   });
   React.useEffect(() => {
     if (!listeners) return;
-    const listener: Listener = (events) => {
-      const target = current.current;
-      const matched = new Set(
-        events
-          .flatMap((event) => planRefresh(event, target.context))
-          .filter((intent) => target.intents.includes(intent)),
-      );
-      if (matched.size) target.handler(matched);
-    };
-    listeners.add(listener);
+    const consumer = createRefreshConsumer(() => current.current);
+    listeners.add(consumer);
     return () => {
-      listeners.delete(listener);
+      consumer.clear();
+      listeners.delete(consumer);
     };
   }, [listeners]);
 }
@@ -215,7 +208,7 @@ function LiveWorkspace({
   const router = useRouter();
   const queryClient = useQueryClient();
   const base = "/w/" + workspaceSlug;
-  const [listeners] = React.useState(() => new Set<Listener>());
+  const [listeners] = React.useState(() => new Set<RefreshConsumer>());
   const [quick, setQuick] = React.useState(false);
   const hint = useShortcutHint("mod+k");
   useShortcut("mod+k", () => setQuick((open) => !open));
@@ -251,11 +244,13 @@ function LiveWorkspace({
   React.useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pending: RealtimeEvent[] = [];
+    const rootIntents = new Set<RefreshIntent>();
     const stop = () => {
       live = false;
       clearTimeout(timer);
-      pending.length = 0;
+      timer = undefined;
+      rootIntents.clear();
+      for (const consumer of listeners) consumer.clear();
     };
     const stream = startRealtimeStreamLoop({
       ticketUrl: "/api/workspaces/" + workspaceSlug + "/realtime/ticket",
@@ -270,17 +265,16 @@ function LiveWorkspace({
           event.type === "revoked"
         )
           return;
-        pending.push(event);
+        for (const intent of planRefresh(event, {})) rootIntents.add(intent);
+        for (const consumer of listeners) consumer.onEvent(event);
         if (timer === undefined)
           timer = setTimeout(() => {
             timer = undefined;
-            const batch = pending.splice(0);
-            const plan = new Set(
-              batch.flatMap((item) => planRefresh(item, {})),
-            );
+            const plan = new Set(rootIntents);
+            rootIntents.clear();
             if (plan.has("shell")) void refreshSidebar();
             if (plan.has("router")) router.refresh();
-            for (const listen of listeners) listen(batch);
+            for (const consumer of listeners) consumer.flush();
           }, 250);
       },
       onRevoked: () => {
