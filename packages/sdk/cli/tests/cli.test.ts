@@ -1142,3 +1142,24 @@ test("stale replay lock files recover automatically for replay and drop", async 
   expect(existsSync(lockPath)).toBe(false);
   expect(f.files()).toEqual([]);
 });
+test("SIGINT during replay lock wait leaves no 0-attempt record and omits outcome unknown", async () => {
+  const f = setup();
+  const controller = new AbortController();
+  const hold = await f.run([...send, ...key], () => failure(500));
+  expect(hold.exit).toBe(6);
+  const realLock = f.file() + ".lock";
+  await f.run(["replay", "drop", "first"], () => Response.json({}));
+  writeFileSync(realLock, String(process.pid) + "\n");
+  setTimeout(() => {
+    controller.abort();
+    rmSync(realLock, { force: true });
+  }, 15);
+  const res = await f.run([...send, ...key], () => Response.json({ id }), {
+    deps: { signal: controller.signal },
+  });
+  expect(res.exit).toBe(130);
+  expect(f.calls).toHaveLength(1);
+  expect(f.files()).toEqual([]);
+  expect(res.stderr).not.toContain("Outcome unknown");
+  expect(JSON.parse(res.stdout).error.details).toBeUndefined();
+});

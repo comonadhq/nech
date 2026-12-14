@@ -385,6 +385,12 @@ async function createRecord(
   try {
     mkdirSync(session.replayDir, { recursive: true, mode: 0o700 });
     return await locked(path, async () => {
+      if (session.signal.aborted) {
+        return {
+          ok: false,
+          error: { kind: "interrupted", idempotencyKey: null },
+        };
+      }
       let fd: number;
       try {
         fd = openSync(path.replayFile, "wx", 0o600);
@@ -613,6 +619,13 @@ async function request(
       if (!signal.aborted) throw error;
     }
   }
+  if (attempts === 0 && !hadAmbiguousAttempt) {
+    if (record) await removeOwn(record, session);
+    return {
+      ok: false,
+      error: { kind: "interrupted", idempotencyKey: null },
+    };
+  }
   return unresolved({ kind: "interrupted", idempotencyKey });
 }
 export async function sendWithRetry(
@@ -627,6 +640,12 @@ export async function sendWithRetry(
     serialized,
   );
   if (field) return { ok: false, error: { kind: "secret", field } };
+  if (session.signal.aborted) {
+    return {
+      ok: false,
+      error: { kind: "interrupted", idempotencyKey: null },
+    };
+  }
   const created = op.idempotencyKey
     ? await createRecord(op, serialized, session)
     : undefined;
