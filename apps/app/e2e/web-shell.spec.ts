@@ -2371,6 +2371,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const initialStaleShell = bobPage.waitForResponse(
         (res) =>
           res.url().includes(`/api/workspaces/${fixture.wsASlug}/shell`) &&
+          res.url().includes(`conversationId=${staleConvId}`) &&
           res.status() === 200,
       );
       await bobPage.goto(`/w/${fixture.wsASlug}/channels/${staleReadSlug}`);
@@ -2593,6 +2594,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const eveInitialShellLoaded = evePage.waitForResponse(
         (res) =>
           res.url().includes(`/api/workspaces/${fixture.wsASlug}/shell`) &&
+          res.url().includes("strict=1") &&
           res.status() === 200,
       );
 
