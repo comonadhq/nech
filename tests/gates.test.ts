@@ -202,38 +202,37 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] [control:b15-proof-execution] B15 spec-links matrix and ChangeProof reference existing files, all 21 plan criteria, 39 invariants, 47 negatives, and real exported symbols while B14 brief is retired", () => {
-    const linksPath = join(REPO_ROOT, ".astack", "b15-s1-links.json");
-    const proofPath = join(REPO_ROOT, ".astack", "proof", "b15-s1.json");
+  test("[control:spec-trace-valid] [control:b16-proof-execution] B16 spec-links matrix and ChangeProof reference existing files, all 24 plan criteria, 35 invariants, 45 negatives, 15 regression exemptions, and real exported symbols while B15 brief is retired", () => {
+    const linksPath = join(REPO_ROOT, ".astack", "b16-s1-links.json");
+    const proofPath = join(REPO_ROOT, ".astack", "proof", "b16-s1.json");
     const planPath = join(
       REPO_ROOT,
       "docs",
       "plans",
       "nech-release-one",
-      "B15.md",
+      "B16.md",
     );
     expect(existsSync(linksPath)).toBe(true);
     expect(existsSync(proofPath)).toBe(true);
     expect(existsSync(planPath)).toBe(true);
-    expect(
-      existsSync(
-        join(REPO_ROOT, "docs", "plans", "nech-release-one", "B14.md"),
-      ),
-    ).toBe(false);
-    expect(existsSync(join(REPO_ROOT, ".astack", "proof", "b14-s1.json"))).toBe(
-      false,
-    );
-    expect(existsSync(join(REPO_ROOT, ".astack", "b14-s1-links.json"))).toBe(
-      false,
-    );
+    for (const retired of [
+      join(REPO_ROOT, "docs", "plans", "nech-release-one", "B15.md"),
+      join(REPO_ROOT, ".astack", "proof", "b15-s1.json"),
+      join(REPO_ROOT, ".astack", "b15-s1-links.json"),
+      join(REPO_ROOT, "docs", "plans", "nech-release-one", "B14.md"),
+      join(REPO_ROOT, ".astack", "proof", "b14-s1.json"),
+      join(REPO_ROOT, ".astack", "b14-s1-links.json"),
+    ]) {
+      expect(existsSync(retired)).toBe(false);
+    }
 
     const planText = readFileSync(planPath, "utf8");
     const planCriteria = new Set<string>(
-      [...planText.matchAll(/\[criterion:([A-Z0-9-]+)\]/g)].map(
+      [...planText.matchAll(/\[criterion:(B16-[A-Z0-9-]+)\]/g)].map(
         (m) => m[1] ?? "",
       ),
     );
-    expect(planCriteria.size).toBe(21);
+    expect(planCriteria.size).toBe(24);
 
     const linksRaw: unknown = JSON.parse(readFileSync(linksPath, "utf8"));
     const proofRaw: unknown = JSON.parse(readFileSync(proofPath, "utf8"));
@@ -246,7 +245,9 @@ describe("PR CI workflow security and pin invariants", () => {
         Array.isArray(linksRaw.tests) &&
         "links" in linksRaw &&
         Array.isArray(linksRaw.links) &&
-        linksRaw.links.length >= 21,
+        "exemptions" in linksRaw &&
+        Array.isArray(linksRaw.exemptions) &&
+        linksRaw.links.length >= 24,
     ).toBe(true);
     if (
       typeof linksRaw === "object" &&
@@ -256,19 +257,27 @@ describe("PR CI workflow security and pin invariants", () => {
       "tests" in linksRaw &&
       Array.isArray(linksRaw.tests) &&
       "links" in linksRaw &&
-      Array.isArray(linksRaw.links)
+      Array.isArray(linksRaw.links) &&
+      "exemptions" in linksRaw &&
+      Array.isArray(linksRaw.exemptions)
     ) {
+      const testFiles: string[] = [];
       for (const file of [...linksRaw.specs, ...linksRaw.tests]) {
         expect(typeof file).toBe("string");
         if (typeof file === "string") {
           expect(existsSync(join(REPO_ROOT, file))).toBe(true);
         }
       }
-      const testCorpus = linksRaw.tests
-        .filter((f): f is string => typeof f === "string")
-        .map((f) => readFileSync(join(REPO_ROOT, f), "utf8"))
-        .join("\n");
+      const perFileText = new Map<string, string>();
+      for (const file of linksRaw.tests) {
+        if (typeof file === "string") {
+          testFiles.push(file);
+          perFileText.set(file, readFileSync(join(REPO_ROOT, file), "utf8"));
+        }
+      }
+      const testCorpus = [...perFileText.values()].join("\n");
       const linkedCriteria = new Set<string>();
+      const linkedControlIds = new Set<string>();
       for (const link of linksRaw.links) {
         if (
           typeof link === "object" &&
@@ -282,7 +291,13 @@ describe("PR CI workflow security and pin invariants", () => {
           for (const controlId of link.controls) {
             expect(typeof controlId).toBe("string");
             if (typeof controlId === "string") {
-              expect(testCorpus).toContain(`[${"control"}:${controlId}]`);
+              linkedControlIds.add(controlId);
+              const marker = `[${"control"}:${controlId}]`;
+              expect(testCorpus).toContain(marker);
+              const hosts = testFiles.filter((file) =>
+                (perFileText.get(file) ?? "").includes(marker),
+              );
+              expect(hosts.length).toBe(1);
             }
           }
         }
@@ -291,95 +306,233 @@ describe("PR CI workflow security and pin invariants", () => {
         expect(linkedCriteria.has(criterion)).toBe(true);
       }
 
-      const linkedControlIds = new Set<string>();
-      for (const link of linksRaw.links) {
-        if (
-          typeof link === "object" &&
-          link !== null &&
-          "controls" in link &&
-          Array.isArray(link.controls)
-        ) {
-          for (const controlId of link.controls) {
-            if (typeof controlId === "string") {
-              linkedControlIds.add(controlId);
-            }
-          }
-        }
-      }
       const planPropIds = [
         ...planText.matchAll(/check:\s*prop\s+([a-z0-9-]+)/g),
       ].map((m) => m[1] ?? "");
-      expect(planPropIds.length).toBeGreaterThanOrEqual(5);
+      expect(planPropIds).toEqual([
+        "b16-mention-linkify",
+        "b16-latest-request-guard",
+        "b16-cli-retry",
+        "b16-cli-watch",
+        "b16-cli-lease",
+        "b16-cli-redaction",
+      ]);
       for (const propId of planPropIds) {
         expect(linkedControlIds.has(propId)).toBe(true);
         expect(testCorpus).toContain(`[${"control"}:${propId}]`);
       }
-    }
-    expect(
-      typeof proofRaw === "object" &&
-        proofRaw !== null &&
-        "change" in proofRaw &&
-        proofRaw.change === "b15-s1" &&
-        "domain" in proofRaw &&
-        typeof proofRaw.domain === "object" &&
-        proofRaw.domain !== null &&
-        "context" in proofRaw.domain &&
-        proofRaw.domain.context === "Nech" &&
-        "controls" in proofRaw.domain &&
-        typeof proofRaw.domain.controls === "object" &&
-        proofRaw.domain.controls !== null &&
-        "criteria" in proofRaw.domain.controls &&
-        Array.isArray(proofRaw.domain.controls.criteria) &&
-        proofRaw.domain.controls.criteria.length === planCriteria.size &&
-        "model" in proofRaw &&
-        typeof proofRaw.model === "object" &&
-        proofRaw.model !== null &&
-        "module" in proofRaw.model &&
-        typeof proofRaw.model.module === "string" &&
-        existsSync(join(REPO_ROOT, proofRaw.model.module)) &&
-        "config" in proofRaw.model &&
-        typeof proofRaw.model.config === "string" &&
-        existsSync(join(REPO_ROOT, proofRaw.model.config)) &&
-        "invariants" in proofRaw.model &&
-        Array.isArray(proofRaw.model.invariants) &&
-        proofRaw.model.invariants.length === 39 &&
-        "negative" in proofRaw &&
-        Array.isArray(proofRaw.negative) &&
-        proofRaw.negative.length === 47,
-    ).toBe(true);
 
-    if (
-      typeof proofRaw === "object" &&
-      proofRaw !== null &&
-      "category" in proofRaw &&
-      typeof proofRaw.category === "object" &&
-      proofRaw.category !== null
-    ) {
-      const objects =
-        "objects" in proofRaw.category &&
-        Array.isArray(proofRaw.category.objects)
-          ? proofRaw.category.objects
-          : [];
-      const arrows =
-        "arrows" in proofRaw.category && Array.isArray(proofRaw.category.arrows)
-          ? proofRaw.category.arrows
-          : [];
-      for (const item of [...objects, ...arrows]) {
+      const sharedHosts = [
+        "tests/gates.test.ts",
+        "tests/import-boundary.test.ts",
+        "tests/licenses.test.ts",
+      ];
+      const sharedCorpus = sharedHosts
+        .map((file) => perFileText.get(file) ?? "")
+        .join("\n");
+      const expectedExemptions = [
+        "b08-egress-guard",
+        "b14-sources-single-reader",
+        "b15-handoff-memories-single-reader",
+        "b15-memory-sources-single-reader",
+        "ci-workflow-least-privilege",
+        "gates-run-all-legs",
+        "import-boundary",
+        "import-boundary-negative",
+        "license-edge-fail-closed",
+        "license-gate-blocks-copyleft",
+        "license-notice-freshness",
+        "license-spdx-expressions",
+        "spec-trace-valid",
+        "web-ci-gate",
+        "web-e2e-lifecycle",
+      ];
+      const actualExemptions: string[] = [];
+      for (const entry of linksRaw.exemptions) {
+        expect(
+          typeof entry === "object" &&
+            entry !== null &&
+            "kind" in entry &&
+            entry.kind === "regression" &&
+            "control" in entry &&
+            typeof entry.control === "string",
+        ).toBe(true);
         if (
-          typeof item === "object" &&
-          item !== null &&
-          "link" in item &&
-          typeof item.link === "object" &&
-          item.link !== null &&
-          "path" in item.link &&
-          typeof item.link.path === "string" &&
-          "symbol" in item.link &&
-          typeof item.link.symbol === "string"
+          typeof entry === "object" &&
+          entry !== null &&
+          "control" in entry &&
+          typeof entry.control === "string"
         ) {
-          const source = readFileSync(join(REPO_ROOT, item.link.path), "utf8");
-          expect(source).toContain(item.link.symbol);
+          actualExemptions.push(entry.control);
+          expect(sharedCorpus).toContain(`[${"control"}:${entry.control}]`);
         }
       }
+      expect([...actualExemptions].sort()).toEqual(expectedExemptions);
+    }
+
+    const isRecord = (v: unknown): v is Record<string, unknown> =>
+      typeof v === "object" && v !== null && !Array.isArray(v);
+    expect(isRecord(proofRaw)).toBe(true);
+    if (!isRecord(proofRaw)) return;
+
+    expect(proofRaw.change).toBe("b16-s1");
+    expect(isRecord(proofRaw.domain)).toBe(true);
+    expect(isRecord(proofRaw.model)).toBe(true);
+    expect(isRecord(proofRaw.category)).toBe(true);
+    expect(isRecord(proofRaw.abstraction)).toBe(true);
+    expect(Array.isArray(proofRaw.negative)).toBe(true);
+    if (
+      !isRecord(proofRaw.domain) ||
+      !isRecord(proofRaw.model) ||
+      !isRecord(proofRaw.category) ||
+      !isRecord(proofRaw.abstraction) ||
+      !Array.isArray(proofRaw.negative)
+    ) {
+      return;
+    }
+
+    expect(proofRaw.domain.context).toBe("Nech");
+    expect(proofRaw.domain.aggregate).toEqual({
+      path: "packages/contracts/src/mentions.ts",
+      symbol: "InlineMentionScan",
+    });
+    expect(
+      Array.isArray(proofRaw.domain.invariants) &&
+        proofRaw.domain.invariants.length === 16,
+    ).toBe(true);
+    expect(
+      isRecord(proofRaw.domain.controls) &&
+        Array.isArray(proofRaw.domain.controls.criteria) &&
+        proofRaw.domain.controls.criteria.length === 24,
+    ).toBe(true);
+
+    expect(proofRaw.model.module).toBe("formal/B16SurfaceCli.tla");
+    expect(proofRaw.model.config).toBe("formal/B16SurfaceCli.cfg");
+    expect(existsSync(join(REPO_ROOT, "formal", "B16SurfaceCli.tla"))).toBe(
+      true,
+    );
+    expect(existsSync(join(REPO_ROOT, "formal", "B16SurfaceCli.cfg"))).toBe(
+      true,
+    );
+    const modelInvariants = Array.isArray(proofRaw.model.invariants)
+      ? proofRaw.model.invariants.filter(
+          (item): item is string => typeof item === "string",
+        )
+      : [];
+    expect(modelInvariants.length).toBe(35);
+    const modelInvariantSet = new Set(modelInvariants);
+
+    if (Array.isArray(proofRaw.domain.invariants)) {
+      for (const inv of proofRaw.domain.invariants) {
+        expect(
+          isRecord(inv) &&
+            typeof inv.modelRef === "string" &&
+            modelInvariantSet.has(inv.modelRef),
+        ).toBe(true);
+      }
+    }
+
+    expect(proofRaw.negative.length).toBe(45);
+    let witnessCount = 0;
+    let defectCount = 0;
+    for (const item of proofRaw.negative) {
+      expect(
+        isRecord(item) &&
+          isRecord(item.expect) &&
+          typeof item.expect.name === "string" &&
+          modelInvariantSet.has(item.expect.name),
+      ).toBe(true);
+      if (isRecord(item) && typeof item.action === "string") {
+        if (item.action === "Arm") witnessCount += 1;
+        else defectCount += 1;
+      }
+    }
+    expect(defectCount).toBe(35);
+    expect(witnessCount).toBe(10);
+
+    expect(
+      isRecord(proofRaw.category.carrier) &&
+        proofRaw.category.carrier.kind === "pure",
+    ).toBe(true);
+    const composites = Array.isArray(proofRaw.category.composites)
+      ? proofRaw.category.composites
+      : [];
+    expect(composites.length).toBe(2);
+    for (const composite of composites) {
+      expect(isRecord(composite) && composite.op === "o").toBe(true);
+    }
+
+    const categoryTestText = readFileSync(
+      join(REPO_ROOT, "tests", "b16-category.test.ts"),
+      "utf8",
+    );
+    const laws = Array.isArray(proofRaw.category.laws)
+      ? proofRaw.category.laws
+      : [];
+    expect(
+      laws.map((entry) =>
+        isRecord(entry) && typeof entry.law === "string" ? entry.law : "",
+      ),
+    ).toEqual(["id-left", "id-right", "assoc"]);
+    for (const entry of laws) {
+      expect(
+        isRecord(entry) &&
+          typeof entry.witness === "string" &&
+          entry.witness.startsWith("control:") &&
+          categoryTestText.includes(`[${entry.witness}]`),
+      ).toBe(true);
+    }
+
+    const typedWitnessPath =
+      typeof proofRaw.category.typedWitness === "string"
+        ? proofRaw.category.typedWitness
+        : "";
+    expect(typedWitnessPath).toBe("tests/b16-category.test-d.ts");
+    const typedWitnessText = readFileSync(
+      join(REPO_ROOT, typedWitnessPath),
+      "utf8",
+    );
+
+    const objects = Array.isArray(proofRaw.category.objects)
+      ? proofRaw.category.objects
+      : [];
+    const arrows = Array.isArray(proofRaw.category.arrows)
+      ? proofRaw.category.arrows
+      : [];
+    const relation = Array.isArray(proofRaw.abstraction.relation)
+      ? proofRaw.abstraction.relation
+      : [];
+
+    for (const arrow of arrows) {
+      if (isRecord(arrow) && typeof arrow.name === "string") {
+        expect(typedWitnessText).toContain(arrow.name);
+      }
+    }
+
+    const checkSymbolLink = (link: unknown) => {
+      expect(
+        isRecord(link) &&
+          typeof link.path === "string" &&
+          typeof link.symbol === "string",
+      ).toBe(true);
+      if (
+        isRecord(link) &&
+        typeof link.path === "string" &&
+        typeof link.symbol === "string"
+      ) {
+        const fullPath = join(REPO_ROOT, link.path);
+        expect(existsSync(fullPath)).toBe(true);
+        expect(readFileSync(fullPath, "utf8")).toContain(link.symbol);
+      }
+    };
+
+    for (const item of [...objects, ...arrows]) {
+      expect(isRecord(item)).toBe(true);
+      if (isRecord(item)) checkSymbolLink(item.link);
+    }
+    for (const item of relation) {
+      expect(isRecord(item)).toBe(true);
+      if (isRecord(item)) checkSymbolLink(item.concrete);
     }
   });
 });

@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B16.md"],
+  "tests": [
+    "packages/db/tests/b16-shell-projection.test.ts",
+    "packages/runtime/tests/b16-delivery-golden.test.ts",
+    "packages/runtime/tests/b16-read-snapshot.test.ts",
+    "apps/api/tests/b16-doors.test.ts",
+    "packages/contracts/tests/mentions.test.ts",
+    "packages/db/tests/b16-mention-conformance.test.ts",
+    "apps/app/tests/m5-web.test.ts",
+    "apps/app/e2e/b16-threads.spec.ts",
+    "apps/app/e2e/b16-quick-switcher.spec.ts",
+    "apps/app/e2e/b16-agents-knowledge.spec.ts",
+    "apps/app/e2e/b16-pool-claims.spec.ts",
+    "apps/app/e2e/b16-memory.spec.ts",
+    "tests/import-boundary.test.ts",
+    "tests/licenses.test.ts",
+    "packages/sdk/cli/tests/config.test.ts",
+    "packages/sdk/cli/tests/cli.test.ts",
+    "packages/sdk/cli/tests/sse.test.ts",
+    "apps/api/tests/cli-openapi-conformance.test.ts",
+    "apps/api/tests/cli-wire-golden.test.ts",
+    "tooling/sdk-pack-smoke.ts",
+    "apps/api/tests/m5-b16-cli-acceptance.test.ts",
+    "tests/b16-category.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B16-SHELL-PROJECTION-01",
+      "controls": [
+        "b16-shell-projection",
+        "b16-shell-no-discovery-leak",
+        "b16-delivery-golden"
+      ]
+    },
+    {
+      "criterion": "B16-WHOAMI-01",
+      "controls": ["b16-whoami"]
+    },
+    {
+      "criterion": "B16-MESSAGES-LIST-01",
+      "controls": ["b16-messages-list", "b16-snapshot-race"]
+    },
+    {
+      "criterion": "B16-DOORS-PARITY-01",
+      "controls": ["b16-doors-parity"]
+    },
+    {
+      "criterion": "B16-ZERO-MIGRATION-01",
+      "controls": ["b16-zero-migration"]
+    },
+    {
+      "criterion": "B16-MENTION-PARSER-01",
+      "controls": ["b16-mention-vectors", "b16-mention-conformance"]
+    },
+    {
+      "criterion": "B16-MENTION-LINK-01",
+      "controls": ["b16-mention-linkify"]
+    },
+    {
+      "criterion": "B16-ERROR-DETAILS-01",
+      "controls": ["b16-error-details"]
+    },
+    {
+      "criterion": "B16-STALE-GUARD-01",
+      "controls": ["b16-latest-request-guard"]
+    },
+    {
+      "criterion": "B16-UI-SDK-01",
+      "controls": ["b16-ui-sdk"]
+    },
+    {
+      "criterion": "B16-CHROME-01",
+      "controls": ["b16-chrome", "b16-plan-refresh"]
+    },
+    {
+      "criterion": "B16-THREADS-UI-01",
+      "controls": ["b16-threads-ui"]
+    },
+    {
+      "criterion": "B16-QUICK-SWITCHER-01",
+      "controls": ["b16-quick-switcher"]
+    },
+    {
+      "criterion": "B16-AGENTS-UI-01",
+      "controls": ["b16-agents-ui"]
+    },
+    {
+      "criterion": "B16-POOL-CLAIMS-UI-01",
+      "controls": ["b16-pool-claims-ui"]
+    },
+    {
+      "criterion": "B16-KNOWLEDGE-UI-01",
+      "controls": ["b16-knowledge-ui", "b16-bff-contracts"]
+    },
+    {
+      "criterion": "B16-MEMORY-UI-01",
+      "controls": ["b16-memory-ui"]
+    },
+    {
+      "criterion": "B16-CLI-MIT-01",
+      "controls": ["b16-sdk-mit-imports", "b16-sdk-mit-licenses"]
+    },
+    {
+      "criterion": "B16-CLI-AUTH-01",
+      "controls": ["b16-cli-auth", "b16-cli-redaction"]
+    },
+    {
+      "criterion": "B16-CLI-CONTRACT-01",
+      "controls": [
+        "b16-cli-exit-codes",
+        "b16-cli-retry",
+        "b16-cli-lease",
+        "b16-cli-lookups",
+        "b16-cli-openapi",
+        "b16-cli-wire-golden",
+        "b16-cli-memory-update",
+        "b16-cli-source-scopes"
+      ]
+    },
+    {
+      "criterion": "B16-CLI-WATCH-01",
+      "controls": ["b16-cli-watch"]
+    },
+    {
+      "criterion": "B16-CLI-PACK-01",
+      "controls": ["b16-cli-pack"]
+    },
+    {
+      "criterion": "B16-M5-ACCEPTANCE-01",
+      "controls": ["b16-m5-acceptance"]
+    },
+    {
+      "criterion": "B16-PROOF-EXECUTION-01",
+      "controls": [
+        "b16-proof-execution",
+        "b16-category-id-left",
+        "b16-category-id-right",
+        "b16-category-assoc"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b08-egress-guard",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/import-boundary.test.ts."
+    },
+    {
+      "control": "b14-sources-single-reader",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/import-boundary.test.ts."
+    },
+    {
+      "control": "b15-handoff-memories-single-reader",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/import-boundary.test.ts."
+    },
+    {
+      "control": "b15-memory-sources-single-reader",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/import-boundary.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "import-boundary",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/import-boundary.test.ts."
+    },
+    {
+      "control": "import-boundary-negative",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/import-boundary.test.ts."
+    },
+    {
+      "control": "license-edge-fail-closed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/licenses.test.ts."
+    },
+    {
+      "control": "license-gate-blocks-copyleft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/licenses.test.ts."
+    },
+    {
+      "control": "license-notice-freshness",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/licenses.test.ts."
+    },
+    {
+      "control": "license-spdx-expressions",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/licenses.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}
