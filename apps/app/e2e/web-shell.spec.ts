@@ -396,7 +396,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const uniqueMessage = `Live browser round trip ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #engineering").fill(uniqueMessage);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText(uniqueMessage)).toBeVisible();
+    await expect(
+      page.getByTestId("message-body").filter({ hasText: uniqueMessage }),
+    ).toBeVisible();
 
     const authWorkspaceRes = await page.goto(
       `/w/${fixture.wsASlug}/channels/engineering`,
@@ -1012,7 +1014,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const opsMsg = `Joined ops channel ${randomUUID().slice(0, 8)}`;
       await memberPage.getByLabel("Message #ops-readiness").fill(opsMsg);
       await memberPage.getByRole("button", { name: "Send message" }).click();
-      await expect(memberPage.getByText(opsMsg)).toBeVisible();
+      await expect(
+        memberPage.getByTestId("message-body").filter({ hasText: opsMsg }),
+      ).toBeVisible();
 
       await ownerPage.reload();
       await ownerPage
@@ -1030,7 +1034,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const dmMsg = `Private 1-to-1 DM ${randomUUID().slice(0, 8)}`;
       await ownerPage.getByLabel(/Message Dave Teammate/i).fill(dmMsg);
       await ownerPage.getByRole("button", { name: "Send message" }).click();
-      await expect(ownerPage.getByText(dmMsg)).toBeVisible();
+      await expect(
+        ownerPage.getByTestId("message-body").filter({ hasText: dmMsg }),
+      ).toBeVisible();
       await assertZeroSevereAxeViolations(ownerPage, "canonical DM route");
       await maybeCaptureScreenshot(ownerPage, "10-direct-message.png");
 
@@ -1383,7 +1389,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel(`Message #${secretSlug}`)
         .fill(`Private founders note ${privateSecretToken}`);
       await alicePage.getByRole("button", { name: "Send message" }).click();
-      await expect(alicePage.getByText(privateSecretToken)).toBeVisible();
+      await expect(
+        alicePage
+          .getByTestId("message-body")
+          .filter({ hasText: privateSecretToken }),
+      ).toBeVisible();
 
       await signInAs(
         bobPage,
@@ -1413,7 +1423,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .pressSequentially("Launch plan " + rootToken + " for @bob");
       await alicePage.getByRole("option", { name: /bob-colleague/i }).click();
       await alicePage.getByRole("button", { name: "Send message" }).click();
-      await expect(alicePage.getByText(rootToken)).toBeVisible();
+      await expect(
+        alicePage.getByTestId("message-body").filter({ hasText: rootToken }),
+      ).toBeVisible();
       await expect(
         alicePage
           .getByTestId("mention-link")
@@ -1440,7 +1452,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("button", { name: "Send reply" })
         .click();
       await expect(
-        aliceInitialDrawer.getByText(initialThreadReplyToken),
+        aliceInitialDrawer
+          .getByTestId("thread-message-body")
+          .filter({ hasText: initialThreadReplyToken }),
       ).toBeVisible();
       await aliceInitialDrawer
         .getByRole("button", { name: "Close thread" })
@@ -1512,7 +1526,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel(`Message #${collabSlug}`)
         .fill(`Second root ${secondRootToken}`);
       await bobPage.getByRole("button", { name: "Send message" }).click();
-      await expect(bobPage.getByText(secondRootToken)).toBeVisible();
+      await expect(
+        bobPage
+          .getByTestId("message-body")
+          .filter({ hasText: secondRootToken }),
+      ).toBeVisible();
 
       const rootCardBob = bobPage
         .getByTestId("message-feed")
@@ -1637,7 +1655,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         `Thread only note ${threadOnlyToken}`,
       );
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
-      await expect(threadDrawer.getByText(threadOnlyToken)).toBeVisible();
+      await expect(
+        threadDrawer
+          .getByTestId("thread-message-body")
+          .filter({ hasText: threadOnlyToken }),
+      ).toBeVisible();
       await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
       expect(reopenRetryKeys.length).toBe(2);
       expect(reopenRetryKeys[0]).toBe(reopenRetryKeys[1]);
@@ -1691,7 +1713,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await threadDrawer.getByLabel("Also send to channel").click();
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
       await expect(
-        threadDrawer.getByText(broadcastToken).first(),
+        threadDrawer
+          .getByTestId("thread-message-body")
+          .filter({ hasText: broadcastToken })
+          .first(),
       ).toBeVisible();
       await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
       expect(capturedReplyKeys.length).toBe(2);
@@ -1801,7 +1826,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel(`Message #${collabSlug}`)
         .fill(`Sync ${syncTriggerToken}`);
       await alicePage.getByRole("button", { name: "Send message" }).click();
-      await expect(alicePage.getByText(syncTriggerToken)).toBeVisible();
+      await expect(
+        alicePage
+          .getByTestId("message-body")
+          .filter({ hasText: syncTriggerToken }),
+      ).toBeVisible();
 
       let capturedStaleExpectedRev: number | undefined;
       await alicePage.route(
@@ -1991,7 +2020,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const dmRootText = `DM thread root ${suffix}`;
       await alicePage.getByLabel(/Message Bob Colleague/i).fill(dmRootText);
       await alicePage.getByRole("button", { name: "Send message" }).click();
-      await expect(alicePage.getByText(dmRootText)).toBeVisible();
+      await expect(
+        alicePage.getByTestId("message-body").filter({ hasText: dmRootText }),
+      ).toBeVisible();
       const dmRootCard = alicePage
         .getByTestId("message-feed")
         .getByTestId("message-item")
@@ -2614,7 +2645,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const gapMessage = `Initial connect gap ${suffix}`;
       await alicePage.getByLabel(composerLabel).fill(gapMessage);
       await alicePage.getByRole("button", { name: "Send message" }).click();
-      await expect(alicePage.getByText(gapMessage)).toBeVisible({
+      await expect(
+        alicePage.getByTestId("message-body").filter({ hasText: gapMessage }),
+      ).toBeVisible({
         timeout: 10_000,
       });
       releaseEveInitialTicket.resolve();
@@ -2974,7 +3007,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const postRevokeSecret = `POST_REVOKE_SECRET_${suffix}`;
       await alicePage.getByLabel(renamedComposerLabel).fill(postRevokeSecret);
       await alicePage.getByRole("button", { name: "Send message" }).click();
-      await expect(alicePage.getByText(postRevokeSecret)).toBeVisible({
+      await expect(
+        alicePage
+          .getByTestId("message-body")
+          .filter({ hasText: postRevokeSecret }),
+      ).toBeVisible({
         timeout: 10_000,
       });
 
@@ -3177,7 +3214,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel("Reply in thread")
         .fill(`Fresh reply 102 ${repA102Token}`);
       await drawer.getByRole("button", { name: "Send reply" }).click();
-      await expect(drawer.getByText(repA102Token)).toBeVisible({
+      await expect(
+        drawer
+          .getByTestId("thread-message-body")
+          .filter({ hasText: repA102Token }),
+      ).toBeVisible({
         timeout: 10_000,
       });
       await expect(drawer.getByTestId("thread-load-more-error")).toHaveCount(0);
