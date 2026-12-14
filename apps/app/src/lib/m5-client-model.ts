@@ -1050,20 +1050,38 @@ export function syncUntouchedMemorySources<
   return { ...draft, sources: next };
 }
 
+export function reconcileMemoryDraftSources<
+  T extends {
+    readonly sources: readonly MemorySourceInput[];
+    readonly sourcesEdited: boolean;
+  },
+>(
+  draft: T,
+  latestSources: readonly Dto.MemorySourceViewDto[],
+  unavailable: boolean,
+): T {
+  if (unavailable) return draft;
+  if (latestSources.some((source) => source.redacted)) {
+    return draft.sourcesEdited || draft.sources.length > 0
+      ? { ...draft, sourcesEdited: false, sources: [] }
+      : draft;
+  }
+  return syncUntouchedMemorySources(draft, latestSources);
+}
+
 export function refreshMemoryDraft(
   draft: MemoryEditDraft,
   latest: Dto.MemoryRecordDto,
   latestSources: readonly Dto.MemorySourceViewDto[],
   event: "open" | "conflict" | "realtime",
+  unavailable = false,
 ) {
   const hiddenSourceCount = latestSources.filter(
     (source) => source.redacted,
   ).length;
   const sourcesLocked = hiddenSourceCount > 0;
   return {
-    draft: sourcesLocked
-      ? { ...draft, sourcesEdited: false, sources: [] }
-      : syncUntouchedMemorySources(draft, latestSources),
+    draft: reconcileMemoryDraftSources(draft, latestSources, unavailable),
     sourcesLocked,
     hiddenSourceCount,
     needsReview:

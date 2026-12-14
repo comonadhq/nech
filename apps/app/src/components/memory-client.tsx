@@ -292,18 +292,10 @@ function MemoryEditor({
     unavailable ||
     (replacing && !target);
   React.useLayoutEffect(() => {
-    if (hidden || unavailable) {
-      setDraft((previous) =>
-        previous.sourcesEdited || previous.sources.length
-          ? { ...previous, sourcesEdited: false, sources: [] }
-          : previous,
-      );
-      return;
-    }
     setDraft((previous) =>
-      model.syncUntouchedMemorySources(previous, latestSources),
+      model.reconcileMemoryDraftSources(previous, latestSources, unavailable),
     );
-  }, [hidden, unavailable, latestSources]);
+  }, [unavailable, latestSources]);
   async function save() {
     if (blocked) return;
     const optionalNote = note.trim() ? { note } : {};
@@ -423,7 +415,27 @@ function MemoryEditor({
           </Button>
         </div>
       ) : null}
-      {unavailable ? <p>Your draft remains available to copy.</p> : null}
+      {unavailable ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p>Your draft remains available to copy.</p>
+          <Button
+            variant="secondary"
+            disabled={recovering}
+            onClick={() =>
+              void (async () => {
+                setRecovering(true);
+                try {
+                  await reload();
+                } finally {
+                  setRecovering(false);
+                }
+              })()
+            }
+          >
+            Retry reload
+          </Button>
+        </div>
+      ) : null}
       {action === "resolve" ? (
         <Choice
           label="Resolution"

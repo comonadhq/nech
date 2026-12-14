@@ -1951,3 +1951,63 @@ test("untouched memory draft sources stay synced when hidden sources become visi
     afterUserAdd,
   );
 });
+
+test("transient memory reload failure preserves edited draft sources until hidden sources are observed", () => {
+  const srcA: MemorySourceViewDto = {
+    index: 0,
+    kind: "url",
+    url: "https://example.com/a",
+    redacted: false,
+    verified: false,
+  };
+  const srcB: MemorySourceViewDto = {
+    index: 1,
+    kind: "url",
+    url: "https://example.com/b",
+    redacted: false,
+    verified: false,
+  };
+  const hiddenSource: MemorySourceViewDto = {
+    index: 1,
+    redacted: true,
+    reason: "access_lost",
+  };
+  const editedDraft: m5.MemoryEditDraft = {
+    action: "update",
+    expectedVersion: 1,
+    idempotencyKey: "k-unavail-1",
+    title: "Policy",
+    summary: null,
+    body: "Body",
+    tags: [],
+    knowledgeDomains: [],
+    sources: [{ kind: "url", url: "https://example.com/a" }],
+    sourcesEdited: true,
+  };
+  const duringOutage = m5.reconcileMemoryDraftSources(
+    editedDraft,
+    [srcA, srcB],
+    true,
+  );
+  expect(duringOutage).toBe(editedDraft);
+  expect(duringOutage.sourcesEdited).toBe(true);
+  expect(duringOutage.sources).toEqual([
+    { kind: "url", url: "https://example.com/a" },
+  ]);
+  const afterRecovery = m5.reconcileMemoryDraftSources(
+    duringOutage,
+    [srcA, srcB],
+    false,
+  );
+  expect(afterRecovery.sourcesEdited).toBe(true);
+  expect(m5.buildMemoryEditBody(afterRecovery, [srcA, srcB]).sources).toEqual([
+    { kind: "url", url: "https://example.com/a" },
+  ]);
+  const afterHidden = m5.reconcileMemoryDraftSources(
+    afterRecovery,
+    [srcA, hiddenSource],
+    false,
+  );
+  expect(afterHidden.sourcesEdited).toBe(false);
+  expect(afterHidden.sources).toEqual([]);
+});
