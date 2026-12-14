@@ -227,7 +227,10 @@ export const PRINCIPAL_KIND_VALUES = [
 export const PrincipalKindSchema = Schema.Literals([...PRINCIPAL_KIND_VALUES]);
 export type PrincipalKind = (typeof PRINCIPAL_KIND_VALUES)[number];
 
-export const GetSelfProfileInputSchema = Schema.Struct({});
+export const GetSelfProfileInputSchema = Schema.Record(
+  Schema.String,
+  Schema.Never,
+);
 
 export const GetSelfProfileResponseSchema = Schema.Struct({
   workspaceId: UuidStringSchema,

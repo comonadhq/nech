@@ -353,6 +353,30 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
       "messages_list",
     );
 
+    const restExtra = await restGet(
+      "/v1/participants/me?unexpected=1",
+      headersFor(memWriteToken, wsId),
+    );
+    expect(restExtra.status).toBe(400);
+    const trpcExtra = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/trpc/participants.me?input=${encodeURIComponent(JSON.stringify({ unexpected: "1" }))}`,
+        { headers: headersFor(memWriteToken, wsId) },
+      ),
+    );
+    expect(trpcExtra.status).toBe(400);
+    const mcpExtra = await mcpCall(
+      headersFor(memWriteToken, wsId),
+      "tools/call",
+      { name: "whoami", arguments: { unexpected: "1" } },
+    );
+    expect(mcpExtra.status).toBe(200);
+    expect(
+      isRecord(mcpExtra.body) &&
+        isRecord(mcpExtra.body.result) &&
+        mcpExtra.body.result.isError === true,
+    ).toBe(true);
+
     const lookup = createPgCredentialLookupStore(rlsDb);
     const workspace = parseWorkspaceId(wsId);
     if (!workspace.ok) throw new Error("workspace id must parse");

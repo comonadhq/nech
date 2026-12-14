@@ -4067,7 +4067,7 @@ export interface GetParticipantResponseDto {
   };
 }
 
-export type GetSelfProfileInputDto = unknown;
+export type GetSelfProfileInputDto = Readonly<Record<string, unknown>>;
 
 export interface GetSelfProfileResponseDto {
   readonly credentialExpiresAt: string | null;
