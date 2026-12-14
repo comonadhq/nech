@@ -1,0 +1,1006 @@
+import { describe, expect, test } from "bun:test";
+import type { MessageMentionDto } from "@nech/contracts";
+import * as ui from "@nech/ui";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as m5 from "../src/lib/m5-client-model";
+import {
+  segmentMessageText,
+  unlinkedMentionChips,
+  renderMessageMentions,
+} from "../src/lib/mention-render";
+import {
+  bindCursor,
+  createLatestRequestGuard,
+  mergePaginatedItems,
+  resolveCursorForFilter,
+} from "../src/lib/list-sync";
+import { listWorkspaces } from "../src/lib/api-client";
+import { relayApiResult } from "../src/lib/route-helpers";
+import {
+  formatUtcDateTime,
+  formatUtcTime,
+  initialsFor,
+  readApiErrorDto,
+} from "../src/lib/shared";
+
+const aliceId = "11111111-1111-4111-8111-111111111111";
+const bobId = "22222222-2222-4222-8222-222222222222";
+const alice: MessageMentionDto = {
+  participantId: aliceId,
+  displayName: "Alice",
+  handle: "alice",
+  source: "inline",
+};
+const bob: MessageMentionDto = {
+  participantId: bobId,
+  displayName: "Bob",
+  handle: "bob",
+  source: "explicit",
+};
+const textBlock = (text: string) => ({ type: "text", text });
+const plain = (text: string) => ({ kind: "text", text }) as const;
+const link = (text: string, participantId: string, label: string) =>
+  ({ kind: "mention", text, participantId, label }) as const;
+
+describe("[control:b16-mention-linkify] only stored visible targets link", () => {
+  test("typed handles use the current stored holder, including a dual-stored swap", () => {
+    const blocks = [textBlock("Ask @ALICE, @bob.")];
+    expect(segmentMessageText({ blocks, mentions: [alice, bob] })).toEqual([
+      [
+        plain("Ask "),
+        link("@ALICE", aliceId, "@alice"),
+        plain(", "),
+        link("@bob", bobId, "@bob"),
+        plain("."),
+      ],
+    ]);
+    const renamed = { ...alice, handle: "bob" };
+    expect(segmentMessageText({ blocks, mentions: [renamed] })).toEqual([
+      [plain("Ask @ALICE, "), link("@bob", aliceId, "@bob"), plain(".")],
+    ]);
+    expect(
+      segmentMessageText({
+        blocks,
+        mentions: [renamed, { ...bob, handle: "alice" }],
+      }),
+    ).toEqual([
+      [
+        plain("Ask "),
+        link("@ALICE", bobId, "@alice"),
+        plain(", "),
+        link("@bob", aliceId, "@bob"),
+        plain("."),
+      ],
+    ]);
+  });
+  test("stored, hidden and unstored ids stay distinct across search hits and blocks", () => {
+    const idToken = `@[nech:p:${aliceId}]`;
+    const blocks = [
+      textBlock(idToken),
+      { type: "artefact_ref" },
+      textBlock("`@alice` @alice"),
+    ];
+    expect(renderMessageMentions({ blocks, mentions: [alice] })).toEqual([
+      [link(idToken, aliceId, "@alice")],
+      [],
+      [plain("`@alice` "), link("@alice", aliceId, "@alice")],
+    ]);
+    expect(
+      renderMessageMentions({ blocks, mentions: [{ ...alice, handle: null }] }),
+    ).toEqual([[plain("@Former Member")], [], [plain("`@alice` @alice")]]);
+    expect(renderMessageMentions({ blocks, mentions: [bob] })).toEqual([
+      [plain(idToken)],
+      [],
+      [plain("`@alice` @alice")],
+    ]);
+  });
+  test("the 51st token can link and only unlinked explicit mentions need chips", () => {
+    const prefix = Array.from({ length: 50 }, (_, i) => `@user${i} `).join("");
+    const blocks = [textBlock(prefix + "@alice")];
+    const mentions = [alice, bob];
+    const segments = segmentMessageText({ blocks, mentions });
+    expect(segments).toEqual([
+      [plain(prefix), link("@alice", aliceId, "@alice")],
+    ]);
+    expect(unlinkedMentionChips(mentions, segments)).toEqual([bob]);
+    expect(
+      unlinkedMentionChips(
+        mentions,
+        segmentMessageText({ blocks: [textBlock("@bob")], mentions }),
+      ),
+    ).toEqual([]);
+    expect(segmentMessageText({ blocks, mentions: [] })).toEqual([
+      [plain(prefix + "@alice")],
+    ]);
+  });
+});
+
+describe("[control:b16-latest-request-guard] current tickets and keyed lists", () => {
+  test("A then B then A rejects the old A even after a late response, and cancel stops the last ticket", () => {
+    const guard = createLatestRequestGuard();
+    const firstA = guard.begin();
+    const b = guard.begin();
+    const lastA = guard.begin();
+    expect(
+      [firstA, b, lastA].map((ticket) => [
+        ticket.signal.aborted,
+        ticket.isLatest(),
+      ]),
+    ).toEqual([
+      [true, false],
+      [true, false],
+      [false, true],
+    ]);
+    guard.cancel();
+    expect([lastA.signal.aborted, lastA.isLatest()]).toEqual([true, false]);
+    const bound = bindCursor("A", "cursor");
+    expect(resolveCursorForFilter(bound, "A")).toBe("cursor");
+    expect(resolveCursorForFilter(bound, "B")).toBeNull();
+    expect(bindCursor("A", null)).toBeNull();
+  });
+  test("overlapping pages replace in place and two messages in a thread stay separate", () => {
+    const a = [{ thread: "same", messageId: "1", body: "old" }];
+    const b = [{ thread: "same", messageId: "2", body: "two" }];
+    const c = [{ thread: "same", messageId: "1", body: "new" }];
+    const merge = (left: typeof a, right: typeof a) => [
+      ...mergePaginatedItems(left, right, (item) => item.messageId),
+    ];
+    expect(merge(merge(a, b), c)).toEqual([...c, ...b]);
+    expect(merge(a, merge(b, c))).toEqual([...c, ...b]);
+    expect(merge([], a)).toEqual(a);
+    expect(merge(a, [])).toEqual(a);
+    expect(merge(a, [...b, ...b])).toEqual([...a, ...b]);
+  });
+});
+
+describe("[control:b16-error-details] API to BFF to browser", () => {
+  const details = { memoryId: aliceId, currentVersion: 2 };
+  const conflict = {
+    code: "MEMORY_VERSION_CONFLICT",
+    message: "New version",
+    details,
+  } as const;
+  async function roundTrip(
+    status: number,
+    error: unknown,
+    headers?: Readonly<Record<string, string>>,
+  ) {
+    const original = globalThis.fetch;
+    try {
+      globalThis.fetch = Object.assign(
+        async () => Response.json({ error }, { status }),
+        { preconnect: original.preconnect },
+      );
+      const result = await listWorkspaces("test");
+      const response = relayApiResult(result, headers);
+      expect(response.status).toBe(status);
+      expect(response.headers.get("Cache-Control")).toBe(
+        "no-store, private, max-age=0",
+      );
+      for (const [key, value] of Object.entries(headers ?? {}))
+        expect(response.headers.get(key)).toBe(value);
+      const payload: unknown = await response.json();
+      return { result, payload, view: readApiErrorDto(payload) };
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+  test("valid conflict details cross both boundaries", async () => {
+    expect(await roundTrip(409, conflict)).toEqual({
+      result: { ok: false, status: 409, ...conflict },
+      payload: { error: conflict },
+      view: conflict,
+    });
+  });
+  test("malformed or missing details downgrade the conflict and keep the message", async () => {
+    const generic = { code: "CONFLICT", message: conflict.message } as const;
+    for (const bad of [
+      undefined,
+      null,
+      {},
+      { ...details, memoryId: "invalid" },
+      { ...details, currentVersion: 0 },
+      { ...details, currentVersion: 1.5 },
+      { ...details, extra: true },
+    ]) {
+      const error = { ...conflict, details: bad };
+      expect(readApiErrorDto({ error })).toEqual(generic);
+      expect(await roundTrip(409, error)).toEqual({
+        result: { ok: false, status: 409, ...generic },
+        payload: { error: generic },
+        view: generic,
+      });
+    }
+  });
+  test("ordinary failures never expose details and retain secret and ticket headers", async () => {
+    const denied = { code: "FORBIDDEN", message: "Access denied" } as const;
+    expect(
+      await roundTrip(
+        403,
+        { ...denied, details },
+        { "Referrer-Policy": "no-referrer" },
+      ),
+    ).toEqual({
+      result: { ok: false, status: 403, ...denied },
+      payload: { error: denied },
+      view: denied,
+    });
+    const limited = { code: "RATE_LIMITED", message: "Slow down" } as const;
+    expect(
+      (
+        await roundTrip(429, limited, {
+          "Retry-After": "60",
+          "Referrer-Policy": "no-referrer",
+        })
+      ).view,
+    ).toEqual(limited);
+    expect(
+      readApiErrorDto({ error: { code: "invalid", message: "test" } }),
+    ).toBeNull();
+  });
+  test("shared labels use UTC and preserve invalid input", () => {
+    expect(initialsFor("  Alice Smith ")).toBe("AS");
+    expect(formatUtcTime("2026-05-01T01:30:00+02:00")).toBe("23:30");
+    expect(formatUtcDateTime("invalid")).toBe("invalid");
+  });
+});
+
+const postedAt = "2026-12-01T07:20:00.000Z";
+const profile = {
+  participantId: aliceId,
+  displayName: "Alice",
+  kind: "human",
+  role: "member",
+  handle: "alice",
+  active: true,
+  profileRevision: 0,
+  description: null,
+  capabilities: ["review"],
+  knowledgeDomains: ["docs"],
+} as const;
+const page = { hasMore: false, nextCursor: null };
+const key = "write-once";
+const memory = {
+  id: aliceId,
+  workspaceId: bobId,
+  ownerParticipantId: null,
+  conversationId: null,
+  scope: "workspace",
+  kind: "fact",
+  status: "active",
+  origin: "direct",
+  title: "A fact",
+  summary: "Keep this",
+  body: "My draft",
+  tags: ["docs"],
+  knowledgeDomains: ["qa"],
+  currentVersion: 1,
+  createdAt: postedAt,
+  updatedAt: postedAt,
+  confirmedAt: null,
+  confirmedByParticipantId: null,
+  replacesMemoryId: null,
+  supersededByMemoryId: null,
+  terminalAt: null,
+} as const;
+const hidden = { index: 0, redacted: true, reason: "access_lost" } as const;
+
+describe("M5 typed web requests and responses", () => {
+  test("directory queries reject duplicate keys, malformed lists and excessive limits", () => {
+    const input = {
+      query: "alice",
+      kinds: ["agent", "service"],
+      capabilities: ["review", "edit"],
+      limit: 50,
+    } as const;
+    const query = m5.buildListQuery(input);
+    expect(query.get("kinds")).toBe("agent,service");
+    expect(m5.parseFindAgentsInput(query)).toEqual(input);
+    for (const invalid of [
+      "kinds=human,",
+      "capabilities=foo,,bar",
+      "limit=51",
+      "limit=1&limit=2",
+      "limit=2e1",
+      "role=owner",
+    ]) {
+      expect(
+        m5.parseFindAgentsInput(new URLSearchParams(invalid)),
+      ).toBeUndefined();
+    }
+    expect(m5.parseFindKnowledgeSourcesInput({ domains: [] })).toBeUndefined();
+    expect(m5.parseFindKnowledgeSourcesInput({ domains: ["docs"] })).toEqual({
+      domains: ["docs"],
+    });
+    expect(m5.parseFindAgentsResponse({ ...page, agents: [profile] })).toEqual({
+      ...page,
+      agents: [profile],
+    });
+    expect(
+      m5.parseFindKnowledgeSourcesResponse({ ...page, sources: [profile] }),
+    ).toBeUndefined();
+    const source = { ...profile, matchedDomains: ["docs"] };
+    expect(
+      m5.parseFindKnowledgeSourcesResponse({ ...page, sources: [source] }),
+    ).toEqual({ ...page, sources: [source] });
+    const self = {
+      participant: profile,
+      workspaceId: bobId,
+      principalKind: "human",
+      scopes: ["memory:read"],
+      credentialExpiresAt: null,
+    } as const;
+    expect(m5.parseGetSelfProfileResponse(self)).toEqual(self);
+    expect(
+      m5.parseGetSelfProfileResponse({ ...self, scopes: ["unexpected"] }),
+    ).toBeUndefined();
+    expect(
+      m5.parseGetParticipantResponse({
+        participant: { ...profile, extra: true },
+      }),
+    ).toBeUndefined();
+    expect(m5.parseProfilePatch({ expectedRevision: 0 })).toBeUndefined();
+    expect(
+      m5.parseProfilePatch({ expectedRevision: 0, handle: "all" }),
+    ).toBeUndefined();
+    const patch = { expectedRevision: 0, description: null };
+    expect(m5.parseProfilePatch(patch)).toEqual(patch);
+    expect(
+      m5.parseProfilePatch({ ...patch, participantId: aliceId }),
+    ).toBeUndefined();
+    expect(
+      m5.parseAdminUpdateParticipantProfileInput({
+        ...patch,
+        participantId: aliceId,
+      }),
+    ).toEqual({ ...patch, participantId: aliceId });
+  });
+  test("message paging keeps bigint sequences as strings and rejects malformed replies", () => {
+    const input = {
+      conversationId: aliceId,
+      beforeSequence: "9223372036854775807",
+      limit: 100,
+    };
+    expect(m5.parseListMessagesInput(m5.buildListQuery(input))).toEqual(input);
+    expect(
+      m5.parseListMessagesInput({
+        ...input,
+        beforeSequence: "9223372036854775808",
+      }),
+    ).toBeUndefined();
+    const empty = { messages: [], hasMore: false, nextBeforeSequence: null };
+    expect(m5.parseListMessagesResponse(empty)).toEqual(empty);
+    expect(
+      m5.parseListMessagesResponse({
+        ...empty,
+        messages: [{ status: "live" }],
+      }),
+    ).toBeUndefined();
+  });
+  test("withheld answers strip all draft content, and path ids cannot override the route", () => {
+    const content = {
+      answer: "Yes",
+      note: "note",
+      uncertainties: ["date"],
+      sources: [{ kind: "url", url: "https://example.com" }],
+      asOfAt: postedAt,
+      idempotencyKey: key,
+    } as const;
+    for (const outcome of ["restricted", "declined", "unknown"] as const) {
+      const body = { action: "answer", outcome, idempotencyKey: key } as const;
+      expect(m5.buildKnowledgeAnswerBody({ ...content, outcome })).toEqual(
+        body,
+      );
+      expect(m5.parseKnowledgeActionBody(body)).toEqual(body);
+      expect(
+        m5.parseKnowledgeActionBody({ ...body, note: "secret" }),
+      ).toBeUndefined();
+    }
+    for (const outcome of ["answered", "partial"] as const) {
+      const body = { action: "answer", ...content, outcome } as const;
+      expect(
+        m5.parseKnowledgeActionBody(
+          m5.buildKnowledgeAnswerBody({ ...content, outcome }),
+        ),
+      ).toEqual(body);
+      expect(
+        m5.parseKnowledgeActionBody({ ...body, knowledgeRequestId: bobId }),
+      ).toBeUndefined();
+      expect(
+        m5.parseKnowledgeActionBody({
+          ...body,
+          sources: [{ kind: "message", messageId: "bad" }],
+        }),
+      ).toBeUndefined();
+    }
+    expect(m5.parseKnowledgeActionBody({ action: "cancel" })).toEqual({
+      action: "cancel",
+    });
+    expect(
+      m5.parseKnowledgeActionBody({ action: "cancel", idempotencyKey: key }),
+    ).toBeUndefined();
+    const ask = {
+      conversationId: aliceId,
+      recipientParticipantId: bobId,
+      idempotencyKey: key,
+      question: "Why?",
+      purpose: "Review",
+    };
+    expect(m5.parseAskKnowledgeInput(ask)).toEqual(ask);
+    expect(
+      m5.parseAskKnowledgeInput({ ...ask, expiresInSeconds: 59 }),
+    ).toBeUndefined();
+  });
+  test("claim and release require keys, renew uses the observed lease without a key", () => {
+    const claim = {
+      action: "claim",
+      idempotencyKey: key,
+      leaseSeconds: 60,
+    } as const;
+    const renew = {
+      action: "renew_lease",
+      leaseToken: 4,
+      leaseSeconds: 3600,
+    } as const;
+    const release = {
+      action: "release",
+      idempotencyKey: key,
+      leaseToken: 4,
+      reason: "Done",
+    } as const;
+    for (const body of [claim, renew, release])
+      expect(m5.parsePoolActionBody(body)).toEqual(body);
+    for (const bad of [
+      { ...claim, leaseSeconds: 59 },
+      { ...renew, idempotencyKey: key },
+      { ...release, leaseToken: 0 },
+      { action: "claim" },
+      { action: "release", leaseToken: 4 },
+    ])
+      expect(m5.parsePoolActionBody(bad)).toBeUndefined();
+    const receipt = {
+      requestId: aliceId,
+      leaseToken: 4,
+      leaseExpiresAt: postedAt,
+    };
+    expect(m5.parseRenewRequestLeaseResponse(receipt)).toEqual(receipt);
+    expect(
+      m5.parseRenewRequestLeaseResponse({ ...receipt, leaseToken: 0 }),
+    ).toBeUndefined();
+  });
+  test("memory pages and extraction keep scope, statuses and source redactions", () => {
+    const filters = {
+      scope: "workspace",
+      statuses: ["active", "disputed"],
+      text: "notes",
+      tags: ["qa"],
+    } as const;
+    expect(m5.parseMemorySearchInput(m5.buildListQuery(filters))).toEqual(
+      filters,
+    );
+    expect(m5.parseListMemoriesInput({ scope: "personal" })).toBeUndefined();
+    expect(m5.parseListMemoriesInput({ statuses: ["bad"] })).toBeUndefined();
+    const list = { ...page, records: [memory] };
+    expect(m5.parseListMemoriesResponse(list)).toEqual(list);
+    expect(
+      m5.parseListMemoriesResponse({
+        ...page,
+        records: [{ ...memory, currentVersion: 0 }],
+      }),
+    ).toBeUndefined();
+    const search = { ...page, hits: [{ record: memory, rank: 0.45 }] };
+    expect(m5.parseMemorySearchResponse(search)).toEqual(search);
+    const detail = {
+      record: memory,
+      latestSources: [hidden],
+      openConflict: null,
+    };
+    expect(m5.parseGetMemoryResponse(detail)).toEqual(detail);
+    expect(
+      m5.parseGetMemoryResponse({
+        ...detail,
+        latestSources: [{ ...hidden, messageId: bobId }],
+      }),
+    ).toBeUndefined();
+    const extract = {
+      scope: "personal",
+      conversationId: aliceId,
+      messageIds: [bobId],
+      idempotencyKey: key,
+    } as const;
+    expect(m5.parseExtractMemoriesInput(extract)).toEqual(extract);
+    expect(
+      m5.parseExtractMemoriesInput({ ...extract, messageIds: [bobId, bobId] }),
+    ).toBeUndefined();
+    expect(
+      m5.parseListMemoryVersionsInput({ memoryId: aliceId, beforeVersion: 0 }),
+    ).toBeUndefined();
+    expect(
+      m5.parseListMemoryConflictsInput({ memoryId: aliceId, status: "closed" }),
+    ).toBeUndefined();
+  });
+  test("memory actions reject mixed intents and require a version for every write", () => {
+    const base = { expectedVersion: 1, idempotencyKey: key };
+    const create = {
+      scope: "workspace",
+      kind: "fact",
+      title: "Notes",
+      idempotencyKey: key,
+    } as const;
+    expect(m5.parseCreateMemoryInput(create)).toEqual(create);
+    expect(
+      m5.parseCreateMemoryInput({ ...create, scope: "conversation" }),
+    ).toBeUndefined();
+    const actions = [
+      { action: "confirm", expectedReplacedVersion: 2 },
+      { action: "reject" },
+      { action: "dispute", reason: "Wrong" },
+      { action: "resolve", resolution: "kept" },
+      { action: "supersede", replacementMemoryId: bobId },
+      { action: "archive", note: "Old" },
+    ] as const;
+    for (const action of actions) {
+      const body = { ...base, ...action };
+      expect(m5.parseMemoryActionBody(body)).toEqual(body);
+      expect(
+        m5.parseMemoryActionBody({ ...body, expectedVersion: 0 }),
+      ).toBeUndefined();
+      expect(
+        m5.parseMemoryActionBody({ ...body, memoryId: aliceId }),
+      ).toBeUndefined();
+    }
+    expect(
+      m5.parseMemoryActionBody({
+        ...base,
+        action: "resolve",
+        resolution: "kept",
+        title: "replace",
+      }),
+    ).toBeUndefined();
+    expect(
+      m5.parseMemoryActionBody({
+        ...base,
+        action: "resolve",
+        resolution: "updated",
+      }),
+    ).toBeUndefined();
+  });
+  for (const intent of [
+    { action: "update", changeReason: "edit" },
+    { action: "resolve", resolution: "updated", note: "fixed" },
+  ] as const) {
+    test(`${intent.action} preserves the full draft, omits untouched sources and locks after either refresh`, () => {
+      const head = {
+        ...intent,
+        expectedVersion: 1,
+        title: "Draft",
+        body: "Body",
+        summary: "Summary",
+        tags: ["docs"],
+        knowledgeDomains: ["qa"],
+        idempotencyKey: key,
+      };
+      const sources = [{ kind: "message", messageId: bobId }] as const;
+      const edited = { ...head, sources, sourcesEdited: true };
+      expect(
+        m5.buildMemoryEditBody({ ...edited, sourcesEdited: false }, []),
+      ).toEqual(head);
+      expect(
+        m5.parseMemoryActionBody(m5.buildMemoryEditBody(edited, [])),
+      ).toEqual({ ...head, sources });
+      expect(m5.buildMemoryEditBody({ ...edited, sources: [] }, [])).toEqual({
+        ...head,
+        sources: [],
+      });
+      expect(m5.buildMemoryEditBody(edited, [hidden])).toEqual(head);
+      for (const event of ["open", "conflict", "realtime"] as const) {
+        const refreshed = m5.refreshMemoryDraft(
+          edited,
+          { ...memory, currentVersion: 2 },
+          [hidden],
+          event,
+        );
+        expect(refreshed).toEqual({
+          draft: { ...head, sources: [], sourcesEdited: false },
+          sourcesLocked: true,
+          hiddenSourceCount: 1,
+          needsReview: true,
+        });
+        expect(m5.buildMemoryEditBody(refreshed.draft, [])).toEqual(head);
+      }
+    });
+  }
+});
+
+test("[control:b16-ui-sdk] the public UI package exports the five sets of primitives", () => {
+  const names = [
+    "Command",
+    "CommandInput",
+    "CommandList",
+    "CommandItem",
+    "CommandItemText",
+    "CommandItemIcon",
+    "CommandGroup",
+    "CommandGroupLabel",
+    "CommandSeparator",
+    "CommandEmpty",
+    "CommandStatus",
+    "CommandShortcut",
+    "useShortcut",
+    "useShortcutHint",
+    "TriggerMenu",
+    "TriggerMenuInput",
+    "TriggerMenuContent",
+    "TriggerMenuList",
+    "TriggerMenuItem",
+    "TriggerMenuItemIcon",
+    "TriggerMenuEmpty",
+    "TriggerMenuStatus",
+    "AlertDialog",
+    "AlertDialogTrigger",
+    "AlertDialogBackdrop",
+    "AlertDialogContent",
+    "AlertDialogTitle",
+    "AlertDialogDescription",
+    "AlertDialogClose",
+    "Combobox",
+    "ComboboxInput",
+    "ComboboxContent",
+    "ComboboxList",
+    "ComboboxItem",
+    "ComboboxItemText",
+    "ComboboxEmpty",
+    "ComboboxCreate",
+    "ComboboxChips",
+    "ComboboxChip",
+    "ComboboxChipRemove",
+  ] as const;
+  expect(names.filter((name) => typeof ui[name] !== "function")).toEqual([]);
+});
+
+describe("M5 write intent and recovery", () => {
+  test("the profile patch sends only edited fields on the observed revision", () => {
+    expect(
+      m5.buildProfilePatch(profile, { ...profile, description: "Docs" }),
+    ).toEqual({ expectedRevision: 0, description: "Docs" });
+    expect(
+      m5.buildProfilePatch(profile, { ...profile, capabilities: ["review"] }),
+    ).toBeUndefined();
+  });
+  test("lease forms keep their observed epoch across refreshes and require explicit reload", () => {
+    const form = {
+      action: "renew_lease",
+      leaseSeconds: 60,
+      leaseToken: 5,
+    } as const;
+    expect(m5.buildPoolActionBody(form, 5)).toEqual(form);
+    expect(m5.buildPoolActionBody(form, 6)).toBeUndefined();
+    expect(m5.buildPoolActionBody(form, null)).toBeUndefined();
+    expect(m5.buildPoolActionBody({ ...form, leaseToken: 6 }, 6)).toEqual({
+      ...form,
+      leaseToken: 6,
+    });
+    expect(
+      m5.parsePoolActionBody({ ...form, leaseToken: 2147483648 }),
+    ).toBeUndefined();
+    expect(
+      m5.buildPoolActionBody(
+        { action: "release", leaseToken: 5, idempotencyKey: key },
+        5,
+      ),
+    ).toEqual({ action: "release", leaseToken: 5, idempotencyKey: key });
+    expect(
+      m5.buildPoolActionBody({ action: "claim", idempotencyKey: key }, null),
+    ).toEqual({ action: "claim", idempotencyKey: key });
+  });
+  test("replacement confirmation uses the two observed versions and rejects a missing or wrong target", () => {
+    const proposal = {
+      ...memory,
+      status: "proposed",
+      replacesMemoryId: bobId,
+    } as const;
+    const target = { ...memory, id: bobId, currentVersion: 9 };
+    expect(m5.buildMemoryConfirmBody(proposal, target, key)).toEqual({
+      action: "confirm",
+      idempotencyKey: key,
+      expectedVersion: 1,
+      expectedReplacedVersion: 9,
+    });
+    expect(m5.buildMemoryConfirmBody(proposal, null, key)).toBeUndefined();
+    expect(m5.buildMemoryConfirmBody(proposal, memory, key)).toBeUndefined();
+    expect(
+      m5.buildMemoryConfirmBody(
+        { ...proposal, replacesMemoryId: null },
+        null,
+        key,
+      ),
+    ).toEqual({ action: "confirm", expectedVersion: 1, idempotencyKey: key });
+    for (const memoryId of [aliceId, bobId]) {
+      expect(
+        m5.memoryConflictReloadIds(proposal, { memoryId, currentVersion: 10 }),
+      ).toEqual([aliceId, bobId]);
+    }
+    expect(
+      m5.memoryConflictReloadIds(memory, {
+        memoryId: bobId,
+        currentVersion: 10,
+      }),
+    ).toEqual([]);
+  });
+  test("replayed claim receipts retain their original epoch", () => {
+    const request = {
+      id: aliceId,
+      claimable: true,
+      requiredCapabilities: ["review"],
+      assigneeParticipantId: bobId,
+      lease: { token: 7, expiresAt: postedAt },
+      status: "accepted",
+      awaiting: "assignee",
+      conversationId: aliceId,
+      correlationId: aliceId,
+      createdAt: postedAt,
+      updatedAt: postedAt,
+      expiresAt: postedAt,
+      terminalAt: null,
+      overdue: false,
+      requesterParticipantId: aliceId,
+      requiresReview: false,
+      title: "Review",
+      transitionCount: 2,
+    } as const;
+    const transition = {
+      request,
+      transitionSeq: 1,
+      messageId: null,
+      replayed: true,
+    };
+    const receipt = {
+      ...transition,
+      claimedLeaseToken: 5,
+      claimedLeaseExpiresAt: null,
+    };
+    expect(m5.parseClaimRequestResponse(receipt)).toEqual(receipt);
+    expect(
+      m5.parseClaimRequestResponse({ ...receipt, claimedLeaseToken: 0 }),
+    ).toBeUndefined();
+    expect(
+      m5.parseReleaseRequestResponse({ ...transition, responseId: null }),
+    ).toEqual({ ...transition, responseId: null });
+    expect(
+      m5.parseReleaseRequestResponse({
+        ...transition,
+        responseId: null,
+        leaseToken: 4,
+      }),
+    ).toBeUndefined();
+  });
+  test("withheld details never expose answer content and hidden sources cannot carry extra fields", () => {
+    const request = {
+      conversationId: aliceId,
+      correlationId: bobId,
+      createdAt: postedAt,
+      domains: ["docs"],
+      expiresAt: postedAt,
+      expiryTrigger: null,
+      followUpAllowed: false,
+      id: bobId,
+      originMessageId: null,
+      overdue: false,
+      persistencePreference: "thread",
+      purpose: "Review",
+      question: "Why?",
+      recipientParticipantId: aliceId,
+      requesterParticipantId: bobId,
+      responseOutcome: "restricted",
+      sourcesRequested: true,
+      status: "responded",
+      terminalAt: postedAt,
+      updatedAt: postedAt,
+    } as const;
+    const response = {
+      answer: null,
+      asOfAt: null,
+      createdAt: postedAt,
+      id: aliceId,
+      messageId: bobId,
+      note: null,
+      outcome: "restricted",
+      responderParticipantId: aliceId,
+      sources: [],
+      uncertainties: [],
+    } as const;
+    expect(
+      m5.parseListKnowledgeRequestsResponse({ ...page, requests: [request] }),
+    ).toEqual({ ...page, requests: [request] });
+    expect(m5.parseGetKnowledgeRequestResponse({ request, response })).toEqual({
+      request,
+      response,
+    });
+    expect(
+      m5.parseGetKnowledgeRequestResponse({
+        request,
+        response: { ...response, answer: "leak" },
+      }),
+    ).toBeUndefined();
+    const answered = {
+      request: { ...request, responseOutcome: "partial" },
+      response: {
+        ...response,
+        outcome: "partial",
+        answer: "Yes",
+        sources: [hidden],
+      },
+    } as const;
+    expect(m5.parseGetKnowledgeRequestResponse(answered)).toEqual(answered);
+    expect(
+      m5.parseGetKnowledgeRequestResponse({
+        ...answered,
+        response: {
+          ...answered.response,
+          sources: [{ ...hidden, messageId: bobId }],
+        },
+      }),
+    ).toBeUndefined();
+  });
+  test("version receipts and extraction usage reject corrupted lineage", () => {
+    const { currentVersion, createdAt, updatedAt, terminalAt, ...fields } =
+      memory;
+    const record = {
+      ...fields,
+      version: currentVersion,
+      authorParticipantId: bobId,
+      recordCreatedAt: createdAt,
+      versionCreatedAt: updatedAt,
+    };
+    const receipt = { record, replaced: null, replayed: false };
+    expect(m5.parseMemoryWriteResponse(receipt)).toEqual(receipt);
+    expect(
+      m5.parseMemoryWriteResponse({
+        ...receipt,
+        record: { ...record, terminalAt },
+      }),
+    ).toBeUndefined();
+    const usage = {
+      model: "test",
+      provider: "local",
+      operation: "memory.extract_candidates",
+      promptVersion: 1,
+      promptSha256: "a".repeat(64),
+      inputTokens: 4,
+      outputTokens: 5,
+      latencyMs: 3,
+    } as const;
+    const extraction = { status: "completed", usage } as const;
+    const report = {
+      records: [record],
+      extraction,
+      conflictDetection: { status: "not_run" },
+      replayed: false,
+    } as const;
+    expect(m5.parseExtractMemoriesResponse(report)).toEqual(report);
+    expect(
+      m5.parseExtractMemoriesResponse({
+        ...report,
+        extraction: { ...extraction, usage: { ...usage, promptSha256: "bad" } },
+      }),
+    ).toBeUndefined();
+    const versions = { versions: [], nextBeforeVersion: null, hasMore: false };
+    expect(m5.parseListMemoryVersionsResponse(versions)).toEqual(versions);
+    expect(
+      m5.parseListMemoryVersionsResponse({ ...versions, nextBeforeVersion: 0 }),
+    ).toBeUndefined();
+    const conflicts = { ...page, conflicts: [] };
+    expect(m5.parseListMemoryConflictsResponse(conflicts)).toEqual(conflicts);
+    expect(
+      m5.parseListMemoryConflictsResponse({ ...conflicts, conflicts: [{}] }),
+    ).toBeUndefined();
+  });
+});
+
+test("memory pagination invalidates a cursor for a different search or scope", () => {
+  const filters = {
+    scope: "conversation",
+    conversationId: aliceId,
+    statuses: ["active"],
+    tags: ["docs"],
+    knowledgeDomains: ["qa"],
+    kinds: ["fact"],
+    text: "notes",
+  } as const;
+  const bound = bindCursor(m5.memoryFilterKey(filters), "after");
+  expect(
+    resolveCursorForFilter(
+      bound,
+      m5.memoryFilterKey({ ...filters, cursor: "after", limit: 20 }),
+    ),
+  ).toBe("after");
+  for (const change of [
+    { text: "news" },
+    { conversationId: bobId },
+    { scope: "workspace" },
+    { statuses: ["archived"] },
+    { kinds: ["decision"] },
+    { tags: ["ops"] },
+    { knowledgeDomains: ["ops"] },
+  ] as const) {
+    expect(
+      resolveCursorForFilter(
+        bound,
+        m5.memoryFilterKey({ ...filters, ...change }),
+      ),
+    ).toBeNull();
+  }
+});
+
+test("the shell keeps reply snippets plain and only the message body can contribute links", () => {
+  const latestReply = {
+    messageId: bobId,
+    senderParticipantId: bobId,
+    senderDisplayName: "Bob",
+    senderHandle: "bob",
+    snippet: "@alice",
+    postedAt,
+  };
+  const message = {
+    status: "live",
+    id: aliceId,
+    conversationId: bobId,
+    senderParticipantId: aliceId,
+    senderDisplayName: "Alice",
+    senderHandle: "alice",
+    kind: "message",
+    sequence: "101",
+    postedAt,
+    threadRootMessageId: null,
+    broadcastToChannel: false,
+    replyCount: 1,
+    latestReplyAt: postedAt,
+    latestReply,
+    revisionCount: 0,
+    editedAt: null,
+    deletedAt: null,
+    requestId: null,
+    handoffId: null,
+    knowledgeRequestId: null,
+    correlationId: null,
+    causationId: null,
+    blocks: [{ type: "text", text: "Hello" }],
+    mentions: [alice],
+  } as const;
+  const feed = {
+    messages: [message],
+    hasMore: true,
+    nextBeforeSequence: "101",
+  };
+  const parsed = m5.parseListMessagesResponse(feed);
+  expect(parsed).toEqual(feed);
+  expect(parsed?.messages.map(segmentMessageText)).toEqual([
+    [[plain("Hello")]],
+  ]);
+  expect(
+    m5.parseListMessagesResponse({
+      ...feed,
+      messages: [
+        { ...message, latestReply: { ...latestReply, snippet: null } },
+      ],
+    }),
+  ).toBeUndefined();
+});
+
+test("command input forwards its accessible name and caller sizing to the SDK", () => {
+  const markup = renderToStaticMarkup(
+    createElement(
+      ui.Command,
+      {},
+      createElement(ui.CommandInput, {
+        "aria-label": "Search messages",
+        className: "h-12",
+      }),
+    ),
+  );
+  expect(markup).toContain('aria-label="Search messages"');
+  expect(markup).toContain('data-slot="command-input"');
+  expect(markup).toContain("h-12");
+  expect(markup).not.toContain("h-9");
+});

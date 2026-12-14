@@ -106,6 +106,9 @@
         "drizzle-orm": "catalog:",
         "postgres": "catalog:",
       },
+      "devDependencies": {
+        "@nech/contracts": "workspace:*",
+      },
     },
     "packages/design-tokens": {
       "name": "@nech/design-tokens",

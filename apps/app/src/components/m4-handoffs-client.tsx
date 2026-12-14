@@ -39,19 +39,24 @@ import { ArrowLeft, Download, Package, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import {
-  artefactScanTone,
+  bindCursor,
   createFilterListGuard,
   createLatestRequestGuard,
   createSelectionDetailGuard,
+  mergePaginatedItems,
+  resolveActiveDetail,
+  resolveCursorForFilter,
+  type BoundListCursor,
+} from "../lib/list-sync";
+import {
+  artefactScanTone,
   formatByteSize,
-  formatUtcDateTime,
   getRecipientHandoffActions,
   handoffExportTone,
   handoffStatusTone,
   isAmbiguousSubmissionStatus,
   isHandoffTerminal,
   memoryStatusTone,
-  mergePaginatedItemsById,
   parseCreateHandoffResponse,
   parseExportHandoffResponse,
   parseGetHandoffResponse,
@@ -60,14 +65,11 @@ import {
   parseListRequestsResponse,
   parseNewlineItems,
   realtimeStatusBadgeTone,
-  resolveActiveDetail,
-  resolveCursorForFilter,
   resolveSubmissionKey,
-  type BoundListCursor,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
-import { readApiError, readJsonSafe } from "../lib/shared";
+import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
 import { useWorkspaceRealtime } from "./use-workspace-realtime";
 
 interface M4HandoffsClientProps {
@@ -177,11 +179,11 @@ export function M4HandoffsClient({
   const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
   const [nextCursorState, setNextCursorState] =
     React.useState<BoundListCursor | null>(
-      initialHasMore && initialNextCursor !== null
-        ? {
-            cursor: initialNextCursor,
-            filterKey: serializeHandoffFilter(INITIAL_HANDOFF_FILTER),
-          }
+      initialHasMore
+        ? bindCursor(
+            serializeHandoffFilter(INITIAL_HANDOFF_FILTER),
+            initialNextCursor,
+          )
         : null,
     );
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -265,10 +267,10 @@ export function M4HandoffsClient({
     const pickerArtefactsGuard = pickerArtefactsGuardRef.current;
     const pickerRequestsGuard = pickerRequestsGuardRef.current;
     return () => {
-      listGuard.abort();
-      detailGuard.abort();
-      pickerArtefactsGuard.abort();
-      pickerRequestsGuard.abort();
+      listGuard.cancel();
+      detailGuard.cancel();
+      pickerArtefactsGuard.cancel();
+      pickerRequestsGuard.cancel();
     };
   }, []);
 
@@ -278,14 +280,11 @@ export function M4HandoffsClient({
       boundCursor: BoundListCursor | null = null,
     ): Promise<void> => {
       const guard = listGuardRef.current;
+      const cursor = resolveCursorForFilter(boundCursor, guard.currentKey());
+      if (boundCursor !== null && cursor === null) return;
       const started = guard.beginFor(filter);
       if (started === null) return;
-      const { seq, signal, filterKey } = started;
-      const cursor =
-        boundCursor !== null
-          ? resolveCursorForFilter(boundCursor, filterKey)
-          : null;
-      if (boundCursor !== null && cursor === null) return;
+      const { isLatest, signal, filterKey } = started;
       const appending = cursor !== null;
       if (appending) {
         setLoadingMore(true);
@@ -312,13 +311,13 @@ export function M4HandoffsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load handoffs."));
           return;
@@ -330,20 +329,18 @@ export function M4HandoffsClient({
         }
         setHandoffs((prev) =>
           appending
-            ? mergePaginatedItemsById(prev, parsed.handoffs)
+            ? mergePaginatedItems(prev, parsed.handoffs, (item) => item.id)
             : parsed.handoffs,
         );
         setHasMore(parsed.hasMore);
         setNextCursorState(
-          parsed.hasMore && parsed.nextCursor !== null
-            ? { cursor: parsed.nextCursor, filterKey }
-            : null,
+          parsed.hasMore ? bindCursor(filterKey, parsed.nextCursor) : null,
         );
       } catch {
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         setListError("Network error while loading handoffs.");
       } finally {
-        if (guard.isCurrentFor(seq, filterKey)) {
+        if (isLatest()) {
           if (appending) {
             setLoadingMore(false);
           } else {
@@ -358,6 +355,7 @@ export function M4HandoffsClient({
   const applyFilter = React.useCallback(
     (nextFilter: HandoffListFilter): void => {
       listGuardRef.current.setFilter(nextFilter);
+      setHandoffs([]);
       setRoleFilter(nextFilter.role);
       setStatusFilter(nextFilter.status);
       setHasMore(false);
@@ -372,7 +370,7 @@ export function M4HandoffsClient({
       const guard = detailGuardRef.current;
       const started = guard.beginFor(handoffId);
       if (started === null) return;
-      const { seq, signal } = started;
+      const { isLatest, signal } = started;
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -385,13 +383,13 @@ export function M4HandoffsClient({
             signal,
           },
         );
-        if (!guard.isCurrentFor(seq, handoffId)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, handoffId)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load handoff details."));
           setDetail(null);
@@ -404,10 +402,10 @@ export function M4HandoffsClient({
         }
         setDetail(parsed);
       } catch {
-        if (!guard.isCurrentFor(seq, handoffId)) return;
+        if (!isLatest()) return;
         setActionError("Network error while loading handoff details.");
       } finally {
-        if (guard.isCurrentFor(seq, handoffId)) {
+        if (isLatest()) {
           setLoadingDetail(false);
         }
       }
@@ -419,7 +417,7 @@ export function M4HandoffsClient({
     if (selectedId !== null) {
       void loadDetail(selectedId);
     } else {
-      detailGuardRef.current.abort();
+      detailGuardRef.current.cancel();
       setLoadingDetail(false);
       setDetail(null);
     }
@@ -435,7 +433,7 @@ export function M4HandoffsClient({
 
   const refreshPickerArtefacts = React.useCallback(async (): Promise<void> => {
     const guard = pickerArtefactsGuardRef.current;
-    const { seq, signal } = guard.begin();
+    const { isLatest, signal } = guard.begin();
     try {
       const res = await fetch(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts?limit=100`,
@@ -446,9 +444,9 @@ export function M4HandoffsClient({
           signal,
         },
       );
-      if (!guard.isCurrent(seq) || !res.ok) return;
+      if (!isLatest() || !res.ok) return;
       const raw = await readJsonSafe(res);
-      if (!guard.isCurrent(seq)) return;
+      if (!isLatest()) return;
       const parsed = parseListArtefactsResponse(raw);
       if (parsed !== undefined) {
         setPickerArtefacts(parsed.artefacts);
@@ -460,7 +458,7 @@ export function M4HandoffsClient({
 
   const refreshPickerRequests = React.useCallback(async (): Promise<void> => {
     const guard = pickerRequestsGuardRef.current;
-    const { seq, signal } = guard.begin();
+    const { isLatest, signal } = guard.begin();
     try {
       const res = await fetch(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests?role=any&limit=100`,
@@ -471,9 +469,9 @@ export function M4HandoffsClient({
           signal,
         },
       );
-      if (!guard.isCurrent(seq) || !res.ok) return;
+      if (!isLatest() || !res.ok) return;
       const raw = await readJsonSafe(res);
-      if (!guard.isCurrent(seq)) return;
+      if (!isLatest()) return;
       const parsed = parseListRequestsResponse(raw);
       if (parsed !== undefined) {
         setPickerRequests(parsed.requests);
@@ -1257,10 +1255,7 @@ export function M4HandoffsClient({
                         liveKey,
                       );
                       if (!loadingList && !loadingMore && cursor !== null) {
-                        void loadList(liveFilter, {
-                          cursor,
-                          filterKey: liveKey,
-                        });
+                        void loadList(liveFilter, nextCursorState);
                       }
                     }}
                   >

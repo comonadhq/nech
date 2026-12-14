@@ -20,6 +20,7 @@ import type {
   SendMessageResponseDto,
   StoredBlockDto,
   TextBlockDto,
+  WorkspaceInviteSummaryDto,
   WorkspaceShellActiveConversationDto,
   WorkspaceShellChannelDto,
   WorkspaceShellDirectMessageDto,
@@ -1568,5 +1569,48 @@ export function composeShellMessage(
         ? { artefactVersionIds: uniqueArtefacts }
         : {}),
     },
+  };
+}
+
+function isInviteStatus(
+  value: unknown,
+): value is WorkspaceInviteSummaryDto["status"] {
+  return (
+    value === "active" ||
+    value === "redeemed" ||
+    value === "revoked" ||
+    value === "expired" ||
+    value === "issuer_invalid"
+  );
+}
+
+export function parseInviteSummary(
+  raw: unknown,
+): WorkspaceInviteSummaryDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    (raw.role !== "admin" && raw.role !== "member") ||
+    typeof raw.createdByParticipantId !== "string" ||
+    (raw.redeemedByParticipantId !== null &&
+      typeof raw.redeemedByParticipantId !== "string") ||
+    (raw.redeemedAt !== null && typeof raw.redeemedAt !== "string") ||
+    (raw.revokedAt !== null && typeof raw.revokedAt !== "string") ||
+    typeof raw.expiresAt !== "string" ||
+    typeof raw.createdAt !== "string" ||
+    !isInviteStatus(raw.status)
+  ) {
+    return undefined;
+  }
+  return {
+    id: raw.id,
+    role: raw.role,
+    createdByParticipantId: raw.createdByParticipantId,
+    redeemedByParticipantId: raw.redeemedByParticipantId,
+    redeemedAt: raw.redeemedAt,
+    revokedAt: raw.revokedAt,
+    expiresAt: raw.expiresAt,
+    createdAt: raw.createdAt,
+    status: raw.status,
   };
 }

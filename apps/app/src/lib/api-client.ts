@@ -1,5 +1,5 @@
 import {
-  isApiErrorCode,
+  type ApiErrorDetailsDto,
   type AcceptHandoffInputDto,
   type AcceptRequestInputDto,
   type AddConversationMemberInputDto,
@@ -134,12 +134,18 @@ import {
   parseTransitionHandoffResponse,
   parseTransitionRequestResponse,
 } from "./m4-client-model";
-import { isRecord } from "./shared";
+import {
+  isRecord,
+  readApiErrorDto,
+  readJsonSafe,
+  type ApiErrorView,
+} from "./shared";
 import { getAccessToken } from "./supabase-server";
 import {
   parseDeleteMessageResponse,
   parseEditMessageResponse,
   parseHumanWorkspacesResponse,
+  parseInviteSummary,
   parseListMessageRevisionsResponse,
   parseListThreadMessagesResponse,
   parseMarkConversationReadResponse,
@@ -158,20 +164,12 @@ export type ApiCallResult<T> =
       readonly status: number;
       readonly code: ApiErrorCode;
       readonly message: string;
+      readonly details?: ApiErrorDetailsDto;
     };
 
-function parseErrorPayload(
-  raw: unknown,
-  fallbackStatus: number,
-): { readonly code: ApiErrorCode; readonly message: string } {
-  if (
-    isRecord(raw) &&
-    isRecord(raw.error) &&
-    isApiErrorCode(raw.error.code) &&
-    typeof raw.error.message === "string"
-  ) {
-    return { code: raw.error.code, message: raw.error.message };
-  }
+function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
+  const parsed = readApiErrorDto(raw);
+  if (parsed !== null) return parsed;
   if (fallbackStatus === 400) {
     return { code: "INVALID_INPUT", message: "invalid request" };
   }
@@ -194,14 +192,6 @@ function parseErrorPayload(
     code: "STORAGE_UNAVAILABLE",
     message: "workspace service temporarily unavailable",
   };
-}
-
-async function readJsonSafely(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
-  }
 }
 
 async function callApi<T>(params: {
@@ -247,7 +237,7 @@ async function callApi<T>(params: {
       cache: "no-store",
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     });
-    const raw = await readJsonSafely(response);
+    const raw = await readJsonSafe(response);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
       return { ok: false, status: response.status, ...err };
@@ -338,49 +328,6 @@ function parseRedeemInviteResponse(
     participantId: raw.participantId,
     role: raw.role,
     defaultConversationId: raw.defaultConversationId,
-  };
-}
-
-function isInviteStatus(
-  value: unknown,
-): value is WorkspaceInviteSummaryDto["status"] {
-  return (
-    value === "active" ||
-    value === "redeemed" ||
-    value === "revoked" ||
-    value === "expired" ||
-    value === "issuer_invalid"
-  );
-}
-
-function parseInviteSummary(
-  raw: unknown,
-): WorkspaceInviteSummaryDto | undefined {
-  if (
-    !isRecord(raw) ||
-    typeof raw.id !== "string" ||
-    (raw.role !== "admin" && raw.role !== "member") ||
-    typeof raw.createdByParticipantId !== "string" ||
-    (raw.redeemedByParticipantId !== null &&
-      typeof raw.redeemedByParticipantId !== "string") ||
-    (raw.redeemedAt !== null && typeof raw.redeemedAt !== "string") ||
-    (raw.revokedAt !== null && typeof raw.revokedAt !== "string") ||
-    typeof raw.expiresAt !== "string" ||
-    typeof raw.createdAt !== "string" ||
-    !isInviteStatus(raw.status)
-  ) {
-    return undefined;
-  }
-  return {
-    id: raw.id,
-    role: raw.role,
-    createdByParticipantId: raw.createdByParticipantId,
-    redeemedByParticipantId: raw.redeemedByParticipantId,
-    redeemedAt: raw.redeemedAt,
-    revokedAt: raw.revokedAt,
-    expiresAt: raw.expiresAt,
-    createdAt: raw.createdAt,
-    status: raw.status,
   };
 }
 
@@ -2071,7 +2018,7 @@ export async function uploadArtefactMultipart(
       redirect: "manual",
       ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     });
-    const raw = await readJsonSafely(response);
+    const raw = await readJsonSafe(response);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
       return { ok: false, status: response.status, ...err };
@@ -2140,7 +2087,7 @@ export async function downloadArtefactBinary(
       };
     }
     if (!response.ok) {
-      const raw = await readJsonSafely(response);
+      const raw = await readJsonSafe(response);
       const err = parseErrorPayload(raw, response.status);
       return { ok: false, status: response.status, ...err };
     }

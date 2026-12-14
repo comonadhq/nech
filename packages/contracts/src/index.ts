@@ -96,6 +96,8 @@ export {
   type GetParticipantResponseDto,
   type GetRequestStatusInputDto,
   type GetRequestStatusResponseDto,
+  type GetSelfProfileInputDto,
+  type GetSelfProfileResponseDto,
   type HandoffExportDto,
   type HandoffManifestDto,
   type HandoffManifestItemDto,
@@ -139,6 +141,8 @@ export {
   type ListMemoryVersionsResponseDto,
   type ListMessageRevisionsInputDto,
   type ListMessageRevisionsResponseDto,
+  type ListMessagesInputDto,
+  type ListMessagesResponseDto,
   type ListRequestsInputDto,
   type ListRequestsResponseDto,
   type ListSigningSecretsInputDto,
@@ -213,6 +217,7 @@ export {
   type StoredBlockDto,
   type SupersedeMemoryInputDto,
   type TextBlockDto,
+  type ThreadReplyPreviewDto,
   type TransitionHandoffResponseDto,
   type TransitionRequestResponseDto,
   type UpdateChannelInputDto,
@@ -234,3 +239,15 @@ export {
   type WorkspaceShellViewerDto,
   type WorkspaceShellWorkspaceDto,
 } from "./contracts.generated";
+export type { MemoryVersionConflictDetailsDto as ApiErrorDetailsDto } from "./contracts.generated";
+export {
+  scanInlineMentions,
+  inlineMentionTokens,
+  RESERVED_MENTION_HANDLES,
+  MAX_INLINE_MENTION_SCAN_TOKENS,
+  INLINE_MENTION_TEXT_BUDGET_CODE_POINTS,
+  PG_SPACE_CODE_POINTS,
+  type InlineMentionToken,
+  type InlineMentionSpan,
+  type InlineMentionScan,
+} from "./mentions";

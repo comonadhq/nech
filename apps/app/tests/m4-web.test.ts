@@ -14,20 +14,22 @@ import {
   createFilterListGuard,
   createLatestRequestGuard,
   createSelectionDetailGuard,
+  mergePaginatedItems,
+  resolveActiveDetail,
+  resolveCursorForFilter,
+} from "../src/lib/list-sync";
+import {
   filterAttachableCleanArtefacts,
   getAssigneeRequestActions,
   getRecipientHandoffActions,
   isAmbiguousSubmissionStatus,
   memoryStatusTone,
-  mergePaginatedItemsById,
   parseGetHandoffResponse,
   parseHandoffManifestMemory,
   parseGetRequestStatusResponse,
   parseListArtefactsResponse,
   parseListRequestsResponse,
   realtimeStatusBadgeTone,
-  resolveActiveDetail,
-  resolveCursorForFilter,
   resolveSubmissionKey,
 } from "../src/lib/m4-client-model";
 import {
@@ -524,15 +526,15 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     const guard = createLatestRequestGuard();
     const first = guard.begin();
     expect(first.signal.aborted).toBe(false);
-    expect(guard.isCurrent(first.seq)).toBe(true);
+    expect(first.isLatest()).toBe(true);
     const second = guard.begin();
     expect(first.signal.aborted).toBe(true);
-    expect(guard.isCurrent(first.seq)).toBe(false);
+    expect(first.isLatest()).toBe(false);
     expect(second.signal.aborted).toBe(false);
-    expect(guard.isCurrent(second.seq)).toBe(true);
-    guard.abort();
+    expect(second.isLatest()).toBe(true);
+    guard.cancel();
     expect(second.signal.aborted).toBe(true);
-    expect(guard.isCurrent(second.seq)).toBe(false);
+    expect(second.isLatest()).toBe(false);
 
     expect(getAssigneeRequestActions("needs_input")).toEqual({
       canAccept: false,
@@ -809,11 +811,11 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     const first = guard.beginFor(HANDOFF_ID);
     expect(first).not.toBeNull();
     if (first === null) return;
-    expect(guard.isCurrentFor(first.seq, HANDOFF_ID)).toBe(true);
+    expect(first.isLatest()).toBe(true);
 
     guard.select(REQ_ID);
     expect(first.signal.aborted).toBe(true);
-    expect(guard.isCurrentFor(first.seq, HANDOFF_ID)).toBe(false);
+    expect(first.isLatest()).toBe(false);
     expect(guard.matchesSelection(HANDOFF_ID)).toBe(false);
     expect(guard.matchesSelection(REQ_ID)).toBe(true);
 
@@ -824,7 +826,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     const staleRefresh = guard.beginFor(HANDOFF_ID);
     expect(staleRefresh).toBeNull();
     expect(second.signal.aborted).toBe(false);
-    expect(guard.isCurrentFor(second.seq, REQ_ID)).toBe(true);
+    expect(second.isLatest()).toBe(true);
 
     const detailA = { id: HANDOFF_ID, title: "Handoff A" };
     const detailB = { id: REQ_ID, title: "Handoff B" };
@@ -842,12 +844,12 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
       { id: "b", status: "accepted" },
       { id: "c", status: "open" },
     ];
-    expect(mergePaginatedItemsById(page1, page2)).toEqual([
+    expect(mergePaginatedItems(page1, page2, (item) => item.id)).toEqual([
       { id: "a", status: "open" },
       { id: "b", status: "accepted" },
       { id: "c", status: "open" },
     ]);
-    expect(mergePaginatedItemsById(page1, [])).toBe(page1);
+    expect(mergePaginatedItems(page1, [], (item) => item.id)).toBe(page1);
   });
 
   test("reuses submission idempotency keys across ambiguous retries and rotates on new payloads", () => {
@@ -891,7 +893,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     const first = guard.beginFor(initialFilter);
     expect(first).not.toBeNull();
     if (first === null) return;
-    expect(guard.isCurrentFor(first.seq, first.filterKey)).toBe(true);
+    expect(first.isLatest()).toBe(true);
 
     const boundCursorFromF1 = {
       cursor: "cursor-from-unfiltered",
@@ -903,7 +905,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
 
     guard.setFilter(nextFilter);
     expect(first.signal.aborted).toBe(true);
-    expect(guard.isCurrentFor(first.seq, first.filterKey)).toBe(false);
+    expect(first.isLatest()).toBe(false);
     expect(guard.currentFilter()).toEqual(nextFilter);
     expect(guard.beginFor(initialFilter)).toBeNull();
     expect(
@@ -914,7 +916,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     expect(second).not.toBeNull();
     if (second === null) return;
     expect(second.filterKey).toBe("any:completed");
-    expect(guard.isCurrentFor(second.seq, second.filterKey)).toBe(true);
+    expect(second.isLatest()).toBe(true);
     expect(
       resolveCursorForFilter(
         { cursor: "cursor-from-completed", filterKey: second.filterKey },

@@ -33,26 +33,28 @@ import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import {
+  bindCursor,
   createFilterListGuard,
   createSelectionDetailGuard,
-  formatUtcDateTime,
+  mergePaginatedItems,
+  resolveActiveDetail,
+  resolveCursorForFilter,
+  type BoundListCursor,
+} from "../lib/list-sync";
+import {
   getAssigneeRequestActions,
   isAmbiguousSubmissionStatus,
   isRequestTerminal,
-  mergePaginatedItemsById,
   parseCreateRequestResponse,
   parseGetRequestStatusResponse,
   parseListRequestsResponse,
   realtimeStatusBadgeTone,
   requestStatusTone,
-  resolveActiveDetail,
-  resolveCursorForFilter,
   resolveSubmissionKey,
-  type BoundListCursor,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
-import { readApiError, readJsonSafe } from "../lib/shared";
+import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
 import { useWorkspaceRealtime } from "./use-workspace-realtime";
 
 interface M4RequestsClientProps {
@@ -130,11 +132,11 @@ export function M4RequestsClient({
   const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
   const [nextCursorState, setNextCursorState] =
     React.useState<BoundListCursor | null>(
-      initialHasMore && initialNextCursor !== null
-        ? {
-            cursor: initialNextCursor,
-            filterKey: serializeRequestFilter(INITIAL_REQUEST_FILTER),
-          }
+      initialHasMore
+        ? bindCursor(
+            serializeRequestFilter(INITIAL_REQUEST_FILTER),
+            initialNextCursor,
+          )
         : null,
     );
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -198,8 +200,8 @@ export function M4RequestsClient({
     const listGuard = listGuardRef.current;
     const detailGuard = detailGuardRef.current;
     return () => {
-      listGuard.abort();
-      detailGuard.abort();
+      listGuard.cancel();
+      detailGuard.cancel();
     };
   }, []);
 
@@ -209,14 +211,11 @@ export function M4RequestsClient({
       boundCursor: BoundListCursor | null = null,
     ): Promise<void> => {
       const guard = listGuardRef.current;
+      const cursor = resolveCursorForFilter(boundCursor, guard.currentKey());
+      if (boundCursor !== null && cursor === null) return;
       const started = guard.beginFor(filter);
       if (started === null) return;
-      const { seq, signal, filterKey } = started;
-      const cursor =
-        boundCursor !== null
-          ? resolveCursorForFilter(boundCursor, filterKey)
-          : null;
-      if (boundCursor !== null && cursor === null) return;
+      const { isLatest, signal, filterKey } = started;
       const appending = cursor !== null;
       if (appending) {
         setLoadingMore(true);
@@ -243,13 +242,13 @@ export function M4RequestsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load requests."));
           return;
@@ -261,20 +260,18 @@ export function M4RequestsClient({
         }
         setRequests((prev) =>
           appending
-            ? mergePaginatedItemsById(prev, parsed.requests)
+            ? mergePaginatedItems(prev, parsed.requests, (item) => item.id)
             : parsed.requests,
         );
         setHasMore(parsed.hasMore);
         setNextCursorState(
-          parsed.hasMore && parsed.nextCursor !== null
-            ? { cursor: parsed.nextCursor, filterKey }
-            : null,
+          parsed.hasMore ? bindCursor(filterKey, parsed.nextCursor) : null,
         );
       } catch {
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         setListError("Network error while loading requests.");
       } finally {
-        if (guard.isCurrentFor(seq, filterKey)) {
+        if (isLatest()) {
           if (appending) {
             setLoadingMore(false);
           } else {
@@ -289,6 +286,7 @@ export function M4RequestsClient({
   const applyFilter = React.useCallback(
     (nextFilter: RequestListFilter): void => {
       listGuardRef.current.setFilter(nextFilter);
+      setRequests([]);
       setRoleFilter(nextFilter.role);
       setStatusFilter(nextFilter.status);
       setHasMore(false);
@@ -303,7 +301,7 @@ export function M4RequestsClient({
       const guard = detailGuardRef.current;
       const started = guard.beginFor(requestId);
       if (started === null) return;
-      const { seq, signal } = started;
+      const { isLatest, signal } = started;
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -316,13 +314,13 @@ export function M4RequestsClient({
             signal,
           },
         );
-        if (!guard.isCurrentFor(seq, requestId)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, requestId)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load request details."));
           setDetail(null);
@@ -335,10 +333,10 @@ export function M4RequestsClient({
         }
         setDetail(parsed);
       } catch {
-        if (!guard.isCurrentFor(seq, requestId)) return;
+        if (!isLatest()) return;
         setActionError("Network error while loading request details.");
       } finally {
-        if (guard.isCurrentFor(seq, requestId)) {
+        if (isLatest()) {
           setLoadingDetail(false);
         }
       }
@@ -350,7 +348,7 @@ export function M4RequestsClient({
     if (selectedId !== null) {
       void loadDetail(selectedId);
     } else {
-      detailGuardRef.current.abort();
+      detailGuardRef.current.cancel();
       setLoadingDetail(false);
       setDetail(null);
     }
@@ -960,10 +958,7 @@ export function M4RequestsClient({
                         liveKey,
                       );
                       if (!loadingList && !loadingMore && cursor !== null) {
-                        void loadList(liveFilter, {
-                          cursor,
-                          filterKey: liveKey,
-                        });
+                        void loadList(liveFilter, nextCursorState);
                       }
                     }}
                   >
