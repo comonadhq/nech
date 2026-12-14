@@ -1951,10 +1951,11 @@ export async function searchMemories(
         normalize(
           pg_catalog.translate(
             pg_catalog.replace(
-              pg_catalog.replace(
+              pg_catalog.regexp_replace(
                 pg_catalog.lower(normalize(${trimmedText}, NFD)),
-                ${"i\u0307"},
-                ${"i"}
+                ${"i\u0307+"},
+                ${"i"},
+                ${"g"}
               ),
               ${"\u03C2"},
               ${"\u03C3"}

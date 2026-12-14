@@ -144,10 +144,11 @@ as $$
         normalize(
           pg_catalog.translate(
             pg_catalog.replace(
-              pg_catalog.replace(
+              pg_catalog.regexp_replace(
                 pg_catalog.lower(normalize(coalesce(p_title, ''), NFD)),
-                U&'i\0307',
-                'i'
+                U&'i\0307+',
+                'i',
+                'g'
               ),
               U&'\03C2',
               U&'\03C3'
@@ -166,7 +167,7 @@ as $$
         normalize(
           pg_catalog.translate(
             pg_catalog.replace(
-              pg_catalog.replace(
+              pg_catalog.regexp_replace(
                 pg_catalog.lower(
                   normalize(
                     coalesce(p_summary, '') || ' '
@@ -175,8 +176,9 @@ as $$
                     NFD
                   )
                 ),
-                U&'i\0307',
-                'i'
+                U&'i\0307+',
+                'i',
+                'g'
               ),
               U&'\03C2',
               U&'\03C3'
@@ -195,10 +197,11 @@ as $$
         normalize(
           pg_catalog.translate(
             pg_catalog.replace(
-              pg_catalog.replace(
+              pg_catalog.regexp_replace(
                 pg_catalog.lower(normalize(coalesce(p_body, ''), NFD)),
-                U&'i\0307',
-                'i'
+                U&'i\0307+',
+                'i',
+                'g'
               ),
               U&'\03C2',
               U&'\03C3'

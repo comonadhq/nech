@@ -1819,7 +1819,7 @@ export function normalizeMemorySearchKey(text: string): string {
   return text
     .normalize("NFD")
     .toLowerCase()
-    .replace(/i\u0307/g, "i")
+    .replace(/i\u0307+/g, "i")
     .replace(/\u03C2/g, "\u03C3")
     .normalize("NFC");
 }

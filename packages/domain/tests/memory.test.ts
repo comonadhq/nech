@@ -23,6 +23,7 @@ import {
   memoryCreateStatus,
   MemorySearchInputSchema,
   nextMemoryState,
+  normalizeMemorySearchKey,
   parseConfirmMemoryCommand,
   parseCreateMemoryCommand,
   parseDisputeMemoryCommand,
@@ -521,5 +522,27 @@ describe("B15 Memory domain state machine, governance, cursors, and parsers", ()
       }),
     );
     expect(Exit.isFailure(dupExtract)).toBe(true);
+  });
+
+  test("normalizeMemorySearchKey is idempotent across consecutive combining dots above and Unicode case folds", () => {
+    const samples = [
+      "İ\u0307zmir",
+      "I\u0307\u0307zmir",
+      "i\u0307\u0307\u0307zmir",
+      "İ\u0323\u0307",
+      "I\u0307\u0301",
+      "J\u030C",
+      "\u01F0",
+      "ΚΌΣΜΟΣ-φως",
+      "x\uA7CBy",
+    ];
+    for (const s of samples) {
+      const once = normalizeMemorySearchKey(s);
+      const twice = normalizeMemorySearchKey(once);
+      expect(twice).toBe(once);
+    }
+    expect(normalizeMemorySearchKey("İ\u0307zmir")).toBe("izmir");
+    expect(normalizeMemorySearchKey("I\u0307\u0307zmir")).toBe("izmir");
+    expect(normalizeMemorySearchKey("i\u0307\u0307\u0307zmir")).toBe("izmir");
   });
 });

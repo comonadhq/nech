@@ -2951,4 +2951,108 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       expect(contraRec?.replacesMemoryId).toBe(seedId);
     }
   });
+
+  test("folds consecutive combining dots above idempotently in search, deduplication, and conflict replacement", async () => {
+    const chRes = await app.fetch(
+      new Request("http://localhost/v1/channels", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          slug: `dots-${randomUUID().slice(0, 6)}`,
+          name: "Consecutive Dots Idempotence",
+          kind: "private_channel",
+          memberParticipantIds: [],
+        }),
+      }),
+    );
+    expect(chRes.status).toBe(201);
+    const chBody = await chRes.json();
+    const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+    const seedRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: convId,
+          kind: "instruction",
+          requestedStatus: "active",
+          title: "Always İzmir",
+          summary: null,
+          body: "Always İzmir",
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `dots-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedRes.status).toBe(201);
+    const seedBody = await seedRes.json();
+    const seedId =
+      isRecord(seedBody) && isRecord(seedBody.record)
+        ? String(seedBody.record.id)
+        : "";
+
+    const searchRes = await app.fetch(
+      new Request(
+        `http://localhost/v1/memories/search?text=${encodeURIComponent("İ\u0307zmir")}&scope=conversation&conversationId=${encodeURIComponent(convId)}`,
+        {
+          method: "GET",
+          headers: headers(ownerJwt),
+        },
+      ),
+    );
+    expect(searchRes.status).toBe(200);
+    const searchBody = await searchRes.json();
+    const hits =
+      isRecord(searchBody) && Array.isArray(searchBody.hits)
+        ? searchBody.hits
+        : [];
+    expect(
+      hits.some(
+        (h) => isRecord(h) && isRecord(h.record) && h.record.id === seedId,
+      ),
+    ).toBe(true);
+
+    const msgRes = await app.fetch(
+      new Request("http://localhost/v1/messages", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: convId,
+          idempotencyKey: `dots-msg-${randomUUID()}`,
+          blocks: [
+            { type: "text", text: "Never İ\u0307zmir\nNever i\u0307zmir" },
+          ],
+        }),
+      }),
+    );
+    expect(msgRes.status).toBe(201);
+    const msgBody = await msgRes.json();
+    const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+    const extractRes = await app.fetch(
+      new Request("http://localhost/v1/memories/extract", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [msgId],
+          idempotencyKey: `dots-ext-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(extractRes.status).toBe(201);
+    const extractBody = await extractRes.json();
+    const records =
+      isRecord(extractBody) && Array.isArray(extractBody.records)
+        ? extractBody.records
+        : [];
+    expect(records).toHaveLength(1);
+    const firstRec = isRecord(records[0]) ? records[0] : null;
+    expect(firstRec?.replacesMemoryId).toBe(seedId);
+  });
 });
