@@ -1534,6 +1534,47 @@ test("realtime refresh consumer plans intents at arrival time and drops stale sc
   consumer.clear();
   consumer.flush();
   expect(deliveries).toEqual([["artefacts"], ["artefacts"], ["thread"]]);
+
+  const memoryDeliveries: Array<readonly RefreshIntent[]> = [];
+  let memoryCtx: RefreshContext = {
+    memoryId: threadAId,
+    replacementId: null,
+  };
+  const memoryConsumer = createRefreshConsumer(() => ({
+    intents: ["memory-detail"],
+    handler: (matched) => {
+      memoryDeliveries.push([...matched]);
+    },
+    context: memoryCtx,
+  }));
+
+  memoryConsumer.onEvent({
+    type: "memory.updated",
+    workspaceId: aliceId,
+    memoryId: threadAId,
+    scope: "workspace",
+    conversationId: null,
+  });
+  memoryCtx = { memoryId: threadAId, replacementId: threadBId };
+  memoryConsumer.flush();
+  expect(memoryDeliveries).toEqual([["memory-detail"]]);
+
+  memoryCtx = { memoryId: threadAId, replacementId: null };
+  memoryConsumer.onEvent({ type: "resync", reason: "connected" });
+  memoryCtx = { memoryId: threadAId, replacementId: threadBId };
+  memoryConsumer.flush();
+  expect(memoryDeliveries).toEqual([["memory-detail"], ["memory-detail"]]);
+
+  memoryConsumer.onEvent({
+    type: "memory.updated",
+    workspaceId: aliceId,
+    memoryId: threadBId,
+    scope: "workspace",
+    conversationId: null,
+  });
+  memoryCtx = { memoryId: replyId, replacementId: null };
+  memoryConsumer.flush();
+  expect(memoryDeliveries).toEqual([["memory-detail"], ["memory-detail"]]);
 });
 
 test("canonical routes request distinct strict selectors and reject fallback results and malformed parameters", async () => {
