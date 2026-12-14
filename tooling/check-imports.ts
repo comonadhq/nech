@@ -444,8 +444,15 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
       violations.push(label + ": symlink escape");
       return;
     }
+    const hasCodeSuffix = (candidate: string): boolean => {
+      const lower = candidate.toLowerCase();
+      return codeSuffixes.some((ext) => lower.endsWith(ext));
+    };
+    const normalizedPath = file.replace(/\.[A-Za-z]+$/, (ext) =>
+      ext.toLowerCase(),
+    );
     const source = readFileSync(file, "utf8");
-    const parsed = parseSync(file, source);
+    const parsed = parseSync(normalizedPath, source);
     if (parsed.errors.length) {
       violations.push(label + ": parse error");
       return;
@@ -471,27 +478,36 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
       )
         return;
       if (/^\.\.?\//.test(spec)) {
-        const base = resolve(dirname(file), spec);
-        if (local(base)) {
-          const options = [
-            base,
-            ...codeSuffixes.flatMap((ext) => [
-              base + ext,
-              join(base, "index" + ext),
-            ]),
-            base.replace(/\.([cm]?)js$/, ".$1ts"),
-          ];
-          const found = options.find((p) =>
-            statSync(p, { throwIfNoEntry: false })?.isFile(),
-          );
-          if (
-            found &&
-            local(realpathSync(found)) &&
-            codeSuffixes.some((ext) => found.endsWith(ext))
-          ) {
-            scan(found);
-            return;
+        let resolved: string | undefined;
+        try {
+          resolved = Bun.resolveSync(spec, dirname(file));
+        } catch {
+          resolved = undefined;
+        }
+        if (!resolved) {
+          const base = resolve(dirname(file), spec);
+          if (local(base)) {
+            const options = [
+              base,
+              ...codeSuffixes.flatMap((ext) => [
+                base + ext,
+                join(base, "index" + ext),
+              ]),
+              base.replace(/\.([cm]?)js$/i, ".$1ts"),
+            ];
+            resolved = options.find((p) =>
+              statSync(p, { throwIfNoEntry: false })?.isFile(),
+            );
           }
+        }
+        if (
+          resolved &&
+          local(resolved) &&
+          local(realpathSync(resolved)) &&
+          hasCodeSuffix(resolved)
+        ) {
+          scan(resolved);
+          return;
         }
       }
       violations.push(`${label}: forbidden import "${spec}"`);
@@ -628,17 +644,22 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
   function walk(dir: string, linksOnly = false) {
     for (const item of readdirSync(dir, { withFileTypes: true })) {
       const file = join(dir, item.name);
+      const lowerName = item.name.toLowerCase();
       if (item.isSymbolicLink())
         violations.push(relative(root, file) + ": symlink");
       else if (item.isDirectory()) {
-        walk(
-          file,
-          linksOnly ||
-            (!distribution && ["node_modules", "dist"].includes(item.name)),
-        );
+        const isRootBuildOutput =
+          dir === root &&
+          !distribution &&
+          (lowerName === "node_modules" || lowerName === "dist");
+        walk(file, linksOnly || isRootBuildOutput);
       } else if (linksOnly) continue;
-      else if (codeSuffixes.some((ext) => file.endsWith(ext))) scan(file);
-      else if (/^tsconfig.*\.json$/.test(item.name)) scanConfig(file);
+      else if (!distribution && dir !== root && lowerName === "package.json")
+        violations.push(
+          relative(root, file) + ": forbidden nested package.json",
+        );
+      else if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) scan(file);
+      else if (/^tsconfig.*\.json$/i.test(item.name)) scanConfig(file);
     }
   }
   walk(root);

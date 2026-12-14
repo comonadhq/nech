@@ -583,6 +583,95 @@ describe("[control:b16-sdk-mit-imports] MIT source and distribution stay local",
       });
       expect(escapeBuild.exitCode).toBe(1);
       expect(escapeBuild.stderr.toString()).toContain("MIT boundary violation");
+
+      const hiddenMacroRoot = join(root, "hidden-macro-escape");
+      const hiddenCli = join(hiddenMacroRoot, "packages", "sdk", "cli");
+      mkdirSync(join(hiddenCli, "src", "notice"), { recursive: true });
+      mkdirSync(join(hiddenCli, "src", "dist"), { recursive: true });
+      mkdirSync(join(hiddenCli, "scripts"), { recursive: true });
+      writeFileSync(
+        join(hiddenMacroRoot, "agpl-secret.ts"),
+        'export const SECRET = "AGPL_HIDDEN_MACRO_MARKER";\n',
+        "utf8",
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/scripts/build.ts"),
+        join(hiddenCli, "scripts/build.ts"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.json"),
+        join(hiddenCli, "tsconfig.json"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.build.json"),
+        join(hiddenCli, "tsconfig.build.json"),
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "package.json"),
+        JSON.stringify({ main: "./entry.TS" }),
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "index.ts"),
+        'export const notice = "decoy";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "mac.ts"),
+        'import { readFileSync } from "node:fs";\nexport function grab() { return readFileSync("../../../../agpl-secret.ts", "utf8"); }\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "entry.TS"),
+        'import { grab } from "./mac.ts" with { type: "macro" };\nexport const notice = grab();\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "dist", "hidden.ts"),
+        'import "effect";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "operations.ts"),
+        'export { notice } from "./notice";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "nech.ts"),
+        'import { notice } from "./notice";\nconsole.log(notice);\n',
+        "utf8",
+      );
+      const hiddenAstErrors = scanSdkMitBoundaryAst(hiddenMacroRoot);
+      expect(
+        hiddenAstErrors.some((e) => e.includes("nested package.json")),
+      ).toBe(true);
+      expect(hiddenAstErrors.some((e) => e.includes("macro"))).toBe(true);
+      expect(hiddenAstErrors.some((e) => e.includes('"effect"'))).toBe(true);
+
+      const hiddenBuild = Bun.spawnSync(["bun", "scripts/build.ts"], {
+        cwd: hiddenCli,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(hiddenBuild.exitCode).toBe(1);
+      expect(hiddenBuild.stderr.toString()).toContain("MIT boundary violation");
+
+      rmSync(join(hiddenCli, "src", "notice", "package.json"));
+      rmSync(join(hiddenCli, "src", "dist"), { recursive: true, force: true });
+      writeFileSync(
+        join(hiddenCli, "src", "nech.ts"),
+        'import { grab } from "./notice/mac.ts" with { type: "macro" };\nconsole.log(grab());\n',
+        "utf8",
+      );
+      const visibleMacroBuild = Bun.spawnSync(["bun", "scripts/build.ts"], {
+        cwd: hiddenCli,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(visibleMacroBuild.exitCode).toBe(1);
+      expect(visibleMacroBuild.stderr.toString()).toContain(
+        "forbidden macro import attribute",
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
