@@ -14,6 +14,7 @@ async function* frames(
 ) {
   const decoder = new TextDecoder();
   let buffer = "";
+  let skipLeadingLf = false;
   let event = "message";
   let data: string[] = [];
   const reader = stream.getReader();
@@ -21,11 +22,31 @@ async function* frames(
     for (;;) {
       const part = await reader.read();
       if (part.done) return;
-      buffer += decoder.decode(part.value, { stream: true });
-      let end: number;
-      while ((end = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, end).replace(/\r$/, "");
-        buffer = buffer.slice(end + 1);
+      let chunk = decoder.decode(part.value, { stream: true });
+      if (chunk.length > 0) {
+        if (skipLeadingLf && chunk.startsWith("\n")) {
+          chunk = chunk.slice(1);
+        }
+        skipLeadingLf = false;
+        buffer += chunk;
+      }
+      let index = 0;
+      for (;;) {
+        const cr = buffer.indexOf("\r", index);
+        const lf = buffer.indexOf("\n", index);
+        const end = cr === -1 ? lf : lf === -1 ? cr : Math.min(cr, lf);
+        if (end === -1) break;
+        const line = buffer.slice(index, end);
+        if (buffer[end] === "\r") {
+          if (end + 1 < buffer.length) {
+            index = buffer[end + 1] === "\n" ? end + 2 : end + 1;
+          } else {
+            index = end + 1;
+            skipLeadingLf = true;
+          }
+        } else {
+          index = end + 1;
+        }
         if (!line) {
           if (data.length || event === "revoked" || event === "shutdown") {
             const raw = data.join("\n");
@@ -45,6 +66,7 @@ async function* frames(
           data.push(line.slice(5).replace(/^ /, ""));
         else if (line === "data") data.push("");
       }
+      if (index > 0) buffer = buffer.slice(index);
     }
   } finally {
     try {

@@ -246,3 +246,48 @@ test("caps reconnect delay at thirty seconds and follows the minimum Retry-After
     1000, 1000, 2000, 4000, 8000, 16000, 30000, 30000,
   ]);
 });
+test("parses CR-only line endings including revoked frames and split CRLF chunks", async () => {
+  const res = await watch([new Response("event: revoked\r\r")], true);
+  expect(res.exit).toBe(3);
+  expect(res.lines).toEqual([
+    {
+      event: "revoked",
+      data: "",
+      receivedAt: new Date(0).toISOString(),
+    },
+  ]);
+
+  const chunks = [
+    "data: first\r",
+    "\ndata: second\r\r",
+    "event: revoked\r",
+    "\r",
+  ];
+  const split = await watch(
+    [
+      new Response(
+        new ReadableStream({
+          start(c) {
+            const encoder = new TextEncoder();
+            for (const chunk of chunks) c.enqueue(encoder.encode(chunk));
+            c.close();
+          },
+        }),
+      ),
+    ],
+    true,
+  );
+  expect(split.exit).toBe(3);
+  expect(split.lines).toEqual([
+    {
+      event: "message",
+      data: "first\nsecond",
+      receivedAt: new Date(0).toISOString(),
+    },
+    {
+      event: "revoked",
+      data: "",
+      receivedAt: new Date(0).toISOString(),
+    },
+  ]);
+});
