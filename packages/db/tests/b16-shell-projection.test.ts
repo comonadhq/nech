@@ -20,8 +20,11 @@ import {
   createRlsDb,
   deleteMessage,
   getParticipant,
+  listChannelFeedInTx,
   listConversationMessages,
   loadWorkspaceShell,
+  MESSAGE_READ_SNAPSHOT,
+  withRlsTransaction,
   type ConversationMessageRecord,
   type RlsDb,
 } from "@nech/db";
@@ -478,5 +481,57 @@ describe("B16 shell projection, discovery boundary, and zero migrations", () => 
       roles: 18,
       migrations: 14,
     });
+  });
+
+  test("rejects incomplete reply preview hydration when a credential expires between count and preview reads", async () => {
+    const expiringCredId = randomUUID();
+    const expiringToken = `nech_b16_expiring_${randomUUID()}`;
+    const expiringConnId = randomUUID();
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider)
+      values (${expiringConnId}::uuid, ${wsId}::uuid, ${readerId}::uuid, 'mcp', 'chatgpt')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes, expires_at)
+      values (${expiringCredId}::uuid, ${wsId}::uuid, ${readerId}::uuid, ${expiringConnId}::uuid, 'machine', ${hashBearerToken(expiringToken)}, array['messages:read'], now() + interval '400 milliseconds')`;
+    const lookup = createPgCredentialLookupStore(rlsDb);
+    const expiringAuth = await authenticateBearerToken(
+      lookup,
+      expiringToken,
+      wsId,
+    );
+    if (!expiringAuth.ok) {
+      throw new Error("expiring credential must authenticate before expiry");
+    }
+
+    const result = await withRlsTransaction(
+      rlsDb,
+      expiringAuth.value,
+      async (tx) => {
+        const delayedTx = new Proxy(tx, {
+          get(target, prop, receiver) {
+            if (prop === "selectDistinctOn") {
+              return (...args: Parameters<typeof target.selectDistinctOn>) => {
+                Atomics.wait(
+                  new Int32Array(new SharedArrayBuffer(4)),
+                  0,
+                  0,
+                  550,
+                );
+                return target.selectDistinctOn(...args);
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+        return listChannelFeedInTx(delayedTx, wsId, {
+          conversationId: channelId,
+          limit: 50,
+        });
+      },
+      MESSAGE_READ_SNAPSHOT,
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error._tag).toBe("Forbidden");
+    }
   });
 });

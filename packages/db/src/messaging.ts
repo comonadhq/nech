@@ -1235,7 +1235,12 @@ export async function hydrateConversationMessagesInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
   rawRows: readonly RawHydrationRow[],
-): Promise<Result<readonly ConversationMessageRecord[], StorageFailure>> {
+): Promise<
+  Result<
+    readonly ConversationMessageRecord[],
+    { readonly _tag: "Forbidden"; readonly reason: string } | StorageFailure
+  >
+> {
   if (rawRows.length === 0) {
     return { ok: true, value: [] };
   }
@@ -1295,6 +1300,37 @@ export async function hydrateConversationMessagesInTx(
     rootIds,
   );
   if (!latestResult.ok) return latestResult;
+
+  for (const [rootId, stats] of replyStatsByRoot) {
+    if (stats.count > 0 && !latestResult.value.has(rootId)) {
+      const authRows = await tx.execute(
+        sql`select
+          private.is_active_principal() as active,
+          private.has_scope('messages:read') as can_read`,
+      );
+      const authRow = authRows[0];
+      if (
+        !isRecord(authRow) ||
+        authRow.active !== true ||
+        authRow.can_read !== true
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "Forbidden",
+            reason: "principal authorization expired during hydration",
+          },
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "inconsistent thread reply preview hydration",
+        },
+      };
+    }
+  }
 
   const mentionsResult = await loadMentionsByMessageIdsInTx(
     tx,
@@ -1359,7 +1395,12 @@ export async function listChannelFeedInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
   query: ListConversationMessagesQuery,
-): Promise<Result<ConversationFeedRecord, StorageFailure>> {
+): Promise<
+  Result<
+    ConversationFeedRecord,
+    { readonly _tag: "Forbidden"; readonly reason: string } | StorageFailure
+  >
+> {
   const rows = await tx
     .select(hydratedMessageColumns)
     .from(messages)
