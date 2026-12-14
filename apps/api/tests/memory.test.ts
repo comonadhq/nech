@@ -2809,4 +2809,146 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       expect(firstRec?.replacesMemoryId).toBe(seedId);
     }
   });
+
+  test("preserves polarity across NFC and NFD accented words containing English polarity prefixes", async () => {
+    const directions: readonly {
+      readonly label: string;
+      readonly seedTitle: string;
+      readonly dupTitle: string;
+      readonly contraTitle: string;
+    }[] = [
+      {
+        label: "nfc-seed",
+        seedTitle: "Always archive notícias",
+        dupTitle: "Always archive noti\u0301cias",
+        contraTitle: "Never archive noti\u0301cias",
+      },
+      {
+        label: "nfd-seed",
+        seedTitle: "Always archive noti\u0301cias",
+        dupTitle: "Always archive notícias",
+        contraTitle: "Never archive notícias",
+      },
+    ];
+
+    for (const dir of directions) {
+      const chRes = await app.fetch(
+        new Request("http://localhost/v1/channels", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            slug: `pol-${dir.label}-${randomUUID().slice(0, 6)}`,
+            name: `Pol ${dir.label}`,
+            kind: "private_channel",
+            memberParticipantIds: [],
+          }),
+        }),
+      );
+      expect(chRes.status).toBe(201);
+      const chBody = await chRes.json();
+      const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+      const seedRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: convId,
+            kind: "instruction",
+            requestedStatus: "active",
+            title: dir.seedTitle,
+            summary: null,
+            body: dir.seedTitle,
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `pol-seed-${dir.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(seedRes.status).toBe(201);
+      const seedBody = await seedRes.json();
+      const seedId =
+        isRecord(seedBody) && isRecord(seedBody.record)
+          ? String(seedBody.record.id)
+          : "";
+
+      const dupMsgRes = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `pol-dup-msg-${dir.label}-${randomUUID()}`,
+            blocks: [{ type: "text", text: dir.dupTitle }],
+          }),
+        }),
+      );
+      expect(dupMsgRes.status).toBe(201);
+      const dupMsgBody = await dupMsgRes.json();
+      const dupMsgId = isRecord(dupMsgBody) ? String(dupMsgBody.id) : "";
+
+      const dupExtRes = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            scope: "conversation",
+            messageIds: [dupMsgId],
+            idempotencyKey: `pol-dup-ext-${dir.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(dupExtRes.status).toBe(201);
+      const dupExtBody = await dupExtRes.json();
+      const dupRec =
+        isRecord(dupExtBody) &&
+        Array.isArray(dupExtBody.records) &&
+        isRecord(dupExtBody.records[0])
+          ? dupExtBody.records[0]
+          : null;
+      expect(dupRec?.replacesMemoryId).toBeNull();
+
+      const contraMsgRes = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `pol-con-msg-${dir.label}-${randomUUID()}`,
+            blocks: [{ type: "text", text: dir.contraTitle }],
+          }),
+        }),
+      );
+      expect(contraMsgRes.status).toBe(201);
+      const contraMsgBody = await contraMsgRes.json();
+      const contraMsgId = isRecord(contraMsgBody)
+        ? String(contraMsgBody.id)
+        : "";
+
+      const contraExtRes = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            scope: "conversation",
+            messageIds: [contraMsgId],
+            idempotencyKey: `pol-con-ext-${dir.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(contraExtRes.status).toBe(201);
+      const contraExtBody = await contraExtRes.json();
+      const contraRec =
+        isRecord(contraExtBody) &&
+        Array.isArray(contraExtBody.records) &&
+        isRecord(contraExtBody.records[0])
+          ? contraExtBody.records[0]
+          : null;
+      expect(contraRec?.replacesMemoryId).toBe(seedId);
+    }
+  });
 });

@@ -745,4 +745,89 @@ describe("InternalAiPort deterministic offline evals and fail-open contract", ()
     expect(dedupeOut._tag).toBe("Completed");
     expect(dedupeOut.output).toHaveLength(1);
   });
+
+  test("uses Unicode word boundaries on normalized titles so accented words containing polarity prefixes do not flip polarity", async () => {
+    const m1 = must(parseMessageId(randomUUID()));
+    const cases: readonly {
+      readonly neighbourTitle: string;
+      readonly candidateTitle: string;
+      readonly expectedVerdict: "duplicates" | "contradicts";
+    }[] = [
+      {
+        neighbourTitle: "Always archive notícias",
+        candidateTitle: "Always archive noti\u0301cias",
+        expectedVerdict: "duplicates",
+      },
+      {
+        neighbourTitle: "Always archive notícias",
+        candidateTitle: "Never archive noti\u0301cias",
+        expectedVerdict: "contradicts",
+      },
+      {
+        neighbourTitle: "Always archive noti\u0301cias",
+        candidateTitle: "Always archive notícias",
+        expectedVerdict: "duplicates",
+      },
+      {
+        neighbourTitle: "Always archive noti\u0301cias",
+        candidateTitle: "Never archive notícias",
+        expectedVerdict: "contradicts",
+      },
+      {
+        neighbourTitle: "Always track dólares",
+        candidateTitle: "Never track do\u0301lares",
+        expectedVerdict: "contradicts",
+      },
+      {
+        neighbourTitle: "Always keep not\u0308",
+        candidateTitle: "Always keep not\u0308",
+        expectedVerdict: "duplicates",
+      },
+    ];
+
+    for (const c of cases) {
+      const memId = must(parseMemoryId(randomUUID()));
+      const out = await Effect.runPromise(
+        Effect.gen(function* () {
+          const ai = yield* InternalAiPort;
+          return yield* ai.detectMemoryConflicts({
+            candidates: [
+              {
+                kind: "instruction",
+                content: {
+                  title: c.candidateTitle,
+                  summary: null,
+                  body: c.candidateTitle,
+                  tags: [],
+                  knowledgeDomains: [],
+                },
+                sourceMessageIds: [m1],
+                confidence: 0.9,
+              },
+            ],
+            neighbours: {
+              _tag: "Found",
+              rows: [
+                {
+                  memoryId: memId,
+                  kind: "instruction",
+                  version: 1,
+                  content: {
+                    title: c.neighbourTitle,
+                    summary: null,
+                    body: c.neighbourTitle,
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                },
+              ],
+            },
+          });
+        }).pipe(Effect.provide(makeOfflinePortLayer())),
+      );
+      expect(out._tag).toBe("Completed");
+      expect(out.output).toHaveLength(1);
+      expect(out.output[0]?.verdict).toBe(c.expectedVerdict);
+    }
+  });
 });

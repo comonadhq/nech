@@ -427,33 +427,41 @@ function extractLineCandidate(rawLine: string): {
 }
 
 const NEGATIVE_POLARITY_PATTERN =
-  /\b(?:never|do not|don't|must not|no longer|not)\b/i;
+  /(?<![\p{L}\p{M}\p{N}_])(?:never|do not|don't|must not|no longer|not)(?![\p{L}\p{M}\p{N}_])/u;
 
-function computePolarity(title: string): "negative" | "positive" {
-  return NEGATIVE_POLARITY_PATTERN.test(title) ? "negative" : "positive";
-}
+const SUBJECT_STOPWORDS_PATTERN =
+  /(?<![\p{L}\p{M}\p{N}_])(?:must not|do not|don't|no longer|always|never|must|not|do)(?![\p{L}\p{M}\p{N}_])/gu;
 
-function computeSubject(title: string): string {
-  let text = normalizeMemorySearchKey(title.trim());
-  text = text.replace(
+const NUMBER_TOKEN_PATTERN =
+  /(?<![\p{L}\p{M}\p{N}_])\d+(?:\.\d+)?(?![\p{L}\p{M}\p{N}_])/gu;
+
+function analyzeConflictTitle(title: string): {
+  readonly polarity: "negative" | "positive";
+  readonly subject: string;
+} {
+  const normalized = normalizeMemorySearchKey(title.trim());
+  const polarity = NEGATIVE_POLARITY_PATTERN.test(normalized)
+    ? "negative"
+    : "positive";
+  let text = normalized.replace(
     /^(?:decision|instruction|preference|procedure|steps|fact|note|fyi)\s*:\s*/,
     "",
   );
   text = text.replace(/^fyi\s+/, "");
-  text = text.replace(
-    /\b(?:must not|do not|don't|no longer|always|never|must|not|do)\b/g,
-    " ",
-  );
+  text = text.replace(SUBJECT_STOPWORDS_PATTERN, " ");
   text = text.replace(/[.,;:!?]+$/g, "");
-  return text.replace(/\s+/g, " ").trim();
+  return {
+    polarity,
+    subject: text.replace(/\s+/g, " ").trim(),
+  };
 }
 
 function extractNumbers(subject: string): readonly string[] {
-  return subject.match(/\b\d+(?:\.\d+)?\b/g) ?? [];
+  return subject.match(NUMBER_TOKEN_PATTERN) ?? [];
 }
 
 function computeNumericSkeleton(subject: string): string {
-  return subject.replace(/\b\d+(?:\.\d+)?\b/g, "#");
+  return subject.replace(NUMBER_TOKEN_PATTERN, "#");
 }
 
 function isExtractCandidatesInput(
@@ -556,16 +564,18 @@ function runOfflineConflictDetection(input: DetectConflictsPromptInput): {
   ) {
     const candidate = input.candidates[candidateIndex];
     if (candidate === undefined) continue;
-    const candPol = computePolarity(candidate.content.title);
-    const candSubj = computeSubject(candidate.content.title);
+    const { polarity: candPol, subject: candSubj } = analyzeConflictTitle(
+      candidate.content.title,
+    );
     if (candSubj.length === 0) continue;
     const candNums = extractNumbers(candSubj);
     const candSkel = computeNumericSkeleton(candSubj);
 
     for (const neighbour of input.neighbours) {
       if (neighbour.kind !== candidate.kind) continue;
-      const neighPol = computePolarity(neighbour.title);
-      const neighSubj = computeSubject(neighbour.title);
+      const { polarity: neighPol, subject: neighSubj } = analyzeConflictTitle(
+        neighbour.title,
+      );
       if (neighSubj.length === 0) continue;
 
       if (candSubj === neighSubj) {
