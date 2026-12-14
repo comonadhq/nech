@@ -26,6 +26,9 @@ export const MAX_STORED_MESSAGE_BLOCKS =
 export const MAX_TEXT_BLOCK_CODE_POINTS = 16000;
 export const DEFAULT_THREAD_REPLY_LIMIT = 50;
 export const MAX_THREAD_REPLY_LIMIT = 100;
+export const DEFAULT_FEED_PAGE_LIMIT = 50;
+export const MAX_FEED_PAGE_LIMIT = 100;
+export const MAX_REPLY_SNIPPET_CODE_POINTS = 160;
 export const DEFAULT_SEARCH_LIMIT = 20;
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_QUERY_CODE_POINTS = 256;
@@ -296,7 +299,7 @@ export const MessageMentionSchema = Schema.Struct({
   source: MessageMentionSourceSchema,
 });
 
-export const LiveConversationMessageSchema = Schema.Struct({
+const LIVE_MESSAGE_CORE_FIELDS = {
   status: Schema.Literal("live"),
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
@@ -321,9 +324,9 @@ export const LiveConversationMessageSchema = Schema.Struct({
   mentions: Schema.Array(MessageMentionSchema).check(
     Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
   ),
-});
+};
 
-export const DeletedConversationMessageSchema = Schema.Struct({
+const DELETED_MESSAGE_CORE_FIELDS = {
   status: Schema.Literal("deleted"),
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
@@ -346,6 +349,45 @@ export const DeletedConversationMessageSchema = Schema.Struct({
   deletedAt: IsoUtcTimestampSchema,
   blocks: Schema.Tuple([]),
   mentions: Schema.Tuple([]),
+};
+
+export const LiveDeliveryMessageSchema = Schema.Struct(
+  LIVE_MESSAGE_CORE_FIELDS,
+);
+
+export const DeletedDeliveryMessageSchema = Schema.Struct(
+  DELETED_MESSAGE_CORE_FIELDS,
+);
+
+export const DeliveryMessageSchema = Schema.Union([
+  LiveDeliveryMessageSchema,
+  DeletedDeliveryMessageSchema,
+]);
+
+export const ThreadReplyPreviewSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  senderParticipantId: UuidStringSchema,
+  senderDisplayName: NonBlankDisplayNameSchema,
+  senderHandle: Schema.NullOr(HandleSchema),
+  snippet: Schema.String.check(
+    Schema.isMaxCodePoints(MAX_REPLY_SNIPPET_CODE_POINTS),
+  ),
+  postedAt: IsoUtcTimestampSchema,
+});
+
+const HYDRATED_MESSAGE_FIELDS = {
+  senderHandle: Schema.NullOr(HandleSchema),
+  latestReply: Schema.NullOr(ThreadReplyPreviewSchema),
+};
+
+export const LiveConversationMessageSchema = Schema.Struct({
+  ...LIVE_MESSAGE_CORE_FIELDS,
+  ...HYDRATED_MESSAGE_FIELDS,
+});
+
+export const DeletedConversationMessageSchema = Schema.Struct({
+  ...DELETED_MESSAGE_CORE_FIELDS,
+  ...HYDRATED_MESSAGE_FIELDS,
 });
 
 export const ConversationMessageSchema = Schema.Union([
@@ -471,6 +513,23 @@ export const ListThreadMessagesResponseSchema = Schema.Struct({
   nextAfterSequence: Schema.NullOr(SequenceStringSchema),
 });
 
+export const ListMessagesInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  beforeSequence: Schema.optionalKey(SequenceStringSchema),
+  limit: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(MAX_FEED_PAGE_LIMIT),
+    ),
+  ),
+});
+
+export const ListMessagesResponseSchema = Schema.Struct({
+  messages: Schema.Array(ConversationMessageSchema),
+  hasMore: Schema.Boolean,
+  nextBeforeSequence: Schema.NullOr(SequenceStringSchema),
+});
+
 export const MessageRevisionSchema = Schema.Struct({
   id: UuidStringSchema,
   revisionNumber: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
@@ -577,6 +636,10 @@ export type KnowledgeRefBlock = Schema.Schema.Type<
 >;
 export type StoredBlock = Schema.Schema.Type<typeof StoredBlockSchema>;
 export type MessageMention = Schema.Schema.Type<typeof MessageMentionSchema>;
+export type DeliveryMessage = Schema.Schema.Type<typeof DeliveryMessageSchema>;
+export type ThreadReplyPreview = Schema.Schema.Type<
+  typeof ThreadReplyPreviewSchema
+>;
 export type LiveConversationMessage = Schema.Schema.Type<
   typeof LiveConversationMessageSchema
 >;
@@ -585,6 +648,12 @@ export type DeletedConversationMessage = Schema.Schema.Type<
 >;
 export type ConversationMessage = Schema.Schema.Type<
   typeof ConversationMessageSchema
+>;
+export type ListMessagesInput = Schema.Schema.Type<
+  typeof ListMessagesInputSchema
+>;
+export type ListMessagesResponse = Schema.Schema.Type<
+  typeof ListMessagesResponseSchema
 >;
 export type SendMessageInput = Schema.Schema.Type<
   typeof SendMessageInputSchema
@@ -741,7 +810,7 @@ export interface MessageMentionSnapshot {
   readonly source: MessageMentionSource;
 }
 
-export interface LiveConversationMessageSnapshot {
+export interface LiveDeliveryMessageSnapshot {
   readonly status: "live";
   readonly id: MessageId;
   readonly conversationId: ConversationId;
@@ -766,7 +835,7 @@ export interface LiveConversationMessageSnapshot {
   readonly mentions: readonly MessageMentionSnapshot[];
 }
 
-export interface DeletedConversationMessageSnapshot {
+export interface DeletedDeliveryMessageSnapshot {
   readonly status: "deleted";
   readonly id: MessageId;
   readonly conversationId: ConversationId;
@@ -791,8 +860,44 @@ export interface DeletedConversationMessageSnapshot {
   readonly mentions: readonly [];
 }
 
+export type DeliveryMessageSnapshot =
+  LiveDeliveryMessageSnapshot | DeletedDeliveryMessageSnapshot;
+
+export interface ThreadReplyPreviewSnapshot {
+  readonly messageId: MessageId;
+  readonly senderParticipantId: ParticipantId;
+  readonly senderDisplayName: string;
+  readonly senderHandle: string | null;
+  readonly postedAt: Date;
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
+}
+
+interface HydratedMessageSnapshotFields {
+  readonly senderHandle: string | null;
+  readonly latestReply: ThreadReplyPreviewSnapshot | null;
+}
+
+export interface LiveConversationMessageSnapshot
+  extends LiveDeliveryMessageSnapshot, HydratedMessageSnapshotFields {}
+
+export interface DeletedConversationMessageSnapshot
+  extends DeletedDeliveryMessageSnapshot, HydratedMessageSnapshotFields {}
+
 export type ConversationMessageSnapshot =
   LiveConversationMessageSnapshot | DeletedConversationMessageSnapshot;
+
+export interface ListMessagesQuery {
+  readonly _tag: "ListMessagesQuery";
+  readonly conversationId: ConversationId;
+  readonly beforeSequence?: bigint | undefined;
+  readonly limit: number;
+}
+
+export interface ConversationFeedSnapshot {
+  readonly messages: readonly ConversationMessageSnapshot[];
+  readonly hasMore: boolean;
+  readonly nextBeforeSequence: bigint | null;
+}
 
 export interface SendMessage {
   readonly _tag: "SendMessage";
@@ -1214,6 +1319,52 @@ export function parseListThreadMessagesQuery(
   });
 }
 
+export function parseListMessagesQuery(
+  input: ListMessagesInput,
+): Effect.Effect<ListMessagesQuery, InvalidInput> {
+  const parsedConv = parseConversationId(input.conversationId);
+  if (!parsedConv.ok) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: "invalid conversation identifier",
+        issues: ["invalid conversation identifier"],
+      }),
+    );
+  }
+  const limit = input.limit ?? DEFAULT_FEED_PAGE_LIMIT;
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > MAX_FEED_PAGE_LIMIT
+  ) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: `limit must be between 1 and ${MAX_FEED_PAGE_LIMIT}`,
+        issues: [`limit must be between 1 and ${MAX_FEED_PAGE_LIMIT}`],
+      }),
+    );
+  }
+  if (
+    input.beforeSequence !== undefined &&
+    !POSITIVE_INT64_REGEX.test(input.beforeSequence)
+  ) {
+    return Effect.fail(
+      new InvalidInput({
+        reason: "invalid beforeSequence",
+        issues: ["invalid beforeSequence"],
+      }),
+    );
+  }
+  return Effect.succeed({
+    _tag: "ListMessagesQuery",
+    conversationId: parsedConv.value,
+    limit,
+    ...(input.beforeSequence !== undefined
+      ? { beforeSequence: BigInt(input.beforeSequence) }
+      : {}),
+  });
+}
+
 export function parseListMessageRevisionsQuery(
   input: ListMessageRevisionsInput,
 ): Effect.Effect<ListMessageRevisionsQuery, InvalidInput> {
@@ -1365,9 +1516,63 @@ export function applyMessagePosted(
   };
 }
 
+export function toReplySnippet(blocks: readonly StoredBlock[]): string {
+  const firstText = blocks.find(
+    (block): block is TextBlock => block.type === "text",
+  );
+  if (firstText === undefined) {
+    return "";
+  }
+  const collapsed = firstText.text.replace(/\s+/g, " ").trim();
+  const codePoints = Array.from(collapsed);
+  if (codePoints.length <= MAX_REPLY_SNIPPET_CODE_POINTS) {
+    return collapsed;
+  }
+  return `${codePoints.slice(0, MAX_REPLY_SNIPPET_CODE_POINTS - 1).join("")}…`;
+}
+
+function toThreadReplyPreviewWireRecord(
+  preview: ThreadReplyPreviewSnapshot,
+): ThreadReplyPreview {
+  return {
+    messageId: preview.messageId,
+    senderParticipantId: preview.senderParticipantId,
+    senderDisplayName: preview.senderDisplayName,
+    senderHandle: preview.senderHandle,
+    snippet: toReplySnippet(preview.blocks),
+    postedAt: preview.postedAt.toISOString(),
+  };
+}
+
 export function toConversationMessageWireRecord(
   message: ConversationMessageSnapshot,
 ): ConversationMessage {
+  return {
+    ...toDeliveryMessageWireRecord(message),
+    senderHandle: message.senderHandle,
+    latestReply:
+      message.latestReply === null
+        ? null
+        : toThreadReplyPreviewWireRecord(message.latestReply),
+  };
+}
+
+export function toListMessagesWireRecord(
+  feed: ConversationFeedSnapshot,
+): ListMessagesResponse {
+  return {
+    messages: feed.messages.map(toConversationMessageWireRecord),
+    hasMore: feed.hasMore,
+    nextBeforeSequence:
+      feed.nextBeforeSequence === null
+        ? null
+        : feed.nextBeforeSequence.toString(),
+  };
+}
+
+export function toDeliveryMessageWireRecord(
+  message: DeliveryMessageSnapshot,
+): DeliveryMessage {
   switch (message.status) {
     case "live":
       return {

@@ -67,9 +67,14 @@ const SAMPLE_VIEW: WorkspaceShellView = {
   },
   viewer: {
     participantId: "22222222-2222-4222-8222-222222222222",
+    handle: "alice",
     displayName: "Alice",
     kind: "human",
     role: "owner",
+    description: null,
+    capabilities: [],
+    knowledgeDomains: [],
+    profileRevision: 0,
     canSend: true,
     canManageWorkspace: true,
     canCreateChannel: true,
@@ -124,6 +129,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
   },
   activeConversation: null,
   messages: [],
+  nextBeforeSequence: null,
   memberships: [],
 };
 
@@ -285,11 +291,13 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
           participants: [
             {
               participantId: "22222222-2222-4222-8222-222222222222",
+              handle: "alice",
               displayName: "Alice",
               kind: "human",
             },
             {
               participantId: "66666666-6666-4666-8666-666666666666",
+              handle: "bob",
               displayName: "Bob",
               kind: "human",
             },
@@ -378,6 +386,8 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       broadcastToChannel: false,
       replyCount: 0,
       latestReplyAt: null,
+      senderHandle: "bob",
+      latestReply: null,
       revisionCount: 0,
       editedAt: null,
       deletedAt: null,
@@ -405,6 +415,8 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
         broadcastToChannel: false,
         replyCount: 0,
         latestReplyAt: null,
+        senderHandle: "bob",
+        latestReply: null,
         revisionCount: 0,
         editedAt: null,
         deletedAt: null,
@@ -428,6 +440,15 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       broadcastToChannel: false,
       replyCount: 1,
       latestReplyAt: "2026-12-07T07:01:00.000Z",
+      senderHandle: "bob",
+      latestReply: {
+        messageId: "88888888-8888-4888-8888-888888888899",
+        senderParticipantId: "66666666-6666-4666-8666-666666666666",
+        senderDisplayName: "Bob",
+        senderHandle: "bob",
+        snippet: "Latest reply",
+        postedAt: "2026-12-07T07:01:00.000Z",
+      },
       revisionCount: 1,
       editedAt: null,
       deletedAt: "2026-12-07T07:02:00.000Z",
@@ -442,6 +463,84 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
     if (deletedMsg !== undefined) {
       expect(canViewerDeleteMessage(SAMPLE_VIEW, deletedMsg)).toBe(false);
     }
+  });
+
+  test("parseWorkspaceShellView and parseConversationMessage require handles, viewer profile fields, sender handles, and well-formed reply previews", () => {
+    const participant = {
+      participantId: "66666666-6666-4666-8666-666666666666",
+      handle: "bob",
+      displayName: "Bob",
+      kind: "human",
+      role: "member",
+    };
+    expect(
+      parseWorkspaceShellView({
+        ...SAMPLE_VIEW,
+        participants: [participant],
+      })?.participants.map((item) => item.handle),
+    ).toEqual(["bob"]);
+    const { handle: _droppedHandle, ...participantWithoutHandle } = participant;
+    expect(
+      parseWorkspaceShellView({
+        ...SAMPLE_VIEW,
+        participants: [participantWithoutHandle],
+      }),
+    ).toBeUndefined();
+    const { capabilities: _droppedCapabilities, ...viewerWithoutCapabilities } =
+      SAMPLE_VIEW.viewer;
+    expect(
+      parseWorkspaceShellView({
+        ...SAMPLE_VIEW,
+        viewer: viewerWithoutCapabilities,
+      }),
+    ).toBeUndefined();
+    expect(
+      parseWorkspaceShellView({ ...SAMPLE_VIEW, nextBeforeSequence: 12 }),
+    ).toBeUndefined();
+
+    const rootRaw = {
+      status: "live",
+      id: "88888888-8888-4888-8888-888888888801",
+      conversationId: "33333333-3333-4333-8333-333333333333",
+      senderParticipantId: "66666666-6666-4666-8666-666666666666",
+      senderDisplayName: "Bob",
+      sequence: "4",
+      postedAt: "2026-12-07T07:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 1,
+      latestReplyAt: "2026-12-07T07:01:00.000Z",
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message",
+      requestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text", text: "Root" }],
+      mentions: [],
+      senderHandle: "bob",
+      latestReply: {
+        messageId: "88888888-8888-4888-8888-888888888802",
+        senderParticipantId: "22222222-2222-4222-8222-222222222222",
+        senderDisplayName: "Alice",
+        senderHandle: null,
+        snippet: "On it",
+        postedAt: "2026-12-07T07:01:00.000Z",
+      },
+    };
+    expect(parseConversationMessage(rootRaw)?.latestReply).toEqual(
+      rootRaw.latestReply,
+    );
+    const { senderHandle: _droppedSenderHandle, ...rootWithoutSenderHandle } =
+      rootRaw;
+    expect(parseConversationMessage(rootWithoutSenderHandle)).toBeUndefined();
+    expect(
+      parseConversationMessage({
+        ...rootRaw,
+        latestReply: { ...rootRaw.latestReply, snippet: 7 },
+      }),
+    ).toBeUndefined();
   });
 
   test("mergeCookies merges by name without clobbering earlier cookies and isRetryableAuthError classifies outages", () => {
@@ -757,6 +856,8 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       causationId: null,
       blocks: [{ type: "text" as const, text: `msg ${sequence}` }] as const,
       mentions: [],
+      senderHandle: "alice",
+      latestReply: null,
     });
 
     expect(resolveLoadedReadSequence([feedMsg("1")], [], "2")).toBe("1");
@@ -1560,6 +1661,15 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       broadcastToChannel: false,
       replyCount: 1,
       latestReplyAt: "2026-12-08T07:01:00.000Z",
+      senderHandle: "bob",
+      latestReply: {
+        messageId: "88888888-8888-4888-8888-888888888899",
+        senderParticipantId: "66666666-6666-4666-8666-666666666666",
+        senderDisplayName: "Bob",
+        senderHandle: "bob",
+        snippet: "Latest reply",
+        postedAt: "2026-12-08T07:01:00.000Z",
+      },
       revisionCount: 0,
       editedAt: null,
       deletedAt: null,
@@ -1642,6 +1752,7 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       activeChannel: SAMPLE_VIEW.activeChannel,
       activeConversation: null,
       messages: [reqMsgRaw, futureBlockMsgRaw],
+      nextBeforeSequence: null,
     });
     expect(shell).toBeDefined();
     expect(shell?.messages).toHaveLength(2);

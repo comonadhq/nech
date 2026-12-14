@@ -1,4 +1,5 @@
 "use client";
+import { formatUtcDateTime, readJsonSafe } from "../lib/shared";
 
 import type {
   ConnectionSummaryDto,
@@ -43,7 +44,6 @@ import {
   TabsTab,
 } from "@nech/ui";
 import {
-  ArrowLeft,
   Check,
   Copy,
   KeyRound,
@@ -55,7 +55,6 @@ import {
   ShieldOff,
   Trash2,
 } from "lucide-react";
-import Link from "next/link";
 import * as React from "react";
 import {
   ALL_PARTICIPANT_SCOPES,
@@ -85,24 +84,7 @@ interface EphemeralSecretModalState {
 
 interface ConnectionsAdminClientProps {
   readonly workspaceSlug: string;
-  readonly workspaceName: string;
-  readonly viewerRole: "owner" | "admin";
   readonly initialConnections: readonly ConnectionSummaryDto[];
-}
-
-function formatUtcTimestamp(iso: string | null): string {
-  if (iso === null) return "Never";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hour12: false,
-  }).format(date);
 }
 
 function credentialStatusLabel(cred: CredentialSummaryDto): {
@@ -177,18 +159,8 @@ function deliveryBadgeTone(
   }
 }
 
-async function readJsonSafely(res: Response): Promise<unknown> {
-  try {
-    return await res.json();
-  } catch {
-    return undefined;
-  }
-}
-
 export function ConnectionsAdminClient({
   workspaceSlug,
-  workspaceName,
-  viewerRole,
   initialConnections,
 }: ConnectionsAdminClientProps): React.JSX.Element {
   const [activeTab, setActiveTab] = React.useState<
@@ -369,7 +341,7 @@ export function ConnectionsAdminClient({
           headers: { accept: "application/json" },
           signal: controller.signal,
         });
-        const data = await readJsonSafely(res);
+        const data = await readJsonSafe(res);
         if (
           controller.signal.aborted ||
           requestSeq !== connectionsListSeqRef.current
@@ -452,8 +424,8 @@ export function ConnectionsAdminClient({
           ),
         ]);
         const [credData, secData] = await Promise.all([
-          readJsonSafely(credRes),
-          readJsonSafely(secRes),
+          readJsonSafe(credRes),
+          readJsonSafe(secRes),
         ]);
         if (
           controller.signal.aborted ||
@@ -565,7 +537,7 @@ export function ConnectionsAdminClient({
           headers: { accept: "application/json" },
           signal: controller.signal,
         });
-        const data = await readJsonSafely(res);
+        const data = await readJsonSafe(res);
         if (
           controller.signal.aborted ||
           requestSeq !== deliveriesRequestSeqRef.current ||
@@ -704,7 +676,7 @@ export function ConnectionsAdminClient({
           ...(trimmedDest !== "" ? { destinationUrl: trimmedDest } : {}),
         }),
       });
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         setCreateError(readApiError(data, "Unable to create connection."));
         return;
@@ -749,7 +721,7 @@ export function ConnectionsAdminClient({
           }),
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(data, "Unable to update destination URL.");
         if (
@@ -808,7 +780,7 @@ export function ConnectionsAdminClient({
           headers: { accept: "application/json" },
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(data, "Unable to revoke connection.");
         setConnectionsError(
@@ -882,7 +854,7 @@ export function ConnectionsAdminClient({
           body: JSON.stringify({ scopes: issueScopes }),
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(data, "Unable to issue PAT credential.");
         if (
@@ -962,7 +934,7 @@ export function ConnectionsAdminClient({
           body: JSON.stringify({}),
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(data, "Unable to rotate credential.");
         if (
@@ -1034,7 +1006,7 @@ export function ConnectionsAdminClient({
           body: JSON.stringify({}),
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(data, "Unable to revoke credential.");
         if (
@@ -1107,7 +1079,7 @@ export function ConnectionsAdminClient({
           body: JSON.stringify({ purpose: "outbound_sign" }),
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(
           data,
@@ -1193,7 +1165,7 @@ export function ConnectionsAdminClient({
           }),
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(
           data,
@@ -1256,7 +1228,7 @@ export function ConnectionsAdminClient({
           headers: { accept: "application/json" },
         },
       );
-      const data = await readJsonSafely(res);
+      const data = await readJsonSafe(res);
       if (!res.ok) {
         const message = readApiError(data, "Unable to revoke signing secret.");
         if (
@@ -1350,7 +1322,7 @@ export function ConnectionsAdminClient({
               body: JSON.stringify({ mode: "single", deliveryId }),
             },
           );
-          const data = await readJsonSafely(res);
+          const data = await readJsonSafe(res);
           if (!res.ok) {
             setDeliveriesError(
               readApiError(data, "Unable to redrive delivery."),
@@ -1405,7 +1377,7 @@ export function ConnectionsAdminClient({
               body: JSON.stringify({ mode: "batch", connectionId, limit: 50 }),
             },
           );
-          const data = await readJsonSafely(res);
+          const data = await readJsonSafe(res);
           if (!res.ok) {
             setDeliveriesError(
               readApiError(data, "Unable to batch redrive deliveries."),
@@ -1455,29 +1427,9 @@ export function ConnectionsAdminClient({
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      <header className="border-b border-edge bg-surface px-6 py-4">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              render={<Link href={`/w/${encodedSlug}`} />}
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Back to workspace</span>
-            </Button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-semibold tracking-tight text-ink">
-                  Connections and Deliveries
-                </h1>
-                <Badge tone="accent">{viewerRole}</Badge>
-              </div>
-              <p className="text-xs text-ink-muted">
-                {workspaceName} (/{workspaceSlug})
-              </p>
-            </div>
-          </div>
+      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-semibold">Connections and Deliveries</h1>
           <Button
             type="button"
             variant="secondary"
@@ -1488,9 +1440,7 @@ export function ConnectionsAdminClient({
             <span>Refresh</span>
           </Button>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
         <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList>
             <TabsTab value="connections">
@@ -1947,9 +1897,11 @@ export function ConnectionsAdminClient({
                                     </p>
                                     <p className="text-xs text-ink-muted">
                                       Created{" "}
-                                      {formatUtcTimestamp(cred.createdAt)} ·
+                                      {formatUtcDateTime(cred.createdAt)} ·
                                       Expires{" "}
-                                      {formatUtcTimestamp(cred.expiresAt)}
+                                      {cred.expiresAt === null
+                                        ? "Never"
+                                        : formatUtcDateTime(cred.expiresAt)}
                                     </p>
                                   </div>
                                   <div className="flex items-center gap-2">
@@ -2117,9 +2069,11 @@ export function ConnectionsAdminClient({
                                   </div>
                                   <p className="text-xs text-ink-muted">
                                     Created{" "}
-                                    {formatUtcTimestamp(secret.createdAt)} ·
+                                    {formatUtcDateTime(secret.createdAt)} ·
                                     Expires{" "}
-                                    {formatUtcTimestamp(secret.expiresAt)}
+                                    {secret.expiresAt === null
+                                      ? "Never"
+                                      : formatUtcDateTime(secret.expiresAt)}
                                   </p>
                                 </div>
                                 {secret.revokedAt === null ? (
@@ -2337,7 +2291,7 @@ export function ConnectionsAdminClient({
                               {delivery.deadLetterReason ??
                                 delivery.lastFailureCode ??
                                 "none"}{" "}
-                              · Created {formatUtcTimestamp(delivery.createdAt)}
+                              · Created {formatUtcDateTime(delivery.createdAt)}
                             </p>
                             {delivery.status === "dead_letter" &&
                             (connRevoked || warnNoSecret) ? (

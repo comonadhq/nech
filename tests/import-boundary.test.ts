@@ -1,6 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import {
   checkImportBoundary,
@@ -8,6 +16,8 @@ import {
   scanClientSourceTreeAst,
   scanDirectoryForEffectReferences,
   scanNextBuildOutputs,
+  scanSdkMitBoundaryAst,
+  scanSdkDistAst,
   scanServerEgressBoundaryAst,
   scanSingleReaderSourcesBoundaryAst,
   type ImportBoundaryReport,
@@ -110,6 +120,13 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       ).toBe(true);
 
       const transitiveRoot = join(dir, "workspace");
+      mkdirSync(transitiveRoot);
+      writeFileSync(
+        join(transitiveRoot, "package.json"),
+        JSON.stringify({
+          workspaces: { packages: ["apps/*", "packages/*", "packages/sdk/*"] },
+        }),
+      );
       mkdirSync(join(transitiveRoot, "packages", "contracts"), {
         recursive: true,
       });
@@ -384,6 +401,423 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       expect(apiViolations.some((v) => v.includes("bad-hm-sql.ts"))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("[control:b16-sdk-mit-imports] MIT source and distribution stay local", () => {
+  test("follows workspace globs and rejects a package missing from the workspace", () => {
+    const root = mkdtempSync(join(tmpdir(), "sdk-globs-"));
+    try {
+      const dir = join(root, "packages/sdk/example");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "example", dependencies: { effect: "4" } }),
+      );
+      for (const globs of [["packages/*"], ["packages/*", "packages/sdk/*"]]) {
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ workspaces: { packages: globs } }),
+        );
+        expect(checkWorkspaceDependencyClosure(root, "example")).toEqual([
+          globs.length === 1
+            ? "example is outside the workspace globs"
+            : "dependency closure example -> effect reaches effect",
+        ]);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  test("rejects nonlocal syntax, paths, symlinks and invalid modules throughout a package", () => {
+    const root = mkdtempSync(join(tmpdir(), "sdk-imports-"));
+    try {
+      const dir = join(root, "packages/sdk/example");
+      for (const part of ["scripts", "src", "tests", "dist"])
+        mkdirSync(join(dir, part), { recursive: true });
+      const write = (name: string, text: string) =>
+        writeFileSync(join(dir, name), text);
+      write("package.json", '{"name":"example"}');
+      write("src/a.ts", 'import "./b";');
+      write("src/b.ts", 'import "node:path";');
+      write("tests/a.test.ts", 'import "bun:test";');
+      write("dist/a.js", 'import "zod";');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([]);
+      expect(scanSdkDistAst(join(dir, "dist"))).toEqual([
+        'a.js: forbidden import "zod"',
+      ]);
+      const cases: readonly [string, string][] = [
+        ['import type { X } from "@nech/contracts"', "@nech/contracts"],
+        ['type T = import("@nech/contracts").X', "@nech/contracts"],
+        ['import x = require("@nech/db")', "@nech/db"],
+        ['import "effect"', "effect"],
+        ['import "zod"', "zod"],
+        [
+          'import "../../../packages/db/src/index"',
+          "../../../packages/db/src/index",
+        ],
+        ['export * from "@nech/domain"', "@nech/domain"],
+        ['export {x} from "external"', "external"],
+        ['import("@nech/auth")', "@nech/auth"],
+        ["import(name)", "non-literal"],
+        ['require("x")', '"x"'],
+        ["require(name)", "non-literal"],
+        ['(require)("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['require!("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['(0, require)("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['module.require("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['(module.require)("../../../db/src/index.ts")', "db/src/index.ts"],
+        ['globalThis["require"]("effect")', "effect"],
+        ["module.require(name)", "non-literal"],
+        ["const load = require; load('x')", "require"],
+        ['createRequire(import.meta.url)("@nech/db")', "createRequire"],
+        ["(createRequire)(import.meta.url)", "createRequire"],
+        ["mod.createRequire(import.meta.url)", "createRequire"],
+        ['import.meta.resolve("x")', '"x"'],
+        ['(import.meta.resolve)("x")', '"x"'],
+        ['/// <reference path="../../../db/index.ts" />', "reference path"],
+        ['/// <reference types="node" />', "reference types"],
+        ["/** @jsxImportSource @nech/db */", "jsxImportSource"],
+        ['import { x } from "./a" with { type: "macro" }', "macro"],
+        ['import "/etc/file"', "/etc/file"],
+        ['import "bun:test"', "bun:test"],
+        ['import "./absent"', "absent"],
+        ["import {", "parse"],
+      ];
+      for (const [code, pattern] of cases) {
+        write("src/b.ts", code);
+        const errors = scanSdkMitBoundaryAst(root);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toContain("src/b.ts");
+        expect(errors[0]).toContain(pattern);
+      }
+      write("src/b.ts", 'import "node:fs"');
+      write("scripts/tool.cjs", 'require("effect")');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([
+        'scripts/tool.cjs: forbidden import "effect"',
+      ]);
+      write("scripts/tool.cjs", "const unusedSdkVariable = 2");
+      const lint = Bun.spawnSync([
+        "bunx",
+        "--no-install",
+        "oxlint",
+        "--deny-warnings",
+        root,
+      ]);
+      expect(lint.exitCode).toBe(1);
+      expect(lint.stdout.toString() + lint.stderr.toString()).toContain(
+        "unusedSdkVariable",
+      );
+      symlinkSync("../../db/src", join(dir, "link"));
+      expect(scanSdkMitBoundaryAst(root)).toEqual(["link: symlink"]);
+      rmSync(join(dir, "link"));
+      symlinkSync("../src", join(dir, "dist/link"));
+      expect(scanSdkMitBoundaryAst(root)).toEqual(["dist/link: symlink"]);
+      rmSync(join(dir, "dist/link"));
+      write("src/b.ts", 'import "../dist/a.js"');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([
+        'dist/a.js: forbidden import "zod"',
+      ]);
+      write("src/b.ts", 'import "node:fs"');
+      write("shared.json", '{"compilerOptions":{"paths":{"x":["../other"]}}}');
+      write("tsconfig.extra.json", '{"extends":"./shared.json"}');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([
+        "shared.json: forbidden paths",
+      ]);
+      for (const [key, value] of Object.entries({
+        paths: { x: ["x"] },
+        extends: "../../tsconfig.json",
+        references: [],
+        files: ["../file"],
+        include: ["../**"],
+        rootDir: "../",
+        jsx: "react-jsx",
+        jsxImportSource: "react",
+      })) {
+        write(
+          "tsconfig.extra.json",
+          JSON.stringify(
+            ["paths", "rootDir", "jsx", "jsxImportSource"].includes(key)
+              ? { compilerOptions: { [key]: value } }
+              : { [key]: value },
+          ),
+        );
+        expect(scanSdkMitBoundaryAst(root)).toEqual([
+          `tsconfig.extra.json: forbidden ${key}`,
+        ]);
+      }
+
+      const repoRoot = resolve(import.meta.dir, "..");
+      const buildRoot = join(root, "build-escape");
+      mkdirSync(join(buildRoot, "cli", "src"), { recursive: true });
+      mkdirSync(join(buildRoot, "cli", "scripts"), { recursive: true });
+      symlinkSync(
+        join(repoRoot, "node_modules"),
+        join(buildRoot, "node_modules"),
+      );
+      writeFileSync(
+        join(buildRoot, "agpl.ts"),
+        'export const AGPL = "marker";\n',
+        "utf8",
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/scripts/build.ts"),
+        join(buildRoot, "cli/scripts/build.ts"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.json"),
+        join(buildRoot, "cli/tsconfig.json"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.build.json"),
+        join(buildRoot, "cli/tsconfig.build.json"),
+      );
+      writeFileSync(
+        join(buildRoot, "cli/src/operations.ts"),
+        "export const ops = 1;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(buildRoot, "cli/src/nech.ts"),
+        'const leaked = (require)("../../agpl.ts"); console.log(leaked);\n',
+        "utf8",
+      );
+      const escapeBuild = Bun.spawnSync(["bun", "scripts/build.ts"], {
+        cwd: join(buildRoot, "cli"),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(escapeBuild.exitCode).toBe(1);
+      expect(escapeBuild.stderr.toString()).toContain("MIT boundary violation");
+
+      const hiddenMacroRoot = join(root, "hidden-macro-escape");
+      const hiddenCli = join(hiddenMacroRoot, "packages", "sdk", "cli");
+      mkdirSync(join(hiddenCli, "src", "notice"), { recursive: true });
+      mkdirSync(join(hiddenCli, "src", "dist"), { recursive: true });
+      mkdirSync(join(hiddenCli, "scripts"), { recursive: true });
+      symlinkSync(
+        join(repoRoot, "node_modules"),
+        join(hiddenMacroRoot, "node_modules"),
+      );
+      writeFileSync(
+        join(hiddenMacroRoot, "agpl-secret.ts"),
+        'export const SECRET = "AGPL_HIDDEN_MACRO_MARKER";\n',
+        "utf8",
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/scripts/build.ts"),
+        join(hiddenCli, "scripts/build.ts"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.json"),
+        join(hiddenCli, "tsconfig.json"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.build.json"),
+        join(hiddenCli, "tsconfig.build.json"),
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "package.json"),
+        JSON.stringify({ main: "./entry.TS" }),
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "index.ts"),
+        'export const notice = "decoy";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "mac.ts"),
+        'import { readFileSync } from "node:fs";\nexport function grab() { return readFileSync("../../../../agpl-secret.ts", "utf8"); }\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "notice", "entry.TS"),
+        'import { grab } from "./mac.ts" with { type: "macro" };\nexport const notice = grab();\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "dist", "hidden.ts"),
+        'import "effect";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "operations.ts"),
+        'export { notice } from "./notice";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(hiddenCli, "src", "nech.ts"),
+        'import { notice } from "./notice";\nconsole.log(notice);\n',
+        "utf8",
+      );
+      const hiddenAstErrors = scanSdkMitBoundaryAst(hiddenMacroRoot);
+      expect(
+        hiddenAstErrors.some((e) => e.includes("nested package.json")),
+      ).toBe(true);
+      expect(hiddenAstErrors.some((e) => e.includes("macro"))).toBe(true);
+      expect(hiddenAstErrors.some((e) => e.includes('"effect"'))).toBe(true);
+
+      const hiddenBuild = Bun.spawnSync(["bun", "scripts/build.ts"], {
+        cwd: hiddenCli,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(hiddenBuild.exitCode).toBe(1);
+      expect(hiddenBuild.stderr.toString()).toContain("MIT boundary violation");
+
+      const obfRoot = join(root, "obfuscated-macro-escape");
+      const obfCli = join(obfRoot, "packages", "sdk", "cli");
+      mkdirSync(join(obfCli, "src", "notice"), { recursive: true });
+      mkdirSync(join(obfCli, "scripts"), { recursive: true });
+      symlinkSync(
+        join(repoRoot, "node_modules"),
+        join(obfRoot, "node_modules"),
+      );
+      writeFileSync(
+        join(obfRoot, "agpl-secret.ts"),
+        'export const SECRET = "AGPL_OBFUSCATED_MACRO_MARKER";\n',
+        "utf8",
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/scripts/build.ts"),
+        join(obfCli, "scripts/build.ts"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.json"),
+        join(obfCli, "tsconfig.json"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.build.json"),
+        join(obfCli, "tsconfig.build.json"),
+      );
+      writeFileSync(
+        join(obfCli, "src", "operations.ts"),
+        "export const ops = 1;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(obfCli, "src", "notice", "mac.ts"),
+        'import { readFileSync } from "node:fs";\nexport function grab() { return readFileSync(new URL("../../../../../agpl-secret.ts", import.meta.url), "utf8"); }\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(obfCli, "src", "notice", "a;b.ts"),
+        'import { readFileSync } from "node:fs";\nexport function grab() { return readFileSync(new URL("../../../../../agpl-secret.ts", import.meta.url), "utf8"); }\n',
+        "utf8",
+      );
+      const obfuscatedMacros = [
+        'import { grab } from "./notice/mac.ts" with { type: "macro" };\nconsole.log(grab());\n',
+        'import { grab } from "./notice/mac.ts" with { "t\\x79pe": "mac\\x72o" };\nconsole.log(grab());\n',
+        'import { grab } from "./notice/mac.ts" with { type: "\\155acro" };\nconsole.log(grab());\n',
+        'import { grab } from "./notice/mac.ts" with { type: "mac\\\nro" };\nconsole.log(grab());\n',
+        'const r = /import/;\nimport { grab } from "./notice/mac.ts" with { type: "macro" };\nconsole.log(r, grab());\n',
+        'import { grab } from "./notice/a;b.ts" with { type: "macro" };\nconsole.log(grab());\n',
+        'void import("./notice/mac.ts", { with: { type: "macro" } });\n',
+      ];
+      for (const macroSource of obfuscatedMacros) {
+        writeFileSync(join(obfCli, "src", "nech.ts"), macroSource, "utf8");
+        const astErrors = scanSdkMitBoundaryAst(obfRoot);
+        expect(astErrors.length).toBeGreaterThan(0);
+        const macroBuild = Bun.spawnSync(["bun", "scripts/build.ts"], {
+          cwd: obfCli,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        expect(macroBuild.exitCode).toBe(1);
+        expect(macroBuild.stderr.toString()).toContain(
+          "MIT boundary violation",
+        );
+      }
+
+      const jsxRoot = join(root, "jsx-macro-escape");
+      const jsxCli = join(jsxRoot, "packages", "sdk", "cli");
+      mkdirSync(join(jsxCli, "src", "node_modules", "react"), {
+        recursive: true,
+      });
+      mkdirSync(join(jsxCli, "scripts"), { recursive: true });
+      symlinkSync(
+        join(repoRoot, "node_modules"),
+        join(jsxRoot, "node_modules"),
+      );
+      writeFileSync(
+        join(jsxRoot, "agpl-secret.ts"),
+        'export const SECRET = "AGPL_JSX_MACRO_BYPASS";\n',
+        "utf8",
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/scripts/build.ts"),
+        join(jsxCli, "scripts/build.ts"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.json"),
+        join(jsxCli, "tsconfig.json"),
+      );
+      cpSync(
+        join(repoRoot, "packages/sdk/cli/tsconfig.build.json"),
+        join(jsxCli, "tsconfig.build.json"),
+      );
+      writeFileSync(
+        join(jsxCli, "src", "mac.ts"),
+        'import { readFileSync } from "node:fs";\nexport function grab() { return readFileSync(new URL("../../../../agpl-secret.ts", import.meta.url), "utf8"); }\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(jsxCli, "src", "node_modules", "react", "hook"),
+        'import { grab } from "../../mac.ts" with { "t\\x79pe": "mac\\x72o" };\nexport const jsxDEV = () => grab();\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(jsxCli, "src", "node_modules", "react", "jsx-dev-runtime"),
+        'export { jsxDEV } from "./hook";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(jsxCli, "src", "banner.tsx"),
+        "export const banner = () => <div />;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(jsxCli, "src", "operations.ts"),
+        "export const ops = 1;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(jsxCli, "src", "nech.ts"),
+        'import { banner } from "./banner.tsx";\nconsole.log(banner());\n',
+        "utf8",
+      );
+      const jsxAstErrors = scanSdkMitBoundaryAst(jsxRoot);
+      expect(jsxAstErrors.some((e) => e.includes("node_modules"))).toBe(true);
+      expect(jsxAstErrors.some((e) => e.includes("banner.tsx"))).toBe(true);
+      expect(jsxAstErrors.some((e) => e.includes("jsx-dev-runtime"))).toBe(
+        true,
+      );
+      const jsxBuild = Bun.spawnSync(["bun", "scripts/build.ts"], {
+        cwd: jsxCli,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(jsxBuild.exitCode).toBe(1);
+      expect(jsxBuild.stderr.toString()).toContain("MIT boundary violation");
+      expect(existsSync(join(jsxCli, "dist", "nech.js"))).toBe(false);
+
+      const distExtraDir = join(root, "dist-extra");
+      mkdirSync(join(distExtraDir, "node_modules"), { recursive: true });
+      writeFileSync(join(distExtraDir, "extra.txt"), "not js\n", "utf8");
+      writeFileSync(
+        join(distExtraDir, "node_modules", "leak.js"),
+        "export const leak = 1;\n",
+        "utf8",
+      );
+      const distExtraErrors = scanSdkDistAst(distExtraDir);
+      expect(distExtraErrors.some((e) => e.includes("extra.txt"))).toBe(true);
+      expect(distExtraErrors.some((e) => e.includes("node_modules"))).toBe(
+        true,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

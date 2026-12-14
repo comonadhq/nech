@@ -2,13 +2,14 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  realpathSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isRecord } from "@nech/runtime";
 import { parseSync } from "oxc-parser";
 import { isGeneratedContractsFresh } from "./generate-contracts";
@@ -113,7 +114,37 @@ function listBuildJsFiles(dir: string): readonly string[] {
   return results;
 }
 
-function readStaticString(node: unknown): string | undefined {
+function unwrapExpression(node: unknown): unknown {
+  let current = node;
+  while (isRecord(current)) {
+    const type = String(current.type);
+    if (
+      type === "ParenthesizedExpression" ||
+      type === "TSAsExpression" ||
+      type === "TSTypeAssertion" ||
+      type === "TSNonNullExpression" ||
+      type === "TSSatisfiesExpression" ||
+      type === "TSInstantiationExpression" ||
+      type === "ChainExpression"
+    ) {
+      current = current.expression;
+      continue;
+    }
+    if (
+      type === "SequenceExpression" &&
+      Array.isArray(current.expressions) &&
+      current.expressions.length > 0
+    ) {
+      current = current.expressions[current.expressions.length - 1];
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function readStaticString(raw: unknown): string | undefined {
+  const node = unwrapExpression(raw);
   if (!isRecord(node)) return undefined;
   if (node.type === "Literal" && typeof node.value === "string") {
     return node.value;
@@ -332,6 +363,392 @@ export function scanNextBuildOutputs(
   return { scannedFiles: files.length, violations };
 }
 
+const sdkSourceSuffixes = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];
+const sdkDeclarationSuffixes = [".d.ts", ".d.mts", ".d.cts"];
+const sdkAllowedSrcSuffixes = [...sdkSourceSuffixes, ...sdkDeclarationSuffixes];
+const sdkDistSuffixes = [".js", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
+const jsxSuffixes = [".tsx", ".jsx"];
+const codeSuffixes = [...sdkSourceSuffixes, ...jsxSuffixes];
+
+function hasExactSuffix(name: string, suffixes: readonly string[]): boolean {
+  return suffixes.some((ext) => name.endsWith(ext));
+}
+
+function hasNodeModulesSegment(relPath: string): boolean {
+  return relPath
+    .split(sep)
+    .some((segment) => segment.toLowerCase() === "node_modules");
+}
+
+function scanSdkTree(directory: string, distribution: boolean): string[] {
+  const root = realpathSync(directory);
+  const violations: string[] = [];
+  const visited = new Set<string>();
+  const local = (file: string) => file === root || file.startsWith(root + sep);
+  function scanConfig(file: string) {
+    if (visited.has(file)) return;
+    visited.add(file);
+    const label = relative(root, file);
+    if (!local(realpathSync(file))) {
+      violations.push(label + ": symlink escape");
+      return;
+    }
+    let config: unknown;
+    try {
+      config = Bun.JSONC.parse(readFileSync(file, "utf8"));
+    } catch {
+      violations.push(label + ": parse error");
+      return;
+    }
+    if (!isRecord(config)) {
+      violations.push(label + ": invalid config");
+      return;
+    }
+    const compiler = isRecord(config.compilerOptions)
+      ? config.compilerOptions
+      : {};
+    for (const key of [
+      "references",
+      "paths",
+      "extends",
+      "files",
+      "include",
+      "rootDir",
+      "jsx",
+      "jsxImportSource",
+    ]) {
+      const obj =
+        key === "paths" ||
+        key === "rootDir" ||
+        key === "jsx" ||
+        key === "jsxImportSource"
+          ? compiler
+          : config;
+      if (!Object.hasOwn(obj, key)) continue;
+      const paths: unknown[] = Array.isArray(obj[key]) ? obj[key] : [obj[key]];
+      if (
+        key === "references" ||
+        key === "paths" ||
+        key === "jsx" ||
+        key === "jsxImportSource" ||
+        paths.some(
+          (p) =>
+            typeof p !== "string" ||
+            !local(resolve(dirname(file), p)) ||
+            (key === "extends" && !p.startsWith(".")),
+        )
+      ) {
+        violations.push(label + ": forbidden " + key);
+      } else if (key === "extends") {
+        for (const target of paths) {
+          if (typeof target !== "string") continue;
+          const base = resolve(dirname(file), target);
+          const parent = [base, base + ".json"].find((name) =>
+            statSync(name, { throwIfNoEntry: false })?.isFile(),
+          );
+          if (parent) scanConfig(parent);
+          else violations.push(label + ": missing base config");
+        }
+      }
+    }
+  }
+  function scan(file: string) {
+    if (visited.has(file)) return;
+    visited.add(file);
+    const label = relative(root, file);
+    if (!local(realpathSync(file))) {
+      violations.push(label + ": symlink escape");
+      return;
+    }
+    const hasAllowedResolvedSuffix = (candidate: string): boolean => {
+      const name = basename(candidate);
+      return hasExactSuffix(name, sdkAllowedSrcSuffixes);
+    };
+    const normalizedPath = file.replace(/\.[A-Za-z]+$/, (ext) =>
+      ext.toLowerCase(),
+    );
+    const source = readFileSync(file, "utf8");
+    const parsed = parseSync(normalizedPath, source);
+    if (parsed.errors.length) {
+      violations.push(label + ": parse error");
+      return;
+    }
+    for (const comment of parsed.comments) {
+      const ref = comment.value.match(/^\/\s*<reference\s+(path|types)\s*=/i);
+      if (ref) violations.push(label + ": forbidden reference " + ref[1]);
+      if (/@jsxImportSource\b/i.test(comment.value)) {
+        violations.push(label + ": forbidden jsxImportSource pragma");
+      }
+    }
+    function check(target: unknown) {
+      const spec = readStaticString(target);
+      if (spec === undefined) {
+        violations.push(label + ": non-literal import");
+        return;
+      }
+      if (
+        spec.startsWith("node:") ||
+        (!distribution &&
+          label.startsWith("tests" + sep) &&
+          spec === "bun:test") ||
+        (!distribution &&
+          label === join("scripts", "build.ts") &&
+          spec === "oxc-parser")
+      )
+        return;
+      if (/^\.\.?\//.test(spec)) {
+        let resolved: string | undefined;
+        try {
+          const candidate = Bun.resolveSync(spec, dirname(file));
+          if (existsSync(candidate)) resolved = candidate;
+        } catch {
+          resolved = undefined;
+        }
+        if (!resolved) {
+          const base = resolve(dirname(file), spec);
+          if (local(base)) {
+            const options = [
+              base,
+              ...sdkAllowedSrcSuffixes.flatMap((ext) => [
+                base + ext,
+                join(base, "index" + ext),
+              ]),
+              base.replace(/\.([cm]?)js$/i, ".$1ts"),
+            ];
+            resolved = options.find((p) =>
+              statSync(p, { throwIfNoEntry: false })?.isFile(),
+            );
+          }
+        }
+        if (
+          resolved &&
+          existsSync(resolved) &&
+          local(resolved) &&
+          local(realpathSync(resolved)) &&
+          !hasNodeModulesSegment(relative(root, resolved)) &&
+          hasAllowedResolvedSuffix(resolved)
+        ) {
+          scan(resolved);
+          return;
+        }
+      }
+      violations.push(`${label}: forbidden import "${spec}"`);
+    }
+    const checkedRequireCallees = new Set<object>();
+    const memberPropertyName = (
+      expr: Record<string, unknown>,
+    ): string | null => {
+      if (expr.type !== "MemberExpression" || !isRecord(expr.property)) {
+        return null;
+      }
+      if (expr.computed !== true && expr.property.type === "Identifier") {
+        return typeof expr.property.name === "string"
+          ? expr.property.name
+          : null;
+      }
+      if (expr.computed === true) {
+        return readStaticString(expr.property) ?? null;
+      }
+      return null;
+    };
+    const walkWithParent = (
+      node: unknown,
+      parent: Readonly<Record<string, unknown>> | null,
+      parentKey: string | null,
+    ): void => {
+      if (Array.isArray(node)) {
+        for (const item of node) walkWithParent(item, parent, parentKey);
+        return;
+      }
+      if (!isRecord(node)) return;
+      if (typeof node.type === "string") {
+        if (
+          [
+            "ImportDeclaration",
+            "ExportNamedDeclaration",
+            "ExportAllDeclaration",
+            "TSImportType",
+            "ImportExpression",
+          ].includes(node.type) &&
+          node.source
+        ) {
+          check(node.source);
+        }
+        if (node.type === "ImportAttribute") {
+          const value = readStaticString(node.value);
+          violations.push(
+            value === "macro"
+              ? `${label}: forbidden macro import attribute`
+              : `${label}: forbidden import attribute`,
+          );
+        }
+        if (
+          node.type === "ImportExpression" &&
+          node.options !== null &&
+          node.options !== undefined
+        ) {
+          violations.push(`${label}: forbidden dynamic import attributes`);
+        }
+        if (node.type === "JSXElement" || node.type === "JSXFragment") {
+          violations.push(`${label}: forbidden JSX syntax`);
+        }
+        if (
+          node.type === "TSImportEqualsDeclaration" &&
+          isRecord(node.moduleReference) &&
+          node.moduleReference.type === "TSExternalModuleReference"
+        ) {
+          check(node.moduleReference.expression);
+        }
+        if (
+          node.type === "CallExpression" &&
+          isRecord(node.callee) &&
+          Array.isArray(node.arguments)
+        ) {
+          const callee = unwrapExpression(node.callee);
+          if (isRecord(callee)) {
+            const memberName = memberPropertyName(callee);
+            if (
+              (callee.type === "Identifier" && callee.name === "require") ||
+              memberName === "require"
+            ) {
+              checkedRequireCallees.add(callee);
+              check(node.arguments[0]);
+            }
+            if (
+              (callee.type === "Identifier" &&
+                callee.name === "createRequire") ||
+              memberName === "createRequire"
+            ) {
+              checkedRequireCallees.add(callee);
+              violations.push(
+                `${label}: forbidden dynamic require via createRequire`,
+              );
+            }
+            if (callee.type === "MemberExpression") {
+              const targetObject = unwrapExpression(callee.object);
+              if (
+                isRecord(targetObject) &&
+                targetObject.type === "MetaProperty" &&
+                memberName === "resolve"
+              ) {
+                check(node.arguments[0]);
+              }
+            }
+          }
+        }
+        if (
+          node.type === "Identifier" &&
+          (node.name === "require" || node.name === "createRequire") &&
+          !checkedRequireCallees.has(node)
+        ) {
+          const isPropertyKey =
+            (parent?.type === "Property" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            (parent?.type === "MemberExpression" &&
+              parentKey === "property" &&
+              parent.computed !== true) ||
+            (parent?.type === "MethodDefinition" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            (parent?.type === "PropertyDefinition" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            (parent?.type === "TSPropertySignature" &&
+              parentKey === "key" &&
+              parent.computed !== true) ||
+            parent?.type === "ImportSpecifier" ||
+            parent?.type === "ExportSpecifier";
+          if (!isPropertyKey) {
+            violations.push(
+              `${label}: forbidden dynamic require reference "${node.name}"`,
+            );
+          }
+        }
+      }
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "start" || key === "end" || key === "loc") continue;
+        if (typeof value === "object" && value !== null) {
+          walkWithParent(value, node, key);
+        }
+      }
+    };
+    walkWithParent(parsed.program, null, null);
+  }
+  function walk(dir: string, linksOnly = false, inSrc = false) {
+    for (const item of readdirSync(dir, { withFileTypes: true })) {
+      const file = join(dir, item.name);
+      const label = relative(root, file);
+      const lowerName = item.name.toLowerCase();
+      if (item.isSymbolicLink()) {
+        violations.push(label + ": symlink");
+      } else if (item.isDirectory()) {
+        const isRootBuildOutput =
+          dir === root &&
+          !distribution &&
+          (lowerName === "node_modules" || lowerName === "dist");
+        if (!linksOnly && !isRootBuildOutput && lowerName === "node_modules") {
+          violations.push(label + ": forbidden nested node_modules directory");
+        }
+        if (!linksOnly && inSrc && lowerName === "dist") {
+          violations.push(label + ": forbidden nested dist directory");
+        }
+        const childInSrc =
+          inSrc || (dir === root && !distribution && lowerName === "src");
+        walk(file, linksOnly || isRootBuildOutput, childInSrc);
+      } else if (linksOnly) {
+        continue;
+      } else if (
+        !distribution &&
+        dir !== root &&
+        lowerName === "package.json"
+      ) {
+        violations.push(label + ": forbidden nested package.json");
+      } else if (jsxSuffixes.some((ext) => lowerName.endsWith(ext))) {
+        violations.push(label + ": forbidden JSX/TSX file in MIT SDK");
+        scan(file);
+      } else if (distribution) {
+        if (!hasExactSuffix(item.name, sdkDistSuffixes)) {
+          violations.push(label + ": disallowed file in MIT dist");
+        }
+        if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) {
+          scan(file);
+        }
+      } else if (inSrc) {
+        if (!hasExactSuffix(item.name, sdkAllowedSrcSuffixes)) {
+          violations.push(label + ": disallowed file in MIT src");
+        }
+        if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) {
+          scan(file);
+        }
+      } else if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) {
+        if (!hasExactSuffix(item.name, sdkAllowedSrcSuffixes)) {
+          violations.push(label + ": disallowed code suffix in MIT SDK");
+        }
+        scan(file);
+      } else if (/^tsconfig.*\.json$/i.test(item.name)) {
+        scanConfig(file);
+      }
+    }
+  }
+  walk(root);
+  return violations;
+}
+
+export function scanSdkMitBoundaryAst(repoRoot: string): readonly string[] {
+  const sdk = join(repoRoot, "packages/sdk");
+  if (!existsSync(sdk)) return [];
+  return readdirSync(sdk, { withFileTypes: true }).flatMap((item) => {
+    if (item.isSymbolicLink()) return [item.name + ": symlink"];
+    if (!item.isDirectory()) return [];
+    return scanSdkTree(join(sdk, item.name), false);
+  });
+}
+
+export function scanSdkDistAst(dist: string): readonly string[] {
+  return scanSdkTree(dist, true);
+}
+
 interface WorkspaceManifest {
   readonly name: string;
   readonly dir: string;
@@ -342,12 +759,21 @@ function readWorkspaceManifests(
   repoRoot: string,
 ): ReadonlyMap<string, WorkspaceManifest> {
   const manifests = new Map<string, WorkspaceManifest>();
-  for (const group of ["packages", "apps"]) {
-    const groupDir = join(repoRoot, group);
-    if (!existsSync(groupDir)) continue;
-    for (const entry of readdirSync(groupDir)) {
-      const pkgPath = join(groupDir, entry, "package.json");
-      if (!existsSync(pkgPath)) continue;
+  const root: unknown = JSON.parse(
+    readFileSync(join(repoRoot, "package.json"), "utf8"),
+  );
+  if (
+    !isRecord(root) ||
+    !isRecord(root.workspaces) ||
+    !Array.isArray(root.workspaces.packages)
+  )
+    throw new Error("Expected workspaces.packages");
+  for (const pattern of root.workspaces.packages) {
+    if (typeof pattern !== "string") throw new Error("Invalid workspace glob");
+    for (const entry of new Bun.Glob(pattern + "/package.json").scanSync({
+      cwd: repoRoot,
+    })) {
+      const pkgPath = join(repoRoot, entry);
       const parsed: unknown = JSON.parse(readFileSync(pkgPath, "utf8"));
       if (!isRecord(parsed) || typeof parsed.name !== "string") continue;
       const deps: string[] = [];
@@ -364,7 +790,7 @@ function readWorkspaceManifests(
       }
       manifests.set(parsed.name, {
         name: parsed.name,
-        dir: join(groupDir, entry),
+        dir: dirname(pkgPath),
         deps,
       });
     }
@@ -414,6 +840,8 @@ export function checkWorkspaceDependencyClosure(
   forbidDbAndServer: boolean = true,
 ): readonly string[] {
   const manifests = readWorkspaceManifests(repoRoot);
+  if (!manifests.has(packageName))
+    return [packageName + " is outside the workspace globs"];
   return checkManifestDependencyClosure(packageName, manifests, {
     forbidDbAndServer,
   });
@@ -758,8 +1186,15 @@ export async function checkImportBoundary(
   repoRoot: string = REPO_ROOT,
   options?: { readonly requireWebBuild?: boolean | undefined },
 ): Promise<ImportBoundaryReport> {
-  const violations: string[] = [];
+  const violations = [...scanSdkMitBoundaryAst(repoRoot)];
   const manifests = readWorkspaceManifests(repoRoot);
+  const registered = new Set([...manifests.values()].map((m) => m.dir));
+  for (const file of new Bun.Glob("packages/sdk/*/package.json").scanSync({
+    cwd: repoRoot,
+  })) {
+    if (!registered.has(dirname(join(repoRoot, file))))
+      violations.push(file + " is outside the workspace globs");
+  }
 
   for (const clientPkg of CLIENT_PACKAGES) {
     const manifest = manifests.get(clientPkg);

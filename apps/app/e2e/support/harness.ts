@@ -1,0 +1,199 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+const SUPABASE_URL =
+  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
+const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
+export function isRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function createSupabaseUser(
+  email: string,
+  password: string,
+): Promise<string> {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ email, password, email_confirm: true }),
+  });
+  const body: unknown = await response.json();
+  if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
+    throw new Error(
+      `failed to create user ${email}: ${response.status} ${JSON.stringify(body)}`,
+    );
+  }
+  return body.id;
+}
+
+export async function signInPasswordToken(
+  email: string,
+  password: string,
+): Promise<string> {
+  const response = await fetch(
+    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    {
+      method: "POST",
+      headers: {
+        apikey: SERVICE_ROLE_KEY,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ email, password }),
+    },
+  );
+  const body: unknown = await response.json();
+  if (
+    !response.ok ||
+    !isRecord(body) ||
+    typeof body.access_token !== "string"
+  ) {
+    throw new Error(
+      `failed to sign in ${email}: ${response.status} ${JSON.stringify(body)}`,
+    );
+  }
+  return body.access_token;
+}
+
+export async function deleteSupabaseUser(userId: string): Promise<void> {
+  const response = await fetch(
+    `${SUPABASE_URL}/auth/v1/admin/users/${userId}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: SERVICE_ROLE_KEY,
+        authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      },
+    },
+  );
+  if (!response.ok)
+    throw new Error("Test user cleanup failed with " + response.status);
+}
+
+export async function assertZeroAxeViolations(
+  page: Page,
+  label: string,
+): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations,
+    `axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
+  ).toEqual([]);
+}
+
+import { randomUUID } from "node:crypto";
+import postgres from "postgres";
+import { test as base } from "@playwright/test";
+export const webOrigin = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
+const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
+export function field(value: unknown, key = "id") {
+  if (!isRecord(value) || typeof value[key] !== "string")
+    throw new Error("Expected " + key);
+  return value[key];
+}
+export async function choose(page: Page, label: string, option: string) {
+  await page.getByRole("combobox", { name: label, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+async function createWorkspace(
+  sql: ReturnType<typeof postgres>,
+  users: string[],
+) {
+  const id = randomUUID(),
+    slug = "board-" + id.slice(0, 8),
+    general = randomUUID(),
+    vault = randomUUID(),
+    bot = randomUUID();
+  async function person(name: string) {
+    const email = name + "-" + randomUUID() + "@nech.test",
+      password = "Login!" + randomUUID();
+    const user = await createSupabaseUser(email, password);
+    users.push(user);
+    const token = await signInPasswordToken(email, password);
+    async function api(path: string, body?: object) {
+      const res = await fetch(apiOrigin + "/v1/" + path, {
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer " + token,
+          "x-nech-workspace-id": id,
+        },
+        ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+      });
+      const data: unknown = await res.json();
+      if (!res.ok || !isRecord(data))
+        throw new Error(path + " " + res.status + " " + JSON.stringify(data));
+      return data;
+    }
+    const write = (path: string, body: object) =>
+      api(path, { ...body, idempotencyKey: randomUUID() });
+    async function message(
+      text: string,
+      conversationId: string = general,
+      threadRootMessageId?: string,
+    ) {
+      return field(
+        await write("messages", {
+          conversationId,
+          blocks: [{ type: "text", text }],
+          threadRootMessageId,
+        }),
+      );
+    }
+    async function login(page: Page, suffix = "channels/general") {
+      const path = "/w/" + slug + "/" + suffix;
+      await page.goto(webOrigin + "/login?next=" + encodeURIComponent(path));
+      await page.getByLabel("Email").fill(email);
+      await page.getByLabel("Password").fill(password);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await page.waitForURL((url) => url.pathname === path.split("?")[0]);
+      await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+    }
+    return { id: randomUUID(), user, api, write, message, login };
+  }
+  const alice = await person("alice"),
+    bob = await person("bob");
+  await sql`insert into public.workspaces(id,slug,name) values (${id},${slug},'Board')`;
+  await sql`insert into public.participants(id,workspace_id,kind,role,user_id,display_name,handle) values
+ (${alice.id},${id},'human','owner',${alice.user},'Alice Owner','alice'),
+ (${bob.id},${id},'human','member',${bob.user},'Bob Member','bob'),
+ (${bot},${id},'agent','member',null,'Alpha Bot','alpha-bot')`;
+  await sql`insert into public.conversations(id,workspace_id,kind) values (${general},${id},'public_channel'), (${vault},${id},'private_channel')`;
+  await sql`insert into public.channels(conversation_id,workspace_id,slug,name) values (${general},${id},'general','General'),(${vault},${id},'vault','Vault')`;
+  await sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values
+ (${id},${general},${alice.id},'owner'), (${id},${general},${bob.id},'member'), (${id},${general},${bot},'member'), (${id},${vault},${alice.id},'owner')`;
+  return {
+    id,
+    slug,
+    general,
+    vault,
+    bot,
+    alice,
+    bob,
+    sql,
+    url: webOrigin + "/w/" + slug + "/",
+    base: "/api/workspaces/" + slug + "/",
+  };
+}
+export const test = base.extend<{
+  board: Awaited<ReturnType<typeof createWorkspace>>;
+}>({
+  board: async ({ baseURL }, use) => {
+    expect(baseURL).toBe(webOrigin);
+    const sql = postgres(
+      process.env.NECH_E2E_ADMIN_DB_URL ??
+        "postgresql://postgres:postgres@127.0.0.1:55322/postgres",
+      { max: 2, prepare: false },
+    );
+    const users: string[] = [];
+    try {
+      await use(await createWorkspace(sql, users));
+    } finally {
+      await sql.end();
+      await Promise.all(users.map(deleteSupabaseUser));
+    }
+  },
+});

@@ -8,7 +8,7 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   listChannelInstructionsInTx,
   listDiscoverablePublicChannelsInTx,
@@ -17,10 +17,12 @@ import {
   type DiscoverableChannelRecord,
 } from "./conversations";
 import {
-  hydrateConversationMessagesInTx,
+  listChannelFeedInTx,
+  MESSAGE_READ_SNAPSHOT,
   parseBigIntString,
   type ConversationMessageRecord,
 } from "./messaging";
+import { selectProfileRowInTx } from "./participants";
 import {
   isRecord,
   withRlsTransaction,
@@ -71,6 +73,7 @@ export interface WorkspaceShellChannelRecord {
 
 export interface WorkspaceShellParticipantRecord {
   readonly participantId: ParticipantId;
+  readonly handle: string;
   readonly displayName: string;
   readonly kind: ShellParticipantKind;
   readonly role: ShellParticipantRole;
@@ -78,6 +81,7 @@ export interface WorkspaceShellParticipantRecord {
 
 export interface WorkspaceShellConversationMemberRecord {
   readonly participantId: ParticipantId;
+  readonly handle: string;
   readonly displayName: string;
   readonly kind: ShellParticipantKind;
   readonly workspaceRole: ShellParticipantRole;
@@ -91,11 +95,14 @@ export interface WorkspaceShellDirectMessageRecord {
   readonly lastReadSequence: bigint;
   readonly unreadCount: number;
   readonly unreadMentionCount: number;
-  readonly participants: readonly {
-    readonly participantId: ParticipantId;
-    readonly displayName: string;
-    readonly kind: ShellParticipantKind;
-  }[];
+  readonly participants: readonly WorkspaceShellDirectMessageParticipantRecord[];
+}
+
+export interface WorkspaceShellDirectMessageParticipantRecord {
+  readonly participantId: ParticipantId;
+  readonly handle: string;
+  readonly displayName: string;
+  readonly kind: ShellParticipantKind;
 }
 
 export type WorkspaceShellActiveConversationRecord =
@@ -121,9 +128,14 @@ export interface WorkspaceShellRecord {
   };
   readonly viewer: {
     readonly participantId: ParticipantId;
+    readonly handle: string;
     readonly displayName: string;
     readonly kind: ShellParticipantKind;
     readonly role: ShellParticipantRole;
+    readonly description: string | null;
+    readonly capabilities: readonly string[];
+    readonly knowledgeDomains: readonly string[];
+    readonly profileRevision: number;
     readonly canSend: boolean;
     readonly canManageWorkspace: boolean;
     readonly canCreateChannel: boolean;
@@ -136,6 +148,7 @@ export interface WorkspaceShellRecord {
   readonly activeChannel: WorkspaceShellChannelRecord | null;
   readonly activeConversation: WorkspaceShellActiveConversationRecord | null;
   readonly messages: readonly WorkspaceShellMessageRecord[];
+  readonly nextBeforeSequence: bigint | null;
 }
 
 export type WorkspaceShellLoadFailure =
@@ -264,6 +277,7 @@ async function loadActiveMembersInTx(
     .select({
       participantId: conversationMembers.participantId,
       conversationRole: conversationMembers.role,
+      handle: participants.handle,
       displayName: participants.displayName,
       kind: participants.kind,
       workspaceRole: participants.role,
@@ -305,6 +319,7 @@ async function loadActiveMembersInTx(
     }
     members.push({
       participantId: parsedId.value,
+      handle: row.handle,
       displayName: row.displayName,
       kind: row.kind,
       workspaceRole: row.workspaceRole,
@@ -383,41 +398,17 @@ export async function loadWorkspaceShellInTx(
     };
   }
 
-  const viewerRows = await tx
-    .select({
-      id: participants.id,
-      displayName: participants.displayName,
-      kind: participants.kind,
-      role: participants.role,
-    })
-    .from(participants)
-    .where(
-      and(
-        eq(participants.workspaceId, principal.workspaceId),
-        eq(participants.id, principal.participantId),
-        isNull(participants.revokedAt),
-      ),
-    )
-    .limit(1);
-  const viewerRow = viewerRows[0];
-  if (viewerRow === undefined) {
+  const viewerResult = await selectProfileRowInTx(
+    tx,
+    principal.workspaceId,
+    principal.participantId,
+  );
+  if (!viewerResult.ok) return viewerResult;
+  const viewerRow = viewerResult.value;
+  if (viewerRow === null || !viewerRow.active) {
     return {
       ok: false,
       error: { _tag: "Forbidden", reason: "participant revoked" },
-    };
-  }
-  const parsedViewerId = parseParticipantId(viewerRow.id);
-  if (
-    !parsedViewerId.ok ||
-    !isShellParticipantKind(viewerRow.kind) ||
-    !isShellParticipantRole(viewerRow.role)
-  ) {
-    return {
-      ok: false,
-      error: {
-        _tag: "StorageUnavailable",
-        reason: "corrupt viewer participant record",
-      },
     };
   }
 
@@ -575,11 +566,7 @@ export async function loadWorkspaceShellInTx(
   const dmConvIds = dmConvRows.map((row) => row.conversationId);
   const dmMembersByConv = new Map<
     string,
-    {
-      readonly participantId: ParticipantId;
-      readonly displayName: string;
-      readonly kind: ShellParticipantKind;
-    }[]
+    WorkspaceShellDirectMessageParticipantRecord[]
   >();
 
   if (dmConvIds.length > 0) {
@@ -587,6 +574,7 @@ export async function loadWorkspaceShellInTx(
       .select({
         conversationId: conversationMembers.conversationId,
         participantId: conversationMembers.participantId,
+        handle: participants.handle,
         displayName: participants.displayName,
         kind: participants.kind,
       })
@@ -622,6 +610,7 @@ export async function loadWorkspaceShellInTx(
       const list = dmMembersByConv.get(row.conversationId) ?? [];
       list.push({
         participantId: parsedId.value,
+        handle: row.handle,
         displayName: row.displayName,
         kind: row.kind,
       });
@@ -664,6 +653,7 @@ export async function loadWorkspaceShellInTx(
   const participantRows = await tx
     .select({
       id: participants.id,
+      handle: participants.handle,
       displayName: participants.displayName,
       kind: participants.kind,
       role: participants.role,
@@ -695,6 +685,7 @@ export async function loadWorkspaceShellInTx(
     }
     visibleParticipants.push({
       participantId: parsedId.value,
+      handle: row.handle,
       displayName: row.displayName,
       kind: row.kind,
       role: row.role,
@@ -803,56 +794,15 @@ export async function loadWorkspaceShellInTx(
   }
 
   let loadedMessages: readonly WorkspaceShellMessageRecord[] = [];
+  let nextBeforeSequence: bigint | null = null;
   if (activeConversationId !== null) {
-    const rawMessages = await tx
-      .select({
-        id: messages.id,
-        conversationId: messages.conversationId,
-        senderParticipantId: messages.senderParticipantId,
-        senderDisplayName: participants.displayName,
-        sequence: messages.sequence,
-        kind: messages.kind,
-        requestId: messages.requestId,
-        handoffId: messages.handoffId,
-        knowledgeRequestId: messages.knowledgeRequestId,
-        correlationId: messages.correlationId,
-        causationId: messages.causationId,
-        postedAt: messages.postedAt,
-        threadRootMessageId: messages.threadRootMessageId,
-        broadcastToChannel: messages.broadcastToChannel,
-        revisionCount: messages.revisionCount,
-        editedAt: messages.editedAt,
-        deletedAt: messages.deletedAt,
-        blocks: messages.blocks,
-      })
-      .from(messages)
-      .leftJoin(
-        participants,
-        and(
-          eq(participants.workspaceId, messages.workspaceId),
-          eq(participants.id, messages.senderParticipantId),
-        ),
-      )
-      .where(
-        and(
-          eq(messages.workspaceId, principal.workspaceId),
-          eq(messages.conversationId, activeConversationId),
-          or(
-            isNull(messages.threadRootMessageId),
-            eq(messages.broadcastToChannel, true),
-          ),
-        ),
-      )
-      .orderBy(desc(messages.sequence), desc(messages.id))
-      .limit(query.messageLimit);
-
-    const hydrated = await hydrateConversationMessagesInTx(
-      tx,
-      principal.workspaceId,
-      [...rawMessages].reverse(),
-    );
-    if (!hydrated.ok) return hydrated;
-    loadedMessages = hydrated.value;
+    const feed = await listChannelFeedInTx(tx, principal.workspaceId, {
+      conversationId: activeConversationId,
+      limit: query.messageLimit,
+    });
+    if (!feed.ok) return feed;
+    loadedMessages = feed.value.messages;
+    nextBeforeSequence = feed.value.nextBeforeSequence;
   }
 
   return {
@@ -864,10 +814,15 @@ export async function loadWorkspaceShellInTx(
         name: workspaceRow.name,
       },
       viewer: {
-        participantId: parsedViewerId.value,
+        participantId: viewerRow.participantId,
+        handle: viewerRow.handle,
         displayName: viewerRow.displayName,
         kind: viewerRow.kind,
         role: viewerRow.role,
+        description: viewerRow.description,
+        capabilities: viewerRow.capabilities,
+        knowledgeDomains: viewerRow.knowledgeDomains,
+        profileRevision: viewerRow.profileRevision,
         canSend: baseCanSend && !activeIsArchived,
         canManageWorkspace:
           viewerRow.kind === "human" &&
@@ -882,6 +837,7 @@ export async function loadWorkspaceShellInTx(
       activeChannel,
       activeConversation,
       messages: loadedMessages,
+      nextBeforeSequence,
     },
   };
 }
@@ -893,7 +849,10 @@ export async function loadWorkspaceShell(
 ): Promise<
   Result<WorkspaceShellRecord, WorkspaceShellLoadFailure | StorageFailure>
 > {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
-    loadWorkspaceShellInTx(tx, principal, query),
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    (tx) => loadWorkspaceShellInTx(tx, principal, query),
+    MESSAGE_READ_SNAPSHOT,
   );
 }

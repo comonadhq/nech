@@ -378,7 +378,7 @@ export async function listDiscoverablePublicChannelsInTx(
       name,
       purpose,
       is_member,
-      can_join
+      coalesce(can_join, false) as can_join
     from private.list_discoverable_public_channels()`,
   );
 

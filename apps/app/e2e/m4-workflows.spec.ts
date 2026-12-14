@@ -1,91 +1,20 @@
+import {
+  isRecord,
+  createSupabaseUser,
+  deleteSupabaseUser,
+  signInPasswordToken,
+  assertZeroAxeViolations,
+} from "./support/harness";
 import { randomUUID } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+
+import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const SUPABASE_URL =
-  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
-const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 const ADMIN_DB_URL =
   process.env.NECH_E2E_ADMIN_DB_URL ??
   "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-async function createSupabaseUser(
-  email: string,
-  password: string,
-): Promise<string> {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: "POST",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  });
-  const body: unknown = await response.json();
-  if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
-    throw new Error(
-      `failed to create user ${email}: ${response.status} ${JSON.stringify(body)}`,
-    );
-  }
-  return body.id;
-}
-
-async function signInPasswordToken(
-  email: string,
-  password: string,
-): Promise<string> {
-  const response = await fetch(
-    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
-    {
-      method: "POST",
-      headers: {
-        apikey: SERVICE_ROLE_KEY,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ email, password }),
-    },
-  );
-  const body: unknown = await response.json();
-  if (
-    !response.ok ||
-    !isRecord(body) ||
-    typeof body.access_token !== "string"
-  ) {
-    throw new Error(
-      `failed to sign in ${email}: ${response.status} ${JSON.stringify(body)}`,
-    );
-  }
-  return body.access_token;
-}
-
-async function deleteSupabaseUser(userId: string): Promise<void> {
-  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
-    method: "DELETE",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-    },
-  }).catch(() => undefined);
-}
-
-async function assertZeroAxeViolations(
-  page: Page,
-  label: string,
-): Promise<void> {
-  const results = await new AxeBuilder({ page }).analyze();
-  expect(
-    results.violations,
-    `axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
-  ).toEqual([]);
-}
 
 test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP export, feed cards, and live redaction", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
@@ -223,7 +152,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await page.waitForURL(new RegExp(`/w/${wsSlug}/requests`), {
       timeout: 15_000,
     });
-    await expect(page.getByTestId("m4-realtime-status")).toHaveText("Live", {
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live", {
       timeout: 15_000,
     });
     await assertZeroAxeViolations(page, "M4 /requests view");
@@ -289,7 +218,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await page.waitForURL(new RegExp(`/w/${wsSlug}/artefacts`), {
       timeout: 15_000,
     });
-    await expect(page.getByTestId("m4-realtime-status")).toHaveText("Live", {
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live", {
       timeout: 15_000,
     });
     await assertZeroAxeViolations(page, "M4 /artefacts view");
@@ -332,7 +261,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     );
     expect(await downloadResponse.text()).toBe(fileContents);
 
-    await page.getByRole("link", { name: "Back to workspace" }).click();
+    await page.getByRole("link", { name: /^general\b/i }).click();
     await page.waitForURL(new RegExp(`/w/${wsSlug}/channels/general`), {
       timeout: 15_000,
     });
@@ -383,7 +312,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await page.waitForURL(new RegExp(`/w/${wsSlug}/handoffs`), {
       timeout: 15_000,
     });
-    await expect(page.getByTestId("m4-realtime-status")).toHaveText("Live", {
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live", {
       timeout: 15_000,
     });
     await assertZeroAxeViolations(page, "M4 /handoffs view");
@@ -429,7 +358,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     expect(zipBytes[2]).toBe(0x03);
     expect(zipBytes[3]).toBe(0x04);
 
-    await page.getByRole("link", { name: "Back to workspace" }).click();
+    await page.getByRole("link", { name: /^general\b/i }).click();
     await page.waitForURL(new RegExp(`/w/${wsSlug}/channels/general`), {
       timeout: 15_000,
     });

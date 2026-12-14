@@ -7,9 +7,12 @@ import {
 import { Effect, Schema } from "effect";
 import {
   ConversationMessageSchema,
+  HandleSchema,
   InvalidInput,
   IsoUtcTimestampSchema,
+  MAX_FEED_PAGE_LIMIT,
   NonNegativeSequenceStringSchema,
+  SequenceStringSchema,
   toConversationMessageWireRecord,
   UuidStringSchema,
   type ConversationMessage,
@@ -20,6 +23,7 @@ import {
   type StorageUnavailable,
   type Unauthenticated,
 } from "./messaging";
+import { ParticipantProfileSchema } from "./participant-profiles";
 import {
   ChannelKindSchema,
   ChannelPurposeSchema,
@@ -41,7 +45,7 @@ export {
 };
 
 export const DEFAULT_SHELL_MESSAGE_LIMIT = 50;
-export const MAX_SHELL_MESSAGE_LIMIT = 100;
+export const MAX_SHELL_MESSAGE_LIMIT = MAX_FEED_PAGE_LIMIT;
 
 const NonNegativeIntSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -110,6 +114,7 @@ export const WorkspaceShellDiscoverableChannelSchema = Schema.Struct({
 
 export const WorkspaceShellParticipantSchema = Schema.Struct({
   participantId: UuidStringSchema,
+  handle: HandleSchema,
   displayName: NonBlankNameSchema,
   kind: ShellParticipantKindSchema,
   role: ShellParticipantRoleSchema,
@@ -117,6 +122,7 @@ export const WorkspaceShellParticipantSchema = Schema.Struct({
 
 export const WorkspaceShellConversationMemberSchema = Schema.Struct({
   participantId: UuidStringSchema,
+  handle: HandleSchema,
   displayName: NonBlankNameSchema,
   kind: ShellParticipantKindSchema,
   workspaceRole: ShellParticipantRoleSchema,
@@ -125,6 +131,7 @@ export const WorkspaceShellConversationMemberSchema = Schema.Struct({
 
 export const WorkspaceShellDirectMessageParticipantSchema = Schema.Struct({
   participantId: UuidStringSchema,
+  handle: HandleSchema,
   displayName: NonBlankNameSchema,
   kind: ShellParticipantKindSchema,
 });
@@ -161,9 +168,14 @@ export const WorkspaceShellMessageSchema = ConversationMessageSchema;
 
 export const WorkspaceShellViewerSchema = Schema.Struct({
   participantId: UuidStringSchema,
+  handle: HandleSchema,
   displayName: NonBlankNameSchema,
   kind: ShellParticipantKindSchema,
   role: ShellParticipantRoleSchema,
+  description: ParticipantProfileSchema.fields.description,
+  capabilities: ParticipantProfileSchema.fields.capabilities,
+  knowledgeDomains: ParticipantProfileSchema.fields.knowledgeDomains,
+  profileRevision: ParticipantProfileSchema.fields.profileRevision,
   canSend: Schema.Boolean,
   canManageWorkspace: Schema.Boolean,
   canCreateChannel: Schema.Boolean,
@@ -186,6 +198,7 @@ export const WorkspaceShellResponseSchema = Schema.Struct({
   activeChannel: Schema.NullOr(WorkspaceShellChannelSchema),
   activeConversation: Schema.NullOr(WorkspaceShellActiveConversationSchema),
   messages: Schema.Array(WorkspaceShellMessageSchema),
+  nextBeforeSequence: Schema.NullOr(SequenceStringSchema),
 });
 
 export type HumanWorkspaceMembershipDto = Schema.Schema.Type<
@@ -265,6 +278,7 @@ export interface WorkspaceShellDiscoverableChannelSnapshot {
 
 export interface WorkspaceShellParticipantSnapshot {
   readonly participantId: ParticipantId;
+  readonly handle: string;
   readonly displayName: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly role: "owner" | "admin" | "member" | "contact";
@@ -272,6 +286,7 @@ export interface WorkspaceShellParticipantSnapshot {
 
 export interface WorkspaceShellConversationMemberSnapshot {
   readonly participantId: ParticipantId;
+  readonly handle: string;
   readonly displayName: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly workspaceRole: "owner" | "admin" | "member" | "contact";
@@ -287,6 +302,7 @@ export interface WorkspaceShellDirectMessageSnapshot {
   readonly unreadMentionCount: number;
   readonly participants: readonly {
     readonly participantId: ParticipantId;
+    readonly handle: string;
     readonly displayName: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
   }[];
@@ -315,9 +331,14 @@ export interface WorkspaceShellSnapshot {
   };
   readonly viewer: {
     readonly participantId: ParticipantId;
+    readonly handle: string;
     readonly displayName: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly role: "owner" | "admin" | "member" | "contact";
+    readonly description: string | null;
+    readonly capabilities: readonly string[];
+    readonly knowledgeDomains: readonly string[];
+    readonly profileRevision: number;
     readonly canSend: boolean;
     readonly canManageWorkspace: boolean;
     readonly canCreateChannel: boolean;
@@ -330,6 +351,7 @@ export interface WorkspaceShellSnapshot {
   readonly activeChannel: WorkspaceShellChannelSnapshot | null;
   readonly activeConversation: WorkspaceShellActiveConversationSnapshot | null;
   readonly messages: readonly WorkspaceShellMessageSnapshot[];
+  readonly nextBeforeSequence: bigint | null;
 }
 
 export function parseWorkspaceShellQuery(
@@ -413,6 +435,7 @@ function toShellDirectMessageWire(
     unreadMentionCount: dm.unreadMentionCount,
     participants: dm.participants.map((member) => ({
       participantId: member.participantId,
+      handle: member.handle,
       displayName: member.displayName,
       kind: member.kind,
     })),
@@ -424,6 +447,7 @@ function toShellConversationMemberWire(
 ): WorkspaceShellConversationMember {
   return {
     participantId: member.participantId,
+    handle: member.handle,
     displayName: member.displayName,
     kind: member.kind,
     workspaceRole: member.workspaceRole,
@@ -466,9 +490,14 @@ export function toWorkspaceShellWireRecord(
     },
     viewer: {
       participantId: snapshot.viewer.participantId,
+      handle: snapshot.viewer.handle,
       displayName: snapshot.viewer.displayName,
       kind: snapshot.viewer.kind,
       role: snapshot.viewer.role,
+      description: snapshot.viewer.description,
+      capabilities: [...snapshot.viewer.capabilities],
+      knowledgeDomains: [...snapshot.viewer.knowledgeDomains],
+      profileRevision: snapshot.viewer.profileRevision,
       canSend: snapshot.viewer.canSend,
       canManageWorkspace: snapshot.viewer.canManageWorkspace,
       canCreateChannel: snapshot.viewer.canCreateChannel,
@@ -486,6 +515,7 @@ export function toWorkspaceShellWireRecord(
     directMessages: snapshot.directMessages.map(toShellDirectMessageWire),
     participants: snapshot.participants.map((participant) => ({
       participantId: participant.participantId,
+      handle: participant.handle,
       displayName: participant.displayName,
       kind: participant.kind,
       role: participant.role,
@@ -499,5 +529,9 @@ export function toWorkspaceShellWireRecord(
         ? null
         : toActiveConversationWire(snapshot.activeConversation),
     messages: snapshot.messages.map(toConversationMessageWireRecord),
+    nextBeforeSequence:
+      snapshot.nextBeforeSequence === null
+        ? null
+        : snapshot.nextBeforeSequence.toString(),
   };
 }

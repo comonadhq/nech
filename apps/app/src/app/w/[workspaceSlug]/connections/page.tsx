@@ -1,9 +1,9 @@
 import { forbidden, notFound, redirect } from "next/navigation";
 import { ConnectionsAdminClient } from "../../../../components/connections-admin-client";
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
-import { listConnections, listWorkspaces } from "../../../../lib/api-client";
+import { listConnections } from "../../../../lib/api-client";
 import { sanitizeReturnUrl } from "../../../../lib/return-url";
-import { getAccessToken } from "../../../../lib/supabase-server";
+import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -15,39 +15,21 @@ export default async function WorkspaceConnectionsPage({
   params,
 }: ConnectionsPageProps) {
   const { workspaceSlug } = await params;
-  const session = await getAccessToken();
-  if (!session.authenticated) {
-    if (session.reason === "auth_unavailable") {
-      return (
-        <WorkspaceUnavailable message="Authentication service is temporarily unavailable." />
-      );
-    }
-    const nextPath = sanitizeReturnUrl(`/w/${workspaceSlug}/connections`);
-    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-  }
-
-  const discovered = await listWorkspaces(session.accessToken);
-  if (!discovered.ok) {
-    if (discovered.status === 401) {
-      const nextPath = sanitizeReturnUrl(`/w/${workspaceSlug}/connections`);
-      redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-    }
-    return <WorkspaceUnavailable message={discovered.message} />;
-  }
-
-  const membership = discovered.data.workspaces.find(
-    (item) => item.workspaceSlug === workspaceSlug,
-  );
-  if (membership === undefined) {
-    notFound();
-  }
-  if (membership.role !== "owner" && membership.role !== "admin") {
-    forbidden();
-  }
-
+  const outcome = await loadWorkspaceChrome(workspaceSlug);
+  if (outcome.kind === "unauthenticated")
+    redirect(
+      "/login?next=" +
+        encodeURIComponent(
+          sanitizeReturnUrl("/w/" + workspaceSlug + "/connections"),
+        ),
+    );
+  if (outcome.kind === "not_found") notFound();
+  if (outcome.kind === "unavailable")
+    return <WorkspaceUnavailable message={outcome.message} />;
+  if (outcome.viewerRole === "member") forbidden();
   const listed = await listConnections(
-    session.accessToken,
-    membership.workspaceId,
+    outcome.accessToken,
+    outcome.view.workspace.id,
   );
   if (!listed.ok) {
     if (listed.status === 403) {
@@ -58,9 +40,7 @@ export default async function WorkspaceConnectionsPage({
 
   return (
     <ConnectionsAdminClient
-      workspaceSlug={membership.workspaceSlug}
-      workspaceName={membership.workspaceName}
-      viewerRole={membership.role}
+      workspaceSlug={workspaceSlug}
       initialConnections={listed.data.connections}
     />
   );

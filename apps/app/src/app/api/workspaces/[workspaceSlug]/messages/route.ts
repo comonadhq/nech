@@ -1,3 +1,5 @@
+import * as model from "../../../../../lib/m5-client-model";
+import { readWorkspaceData } from "../../../../../lib/api-client";
 import type {
   EditMessageInputDto,
   SendMessageInputDto,
@@ -33,6 +35,7 @@ function parseNonEmptyBlocks(
   for (const item of raw) {
     if (
       !isRecord(item) ||
+      Object.keys(item).some((key) => key !== "type" && key !== "text") ||
       item.type !== "text" ||
       typeof item.text !== "string" ||
       item.text.length === 0
@@ -63,6 +66,18 @@ function parseOptionalStringArray(
 function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
   if (
     !isRecord(raw) ||
+    Object.keys(raw).some(
+      (key) =>
+        ![
+          "conversationId",
+          "idempotencyKey",
+          "blocks",
+          "threadRootMessageId",
+          "broadcastToChannel",
+          "mentionParticipantIds",
+          "artefactVersionIds",
+        ].includes(key),
+    ) ||
     typeof raw.conversationId !== "string" ||
     typeof raw.idempotencyKey !== "string"
   ) {
@@ -115,6 +130,16 @@ function parseEditBody(raw: unknown): EditMessageInputDto | undefined {
   if (
     !isRecord(raw) ||
     typeof raw.conversationId !== "string" ||
+    Object.keys(raw).some(
+      (key) =>
+        ![
+          "conversationId",
+          "messageId",
+          "blocks",
+          "mentionParticipantIds",
+          "expectedRevision",
+        ].includes(key),
+    ) ||
     typeof raw.messageId !== "string"
   ) {
     return undefined;
@@ -251,6 +276,27 @@ export async function DELETE(
       conversationId,
       messageId,
       { signal: request.signal },
+    ),
+  );
+}
+
+export async function GET(request: NextRequest, context: RouteParams) {
+  const denied = requireUniqueQueryParams(request);
+  if (denied) return denied;
+  const { workspaceSlug } = await context.params;
+  const query = new URLSearchParams(request.nextUrl.searchParams);
+  const parsed = model.parseListMessagesInput(query);
+  if (!parsed)
+    return jsonError(400, "INVALID_INPUT", "Invalid messages filters");
+  const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
+  if (!ctx.ok) return ctx.response;
+  return relayApiResult(
+    await readWorkspaceData(
+      ctx,
+      request.signal,
+      "/v1/messages",
+      model.buildListQuery(parsed),
+      model.parseListMessagesResponse,
     ),
   );
 }

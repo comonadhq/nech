@@ -67,7 +67,13 @@ export async function GET(
     { signal: request.signal },
   );
   if (!downloaded.ok) {
-    return jsonError(downloaded.status, downloaded.code, downloaded.message);
+    return jsonError(
+      downloaded.status,
+      downloaded.code,
+      downloaded.message,
+      undefined,
+      downloaded.details,
+    );
   }
 
   const headers = new Headers({

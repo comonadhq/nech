@@ -158,14 +158,14 @@ const MEMORY_STATUS_SET: Readonly<Record<MemoryStatus, true>> = {
   archived: true,
 };
 
-function isMemoryKind(value: unknown): value is MemoryKind {
+export function isMemoryKind(value: unknown): value is MemoryKind {
   return (
     typeof value === "string" &&
     Object.prototype.hasOwnProperty.call(MEMORY_KIND_SET, value)
   );
 }
 
-function isMemoryStatus(value: unknown): value is MemoryStatus {
+export function isMemoryStatus(value: unknown): value is MemoryStatus {
   return (
     typeof value === "string" &&
     Object.prototype.hasOwnProperty.call(MEMORY_STATUS_SET, value)
@@ -244,7 +244,7 @@ function isHandoffExportStatus(value: unknown): value is HandoffExportStatus {
   );
 }
 
-function isRedactionReason(
+export function isRedactionReason(
   value: unknown,
 ): value is "access_lost" | "deleted" | "revoked" | "quarantined" {
   return (
@@ -1300,21 +1300,6 @@ export function formatByteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
-export function formatUtcDateTime(iso: string | null): string {
-  if (iso === null) return "None";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hour12: false,
-  }).format(date);
-}
-
 export function requestStatusTone(status: RequestStatus): BadgeTone {
   switch (status) {
     case "completed":
@@ -1471,162 +1456,6 @@ export function parseNewlineItems(raw: string): readonly string[] {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-}
-
-export interface LatestRequestGuard {
-  readonly begin: () => { readonly seq: number; readonly signal: AbortSignal };
-  readonly isCurrent: (seq: number) => boolean;
-  readonly abort: () => void;
-}
-
-export function createLatestRequestGuard(): LatestRequestGuard {
-  let seq = 0;
-  let controller: AbortController | null = null;
-  return {
-    begin: () => {
-      controller?.abort();
-      seq += 1;
-      controller = new AbortController();
-      return { seq, signal: controller.signal };
-    },
-    isCurrent: (candidate) =>
-      candidate === seq && controller !== null && !controller.signal.aborted,
-    abort: () => {
-      seq += 1;
-      controller?.abort();
-      controller = null;
-    },
-  };
-}
-
-export interface SelectionDetailGuard {
-  readonly select: (id: string | null) => void;
-  readonly currentId: () => string | null;
-  readonly beginFor: (
-    targetId: string,
-  ) => { readonly seq: number; readonly signal: AbortSignal } | null;
-  readonly isCurrentFor: (seq: number, targetId: string) => boolean;
-  readonly matchesSelection: (targetId: string) => boolean;
-  readonly abort: () => void;
-}
-
-export function createSelectionDetailGuard(
-  initialSelectedId: string | null,
-): SelectionDetailGuard {
-  const inner = createLatestRequestGuard();
-  let selectedId = initialSelectedId;
-  return {
-    select: (id) => {
-      selectedId = id;
-      inner.abort();
-    },
-    currentId: () => selectedId,
-    beginFor: (targetId) => {
-      if (selectedId === null || selectedId !== targetId) {
-        return null;
-      }
-      return inner.begin();
-    },
-    isCurrentFor: (seq, targetId) =>
-      selectedId !== null && selectedId === targetId && inner.isCurrent(seq),
-    matchesSelection: (targetId) =>
-      selectedId !== null && selectedId === targetId,
-    abort: () => {
-      inner.abort();
-    },
-  };
-}
-
-export function resolveActiveDetail<T>(
-  detail: T | null,
-  selectedId: string | null,
-  readId: (value: T) => string,
-): T | null {
-  if (detail === null || selectedId === null) return null;
-  return readId(detail) === selectedId ? detail : null;
-}
-
-export interface BoundListCursor {
-  readonly cursor: string;
-  readonly filterKey: string;
-}
-
-export interface FilterListGuard<F> {
-  readonly setFilter: (next: F) => string;
-  readonly currentFilter: () => F;
-  readonly currentKey: () => string;
-  readonly beginFor: (filter: F) => {
-    readonly seq: number;
-    readonly signal: AbortSignal;
-    readonly filterKey: string;
-  } | null;
-  readonly isCurrentFor: (seq: number, filterKey: string) => boolean;
-  readonly abort: () => void;
-}
-
-export function createFilterListGuard<F>(
-  initialFilter: F,
-  serializeFilter: (filter: F) => string,
-): FilterListGuard<F> {
-  const inner = createLatestRequestGuard();
-  let current = initialFilter;
-  let currentKey = serializeFilter(initialFilter);
-  return {
-    setFilter: (next) => {
-      current = next;
-      currentKey = serializeFilter(next);
-      inner.abort();
-      return currentKey;
-    },
-    currentFilter: () => current,
-    currentKey: () => currentKey,
-    beginFor: (filter) => {
-      const filterKey = serializeFilter(filter);
-      if (filterKey !== currentKey) {
-        return null;
-      }
-      const started = inner.begin();
-      return { seq: started.seq, signal: started.signal, filterKey };
-    },
-    isCurrentFor: (seq, filterKey) =>
-      filterKey === currentKey && inner.isCurrent(seq),
-    abort: () => {
-      inner.abort();
-    },
-  };
-}
-
-export function resolveCursorForFilter(
-  bound: BoundListCursor | null,
-  currentFilterKey: string,
-): string | null {
-  if (bound === null || bound.filterKey !== currentFilterKey) {
-    return null;
-  }
-  return bound.cursor;
-}
-
-export function mergePaginatedItemsById<T extends { readonly id: string }>(
-  existing: readonly T[],
-  incoming: readonly T[],
-): readonly T[] {
-  if (incoming.length === 0) return existing;
-  const merged: T[] = [];
-  const indexById = new Map<string, number>();
-  for (const item of existing) {
-    indexById.set(item.id, merged.length);
-    merged.push(item);
-  }
-  for (const item of incoming) {
-    const existingIdx = indexById.get(item.id);
-    if (existingIdx !== undefined) {
-      merged[existingIdx] = item;
-    } else {
-      indexById.set(item.id, merged.length);
-      merged.push(item);
-    }
-  }
-  return merged;
 }
 
 export interface PendingSubmissionKey {

@@ -8,7 +8,7 @@ delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-13
+reviewed: 2026-12-14
 terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease]
 ---
 
@@ -106,8 +106,8 @@ Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M4.
 Blocks.
 - B14 Agent profiles, canonical mentions, open-pool request claims, and Knowledge Requests. Lane. c. Brief. done.
-- B15 Versioned Memory Records, conflict handling, weighted FTS, handoff memories, and InternalAiPort. Lane. b. Depends on. B14. Brief. B15.md.
-- B16 Thread-first M5 web UI, Cmd+K switcher, Agents directory, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`, and M5 acceptance. Lane. d. Depends on. B14, B15. Brief. stub.
+- B15 Versioned Memory Records, conflict handling, weighted FTS, handoff memories, and InternalAiPort. Lane. b. Depends on. B14. Brief. done.
+- B16 Thread-first M5 web UI, Cmd+K switcher, Agents directory, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`, and M5 acceptance. Lane. d. Depends on. B14, B15. Brief. B16.md.
 
 ### M6 External Agent Connect onboards HTTP-only contacts with strict isolation
 

@@ -28,40 +28,34 @@ import {
   SelectValue,
   Textarea,
 } from "@nech/ui";
-import {
-  ArrowLeft,
-  Download,
-  RefreshCw,
-  ShieldOff,
-  Upload,
-} from "lucide-react";
-import Link from "next/link";
+import { Download, RefreshCw, ShieldOff, Upload } from "lucide-react";
 import * as React from "react";
 import {
-  artefactScanTone,
+  bindCursor,
   createFilterListGuard,
   createSelectionDetailGuard,
+  mergePaginatedItems,
+  resolveActiveDetail,
+  resolveCursorForFilter,
+  type BoundListCursor,
+} from "../lib/list-sync";
+import {
+  artefactScanTone,
   formatByteSize,
-  formatUtcDateTime,
   isAmbiguousSubmissionStatus,
-  mergePaginatedItemsById,
   parseGetArtefactResponse,
   parseListArtefactsResponse,
   parsePublishArtefactResponse,
-  realtimeStatusBadgeTone,
-  resolveActiveDetail,
-  resolveCursorForFilter,
   resolveSubmissionKey,
-  type BoundListCursor,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
-import { readApiError, readJsonSafe } from "../lib/shared";
-import { useWorkspaceRealtime } from "./use-workspace-realtime";
+import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
+import { useWorkspaceEvent } from "./workspace-chrome";
 
 interface M4ArtefactsClientProps {
   readonly workspaceSlug: string;
-  readonly workspaceName: string;
+
   readonly viewerParticipantId: string;
   readonly canManageWorkspace: boolean;
   readonly conversations: readonly M4ConversationOption[];
@@ -87,7 +81,6 @@ function serializeArtefactFilter(filter: ArtefactListFilter): string {
 
 export function M4ArtefactsClient({
   workspaceSlug,
-  workspaceName,
   viewerParticipantId,
   canManageWorkspace,
   conversations,
@@ -106,11 +99,11 @@ export function M4ArtefactsClient({
   const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
   const [nextCursorState, setNextCursorState] =
     React.useState<BoundListCursor | null>(
-      initialHasMore && initialNextCursor !== null
-        ? {
-            cursor: initialNextCursor,
-            filterKey: serializeArtefactFilter(INITIAL_ARTEFACT_FILTER),
-          }
+      initialHasMore
+        ? bindCursor(
+            serializeArtefactFilter(INITIAL_ARTEFACT_FILTER),
+            initialNextCursor,
+          )
         : null,
     );
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -144,7 +137,6 @@ export function M4ArtefactsClient({
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [revokeReason, setRevokeReason] = React.useState("");
-  const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const listGuardRef = React.useRef(
     createFilterListGuard(INITIAL_ARTEFACT_FILTER, serializeArtefactFilter),
@@ -168,8 +160,8 @@ export function M4ArtefactsClient({
     const listGuard = listGuardRef.current;
     const detailGuard = detailGuardRef.current;
     return () => {
-      listGuard.abort();
-      detailGuard.abort();
+      listGuard.cancel();
+      detailGuard.cancel();
     };
   }, []);
 
@@ -179,14 +171,11 @@ export function M4ArtefactsClient({
       boundCursor: BoundListCursor | null = null,
     ): Promise<void> => {
       const guard = listGuardRef.current;
+      const cursor = resolveCursorForFilter(boundCursor, guard.currentKey());
+      if (boundCursor !== null && cursor === null) return;
       const started = guard.beginFor(filter);
       if (started === null) return;
-      const { seq, signal, filterKey } = started;
-      const cursor =
-        boundCursor !== null
-          ? resolveCursorForFilter(boundCursor, filterKey)
-          : null;
-      if (boundCursor !== null && cursor === null) return;
+      const { isLatest, signal, filterKey } = started;
       const appending = cursor !== null;
       if (appending) {
         setLoadingMore(true);
@@ -217,13 +206,13 @@ export function M4ArtefactsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load artefacts."));
           return;
@@ -235,20 +224,18 @@ export function M4ArtefactsClient({
         }
         setArtefacts((prev) =>
           appending
-            ? mergePaginatedItemsById(prev, parsed.artefacts)
+            ? mergePaginatedItems(prev, parsed.artefacts, (item) => item.id)
             : parsed.artefacts,
         );
         setHasMore(parsed.hasMore);
         setNextCursorState(
-          parsed.hasMore && parsed.nextCursor !== null
-            ? { cursor: parsed.nextCursor, filterKey }
-            : null,
+          parsed.hasMore ? bindCursor(filterKey, parsed.nextCursor) : null,
         );
       } catch {
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         setListError("Network error while loading artefacts.");
       } finally {
-        if (guard.isCurrentFor(seq, filterKey)) {
+        if (isLatest()) {
           if (appending) {
             setLoadingMore(false);
           } else {
@@ -263,6 +250,7 @@ export function M4ArtefactsClient({
   const applyFilter = React.useCallback(
     (nextFilter: ArtefactListFilter): void => {
       listGuardRef.current.setFilter(nextFilter);
+      setArtefacts([]);
       setConversationFilter(nextFilter.conversationId);
       setIncludeRevoked(nextFilter.includeRevoked);
       setHasMore(false);
@@ -277,7 +265,7 @@ export function M4ArtefactsClient({
       const guard = detailGuardRef.current;
       const started = guard.beginFor(artefactId);
       if (started === null) return;
-      const { seq, signal } = started;
+      const { isLatest, signal } = started;
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -292,13 +280,13 @@ export function M4ArtefactsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrentFor(seq, artefactId)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, artefactId)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load artefact details."));
           setDetail(null);
@@ -311,10 +299,10 @@ export function M4ArtefactsClient({
         }
         setDetail(parsed);
       } catch {
-        if (!guard.isCurrentFor(seq, artefactId)) return;
+        if (!isLatest()) return;
         setActionError("Network error while loading artefact details.");
       } finally {
-        if (guard.isCurrentFor(seq, artefactId)) {
+        if (isLatest()) {
           setLoadingDetail(false);
         }
       }
@@ -326,7 +314,7 @@ export function M4ArtefactsClient({
     if (selectedId !== null) {
       void loadDetail(selectedId);
     } else {
-      detailGuardRef.current.abort();
+      detailGuardRef.current.cancel();
       setLoadingDetail(false);
       setDetail(null);
     }
@@ -340,24 +328,7 @@ export function M4ArtefactsClient({
     }
   }, [loadList, loadDetail]);
 
-  const realtime = useWorkspaceRealtime({
-    workspaceSlug,
-    enabled: true,
-    activeConversationId: null,
-    activeThreadRootId: null,
-    revisionsMessageId: null,
-    onRefreshShell: () => undefined,
-    onRefreshRouter: () => undefined,
-    onRefreshThread: () => undefined,
-    onRefreshRevisions: () => undefined,
-    onRefreshArtefacts: refreshAll,
-    onRevoked: () => {
-      setRealtimeRevoked(true);
-    },
-    onUnauthorized: () => {
-      window.location.assign("/login");
-    },
-  });
+  useWorkspaceEvent(["artefacts"], refreshAll);
 
   async function handleUpload(
     event: React.FormEvent<HTMLFormElement>,
@@ -526,82 +497,7 @@ export function M4ArtefactsClient({
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                render={
-                  <Link href={`/w/${encodeURIComponent(workspaceSlug)}`} />
-                }
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back to workspace</span>
-              </Button>
-              <Badge tone="neutral">{workspaceName}</Badge>
-              <Badge
-                tone={realtimeStatusBadgeTone(realtime.status, realtimeRevoked)}
-                data-testid="m4-realtime-status"
-              >
-                {realtimeRevoked || realtime.status === "revoked"
-                  ? "Revoked"
-                  : realtime.status === "connected"
-                    ? "Live"
-                    : realtime.status}
-              </Badge>
-            </div>
-            <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
-            <p className="text-sm text-ink-muted">
-              Upload private files (up to 25 MiB), monitor malware scan status,
-              inspect SHA-256 provenance, and download clean attachments.
-            </p>
-          </div>
-          <nav aria-label="Workflow views" className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/requests`}
-                />
-              }
-            >
-              Requests
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              aria-current="page"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts`}
-                />
-              }
-            >
-              Artefacts
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs`}
-                />
-              }
-            >
-              Handoffs
-            </Button>
-          </nav>
-        </header>
-
-        {realtimeRevoked || realtime.status === "revoked" ? (
-          <Alert tone="danger" data-testid="m4-revoked-alert">
-            <AlertDescription>
-              Live updates stopped because your workspace access was revoked.
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
 
         <Card>
           <CardHeader>
@@ -854,10 +750,7 @@ export function M4ArtefactsClient({
                         liveKey,
                       );
                       if (!loadingList && !loadingMore && cursor !== null) {
-                        void loadList(liveFilter, {
-                          cursor,
-                          filterKey: liveKey,
-                        });
+                        void loadList(liveFilter, nextCursorState);
                       }
                     }}
                   >

@@ -96,6 +96,7 @@ import {
   type GetKnowledgeRequestResponse,
   type GetMemoryResponse,
   type GetParticipantResponse,
+  type GetSelfProfileResponse,
   type GetRequestStatusResponse,
   type HandoffOperationFailure,
   type InboxPollResponse,
@@ -120,6 +121,7 @@ import {
   type ListMessageRevisionsResponse,
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
+  type ListMessagesResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
   type LoadWorkspaceShellFailure,
@@ -207,6 +209,7 @@ import {
   decodeGetMemoryInput,
   decodeGetParticipantInput,
   decodeGetRequestStatusInput,
+  decodeGetSelfProfileInput,
   decodeInboxPollInput,
   decodeIssueCredentialInput,
   decodeIssueStreamTicketInput,
@@ -222,6 +225,7 @@ import {
   decodeListMemoryConflictsInput,
   decodeListMemoryVersionsInput,
   decodeListMessageRevisionsInput,
+  decodeListMessagesInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
   decodeListThreadMessagesInput,
@@ -286,6 +290,7 @@ import {
   encodeGetMemory,
   encodeGetParticipant,
   encodeGetRequestStatus,
+  encodeGetSelfProfile,
   encodeInboxPoll,
   encodeIssuedCredential,
   encodeIssuedStreamTicket,
@@ -299,6 +304,7 @@ import {
   encodeListMemoryConflicts,
   encodeListMemoryVersions,
   encodeListMessageRevisions,
+  encodeListMessages,
   encodeListRequests,
   encodeListSigningSecrets,
   encodeListThreadMessages,
@@ -717,6 +723,11 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<DeleteMessageResponse, MessageOperationFailure>>;
+  readonly runListMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListMessagesResponse, MessageOperationFailure>>;
   readonly runListThreadMessages: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1155,6 +1166,11 @@ export interface NechProcessRuntime {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<GetHandoffExportResponse, HandoffOperationFailure>>;
+  readonly runGetSelfProfile: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<GetSelfProfileResponse, ParticipantProfileFailure>>;
   readonly runGetParticipant: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1706,6 +1722,24 @@ export function createProcessRuntime(
         principal,
         program,
         "message delete interrupted or failed",
+        options,
+      );
+    },
+
+    runListMessages: (principal, rawInput, options) => {
+      const program = decodeListMessagesInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.list(query);
+          }),
+        ),
+        Effect.flatMap(encodeListMessages),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message listing interrupted or failed",
         options,
       );
     },
@@ -2945,6 +2979,24 @@ export function createProcessRuntime(
         principal,
         program,
         "handoff export load interrupted or failed",
+        options,
+      );
+    },
+
+    runGetSelfProfile: (principal, rawInput, options) => {
+      const program = decodeGetSelfProfileInput(rawInput).pipe(
+        Effect.flatMap(() =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.getSelf();
+          }),
+        ),
+        Effect.flatMap(encodeGetSelfProfile),
+      );
+      return runTenant(
+        principal,
+        program,
+        "self profile lookup interrupted or failed",
         options,
       );
     },

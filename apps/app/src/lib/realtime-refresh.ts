@@ -1,0 +1,200 @@
+import type { RealtimeEvent } from "./realtime-client";
+const lists = [
+  "shell",
+  "requests",
+  "request-detail",
+  "artefacts",
+  "handoffs",
+  "knowledge",
+  "knowledge-detail",
+  "memory",
+  "memory-detail",
+  "agents",
+] as const;
+export type RefreshIntent =
+  (typeof lists)[number] | "thread" | "revisions" | "router";
+export interface RefreshContext {
+  readonly conversationId?: string | null;
+  readonly threadRootMessageId?: string | null;
+  readonly messageId?: string | null;
+  readonly requestId?: string | null;
+  readonly knowledgeRequestId?: string | null;
+  readonly memoryId?: string | null;
+  readonly replacementId?: string | null;
+}
+export function planRefresh(
+  event: RealtimeEvent,
+  ctx: RefreshContext,
+): readonly RefreshIntent[] {
+  switch (event.type) {
+    case "ready":
+    case "revoked":
+    case "shutdown":
+      return [];
+    case "membership.changed":
+    case "conversation.updated":
+    case "resync": {
+      const intents: RefreshIntent[] = [...lists];
+      if (ctx.threadRootMessageId) intents.push("thread");
+      if (ctx.messageId) intents.push("revisions");
+      if (event.type !== "resync" || event.reason === "membership_changed")
+        intents.push("router");
+      return intents;
+    }
+    case "message.created":
+    case "message.updated":
+    case "message.deleted": {
+      const intents: RefreshIntent[] = ["shell"];
+      if (ctx.conversationId === event.conversationId) {
+        if (
+          ctx.threadRootMessageId &&
+          (ctx.threadRootMessageId === event.messageId ||
+            ctx.threadRootMessageId === event.threadRootMessageId)
+        )
+          intents.push("thread");
+        if (ctx.messageId === event.messageId) intents.push("revisions");
+      }
+      return intents;
+    }
+    case "read_cursor.updated":
+    case "channel.updated":
+      return ["shell"];
+    case "request.updated":
+      return event.requestId === ctx.requestId
+        ? ["shell", "requests", "request-detail"]
+        : ["shell", "requests"];
+    case "artefact.updated":
+      return ["shell", "artefacts", "handoffs"];
+    case "handoff.updated":
+      return ["shell", "handoffs"];
+    case "knowledge_request.updated":
+      return event.knowledgeRequestId === ctx.knowledgeRequestId
+        ? ["shell", "knowledge", "knowledge-detail"]
+        : ["shell", "knowledge"];
+    case "memory.updated":
+      return event.memoryId === ctx.memoryId ||
+        event.memoryId === ctx.replacementId
+        ? ["shell", "handoffs", "memory", "memory-detail"]
+        : ["shell", "handoffs", "memory"];
+  }
+  const unreachable: never = event;
+  return unreachable;
+}
+
+export interface RefreshConsumerTarget {
+  readonly intents: readonly RefreshIntent[];
+  readonly handler: (matched: ReadonlySet<RefreshIntent>) => void;
+  readonly context: RefreshContext;
+}
+
+export interface RefreshConsumer {
+  readonly onEvent: (event: RealtimeEvent) => void;
+  readonly flush: () => void;
+  readonly clear: () => void;
+}
+
+type ScopeBinding =
+  | { readonly kind: "unscoped" }
+  | { readonly kind: "thread"; readonly id: string | null }
+  | { readonly kind: "revisions"; readonly id: string | null }
+  | { readonly kind: "request-detail"; readonly id: string | null }
+  | { readonly kind: "knowledge-detail"; readonly id: string | null }
+  | { readonly kind: "memory-id"; readonly id: string }
+  | { readonly kind: "memory-primary"; readonly id: string | null };
+
+function bindingForIntent(
+  intent: RefreshIntent,
+  event: RealtimeEvent,
+  ctx: RefreshContext,
+): ScopeBinding {
+  switch (intent) {
+    case "thread":
+      return { kind: "thread", id: ctx.threadRootMessageId ?? null };
+    case "revisions":
+      return { kind: "revisions", id: ctx.messageId ?? null };
+    case "request-detail":
+      return { kind: "request-detail", id: ctx.requestId ?? null };
+    case "knowledge-detail":
+      return { kind: "knowledge-detail", id: ctx.knowledgeRequestId ?? null };
+    case "memory-detail":
+      if (event.type === "memory.updated") {
+        return { kind: "memory-id", id: event.memoryId };
+      }
+      return { kind: "memory-primary", id: ctx.memoryId ?? null };
+    case "shell":
+    case "requests":
+    case "artefacts":
+    case "handoffs":
+    case "knowledge":
+    case "memory":
+    case "agents":
+    case "router":
+      return { kind: "unscoped" };
+  }
+  const unreachable: never = intent;
+  return unreachable;
+}
+
+function bindingMatchesContext(
+  binding: ScopeBinding,
+  ctx: RefreshContext,
+): boolean {
+  switch (binding.kind) {
+    case "unscoped":
+      return true;
+    case "thread":
+      return (ctx.threadRootMessageId ?? null) === binding.id;
+    case "revisions":
+      return (ctx.messageId ?? null) === binding.id;
+    case "request-detail":
+      return (ctx.requestId ?? null) === binding.id;
+    case "knowledge-detail":
+      return (ctx.knowledgeRequestId ?? null) === binding.id;
+    case "memory-id":
+      return ctx.memoryId === binding.id || ctx.replacementId === binding.id;
+    case "memory-primary":
+      return (ctx.memoryId ?? null) === binding.id;
+  }
+  const unreachable: never = binding;
+  return unreachable;
+}
+
+export function createRefreshConsumer(
+  readTarget: () => RefreshConsumerTarget,
+): RefreshConsumer {
+  const pending = new Map<RefreshIntent, ScopeBinding[]>();
+  return {
+    onEvent(event) {
+      const target = readTarget();
+      for (const intent of planRefresh(event, target.context)) {
+        if (!target.intents.includes(intent)) continue;
+        const binding = bindingForIntent(intent, event, target.context);
+        const existing = pending.get(intent);
+        if (existing) {
+          existing.push(binding);
+        } else {
+          pending.set(intent, [binding]);
+        }
+      }
+    },
+    flush() {
+      if (pending.size === 0) return;
+      const target = readTarget();
+      const matched = new Set<RefreshIntent>();
+      for (const [intent, bindings] of pending) {
+        if (
+          bindings.some((binding) =>
+            bindingMatchesContext(binding, target.context),
+          )
+        ) {
+          matched.add(intent);
+        }
+      }
+      pending.clear();
+      if (matched.size > 0) target.handler(matched);
+    },
+    clear() {
+      pending.clear();
+    },
+  };
+}

@@ -44,6 +44,10 @@ async function main(): Promise<number> {
   const partASendOnlyId = randomUUID();
   const partAMemWriteOnlyId = randomUUID();
   const partAMemTwoScopeId = randomUUID();
+  const partAGuestId = randomUUID();
+  const partARevokedHumanId = randomUUID();
+  const partARevokedAgentId = randomUUID();
+  const userRevokedId = randomUUID();
   const partBHumanId = randomUUID();
   const partBAssigneeId = randomUUID();
   const connAAgentId = randomUUID();
@@ -52,12 +56,16 @@ async function main(): Promise<number> {
   const connASendOnlyId = randomUUID();
   const connAMemWriteOnlyId = randomUUID();
   const connAMemTwoScopeId = randomUUID();
+  const connARevokedAgentId = randomUUID();
+  const contactAGuestId = randomUUID();
   const credAAgentId = randomUUID();
   const credAPreB11AgentId = randomUUID();
   const credAReadOnlyId = randomUUID();
   const credASendOnlyId = randomUUID();
   const credAMemWriteOnlyId = randomUUID();
   const credAMemTwoScopeId = randomUUID();
+  const credAGuestId = randomUUID();
+  const credARevokedAgentId = randomUUID();
   const convAId = randomUUID();
   const convAPrivateId = randomUUID();
   const convBId = randomUUID();
@@ -67,6 +75,8 @@ async function main(): Promise<number> {
   const sendOnlyToken = `nech_parity_so_${randomUUID()}`;
   const memoryWriteOnlyToken = `nech_parity_mwo_${randomUUID()}`;
   const memoryTwoScopeToken = `nech_parity_m2s_${randomUUID()}`;
+  const externalContactToken = `nech_parity_guest_${randomUUID()}`;
+  const revokedAgentToken = `nech_parity_revoked_${randomUUID()}`;
 
   try {
     const { publicKey, privateKey } = await generateKeyPair("ES256");
@@ -89,6 +99,14 @@ async function main(): Promise<number> {
       .setExpirationTime("1h")
       .sign(privateKey);
 
+    const revokedHumanJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "nech-parity-es256" })
+      .setSubject(userRevokedId)
+      .setIssuer(ISSUER)
+      .setAudience(AUDIENCE)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`parity-a-${wsAId.slice(0, 8)}`}, 'Parity Workspace A'),
       (${wsBId}::uuid, ${`parity-b-${wsBId.slice(0, 8)}`}, 'Parity Workspace B')`;
@@ -101,6 +119,9 @@ async function main(): Promise<number> {
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
       (${partAMemWriteOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemWriteOnly A'),
       (${partAMemTwoScopeId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemTwoScope A'),
+      (${partAGuestId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
+      (${partARevokedHumanId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userRevokedId}::uuid, 'Revoked Human A'),
+      (${partARevokedAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Revoked Agent A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob'),
       (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Bob Agent')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
@@ -109,7 +130,10 @@ async function main(): Promise<number> {
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
       (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt'),
       (${connAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'mcp', 'chatgpt'),
-      (${connAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, 'mcp', 'chatgpt')`;
+      (${connAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, 'mcp', 'chatgpt'),
+      (${connARevokedAgentId}::uuid, ${wsAId}::uuid, ${partARevokedAgentId}::uuid, 'mcp', 'chatgpt')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'parity-guest@external.test', array['messages:read'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
       (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
@@ -117,6 +141,10 @@ async function main(): Promise<number> {
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
       (${credAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, ${connAMemWriteOnlyId}::uuid, 'machine', ${hashBearerToken(memoryWriteOnlyToken)}, array['memory:write']),
       (${credAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, ${connAMemTwoScopeId}::uuid, 'machine', ${hashBearerToken(memoryTwoScopeToken)}, array['memory:read', 'memory:write'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes, revoked_at) values
+      (${credAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, null, ${contactAGuestId}::uuid, 'external-contact', ${hashBearerToken(externalContactToken)}, array['messages:read'], null),
+      (${credARevokedAgentId}::uuid, ${wsAId}::uuid, ${partARevokedAgentId}::uuid, ${connARevokedAgentId}::uuid, null, 'machine', ${hashBearerToken(revokedAgentToken)}, array['messages:read'], now())`;
+    await admin`update public.participants set revoked_at = now() where id = ${partARevokedHumanId}::uuid`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convAPrivateId}::uuid, ${wsAId}::uuid, 'private_channel'),
@@ -133,6 +161,7 @@ async function main(): Promise<number> {
       (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest'),
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
@@ -232,6 +261,9 @@ async function main(): Promise<number> {
       sendOnlyToken,
       memoryWriteOnlyToken,
       memoryTwoScopeToken,
+      externalContactToken,
+      revokedHumanJwt,
+      revokedAgentToken,
       channelSlug: "general",
       privateChannelSlug: "founders",
       unprefixedSentinel: "whsec_sentinel_cli_999111",
@@ -243,8 +275,11 @@ async function main(): Promise<number> {
         sendOnlyToken,
         memoryWriteOnlyToken,
         memoryTwoScopeToken,
+        externalContactToken,
+        revokedAgentToken,
         humanJwt,
         memberHumanJwt,
+        revokedHumanJwt,
       ],
     });
 

@@ -50,7 +50,35 @@ function parseCreateBody(raw: unknown): CreateRequestInputDto | undefined {
   if (
     !isRecord(raw) ||
     typeof raw.conversationId !== "string" ||
-    typeof raw.assigneeParticipantId !== "string" ||
+    Object.keys(raw).some(
+      (key) =>
+        ![
+          "conversationId",
+          "assigneeParticipantId",
+          "claimable",
+          "requiredCapabilities",
+          "title",
+          "body",
+          "idempotencyKey",
+          "input",
+          "requiresReview",
+          "expiresInSeconds",
+          "threadRootMessageId",
+          "causationMessageId",
+        ].includes(key),
+    ) ||
+    (raw.claimable !== undefined && typeof raw.claimable !== "boolean") ||
+    (raw.claimable === true
+      ? raw.assigneeParticipantId !== undefined
+      : typeof raw.assigneeParticipantId !== "string") ||
+    (raw.requiredCapabilities !== undefined &&
+      (!Array.isArray(raw.requiredCapabilities) ||
+        raw.requiredCapabilities.length > 16 ||
+        !raw.requiredCapabilities.every(
+          (cap: unknown) =>
+            typeof cap === "string" &&
+            /^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$/.test(cap),
+        ))) ||
     typeof raw.title !== "string" ||
     typeof raw.body !== "string" ||
     typeof raw.idempotencyKey !== "string"
@@ -87,7 +115,13 @@ function parseCreateBody(raw: unknown): CreateRequestInputDto | undefined {
   }
   return {
     conversationId: raw.conversationId,
-    assigneeParticipantId: raw.assigneeParticipantId,
+    ...(typeof raw.assigneeParticipantId === "string"
+      ? { assigneeParticipantId: raw.assigneeParticipantId }
+      : {}),
+    ...(raw.claimable === undefined ? {} : { claimable: raw.claimable }),
+    ...(raw.requiredCapabilities === undefined
+      ? {}
+      : { requiredCapabilities: raw.requiredCapabilities }),
     title: raw.title,
     body: raw.body,
     idempotencyKey: raw.idempotencyKey,
@@ -119,6 +153,9 @@ export async function GET(
   if (conversationId !== undefined && !UUID_PATTERN.test(conversationId)) {
     return jsonError(400, "INVALID_INPUT", "invalid conversationId");
   }
+  const match = sp.get("matchCapabilities");
+  if (match !== null && match !== "true" && match !== "false")
+    return jsonError(400, "INVALID_INPUT", "Invalid capability filter");
   const rawRole = sp.get("role") ?? undefined;
   if (rawRole !== undefined && !isListRole(rawRole)) {
     return jsonError(400, "INVALID_INPUT", "invalid role filter");
@@ -147,6 +184,7 @@ export async function GET(
       ctx.workspaceId,
       {
         ...(conversationId !== undefined ? { conversationId } : {}),
+        ...(match === null ? {} : { matchCapabilities: match === "true" }),
         ...(rawRole !== undefined ? { role: rawRole } : {}),
         ...(rawStatus !== undefined ? { status: rawStatus } : {}),
         ...(limit !== undefined ? { limit } : {}),
@@ -172,7 +210,7 @@ export async function POST(
     return jsonError(
       400,
       "INVALID_INPUT",
-      "conversationId, assigneeParticipantId, title, body, and idempotencyKey are required",
+      "Invalid request. Choose an assignee or an open pool.",
     );
   }
 

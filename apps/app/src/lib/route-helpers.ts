@@ -1,4 +1,4 @@
-import type { ApiErrorCode } from "@nech/contracts";
+import type { ApiErrorCode, ApiErrorDetailsDto } from "@nech/contracts";
 import { NextResponse, type NextRequest } from "next/server";
 import { listWorkspaces, type ApiCallResult } from "./api-client";
 import { assertSameOriginMutation, NO_STORE_HEADERS } from "./origin";
@@ -9,9 +9,18 @@ export function jsonError(
   code: ApiErrorCode,
   message: string,
   extraHeaders?: Readonly<Record<string, string>>,
+  details?: ApiErrorDetailsDto,
 ): NextResponse {
   return NextResponse.json(
-    { error: { code, message } },
+    {
+      error: {
+        code,
+        message,
+        ...(code === "MEMORY_VERSION_CONFLICT" && details !== undefined
+          ? { details }
+          : {}),
+      },
+    },
     {
       status,
       headers: { ...NO_STORE_HEADERS, ...extraHeaders },
@@ -240,7 +249,13 @@ export function relayApiResult<T>(
   extraHeaders?: Readonly<Record<string, string>>,
 ): NextResponse {
   if (!result.ok) {
-    return jsonError(result.status, result.code, result.message, extraHeaders);
+    return jsonError(
+      result.status,
+      result.code,
+      result.message,
+      extraHeaders,
+      result.details,
+    );
   }
   return NextResponse.json(result.data, {
     status: result.status,

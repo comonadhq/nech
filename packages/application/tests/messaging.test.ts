@@ -13,6 +13,7 @@ import {
 } from "@nech/auth";
 import {
   Forbidden,
+  StorageUnavailable,
   Unauthenticated,
   type PostedMessage,
   type SendMessage,
@@ -119,6 +120,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         appendMessage: () => appendResult,
         editMessage: notUsed,
         deleteMessage: notUsed,
+        listConversationMessages: notUsed,
         listThreadMessages: notUsed,
         listMessageRevisions: notUsed,
         searchMessages: notUsed,
@@ -149,6 +151,10 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         recordedPrincipals.push(txPrincipal);
         return run(stubScope(Effect.succeed(posted)));
       },
+      readSnapshot: () =>
+        Effect.fail(
+          new StorageUnavailable({ reason: "not used in send test" }),
+        ),
     });
 
     const result = await Effect.runPromise(
@@ -200,6 +206,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         appendMessage: deny,
         editMessage: deny,
         deleteMessage: deny,
+        listConversationMessages: deny,
         listThreadMessages: deny,
         listMessageRevisions: deny,
         searchMessages: deny,
@@ -229,6 +236,10 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         txCalls += 1;
         return run(forbiddenScope());
       },
+      readSnapshot: () =>
+        Effect.fail(
+          new StorageUnavailable({ reason: "not used in send test" }),
+        ),
     });
 
     const unauthExit = await Effect.runPromiseExit(

@@ -1,4 +1,5 @@
 "use client";
+import { formatUtcDateTime, initialsFor } from "../lib/shared";
 
 import type { GetChannelInstructionsResponseDto } from "@nech/contracts";
 import {
@@ -28,27 +29,6 @@ import { BookOpen, LogOut, Shield, UserMinus, UserPlus } from "lucide-react";
 import * as React from "react";
 import { readApiError } from "../lib/shared";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
-
-function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "N";
-  const second = parts[1]?.[0] ?? parts[0]?.[1] ?? "";
-  return `${first}${second}`.toUpperCase();
-}
-
-function formatUtcTimestamp(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hour12: false,
-  }).format(date);
-}
 
 export function ConversationMembersPanel({
   view,
@@ -535,7 +515,7 @@ export function ChannelInstructionsPanel({
               </p>
               <p className="text-xs text-ink-muted">
                 Published by {instructions.latest.authorDisplayName} ·{" "}
-                {formatUtcTimestamp(instructions.latest.createdAt)} UTC
+                {formatUtcDateTime(instructions.latest.createdAt)} UTC
               </p>
             </div>
           )}
@@ -612,7 +592,7 @@ export function ChannelInstructionsPanel({
                       dateTime={version.createdAt}
                       className="text-xs text-ink-muted"
                     >
-                      {formatUtcTimestamp(version.createdAt)} UTC
+                      {formatUtcDateTime(version.createdAt)} UTC
                     </time>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-ink-secondary">

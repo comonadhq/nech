@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { M4RequestsClient } from "../../../../components/m4-requests-client";
+import { RequestsPanel } from "../../../../components/m4-requests-client";
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
 import { listRequests } from "../../../../lib/api-client";
 import { loadM4WorkspaceContext } from "../../../../lib/m4-page-context";
@@ -54,9 +54,8 @@ export default async function WorkspaceRequestsPage({
         return <WorkspaceUnavailable message={listed.message} />;
       }
       return (
-        <M4RequestsClient
+        <RequestsPanel
           workspaceSlug={ctx.workspaceSlug}
-          workspaceName={ctx.workspaceName}
           viewerParticipantId={ctx.viewerParticipantId}
           canManageWorkspace={ctx.canManageWorkspace}
           conversations={ctx.conversations}

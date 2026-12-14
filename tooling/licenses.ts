@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -870,6 +871,105 @@ function parseLockfileEntry(
   return { ok: false, error: `malformed bun.lock entry for "${key}"` };
 }
 
+const mitText = `MIT License
+
+Copyright (c) 2026-present Comonad Limited.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
+function canonical(text: string) {
+  return text.trim().replace(/\s+/g, " ");
+}
+
+function publishedTarget(value: unknown): boolean {
+  if (typeof value === "string")
+    return (
+      value.startsWith("./dist/") &&
+      value.length > 7 &&
+      !value.includes("\\") &&
+      !value.includes("%") &&
+      !value.split("/").includes("..")
+    );
+  if (!isRecord(value) && !Array.isArray(value)) return false;
+  return (
+    Object.keys(value).length > 0 && Object.values(value).every(publishedTarget)
+  );
+}
+
+export function checkSdkPackages(repoRoot: string): readonly LicenseFailure[] {
+  const sdk = join(repoRoot, "packages/sdk");
+  if (!existsSync(sdk)) return [];
+  const failures: LicenseFailure[] = [];
+  for (const item of readdirSync(sdk, { withFileTypes: true })) {
+    if (!item.isDirectory()) continue;
+    const key = "packages/sdk/" + item.name;
+    const dir = join(sdk, item.name);
+    const manifest = join(dir, "package.json");
+    const parsed = existsSync(manifest)
+      ? parseJsonSafe(readFileSync(manifest, "utf8"))
+      : undefined;
+    const pkg = parsed?.ok && isRecord(parsed.value) ? parsed.value : undefined;
+    function fail(reason: string) {
+      failures.push({
+        key,
+        name: String(pkg?.name ?? item.name),
+        version: String(pkg?.version ?? ""),
+        declared: String(pkg?.license ?? ""),
+        reason,
+      });
+    }
+    if (!pkg) {
+      fail("missing or invalid package.json");
+      continue;
+    }
+    if (pkg.license !== "MIT") fail("forbidden license");
+    if (pkg.private === true) fail("forbidden private");
+    const license = join(dir, "LICENSE");
+    if (!existsSync(license)) fail("missing LICENSE");
+    else if (canonical(readFileSync(license, "utf8")) !== canonical(mitText))
+      fail("incorrect MIT text");
+    for (const field of [
+      "dependencies",
+      "peerDependencies",
+      "optionalDependencies",
+      "bundledDependencies",
+      "bundleDependencies",
+    ]) {
+      if (Object.hasOwn(pkg, field)) fail("forbidden " + field);
+    }
+    if (
+      isRecord(pkg.devDependencies) &&
+      Object.keys(pkg.devDependencies).some((name) => name.startsWith("@nech/"))
+    )
+      fail("forbidden devDependencies");
+    if (
+      !Array.isArray(pkg.files) ||
+      !pkg.files.every((f) => ["dist", "LICENSE", "README.md"].includes(f))
+    )
+      fail("forbidden files");
+    for (const field of ["exports", "bin"]) {
+      if (Object.hasOwn(pkg, field) && !publishedTarget(pkg[field]))
+        fail("forbidden " + field);
+    }
+  }
+  return failures;
+}
+
 export async function checkLicenses(
   options: CheckLicensesOptions,
 ): Promise<LicenseReport> {
@@ -940,7 +1040,7 @@ export async function checkLicenses(
   const nodeModulesRoot =
     options.nodeModulesRoot ?? join(options.repoRoot, "node_modules");
   const evaluated: EvaluatedPackage[] = [];
-  const failures: LicenseFailure[] = [];
+  const failures: LicenseFailure[] = [...checkSdkPackages(options.repoRoot)];
 
   for (const [key, rawEntry] of Object.entries(parsedLock.packages)) {
     const parsedEntry = parseLockfileEntry(key, rawEntry);

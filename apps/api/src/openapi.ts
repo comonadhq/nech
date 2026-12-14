@@ -588,6 +588,37 @@ export function buildOpenApiDocument(
           },
         };
         break;
+      case "self":
+        operation = {
+          operationId: door.procedurePath,
+          description: door.meta.mcp.description,
+          security: [{ bearerAuth: [] }],
+          parameters,
+          "x-nech-access": "self",
+          "x-nech-mcp-tool": door.meta.mcp.name,
+          responses: {
+            [String(door.meta.rest.status)]: {
+              description: "Success",
+              content: {
+                "application/json": {
+                  schema: door.meta.contract.outputJsonSchema,
+                },
+              },
+            },
+            "400": apiErrorResponse("Unknown query parameter", false),
+            "401": apiErrorResponse(
+              "Unknown, expired, or malformed credential",
+              false,
+            ),
+            "403": apiErrorResponse(
+              "Revoked principal or workspace mismatch",
+              false,
+            ),
+            "429": apiErrorResponse("Rate limited", false),
+            "503": apiErrorResponse("Storage unavailable", false),
+          },
+        };
+        break;
       case "human":
         operation = {
           operationId: door.procedurePath,

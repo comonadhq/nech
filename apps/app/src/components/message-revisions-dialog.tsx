@@ -1,4 +1,5 @@
 "use client";
+import { formatUtcDateTime } from "../lib/shared";
 
 import type { ListMessageRevisionsResponseDto } from "@nech/contracts";
 import {
@@ -23,20 +24,6 @@ interface MessageRevisionsDialogProps {
   readonly messageId: string | null;
   readonly refreshTick?: number | undefined;
   readonly onClose: () => void;
-}
-
-function formatUtcTimestamp(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hour12: false,
-  }).format(date);
 }
 
 export function MessageRevisionsDialog({
@@ -161,7 +148,7 @@ export function MessageRevisionsDialog({
                         dateTime={data.editedAt}
                         className="text-xs text-ink-muted"
                       >
-                        {formatUtcTimestamp(data.editedAt)} UTC
+                        {formatUtcDateTime(data.editedAt)} UTC
                       </time>
                     ) : null}
                   </div>
@@ -209,7 +196,7 @@ export function MessageRevisionsDialog({
                             dateTime={rev.createdAt}
                             className="text-ink-muted"
                           >
-                            {formatUtcTimestamp(rev.createdAt)} UTC
+                            {formatUtcDateTime(rev.createdAt)} UTC
                           </time>
                         </div>
                         <div className="mt-1.5 space-y-1 text-sm text-ink-secondary">

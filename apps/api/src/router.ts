@@ -49,6 +49,7 @@ import {
   getMemoryContract,
   getParticipantContract,
   getRequestStatusContract,
+  getSelfProfileContract,
   inboxPollContract,
   isRecord,
   issueCredentialContract,
@@ -65,6 +66,7 @@ import {
   listMemoryConflictsContract,
   listMemoryVersionsContract,
   listMessageRevisionsContract,
+  listMessagesContract,
   listRequestsContract,
   listSigningSecretsContract,
   listThreadMessagesContract,
@@ -165,8 +167,20 @@ export interface HumanProcedureMeta {
   readonly contract: ProcedureContractMeta;
 }
 
+export interface SelfProcedureMeta {
+  readonly access: "self";
+  readonly rest: ProcedureRestMeta;
+  readonly mcp: ProcedureMcpMeta;
+  readonly contract: ProcedureContractMeta;
+}
+
 export type ProcedureMeta =
-  ParticipantProcedureMeta | WorkspaceAdminProcedureMeta | HumanProcedureMeta;
+  | ParticipantProcedureMeta
+  | SelfProcedureMeta
+  | WorkspaceAdminProcedureMeta
+  | HumanProcedureMeta;
+
+export type McpProcedureMeta = ParticipantProcedureMeta | SelfProcedureMeta;
 
 function missingDoorScope(
   principal: ParticipantPrincipal,
@@ -249,6 +263,8 @@ function assertAuthorized(
         }
         break;
       }
+      case "self":
+        break;
       case "human":
         if (ctx.auth.principal.kind !== "human") {
           throw toTrpcError({
@@ -375,6 +391,31 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runDeleteMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/messages", status: 200 },
+          mcp: {
+            name: "messages_list",
+            description:
+              "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: listMessagesContract.inputJsonSchema,
+            outputJsonSchema: listMessagesContract.outputJsonSchema,
+          },
+        })
+        .input(listMessagesContract.inputStandardSchema)
+        .output(listMessagesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListMessages(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),
@@ -2188,6 +2229,30 @@ export function createAppRouter() {
     }),
 
     participants: t.router({
+      me: authorizedProcedure
+        .meta({
+          access: "self",
+          rest: { method: "GET", path: "/v1/participants/me", status: 200 },
+          mcp: {
+            name: "whoami",
+            description:
+              "Read your own Participant profile, principal kind, granted scopes, and credential expiry in the current Workspace",
+          },
+          contract: {
+            inputJsonSchema: getSelfProfileContract.inputJsonSchema,
+            outputJsonSchema: getSelfProfileContract.outputJsonSchema,
+          },
+        })
+        .input(getSelfProfileContract.inputStandardSchema)
+        .output(getSelfProfileContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetSelfProfile(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
       get: authorizedProcedure
         .meta({
           access: "participant",
@@ -2879,6 +2944,13 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
       validAlsoRequires
     );
   }
+  if (value.access === "self") {
+    return (
+      isRecord(value.mcp) &&
+      typeof value.mcp.name === "string" &&
+      typeof value.mcp.description === "string"
+    );
+  }
   if (value.access === "workspace-admin") {
     return (
       typeof value.description === "string" &&
@@ -2926,8 +2998,19 @@ function resolveCallerProcedure(
     Promise.resolve(Reflect.apply(current, undefined, [input]));
 }
 
+export interface ProjectableRouter {
+  readonly _def: { readonly procedures: Readonly<Record<string, unknown>> };
+  readonly createCaller: (ctx: ApiContext) => unknown;
+}
+
+export function isMcpProjectedMeta(
+  meta: ProcedureMeta,
+): meta is McpProcedureMeta {
+  return meta.access === "participant" || meta.access === "self";
+}
+
 export function listProjectedDoors(
-  router: AppRouter,
+  router: ProjectableRouter,
 ): readonly ProjectedDoor[] {
   const doors: ProjectedDoor[] = [];
   const seenRestRoutes = new Set<string>();
@@ -2941,7 +3024,7 @@ export function listProjectedDoors(
       throw new Error(`duplicate projected REST route: ${restKey}`);
     }
     seenRestRoutes.add(restKey);
-    if (meta.access === "participant") {
+    if (isMcpProjectedMeta(meta)) {
       if (seenMcpNames.has(meta.mcp.name)) {
         throw new Error(`duplicate projected MCP tool: ${meta.mcp.name}`);
       }

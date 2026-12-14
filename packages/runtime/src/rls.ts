@@ -46,6 +46,7 @@ import {
   type MemoryQueryTxFailure,
   type MemoryRepository,
   type MemoryUnitOfWorkService,
+  type MessageReadScope,
   type MessageTransactionScope,
   type OAuthStoreService,
   type ParticipantMutationTxFailure,
@@ -95,6 +96,7 @@ import {
   getKnowledgeRequestInTx,
   getMemoryInTx,
   getParticipantInTx,
+  getSelfProfileInTx,
   getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
@@ -106,6 +108,7 @@ import {
   listArtefactsInTx,
   listChannelInstructionsInTx,
   listConnectionCredentialsInTx,
+  listConversationMessagesInTx,
   listConnectionSigningSecretsInTx,
   listDeliveriesInTx,
   listHandoffsInTx,
@@ -121,6 +124,7 @@ import {
   loadWorkspaceShellInTx,
   lookupOAuthClient,
   markConversationReadInTx,
+  MESSAGE_READ_SNAPSHOT,
   pollInboxInTx,
   preflightPublishArtefactInTx,
   previewWorkspaceInvite,
@@ -173,6 +177,7 @@ import {
   type RequestMutationFailure as DbRequestMutationFailure,
   type RequestQueryFailure as DbRequestQueryFailure,
   type RlsDb,
+  type RlsTransactionOptions,
   type RlsTx,
   type StorageFailure,
   type TransitionMemoryDbInput,
@@ -230,12 +235,14 @@ import {
   type DeleteMessageCommand,
   type EditedMessageSnapshot,
   type EditMessageCommand,
+  type ConversationFeedSnapshot,
   type InboxPollQuery,
   type InboxPollSnapshot,
   type IssuedWorkspaceInviteSnapshot,
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
   type ListMessageRevisionsQuery,
+  type ListMessagesQuery,
   type ListThreadMessagesQuery,
   type LoadWorkspaceShellQuery,
   type MarkConversationReadCommand,
@@ -481,11 +488,111 @@ function runDbCall<A, E, OutE>(
   );
 }
 
+function createMessageReadScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): MessageReadScope {
+  return {
+    loadWorkspaceShell: (
+      query: LoadWorkspaceShellQuery,
+    ): Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure> =>
+      runDbCall(
+        () =>
+          loadWorkspaceShellInTx(rlsTx, principal, {
+            ...(query.channelSlug !== undefined
+              ? { channelSlug: query.channelSlug }
+              : {}),
+            ...(query.conversationId !== undefined
+              ? { conversationId: query.conversationId }
+              : {}),
+            messageLimit: query.messageLimit,
+          }),
+        mapShellDbFailure,
+      ),
+
+    listConversationMessages: (
+      query: ListMessagesQuery,
+    ): Effect.Effect<
+      ConversationFeedSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          listConversationMessagesInTx(rlsTx, principal, {
+            conversationId: query.conversationId,
+            limit: query.limit,
+            ...(query.beforeSequence !== undefined
+              ? { beforeSequence: query.beforeSequence }
+              : {}),
+          }),
+        mapMessageQueryFailure,
+      ),
+
+    listThreadMessages: (
+      query: ListThreadMessagesQuery,
+    ): Effect.Effect<
+      ThreadMessagesSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          listThreadMessagesInTx(
+            rlsTx,
+            principal,
+            query.conversationId,
+            query.threadRootMessageId,
+            query.limit,
+            query.afterSequence,
+          ),
+        mapMessageQueryFailure,
+      ),
+
+    pollInbox: (
+      query: InboxPollQuery,
+    ): Effect.Effect<
+      InboxPollSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          pollInboxInTx(rlsTx, principal, {
+            afterCursor: query.afterCursor,
+            limit: query.limit,
+            unreadOnly: query.unreadOnly,
+          }),
+        mapMessageQueryFailure,
+      ),
+
+    searchMessages: (
+      query: SearchMessagesQueryCommand,
+    ): Effect.Effect<
+      SearchMessagesResultSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () =>
+          searchMessagesInTx(rlsTx, principal, {
+            query: query.query,
+            ...(query.conversationId !== undefined
+              ? { conversationId: query.conversationId }
+              : {}),
+            ...(query.senderParticipantId !== undefined
+              ? { senderParticipantId: query.senderParticipantId }
+              : {}),
+            limit: query.limit,
+          }),
+        mapMessageQueryFailure,
+      ),
+  };
+}
+
 function createMessageTransactionScope(
   rlsTx: RlsTx,
   principal: ParticipantPrincipal,
 ): MessageTransactionScope {
   return {
+    ...createMessageReadScope(rlsTx, principal),
+
     appendMessage: (
       command: SendMessage,
     ): Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable> =>
@@ -551,25 +658,6 @@ function createMessageTransactionScope(
         mapMessageMutationFailure,
       ),
 
-    listThreadMessages: (
-      query: ListThreadMessagesQuery,
-    ): Effect.Effect<
-      ThreadMessagesSnapshot,
-      MessageQueryFailure | StorageUnavailable
-    > =>
-      runDbCall(
-        () =>
-          listThreadMessagesInTx(
-            rlsTx,
-            principal,
-            query.conversationId,
-            query.threadRootMessageId,
-            query.limit,
-            query.afterSequence,
-          ),
-        mapMessageQueryFailure,
-      ),
-
     listMessageRevisions: (
       query: ListMessageRevisionsQuery,
     ): Effect.Effect<
@@ -584,27 +672,6 @@ function createMessageTransactionScope(
             query.conversationId,
             query.messageId,
           ),
-        mapMessageQueryFailure,
-      ),
-
-    searchMessages: (
-      query: SearchMessagesQueryCommand,
-    ): Effect.Effect<
-      SearchMessagesResultSnapshot,
-      MessageQueryFailure | StorageUnavailable
-    > =>
-      runDbCall(
-        () =>
-          searchMessagesInTx(rlsTx, principal, {
-            query: query.query,
-            ...(query.conversationId !== undefined
-              ? { conversationId: query.conversationId }
-              : {}),
-            ...(query.senderParticipantId !== undefined
-              ? { senderParticipantId: query.senderParticipantId }
-              : {}),
-            limit: query.limit,
-          }),
         mapMessageQueryFailure,
       ),
 
@@ -623,39 +690,6 @@ function createMessageTransactionScope(
               : {}),
           }),
         mapMessageQueryFailure,
-      ),
-
-    pollInbox: (
-      query: InboxPollQuery,
-    ): Effect.Effect<
-      InboxPollSnapshot,
-      MessageQueryFailure | StorageUnavailable
-    > =>
-      runDbCall(
-        () =>
-          pollInboxInTx(rlsTx, principal, {
-            afterCursor: query.afterCursor,
-            limit: query.limit,
-            unreadOnly: query.unreadOnly,
-          }),
-        mapMessageQueryFailure,
-      ),
-
-    loadWorkspaceShell: (
-      query: LoadWorkspaceShellQuery,
-    ): Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure> =>
-      runDbCall(
-        () =>
-          loadWorkspaceShellInTx(rlsTx, principal, {
-            ...(query.channelSlug !== undefined
-              ? { channelSlug: query.channelSlug }
-              : {}),
-            ...(query.conversationId !== undefined
-              ? { conversationId: query.conversationId }
-              : {}),
-            messageLimit: query.messageLimit,
-          }),
-        mapShellDbFailure,
       ),
 
     issueWorkspaceInvite: (
@@ -930,75 +964,96 @@ export function makeWorkspaceBootstrapLayer(
   );
 }
 
+function runInRlsScope<S, A, E, R>(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  options: RlsTransactionOptions | undefined,
+  makeScope: (rlsTx: RlsTx, principal: ParticipantPrincipal) => S,
+  run: (scope: S) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | StorageUnavailable, R> {
+  return Effect.gen(function* () {
+    const services = yield* Effect.context<R>();
+    const runForkWith = Effect.runForkWith(services);
+
+    return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+      let interrupted = false;
+      let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+      const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+        rlsDb,
+        principal,
+        async (rlsTx) => {
+          if (interrupted) {
+            return { ok: false, error: Exit.interrupt() };
+          }
+          const childFiber = runForkWith(run(makeScope(rlsTx, principal)));
+          activeFiber = childFiber;
+          if (interrupted) {
+            await Effect.runPromise(Fiber.interrupt(childFiber));
+          }
+          const exit = await Effect.runPromise(Fiber.await(childFiber));
+          activeFiber = undefined;
+          if (interrupted) {
+            return { ok: false, error: Exit.interrupt() };
+          }
+          if (Exit.isSuccess(exit)) {
+            return { ok: true, value: exit.value };
+          }
+          return { ok: false, error: exit };
+        },
+        options,
+      );
+
+      void txPromise.then(
+        (result) => {
+          if (result.ok) {
+            resume(Effect.succeed(result.value));
+            return;
+          }
+          if (Exit.isExit(result.error)) {
+            resume(result.error);
+            return;
+          }
+          resume(
+            Effect.fail(
+              new StorageUnavailable({ reason: result.error.reason }),
+            ),
+          );
+        },
+        (defect) => {
+          resume(Effect.die(defect));
+        },
+      );
+
+      return Effect.promise(async () => {
+        interrupted = true;
+        if (activeFiber !== undefined) {
+          await Effect.runPromise(Fiber.interrupt(activeFiber));
+        }
+        await txPromise.catch(() => undefined);
+      });
+    });
+  });
+}
+
 export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
   return {
-    transaction: <A, E, R>(
-      principal: ParticipantPrincipal,
-      run: (scope: MessageTransactionScope) => Effect.Effect<A, E, R>,
-    ): Effect.Effect<A, E | StorageUnavailable, R> =>
-      Effect.gen(function* () {
-        const services = yield* Effect.context<R>();
-        const runForkWith = Effect.runForkWith(services);
-
-        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
-          let interrupted = false;
-          let activeFiber: Fiber.Fiber<A, E> | undefined;
-
-          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
-            rlsDb,
-            principal,
-            async (rlsTx) => {
-              if (interrupted) {
-                return { ok: false, error: Exit.interrupt() };
-              }
-              const scope = createMessageTransactionScope(rlsTx, principal);
-              const childFiber = runForkWith(run(scope));
-              activeFiber = childFiber;
-              if (interrupted) {
-                await Effect.runPromise(Fiber.interrupt(childFiber));
-              }
-              const exit = await Effect.runPromise(Fiber.await(childFiber));
-              activeFiber = undefined;
-              if (interrupted) {
-                return { ok: false, error: Exit.interrupt() };
-              }
-              if (Exit.isSuccess(exit)) {
-                return { ok: true, value: exit.value };
-              }
-              return { ok: false, error: exit };
-            },
-          );
-
-          void txPromise.then(
-            (result) => {
-              if (result.ok) {
-                resume(Effect.succeed(result.value));
-                return;
-              }
-              if (Exit.isExit(result.error)) {
-                resume(result.error);
-                return;
-              }
-              resume(
-                Effect.fail(
-                  new StorageUnavailable({ reason: result.error.reason }),
-                ),
-              );
-            },
-            (defect) => {
-              resume(Effect.die(defect));
-            },
-          );
-
-          return Effect.promise(async () => {
-            interrupted = true;
-            if (activeFiber !== undefined) {
-              await Effect.runPromise(Fiber.interrupt(activeFiber));
-            }
-            await txPromise.catch(() => undefined);
-          });
-        });
-      }),
+    transaction: (principal, run) =>
+      runInRlsScope(
+        rlsDb,
+        principal,
+        undefined,
+        createMessageTransactionScope,
+        run,
+      ),
+    readSnapshot: (principal, run) =>
+      runInRlsScope(
+        rlsDb,
+        principal,
+        MESSAGE_READ_SNAPSHOT,
+        createMessageReadScope,
+        run,
+      ),
   };
 }
 
@@ -2263,6 +2318,8 @@ function mapParticipantQueryFailure(
   error: DbParticipantQueryFailure | StorageFailure,
 ): ParticipantQueryTxFailure {
   switch (error._tag) {
+    case "Unauthenticated":
+      return new Unauthenticated({ reason: error.reason });
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -2306,6 +2363,11 @@ function createParticipantProfileRepositoryScope(
   principal: ParticipantPrincipal,
 ): ParticipantProfileRepository {
   return {
+    getSelfProfile: () =>
+      runDbCall(
+        () => getSelfProfileInTx(rlsTx, principal),
+        mapParticipantQueryFailure,
+      ),
     getParticipant: (query) =>
       runDbCall(
         () => getParticipantInTx(rlsTx, principal, query.participantId),

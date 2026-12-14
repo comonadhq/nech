@@ -212,6 +212,8 @@ describe("M3 full acceptance proof (OUTBOX-RECOVERY-01, INBOX-CURSOR-01, CREDENT
       (${wsAId}::uuid, ${convAId}::uuid, ${partOwnerAId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partOwnerBId}::uuid, 'owner')`;
 
+    await admin`update public.outbox_events set status = 'delivered' where workspace_id not in (${wsAId}::uuid, ${wsBId}::uuid) and status = 'pending'`;
+    await admin`update public.deliveries set status = 'sent', lease_expires_at = null where workspace_id not in (${wsAId}::uuid, ${wsBId}::uuid) and status in ('pending', 'leased')`;
     app = createApiApp({
       runtime: processRuntime,
       lookupStore: createPgCredentialLookupStore(runtimeDb),
@@ -228,6 +230,8 @@ describe("M3 full acceptance proof (OUTBOX-RECOVERY-01, INBOX-CURSOR-01, CREDENT
     await processRuntime.dispose();
     await workerDb.close();
     await runtimeDb.close();
+    await admin`update public.outbox_events set status = 'delivered' where workspace_id in (${wsAId}::uuid, ${wsBId}::uuid) and status = 'pending'`;
+    await admin`update public.deliveries set status = 'sent', lease_expires_at = null where workspace_id in (${wsAId}::uuid, ${wsBId}::uuid) and status in ('pending', 'leased')`;
     await admin.end({ timeout: 5 });
   });
 

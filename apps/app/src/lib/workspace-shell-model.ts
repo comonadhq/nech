@@ -1,6 +1,7 @@
 import type {
   ArtefactRefBlockDto,
   ChannelInstructionVersionDto,
+  ConversationMessageDto,
   DeleteMessageResponseDto,
   EditMessageResponseDto,
   GetChannelInstructionsResponseDto,
@@ -19,6 +20,7 @@ import type {
   SendMessageResponseDto,
   StoredBlockDto,
   TextBlockDto,
+  WorkspaceInviteSummaryDto,
   WorkspaceShellActiveConversationDto,
   WorkspaceShellChannelDto,
   WorkspaceShellDirectMessageDto,
@@ -36,6 +38,10 @@ export interface UnsupportedBlock {
 export type WebStoredBlock = StoredBlockDto | UnsupportedBlock;
 
 export type WebMessageKind = MessageKindDto | "unknown";
+
+export type WebThreadReplyPreview = NonNullable<
+  ConversationMessageDto["latestReply"]
+>;
 
 export type WebConversationMessage =
   | {
@@ -61,6 +67,8 @@ export type WebConversationMessage =
       readonly causationId: string | null;
       readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
       readonly mentions: readonly MessageMentionDto[];
+      readonly senderHandle: string | null;
+      readonly latestReply: WebThreadReplyPreview | null;
     }
   | {
       readonly status: "deleted";
@@ -85,6 +93,8 @@ export type WebConversationMessage =
       readonly causationId: null;
       readonly blocks: readonly [];
       readonly mentions: readonly [];
+      readonly senderHandle: string | null;
+      readonly latestReply: WebThreadReplyPreview | null;
     };
 
 export interface WebWorkspaceShellResponse {
@@ -97,6 +107,7 @@ export interface WebWorkspaceShellResponse {
   readonly activeChannel: WorkspaceShellResponseDto["activeChannel"];
   readonly activeConversation: WorkspaceShellResponseDto["activeConversation"];
   readonly messages: readonly WebConversationMessage[];
+  readonly nextBeforeSequence: string | null;
 }
 
 export interface WorkspaceShellView extends WebWorkspaceShellResponse {
@@ -574,12 +585,31 @@ function isDiscoverableChannel(
   );
 }
 
+function isStringArray(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+function isThreadReplyPreview(value: unknown): value is WebThreadReplyPreview {
+  return (
+    isRecord(value) &&
+    typeof value.messageId === "string" &&
+    typeof value.senderParticipantId === "string" &&
+    typeof value.senderDisplayName === "string" &&
+    isNullableString(value.senderHandle) &&
+    typeof value.snippet === "string" &&
+    typeof value.postedAt === "string"
+  );
+}
+
 function isShellParticipant(
   value: unknown,
 ): value is WorkspaceShellParticipantDto {
   return (
     isRecord(value) &&
     typeof value.participantId === "string" &&
+    typeof value.handle === "string" &&
     typeof value.displayName === "string" &&
     isParticipantKind(value.kind) &&
     isWorkspaceRole(value.role)
@@ -602,6 +632,7 @@ function isShellDirectMessage(
       (member) =>
         isRecord(member) &&
         typeof member.participantId === "string" &&
+        typeof member.handle === "string" &&
         typeof member.displayName === "string" &&
         isParticipantKind(member.kind),
     )
@@ -635,16 +666,18 @@ function isInstructionsResponse(
   );
 }
 
-function isConversationMember(value: unknown): value is {
-  readonly participantId: string;
-  readonly displayName: string;
-  readonly kind: "human" | "agent" | "service" | "external_contact";
-  readonly workspaceRole: "owner" | "admin" | "member" | "contact";
-  readonly conversationRole: "owner" | "member" | "guest";
-} {
+type WebConversationMember =
+  WorkspaceShellActiveConversationDto extends infer Active
+    ? Active extends { readonly members: readonly (infer Member)[] }
+      ? Member
+      : never
+    : never;
+
+function isConversationMember(value: unknown): value is WebConversationMember {
   return (
     isRecord(value) &&
     typeof value.participantId === "string" &&
+    typeof value.handle === "string" &&
     typeof value.displayName === "string" &&
     isParticipantKind(value.kind) &&
     isWorkspaceRole(value.workspaceRole) &&
@@ -663,13 +696,7 @@ function parseActiveConversation(
   if (!isRecord(raw) || !Array.isArray(raw.members)) {
     return { ok: false };
   }
-  const members: {
-    readonly participantId: string;
-    readonly displayName: string;
-    readonly kind: "human" | "agent" | "service" | "external_contact";
-    readonly workspaceRole: "owner" | "admin" | "member" | "contact";
-    readonly conversationRole: "owner" | "member" | "guest";
-  }[] = [];
+  const members: WebConversationMember[] = [];
   for (const item of raw.members) {
     if (!isConversationMember(item)) return { ok: false };
     members.push(item);
@@ -724,10 +751,14 @@ export function parseConversationMessage(
     !isNonNegativeInt(value.replyCount) ||
     (value.latestReplyAt !== null && typeof value.latestReplyAt !== "string") ||
     !isNonNegativeInt(value.revisionCount) ||
-    (value.editedAt !== null && typeof value.editedAt !== "string")
+    (value.editedAt !== null && typeof value.editedAt !== "string") ||
+    !isNullableString(value.senderHandle) ||
+    (value.latestReply !== null && !isThreadReplyPreview(value.latestReply))
   ) {
     return undefined;
   }
+  const senderHandle = value.senderHandle;
+  const latestReply = value.latestReply;
 
   const kind = parseMessageKind(value.kind);
   const rawHandoffId = value.handoffId === undefined ? null : value.handoffId;
@@ -777,6 +808,8 @@ export function parseConversationMessage(
       causationId: value.causationId,
       blocks,
       mentions,
+      senderHandle,
+      latestReply,
     };
   }
 
@@ -819,6 +852,8 @@ export function parseConversationMessage(
       causationId: null,
       blocks: [],
       mentions: [],
+      senderHandle,
+      latestReply,
     };
   }
 
@@ -836,9 +871,14 @@ export function parseWorkspaceShellResponse(
     typeof raw.workspace.name !== "string" ||
     !isRecord(raw.viewer) ||
     typeof raw.viewer.participantId !== "string" ||
+    typeof raw.viewer.handle !== "string" ||
     typeof raw.viewer.displayName !== "string" ||
     !isParticipantKind(raw.viewer.kind) ||
     !isWorkspaceRole(raw.viewer.role) ||
+    !isNullableString(raw.viewer.description) ||
+    !isStringArray(raw.viewer.capabilities) ||
+    !isStringArray(raw.viewer.knowledgeDomains) ||
+    !isNonNegativeInt(raw.viewer.profileRevision) ||
     typeof raw.viewer.canSend !== "boolean" ||
     typeof raw.viewer.canManageWorkspace !== "boolean" ||
     typeof raw.viewer.canCreateChannel !== "boolean" ||
@@ -847,7 +887,8 @@ export function parseWorkspaceShellResponse(
     !Array.isArray(raw.discoverableChannels) ||
     !Array.isArray(raw.directMessages) ||
     !Array.isArray(raw.participants) ||
-    !Array.isArray(raw.messages)
+    !Array.isArray(raw.messages) ||
+    !isNullableString(raw.nextBeforeSequence)
   ) {
     return undefined;
   }
@@ -896,9 +937,14 @@ export function parseWorkspaceShellResponse(
     },
     viewer: {
       participantId: raw.viewer.participantId,
+      handle: raw.viewer.handle,
       displayName: raw.viewer.displayName,
       kind: raw.viewer.kind,
       role: raw.viewer.role,
+      description: raw.viewer.description,
+      capabilities: raw.viewer.capabilities,
+      knowledgeDomains: raw.viewer.knowledgeDomains,
+      profileRevision: raw.viewer.profileRevision,
       canSend: raw.viewer.canSend,
       canManageWorkspace: raw.viewer.canManageWorkspace,
       canCreateChannel: raw.viewer.canCreateChannel,
@@ -911,6 +957,7 @@ export function parseWorkspaceShellResponse(
     activeChannel,
     activeConversation: parsedActiveConv.value,
     messages,
+    nextBeforeSequence: raw.nextBeforeSequence,
   };
 }
 
@@ -1522,5 +1569,48 @@ export function composeShellMessage(
         ? { artefactVersionIds: uniqueArtefacts }
         : {}),
     },
+  };
+}
+
+function isInviteStatus(
+  value: unknown,
+): value is WorkspaceInviteSummaryDto["status"] {
+  return (
+    value === "active" ||
+    value === "redeemed" ||
+    value === "revoked" ||
+    value === "expired" ||
+    value === "issuer_invalid"
+  );
+}
+
+export function parseInviteSummary(
+  raw: unknown,
+): WorkspaceInviteSummaryDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    (raw.role !== "admin" && raw.role !== "member") ||
+    typeof raw.createdByParticipantId !== "string" ||
+    (raw.redeemedByParticipantId !== null &&
+      typeof raw.redeemedByParticipantId !== "string") ||
+    (raw.redeemedAt !== null && typeof raw.redeemedAt !== "string") ||
+    (raw.revokedAt !== null && typeof raw.revokedAt !== "string") ||
+    typeof raw.expiresAt !== "string" ||
+    typeof raw.createdAt !== "string" ||
+    !isInviteStatus(raw.status)
+  ) {
+    return undefined;
+  }
+  return {
+    id: raw.id,
+    role: raw.role,
+    createdByParticipantId: raw.createdByParticipantId,
+    redeemedByParticipantId: raw.redeemedByParticipantId,
+    redeemedAt: raw.redeemedAt,
+    revokedAt: raw.revokedAt,
+    expiresAt: raw.expiresAt,
+    createdAt: raw.createdAt,
+    status: raw.status,
   };
 }

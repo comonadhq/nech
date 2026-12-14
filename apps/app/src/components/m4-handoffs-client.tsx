@@ -35,23 +35,27 @@ import {
   TabsTab,
   Textarea,
 } from "@nech/ui";
-import { ArrowLeft, Download, Package, Plus, RefreshCw } from "lucide-react";
-import Link from "next/link";
+import { Download, Package, Plus, RefreshCw } from "lucide-react";
 import * as React from "react";
 import {
-  artefactScanTone,
+  bindCursor,
   createFilterListGuard,
   createLatestRequestGuard,
   createSelectionDetailGuard,
+  mergePaginatedItems,
+  resolveActiveDetail,
+  resolveCursorForFilter,
+  type BoundListCursor,
+} from "../lib/list-sync";
+import {
+  artefactScanTone,
   formatByteSize,
-  formatUtcDateTime,
   getRecipientHandoffActions,
   handoffExportTone,
   handoffStatusTone,
   isAmbiguousSubmissionStatus,
   isHandoffTerminal,
   memoryStatusTone,
-  mergePaginatedItemsById,
   parseCreateHandoffResponse,
   parseExportHandoffResponse,
   parseGetHandoffResponse,
@@ -59,20 +63,28 @@ import {
   parseListHandoffsResponse,
   parseListRequestsResponse,
   parseNewlineItems,
-  realtimeStatusBadgeTone,
-  resolveActiveDetail,
-  resolveCursorForFilter,
   resolveSubmissionKey,
-  type BoundListCursor,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
-import { readApiError, readJsonSafe } from "../lib/shared";
-import { useWorkspaceRealtime } from "./use-workspace-realtime";
+import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
+import type { MemoryRecordDto } from "@nech/contracts";
+import {
+  parseGetMemoryResponse,
+  parseListMemoriesResponse,
+} from "../lib/m5-client-model";
+
+import { readApiErrorDto } from "../lib/shared";
+import {
+  useWorkspaceList,
+  workspaceRead,
+  MultiChoice,
+  useWorkspaceEvent,
+} from "./workspace-chrome";
 
 interface M4HandoffsClientProps {
   readonly workspaceSlug: string;
-  readonly workspaceName: string;
+
   readonly viewerParticipantId: string;
   readonly canManageWorkspace: boolean;
   readonly conversations: readonly M4ConversationOption[];
@@ -133,7 +145,6 @@ function memoryLiveStatusLabel(
 
 export function M4HandoffsClient({
   workspaceSlug,
-  workspaceName,
   viewerParticipantId,
   canManageWorkspace,
   conversations,
@@ -157,7 +168,6 @@ export function M4HandoffsClient({
     React.useState<readonly ArtefactListItemDto[]>(initialArtefacts);
   const [pickerRequests, setPickerRequests] =
     React.useState<readonly RequestSummaryDto[]>(initialRequests);
-  const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const cleanArtefacts = React.useMemo(
     () =>
@@ -177,11 +187,11 @@ export function M4HandoffsClient({
   const [hasMore, setHasMore] = React.useState<boolean>(initialHasMore);
   const [nextCursorState, setNextCursorState] =
     React.useState<BoundListCursor | null>(
-      initialHasMore && initialNextCursor !== null
-        ? {
-            cursor: initialNextCursor,
-            filterKey: serializeHandoffFilter(INITIAL_HANDOFF_FILTER),
-          }
+      initialHasMore
+        ? bindCursor(
+            serializeHandoffFilter(INITIAL_HANDOFF_FILTER),
+            initialNextCursor,
+          )
         : null,
     );
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -225,6 +235,32 @@ export function M4HandoffsClient({
   const [selectedArtefactIds, setSelectedArtefactIds] = React.useState<
     readonly string[]
   >([]);
+  const base = "/api/workspaces/" + workspaceSlug + "/memories";
+  const parsePins = (raw: unknown) => {
+    const page = parseListMemoriesResponse(raw);
+    return page && { rows: page.records, next: page.nextCursor };
+  };
+  const shared = useWorkspaceList<MemoryRecordDto>(
+    base + "?scope=workspace&statuses=active",
+    parsePins,
+    (item) => item.id,
+  );
+  const local = useWorkspaceList<MemoryRecordDto>(
+    conversationId
+      ? base +
+          "?scope=conversation&statuses=active&conversationId=" +
+          conversationId
+      : null,
+    parsePins,
+    (item) => item.id,
+  );
+  const [pins, setPins] = React.useState<readonly MemoryRecordDto[]>([]);
+  const [pinReview, reviewPins] = React.useState<
+    readonly MemoryRecordDto[] | null
+  >(null);
+  const [pinGuard] = React.useState(createLatestRequestGuard);
+  React.useEffect(() => () => pinGuard.cancel(), [pinGuard]);
+  const options = [...local.rows, ...shared.rows];
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState<string | null>(null);
 
@@ -265,10 +301,10 @@ export function M4HandoffsClient({
     const pickerArtefactsGuard = pickerArtefactsGuardRef.current;
     const pickerRequestsGuard = pickerRequestsGuardRef.current;
     return () => {
-      listGuard.abort();
-      detailGuard.abort();
-      pickerArtefactsGuard.abort();
-      pickerRequestsGuard.abort();
+      listGuard.cancel();
+      detailGuard.cancel();
+      pickerArtefactsGuard.cancel();
+      pickerRequestsGuard.cancel();
     };
   }, []);
 
@@ -278,14 +314,11 @@ export function M4HandoffsClient({
       boundCursor: BoundListCursor | null = null,
     ): Promise<void> => {
       const guard = listGuardRef.current;
+      const cursor = resolveCursorForFilter(boundCursor, guard.currentKey());
+      if (boundCursor !== null && cursor === null) return;
       const started = guard.beginFor(filter);
       if (started === null) return;
-      const { seq, signal, filterKey } = started;
-      const cursor =
-        boundCursor !== null
-          ? resolveCursorForFilter(boundCursor, filterKey)
-          : null;
-      if (boundCursor !== null && cursor === null) return;
+      const { isLatest, signal, filterKey } = started;
       const appending = cursor !== null;
       if (appending) {
         setLoadingMore(true);
@@ -312,13 +345,13 @@ export function M4HandoffsClient({
           headers: { accept: "application/json" },
           signal,
         });
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setListError(readApiError(raw, "Unable to load handoffs."));
           return;
@@ -330,20 +363,18 @@ export function M4HandoffsClient({
         }
         setHandoffs((prev) =>
           appending
-            ? mergePaginatedItemsById(prev, parsed.handoffs)
+            ? mergePaginatedItems(prev, parsed.handoffs, (item) => item.id)
             : parsed.handoffs,
         );
         setHasMore(parsed.hasMore);
         setNextCursorState(
-          parsed.hasMore && parsed.nextCursor !== null
-            ? { cursor: parsed.nextCursor, filterKey }
-            : null,
+          parsed.hasMore ? bindCursor(filterKey, parsed.nextCursor) : null,
         );
       } catch {
-        if (!guard.isCurrentFor(seq, filterKey)) return;
+        if (!isLatest()) return;
         setListError("Network error while loading handoffs.");
       } finally {
-        if (guard.isCurrentFor(seq, filterKey)) {
+        if (isLatest()) {
           if (appending) {
             setLoadingMore(false);
           } else {
@@ -358,6 +389,7 @@ export function M4HandoffsClient({
   const applyFilter = React.useCallback(
     (nextFilter: HandoffListFilter): void => {
       listGuardRef.current.setFilter(nextFilter);
+      setHandoffs([]);
       setRoleFilter(nextFilter.role);
       setStatusFilter(nextFilter.status);
       setHasMore(false);
@@ -372,7 +404,7 @@ export function M4HandoffsClient({
       const guard = detailGuardRef.current;
       const started = guard.beginFor(handoffId);
       if (started === null) return;
-      const { seq, signal } = started;
+      const { isLatest, signal } = started;
       setLoadingDetail(true);
       setActionError(null);
       try {
@@ -385,13 +417,13 @@ export function M4HandoffsClient({
             signal,
           },
         );
-        if (!guard.isCurrentFor(seq, handoffId)) return;
+        if (!isLatest()) return;
         if (res.status === 401) {
           window.location.assign("/login");
           return;
         }
         const raw = await readJsonSafe(res);
-        if (!guard.isCurrentFor(seq, handoffId)) return;
+        if (!isLatest()) return;
         if (!res.ok) {
           setActionError(readApiError(raw, "Unable to load handoff details."));
           setDetail(null);
@@ -404,10 +436,10 @@ export function M4HandoffsClient({
         }
         setDetail(parsed);
       } catch {
-        if (!guard.isCurrentFor(seq, handoffId)) return;
+        if (!isLatest()) return;
         setActionError("Network error while loading handoff details.");
       } finally {
-        if (guard.isCurrentFor(seq, handoffId)) {
+        if (isLatest()) {
           setLoadingDetail(false);
         }
       }
@@ -419,7 +451,7 @@ export function M4HandoffsClient({
     if (selectedId !== null) {
       void loadDetail(selectedId);
     } else {
-      detailGuardRef.current.abort();
+      detailGuardRef.current.cancel();
       setLoadingDetail(false);
       setDetail(null);
     }
@@ -435,7 +467,7 @@ export function M4HandoffsClient({
 
   const refreshPickerArtefacts = React.useCallback(async (): Promise<void> => {
     const guard = pickerArtefactsGuardRef.current;
-    const { seq, signal } = guard.begin();
+    const { isLatest, signal } = guard.begin();
     try {
       const res = await fetch(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts?limit=100`,
@@ -446,9 +478,9 @@ export function M4HandoffsClient({
           signal,
         },
       );
-      if (!guard.isCurrent(seq) || !res.ok) return;
+      if (!isLatest() || !res.ok) return;
       const raw = await readJsonSafe(res);
-      if (!guard.isCurrent(seq)) return;
+      if (!isLatest()) return;
       const parsed = parseListArtefactsResponse(raw);
       if (parsed !== undefined) {
         setPickerArtefacts(parsed.artefacts);
@@ -460,7 +492,7 @@ export function M4HandoffsClient({
 
   const refreshPickerRequests = React.useCallback(async (): Promise<void> => {
     const guard = pickerRequestsGuardRef.current;
-    const { seq, signal } = guard.begin();
+    const { isLatest, signal } = guard.begin();
     try {
       const res = await fetch(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/requests?role=any&limit=100`,
@@ -471,9 +503,9 @@ export function M4HandoffsClient({
           signal,
         },
       );
-      if (!guard.isCurrent(seq) || !res.ok) return;
+      if (!isLatest() || !res.ok) return;
       const raw = await readJsonSafe(res);
-      if (!guard.isCurrent(seq)) return;
+      if (!isLatest()) return;
       const parsed = parseListRequestsResponse(raw);
       if (parsed !== undefined) {
         setPickerRequests(parsed.requests);
@@ -492,25 +524,12 @@ export function M4HandoffsClient({
     void refreshPickerRequests();
   }, [refreshPickerRequests]);
 
-  const realtime = useWorkspaceRealtime({
-    workspaceSlug,
-    enabled: true,
-    activeConversationId: null,
-    activeThreadRootId: null,
-    revisionsMessageId: null,
-    onRefreshShell: () => undefined,
-    onRefreshRouter: () => undefined,
-    onRefreshThread: () => undefined,
-    onRefreshRevisions: () => undefined,
-    onRefreshRequests: handleRealtimeRequests,
-    onRefreshArtefacts: handleRealtimeArtefacts,
-    onRefreshHandoffs: refreshAll,
-    onRevoked: () => {
-      setRealtimeRevoked(true);
-    },
-    onUnauthorized: () => {
-      window.location.assign("/login");
-    },
+  useWorkspaceEvent(["requests"], handleRealtimeRequests);
+  useWorkspaceEvent(["artefacts"], handleRealtimeArtefacts);
+  useWorkspaceEvent(["handoffs"], refreshAll);
+  useWorkspaceEvent(["memory"], () => {
+    void shared.reload();
+    void local.reload();
   });
 
   function toggleArtefactSelection(artefactId: string): void {
@@ -525,7 +544,7 @@ export function M4HandoffsClient({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (creating) return;
+    if (creating || pinReview) return;
     if (conversationId === "" || recipientId === "") {
       setCreateError("Select both a return conversation and a recipient.");
       return;
@@ -573,6 +592,14 @@ export function M4HandoffsClient({
       expectedResult: expectedResult.trim(),
       decisions: parseNewlineItems(decisionsText),
       constraints: parseNewlineItems(constraintsText),
+      ...(pins.length
+        ? {
+            memories: pins.map((pin) => ({
+              memoryId: pin.id,
+              expectedVersion: pin.currentVersion,
+            })),
+          }
+        : {}),
       items,
     };
     const submission = resolveSubmissionKey(
@@ -606,7 +633,37 @@ export function M4HandoffsClient({
         if (!isAmbiguousSubmissionStatus(res.status)) {
           pendingCreateRef.current = null;
         }
-        setCreateError(readApiError(raw, "Unable to create handoff."));
+        const error = readApiErrorDto(raw);
+        if (
+          res.status === 409 &&
+          error?.code === "MEMORY_VERSION_CONFLICT" &&
+          pins.some((pin) => pin.id === error.details?.memoryId)
+        ) {
+          const ticket = pinGuard.begin();
+          const results = await Promise.all(
+            pins.map((pin) =>
+              workspaceRead(
+                base + "/" + pin.id,
+                parseGetMemoryResponse,
+                ticket.signal,
+              ),
+            ),
+          );
+          if (!ticket.isLatest()) return;
+          const current = results.flatMap((result) =>
+            result.ok && result.data.record.status === "active"
+              ? [result.data.record]
+              : [],
+          );
+          reviewPins(current);
+          setCreateError(
+            current.length === pins.length
+              ? "This memory changed. It is now version " +
+                  error.details.currentVersion +
+                  ". Review it, then save again."
+              : "A pinned memory is no longer available. Remove unavailable pins before saving.",
+          );
+        } else setCreateError(readApiError(raw, "Unable to create handoff."));
         return;
       }
       const parsed = parseCreateHandoffResponse(raw);
@@ -622,6 +679,8 @@ export function M4HandoffsClient({
       setDecisionsText("");
       setConstraintsText("");
       setSelectedArtefactIds([]);
+      setPins([]);
+      reviewPins(null);
       if (detailGuardRef.current.matchesSelection(parsed.handoff.id)) {
         void loadDetail(parsed.handoff.id);
       } else {
@@ -790,82 +849,7 @@ export function M4HandoffsClient({
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                render={
-                  <Link href={`/w/${encodeURIComponent(workspaceSlug)}`} />
-                }
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back to workspace</span>
-              </Button>
-              <Badge tone="neutral">{workspaceName}</Badge>
-              <Badge
-                tone={realtimeStatusBadgeTone(realtime.status, realtimeRevoked)}
-                data-testid="m4-realtime-status"
-              >
-                {realtimeRevoked || realtime.status === "revoked"
-                  ? "Revoked"
-                  : realtime.status === "connected"
-                    ? "Live"
-                    : realtime.status}
-              </Badge>
-            </div>
-            <h1 className="text-2xl font-semibold text-ink">Handoffs</h1>
-            <p className="text-sm text-ink-muted">
-              Assemble portable context bundles, preview HANDOFF.md with live
-              redaction, and export deterministic scanned ZIP archives.
-            </p>
-          </div>
-          <nav aria-label="Workflow views" className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/requests`}
-                />
-              }
-            >
-              Requests
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts`}
-                />
-              }
-            >
-              Artefacts
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              aria-current="page"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs`}
-                />
-              }
-            >
-              Handoffs
-            </Button>
-          </nav>
-        </header>
-
-        {realtimeRevoked || realtime.status === "revoked" ? (
-          <Alert tone="danger" data-testid="m4-revoked-alert">
-            <AlertDescription>
-              Live updates stopped because your workspace access was revoked.
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        <h1 className="text-2xl font-semibold text-ink">Handoffs</h1>
 
         <Card>
           <CardHeader>
@@ -893,6 +877,9 @@ export function M4HandoffsClient({
                   onValueChange={(value) => {
                     if (typeof value === "string") {
                       setConversationId(value);
+                      pinGuard.cancel();
+                      setPins([]);
+                      reviewPins(null);
                       setLinkedRequestId("none");
                     }
                   }}
@@ -1044,6 +1031,92 @@ export function M4HandoffsClient({
                 />
               </div>
 
+              <div className="space-y-2 md:col-span-2">
+                <MultiChoice
+                  label="Pin active memories"
+                  options={options.map((record) => ({
+                    id: record.id,
+                    label:
+                      record.title +
+                      " · " +
+                      record.scope +
+                      " · v" +
+                      record.currentVersion,
+                  }))}
+                  limit={20}
+                  values={pins.map((item) => item.id)}
+                  onChange={(ids) => {
+                    if (creating) return;
+                    const next = ids.flatMap((id) => {
+                      const record =
+                        pins.find((item) => item.id === id) ??
+                        options.find((item) => item.id === id);
+                      return record ? [record] : [];
+                    });
+                    setPins(next);
+                    if (pinReview)
+                      reviewPins(
+                        next
+                          .map(
+                            (pin) =>
+                              pinReview.find(
+                                (record) => record.id === pin.id,
+                              ) ?? pin,
+                          )
+                          .filter(
+                            (pin) =>
+                              pinReview.some(
+                                (record) => record.id === pin.id,
+                              ) || !pins.some((old) => old.id === pin.id),
+                          ),
+                      );
+                  }}
+                />
+                {shared.more ? (
+                  <Button type="button" onClick={shared.more}>
+                    More workspace memories
+                  </Button>
+                ) : null}
+                {local.more ? (
+                  <Button type="button" onClick={local.more}>
+                    More conversation memories
+                  </Button>
+                ) : null}
+                {shared.error || local.error}
+                {pinReview ? (
+                  <>
+                    {pins.map((pin) => {
+                      const latest = pinReview.find(
+                        (item) => item.id === pin.id,
+                      );
+                      return (
+                        <p key={pin.id}>
+                          {pin.title} ·{" "}
+                          {!latest
+                            ? "Unavailable"
+                            : pin.currentVersion === latest.currentVersion
+                              ? "Current"
+                              : "Stale · version " +
+                                pin.currentVersion +
+                                " to " +
+                                latest.currentVersion}
+                        </p>
+                      );
+                    })}
+                    <Button
+                      type="button"
+                      disabled={pinReview.length !== pins.length}
+                      onClick={() => {
+                        setPins(pinReview);
+                        reviewPins(null);
+                        setCreateError(null);
+                      }}
+                    >
+                      Review and save again
+                    </Button>
+                  </>
+                ) : null}
+              </div>
               {cleanArtefacts.length > 0 ? (
                 <div className="space-y-2 md:col-span-2">
                   <p className="text-sm font-medium text-ink">
@@ -1077,7 +1150,11 @@ export function M4HandoffsClient({
               ) : null}
 
               <div className="md:col-span-2">
-                <Button type="submit" variant="primary" disabled={creating}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={creating || pinReview !== null}
+                >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   <span>{creating ? "Creating..." : "Create handoff"}</span>
                 </Button>
@@ -1257,10 +1334,7 @@ export function M4HandoffsClient({
                         liveKey,
                       );
                       if (!loadingList && !loadingMore && cursor !== null) {
-                        void loadList(liveFilter, {
-                          cursor,
-                          filterKey: liveKey,
-                        });
+                        void loadList(liveFilter, nextCursorState);
                       }
                     }}
                   >

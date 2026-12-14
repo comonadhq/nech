@@ -3,9 +3,7 @@ import type {
   WorkspaceShellDirectMessageDto,
   WorkspaceShellParticipantDto,
 } from "@nech/contracts";
-import { listWorkspaces, loadShell } from "./api-client";
-import { getAccessToken } from "./supabase-server";
-
+import { loadWorkspaceChrome } from "./workspace-shell";
 export interface M4ConversationOption {
   readonly id: string;
   readonly label: string;
@@ -46,7 +44,7 @@ function formatDmLabel(
   return `DM: ${names.join(", ")}`;
 }
 
-function buildConversationOptions(
+export function buildConversationOptions(
   channels: readonly WorkspaceShellChannelDto[],
   directMessages: readonly WorkspaceShellDirectMessageDto[],
   viewerParticipantId: string,
@@ -74,63 +72,26 @@ function buildConversationOptions(
 export async function loadM4WorkspaceContext(
   workspaceSlug: string,
 ): Promise<LoadM4WorkspaceOutcome> {
-  const session = await getAccessToken();
-  if (!session.authenticated) {
-    if (session.reason === "auth_unavailable") {
-      return {
-        kind: "unavailable",
-        message: "Authentication service is temporarily unavailable.",
-      };
-    }
-    return { kind: "unauthenticated" };
-  }
-
-  const discovered = await listWorkspaces(session.accessToken);
-  if (!discovered.ok) {
-    if (discovered.status === 401) {
-      return { kind: "unauthenticated" };
-    }
-    return { kind: "unavailable", message: discovered.message };
-  }
-
-  const membership = discovered.data.workspaces.find(
-    (item) => item.workspaceSlug === workspaceSlug,
-  );
-  if (membership === undefined) {
-    return { kind: "not_found" };
-  }
-
-  const shell = await loadShell(session.accessToken, membership.workspaceId, {
-    messageLimit: 1,
-  });
-  if (!shell.ok) {
-    if (shell.status === 401) {
-      return { kind: "unauthenticated" };
-    }
-    if (shell.status === 403 || shell.status === 404) {
-      return { kind: "not_found" };
-    }
-    return { kind: "unavailable", message: shell.message };
-  }
-
+  const result = await loadWorkspaceChrome(workspaceSlug);
+  if (result.kind !== "ok") return result;
+  const { accessToken, view, viewerRole } = result;
   return {
     kind: "ok",
     context: {
-      accessToken: session.accessToken,
-      workspaceId: membership.workspaceId,
-      workspaceSlug: membership.workspaceSlug,
-      workspaceName: membership.workspaceName,
-      viewerParticipantId: shell.data.viewer.participantId,
-      viewerDisplayName: shell.data.viewer.displayName,
-      viewerRole: membership.role,
-      canManageWorkspace:
-        membership.role === "owner" || membership.role === "admin",
+      accessToken: accessToken,
+      workspaceId: view.workspace.id,
+      workspaceSlug: workspaceSlug,
+      workspaceName: view.workspace.name,
+      viewerParticipantId: view.viewer.participantId,
+      viewerDisplayName: view.viewer.displayName,
+      viewerRole: viewerRole,
+      canManageWorkspace: viewerRole === "owner" || viewerRole === "admin",
       conversations: buildConversationOptions(
-        shell.data.channels,
-        shell.data.directMessages,
-        shell.data.viewer.participantId,
+        view.channels,
+        view.directMessages,
+        view.viewer.participantId,
       ),
-      participants: shell.data.participants,
+      participants: view.participants,
     },
   };
 }

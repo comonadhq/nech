@@ -1,4 +1,6 @@
+import { isApiErrorCode, type ApiErrorDto } from "@nech/contracts";
 import type { CookieOptions } from "@supabase/ssr";
+import { UUID_PATTERN } from "./return-url";
 
 export interface CookieToSet {
   readonly name: string;
@@ -18,6 +20,34 @@ export function readFirst(
   if (typeof value === "string") return value;
   if (Array.isArray(value)) return value[0];
   return undefined;
+}
+
+export type ApiErrorView = ApiErrorDto;
+
+export function readApiErrorDto(payload: unknown): ApiErrorView | null {
+  if (!isRecord(payload) || !isRecord(payload.error)) return null;
+  const { code, message, details } = payload.error;
+  if (!isApiErrorCode(code) || typeof message !== "string") return null;
+  if (code !== "MEMORY_VERSION_CONFLICT") return { code, message };
+  if (
+    !isRecord(details) ||
+    Object.keys(details).length !== 2 ||
+    typeof details.memoryId !== "string" ||
+    !UUID_PATTERN.test(details.memoryId) ||
+    typeof details.currentVersion !== "number" ||
+    !Number.isSafeInteger(details.currentVersion) ||
+    details.currentVersion < 1
+  ) {
+    return { code: "CONFLICT", message };
+  }
+  return {
+    code,
+    message,
+    details: {
+      memoryId: details.memoryId,
+      currentVersion: details.currentVersion,
+    },
+  };
 }
 
 export function readApiError(payload: unknown, fallback: string): string {
@@ -84,4 +114,37 @@ export function mergeCookies(
       target.push(cookie);
     }
   }
+}
+
+export function formatUtcDateTime(iso: string | null): string {
+  if (iso === null) return "None";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-GB", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    hour12: false,
+  }).format(date);
+}
+
+export function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "N";
+  const second = parts[1]?.[0] ?? parts[0]?.[1] ?? "";
+  return `${first}${second}`.toUpperCase();
+}
+
+export function formatUtcTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return isoString;
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    hour12: false,
+  }).format(date);
 }

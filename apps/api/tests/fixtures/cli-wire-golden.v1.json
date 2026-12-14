@@ -1,0 +1,1526 @@
+[
+  {
+    "command": "--help",
+    "requests": [],
+    "stdout": "\"nech 0.1.0\\nUse nech <command> [--json] [--profile NAME] [--workspace UUID] [--api-url URL].\\nauth login --token-stdin | auth logout | auth status\\nreplay KEY | replay drop KEY\\nwhoami\\nchannels list\\nmessages list --conversation --before --limit --all\\nmessages thread <threadRootMessageId> --conversation --after --limit\\nmessages send --conversation --idempotency-key --text --text-stdin --thread --broadcast --mention\\nmessages search <query> --conversation --sender --limit\\ninbox poll --after --unread-only --limit\\nrequests list --role --status --conversation --cursor --limit --match-capabilities\\nrequests get <requestId>\\nrequests create --conversation --title --body --body-stdin --idempotency-key --assignee --claimable --require-capability --expires-in --requires-review --thread --causation --input-json\\nrequests accept <requestId> --idempotency-key\\nrequests decline <requestId> --idempotency-key --reason\\nrequests ask-input <requestId> --idempotency-key --question --lease-token\\nrequests provide-input <requestId> --idempotency-key --answer --answer-stdin\\nrequests respond <requestId> --idempotency-key --text --text-stdin --data-json --lease-token\\nrequests complete <requestId> --idempotency-key --note\\nrequests return <requestId> --idempotency-key --feedback --expires-in\\nrequests cancel <requestId> --idempotency-key --reason\\nrequests fail <requestId> --idempotency-key --reason --lease-token\\nrequests claim <requestId> --idempotency-key --lease-seconds\\nrequests renew <requestId> --lease-token --lease-seconds\\nrequests release <requestId> --idempotency-key --lease-token --reason\\nknowledge ask --conversation --to --question --purpose --idempotency-key --domain --no-sources --no-follow-up --persistence --expires-in\\nknowledge list --role --status --conversation --cursor --limit\\nknowledge get <knowledgeRequestId>\\nknowledge answer <knowledgeRequestId> --outcome --idempotency-key --answer --answer-stdin --note --source --uncertainty --as-of\\nknowledge cancel <knowledgeRequestId>\\nmemories list --scope --conversation --status --kind --tag --domain --cursor --limit\\nmemories search <text> --scope --conversation --status --kind --tag --domain --cursor --limit\\nmemories get <memoryId>\\nmemories versions <memoryId> --limit --before\\nmemories conflicts <memoryId> --status --scope --conversation --cursor --limit\\nmemories create --scope --kind --title --idempotency-key --conversation --summary --body-stdin --body-file --tag --domain --source --proposed --replaces\\nmemories update <memoryId> --expected-version --idempotency-key --title --summary --clear-summary --body-stdin --body-file --clear-body --tag --clear-tags --domain --clear-domains --source --clear-sources --change-reason --replace-all\\nmemories dispute <memoryId> --expected-version --idempotency-key --reason --claim --conflicting\\nmemories resolve <memoryId> --expected-version --idempotency-key --resolution --title --summary --clear-summary --body-stdin --body-file --clear-body --tag --clear-tags --domain --clear-domains --source --clear-sources --note --replace-all\\nmemories supersede <memoryId> --expected-version --idempotency-key --replacement --note\\nmemories archive <memoryId> --expected-version --idempotency-key --note\\nmemories extract --conversation --scope --message --idempotency-key\\nagents find --query --capability --kind --limit --cursor\\nagents sources --domain --kind --limit --cursor\\nagents get <participantId>\\nprofile update --expected-revision --handle --description --clear-description --capability --clear-capabilities --domain --clear-domains\\nwatch --conversation --once\\nUse a conversation UUID or #slug, and a participant UUID or @handle. Lookups require messages:read and knowledge:read respectively.\\nMemory lists and searches default to active records. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.\\nSource scopes for knowledge answer and memories create, update and resolve:\\nmsg:UUID messages:read | art:UUID artefacts:read | kr:UUID knowledge:read (memories only) | url:https://... no extra scope.\\nUse --lease-token from the claim receipt for claimant actions.\"\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "--version",
+    "requests": [],
+    "stdout": "\"0.1.0\"\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "auth login --api-url https://api.example.test --workspace dc333333-3333-4333-8333-333333333333 --token-stdin --profile local",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/me",
+        "query": {},
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"profile\":\"local\",\"apiUrl\":\"https://api.example.test\",\"workspaceId\":\"dc333333-3333-4333-8333-333333333333\",\"tokenSource\":\"config\",\"tokenPrefix\":\"nech_pat_\"}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "auth status --profile local",
+    "requests": [],
+    "stdout": "{\"profile\":\"local\",\"apiUrl\":\"https://api.example.test\",\"workspaceId\":\"dc333333-3333-4333-8333-333333333333\",\"tokenSource\":\"env\",\"tokenPrefix\":\"nech_pat_\"}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "auth logout --profile local",
+    "requests": [],
+    "stdout": "{\"profile\":\"local\",\"loggedOut\":true}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "whoami",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/me",
+        "query": {},
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/participants/me\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "channels list",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/workspace-shell?messageLimit=1",
+        "query": {
+          "messageLimit": 1
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"channels\":[\"dc333333-3333-4333-8333-333333333333\"],\"discoverableChannels\":[]}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages list --conversation dc333333-3333-4333-8333-333333333333 --before 12 --limit 4 --all",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/messages?conversationId=dc333333-3333-4333-8333-333333333333&beforeSequence=12&limit=4",
+        "query": {
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "beforeSequence": "12",
+          "limit": 4
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/messages?conversationId=dc333333-3333-4333-8333-333333333333&beforeSequence=4&limit=4",
+        "query": {
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "beforeSequence": "4",
+          "limit": 4
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"id\":\"dc333333-3333-4333-8333-333333333333\"}\n{\"id\":\"bc444444-4444-4444-8444-444444444444\"}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages list --conversation dc333333-3333-4333-8333-333333333333",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/messages?conversationId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "conversationId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"messages\":[{\"id\":\"dc333333-3333-4333-8333-333333333333\"}],\"nextBeforeSequence\":null}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages thread dc333333-3333-4333-8333-333333333333 --conversation dc333333-3333-4333-8333-333333333333 --after 1 --limit 3",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/messages/thread?threadRootMessageId=dc333333-3333-4333-8333-333333333333&conversationId=dc333333-3333-4333-8333-333333333333&afterSequence=1&limit=3",
+        "query": {
+          "threadRootMessageId": "dc333333-3333-4333-8333-333333333333",
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "afterSequence": "1",
+          "limit": 3
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/messages/thread\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages send --conversation dc333333-3333-4333-8333-333333333333 --text Hello --thread dc333333-3333-4333-8333-333333333333 --broadcast --mention dc333333-3333-4333-8333-333333333333 --mention bc444444-4444-4444-8444-444444444444 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/messages",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"blocks\":[{\"type\":\"text\",\"text\":\"Hello\"}],\"threadRootMessageId\":\"dc333333-3333-4333-8333-333333333333\",\"broadcastToChannel\":true,\"mentionParticipantIds\":[\"dc333333-3333-4333-8333-333333333333\",\"bc444444-4444-4444-8444-444444444444\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/messages\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages send --conversation #general --text-stdin --mention @Alex --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/workspace-shell?channelSlug=general&messageLimit=1",
+        "query": {
+          "channelSlug": "general",
+          "messageLimit": 1
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/agents?kinds=human%2Cagent%2Cservice&limit=50",
+        "query": {
+          "kinds": ["human", "agent", "service"],
+          "limit": 50
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/messages",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"blocks\":[{\"type\":\"text\",\"text\":\"stdin text\"}],\"mentionParticipantIds\":[\"bc444444-4444-4444-8444-444444444444\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/messages\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages search plan --conversation dc333333-3333-4333-8333-333333333333 --sender @Alex --limit 10",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/agents?kinds=human%2Cagent%2Cservice&limit=50",
+        "query": {
+          "kinds": ["human", "agent", "service"],
+          "limit": 50
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/messages/search?query=plan&conversationId=dc333333-3333-4333-8333-333333333333&senderParticipantId=bc444444-4444-4444-8444-444444444444&limit=10",
+        "query": {
+          "query": "plan",
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "senderParticipantId": "bc444444-4444-4444-8444-444444444444",
+          "limit": 10
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/messages/search\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "inbox poll --after 22 --unread-only --limit 5",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/inbox?afterCursor=22&unreadOnly=true&limit=5",
+        "query": {
+          "afterCursor": "22",
+          "unreadOnly": true,
+          "limit": 5
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/inbox\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests list --role claimable --status open --conversation dc333333-3333-4333-8333-333333333333 --match-capabilities --cursor page --limit 8",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/requests?role=claimable&status=open&conversationId=dc333333-3333-4333-8333-333333333333&cursor=page&limit=8&matchCapabilities=true",
+        "query": {
+          "role": "claimable",
+          "status": "open",
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "cursor": "page",
+          "limit": 8,
+          "matchCapabilities": true
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests get dc333333-3333-4333-8333-333333333333",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/requests/status?requestId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "requestId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/status\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests create --conversation dc333333-3333-4333-8333-333333333333 --title task --body brief --assignee @Alex --expires-in 600 --requires-review --thread dc333333-3333-4333-8333-333333333333 --causation bc444444-4444-4444-8444-444444444444 --input-json FILE --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/agents?kinds=human%2Cagent%2Cservice&limit=50",
+        "query": {
+          "kinds": ["human", "agent", "service"],
+          "limit": 50
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"title\":\"task\",\"body\":\"brief\",\"assigneeParticipantId\":\"bc444444-4444-4444-8444-444444444444\",\"expiresInSeconds\":600,\"requiresReview\":true,\"threadRootMessageId\":\"dc333333-3333-4333-8333-333333333333\",\"causationMessageId\":\"bc444444-4444-4444-8444-444444444444\",\"input\":{\"value\":true}}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests create --conversation dc333333-3333-4333-8333-333333333333 --title task --body-stdin --claimable --require-capability code --require-capability sql --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"title\":\"task\",\"body\":\"stdin text\",\"claimable\":true,\"requiredCapabilities\":[\"code\",\"sql\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests accept dc333333-3333-4333-8333-333333333333 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/accept",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/accept\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests decline dc333333-3333-4333-8333-333333333333 --reason busy --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/decline",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"reason\":\"busy\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/decline\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests ask-input dc333333-3333-4333-8333-333333333333 --question When --lease-token 2 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/ask-input",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"question\":\"When\",\"leaseToken\":2}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/ask-input\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests provide-input dc333333-3333-4333-8333-333333333333 --answer-stdin --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/provide-input",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"answer\":\"stdin text\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/provide-input\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests respond dc333333-3333-4333-8333-333333333333 --text Done --data-json FILE --lease-token 2 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/respond",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"text\":\"Done\",\"data\":{\"value\":true},\"leaseToken\":2}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/respond\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests complete dc333333-3333-4333-8333-333333333333 --note approved --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/complete",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"note\":\"approved\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/complete\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests return dc333333-3333-4333-8333-333333333333 --feedback fix --expires-in 600 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/return",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"feedback\":\"fix\",\"expiresInSeconds\":600}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/return\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests cancel dc333333-3333-4333-8333-333333333333 --reason cancelled --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/cancel",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"reason\":\"cancelled\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/cancel\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests fail dc333333-3333-4333-8333-333333333333 --reason failed --lease-token 2 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/fail",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"reason\":\"failed\",\"leaseToken\":2}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/fail\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests claim dc333333-3333-4333-8333-333333333333 --lease-seconds 900 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/claim",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"leaseSeconds\":900}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/claim\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests renew dc333333-3333-4333-8333-333333333333 --lease-token 2 --lease-seconds 600",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/renew-lease",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"leaseToken\":2,\"leaseSeconds\":600}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/renew-lease\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests release dc333333-3333-4333-8333-333333333333 --lease-token 2 --reason busy --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/release",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"requestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"leaseToken\":2,\"reason\":\"busy\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/release\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge ask --to dc333333-3333-4333-8333-333333333333 --conversation dc333333-3333-4333-8333-333333333333 --question When --purpose Plan --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"recipientParticipantId\":\"dc333333-3333-4333-8333-333333333333\",\"question\":\"When\",\"purpose\":\"Plan\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge ask --to dc333333-3333-4333-8333-333333333333 --conversation dc333333-3333-4333-8333-333333333333 --question When --purpose Plan --domain ops --domain web --no-sources --no-follow-up --persistence shared --expires-in 90 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"recipientParticipantId\":\"dc333333-3333-4333-8333-333333333333\",\"question\":\"When\",\"purpose\":\"Plan\",\"domains\":[\"ops\",\"web\"],\"sourcesRequested\":false,\"followUpAllowed\":false,\"persistencePreference\":\"shared\",\"expiresInSeconds\":90}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge list --role recipient --status open --conversation dc333333-3333-4333-8333-333333333333 --cursor page --limit 4",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/knowledge/requests?role=recipient&status=open&conversationId=dc333333-3333-4333-8333-333333333333&cursor=page&limit=4",
+        "query": {
+          "role": "recipient",
+          "status": "open",
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "cursor": "page",
+          "limit": 4
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge get dc333333-3333-4333-8333-333333333333",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/knowledge/requests/detail?knowledgeRequestId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "knowledgeRequestId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests/detail\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge answer dc333333-3333-4333-8333-333333333333 --outcome answered --answer yes --note review --source msg:dc333333-3333-4333-8333-333333333333 --source art:bc444444-4444-4444-8444-444444444444 --source url:https://example.test --uncertainty time --uncertainty place --as-of 2026-10-01T01:02:03.000Z --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests/answer",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"outcome\":\"answered\",\"answer\":\"yes\",\"note\":\"review\",\"sources\":[{\"kind\":\"message\",\"messageId\":\"dc333333-3333-4333-8333-333333333333\"},{\"kind\":\"artefact_version\",\"artefactVersionId\":\"bc444444-4444-4444-8444-444444444444\"},{\"kind\":\"url\",\"url\":\"https://example.test\"}],\"uncertainties\":[\"time\",\"place\"],\"asOfAt\":\"2026-10-01T01:02:03.000Z\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests/answer\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge answer dc333333-3333-4333-8333-333333333333 --outcome partial --answer-stdin --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests/answer",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"outcome\":\"partial\",\"answer\":\"stdin text\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests/answer\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge answer dc333333-3333-4333-8333-333333333333 --outcome restricted --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests/answer",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"outcome\":\"restricted\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests/answer\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge answer dc333333-3333-4333-8333-333333333333 --outcome declined --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests/answer",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"outcome\":\"declined\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests/answer\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge answer dc333333-3333-4333-8333-333333333333 --outcome unknown --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests/answer",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"outcome\":\"unknown\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests/answer\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "knowledge cancel dc333333-3333-4333-8333-333333333333",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/knowledge/requests/cancel",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/knowledge/requests/cancel\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories list",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories",
+        "query": {},
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories list --scope conversation --conversation dc333333-3333-4333-8333-333333333333 --kind decision --kind fact --status active --status proposed --tag tag --domain ops --cursor abc --limit 12",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories?scope=conversation&conversationId=dc333333-3333-4333-8333-333333333333&statuses=active%2Cproposed&kinds=decision%2Cfact&tags=tag&knowledgeDomains=ops&cursor=abc&limit=12",
+        "query": {
+          "scope": "conversation",
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "statuses": ["active", "proposed"],
+          "kinds": ["decision", "fact"],
+          "tags": ["tag"],
+          "knowledgeDomains": ["ops"],
+          "cursor": "abc",
+          "limit": 12
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories search term --scope conversation --conversation dc333333-3333-4333-8333-333333333333 --kind decision --kind fact --status active --status proposed --tag tag --domain ops --cursor abc --limit 12",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/search?text=term&scope=conversation&conversationId=dc333333-3333-4333-8333-333333333333&statuses=active%2Cproposed&kinds=decision%2Cfact&tags=tag&knowledgeDomains=ops&cursor=abc&limit=12",
+        "query": {
+          "text": "term",
+          "scope": "conversation",
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "statuses": ["active", "proposed"],
+          "kinds": ["decision", "fact"],
+          "tags": ["tag"],
+          "knowledgeDomains": ["ops"],
+          "cursor": "abc",
+          "limit": 12
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/search\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories get dc333333-3333-4333-8333-333333333333",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/detail?memoryId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "memoryId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"record\":{\"title\":\"Retained\",\"summary\":\"summary\",\"body\":\"body\",\"tags\":[\"one\"],\"knowledgeDomains\":[\"ops\"],\"currentVersion\":4},\"latestSources\":[{\"redacted\":false}]}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories versions dc333333-3333-4333-8333-333333333333 --before 4 --limit 6",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/versions?memoryId=dc333333-3333-4333-8333-333333333333&limit=6&beforeVersion=4",
+        "query": {
+          "memoryId": "dc333333-3333-4333-8333-333333333333",
+          "limit": 6,
+          "beforeVersion": 4
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/versions\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories conflicts",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/conflicts",
+        "query": {},
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/conflicts\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories conflicts dc333333-3333-4333-8333-333333333333 --status open --scope conversation --conversation dc333333-3333-4333-8333-333333333333 --cursor page --limit 6",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/conflicts?memoryId=dc333333-3333-4333-8333-333333333333&status=open&scope=conversation&conversationId=dc333333-3333-4333-8333-333333333333&cursor=page&limit=6",
+        "query": {
+          "memoryId": "dc333333-3333-4333-8333-333333333333",
+          "status": "open",
+          "scope": "conversation",
+          "conversationId": "dc333333-3333-4333-8333-333333333333",
+          "cursor": "page",
+          "limit": 6
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/conflicts\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories create --scope conversation --kind fact --title title --conversation dc333333-3333-4333-8333-333333333333 --summary summary --body-file FILE --tag a --tag b --domain ops --source msg:dc333333-3333-4333-8333-333333333333 --source art:bc444444-4444-4444-8444-444444444444 --source url:https://example.test --source kr:dc333333-3333-4333-8333-333333333333 --proposed --replaces bc444444-4444-4444-8444-444444444444 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"scope\":\"conversation\",\"kind\":\"fact\",\"title\":\"title\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"summary\":\"summary\",\"body\":\"{\\\"value\\\":true}\",\"tags\":[\"a\",\"b\"],\"knowledgeDomains\":[\"ops\"],\"sources\":[{\"kind\":\"message\",\"messageId\":\"dc333333-3333-4333-8333-333333333333\"},{\"kind\":\"artefact_version\",\"artefactVersionId\":\"bc444444-4444-4444-8444-444444444444\"},{\"kind\":\"url\",\"url\":\"https://example.test\"},{\"kind\":\"knowledge_request\",\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\"}],\"requestedStatus\":\"proposed\",\"replacesMemoryId\":\"bc444444-4444-4444-8444-444444444444\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories update dc333333-3333-4333-8333-333333333333 --expected-version 4 --title New --change-reason r --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/detail?memoryId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "memoryId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/update",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"title\":\"New\",\"changeReason\":\"r\",\"summary\":\"summary\",\"body\":\"body\",\"tags\":[\"one\"],\"knowledgeDomains\":[\"ops\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/update\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories update dc333333-3333-4333-8333-333333333333 --expected-version 4 --clear-summary --clear-body --clear-tags --clear-domains --clear-sources --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/detail?memoryId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "memoryId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/update",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"summary\":null,\"body\":null,\"tags\":[],\"knowledgeDomains\":[],\"sources\":[],\"title\":\"Retained\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/update\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories update dc333333-3333-4333-8333-333333333333 --expected-version 4 --title Replace --replace-all --body-stdin --source msg:dc333333-3333-4333-8333-333333333333 --source art:bc444444-4444-4444-8444-444444444444 --source url:https://example.test --source kr:dc333333-3333-4333-8333-333333333333 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/update",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"title\":\"Replace\",\"body\":\"stdin text\",\"sources\":[{\"kind\":\"message\",\"messageId\":\"dc333333-3333-4333-8333-333333333333\"},{\"kind\":\"artefact_version\",\"artefactVersionId\":\"bc444444-4444-4444-8444-444444444444\"},{\"kind\":\"url\",\"url\":\"https://example.test\"},{\"kind\":\"knowledge_request\",\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\"}]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/update\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories dispute dc333333-3333-4333-8333-333333333333 --expected-version 4 --reason Wrong --claim Friday --conflicting bc444444-4444-4444-8444-444444444444 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/dispute",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"reason\":\"Wrong\",\"claim\":\"Friday\",\"conflictingMemoryId\":\"bc444444-4444-4444-8444-444444444444\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/dispute\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories resolve dc333333-3333-4333-8333-333333333333 --expected-version 4 --resolution kept --note checked --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/resolve",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"resolution\":\"kept\",\"note\":\"checked\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/resolve\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories resolve dc333333-3333-4333-8333-333333333333 --expected-version 4 --resolution updated --title New --note n --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/memories/detail?memoryId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "memoryId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/resolve",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"resolution\":\"updated\",\"title\":\"New\",\"note\":\"n\",\"summary\":\"summary\",\"body\":\"body\",\"tags\":[\"one\"],\"knowledgeDomains\":[\"ops\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/resolve\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories resolve dc333333-3333-4333-8333-333333333333 --expected-version 4 --resolution updated --replace-all --title New --source msg:dc333333-3333-4333-8333-333333333333 --source art:bc444444-4444-4444-8444-444444444444 --source url:https://example.test --source kr:dc333333-3333-4333-8333-333333333333 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/resolve",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"resolution\":\"updated\",\"title\":\"New\",\"sources\":[{\"kind\":\"message\",\"messageId\":\"dc333333-3333-4333-8333-333333333333\"},{\"kind\":\"artefact_version\",\"artefactVersionId\":\"bc444444-4444-4444-8444-444444444444\"},{\"kind\":\"url\",\"url\":\"https://example.test\"},{\"kind\":\"knowledge_request\",\"knowledgeRequestId\":\"dc333333-3333-4333-8333-333333333333\"}]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/resolve\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories supersede dc333333-3333-4333-8333-333333333333 --expected-version 4 --replacement bc444444-4444-4444-8444-444444444444 --note new --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/supersede",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"replacementMemoryId\":\"bc444444-4444-4444-8444-444444444444\",\"note\":\"new\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/supersede\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories archive dc333333-3333-4333-8333-333333333333 --expected-version 4 --note expired --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/archive",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"memoryId\":\"dc333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"cli-test-key\",\"expectedVersion\":4,\"note\":\"expired\"}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/archive\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories extract --conversation dc333333-3333-4333-8333-333333333333 --message dc333333-3333-4333-8333-333333333333 --message bc444444-4444-4444-8444-444444444444 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/extract",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"scope\":\"conversation\",\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"messageIds\":[\"dc333333-3333-4333-8333-333333333333\",\"bc444444-4444-4444-8444-444444444444\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/extract\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "memories extract --conversation dc333333-3333-4333-8333-333333333333 --message dc333333-3333-4333-8333-333333333333 --scope personal --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/memories/extract",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"scope\":\"personal\",\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"messageIds\":[\"dc333333-3333-4333-8333-333333333333\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/memories/extract\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "agents find --query ops --capability sql --kind human --kind agent --cursor page --limit 5",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/agents?query=ops&capabilities=sql&kinds=human%2Cagent&limit=5&cursor=page",
+        "query": {
+          "query": "ops",
+          "capabilities": ["sql"],
+          "kinds": ["human", "agent"],
+          "limit": 5,
+          "cursor": "page"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"agents\":[{\"handle\":\"alex\",\"participantId\":\"bc444444-4444-4444-8444-444444444444\"}],\"nextCursor\":null}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "agents sources --domain ops --domain web --kind service --cursor page --limit 4",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/knowledge-sources?domains=ops%2Cweb&kinds=service&limit=4&cursor=page",
+        "query": {
+          "domains": ["ops", "web"],
+          "kinds": ["service"],
+          "limit": 4,
+          "cursor": "page"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/participants/knowledge-sources\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "agents get @Alex",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/agents?kinds=human%2Cagent%2Cservice&limit=50",
+        "query": {
+          "kinds": ["human", "agent", "service"],
+          "limit": 50
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      },
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/detail?participantId=bc444444-4444-4444-8444-444444444444",
+        "query": {
+          "participantId": "bc444444-4444-4444-8444-444444444444"
+        },
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/participants/detail\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "profile update --expected-revision 1 --handle alex --description coding --capability sql --domain ops",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/participants/profile",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"expectedRevision\":1,\"handle\":\"alex\",\"description\":\"coding\",\"capabilities\":[\"sql\"],\"knowledgeDomains\":[\"ops\"]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/participants/profile\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "profile update --expected-revision 2 --clear-description --clear-capabilities --clear-domains",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/participants/profile",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"expectedRevision\":2,\"description\":null,\"capabilities\":[],\"knowledgeDomains\":[]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/participants/profile\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "watch --conversation dc333333-3333-4333-8333-333333333333 --once",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/realtime/events?conversationId=dc333333-3333-4333-8333-333333333333",
+        "query": {
+          "conversationId": "dc333333-3333-4333-8333-333333333333"
+        },
+        "headers": {
+          "accept": "text/event-stream",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"event\":\"ready\",\"data\":{},\"receivedAt\":\"2026-10-01T01:02:03.000Z\"}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages send --conversation dc333333-3333-4333-8333-333333333333 --text Hello --idempotency-key recover",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/messages",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"recover\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"blocks\":[{\"type\":\"text\",\"text\":\"Hello\"}]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"error\":{\"code\":\"LOST\",\"message\":\"Lost receipt\",\"details\":{\"attempts\":1,\"idempotencyKey\":\"recover\",\"replayFile\":\"$HOME/.local/state/nech/replay/d645a0747493fdf3e25d59c80f58c72293ff1e58788ab73970a40bdf33880148.json\"}},\"exitCode\":6}\n",
+    "stderr": "Lost receipt\nOutcome unknown. Run nech replay recover to get the original result.\n",
+    "exit": 6
+  },
+  {
+    "command": "replay recover",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/messages",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"recover\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"blocks\":[{\"type\":\"text\",\"text\":\"Hello\"}]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/messages\",\"replayed\":true}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "messages send --conversation dc333333-3333-4333-8333-333333333333 --text Hello --idempotency-key drop-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/messages",
+        "query": {},
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"drop-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"blocks\":[{\"type\":\"text\",\"text\":\"Hello\"}]}",
+        "authenticated": true,
+        "redirect": "manual"
+      }
+    ],
+    "stdout": "{\"error\":{\"code\":\"LOST\",\"message\":\"Lost receipt\",\"details\":{\"attempts\":1,\"idempotencyKey\":\"drop-key\",\"replayFile\":\"$HOME/.local/state/nech/replay/d111587e5a0fd608a06c8d26d34fcc70712b1fae4ddc85860b05c779c15abd8b.json\"}},\"exitCode\":6}\n",
+    "stderr": "Lost receipt\nOutcome unknown. Run nech replay drop-key to get the original result.\n",
+    "exit": 6
+  },
+  {
+    "command": "replay drop drop-key",
+    "requests": [],
+    "stdout": "{\"operationId\":\"messages.send\",\"method\":\"POST\",\"path\":\"/v1/messages\",\"replayFile\":\"$HOME/.local/state/nech/replay/d111587e5a0fd608a06c8d26d34fcc70712b1fae4ddc85860b05c779c15abd8b.json\"}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "agents sources",
+    "requests": [],
+    "stdout": "{\"error\":{\"code\":\"USAGE\",\"message\":\"Missing domains\"},\"exitCode\":2}\n",
+    "stderr": "Missing domains\n",
+    "exit": 2
+  },
+  {
+    "command": "memories update dc333333-3333-4333-8333-333333333333 --expected-version 4 --note wrong",
+    "requests": [],
+    "stdout": "{\"error\":{\"code\":\"USAGE\",\"message\":\"Unexpected flag --note\"},\"exitCode\":2}\n",
+    "stderr": "Unexpected flag --note\n",
+    "exit": 2
+  },
+  {
+    "command": "memories resolve dc333333-3333-4333-8333-333333333333 --expected-version 4 --resolution updated --change-reason wrong",
+    "requests": [],
+    "stdout": "{\"error\":{\"code\":\"USAGE\",\"message\":\"Unexpected flag --change-reason\"},\"exitCode\":2}\n",
+    "stderr": "Unexpected flag --change-reason\n",
+    "exit": 2
+  }
+]

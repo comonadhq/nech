@@ -6,7 +6,10 @@ import {
   sanitizeReturnUrl,
 } from "../../../lib/return-url";
 import { readFirst } from "../../../lib/shared";
-import { loadWorkspaceShell } from "../../../lib/workspace-shell";
+import {
+  loadWorkspaceChrome,
+  loadWorkspaceShell,
+} from "../../../lib/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -29,14 +32,14 @@ export default async function WorkspacePage({
       ? rawChannel
       : undefined;
 
-  const query =
-    validChannelSlug !== undefined
-      ? { channelSlug: validChannelSlug }
-      : undefined;
-  const outcome = await loadWorkspaceShell(workspaceSlug, query, {
-    allowFallback: true,
-  });
-
+  const outcome =
+    validChannelSlug === undefined
+      ? await loadWorkspaceChrome(workspaceSlug)
+      : await loadWorkspaceShell(
+          workspaceSlug,
+          { channelSlug: validChannelSlug },
+          { allowFallback: true },
+        );
   switch (outcome.kind) {
     case "ok": {
       if (outcome.view.activeChannel !== null) {

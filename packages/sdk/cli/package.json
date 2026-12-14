@@ -1,0 +1,29 @@
+{
+  "name": "@nech/cli",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "private": false,
+  "bin": {
+    "nech": "./dist/nech.js"
+  },
+  "exports": {
+    "./operations": {
+      "types": "./dist/operations.d.ts",
+      "default": "./dist/operations.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "test": "bun test tests",
+    "typecheck": "bunx --no-install tsc -p tsconfig.json --noEmit"
+  }
+}

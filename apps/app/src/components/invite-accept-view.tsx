@@ -1,4 +1,5 @@
 "use client";
+import { formatUtcDateTime } from "../lib/shared";
 
 import type { PreviewWorkspaceInviteResponseDto } from "@nech/contracts";
 import {
@@ -37,20 +38,6 @@ export type InviteAcceptViewState =
 
 interface InviteAcceptViewProps {
   readonly state: InviteAcceptViewState;
-}
-
-function formatUtcExpiry(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return new Intl.DateTimeFormat("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hour12: false,
-  }).format(date);
 }
 
 export function InviteAcceptView({
@@ -236,7 +223,7 @@ export function InviteAcceptView({
                   </CardTitle>
                   <CardDescription>
                     /{state.preview.workspaceSlug} · expires{" "}
-                    {formatUtcExpiry(state.preview.expiresAt)} UTC
+                    {formatUtcDateTime(state.preview.expiresAt)} UTC
                   </CardDescription>
                 </div>
                 <Badge tone="accent">{state.preview.role}</Badge>
