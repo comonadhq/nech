@@ -31,10 +31,21 @@ async function* frames(
         buffer += chunk;
       }
       let index = 0;
+      let nextCr = buffer.indexOf("\r");
+      let nextLf = buffer.indexOf("\n");
       for (;;) {
-        const cr = buffer.indexOf("\r", index);
-        const lf = buffer.indexOf("\n", index);
-        const end = cr === -1 ? lf : lf === -1 ? cr : Math.min(cr, lf);
+        if (nextCr !== -1 && nextCr < index) {
+          nextCr = buffer.indexOf("\r", index);
+        }
+        if (nextLf !== -1 && nextLf < index) {
+          nextLf = buffer.indexOf("\n", index);
+        }
+        const end =
+          nextCr === -1
+            ? nextLf
+            : nextLf === -1
+              ? nextCr
+              : Math.min(nextCr, nextLf);
         if (end === -1) break;
         const line = buffer.slice(index, end);
         if (buffer[end] === "\r") {
