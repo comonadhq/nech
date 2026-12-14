@@ -1044,7 +1044,7 @@ export function RequestsPanel({
                   </Alert>
                 ) : null}
 
-                {loadingDetail ? (
+                {loadingDetail && activeDetail === null ? (
                   <p className="text-sm text-ink-muted">Loading request...</p>
                 ) : req === null || activeDetail === null ? (
                   <p className="text-sm text-ink-muted">
