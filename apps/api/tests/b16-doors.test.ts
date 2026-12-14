@@ -2,8 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   authenticateBearerToken,
+  authenticateHumanJwt,
   hashBearerToken,
   parseWorkspaceId,
+  type HumanJwtVerifier,
 } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
@@ -98,6 +100,10 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
   let rlsDb: RlsDb;
   let runtime: NechProcessRuntime;
   let humanJwt: string;
+  let lateHumanJwt: string;
+  const lateHumanUserId = randomUUID();
+  const lateHumanPartId = randomUUID();
+  let jwtVerifier: HumanJwtVerifier;
   let app: ReturnType<typeof createApiApp>;
   const seededSequences: string[] = [];
 
@@ -155,6 +161,19 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
       .setAudience(TEST_AUDIENCE)
       .setExpirationTime("1h")
       .sign(privateKey);
+    lateHumanJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "nech-b16-es256" })
+      .setSubject(lateHumanUserId)
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+    jwtVerifier = createJoseJwtVerifier({
+      mode: "jwks",
+      jwks: { keys: [jwk] },
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+    });
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsId}::uuid, ${`b16-doors-${wsId.slice(0, 8)}`}, 'B16 Doors'),
@@ -231,7 +250,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b16-whoami] participants.me returns exact identity for contacts, scope-free self access, MCP OAuth with optional matching workspace, and 403 after mid-flight revocation", async () => {
+  test("[control:b16-whoami] participants.me returns exact identity for contacts, scope-free self access, MCP OAuth with optional matching workspace, and 401/403 after mid-flight revocation", async () => {
     const guest = await restGet(
       "/v1/participants/me",
       headersFor(guestToken, wsId),
@@ -391,7 +410,29 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     const lateSelf = await runtime.runGetSelfProfile(lateAuth.value, {});
     expect(lateSelf.ok).toBe(false);
     if (!lateSelf.ok) {
-      expect(lateSelf.error._tag).toBe("Forbidden");
+      expect(lateSelf.error._tag).toBe("Unauthenticated");
+    }
+
+    await admin`insert into public.participants
+      (id, workspace_id, kind, role, user_id, display_name, handle)
+      values (${lateHumanPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${lateHumanUserId}::uuid, 'Revoked Human', 'revoked-human')`;
+    const lateHumanAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      lookup,
+      lateHumanJwt,
+      workspace.value,
+    );
+    if (!lateHumanAuth.ok) {
+      throw new Error("late human principal must authenticate");
+    }
+    await admin`update public.participants set revoked_at = now() where id = ${lateHumanPartId}::uuid`;
+    const lateHumanSelf = await runtime.runGetSelfProfile(
+      lateHumanAuth.value,
+      {},
+    );
+    expect(lateHumanSelf.ok).toBe(false);
+    if (!lateHumanSelf.ok) {
+      expect(lateHumanSelf.error._tag).toBe("Forbidden");
     }
   }, 30_000);
 

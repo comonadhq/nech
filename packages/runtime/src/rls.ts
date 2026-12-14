@@ -2318,6 +2318,8 @@ function mapParticipantQueryFailure(
   error: DbParticipantQueryFailure | StorageFailure,
 ): ParticipantQueryTxFailure {
   switch (error._tag) {
+    case "Unauthenticated":
+      return new Unauthenticated({ reason: error.reason });
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":

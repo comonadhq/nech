@@ -92,9 +92,19 @@ export interface AdminUpdateParticipantProfileInputRecord extends ProfilePatchIn
 }
 
 export type ParticipantQueryFailure =
+  | { readonly _tag: "Unauthenticated"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "ParticipantUnavailable"; readonly reason: string };
+
+function inactiveSelfFailure(
+  principal: ParticipantPrincipal,
+): ParticipantQueryFailure {
+  if (principal.kind === "human") {
+    return { _tag: "Forbidden", reason: "principal is not active" };
+  }
+  return { _tag: "Unauthenticated", reason: "credential is not active" };
+}
 
 export type ParticipantMutationFailure =
   | { readonly _tag: "Forbidden"; readonly reason: string }
@@ -425,7 +435,7 @@ export async function getSelfProfileInTx(
     if (first.active !== true) {
       return {
         ok: false,
-        error: { _tag: "Forbidden", reason: "principal is not active" },
+        error: inactiveSelfFailure(principal),
       };
     }
   } catch (error) {
@@ -441,10 +451,7 @@ export async function getSelfProfileInTx(
   if (selected.value === null || !selected.value.active) {
     return {
       ok: false,
-      error: {
-        _tag: "ParticipantUnavailable",
-        reason: "participant not found or not accessible",
-      },
+      error: inactiveSelfFailure(principal),
     };
   }
   return { ok: true, value: selected.value };

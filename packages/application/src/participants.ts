@@ -21,7 +21,11 @@ import { Context, Effect, Layer } from "effect";
 import { ParticipantInvocation } from "./messaging";
 
 export type ParticipantQueryTxFailure =
-  InvalidInput | Forbidden | ParticipantUnavailable | StorageUnavailable;
+  | Unauthenticated
+  | InvalidInput
+  | Forbidden
+  | ParticipantUnavailable
+  | StorageUnavailable;
 
 export type ParticipantMutationTxFailure =
   | InvalidInput
