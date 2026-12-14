@@ -35,10 +35,13 @@ import {
   type MessageTextSegments,
 } from "../lib/mention-render";
 import {
-  createLatestRequestGuard,
-  mergePaginatedItems,
   bindCursor,
-  resolveCursorForFilter,
+  createLatestRequestGuard,
+  emptyFeedHistory,
+  mergePaginatedItems,
+  reloadFeedHistoryPages,
+  resolveFeedHistoryCursor,
+  type FeedHistoryState,
 } from "../lib/list-sync";
 import { parseListMessagesResponse } from "../lib/m5-client-model";
 import {
@@ -762,48 +765,147 @@ export function MessageFeed({
 }: MessageFeedProps): React.JSX.Element {
   const conversation = view.messages[0]?.conversationId ?? "";
   const [guard] = React.useState(createLatestRequestGuard);
-  const [older, setOlder] = React.useState<readonly WebConversationMessage[]>(
-    [],
-  );
-  const [before, setBefore] = React.useState(() =>
-    bindCursor(conversation, view.nextBeforeSequence),
+  const [history, setHistory] = React.useState<
+    FeedHistoryState<WebConversationMessage>
+  >(() => emptyFeedHistory(conversation));
+  const historyRef = React.useRef(history);
+  historyRef.current = history;
+  const lastHeadCursorRef = React.useRef<string | null>(
+    view.nextBeforeSequence,
   );
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  React.useEffect(() => () => guard.cancel(), [guard, conversation]);
-  const cursor =
-    resolveCursorForFilter(before, conversation) ??
-    (older.length ? null : view.nextBeforeSequence);
+
+  const fetchHistoryPage = React.useCallback(
+    async (
+      targetConversation: string,
+      beforeSequence: string,
+      signal: AbortSignal,
+    ): Promise<
+      | {
+          readonly ok: true;
+          readonly messages: readonly WebConversationMessage[];
+          readonly nextBeforeSequence: string | null;
+        }
+      | { readonly ok: false; readonly error: string }
+    > => {
+      try {
+        const response = await fetch(
+          "/api/workspaces/" +
+            workspaceSlug +
+            "/messages?" +
+            new URLSearchParams({
+              conversationId: targetConversation,
+              beforeSequence,
+              limit: "50",
+            }),
+          { signal },
+        );
+        const raw = await readJsonSafe(response);
+        const page = parseListMessagesResponse(raw);
+        if (!response.ok || !page) {
+          return {
+            ok: false,
+            error: readApiError(raw, "Unable to load older threads."),
+          };
+        }
+        return {
+          ok: true,
+          messages: page.messages,
+          nextBeforeSequence: page.nextBeforeSequence,
+        };
+      } catch {
+        return { ok: false, error: "Unable to load older threads." };
+      }
+    },
+    [workspaceSlug],
+  );
+
+  const syncLoadedHistory = React.useCallback(
+    async (
+      targetConversation: string,
+      headNextBeforeSequence: string | null,
+      pagesLoaded: number,
+    ): Promise<void> => {
+      if (!targetConversation || pagesLoaded <= 0) return;
+      const ticket = guard.begin();
+      const synced = await reloadFeedHistoryPages({
+        conversationId: targetConversation,
+        headNextBeforeSequence,
+        pagesLoaded,
+        fetchPage: (beforeSequence) =>
+          fetchHistoryPage(targetConversation, beforeSequence, ticket.signal),
+        getKey: (item) => item.id,
+      });
+      if (!ticket.isLatest()) return;
+      if (!synced.ok) {
+        setError(synced.error);
+        return;
+      }
+      setError("");
+      setHistory(synced.history);
+    },
+    [fetchHistoryPage, guard],
+  );
+
+  React.useEffect(() => {
+    const reset = emptyFeedHistory<WebConversationMessage>(conversation);
+    historyRef.current = reset;
+    setHistory(reset);
+    setError("");
+    setLoading(false);
+    lastHeadCursorRef.current = view.nextBeforeSequence;
+    return () => guard.cancel();
+  }, [guard, conversation]);
+
+  React.useEffect(() => {
+    const previousHeadCursor = lastHeadCursorRef.current;
+    lastHeadCursorRef.current = view.nextBeforeSequence;
+    if (previousHeadCursor === view.nextBeforeSequence) return;
+    const current = historyRef.current;
+    if (current.conversationId === conversation && current.pagesLoaded > 0) {
+      void syncLoadedHistory(
+        conversation,
+        view.nextBeforeSequence,
+        current.pagesLoaded,
+      );
+    }
+  }, [conversation, view.nextBeforeSequence, syncLoadedHistory]);
+
+  const older = history.conversationId === conversation ? history.items : [];
+  const cursor = resolveFeedHistoryCursor(
+    history,
+    conversation,
+    view.nextBeforeSequence,
+  );
   async function loadOlder() {
-    if (!cursor) return;
+    if (!cursor || !conversation) return;
     const ticket = guard.begin();
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(
-        "/api/workspaces/" +
-          workspaceSlug +
-          "/messages?" +
-          new URLSearchParams({
-            conversationId: conversation,
-            beforeSequence: cursor,
-            limit: "50",
-          }),
-        { signal: ticket.signal },
-      );
-      const raw = await readJsonSafe(response);
+      const page = await fetchHistoryPage(conversation, cursor, ticket.signal);
       if (!ticket.isLatest()) return;
-      const page = parseListMessagesResponse(raw);
-      if (!response.ok || !page) {
-        setError(readApiError(raw, "Unable to load older threads."));
+      if (!page.ok) {
+        setError(page.error);
         return;
       }
-      setOlder((items) =>
-        mergePaginatedItems(page.messages, items, (item) => item.id),
-      );
-      setBefore(bindCursor(conversation, page.nextBeforeSequence));
-    } catch {
-      if (ticket.isLatest()) setError("Unable to load older threads.");
+      setHistory((current) => {
+        const priorItems =
+          current.conversationId === conversation ? current.items : [];
+        const priorPages =
+          current.conversationId === conversation ? current.pagesLoaded : 0;
+        return {
+          conversationId: conversation,
+          items: mergePaginatedItems(
+            page.messages,
+            priorItems,
+            (item) => item.id,
+          ),
+          nextCursor: bindCursor(conversation, page.nextBeforeSequence),
+          pagesLoaded: priorPages + 1,
+        };
+      });
     } finally {
       if (ticket.isLatest()) setLoading(false);
     }

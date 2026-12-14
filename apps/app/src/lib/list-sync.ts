@@ -108,3 +108,90 @@ export function createFilterListGuard<F>(
     cancel: guard.cancel,
   };
 }
+
+export interface FeedHistoryState<T> {
+  readonly conversationId: string;
+  readonly items: readonly T[];
+  readonly nextCursor: BoundListCursor | null;
+  readonly pagesLoaded: number;
+}
+
+export function emptyFeedHistory<T>(conversationId = ""): FeedHistoryState<T> {
+  return {
+    conversationId,
+    items: [],
+    nextCursor: null,
+    pagesLoaded: 0,
+  };
+}
+
+export function resolveFeedHistoryCursor<T>(
+  history: FeedHistoryState<T>,
+  conversationId: string,
+  headNextBeforeSequence: MaybeCursor,
+): MaybeCursor {
+  if (history.conversationId === conversationId && history.pagesLoaded > 0) {
+    return resolveCursorForFilter(history.nextCursor, conversationId);
+  }
+  return headNextBeforeSequence;
+}
+
+export async function reloadFeedHistoryPages<T>(options: {
+  readonly conversationId: string;
+  readonly headNextBeforeSequence: MaybeCursor;
+  readonly pagesLoaded: number;
+  readonly fetchPage: (beforeSequence: string) => Promise<
+    | {
+        readonly ok: true;
+        readonly messages: readonly T[];
+        readonly nextBeforeSequence: MaybeCursor;
+      }
+    | { readonly ok: false; readonly error: string }
+  >;
+  readonly getKey: (item: T) => string;
+}): Promise<
+  | { readonly ok: true; readonly history: FeedHistoryState<T> }
+  | { readonly ok: false; readonly error: string }
+> {
+  const {
+    conversationId,
+    headNextBeforeSequence,
+    pagesLoaded,
+    fetchPage,
+    getKey,
+  } = options;
+  if (pagesLoaded <= 0 || headNextBeforeSequence === null) {
+    return {
+      ok: true,
+      history: {
+        conversationId,
+        items: [],
+        nextCursor: null,
+        pagesLoaded: 0,
+      },
+    };
+  }
+  let cursor: MaybeCursor = headNextBeforeSequence;
+  let merged: readonly T[] = [];
+  let loaded = 0;
+  for (let page = 0; page < pagesLoaded && cursor !== null; page += 1) {
+    const result = await fetchPage(cursor);
+    if (!result.ok) return result;
+    merged = mergePaginatedItems(result.messages, merged, getKey);
+    loaded += 1;
+    if (result.nextBeforeSequence === cursor) {
+      cursor = null;
+      break;
+    }
+    cursor = result.nextBeforeSequence;
+  }
+  return {
+    ok: true,
+    history: {
+      conversationId,
+      items: merged,
+      nextCursor: bindCursor(conversationId, cursor),
+      pagesLoaded: loaded,
+    },
+  };
+}

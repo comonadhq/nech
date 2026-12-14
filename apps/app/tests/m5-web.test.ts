@@ -12,8 +12,11 @@ import {
 import {
   bindCursor,
   createLatestRequestGuard,
+  emptyFeedHistory,
   mergePaginatedItems,
+  reloadFeedHistoryPages,
   resolveCursorForFilter,
+  resolveFeedHistoryCursor,
 } from "../src/lib/list-sync";
 import { listWorkspaces } from "../src/lib/api-client";
 import { relayApiResult } from "../src/lib/route-helpers";
@@ -211,6 +214,46 @@ describe("[control:b16-latest-request-guard] current tickets and keyed lists", (
     expect(merge([], a)).toEqual(a);
     expect(merge(a, [])).toEqual(a);
     expect(merge(a, [...b, ...b])).toEqual([...a, ...b]);
+  });
+  test("feed history cursor tracks head refreshes before pagination and refills shifted rows after pagination", async () => {
+    const convA = "77777777-7777-4777-8777-777777777777";
+    const initial = emptyFeedHistory<{
+      readonly id: string;
+      readonly seq: number;
+    }>(convA);
+    expect(resolveFeedHistoryCursor(initial, convA, "71")).toBe("71");
+    expect(resolveFeedHistoryCursor(initial, convA, "72")).toBe("72");
+
+    const allRoots = Array.from({ length: 121 }, (_, idx) => ({
+      id: `m-${idx + 1}`,
+      seq: idx + 1,
+    }));
+    const synced = await reloadFeedHistoryPages({
+      conversationId: convA,
+      headNextBeforeSequence: "72",
+      pagesLoaded: 1,
+      fetchPage: async (beforeSequence) => {
+        const beforeNum = Number(beforeSequence);
+        const page = allRoots.filter(
+          (row) => row.seq < beforeNum && row.seq >= beforeNum - 50,
+        );
+        const oldest = page[0];
+        return {
+          ok: true,
+          messages: page,
+          nextBeforeSequence:
+            oldest && oldest.seq > 1 ? String(oldest.seq) : null,
+        };
+      },
+      getKey: (item) => item.id,
+    });
+    expect(synced.ok).toBe(true);
+    if (!synced.ok) return;
+    expect(synced.history.items.map((row) => row.seq)).toContain(71);
+    expect(resolveFeedHistoryCursor(synced.history, convA, "72")).toBe("22");
+    expect(resolveFeedHistoryCursor(synced.history, "other-conv", "99")).toBe(
+      "99",
+    );
   });
 });
 
