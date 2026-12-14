@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, spyOn } from "bun:test";
 import type { MessageMentionDto } from "@nech/contracts";
 import * as ui from "@nech/ui";
 import { createElement } from "react";
@@ -23,6 +23,36 @@ import {
   initialsFor,
   readApiErrorDto,
 } from "../src/lib/shared";
+import { NextRequest } from "next/server";
+import { getCanonicalWebOrigin } from "../src/lib/origin";
+import * as requestDetail from "../src/app/api/workspaces/[workspaceSlug]/requests/[requestId]/route";
+import type { RealtimeEvent } from "../src/lib/realtime-client";
+import * as participantsRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/route";
+import * as knowledgeSourcesRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/knowledge-sources/route";
+import * as selfProfileRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/me/route";
+import * as adminProfileRoute from "../src/app/api/workspaces/[workspaceSlug]/participants/[participantId]/route";
+import * as knowledgeRoute from "../src/app/api/workspaces/[workspaceSlug]/knowledge/route";
+import * as knowledgeDetailRoute from "../src/app/api/workspaces/[workspaceSlug]/knowledge/[knowledgeRequestId]/route";
+import * as memoriesRoute from "../src/app/api/workspaces/[workspaceSlug]/memories/route";
+import * as memorySearchRoute from "../src/app/api/workspaces/[workspaceSlug]/memories/search/route";
+import * as extractMemoriesRoute from "../src/app/api/workspaces/[workspaceSlug]/memories/extract/route";
+import * as memoryDetailRoute from "../src/app/api/workspaces/[workspaceSlug]/memories/[memoryId]/route";
+import * as memoryVersionsRoute from "../src/app/api/workspaces/[workspaceSlug]/memories/[memoryId]/versions/route";
+import * as memoryConflictsRoute from "../src/app/api/workspaces/[workspaceSlug]/memories/[memoryId]/conflicts/route";
+import * as messagesRoute from "../src/app/api/workspaces/[workspaceSlug]/messages/route";
+import * as requestList from "../src/app/api/workspaces/[workspaceSlug]/requests/route";
+import * as handoffList from "../src/app/api/workspaces/[workspaceSlug]/handoffs/route";
+import config from "../next.config";
+import * as shell from "../src/lib/workspace-shell";
+import {
+  useWorkspaceChrome,
+  WorkspaceChromeProvider,
+} from "../src/components/workspace-chrome";
+import ChannelPage from "../src/app/w/[workspaceSlug]/channels/[channelSlug]/page";
+import DmPage from "../src/app/w/[workspaceSlug]/dm/[conversationId]/page";
+import ConnectionsPage from "../src/app/w/[workspaceSlug]/connections/page";
+import * as authServer from "../src/lib/supabase-server";
+import * as api from "../src/lib/api-client";
 
 const aliceId = "11111111-1111-4111-8111-111111111111";
 const bobId = "22222222-2222-4222-8222-222222222222";
@@ -87,7 +117,10 @@ describe("[control:b16-mention-linkify] only stored visible targets link", () =>
       [plain("`@alice` "), link("@alice", aliceId, "@alice")],
     ]);
     expect(
-      renderMessageMentions({ blocks, mentions: [{ ...alice, handle: null }] }),
+      renderMessageMentions({
+        blocks,
+        mentions: [{ ...alice, handle: null }],
+      }),
     ).toEqual([[plain("@Former Member")], [], [plain("`@alice` @alice")]]);
     expect(renderMessageMentions({ blocks, mentions: [bob] })).toEqual([
       [plain(idToken)],
@@ -194,7 +227,10 @@ describe("[control:b16-error-details] API to BFF to browser", () => {
     });
   });
   test("malformed or missing details downgrade the conflict and keep the message", async () => {
-    const generic = { code: "CONFLICT", message: conflict.message } as const;
+    const generic = {
+      code: "CONFLICT",
+      message: conflict.message,
+    } as const;
     for (const bad of [
       undefined,
       null,
@@ -286,7 +322,7 @@ const memory = {
 } as const;
 const hidden = { index: 0, redacted: true, reason: "access_lost" } as const;
 
-describe("M5 typed web requests and responses", () => {
+describe("[control:b16-bff-contracts] M5 typed web requests and responses", () => {
   test("directory queries reject duplicate keys, malformed lists and excessive limits", () => {
     const input = {
       query: "alice",
@@ -369,7 +405,11 @@ describe("M5 typed web requests and responses", () => {
         beforeSequence: "9223372036854775808",
       }),
     ).toBeUndefined();
-    const empty = { messages: [], hasMore: false, nextBeforeSequence: null };
+    const empty = {
+      messages: [],
+      hasMore: false,
+      nextBeforeSequence: null,
+    };
     expect(m5.parseListMessagesResponse(empty)).toEqual(empty);
     expect(
       m5.parseListMessagesResponse({
@@ -388,7 +428,11 @@ describe("M5 typed web requests and responses", () => {
       idempotencyKey: key,
     } as const;
     for (const outcome of ["restricted", "declined", "unknown"] as const) {
-      const body = { action: "answer", outcome, idempotencyKey: key } as const;
+      const body = {
+        action: "answer",
+        outcome,
+        idempotencyKey: key,
+      } as const;
       expect(m5.buildKnowledgeAnswerBody({ ...content, outcome })).toEqual(
         body,
       );
@@ -418,7 +462,10 @@ describe("M5 typed web requests and responses", () => {
       action: "cancel",
     });
     expect(
-      m5.parseKnowledgeActionBody({ action: "cancel", idempotencyKey: key }),
+      m5.parseKnowledgeActionBody({
+        action: "cancel",
+        idempotencyKey: key,
+      }),
     ).toBeUndefined();
     const ask = {
       conversationId: aliceId,
@@ -511,13 +558,22 @@ describe("M5 typed web requests and responses", () => {
     } as const;
     expect(m5.parseExtractMemoriesInput(extract)).toEqual(extract);
     expect(
-      m5.parseExtractMemoriesInput({ ...extract, messageIds: [bobId, bobId] }),
+      m5.parseExtractMemoriesInput({
+        ...extract,
+        messageIds: [bobId, bobId],
+      }),
     ).toBeUndefined();
     expect(
-      m5.parseListMemoryVersionsInput({ memoryId: aliceId, beforeVersion: 0 }),
+      m5.parseListMemoryVersionsInput({
+        memoryId: aliceId,
+        beforeVersion: 0,
+      }),
     ).toBeUndefined();
     expect(
-      m5.parseListMemoryConflictsInput({ memoryId: aliceId, status: "closed" }),
+      m5.parseListMemoryConflictsInput({
+        memoryId: aliceId,
+        status: "closed",
+      }),
     ).toBeUndefined();
   });
   test("memory actions reject mixed intents and require a version for every write", () => {
@@ -665,7 +721,10 @@ describe("M5 write intent and recovery", () => {
       m5.buildProfilePatch(profile, { ...profile, description: "Docs" }),
     ).toEqual({ expectedRevision: 0, description: "Docs" });
     expect(
-      m5.buildProfilePatch(profile, { ...profile, capabilities: ["review"] }),
+      m5.buildProfilePatch(profile, {
+        ...profile,
+        capabilities: ["review"],
+      }),
     ).toBeUndefined();
   });
   test("lease forms keep their observed epoch across refreshes and require explicit reload", () => {
@@ -715,10 +774,17 @@ describe("M5 write intent and recovery", () => {
         null,
         key,
       ),
-    ).toEqual({ action: "confirm", expectedVersion: 1, idempotencyKey: key });
+    ).toEqual({
+      action: "confirm",
+      expectedVersion: 1,
+      idempotencyKey: key,
+    });
     for (const memoryId of [aliceId, bobId]) {
       expect(
-        m5.memoryConflictReloadIds(proposal, { memoryId, currentVersion: 10 }),
+        m5.memoryConflictReloadIds(proposal, {
+          memoryId,
+          currentVersion: 10,
+        }),
       ).toEqual([aliceId, bobId]);
     }
     expect(
@@ -811,7 +877,10 @@ describe("M5 write intent and recovery", () => {
       uncertainties: [],
     } as const;
     expect(
-      m5.parseListKnowledgeRequestsResponse({ ...page, requests: [request] }),
+      m5.parseListKnowledgeRequestsResponse({
+        ...page,
+        requests: [request],
+      }),
     ).toEqual({ ...page, requests: [request] });
     expect(m5.parseGetKnowledgeRequestResponse({ request, response })).toEqual({
       request,
@@ -882,18 +951,31 @@ describe("M5 write intent and recovery", () => {
     expect(
       m5.parseExtractMemoriesResponse({
         ...report,
-        extraction: { ...extraction, usage: { ...usage, promptSha256: "bad" } },
+        extraction: {
+          ...extraction,
+          usage: { ...usage, promptSha256: "bad" },
+        },
       }),
     ).toBeUndefined();
-    const versions = { versions: [], nextBeforeVersion: null, hasMore: false };
+    const versions = {
+      versions: [],
+      nextBeforeVersion: null,
+      hasMore: false,
+    };
     expect(m5.parseListMemoryVersionsResponse(versions)).toEqual(versions);
     expect(
-      m5.parseListMemoryVersionsResponse({ ...versions, nextBeforeVersion: 0 }),
+      m5.parseListMemoryVersionsResponse({
+        ...versions,
+        nextBeforeVersion: 0,
+      }),
     ).toBeUndefined();
     const conflicts = { ...page, conflicts: [] };
     expect(m5.parseListMemoryConflictsResponse(conflicts)).toEqual(conflicts);
     expect(
-      m5.parseListMemoryConflictsResponse({ ...conflicts, conflicts: [{}] }),
+      m5.parseListMemoryConflictsResponse({
+        ...conflicts,
+        conflicts: [{}],
+      }),
     ).toBeUndefined();
   });
 });
@@ -1003,4 +1085,535 @@ test("command input forwards its accessible name and caller sizing to the SDK", 
   expect(markup).toContain('data-slot="command-input"');
   expect(markup).toContain("h-12");
   expect(markup).not.toContain("h-9");
+});
+
+const routeParams = {
+  params: Promise.resolve({
+    workspaceSlug: "team",
+    requestId: aliceId,
+    participantId: bobId,
+    memoryId: aliceId,
+    knowledgeRequestId: bobId,
+  }),
+};
+const origin = getCanonicalWebOrigin();
+test("request detail rejects repeated keys before workspace discovery", async () => {
+  const response = await requestDetail.GET(
+    new NextRequest(
+      origin + "/api/workspaces/team/requests/" + aliceId + "?q=1&q=2",
+    ),
+    routeParams,
+  );
+  expect(response.status).toBe(400);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+});
+test("[control:b16-plan-refresh] exact refresh targets include open details and membership loss", async () => {
+  const { planRefresh } = await import("../src/lib/realtime-refresh");
+  const base = { workspaceId: "w", conversationId: "c" };
+  const ctx = {
+    ...base,
+    participantId: "p",
+    threadRootMessageId: "r",
+    messageId: "m",
+    requestId: "a",
+    knowledgeRequestId: "k",
+    memoryId: "b",
+  };
+  const all = [
+    "shell",
+    "requests",
+    "request-detail",
+    "artefacts",
+    "handoffs",
+    "knowledge",
+    "knowledge-detail",
+    "memory",
+    "memory-detail",
+    "agents",
+    "thread",
+    "revisions",
+  ] as const;
+  const cases: readonly (readonly [
+    RealtimeEvent,
+    readonly import("../src/lib/realtime-refresh").RefreshIntent[],
+  ])[] = [
+    [{ ...ctx, type: "ready" }, []],
+    [{ type: "shutdown", reason: "end" }, []],
+    [{ type: "revoked", reason: "end" }, []],
+    [{ type: "resync", reason: "gap" }, all],
+    [{ type: "resync", reason: "membership_changed" }, [...all, "router"]],
+    [{ ...ctx, type: "membership.changed" }, [...all, "router"]],
+    [{ ...base, type: "conversation.updated" }, [...all, "router"]],
+    [
+      { ...ctx, type: "message.created", sequence: "1" },
+      ["shell", "thread", "revisions"],
+    ],
+    [{ ...ctx, type: "message.updated", messageId: "r" }, ["shell", "thread"]],
+    [{ ...ctx, type: "message.deleted", conversationId: "else" }, ["shell"]],
+    [{ ...ctx, type: "read_cursor.updated" }, ["shell"]],
+    [{ ...base, type: "channel.updated" }, ["shell"]],
+    [
+      { ...ctx, type: "request.updated" },
+      ["shell", "requests", "request-detail"],
+    ],
+    [
+      { ...base, type: "artefact.updated", artefactId: "a" },
+      ["shell", "artefacts", "handoffs"],
+    ],
+    [
+      { ...base, type: "handoff.updated", handoffId: "h" },
+      ["shell", "handoffs"],
+    ],
+    [
+      { ...ctx, type: "knowledge_request.updated" },
+      ["shell", "knowledge", "knowledge-detail"],
+    ],
+    [
+      { ...ctx, type: "memory.updated", scope: "personal" },
+      ["shell", "handoffs", "memory", "memory-detail"],
+    ],
+  ];
+  for (const [event, intents] of cases)
+    expect(planRefresh(event, ctx)).toEqual(intents);
+  expect(
+    planRefresh({ ...ctx, type: "memory.updated", scope: "workspace" }, {}),
+  ).toEqual(["shell", "handoffs", "memory"]);
+});
+test("[control:b16-chrome] authentication outages and unknown workspaces stay distinct", async () => {
+  const { lookupWorkspaceChrome } = await import("../src/lib/workspace-shell");
+  const session = async () =>
+    ({
+      authenticated: true,
+      accessToken: "local",
+      userId: aliceId,
+      email: "a@example.test",
+    }) as const;
+  for (const status of [401, 403, 503]) {
+    const result = await lookupWorkspaceChrome("team", session, async () => ({
+      ok: false,
+      status,
+      code: "FORBIDDEN",
+      message: "offline",
+    }));
+    expect(result).toEqual(
+      status === 401
+        ? { kind: "unauthenticated" }
+        : { kind: "unavailable", message: "offline" },
+    );
+  }
+  expect(
+    await lookupWorkspaceChrome("team", session, async () => ({
+      ok: true,
+      status: 200,
+      data: { workspaces: [] },
+    })),
+  ).toEqual({ kind: "not_found" });
+});
+
+test("every workspace read rejects repeated filters, and writes reject foreign origins without caching", async () => {
+  for (const read of [
+    participantsRoute.GET,
+    knowledgeSourcesRoute.GET,
+    selfProfileRoute.GET,
+    adminProfileRoute.GET,
+    knowledgeRoute.GET,
+    knowledgeDetailRoute.GET,
+    memoriesRoute.GET,
+    memorySearchRoute.GET,
+    memoryDetailRoute.GET,
+    memoryVersionsRoute.GET,
+    memoryConflictsRoute.GET,
+    messagesRoute.GET,
+    requestList.GET,
+    requestDetail.GET,
+    handoffList.GET,
+  ]) {
+    const response = await read(
+      new NextRequest(origin + "/?limit=1&limit=2"),
+      routeParams,
+    );
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  }
+  for (const write of [
+    selfProfileRoute.PATCH,
+    adminProfileRoute.PATCH,
+    knowledgeRoute.POST,
+    knowledgeDetailRoute.POST,
+    memoriesRoute.POST,
+    extractMemoriesRoute.POST,
+    memoryDetailRoute.POST,
+    messagesRoute.POST,
+    messagesRoute.PATCH,
+    requestList.POST,
+    requestDetail.POST,
+    handoffList.POST,
+  ]) {
+    const response = await write(
+      new NextRequest(origin, {
+        method: "POST",
+        headers: { origin: "https://other.example" },
+      }),
+      routeParams,
+    );
+    expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  }
+});
+test("empty lists, hidden answer content and extra mutation fields fail before auth", async () => {
+  for (const [read, filter] of [
+    [participantsRoute.GET, "capabilities=go,"],
+    [knowledgeSourcesRoute.GET, "domains=,db"],
+    [memoriesRoute.GET, "scope=workspace"],
+    [memorySearchRoute.GET, "text=xyz&statuses=active,"],
+  ] as const) {
+    expect(
+      (await read(new NextRequest(origin + "/?" + filter), routeParams)).status,
+    ).toBe(400);
+  }
+  for (const write of [
+    selfProfileRoute.PATCH,
+    adminProfileRoute.PATCH,
+    knowledgeDetailRoute.POST,
+    memoryDetailRoute.POST,
+    requestList.POST,
+    handoffList.POST,
+    requestDetail.POST,
+  ]) {
+    const request = new NextRequest(origin, {
+      method: "POST",
+      headers: { origin },
+      body: JSON.stringify({
+        action: "answer",
+        outcome: "declined",
+        answer: "private",
+        idempotencyKey: "k",
+        unexpected: 1,
+      }),
+    });
+    expect((await write(request, routeParams)).status).toBe(400);
+  }
+});
+
+const team = {
+  workspaceSlug: "team",
+  workspaceId: aliceId,
+  workspaceName: "Team",
+  participantId: bobId,
+  role: "member",
+} as const;
+const general = {
+  conversationId: aliceId,
+  slug: "general",
+  name: "General",
+  purpose: "",
+  kind: "public_channel",
+  viewerRole: "member",
+  instructionVersion: 0,
+  archivedAt: null,
+  lastSequence: "0",
+  lastReadSequence: "0",
+  unreadCount: 0,
+  unreadMentionCount: 0,
+} as const;
+const dm = {
+  conversationId: bobId,
+  kind: "dm",
+  participants: [],
+  lastSequence: "0",
+  lastReadSequence: "0",
+  unreadCount: 0,
+  unreadMentionCount: 0,
+} as const;
+const teamView: shell.WorkspaceShellView = {
+  workspace: { id: aliceId, slug: "team", name: "Team" },
+  viewer: {
+    participantId: bobId,
+    handle: "bob",
+    kind: "human",
+    role: "member",
+    displayName: "Bob",
+    canManageWorkspace: false,
+    canCreateChannel: true,
+    canCreateDm: true,
+    canSend: true,
+    profileRevision: 0,
+    capabilities: [],
+    knowledgeDomains: [],
+    description: null,
+  },
+  memberships: [team],
+  channels: [general],
+  activeChannel: general,
+  directMessages: [dm],
+  participants: [],
+  discoverableChannels: [],
+  messages: [],
+  nextBeforeSequence: null,
+  activeConversation: {
+    kind: "channel",
+    channel: general,
+    members: [],
+    instructions: { conversationId: aliceId, latest: null, versions: [] },
+  },
+};
+test("the chrome lookup maps shell failures and reads one message after workspace discovery", async () => {
+  const auth = async () =>
+    ({
+      authenticated: true,
+      accessToken: "local",
+      userId: aliceId,
+      email: "a@example.test",
+    }) as const;
+  const discover = async () =>
+    ({ ok: true, status: 200, data: { workspaces: [team] } }) as const;
+  for (const status of [401, 403, 404, 503]) {
+    const outcome = await shell.lookupWorkspaceChrome(
+      "team",
+      auth,
+      discover,
+      async () => ({
+        ok: false,
+        status,
+        code: "FORBIDDEN",
+        message: "unavailable",
+      }),
+    );
+    expect(outcome).toEqual(
+      status === 401
+        ? { kind: "unauthenticated" }
+        : status === 503
+          ? { kind: "unavailable", message: "unavailable" }
+          : { kind: "not_found" },
+    );
+  }
+  const calls: unknown[] = [];
+  const result = await shell.lookupWorkspaceChrome(
+    "team",
+    auth,
+    discover,
+    async (...args) => {
+      calls.push(args);
+      return { ok: true, status: 200, data: teamView };
+    },
+  );
+  expect(calls).toEqual([["local", aliceId, { messageLimit: 1 }]]);
+  expect(result).toEqual({
+    kind: "ok",
+    accessToken: "local",
+    viewerRole: "member",
+    view: teamView,
+  });
+});
+test("a ready child can render under an unavailable provider and only a missing provider throws", () => {
+  function Child() {
+    const chrome = useWorkspaceChrome();
+    return createElement(
+      "p",
+      null,
+      chrome.status === "ready" ? chrome.viewer.handle : "Reload workspace",
+      teamView.workspace.name,
+    );
+  }
+  expect(
+    renderToStaticMarkup(
+      createElement(
+        WorkspaceChromeProvider,
+        {
+          value: {
+            workspaceSlug: "team",
+            status: "unavailable",
+            outcome: { kind: "unavailable", message: "down" },
+          },
+        },
+        createElement(Child),
+      ),
+    ),
+  ).toBe("<p>Reload workspaceTeam</p>");
+  expect(
+    renderToStaticMarkup(
+      createElement(
+        WorkspaceChromeProvider,
+        {
+          value: {
+            workspaceSlug: "team",
+            status: "ready",
+            viewerRole: "member",
+            workspace: teamView.workspace,
+            viewer: teamView.viewer,
+            sidebar: teamView,
+            realtimeStatus: "connected",
+            listeners: new Set<(events: readonly RealtimeEvent[]) => void>(),
+            refreshSidebar: async () => {},
+          },
+        },
+        createElement(Child),
+      ),
+    ),
+  ).toBe("<p>bobTeam</p>");
+  expect(() => renderToStaticMarkup(createElement(Child))).toThrow(
+    "MissingWorkspaceChromeError",
+  );
+});
+test("canonical routes request distinct strict selectors and reject fallback results and malformed parameters", async () => {
+  const lookup = spyOn(shell, "loadWorkspaceShell").mockImplementation(
+    async (_, selector) => {
+      if (selector?.channelSlug === "unknown") return { kind: "not_found" };
+      if (selector?.conversationId === bobId)
+        return {
+          kind: "ok",
+          view: {
+            ...teamView,
+            activeChannel: null,
+            activeConversation: {
+              kind: "direct_message",
+              directMessage: dm,
+              members: [],
+            },
+          },
+        };
+      return { kind: "ok", view: teamView };
+    },
+  );
+  const chrome = spyOn(shell, "loadWorkspaceChrome").mockResolvedValue({
+    kind: "ok",
+    accessToken: "local",
+    viewerRole: "member",
+    view: teamView,
+  });
+  const previous = process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS;
+  if (config.experimental?.authInterrupts)
+    process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS = "1";
+  const channel = (channelSlug: string) =>
+    ChannelPage({
+      params: Promise.resolve({ workspaceSlug: "team", channelSlug }),
+      searchParams: Promise.resolve({}),
+    });
+  const direct = (conversationId: string) =>
+    DmPage({
+      params: Promise.resolve({ workspaceSlug: "team", conversationId }),
+      searchParams: Promise.resolve({}),
+    });
+  try {
+    expect((await channel("general")).props.routeKind).toBe("channel");
+    expect((await direct(bobId)).props.routeKind).toBe("dm");
+    await expect(direct(aliceId)).rejects.toThrow("404");
+    await expect(
+      direct("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+    ).rejects.toThrow("404");
+    await expect(channel("unknown")).rejects.toThrow("404");
+    await expect(channel("MALFORMED")).rejects.toThrow("404");
+    expect(lookup.mock.calls).toEqual(
+      [
+        { channelSlug: "general" },
+        { conversationId: bobId },
+        { conversationId: aliceId },
+        { conversationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+        { channelSlug: "unknown" },
+      ].map((selector) => [
+        "team",
+        { ...selector, messageLimit: 50 },
+        { allowFallback: false },
+      ]),
+    );
+    await expect(
+      ConnectionsPage({
+        params: Promise.resolve({ workspaceSlug: "team" }),
+      }),
+    ).rejects.toThrow("403");
+  } finally {
+    lookup.mockRestore();
+    chrome.mockRestore();
+    if (previous === undefined)
+      delete process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS;
+    else process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS = previous;
+  }
+});
+
+test("routes enforce admin access, supply path ids and send three fields for withheld outcomes", async () => {
+  const auth = spyOn(authServer, "getAccessToken").mockResolvedValue({
+    authenticated: true,
+    accessToken: "local",
+    userId: aliceId,
+    email: "a@example.test",
+  });
+  const discovery = spyOn(api, "listWorkspaces").mockResolvedValue({
+    ok: true,
+    status: 200,
+    data: { workspaces: [team] },
+  });
+  const original = globalThis.fetch;
+  const calls: unknown[] = [];
+  const input = (body: object) =>
+    new NextRequest(origin, {
+      method: "POST",
+      headers: { origin },
+      body: JSON.stringify(body),
+    });
+  try {
+    globalThis.fetch = Object.assign(
+      async (path: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const body: unknown =
+          typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+        calls.push([new URL(String(path)).pathname, init?.method, body]);
+        return Response.json(
+          { error: { code: "FORBIDDEN", message: "closed" } },
+          { status: 403 },
+        );
+      },
+      { preconnect: original.preconnect },
+    );
+    for (const outcome of [
+      "answered",
+      "partial",
+      "unknown",
+      "restricted",
+      "declined",
+    ]) {
+      const fields = {
+        outcome,
+        idempotencyKey: aliceId,
+        ...(outcome === "answered" || outcome === "partial"
+          ? { answer: "Details", note: "As requested" }
+          : {}),
+      };
+      const response = await knowledgeDetailRoute.POST(
+        input({ ...fields, action: "answer" }),
+        routeParams,
+      );
+      expect(response.status).toBe(403);
+      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(calls.splice(0)).toEqual([
+        [
+          "/v1/knowledge/requests/answer",
+          "POST",
+          { ...fields, knowledgeRequestId: bobId },
+        ],
+      ]);
+    }
+    const patch = { description: "Updated", expectedRevision: 3 };
+    expect(
+      (await adminProfileRoute.PATCH(input(patch), routeParams)).status,
+    ).toBe(403);
+    expect(calls).toEqual([]);
+    await selfProfileRoute.PATCH(input(patch), routeParams);
+    discovery.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: { workspaces: [{ ...team, role: "owner" }] },
+    });
+    await adminProfileRoute.PATCH(input(patch), routeParams);
+    expect(calls).toEqual([
+      ["/v1/participants/profile", "POST", patch],
+      [
+        "/v1/participants/admin-profile",
+        "POST",
+        { ...patch, participantId: bobId },
+      ],
+    ]);
+  } finally {
+    globalThis.fetch = original;
+    auth.mockRestore();
+    discovery.mockRestore();
+  }
 });

@@ -9,10 +9,8 @@ import {
   Badge,
   Button,
   Label,
-  Textarea,
 } from "@nech/ui";
 import {
-  AtSign,
   Download,
   ExternalLink,
   History,
@@ -29,7 +27,26 @@ import {
   requestStatusTone,
   type AttachableArtefactOption,
 } from "../lib/m4-client-model";
-import { readApiError } from "../lib/shared";
+import { MessageComposer, type ActiveMemberOption } from "./message-composer";
+import { MessageText } from "./message-text";
+import {
+  segmentMessageText,
+  unlinkedMentionChips,
+  type MessageTextSegments,
+} from "../lib/mention-render";
+import {
+  createLatestRequestGuard,
+  mergePaginatedItems,
+  bindCursor,
+  resolveCursorForFilter,
+} from "../lib/list-sync";
+import { parseListMessagesResponse } from "../lib/m5-client-model";
+import {
+  readJsonSafe,
+  readApiError,
+  initialsFor,
+  formatUtcTime,
+} from "../lib/shared";
 import {
   buildEditMessagePatchBody,
   buildEditedMessageBlocks,
@@ -47,16 +64,16 @@ function renderMessageBlock(
   messageId: string,
   block: WebStoredBlock,
   index: number,
+  segments: MessageTextSegments,
 ): React.JSX.Element {
   switch (block.type) {
     case "text":
       return (
-        <p
-          key={`${messageId}-${index}`}
-          className="whitespace-pre-wrap break-words"
-        >
-          {block.text}
-        </p>
+        <MessageText
+          key={index}
+          workspaceSlug={workspaceSlug}
+          segments={segments[index] ?? []}
+        />
       );
     case "request_ref":
       return (
@@ -177,13 +194,20 @@ function renderMessageBlock(
       );
     case "knowledge_ref":
       return (
-        <p
-          key={`${messageId}-${index}`}
-          data-testid="unsupported-block"
-          className="text-xs italic text-ink-muted"
+        <Link
+          key={index}
+          data-testid="knowledge-card"
+          className="mt-2 flex w-fit gap-3 rounded-lg border border-edge bg-surface-subtle p-3 text-sm text-accent"
+          href={
+            "/w/" +
+            workspaceSlug +
+            "/knowledge?knowledgeRequestId=" +
+            block.knowledgeRequestId
+          }
         >
-          Unsupported content block (knowledge_ref).
-        </p>
+          Knowledge request · {block.outcome ?? block.status}
+          <ExternalLink aria-hidden className="size-4" />
+        </Link>
       );
     case "unsupported":
       return (
@@ -200,85 +224,6 @@ function renderMessageBlock(
       return unhandled;
     }
   }
-}
-
-export interface ActiveMemberOption {
-  readonly participantId: string;
-  readonly displayName: string;
-}
-
-function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "N";
-  const second = parts[1]?.[0] ?? parts[0]?.[1] ?? "";
-  return `${first}${second}`.toUpperCase();
-}
-
-function formatUtcTime(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return isoString;
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hour12: false,
-  }).format(date);
-}
-
-interface MentionPickerProps {
-  readonly members: readonly ActiveMemberOption[];
-  readonly selectedIds: readonly string[];
-  readonly disabled?: boolean | undefined;
-  readonly onChange: (nextIds: readonly string[]) => void;
-  readonly label?: string | undefined;
-}
-
-export function MentionPicker({
-  members,
-  selectedIds,
-  disabled = false,
-  onChange,
-  label = "Mention co-members",
-}: MentionPickerProps): React.JSX.Element | null {
-  if (members.length === 0) return null;
-
-  const selectedSet = new Set(selectedIds);
-
-  function toggleMember(participantId: string): void {
-    if (selectedSet.has(participantId)) {
-      onChange(selectedIds.filter((id) => id !== participantId));
-    } else if (selectedIds.length < 50) {
-      onChange([...selectedIds, participantId]);
-    }
-  }
-
-  return (
-    <div className="space-y-1.5" data-testid="mention-picker">
-      <p className="flex items-center gap-1 text-xs font-medium text-ink-muted">
-        <AtSign className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>{label}</span>
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {members.map((member) => {
-          const isSelected = selectedSet.has(member.participantId);
-          return (
-            <Button
-              key={member.participantId}
-              type="button"
-              size="sm"
-              variant={isSelected ? "primary" : "secondary"}
-              aria-pressed={isSelected}
-              disabled={disabled}
-              className="h-7 px-2 text-xs"
-              onClick={() => toggleMember(member.participantId)}
-            >
-              @{member.displayName}
-            </Button>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 interface ArtefactAttachmentPickerProps {
@@ -342,6 +287,7 @@ interface MessageCardProps {
   readonly view: WorkspaceShellView;
   readonly message: WebConversationMessage;
   readonly members: readonly ActiveMemberOption[];
+  readonly activeThreadRootId?: string | null;
   readonly inThreadView?: boolean | undefined;
   readonly onOpenThread?: ((rootMessageId: string) => void) | undefined;
   readonly onOpenRevisions: (messageId: string) => void;
@@ -353,6 +299,7 @@ export function MessageCard({
   view,
   message,
   members,
+  activeThreadRootId = null,
   inThreadView = false,
   onOpenThread,
   onOpenRevisions,
@@ -372,7 +319,7 @@ export function MessageCard({
   const [isEditing, setIsEditing] = React.useState(false);
   const [editText, setEditText] = React.useState("");
   const [editMentions, setEditMentions] = React.useState<readonly string[]>([]);
-  const [editMentionsDirty, setEditMentionsDirty] = React.useState(false);
+
   const [editOriginalBlocks, setEditOriginalBlocks] = React.useState<
     | readonly [
         { readonly type: "text"; readonly text: string },
@@ -389,7 +336,7 @@ export function MessageCard({
 
   React.useEffect(() => {
     setIsEditing(false);
-    setEditMentionsDirty(false);
+
     setEditOriginalBlocks(null);
     setEditExpectedRevision(null);
     setConfirmingDelete(false);
@@ -407,7 +354,7 @@ export function MessageCard({
     const [firstText, ...restText] = textBlocks;
     setEditText(textBlocks.map((block) => block.text).join("\n"));
     setEditMentions(selectExplicitEditMentions(message.mentions));
-    setEditMentionsDirty(false);
+
     setEditOriginalBlocks(
       firstText === undefined ? null : [firstText, ...restText],
     );
@@ -447,7 +394,7 @@ export function MessageCard({
               messageId: message.id,
               blocks: builtBlocks.blocks,
               expectedRevision: editExpectedRevision ?? message.revisionCount,
-              mentionsDirty: editMentionsDirty,
+              mentionsDirty: false,
               explicitMentionIds: editMentions,
             }),
           ),
@@ -530,6 +477,11 @@ export function MessageCard({
     }
   }
 
+  const segments = message.status === "live" ? segmentMessageText(message) : [];
+  const chips =
+    message.status === "live"
+      ? unlinkedMentionChips(message.mentions, segments)
+      : [];
   const threadTargetId =
     message.threadRootMessageId !== null
       ? message.threadRootMessageId
@@ -545,7 +497,10 @@ export function MessageCard({
       data-message-id={message.id}
       data-sequence={message.sequence}
       data-status={message.status}
-      className="rounded-xl border border-edge bg-surface p-4 shadow-xs"
+      aria-current={
+        !inThreadView && message.id === activeThreadRootId ? "true" : undefined
+      }
+      className="border-b border-edge px-3 py-3 hover:bg-surface-subtle aria-current:rounded-lg aria-current:border-l-2 aria-current:border-l-accent aria-current:bg-surface-subtle"
     >
       <div className="flex items-start gap-3">
         <Avatar className="mt-0.5 h-8 w-8">
@@ -559,7 +514,9 @@ export function MessageCard({
               {message.senderDisplayName}
             </span>
             <span className="font-mono text-xs text-ink-muted">
-              #{message.sequence}
+              {message.senderHandle
+                ? "@" + message.senderHandle
+                : "@Former Member"}
             </span>
             <time
               dateTime={message.postedAt}
@@ -590,22 +547,12 @@ export function MessageCard({
               className="mt-2 space-y-2.5"
             >
               <Label htmlFor={`edit-message-${message.id}`}>Edit message</Label>
-              <Textarea
-                id={`edit-message-${message.id}`}
-                rows={3}
-                value={editText}
-                onChange={(e) => setEditText(e.target.value)}
-                disabled={busy}
-              />
-              <MentionPicker
+              <MessageComposer
+                id={"edit-message-" + message.id}
                 members={members}
-                selectedIds={editMentions}
+                value={editText}
+                onChange={setEditText}
                 disabled={busy}
-                onChange={(nextIds) => {
-                  setEditMentions(nextIds);
-                  setEditMentionsDirty(true);
-                }}
-                label="Mentions on edited message"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -623,7 +570,7 @@ export function MessageCard({
                   disabled={busy}
                   onClick={() => {
                     setIsEditing(false);
-                    setEditMentionsDirty(false);
+
                     setEditExpectedRevision(null);
                     setActionError(null);
                   }}
@@ -634,17 +581,32 @@ export function MessageCard({
             </form>
           ) : (
             <>
-              <div className="mt-1.5 space-y-1 text-sm leading-relaxed text-ink-secondary">
+              <div
+                data-testid={
+                  inThreadView ? "thread-message-body" : "message-body"
+                }
+                className={
+                  inThreadView
+                    ? "mt-1 text-sm text-ink-secondary"
+                    : "mt-1 text-sm font-medium text-ink [&>p]:line-clamp-3"
+                }
+              >
                 {message.blocks.map((block, index) =>
-                  renderMessageBlock(workspaceSlug, message.id, block, index),
+                  renderMessageBlock(
+                    workspaceSlug,
+                    message.id,
+                    block,
+                    index,
+                    segments,
+                  ),
                 )}
               </div>
-              {message.mentions.length > 0 ? (
+              {chips.length > 0 ? (
                 <div
                   className="mt-2 flex flex-wrap gap-1.5"
                   aria-label="Mentioned participants"
                 >
-                  {message.mentions.map((mention) => (
+                  {chips.map((mention) => (
                     <Badge
                       key={mention.participantId}
                       tone={
@@ -662,6 +624,15 @@ export function MessageCard({
             </>
           )}
 
+          {!inThreadView && message.latestReply ? (
+            <p
+              data-testid="latest-reply"
+              className="mt-1 truncate text-sm text-ink-muted"
+            >
+              {message.latestReply.senderDisplayName} ·{" "}
+              {message.latestReply.snippet}
+            </p>
+          ) : null}
           {actionError !== null ? (
             <div className="mt-2">
               <Alert tone="danger">
@@ -677,7 +648,7 @@ export function MessageCard({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-7 px-2 text-xs"
+                  className="h-7 rounded-full bg-surface-subtle px-2 text-xs"
                   onClick={() => onOpenThread(threadTargetId)}
                 >
                   <MessageSquareText
@@ -773,6 +744,7 @@ interface MessageFeedProps {
   readonly view: WorkspaceShellView;
   readonly activeLabel: string;
   readonly members: readonly ActiveMemberOption[];
+  readonly activeThreadRootId?: string | null;
   readonly onOpenThread: (rootMessageId: string) => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
@@ -783,10 +755,59 @@ export function MessageFeed({
   view,
   activeLabel,
   members,
+  activeThreadRootId = null,
   onOpenThread,
   onOpenRevisions,
   onMutated,
 }: MessageFeedProps): React.JSX.Element {
+  const conversation = view.messages[0]?.conversationId ?? "";
+  const [guard] = React.useState(createLatestRequestGuard);
+  const [older, setOlder] = React.useState<readonly WebConversationMessage[]>(
+    [],
+  );
+  const [before, setBefore] = React.useState(() =>
+    bindCursor(conversation, view.nextBeforeSequence),
+  );
+  const [error, setError] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  React.useEffect(() => () => guard.cancel(), [guard, conversation]);
+  const cursor =
+    resolveCursorForFilter(before, conversation) ??
+    (older.length ? null : view.nextBeforeSequence);
+  async function loadOlder() {
+    if (!cursor) return;
+    const ticket = guard.begin();
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(
+        "/api/workspaces/" +
+          workspaceSlug +
+          "/messages?" +
+          new URLSearchParams({
+            conversationId: conversation,
+            beforeSequence: cursor,
+            limit: "50",
+          }),
+        { signal: ticket.signal },
+      );
+      const raw = await readJsonSafe(response);
+      if (!ticket.isLatest()) return;
+      const page = parseListMessagesResponse(raw);
+      if (!response.ok || !page) {
+        setError(readApiError(raw, "Unable to load older threads."));
+        return;
+      }
+      setOlder((items) =>
+        mergePaginatedItems(page.messages, items, (item) => item.id),
+      );
+      setBefore(bindCursor(conversation, page.nextBeforeSequence));
+    } catch {
+      if (ticket.isLatest()) setError("Unable to load older threads.");
+    } finally {
+      if (ticket.isLatest()) setLoading(false);
+    }
+  }
   if (view.messages.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
@@ -802,19 +823,39 @@ export function MessageFeed({
   }
 
   return (
-    <ol aria-label="Conversation messages" className="space-y-3">
-      {view.messages.map((message) => (
-        <MessageCard
-          key={message.id}
-          workspaceSlug={workspaceSlug}
-          view={view}
-          message={message}
-          members={members}
-          onOpenThread={onOpenThread}
-          onOpenRevisions={onOpenRevisions}
-          onMutated={onMutated}
-        />
-      ))}
-    </ol>
+    <>
+      {error ? <p role="alert">{error}</p> : null}
+      {cursor ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={loading}
+          onClick={() => void loadOlder()}
+        >
+          Load older threads
+        </Button>
+      ) : null}
+      <ol
+        data-testid="message-feed"
+        aria-label="Conversation messages"
+        className="space-y-1"
+      >
+        {mergePaginatedItems(older, view.messages, (item) => item.id).map(
+          (message) => (
+            <MessageCard
+              key={message.id}
+              workspaceSlug={workspaceSlug}
+              view={view}
+              message={message}
+              members={members}
+              activeThreadRootId={activeThreadRootId}
+              onOpenThread={onOpenThread}
+              onOpenRevisions={onOpenRevisions}
+              onMutated={onMutated}
+            />
+          ),
+        )}
+      </ol>
+    </>
   );
 }

@@ -3,13 +3,14 @@ import { WorkspaceShellClient } from "../../../../../components/workspace-shell-
 import { WorkspaceUnavailable } from "../../../../../components/workspace-unavailable";
 import {
   CHANNEL_SLUG_PATTERN,
-  sanitizeReturnUrl,
+  workspaceTarget,
 } from "../../../../../lib/return-url";
 import { loadWorkspaceShell } from "../../../../../lib/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
 interface ChannelPageProps {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
   readonly params: Promise<{
     readonly workspaceSlug: string;
     readonly channelSlug: string;
@@ -18,6 +19,7 @@ interface ChannelPageProps {
 
 export default async function WorkspaceChannelPage({
   params,
+  searchParams,
 }: ChannelPageProps) {
   const { workspaceSlug, channelSlug } = await params;
 
@@ -27,7 +29,7 @@ export default async function WorkspaceChannelPage({
 
   const outcome = await loadWorkspaceShell(
     workspaceSlug,
-    { channelSlug },
+    { channelSlug, messageLimit: 50 },
     { allowFallback: false },
   );
 
@@ -44,8 +46,9 @@ export default async function WorkspaceChannelPage({
       );
     }
     case "unauthenticated": {
-      const nextTarget = sanitizeReturnUrl(
+      const nextTarget = workspaceTarget(
         `/w/${workspaceSlug}/channels/${channelSlug}`,
+        await searchParams,
       );
       redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
     }

@@ -1,27 +1,15 @@
 "use client";
 
-import type { WorkspaceShellDirectMessageDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Avatar,
-  AvatarFallback,
   Badge,
   Button,
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
   Label,
   ScrollArea,
-  ShellFrame,
   ShellHeader,
   ShellMain,
-  ShellSidebar,
   Tabs,
   TabsList,
   TabsPanel,
@@ -29,24 +17,9 @@ import {
   Textarea,
 } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CheckCheck,
-  ClipboardCheck,
-  FileArchive,
-  Hash,
-  Info,
-  Lock,
-  LogOut,
-  MessageCircle,
-  Package,
-  Plug,
-  RotateCcw,
-  Send,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { CheckCheck, RotateCcw, Send } from "lucide-react";
+import { MessageComposer } from "./message-composer";
+import { useSearchParams, useRouter } from "next/navigation";
 import * as React from "react";
 import {
   filterAttachableCleanArtefacts,
@@ -58,6 +31,10 @@ import {
   toRetrySendInput,
   type PendingSubmission,
 } from "../lib/pending-send";
+import { conversationViews, UUID_PATTERN } from "../lib/return-url";
+import { RequestsPanel } from "./m4-requests-client";
+import { KnowledgePanel } from "./knowledge-client";
+import { MemoryPanel } from "./memory-client";
 import { readApiError } from "../lib/shared";
 import {
   activeConversationIdOf,
@@ -73,50 +50,23 @@ import {
   ChannelInstructionsPanel,
   ConversationMembersPanel,
 } from "./conversation-panels";
-import {
-  ArtefactAttachmentPicker,
-  MentionPicker,
-  MessageFeed,
-  type ActiveMemberOption,
-} from "./message-feed";
+import { ArtefactAttachmentPicker, MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { usePendingSend } from "./providers";
 import { SearchDialog } from "./search-dialog";
 import { ThreadDrawer } from "./thread-drawer";
-import { useWorkspaceRealtime } from "./use-workspace-realtime";
 import {
-  ChannelSettingsDialog,
-  CreateChannelDialog,
-  NewDirectMessageDialog,
-  WorkspaceInvitesDialog,
-  WorkspaceSwitcherDialog,
-} from "./workspace-dialogs";
+  formatDirectMessageLabel,
+  useWorkspaceEvent,
+  useWorkspaceChrome,
+} from "./workspace-chrome";
+import { ChannelSettingsDialog } from "./workspace-dialogs";
 
 export type WorkspaceShellRouteKind = "channel" | "dm" | "empty";
 
 interface WorkspaceShellClientProps {
   readonly initialView: WorkspaceShellView;
   readonly routeKind?: WorkspaceShellRouteKind | undefined;
-}
-
-function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "N";
-  const second = parts[1]?.[0] ?? parts[0]?.[1] ?? "";
-  return `${first}${second}`.toUpperCase();
-}
-
-function formatDirectMessageLabel(
-  dm: WorkspaceShellDirectMessageDto,
-  viewerParticipantId: string,
-): string {
-  const others = dm.participants.filter(
-    (member) => member.participantId !== viewerParticipantId,
-  );
-  if (others.length === 0) {
-    return dm.participants.map((member) => member.displayName).join(", ");
-  }
-  return others.map((member) => member.displayName).join(", ");
 }
 
 export function WorkspaceShellClient({
@@ -140,11 +90,11 @@ export function WorkspaceShellClient({
         ? `ch:${targetConversationId ?? "none"}:${targetChannelSlug ?? "none"}`
         : "empty";
 
-  const [signingOut, setSigningOut] = React.useState(false);
+  const chrome = useWorkspaceChrome();
 
   const shellQuery = useQuery<WorkspaceShellView>({
     queryKey: ["workspace-shell", workspaceSlug, queryTargetKey],
-    enabled: !signingOut,
+    enabled: chrome.status === "ready" && chrome.realtimeStatus !== "revoked",
     queryFn: async ({ signal }) => {
       const url = new URL(
         `/api/workspaces/${encodeURIComponent(workspaceSlug)}/shell`,
@@ -225,13 +175,10 @@ export function WorkspaceShellClient({
 
   const { pendingSend, setPendingSend, clearAllPending } =
     usePendingSend(workspaceSlug);
-  const [activeTab, setActiveTab] = React.useState<
-    "messages" | "members" | "instructions"
-  >("messages");
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] =
+    React.useState<(typeof conversationViews)[number]>("threads");
   const [draftText, setDraftText] = React.useState("");
-  const [selectedMentionIds, setSelectedMentionIds] = React.useState<
-    readonly string[]
-  >([]);
   const [selectedArtefactVersionIds, setSelectedArtefactVersionIds] =
     React.useState<readonly string[]>([]);
 
@@ -239,7 +186,10 @@ export function WorkspaceShellClient({
     readonly AttachableArtefactOption[]
   >({
     queryKey: ["conversation-artefacts", workspaceSlug, activeConvId],
-    enabled: !signingOut && activeConvId !== null,
+    enabled:
+      chrome.status === "ready" &&
+      chrome.realtimeStatus !== "revoked" &&
+      activeConvId !== null,
     queryFn: async ({ signal }) => {
       if (activeConvId === null) return [];
       const url = new URL(
@@ -315,21 +265,9 @@ export function WorkspaceShellClient({
   const markReadAbortRef = React.useRef<AbortController | null>(null);
   const markReadSeqRef = React.useRef(0);
   const [composerError, setComposerError] = React.useState<string | null>(null);
-  const [joinError, setJoinError] = React.useState<string | null>(null);
-  const [joiningChannelId, setJoiningChannelId] = React.useState<string | null>(
-    null,
-  );
   const [isSending, setIsSending] = React.useState(false);
 
-  const activeMemberOptions: readonly ActiveMemberOption[] = React.useMemo(
-    () =>
-      (activeConversation?.members ?? []).map((member) => ({
-        participantId: member.participantId,
-        displayName: member.displayName,
-      })),
-    [activeConversation],
-  );
-
+  const activeMemberOptions = activeConversation?.members ?? [];
   const activeUnreadCount =
     activeChannel !== null
       ? activeChannel.unreadCount
@@ -362,7 +300,7 @@ export function WorkspaceShellClient({
 
   React.useEffect(() => {
     if (activeChannel === null && activeTab === "instructions") {
-      setActiveTab("messages");
+      setActiveTab("threads");
     }
   }, [activeChannel, activeTab]);
 
@@ -373,17 +311,20 @@ export function WorkspaceShellClient({
     setActiveThreadTargetMessageId(null);
     setLoadedThreadSequences([]);
     setRevisionsMessageId(null);
-    setSelectedMentionIds([]);
+
     setSelectedArtefactVersionIds([]);
     setMarkingRead(false);
     setMarkReadError(null);
     if (typeof window !== "undefined") {
-      const searchParams = new URLSearchParams(window.location.search);
+      setActiveTab(
+        conversationViews.find((item) => item === searchParams.get("view")) ??
+          "threads",
+      );
       const threadParam = searchParams.get("thread");
       const messageParam = searchParams.get("message");
-      if (threadParam !== null && threadParam.trim() !== "") {
+      if (threadParam !== null && UUID_PATTERN.test(threadParam)) {
         setActiveThreadRootId(threadParam.trim());
-        if (messageParam !== null && messageParam.trim() !== "") {
+        if (messageParam !== null && UUID_PATTERN.test(messageParam)) {
           setActiveThreadTargetMessageId(messageParam.trim());
         }
       }
@@ -392,7 +333,7 @@ export function WorkspaceShellClient({
       markReadSeqRef.current += 1;
       markReadAbortRef.current?.abort();
     };
-  }, [activeConvId]);
+  }, [activeConvId, searchParams]);
 
   async function refreshShell(): Promise<void> {
     setThreadRefreshTick((tick) => tick + 1);
@@ -405,46 +346,22 @@ export function WorkspaceShellClient({
     }
   }
 
-  const realtime = useWorkspaceRealtime({
-    workspaceSlug,
-    enabled: !signingOut,
-    activeConversationId: activeConvId,
-    activeThreadRootId,
-    revisionsMessageId,
-    onRefreshShell: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ["workspace-shell", workspaceSlug],
-      });
+  useWorkspaceEvent(
+    ["thread", "revisions", "artefacts"],
+    (intents) => {
+      if (intents.has("thread")) setThreadRefreshTick((tick) => tick + 1);
+      if (intents.has("revisions")) setRevisionsRefreshTick((tick) => tick + 1);
+      if (intents.has("artefacts"))
+        void queryClient.invalidateQueries({
+          queryKey: ["conversation-artefacts", workspaceSlug],
+        });
     },
-    onRefreshRouter: () => {
-      if (isStaleChannelRoute) {
-        return;
-      }
-      router.refresh();
+    {
+      conversationId: activeConvId,
+      threadRootMessageId: activeThreadRootId,
+      messageId: revisionsMessageId,
     },
-    onRefreshThread: () => {
-      setThreadRefreshTick((tick) => tick + 1);
-    },
-    onRefreshRevisions: () => {
-      setRevisionsRefreshTick((tick) => tick + 1);
-    },
-    onRefreshArtefacts: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ["conversation-artefacts", workspaceSlug],
-      });
-    },
-    onRevoked: () => {
-      void queryClient.cancelQueries({
-        queryKey: ["workspace-shell", workspaceSlug],
-      });
-    },
-    onUnauthorized: () => {
-      clearAllPending();
-      queryClient.clear();
-      window.location.assign("/login");
-    },
-  });
-
+  );
   async function handleMarkActiveRead(): Promise<void> {
     if (
       activeConvId === null ||
@@ -515,7 +432,7 @@ export function WorkspaceShellClient({
     const targetMessageId =
       hit.threadRootMessageId !== null ? hit.messageId : null;
     if (hit.conversationId === activeConvId) {
-      setActiveTab("messages");
+      setActiveTab("threads");
       setActiveThreadRootId(targetThreadRootId);
       setActiveThreadTargetMessageId(targetMessageId);
       return;
@@ -533,47 +450,6 @@ export function WorkspaceShellClient({
       router.push(
         `/w/${encodeURIComponent(workspaceSlug)}/dm/${encodeURIComponent(hit.conversationId)}${threadQuery}`,
       );
-    }
-  }
-
-  async function handleJoinPublicChannel(
-    conversationId: string,
-    slug: string,
-  ): Promise<void> {
-    setJoiningChannelId(conversationId);
-    setJoinError(null);
-    try {
-      const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/channels/join`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json",
-          },
-          body: JSON.stringify({ conversationId }),
-        },
-      );
-      let payload: unknown;
-      try {
-        payload = await response.json();
-      } catch {
-        payload = undefined;
-      }
-      if (!response.ok) {
-        setJoinError(readApiError(payload, "Unable to join channel."));
-        return;
-      }
-      await queryClient.invalidateQueries({
-        queryKey: ["workspace-shell", workspaceSlug],
-      });
-      router.push(
-        `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(slug)}`,
-      );
-    } catch {
-      setJoinError("Network error while joining channel.");
-    } finally {
-      setJoiningChannelId(null);
     }
   }
 
@@ -647,14 +523,14 @@ export function WorkspaceShellClient({
     event?.preventDefault();
     if (isSending || pendingSend !== null || !conversationReady) return;
     const key = crypto.randomUUID();
-    const composed = composeShellMessage(view, draftText, key, {
-      ...(selectedMentionIds.length > 0
-        ? { mentionParticipantIds: selectedMentionIds }
-        : {}),
-      ...(selectedArtefactVersionIds.length > 0
+    const composed = composeShellMessage(
+      view,
+      draftText,
+      key,
+      selectedArtefactVersionIds.length
         ? { artefactVersionIds: selectedArtefactVersionIds }
-        : {}),
-    });
+        : {},
+    );
     if (!composed.ok) {
       setComposerError(composed.reason);
       return;
@@ -673,900 +549,488 @@ export function WorkspaceShellClient({
         : {}),
     });
     setDraftText("");
-    setSelectedMentionIds([]);
+
     setSelectedArtefactVersionIds([]);
     await postSubmission(submission);
   }
 
-  async function handleSignOut(): Promise<void> {
-    realtime.abortNow();
-    setSigningOut(true);
-    try {
-      await queryClient.cancelQueries();
-      await fetch("/api/auth/logout", { method: "POST" });
-    } finally {
-      clearAllPending();
-      queryClient.removeQueries();
-      window.location.assign("/login");
-    }
-  }
-
-  const browseableChannels = view.discoverableChannels.filter(
-    (channel) => !channel.isMember,
-  );
-
   return (
-    <ShellFrame>
-      <ShellSidebar>
-        <div className="flex items-center justify-between gap-2 border-b border-sidebar-border px-4 py-3.5">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-sidebar-ink">
-              {view.workspace.name}
-            </p>
-            <p className="truncate font-mono text-xs text-sidebar-muted">
-              /{view.workspace.slug}
-            </p>
-          </div>
-          <div className="flex items-center gap-1">
-            {view.viewer.canManageWorkspace ? (
-              <WorkspaceInvitesDialog view={view} />
-            ) : null}
-
-            <WorkspaceSwitcherDialog view={view} />
-
-            <Dialog>
-              <DialogTrigger
-                aria-label="Workspace details"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
-              >
-                <Info className="h-4 w-4" aria-hidden="true" />
-              </DialogTrigger>
-              <DialogBackdrop />
-              <DialogContent>
-                <DialogTitle>{view.workspace.name}</DialogTitle>
-                <DialogDescription>
-                  Tenant-isolated Nech workspace routed through the API with
-                  PostgreSQL row-level security.
-                </DialogDescription>
-                <dl className="mt-4 space-y-2 rounded-lg border border-edge bg-surface-subtle p-3 text-xs">
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-ink-muted">Slug</dt>
-                    <dd className="font-mono font-medium text-ink">
-                      {view.workspace.slug}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-ink-muted">Participant</dt>
-                    <dd className="font-medium text-ink">
-                      {view.viewer.displayName} ({view.viewer.role})
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-ink-muted">Joined channels</dt>
-                    <dd className="font-medium text-ink">
-                      {view.channels.length}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-ink-muted">Direct messages</dt>
-                    <dd className="font-medium text-ink">
-                      {view.directMessages.length}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="mt-5 flex justify-end">
-                  <DialogClose>Close</DialogClose>
-                </div>
-              </DialogContent>
-            </Dialog>
-          </div>
-        </div>
-
-        <nav
-          aria-label="Workspace navigation"
-          className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
-        >
-          <div>
-            <div className="flex items-center justify-between px-2 pb-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                Channels
-              </p>
-              {view.viewer.canCreateChannel ? (
-                <CreateChannelDialog
-                  view={view}
-                  onCreated={(createdSlug) => {
-                    void queryClient.invalidateQueries({
-                      queryKey: ["workspace-shell", workspaceSlug],
-                    });
-                    router.push(
-                      `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(createdSlug)}`,
-                    );
-                  }}
-                />
-              ) : null}
-            </div>
-
-            {view.channels.length === 0 ? (
-              <p className="px-2 text-xs text-sidebar-muted">
-                No joined channels yet.
-              </p>
-            ) : (
-              <ul className="space-y-1">
-                {view.channels.map((channel) => {
-                  const isActive =
-                    activeChannel?.conversationId === channel.conversationId;
-                  return (
-                    <li key={channel.conversationId}>
-                      <Button
-                        variant="sidebar"
-                        size="sm"
-                        data-active={isActive ? "true" : "false"}
-                        aria-current={isActive ? "page" : undefined}
-                        render={
-                          <Link
-                            href={`/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(channel.slug)}`}
-                          />
-                        }
-                        className="justify-between px-2.5"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          {channel.kind === "private_channel" ? (
-                            <Lock
-                              className="h-3.5 w-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Hash
-                              className="h-3.5 w-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="truncate">{channel.slug}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          {channel.unreadCount > 0 ? (
-                            <Badge
-                              tone="accent"
-                              data-testid="unread-badge"
-                              data-conversation-id={channel.conversationId}
-                            >
-                              {channel.unreadCount}
-                              {channel.unreadMentionCount > 0
-                                ? ` (@${channel.unreadMentionCount})`
-                                : ""}
-                            </Badge>
-                          ) : null}
-                          <Badge tone="sidebar">
-                            {channel.archivedAt !== null
-                              ? "arch"
-                              : channel.lastSequence}
-                          </Badge>
-                        </span>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          {browseableChannels.length > 0 ? (
-            <div>
-              <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                Browse public channels
-              </p>
-              {joinError !== null ? (
-                <p className="px-2 pb-2 text-xs text-danger">{joinError}</p>
-              ) : null}
-              <ul className="space-y-1">
-                {browseableChannels.map((channel) => (
-                  <li
-                    key={channel.conversationId}
-                    className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs text-sidebar-muted"
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <Hash
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{channel.slug}</span>
-                    </span>
-                    {channel.canJoin ? (
-                      <Button
-                        type="button"
-                        variant="sidebar"
-                        size="sm"
-                        className="h-6 w-auto px-2 text-xs"
-                        disabled={joiningChannelId === channel.conversationId}
-                        onClick={() =>
-                          void handleJoinPublicChannel(
-                            channel.conversationId,
-                            channel.slug,
-                          )
-                        }
-                      >
-                        {joiningChannelId === channel.conversationId
-                          ? "Joining..."
-                          : "Join"}
-                      </Button>
-                    ) : (
-                      <Badge tone="sidebar">Blocked</Badge>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          <div>
-            <div className="flex items-center justify-between px-2 pb-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                Direct messages
-              </p>
-              {view.viewer.canCreateDm ? (
-                <NewDirectMessageDialog
-                  view={view}
-                  onOpened={(conversationId) => {
-                    void queryClient.invalidateQueries({
-                      queryKey: ["workspace-shell", workspaceSlug],
-                    });
-                    router.push(
-                      `/w/${encodeURIComponent(workspaceSlug)}/dm/${encodeURIComponent(conversationId)}`,
-                    );
-                  }}
-                />
-              ) : null}
-            </div>
-
-            {view.directMessages.length === 0 ? (
-              <p className="px-2 text-xs text-sidebar-muted">
-                No direct messages yet.
-              </p>
-            ) : (
-              <ul className="space-y-1">
-                {view.directMessages.map((dm) => {
-                  const isActive =
-                    activeDm?.conversationId === dm.conversationId;
-                  const label = formatDirectMessageLabel(
-                    dm,
-                    view.viewer.participantId,
-                  );
-                  return (
-                    <li key={dm.conversationId}>
-                      <Button
-                        variant="sidebar"
-                        size="sm"
-                        data-active={isActive ? "true" : "false"}
-                        aria-current={isActive ? "page" : undefined}
-                        render={
-                          <Link
-                            href={`/w/${encodeURIComponent(workspaceSlug)}/dm/${encodeURIComponent(dm.conversationId)}`}
-                          />
-                        }
-                        className="justify-between px-2.5"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          {dm.kind === "group_dm" ? (
-                            <Users
-                              className="h-3.5 w-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <MessageCircle
-                              className="h-3.5 w-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="truncate">{label}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          {dm.unreadCount > 0 ? (
-                            <Badge
-                              tone="accent"
-                              data-testid="unread-badge"
-                              data-conversation-id={dm.conversationId}
-                            >
-                              {dm.unreadCount}
-                              {dm.unreadMentionCount > 0
-                                ? ` (@${dm.unreadMentionCount})`
-                                : ""}
-                            </Badge>
-                          ) : null}
-                          <Badge tone="sidebar">{dm.lastSequence}</Badge>
-                        </span>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          <div>
-            <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-              Workflows
-            </p>
-            <ul className="space-y-1">
-              <li>
-                <Button
-                  variant="sidebar"
-                  size="sm"
-                  render={
-                    <Link
-                      href={`/w/${encodeURIComponent(workspaceSlug)}/requests`}
-                    />
-                  }
-                  className="justify-start px-2.5"
-                >
-                  <ClipboardCheck
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">Requests</span>
-                </Button>
-              </li>
-              <li>
-                <Button
-                  variant="sidebar"
-                  size="sm"
-                  render={
-                    <Link
-                      href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts`}
-                    />
-                  }
-                  className="justify-start px-2.5"
-                >
-                  <FileArchive
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">Artefacts</span>
-                </Button>
-              </li>
-              <li>
-                <Button
-                  variant="sidebar"
-                  size="sm"
-                  render={
-                    <Link
-                      href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs`}
-                    />
-                  }
-                  className="justify-start px-2.5"
-                >
-                  <Package
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">Handoffs</span>
-                </Button>
-              </li>
-            </ul>
-          </div>
-
-          {view.viewer.canManageWorkspace ? (
-            <div>
-              <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
-                Administration
-              </p>
-              <ul className="space-y-1">
-                <li>
-                  <Button
-                    variant="sidebar"
-                    size="sm"
-                    render={
-                      <Link
-                        href={`/w/${encodeURIComponent(workspaceSlug)}/connections`}
-                      />
-                    }
-                    className="justify-start px-2.5"
-                  >
-                    <Plug className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">Connections</span>
-                  </Button>
-                </li>
-              </ul>
-            </div>
-          ) : null}
-        </nav>
-
-        <div className="border-t border-sidebar-border p-3">
-          <div className="flex items-center justify-between gap-2 rounded-lg bg-sidebar-surface px-3 py-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Avatar className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink">
-                <AvatarFallback>
-                  {initialsFor(view.viewer.displayName)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-sidebar-ink">
-                  {view.viewer.displayName}
-                </p>
-                <p className="truncate text-[11px] text-sidebar-muted">
-                  {view.viewer.role}
-                </p>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Badge
-                tone="sidebar"
-                data-testid="realtime-status"
-                data-realtime-state={realtime.status}
-              >
-                {realtime.status === "connected"
-                  ? "Live"
-                  : realtime.status === "revoked"
-                    ? "Revoked"
-                    : realtime.status === "reconnecting"
-                      ? "Reconnecting"
-                      : realtime.status === "connecting"
-                        ? "Connecting"
-                        : "Offline"}
-              </Badge>
-              <Button
-                type="button"
-                variant="sidebar"
-                size="sm"
-                aria-label="Sign out"
-                onClick={() => void handleSignOut()}
-                disabled={signingOut}
-                className="w-auto px-2"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="sr-only">Sign out</span>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </ShellSidebar>
-
-      <ShellMain>
-        <ShellHeader>
-          <div className="min-w-0">
-            <div className="flex shrink-0 items-center gap-2">
-              <h1 className="truncate text-lg font-semibold text-ink">
-                {activeLabel}
-              </h1>
-              {activeChannel !== null ? (
-                <>
-                  <Badge
-                    tone={
-                      activeChannel.kind === "private_channel"
-                        ? "warning"
-                        : "neutral"
-                    }
-                  >
-                    {activeChannel.kind === "private_channel"
-                      ? "Private"
-                      : "Public"}
-                  </Badge>
-                  {activeIsArchived ? (
-                    <Badge tone="warning">Archived</Badge>
-                  ) : null}
-                </>
-              ) : activeDm !== null ? (
-                <Badge tone="neutral">
-                  {activeDm.kind === "group_dm" ? "Group DM" : "Direct message"}
-                </Badge>
-              ) : null}
-            </div>
-            {activeChannel !== null && activeChannel.purpose !== "" ? (
-              <p className="truncate text-xs text-ink-muted">
-                {activeChannel.purpose}
-              </p>
-            ) : null}
-          </div>
-
+    <ShellMain className="relative md:h-dvh md:min-h-0 md:overflow-hidden">
+      <ShellHeader className="flex-wrap">
+        <div className="min-w-0">
           <div className="flex shrink-0 items-center gap-2">
-            <SearchDialog
+            <h1 className="truncate text-lg font-semibold text-ink">
+              {activeLabel}
+            </h1>
+            {activeChannel !== null ? (
+              <>
+                <Badge
+                  tone={
+                    activeChannel.kind === "private_channel"
+                      ? "warning"
+                      : "neutral"
+                  }
+                >
+                  {activeChannel.kind === "private_channel"
+                    ? "Private"
+                    : "Public"}
+                </Badge>
+                {activeIsArchived ? (
+                  <Badge tone="warning">Archived</Badge>
+                ) : null}
+              </>
+            ) : activeDm !== null ? (
+              <Badge tone="neutral">
+                {activeDm.kind === "group_dm" ? "Group DM" : "Direct message"}
+              </Badge>
+            ) : null}
+          </div>
+          {activeChannel !== null && activeChannel.purpose !== "" ? (
+            <p className="truncate text-xs text-ink-muted">
+              {activeChannel.purpose}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <SearchDialog
+            workspaceSlug={workspaceSlug}
+            activeConversationId={activeConvId}
+            activeConversationLabel={activeLabel}
+            onSelectHit={handleSelectSearchHit}
+          />
+          {canMarkLoadedRead ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-testid="mark-read-button"
+              disabled={markingRead}
+              onClick={() => void handleMarkActiveRead()}
+            >
+              <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {markingRead
+                  ? "Marking..."
+                  : `Mark as read (${activeUnreadCount})`}
+              </span>
+            </Button>
+          ) : null}
+          {canManageActiveChannel && activeChannel !== null ? (
+            <ChannelSettingsDialog
               workspaceSlug={workspaceSlug}
-              activeConversationId={activeConvId}
-              activeConversationLabel={activeLabel}
-              onSelectHit={handleSelectSearchHit}
+              channel={activeChannel}
+              onUpdated={(nextSlug) => {
+                void queryClient.invalidateQueries({
+                  queryKey: ["workspace-shell", workspaceSlug],
+                });
+                if (nextSlug !== activeChannel.slug || isStaleChannelRoute) {
+                  router.push(
+                    `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(nextSlug)}`,
+                  );
+                } else {
+                  router.refresh();
+                }
+              }}
+              onArchived={() => {
+                void refreshShell();
+              }}
             />
-            {canMarkLoadedRead ? (
+          ) : null}
+          <Button
+            aria-label="Refresh"
+            variant="ghost"
+            size="sm"
+            onClick={() => void refreshShell()}
+          >
+            <RotateCcw className="size-4" aria-hidden />
+          </Button>
+          {activeConversation ? (
+            <Button
+              size="sm"
+              disabled={activeIsArchived}
+              onClick={() => {
+                setActiveTab("threads");
+                requestAnimationFrame(() =>
+                  document.getElementById("channel-message-input")?.focus(),
+                );
+              }}
+            >
+              + New thread
+            </Button>
+          ) : null}
+        </div>
+      </ShellHeader>
+
+      {shellQuery.isError ? (
+        <div className="p-5">
+          <Alert tone="danger">
+            <AlertTitle>Unable to refresh conversation</AlertTitle>
+            <AlertDescription>
+              {shellQuery.error instanceof Error
+                ? shellQuery.error.message
+                : "Conversation request failed."}
+            </AlertDescription>
+            <div className="mt-3">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                data-testid="mark-read-button"
-                disabled={markingRead}
-                onClick={() => void handleMarkActiveRead()}
+                onClick={() => void shellQuery.refetch()}
               >
-                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {markingRead
-                    ? "Marking..."
-                    : `Mark as read (${activeUnreadCount})`}
-                </span>
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry</span>
               </Button>
-            ) : null}
-            {canManageActiveChannel && activeChannel !== null ? (
-              <ChannelSettingsDialog
-                workspaceSlug={workspaceSlug}
-                channel={activeChannel}
-                onUpdated={(nextSlug) => {
-                  void queryClient.invalidateQueries({
-                    queryKey: ["workspace-shell", workspaceSlug],
-                  });
-                  if (nextSlug !== activeChannel.slug || isStaleChannelRoute) {
-                    router.push(
-                      `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(nextSlug)}`,
-                    );
-                  } else {
-                    router.refresh();
-                  }
-                }}
-                onArchived={() => {
-                  void refreshShell();
-                }}
-              />
-            ) : null}
-            <Badge tone="success" className="hidden sm:inline-flex">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>RLS active</span>
-            </Badge>
-          </div>
-        </ShellHeader>
-
-        {realtime.status === "revoked" ? (
-          <div className="px-6 pt-4" data-testid="realtime-revoked-alert">
-            <Alert tone="danger">
-              <AlertTitle>Realtime access revoked</AlertTitle>
-              <AlertDescription>
-                Your workspace session no longer has live stream access. Sign in
-                again or contact a workspace owner.
-              </AlertDescription>
-            </Alert>
-          </div>
-        ) : null}
-
-        {shellQuery.isError ? (
-          <div className="p-5">
-            <Alert tone="danger">
-              <AlertTitle>Unable to refresh conversation</AlertTitle>
-              <AlertDescription>
-                {shellQuery.error instanceof Error
-                  ? shellQuery.error.message
-                  : "Conversation request failed."}
-              </AlertDescription>
-              <div className="mt-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void shellQuery.refetch()}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Retry</span>
-                </Button>
-              </div>
-            </Alert>
-          </div>
-        ) : null}
-
-        {activeConversation !== null ? (
-          <Tabs
-            value={activeTab}
-            onValueChange={(nextVal) => {
-              if (
-                nextVal === "messages" ||
-                nextVal === "members" ||
-                nextVal === "instructions"
-              ) {
-                setActiveTab(nextVal);
-              }
-            }}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <div className="border-b border-edge bg-surface px-6 py-2">
-              <TabsList aria-label="Conversation views">
-                <TabsTab
-                  value="messages"
-                  className="flex-none whitespace-nowrap"
-                >
-                  Messages
-                </TabsTab>
-                <TabsTab
-                  value="members"
-                  className="flex-none whitespace-nowrap"
-                >
-                  Members ({activeConversation.members.length})
-                </TabsTab>
-                {activeConversation.kind === "channel" ? (
-                  <TabsTab
-                    value="instructions"
-                    className="flex-none whitespace-nowrap"
-                  >
-                    Instructions
-                    {activeConversation.channel.instructionVersion > 0
-                      ? ` (v${activeConversation.channel.instructionVersion})`
-                      : ""}
-                  </TabsTab>
-                ) : null}
-              </TabsList>
             </div>
+          </Alert>
+        </div>
+      ) : null}
 
-            <TabsPanel
-              value="messages"
-              className="mt-0 flex min-h-0 flex-1 flex-row"
+      {activeConversation !== null ? (
+        <Tabs
+          value={activeTab}
+          onValueChange={(nextVal) => {
+            if (
+              nextVal === "threads" ||
+              nextVal === "tasks" ||
+              nextVal === "knowledge" ||
+              nextVal === "memory" ||
+              nextVal === "members" ||
+              nextVal === "instructions"
+            ) {
+              setActiveTab(nextVal);
+            }
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="overflow-x-auto border-b border-edge bg-surface px-4 py-1 shrink-0">
+            <TabsList
+              aria-label="Conversation views"
+              className="border-0 bg-transparent [&>*]:rounded-none [&>*]:border-b-2 [&>*]:border-transparent [&>*]:data-[selected]:border-accent"
             >
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <ScrollArea className="flex-1 px-6 py-5">
-                  {markReadError !== null ? (
-                    <div className="mb-4">
-                      <Alert tone="danger">
-                        <AlertDescription>{markReadError}</AlertDescription>
-                      </Alert>
-                    </div>
-                  ) : null}
+              <TabsTab value="threads" className="flex-none whitespace-nowrap">
+                Threads
+              </TabsTab>
+              <TabsTab value="tasks">Tasks</TabsTab>
+              <TabsTab value="knowledge">Knowledge</TabsTab>
+              <TabsTab value="memory">Memory</TabsTab>
+              <TabsTab value="members" className="flex-none whitespace-nowrap">
+                Members ({activeConversation.members.length})
+              </TabsTab>
+              {activeConversation.kind === "channel" ? (
+                <TabsTab
+                  value="instructions"
+                  className="flex-none whitespace-nowrap"
+                >
+                  Instructions
+                  {activeConversation.channel.instructionVersion > 0
+                    ? ` (v${activeConversation.channel.instructionVersion})`
+                    : ""}
+                </TabsTab>
+              ) : null}
+            </TabsList>
+          </div>
 
-                  {activeIsArchived ? (
-                    <div className="mb-4">
-                      <Alert tone="warning">
-                        <AlertTitle>This channel is archived</AlertTitle>
-                        <AlertDescription>
-                          Message and instruction history stays readable, but
-                          new posts are disabled.
-                        </AlertDescription>
-                      </Alert>
-                    </div>
-                  ) : null}
+          <TabsPanel
+            value="threads"
+            className="mt-0 flex min-h-0 flex-1 flex-row"
+          >
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <ScrollArea className="flex-1 px-6 py-5">
+                {markReadError !== null ? (
+                  <div className="mb-4">
+                    <Alert tone="danger">
+                      <AlertDescription>{markReadError}</AlertDescription>
+                    </Alert>
+                  </div>
+                ) : null}
 
-                  <MessageFeed
-                    workspaceSlug={workspaceSlug}
-                    view={view}
-                    activeLabel={activeLabel}
-                    members={activeMemberOptions}
-                    onOpenThread={(rootId) => {
-                      setActiveThreadRootId(rootId);
-                      setActiveThreadTargetMessageId(null);
-                    }}
-                    onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
-                    onMutated={refreshShell}
-                  />
-                </ScrollArea>
+                {activeIsArchived ? (
+                  <div className="mb-4">
+                    <Alert tone="warning">
+                      <AlertTitle>This channel is archived</AlertTitle>
+                      <AlertDescription>
+                        Message and instruction history stays readable, but new
+                        posts are disabled.
+                      </AlertDescription>
+                    </Alert>
+                  </div>
+                ) : null}
 
-                <footer className="border-t border-edge bg-surface px-6 py-4">
-                  {pendingSend !== null && pendingSend.errorMessage !== null ? (
-                    <div className="mb-3">
-                      <Alert tone="danger">
-                        <AlertTitle>
-                          Message to {pendingSend.channelSlug} not sent
-                        </AlertTitle>
-                        <AlertDescription>
-                          {pendingSend.errorMessage}
-                        </AlertDescription>
-                        <p className="mt-1 truncate text-xs text-ink-secondary">
-                          Queued text: &ldquo;{pendingSend.text}&rdquo;
-                        </p>
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            disabled={isSending}
-                            onClick={() => void postSubmission(pendingSend)}
-                          >
-                            <RotateCcw
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              {isSending
-                                ? "Retrying..."
-                                : `Retry send to ${pendingSend.channelSlug}`}
-                            </span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={isSending}
-                            onClick={() => setPendingSend(null)}
-                          >
-                            Discard
-                          </Button>
-                        </div>
-                      </Alert>
-                    </div>
-                  ) : null}
-
-                  {composerError !== null ? (
-                    <div className="mb-3">
-                      <Alert tone="warning">
-                        <AlertDescription>{composerError}</AlertDescription>
-                      </Alert>
-                    </div>
-                  ) : null}
-
-                  <form
-                    onSubmit={(e) => void handleSendMessage(e)}
-                    className="space-y-3"
-                  >
-                    <Label htmlFor="channel-message-input">
-                      Message {activeLabel}
-                    </Label>
-                    <Textarea
-                      id="channel-message-input"
-                      name="message"
-                      rows={3}
-                      placeholder={
-                        activeIsArchived
-                          ? "This channel is archived and read-only."
-                          : `Write a message in ${activeLabel}...`
-                      }
-                      value={draftText}
-                      onChange={(e) => {
-                        setDraftText(e.target.value);
-                        if (composerError !== null) setComposerError(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                          e.preventDefault();
-                          void handleSendMessage();
-                        }
-                      }}
-                      disabled={
-                        !view.viewer.canSend ||
-                        activeIsArchived ||
-                        !conversationReady ||
-                        pendingSend !== null ||
-                        isSending
-                      }
-                    />
-                    <MentionPicker
-                      members={activeMemberOptions}
-                      selectedIds={selectedMentionIds}
-                      disabled={
-                        !view.viewer.canSend ||
-                        activeIsArchived ||
-                        !conversationReady ||
-                        pendingSend !== null ||
-                        isSending
-                      }
-                      onChange={setSelectedMentionIds}
-                    />
-                    <ArtefactAttachmentPicker
-                      artefacts={attachableArtefacts}
-                      selectedVersionIds={selectedArtefactVersionIds}
-                      disabled={
-                        !view.viewer.canSend ||
-                        activeIsArchived ||
-                        !conversationReady ||
-                        pendingSend !== null ||
-                        isSending
-                      }
-                      onChange={setSelectedArtefactVersionIds}
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs text-ink-muted">
-                        {pendingSend !== null &&
-                        pendingSend.errorMessage !== null
-                          ? "Retry or discard the unsent message above before sending another."
-                          : "Press Cmd/Ctrl + Enter to send"}
-                      </p>
-                      <Button
-                        type="submit"
-                        variant="primary"
-                        disabled={
-                          !view.viewer.canSend ||
-                          activeIsArchived ||
-                          !conversationReady ||
-                          pendingSend !== null ||
-                          isSending ||
-                          draftText.trim() === ""
-                        }
-                      >
-                        <Send className="h-4 w-4" aria-hidden="true" />
-                        <span>{isSending ? "Sending..." : "Send message"}</span>
-                      </Button>
-                    </div>
-                  </form>
-                </footer>
-              </div>
-
-              {activeThreadRootId !== null && activeConvId !== null ? (
-                <ThreadDrawer
+                <MessageFeed
+                  key={activeConvId}
+                  activeThreadRootId={activeThreadRootId}
                   workspaceSlug={workspaceSlug}
                   view={view}
-                  conversationId={activeConvId}
-                  threadRootMessageId={activeThreadRootId}
-                  targetMessageId={activeThreadTargetMessageId}
-                  refreshTick={threadRefreshTick}
-                  isChannel={activeChannel !== null}
-                  isArchived={activeIsArchived}
+                  activeLabel={activeLabel}
                   members={activeMemberOptions}
-                  onClose={() => {
-                    setActiveThreadRootId(null);
+                  onOpenThread={(rootId) => {
+                    setActiveThreadRootId(rootId);
                     setActiveThreadTargetMessageId(null);
-                    setLoadedThreadSequences([]);
                   }}
-                  onLoadedSequencesChange={setLoadedThreadSequences}
                   onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
                   onMutated={refreshShell}
                 />
-              ) : null}
-            </TabsPanel>
+              </ScrollArea>
 
+              <footer className="border-t border-edge bg-surface px-6 py-4">
+                {pendingSend !== null && pendingSend.errorMessage !== null ? (
+                  <div className="mb-3">
+                    <Alert tone="danger">
+                      <AlertTitle>
+                        Message to {pendingSend.channelSlug} not sent
+                      </AlertTitle>
+                      <AlertDescription>
+                        {pendingSend.errorMessage}
+                      </AlertDescription>
+                      <p className="mt-1 truncate text-xs text-ink-secondary">
+                        Queued text: &ldquo;{pendingSend.text}&rdquo;
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={isSending}
+                          onClick={() => void postSubmission(pendingSend)}
+                        >
+                          <RotateCcw
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {isSending
+                              ? "Retrying..."
+                              : `Retry send to ${pendingSend.channelSlug}`}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isSending}
+                          onClick={() => setPendingSend(null)}
+                        >
+                          Discard
+                        </Button>
+                      </div>
+                    </Alert>
+                  </div>
+                ) : null}
+
+                {composerError !== null ? (
+                  <div className="mb-3">
+                    <Alert tone="warning">
+                      <AlertDescription>{composerError}</AlertDescription>
+                    </Alert>
+                  </div>
+                ) : null}
+
+                <form
+                  onSubmit={(e) => void handleSendMessage(e)}
+                  className="space-y-3"
+                >
+                  <Label htmlFor="channel-message-input">
+                    Message {activeLabel}
+                  </Label>
+                  <MessageComposer
+                    members={activeMemberOptions}
+                    id="channel-message-input"
+                    placeholder={
+                      activeIsArchived
+                        ? "This channel is archived and read-only."
+                        : "Write a message in " + activeLabel + "..."
+                    }
+                    value={draftText}
+                    onChange={(text) => {
+                      setDraftText(text);
+                      setComposerError(null);
+                    }}
+                    disabled={
+                      !view.viewer.canSend ||
+                      activeIsArchived ||
+                      !conversationReady ||
+                      pendingSend !== null ||
+                      isSending
+                    }
+                  />
+                  <ArtefactAttachmentPicker
+                    artefacts={attachableArtefacts}
+                    selectedVersionIds={selectedArtefactVersionIds}
+                    disabled={
+                      !view.viewer.canSend ||
+                      activeIsArchived ||
+                      !conversationReady ||
+                      pendingSend !== null ||
+                      isSending
+                    }
+                    onChange={setSelectedArtefactVersionIds}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-ink-muted">
+                      {pendingSend !== null && pendingSend.errorMessage !== null
+                        ? "Retry or discard the unsent message above before sending another."
+                        : "Press Cmd/Ctrl + Enter to send"}
+                    </p>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      disabled={
+                        !view.viewer.canSend ||
+                        activeIsArchived ||
+                        !conversationReady ||
+                        pendingSend !== null ||
+                        isSending ||
+                        draftText.trim() === ""
+                      }
+                    >
+                      <Send className="h-4 w-4" aria-hidden="true" />
+                      <span>{isSending ? "Sending..." : "Send message"}</span>
+                    </Button>
+                  </div>
+                </form>
+              </footer>
+            </div>
+
+            {activeThreadRootId !== null && activeConvId !== null ? (
+              <ThreadDrawer
+                workspaceSlug={workspaceSlug}
+                view={view}
+                conversationId={activeConvId}
+                threadRootMessageId={activeThreadRootId}
+                targetMessageId={activeThreadTargetMessageId}
+                refreshTick={threadRefreshTick}
+                isChannel={activeChannel !== null}
+                isArchived={activeIsArchived}
+                members={activeMemberOptions}
+                onClose={() => {
+                  setActiveThreadRootId(null);
+                  setActiveThreadTargetMessageId(null);
+                  setLoadedThreadSequences([]);
+                }}
+                onLoadedSequencesChange={setLoadedThreadSequences}
+                onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
+                onMutated={refreshShell}
+              />
+            ) : null}
+          </TabsPanel>
+
+          {activeConvId ? (
+            <>
+              <TabsPanel value="tasks" className="mt-0 overflow-auto">
+                {activeTab === "tasks" ? (
+                  <RequestsPanel
+                    key={activeConvId}
+                    workspaceSlug={workspaceSlug}
+                    viewerParticipantId={view.viewer.participantId}
+                    canManageWorkspace={view.viewer.canManageWorkspace}
+                    participants={view.participants}
+                    conversations={[
+                      {
+                        id: activeConvId,
+                        label: activeLabel,
+                        kind:
+                          activeConversation.kind === "channel"
+                            ? activeConversation.channel.kind
+                            : activeConversation.directMessage.kind,
+                        archived: activeIsArchived,
+                      },
+                    ]}
+                    lockedId={activeConvId}
+                    initialRequests={[]}
+                    initialSelectedRequestId={null}
+                  />
+                ) : null}
+              </TabsPanel>
+              <TabsPanel value="knowledge" className="mt-0 overflow-auto">
+                {activeTab === "knowledge" ? (
+                  <KnowledgePanel view={view} conversationId={activeConvId} />
+                ) : null}
+              </TabsPanel>
+              <TabsPanel value="memory" className="mt-0 overflow-auto">
+                {activeTab === "memory" ? (
+                  <MemoryPanel view={view} conversationId={activeConvId} />
+                ) : null}
+              </TabsPanel>
+            </>
+          ) : null}
+          <TabsPanel
+            value="members"
+            className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
+          >
+            <ConversationMembersPanel
+              view={view}
+              onMutated={refreshShell}
+              onLeft={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: ["workspace-shell", workspaceSlug],
+                });
+                router.push(`/w/${encodeURIComponent(workspaceSlug)}`);
+              }}
+            />
+          </TabsPanel>
+
+          {activeConversation.kind === "channel" ? (
             <TabsPanel
-              value="members"
+              value="instructions"
               className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
             >
-              <ConversationMembersPanel
-                view={view}
-                onMutated={refreshShell}
-                onLeft={() => {
-                  void queryClient.invalidateQueries({
-                    queryKey: ["workspace-shell", workspaceSlug],
-                  });
-                  router.push(`/w/${encodeURIComponent(workspaceSlug)}`);
-                }}
+              <ChannelInstructionsPanel
+                workspaceSlug={workspaceSlug}
+                conversationId={activeConversation.channel.conversationId}
+                instructions={activeConversation.instructions}
+                canPublish={view.viewer.canManageWorkspace}
+                isArchived={activeIsArchived}
+                onPublished={refreshShell}
               />
             </TabsPanel>
+          ) : null}
+        </Tabs>
+      ) : (
+        <div className="flex flex-1 flex-col justify-between">
+          <ScrollArea className="flex-1 px-6 py-5">
+            <div className="rounded-xl border border-edge bg-surface p-8 text-center">
+              <h2 className="text-base font-semibold text-ink">
+                No accessible channels
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Create a channel or join a public channel from the sidebar to
+                view and post messages.
+              </p>
+            </div>
+          </ScrollArea>
 
-            {activeConversation.kind === "channel" ? (
-              <TabsPanel
-                value="instructions"
-                className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-5"
-              >
-                <ChannelInstructionsPanel
-                  workspaceSlug={workspaceSlug}
-                  conversationId={activeConversation.channel.conversationId}
-                  instructions={activeConversation.instructions}
-                  canPublish={view.viewer.canManageWorkspace}
-                  isArchived={activeIsArchived}
-                  onPublished={refreshShell}
-                />
-              </TabsPanel>
-            ) : null}
-          </Tabs>
-        ) : (
-          <div className="flex flex-1 flex-col justify-between">
-            <ScrollArea className="flex-1 px-6 py-5">
-              <div className="rounded-xl border border-edge bg-surface p-8 text-center">
-                <h2 className="text-base font-semibold text-ink">
-                  No accessible channels
-                </h2>
-                <p className="mt-1 text-sm text-ink-muted">
-                  Create a channel or join a public channel from the sidebar to
-                  view and post messages.
-                </p>
+          <footer className="border-t border-edge bg-surface px-6 py-4">
+            <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
+              <Label htmlFor="channel-message-input">Message</Label>
+              <Textarea
+                id="channel-message-input"
+                name="message"
+                rows={3}
+                placeholder="Select a channel first..."
+                value=""
+                readOnly
+                disabled
+              />
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" disabled>
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  <span>Send message</span>
+                </Button>
               </div>
-            </ScrollArea>
-
-            <footer className="border-t border-edge bg-surface px-6 py-4">
-              <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
-                <Label htmlFor="channel-message-input">Message</Label>
-                <Textarea
-                  id="channel-message-input"
-                  name="message"
-                  rows={3}
-                  placeholder="Select a channel first..."
-                  value=""
-                  readOnly
-                  disabled
-                />
-                <div className="flex justify-end">
-                  <Button type="submit" variant="primary" disabled>
-                    <Send className="h-4 w-4" aria-hidden="true" />
-                    <span>Send message</span>
-                  </Button>
-                </div>
-              </form>
-            </footer>
-          </div>
-        )}
-        {activeConvId !== null ? (
-          <MessageRevisionsDialog
-            workspaceSlug={workspaceSlug}
-            conversationId={activeConvId}
-            messageId={revisionsMessageId}
-            refreshTick={revisionsRefreshTick}
-            onClose={() => setRevisionsMessageId(null)}
-          />
-        ) : null}
-      </ShellMain>
-    </ShellFrame>
+            </form>
+          </footer>
+        </div>
+      )}
+      {activeConvId !== null ? (
+        <MessageRevisionsDialog
+          workspaceSlug={workspaceSlug}
+          conversationId={activeConvId}
+          messageId={revisionsMessageId}
+          refreshTick={revisionsRefreshTick}
+          onClose={() => setRevisionsMessageId(null)}
+        />
+      ) : null}
+    </ShellMain>
   );
 }

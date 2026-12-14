@@ -55,7 +55,6 @@ export default async function WorkspaceArtefactsPage({
       return (
         <M4ArtefactsClient
           workspaceSlug={ctx.workspaceSlug}
-          workspaceName={ctx.workspaceName}
           viewerParticipantId={ctx.viewerParticipantId}
           canManageWorkspace={ctx.canManageWorkspace}
           conversations={ctx.conversations}

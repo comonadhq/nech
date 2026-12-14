@@ -1,4 +1,5 @@
 "use client";
+import { parseInviteSummary } from "../lib/workspace-shell-model";
 
 import type {
   WorkspaceInviteSummaryDto,
@@ -135,43 +136,6 @@ export function WorkspaceSwitcherDialog({
   );
 }
 
-function parseInvitesArray(raw: unknown): readonly WorkspaceInviteSummaryDto[] {
-  if (!isRecord(raw) || !Array.isArray(raw.invites)) return [];
-  const results: WorkspaceInviteSummaryDto[] = [];
-  for (const item of raw.invites) {
-    if (
-      isRecord(item) &&
-      typeof item.id === "string" &&
-      (item.role === "admin" || item.role === "member") &&
-      typeof item.createdByParticipantId === "string" &&
-      (item.redeemedByParticipantId === null ||
-        typeof item.redeemedByParticipantId === "string") &&
-      (item.redeemedAt === null || typeof item.redeemedAt === "string") &&
-      (item.revokedAt === null || typeof item.revokedAt === "string") &&
-      typeof item.expiresAt === "string" &&
-      typeof item.createdAt === "string" &&
-      (item.status === "active" ||
-        item.status === "redeemed" ||
-        item.status === "revoked" ||
-        item.status === "expired" ||
-        item.status === "issuer_invalid")
-    ) {
-      results.push({
-        id: item.id,
-        role: item.role,
-        createdByParticipantId: item.createdByParticipantId,
-        redeemedByParticipantId: item.redeemedByParticipantId,
-        redeemedAt: item.redeemedAt,
-        revokedAt: item.revokedAt,
-        expiresAt: item.expiresAt,
-        createdAt: item.createdAt,
-        status: item.status,
-      });
-    }
-  }
-  return results;
-}
-
 export function WorkspaceInvitesDialog({
   view,
 }: {
@@ -224,7 +188,13 @@ export function WorkspaceInvitesDialog({
         setErrorMessage(readApiError(payload, "Unable to load invites."));
         return;
       }
-      setInvites(parseInvitesArray(payload));
+      setInvites(
+        isRecord(payload) && Array.isArray(payload.invites)
+          ? payload.invites
+              .map(parseInviteSummary)
+              .filter((item) => item !== undefined)
+          : [],
+      );
     } catch {
       if (loadSeqRef.current !== seq || controller.signal.aborted) {
         return;

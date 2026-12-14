@@ -69,6 +69,64 @@ function parseCreateBody(raw: unknown): CreateHandoffInputDto | undefined {
   ) {
     return undefined;
   }
+  if (
+    Object.keys(raw).some(
+      (key) =>
+        ![
+          "conversationId",
+          "recipientParticipantId",
+          "title",
+          "objective",
+          "summary",
+          "expectedResult",
+          "idempotencyKey",
+          "requestId",
+          "decisions",
+          "constraints",
+          "openQuestions",
+          "citations",
+          "items",
+          "memories",
+        ].includes(key),
+    )
+  )
+    return undefined;
+  const pins: NonNullable<CreateHandoffInputDto["memories"]>[number][] = [];
+  if (raw.memories !== undefined) {
+    if (!Array.isArray(raw.memories) || raw.memories.length > 20)
+      return undefined;
+    for (const pin of raw.memories) {
+      if (
+        !isRecord(pin) ||
+        Object.keys(pin).some(
+          (key) => !["memoryId", "expectedVersion", "note"].includes(key),
+        ) ||
+        typeof pin.memoryId !== "string" ||
+        !UUID_PATTERN.test(pin.memoryId)
+      )
+        return undefined;
+      const { memoryId, expectedVersion, note } = pin;
+      if (
+        expectedVersion !== undefined &&
+        (typeof expectedVersion !== "number" ||
+          !Number.isInteger(expectedVersion) ||
+          expectedVersion < 1 ||
+          expectedVersion > 2147483647)
+      )
+        return undefined;
+      if (
+        note !== undefined &&
+        note !== null &&
+        (typeof note !== "string" || !note.trim() || [...note].length > 500)
+      )
+        return undefined;
+      pins.push({
+        memoryId,
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        ...(note === undefined ? {} : { note }),
+      });
+    }
+  }
   if (raw.requestId !== undefined && typeof raw.requestId !== "string") {
     return undefined;
   }
@@ -87,6 +145,9 @@ function parseCreateBody(raw: unknown): CreateHandoffInputDto | undefined {
     for (const item of raw.citations) {
       if (
         !isRecord(item) ||
+        Object.keys(item).some(
+          (key) => key !== "label" && key !== "reference",
+        ) ||
         typeof item.label !== "string" ||
         typeof item.reference !== "string"
       ) {
@@ -112,7 +173,19 @@ function parseCreateBody(raw: unknown): CreateHandoffInputDto | undefined {
             : null;
       if (note === null) return undefined;
       if (item.itemKind === "message") {
-        if (typeof item.messageId !== "string") return undefined;
+        if (
+          Object.keys(item).some(
+            (key) =>
+              ![
+                "itemKind",
+                "sourceConversationId",
+                "messageId",
+                "note",
+              ].includes(key),
+          ) ||
+          typeof item.messageId !== "string"
+        )
+          return undefined;
         out.push({
           itemKind: "message",
           sourceConversationId: item.sourceConversationId,
@@ -121,6 +194,16 @@ function parseCreateBody(raw: unknown): CreateHandoffInputDto | undefined {
         });
       } else if (item.itemKind === "artefact_version") {
         if (
+          Object.keys(item).some(
+            (key) =>
+              ![
+                "itemKind",
+                "sourceConversationId",
+                "artefactId",
+                "artefactVersionId",
+                "note",
+              ].includes(key),
+          ) ||
           typeof item.artefactId !== "string" ||
           typeof item.artefactVersionId !== "string"
         ) {
@@ -144,6 +227,7 @@ function parseCreateBody(raw: unknown): CreateHandoffInputDto | undefined {
     recipientParticipantId: raw.recipientParticipantId,
     title: raw.title,
     objective: raw.objective,
+    ...(raw.memories === undefined ? {} : { memories: pins }),
     summary: raw.summary,
     expectedResult: raw.expectedResult,
     idempotencyKey: raw.idempotencyKey,

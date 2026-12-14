@@ -68,7 +68,6 @@ export default async function WorkspaceHandoffsPage({
       return (
         <M4HandoffsClient
           workspaceSlug={ctx.workspaceSlug}
-          workspaceName={ctx.workspaceName}
           viewerParticipantId={ctx.viewerParticipantId}
           canManageWorkspace={ctx.canManageWorkspace}
           conversations={ctx.conversations}

@@ -8,12 +8,31 @@ export const UUID_PATTERN =
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
 const WORKSPACE_CONNECTIONS_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/connections$/;
-const WORKSPACE_REQUESTS_PATH_PATTERN =
-  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/requests$/;
-const WORKSPACE_ARTEFACTS_PATH_PATTERN =
-  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/artefacts$/;
-const WORKSPACE_HANDOFFS_PATH_PATTERN =
-  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/handoffs$/;
+const detailFields = {
+  requests: "requestId",
+  artefacts: "artefactId",
+  handoffs: "handoffId",
+  agents: "participantId",
+  knowledge: "knowledgeRequestId",
+  memory: "memoryId",
+};
+export const conversationViews = [
+  "threads",
+  "tasks",
+  "knowledge",
+  "memory",
+  "members",
+  "instructions",
+] as const;
+export function workspaceTarget(
+  path: string,
+  query: Readonly<Record<string, string | readonly string[] | undefined>>,
+) {
+  const values = new URLSearchParams();
+  for (const [key, value] of Object.entries(query))
+    if (typeof value === "string") values.set(key, value);
+  return sanitizeReturnUrl(path + "?" + values);
+}
 const WORKSPACE_CHANNEL_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/channels\/([a-z0-9][a-z0-9-]{0,62})$/;
 const WORKSPACE_DM_PATH_PATTERN =
@@ -73,43 +92,40 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     return parsed.pathname;
   }
 
-  if (WORKSPACE_REQUESTS_PATH_PATTERN.test(parsed.pathname)) {
-    const requestId = parsed.searchParams.get("requestId");
-    if (requestId !== null && UUID_PATTERN.test(requestId)) {
-      return `${parsed.pathname}?requestId=${encodeURIComponent(requestId.toLowerCase())}`;
+  const kept = new URLSearchParams();
+  const keepId = (key: string) => {
+    const values = parsed.searchParams.getAll(key);
+    const id = values[0];
+    if (values.length === 1 && id && UUID_PATTERN.test(id))
+      kept.set(key, id.toLowerCase());
+  };
+  const keepEnum = (key: string, options: readonly string[]) => {
+    const values = parsed.searchParams.getAll(key);
+    const value = values[0];
+    if (values.length === 1 && value && options.includes(value))
+      kept.set(key, value);
+  };
+  const target = (path: string) => (kept.size === 0 ? path : path + "?" + kept);
+  for (const [view, key] of Object.entries(detailFields)) {
+    if (
+      parsed.pathname.endsWith("/" + view) &&
+      WORKSPACE_PATH_PATTERN.test(parsed.pathname.slice(0, -view.length - 1))
+    ) {
+      if (view === "memory")
+        keepEnum("scope", ["personal", "conversation", "workspace"]);
+      keepId(key);
+      return target(parsed.pathname);
     }
-    return parsed.pathname;
   }
-
-  if (WORKSPACE_ARTEFACTS_PATH_PATTERN.test(parsed.pathname)) {
-    const artefactId = parsed.searchParams.get("artefactId");
-    if (artefactId !== null && UUID_PATTERN.test(artefactId)) {
-      return `${parsed.pathname}?artefactId=${encodeURIComponent(artefactId.toLowerCase())}`;
-    }
-    return parsed.pathname;
+  const dm = WORKSPACE_DM_PATH_PATTERN.exec(parsed.pathname);
+  if (WORKSPACE_CHANNEL_PATH_PATTERN.test(parsed.pathname) || dm) {
+    keepEnum("view", conversationViews);
+    keepId("thread");
+    if (kept.has("thread")) keepId("message");
+    return target(
+      dm?.[2] ? "/w/" + dm[1] + "/dm/" + dm[2].toLowerCase() : parsed.pathname,
+    );
   }
-
-  if (WORKSPACE_HANDOFFS_PATH_PATTERN.test(parsed.pathname)) {
-    const handoffId = parsed.searchParams.get("handoffId");
-    if (handoffId !== null && UUID_PATTERN.test(handoffId)) {
-      return `${parsed.pathname}?handoffId=${encodeURIComponent(handoffId.toLowerCase())}`;
-    }
-    return parsed.pathname;
-  }
-
-  if (WORKSPACE_CHANNEL_PATH_PATTERN.test(parsed.pathname)) {
-    return parsed.pathname;
-  }
-
-  const dmMatch = WORKSPACE_DM_PATH_PATTERN.exec(parsed.pathname);
-  if (
-    dmMatch !== null &&
-    dmMatch[1] !== undefined &&
-    dmMatch[2] !== undefined
-  ) {
-    return `/w/${dmMatch[1]}/dm/${dmMatch[2].toLowerCase()}`;
-  }
-
   if (WORKSPACE_PATH_PATTERN.test(parsed.pathname)) {
     const channel = parsed.searchParams.get("channel");
     if (channel !== null && CHANNEL_SLUG_PATTERN.test(channel)) {

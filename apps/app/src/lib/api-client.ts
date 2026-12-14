@@ -1698,6 +1698,9 @@ export async function listRequests(
         ? { conversationId: query.conversationId }
         : {}),
       ...(query.role !== undefined ? { role: query.role } : {}),
+      ...(query.matchCapabilities === undefined
+        ? {}
+        : { matchCapabilities: String(query.matchCapabilities) }),
       ...(query.status !== undefined ? { status: query.status } : {}),
       ...(query.limit !== undefined ? { limit: String(query.limit) } : {}),
       ...(query.cursor !== undefined ? { cursor: query.cursor } : {}),
@@ -2399,5 +2402,46 @@ export async function getHandoffExport(
     parse: parseGetHandoffExportResponse,
     malformedMessage: "malformed get handoff export response",
     signal: options?.signal,
+  });
+}
+
+interface WorkspaceCall {
+  readonly accessToken: string;
+  readonly workspaceId: string;
+}
+export function readWorkspaceData<T>(
+  ctx: WorkspaceCall,
+  signal: AbortSignal,
+  path: string,
+  query: URLSearchParams,
+  parse: (raw: unknown) => T | undefined,
+) {
+  return callApi({
+    method: "GET",
+    path,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    query: Object.fromEntries(query),
+    parse,
+    signal,
+    malformedMessage: "Invalid workspace response from " + path,
+  });
+}
+export function writeWorkspaceData<T>(
+  ctx: WorkspaceCall,
+  signal: AbortSignal,
+  path: string,
+  body: object,
+  parse: (raw: unknown) => T | undefined,
+) {
+  return callApi({
+    method: "POST",
+    path,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    body,
+    parse,
+    signal,
+    malformedMessage: "Invalid workspace response from " + path,
   });
 }

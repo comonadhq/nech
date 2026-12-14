@@ -28,14 +28,7 @@ import {
   SelectValue,
   Textarea,
 } from "@nech/ui";
-import {
-  ArrowLeft,
-  Download,
-  RefreshCw,
-  ShieldOff,
-  Upload,
-} from "lucide-react";
-import Link from "next/link";
+import { Download, RefreshCw, ShieldOff, Upload } from "lucide-react";
 import * as React from "react";
 import {
   bindCursor,
@@ -53,17 +46,16 @@ import {
   parseGetArtefactResponse,
   parseListArtefactsResponse,
   parsePublishArtefactResponse,
-  realtimeStatusBadgeTone,
   resolveSubmissionKey,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
 import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
-import { useWorkspaceRealtime } from "./use-workspace-realtime";
+import { useWorkspaceEvent } from "./workspace-chrome";
 
 interface M4ArtefactsClientProps {
   readonly workspaceSlug: string;
-  readonly workspaceName: string;
+
   readonly viewerParticipantId: string;
   readonly canManageWorkspace: boolean;
   readonly conversations: readonly M4ConversationOption[];
@@ -89,7 +81,6 @@ function serializeArtefactFilter(filter: ArtefactListFilter): string {
 
 export function M4ArtefactsClient({
   workspaceSlug,
-  workspaceName,
   viewerParticipantId,
   canManageWorkspace,
   conversations,
@@ -146,7 +137,6 @@ export function M4ArtefactsClient({
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [revokeReason, setRevokeReason] = React.useState("");
-  const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const listGuardRef = React.useRef(
     createFilterListGuard(INITIAL_ARTEFACT_FILTER, serializeArtefactFilter),
@@ -338,24 +328,7 @@ export function M4ArtefactsClient({
     }
   }, [loadList, loadDetail]);
 
-  const realtime = useWorkspaceRealtime({
-    workspaceSlug,
-    enabled: true,
-    activeConversationId: null,
-    activeThreadRootId: null,
-    revisionsMessageId: null,
-    onRefreshShell: () => undefined,
-    onRefreshRouter: () => undefined,
-    onRefreshThread: () => undefined,
-    onRefreshRevisions: () => undefined,
-    onRefreshArtefacts: refreshAll,
-    onRevoked: () => {
-      setRealtimeRevoked(true);
-    },
-    onUnauthorized: () => {
-      window.location.assign("/login");
-    },
-  });
+  useWorkspaceEvent(["artefacts"], refreshAll);
 
   async function handleUpload(
     event: React.FormEvent<HTMLFormElement>,
@@ -524,82 +497,7 @@ export function M4ArtefactsClient({
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                render={
-                  <Link href={`/w/${encodeURIComponent(workspaceSlug)}`} />
-                }
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back to workspace</span>
-              </Button>
-              <Badge tone="neutral">{workspaceName}</Badge>
-              <Badge
-                tone={realtimeStatusBadgeTone(realtime.status, realtimeRevoked)}
-                data-testid="m4-realtime-status"
-              >
-                {realtimeRevoked || realtime.status === "revoked"
-                  ? "Revoked"
-                  : realtime.status === "connected"
-                    ? "Live"
-                    : realtime.status}
-              </Badge>
-            </div>
-            <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
-            <p className="text-sm text-ink-muted">
-              Upload private files (up to 25 MiB), monitor malware scan status,
-              inspect SHA-256 provenance, and download clean attachments.
-            </p>
-          </div>
-          <nav aria-label="Workflow views" className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/requests`}
-                />
-              }
-            >
-              Requests
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              aria-current="page"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts`}
-                />
-              }
-            >
-              Artefacts
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs`}
-                />
-              }
-            >
-              Handoffs
-            </Button>
-          </nav>
-        </header>
-
-        {realtimeRevoked || realtime.status === "revoked" ? (
-          <Alert tone="danger" data-testid="m4-revoked-alert">
-            <AlertDescription>
-              Live updates stopped because your workspace access was revoked.
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
 
         <Card>
           <CardHeader>

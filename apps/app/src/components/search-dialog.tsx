@@ -26,6 +26,8 @@ import {
 } from "../lib/workspace-shell-model";
 
 interface SearchDialogProps {
+  readonly initialQuery?: string;
+  readonly onClose?: () => void;
   readonly workspaceSlug: string;
   readonly activeConversationId: string | null;
   readonly activeConversationLabel: string;
@@ -33,13 +35,18 @@ interface SearchDialogProps {
 }
 
 export function SearchDialog({
+  initialQuery,
+  onClose,
   workspaceSlug,
   activeConversationId,
   activeConversationLabel,
   onSelectHit,
 }: SearchDialogProps): React.JSX.Element {
-  const [open, setOpen] = React.useState(false);
-  const [queryText, setQueryText] = React.useState("");
+  const [open, setOpen] = React.useState(initialQuery !== undefined);
+  React.useEffect(() => {
+    if (!open) onClose?.();
+  }, [open, onClose]);
+  const [queryText, setQueryText] = React.useState(initialQuery ?? "");
   const [currentRoomOnly, setCurrentRoomOnly] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -133,14 +140,16 @@ export function SearchDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        aria-label="Search messages"
-        data-testid="open-search-button"
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"
-      >
-        <Search className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Search</span>
-      </DialogTrigger>
+      {initialQuery === undefined ? (
+        <DialogTrigger
+          aria-label="Search messages"
+          data-testid="open-search-button"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"
+        >
+          <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Search</span>
+        </DialogTrigger>
+      ) : null}
       <DialogBackdrop />
       <DialogContent className="max-w-xl">
         <DialogTitle>Search messages</DialogTitle>

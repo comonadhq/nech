@@ -29,7 +29,7 @@ import {
   SelectValue,
   Textarea,
 } from "@nech/ui";
-import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import {
@@ -48,18 +48,30 @@ import {
   parseCreateRequestResponse,
   parseGetRequestStatusResponse,
   parseListRequestsResponse,
-  realtimeStatusBadgeTone,
   requestStatusTone,
   resolveSubmissionKey,
   type PendingSubmissionKey,
 } from "../lib/m4-client-model";
 import type { M4ConversationOption } from "../lib/m4-page-context";
-import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
-import { useWorkspaceRealtime } from "./use-workspace-realtime";
+import {
+  formatUtcDateTime,
+  readApiErrorDto,
+  readApiError,
+  readJsonSafe,
+} from "../lib/shared";
+import {
+  useWorkspaceChrome,
+  MultiChoice,
+  Check,
+  Choice,
+  ConfirmAction,
+  useWorkspaceEvent,
+} from "./workspace-chrome";
 
-interface M4RequestsClientProps {
+interface RequestsPanelProps {
+  readonly lockedId?: string;
   readonly workspaceSlug: string;
-  readonly workspaceName: string;
+
   readonly viewerParticipantId: string;
   readonly canManageWorkspace: boolean;
   readonly conversations: readonly M4ConversationOption[];
@@ -70,7 +82,7 @@ interface M4RequestsClientProps {
   readonly initialSelectedRequestId: string | null;
 }
 
-type RoleFilter = "any" | "requester" | "assignee";
+type RoleFilter = "claimable" | "any" | "requester" | "assignee";
 type StatusFilter =
   | "all"
   | "open"
@@ -86,6 +98,7 @@ type StatusFilter =
   | "expired";
 
 interface RequestListFilter {
+  readonly match?: boolean;
   readonly role: RoleFilter;
   readonly status: StatusFilter;
 }
@@ -96,12 +109,12 @@ const INITIAL_REQUEST_FILTER: RequestListFilter = {
 };
 
 function serializeRequestFilter(filter: RequestListFilter): string {
-  return `${filter.role}:${filter.status}`;
+  return String(filter.match ?? false) + `${filter.role}:${filter.status}`;
 }
 
-export function M4RequestsClient({
+export function RequestsPanel({
+  lockedId,
   workspaceSlug,
-  workspaceName,
   viewerParticipantId,
   canManageWorkspace,
   conversations,
@@ -110,7 +123,21 @@ export function M4RequestsClient({
   initialHasMore = false,
   initialNextCursor = null,
   initialSelectedRequestId,
-}: M4RequestsClientProps): React.JSX.Element {
+}: RequestsPanelProps): React.JSX.Element {
+  const chrome = useWorkspaceChrome();
+  const [pool, setPool] = React.useState(false);
+  const [requiredCapabilities, setCapabilities] = React.useState<
+    readonly string[]
+  >([]);
+  const [seconds, setSeconds] = React.useState("300");
+  const [observed, bind] = React.useState<number | null | undefined>(undefined);
+  const [stale, setStale] = React.useState(false);
+  const [missing, setMissing] = React.useState(false);
+  const channels = conversations.filter(
+    (c) =>
+      !c.archived &&
+      (c.kind === "public_channel" || c.kind === "private_channel"),
+  );
   const activeConversations = React.useMemo(
     () => conversations.filter((c) => !c.archived),
     [conversations],
@@ -174,7 +201,6 @@ export function M4RequestsClient({
 
   const [transitionNote, setTransitionNote] = React.useState("");
   const [responseText, setResponseText] = React.useState("");
-  const [realtimeRevoked, setRealtimeRevoked] = React.useState(false);
 
   const listGuardRef = React.useRef(
     createFilterListGuard(INITIAL_REQUEST_FILTER, serializeRequestFilter),
@@ -189,6 +215,9 @@ export function M4RequestsClient({
     if (detailGuardRef.current.currentId() === nextId) return;
     detailGuardRef.current.select(nextId);
     setSelectedId(nextId);
+    bind(undefined);
+    setStale(false);
+    setMissing(false);
     setDetail(null);
     setActionError(null);
     setActionNotice(null);
@@ -232,6 +261,8 @@ export function M4RequestsClient({
           window.location.origin,
         );
         url.searchParams.set("role", filter.role);
+        if (lockedId) url.searchParams.set("conversationId", lockedId);
+        if (filter.match) url.searchParams.set("matchCapabilities", "true");
         if (filter.status !== "all") {
           url.searchParams.set("status", filter.status);
         }
@@ -280,7 +311,7 @@ export function M4RequestsClient({
         }
       }
     },
-    [workspaceSlug],
+    [workspaceSlug, lockedId],
   );
 
   const applyFilter = React.useCallback(
@@ -297,7 +328,7 @@ export function M4RequestsClient({
   );
 
   const loadDetail = React.useCallback(
-    async (requestId: string): Promise<void> => {
+    async (requestId: string, rebind = false): Promise<void> => {
       const guard = detailGuardRef.current;
       const started = guard.beginFor(requestId);
       if (started === null) return;
@@ -332,6 +363,16 @@ export function M4RequestsClient({
           return;
         }
         setDetail(parsed);
+        if (rebind) {
+          bind(parsed.request.lease?.token ?? null);
+          setStale(false);
+          setMissing(false);
+        } else
+          bind((previous) =>
+            previous === undefined
+              ? (parsed.request.lease?.token ?? null)
+              : previous,
+          );
       } catch {
         if (!isLatest()) return;
         setActionError("Network error while loading request details.");
@@ -354,39 +395,25 @@ export function M4RequestsClient({
     }
   }, [selectedId, loadDetail]);
 
-  const refreshAll = React.useCallback((): void => {
-    void loadList(listGuardRef.current.currentFilter());
-    const currentId = detailGuardRef.current.currentId();
-    if (currentId !== null) {
-      void loadDetail(currentId);
-    }
-  }, [loadList, loadDetail]);
-
-  const realtime = useWorkspaceRealtime({
-    workspaceSlug,
-    enabled: true,
-    activeConversationId: null,
-    activeThreadRootId: null,
-    revisionsMessageId: null,
-    onRefreshShell: () => undefined,
-    onRefreshRouter: () => undefined,
-    onRefreshThread: () => undefined,
-    onRefreshRevisions: () => undefined,
-    onRefreshRequests: refreshAll,
-    onRevoked: () => {
-      setRealtimeRevoked(true);
+  React.useEffect(() => {
+    if (lockedId) void loadList(listGuardRef.current.currentFilter());
+  }, [lockedId, loadList]);
+  useWorkspaceEvent(
+    ["requests", "request-detail"],
+    (intents) => {
+      void loadList(listGuardRef.current.currentFilter());
+      if (selectedId && intents.has("request-detail"))
+        void loadDetail(selectedId);
     },
-    onUnauthorized: () => {
-      window.location.assign("/login");
-    },
-  });
+    { requestId: selectedId },
+  );
 
   async function handleCreateRequest(
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
     if (creating) return;
-    if (conversationId === "" || assigneeId === "") {
+    if (conversationId === "" || (!pool && assigneeId === "")) {
       setCreateError("Select both a conversation and an assignee.");
       return;
     }
@@ -396,7 +423,9 @@ export function M4RequestsClient({
     }
     const payload = {
       conversationId,
-      assigneeParticipantId: assigneeId,
+      ...(pool
+        ? { claimable: true, requiredCapabilities }
+        : { assigneeParticipantId: assigneeId }),
       title: title.trim(),
       body: body.trim(),
       requiresReview,
@@ -471,7 +500,14 @@ export function M4RequestsClient({
     ) {
       return;
     }
-    const signature = JSON.stringify({ targetRequestId, action, extra });
+    const needsToken =
+      req?.claimable &&
+      ["renew_lease", "release", "ask_input", "respond", "fail"].includes(
+        action,
+      );
+    if (needsToken && (!observed || changed)) return;
+    const lease = needsToken ? { leaseToken: observed } : {};
+    const signature = JSON.stringify({ targetRequestId, action, extra, lease });
     const submission = resolveSubmissionKey(
       pendingTransitionRef.current,
       signature,
@@ -493,7 +529,10 @@ export function M4RequestsClient({
           },
           body: JSON.stringify({
             action,
-            idempotencyKey: submission.key,
+            ...(action === "renew_lease"
+              ? {}
+              : { idempotencyKey: submission.key }),
+            ...lease,
             ...extra,
           }),
         },
@@ -508,13 +547,40 @@ export function M4RequestsClient({
           pendingTransitionRef.current = null;
         }
         if (detailGuardRef.current.matchesSelection(targetRequestId)) {
-          setActionError(readApiError(raw, `Unable to execute ${action}.`));
+          const error = readApiErrorDto(raw);
+          const code = error?.code;
+          if (code === "CLAIM_LEASE_STALE") setStale(true);
+          setMissing(code === "CLAIM_CAPABILITY_MISSING");
+          const capabilities =
+            chrome.status === "ready" ? chrome.viewer.capabilities : [];
+          const required =
+            req?.requiredCapabilities.filter(
+              (tag) => !capabilities.includes(tag),
+            ) ?? [];
+          setActionError(
+            code === "CLAIM_LEASE_STALE"
+              ? "Your claim lease is no longer current. Reload the request."
+              : code === "REQUEST_EXPIRED"
+                ? "This request expired."
+                : code === "CLAIM_CAPABILITY_MISSING"
+                  ? "Missing capabilities · " + required.join(", ")
+                  : req?.claimable && res.status === 403
+                    ? "Only the current claimant can do this."
+                    : needsToken && res.status === 400
+                      ? "This action needs the claim token. Reload the request."
+                      : readApiError(raw, "Unable to update request."),
+          );
         }
         return;
       }
       pendingTransitionRef.current = null;
       const stillSelected =
         detailGuardRef.current.matchesSelection(targetRequestId);
+      if (stillSelected && ["release", "claim"].includes(action)) {
+        bind(undefined);
+        setStale(false);
+        setMissing(false);
+      }
       if (stillSelected) {
         setTransitionNote("");
         setResponseText("");
@@ -543,13 +609,13 @@ export function M4RequestsClient({
     req !== null && req.requesterParticipantId === viewerParticipantId;
   const isAssignee =
     req !== null &&
-    !req.claimable &&
     req.assigneeParticipantId !== null &&
     req.assigneeParticipantId === viewerParticipantId;
   const assigneeActions =
-    req !== null && !req.claimable
-      ? getAssigneeRequestActions(req.status)
-      : null;
+    req !== null ? getAssigneeRequestActions(req.status) : null;
+  const changed =
+    stale ||
+    (observed !== undefined && observed !== (req?.lease?.token ?? null));
   const reqTerminal = req !== null && isRequestTerminal(req.status);
 
   function formatPoolBadgeLabel(item: RequestSummaryDto): string | null {
@@ -583,85 +649,11 @@ export function M4RequestsClient({
     );
   }
 
+  const Container = lockedId ? "section" : "main";
   return (
-    <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
+    <Container className="bg-canvas px-4 py-6 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                render={
-                  <Link href={`/w/${encodeURIComponent(workspaceSlug)}`} />
-                }
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back to workspace</span>
-              </Button>
-              <Badge tone="neutral">{workspaceName}</Badge>
-              <Badge
-                tone={realtimeStatusBadgeTone(realtime.status, realtimeRevoked)}
-                data-testid="m4-realtime-status"
-              >
-                {realtimeRevoked || realtime.status === "revoked"
-                  ? "Revoked"
-                  : realtime.status === "connected"
-                    ? "Live"
-                    : realtime.status}
-              </Badge>
-            </div>
-            <h1 className="text-2xl font-semibold text-ink">Requests</h1>
-            <p className="text-sm text-ink-muted">
-              Track structured work requests, review loops, and correlated feed
-              transitions.
-            </p>
-          </div>
-          <nav aria-label="Workflow views" className="flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              aria-current="page"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/requests`}
-                />
-              }
-            >
-              Requests
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts`}
-                />
-              }
-            >
-              Artefacts
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs`}
-                />
-              }
-            >
-              Handoffs
-            </Button>
-          </nav>
-        </header>
-
-        {realtimeRevoked || realtime.status === "revoked" ? (
-          <Alert tone="danger" data-testid="m4-revoked-alert">
-            <AlertDescription>
-              Live updates stopped because your workspace access was revoked.
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        <h1 className="text-2xl font-semibold text-ink">Requests</h1>
 
         <Card>
           <CardHeader>
@@ -684,6 +676,17 @@ export function M4RequestsClient({
               className="grid gap-4 md:grid-cols-2"
             >
               <div>
+                {channels.length ? (
+                  <Check
+                    label="Open pool (claimable)"
+                    checked={pool}
+                    onChange={(on) => {
+                      setPool(on);
+                      if (on && !channels.some((c) => c.id === conversationId))
+                        setConversationId(channels[0]?.id ?? "");
+                    }}
+                  />
+                ) : null}
                 <Select
                   value={conversationId}
                   onValueChange={(value) => {
@@ -693,12 +696,12 @@ export function M4RequestsClient({
                   <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
                     Conversation
                   </SelectLabel>
-                  <SelectTrigger disabled={creating}>
+                  <SelectTrigger disabled={creating || !!lockedId}>
                     <SelectValue placeholder="Select conversation" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectList>
-                      {activeConversations.map((conv) => (
+                      {(pool ? channels : activeConversations).map((conv) => (
                         <SelectItem key={conv.id} value={conv.id}>
                           {conv.label}
                         </SelectItem>
@@ -709,31 +712,40 @@ export function M4RequestsClient({
               </div>
 
               <div>
-                <Select
-                  value={assigneeId}
-                  onValueChange={(value) => {
-                    if (typeof value === "string") setAssigneeId(value);
-                  }}
-                >
-                  <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
-                    Assignee
-                  </SelectLabel>
-                  <SelectTrigger disabled={creating}>
-                    <SelectValue placeholder="Select assignee" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectList>
-                      {eligibleAssignees.map((member) => (
-                        <SelectItem
-                          key={member.participantId}
-                          value={member.participantId}
-                        >
-                          {member.displayName} ({member.kind})
-                        </SelectItem>
-                      ))}
-                    </SelectList>
-                  </SelectContent>
-                </Select>
+                {pool ? (
+                  <MultiChoice
+                    label="Required capabilities"
+                    limit={16}
+                    values={requiredCapabilities}
+                    onChange={setCapabilities}
+                  />
+                ) : (
+                  <Select
+                    value={assigneeId}
+                    onValueChange={(value) => {
+                      if (typeof value === "string") setAssigneeId(value);
+                    }}
+                  >
+                    <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
+                      Assignee
+                    </SelectLabel>
+                    <SelectTrigger disabled={creating}>
+                      <SelectValue placeholder="Select assignee" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectList>
+                        {eligibleAssignees.map((member) => (
+                          <SelectItem
+                            key={member.participantId}
+                            value={member.participantId}
+                          >
+                            {member.displayName} ({member.kind})
+                          </SelectItem>
+                        ))}
+                      </SelectList>
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
 
               <Field className="md:col-span-2">
@@ -808,6 +820,20 @@ export function M4RequestsClient({
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
+                {roleFilter === "claimable" ? (
+                  <Check
+                    label="Match my capabilities"
+                    checked={
+                      listGuardRef.current.currentFilter().match ?? false
+                    }
+                    onChange={(match) =>
+                      applyFilter({
+                        ...listGuardRef.current.currentFilter(),
+                        match,
+                      })
+                    }
+                  />
+                ) : null}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <Select
@@ -816,6 +842,7 @@ export function M4RequestsClient({
                         if (
                           val === "any" ||
                           val === "requester" ||
+                          val === "claimable" ||
                           val === "assignee"
                         ) {
                           applyFilter({
@@ -835,6 +862,9 @@ export function M4RequestsClient({
                         <SelectList>
                           <SelectItem value="any">Any role</SelectItem>
                           <SelectItem value="requester">Requester</SelectItem>
+                          <SelectItem value="claimable">
+                            Claimable pool
+                          </SelectItem>
                           <SelectItem value="assignee">Assignee</SelectItem>
                         </SelectList>
                       </SelectContent>
@@ -859,7 +889,7 @@ export function M4RequestsClient({
                           val === "expired"
                         ) {
                           applyFilter({
-                            role: listGuardRef.current.currentFilter().role,
+                            ...listGuardRef.current.currentFilter(),
                             status: val,
                           });
                         }
@@ -939,7 +969,7 @@ export function M4RequestsClient({
                 resolveCursorForFilter(
                   nextCursorState,
                   serializeRequestFilter({
-                    role: roleFilter,
+                    ...listGuardRef.current.currentFilter(),
                     status: statusFilter,
                   }),
                 ) !== null ? (
@@ -990,7 +1020,22 @@ export function M4RequestsClient({
               <CardContent className="space-y-4">
                 {actionError !== null ? (
                   <Alert tone="danger">
-                    <AlertDescription>{actionError}</AlertDescription>
+                    <AlertDescription>
+                      {actionError}{" "}
+                      {missing ? (
+                        <Link
+                          className="underline"
+                          href={
+                            "/w/" +
+                            workspaceSlug +
+                            "/agents?participantId=" +
+                            viewerParticipantId
+                          }
+                        >
+                          Edit my profile
+                        </Link>
+                      ) : null}
+                    </AlertDescription>
                   </Alert>
                 ) : null}
                 {actionNotice !== null ? (
@@ -1044,17 +1089,86 @@ export function M4RequestsClient({
                       {req.body}
                     </p>
 
-                    {req.claimable ? (
-                      <p
-                        className="rounded-lg border border-edge bg-surface-subtle px-3 py-2 text-xs text-ink-muted"
-                        data-testid="pool-request-readonly"
-                      >
-                        Open-pool requests are read-only in this view. Manage
-                        claims and transitions through API or MCP.
-                      </p>
+                    {req.status === "expired" ? (
+                      <p role="alert">This request expired.</p>
                     ) : null}
-
-                    {!reqTerminal && !req.claimable ? (
+                    {req.claimable && changed ? (
+                      <div role="alert">
+                        This claim changed. Reload the request before you
+                        continue.{" "}
+                        <Button onClick={() => void loadDetail(req.id, true)}>
+                          Reload
+                        </Button>
+                      </div>
+                    ) : null}
+                    {req.claimable &&
+                    !reqTerminal &&
+                    ((req.status === "requested" && !isRequester) ||
+                      isAssignee) ? (
+                      <div className="space-y-2">
+                        <Choice
+                          label="Lease length (seconds)"
+                          value={seconds}
+                          options={["60", "300", "900", "1800", "3600"]}
+                          onChange={setSeconds}
+                        />
+                        {req.status === "requested" ? (
+                          <Button
+                            disabled={busyAction || changed}
+                            onClick={() =>
+                              void runTransition(req.id, "claim", {
+                                leaseSeconds: Number(seconds),
+                              })
+                            }
+                          >
+                            Claim
+                          </Button>
+                        ) : null}
+                        {isAssignee && req.lease ? (
+                          <>
+                            <p>
+                              Lease token {req.lease.token} ·{" "}
+                              {req.lease.expiresAt
+                                ? formatUtcDateTime(req.lease.expiresAt) +
+                                  " UTC"
+                                : "Paused"}
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                disabled={
+                                  busyAction || changed || !req.lease.expiresAt
+                                }
+                                onClick={() =>
+                                  void runTransition(req.id, "renew_lease", {
+                                    leaseSeconds: Number(seconds),
+                                  })
+                                }
+                              >
+                                Extend lease
+                              </Button>
+                              <ConfirmAction
+                                label="Release claim"
+                                disabled={busyAction || changed}
+                                onConfirm={() =>
+                                  void runTransition(
+                                    req.id,
+                                    "release",
+                                    transitionNote.trim()
+                                      ? { reason: transitionNote.trim() }
+                                      : {},
+                                  )
+                                }
+                              />
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {!reqTerminal &&
+                    (!req.claimable ||
+                      isRequester ||
+                      isAssignee ||
+                      canManageWorkspace) ? (
                       <div className="space-y-3 rounded-lg border border-edge p-3">
                         <h2 className="text-sm font-semibold text-ink">
                           Transitions
@@ -1098,7 +1212,7 @@ export function M4RequestsClient({
                               type="button"
                               variant="primary"
                               size="sm"
-                              disabled={busyAction}
+                              disabled={busyAction || changed}
                               onClick={() =>
                                 void runTransition(req.id, "accept")
                               }
@@ -1113,7 +1227,7 @@ export function M4RequestsClient({
                               type="button"
                               variant="danger"
                               size="sm"
-                              disabled={busyAction}
+                              disabled={busyAction || changed}
                               onClick={() =>
                                 void runTransition(
                                   req.id,
@@ -1136,7 +1250,9 @@ export function M4RequestsClient({
                               variant="primary"
                               size="sm"
                               disabled={
-                                busyAction || responseText.trim() === ""
+                                busyAction ||
+                                changed ||
+                                responseText.trim() === ""
                               }
                               onClick={() =>
                                 void runTransition(req.id, "respond", {
@@ -1144,7 +1260,7 @@ export function M4RequestsClient({
                                 })
                               }
                             >
-                              Submit response
+                              {req.claimable ? "Respond" : "Submit response"}
                             </Button>
                           ) : null}
                           {isAssignee &&
@@ -1155,7 +1271,9 @@ export function M4RequestsClient({
                               variant="secondary"
                               size="sm"
                               disabled={
-                                busyAction || transitionNote.trim() === ""
+                                busyAction ||
+                                changed ||
+                                transitionNote.trim() === ""
                               }
                               onClick={() =>
                                 void runTransition(req.id, "ask_input", {
@@ -1163,7 +1281,7 @@ export function M4RequestsClient({
                                 })
                               }
                             >
-                              Ask input
+                              {req.claimable ? "Ask for input" : "Ask input"}
                             </Button>
                           ) : null}
                           {isAssignee &&
@@ -1173,7 +1291,7 @@ export function M4RequestsClient({
                               type="button"
                               variant="danger"
                               size="sm"
-                              disabled={busyAction}
+                              disabled={busyAction || changed}
                               onClick={() =>
                                 void runTransition(
                                   req.id,
@@ -1184,7 +1302,7 @@ export function M4RequestsClient({
                                 )
                               }
                             >
-                              Mark failed
+                              {req.claimable ? "Fail" : "Mark failed"}
                             </Button>
                           ) : null}
 
@@ -1194,7 +1312,9 @@ export function M4RequestsClient({
                               variant="primary"
                               size="sm"
                               disabled={
-                                busyAction || transitionNote.trim() === ""
+                                busyAction ||
+                                changed ||
+                                transitionNote.trim() === ""
                               }
                               onClick={() =>
                                 void runTransition(req.id, "provide_input", {
@@ -1230,7 +1350,9 @@ export function M4RequestsClient({
                                 variant="secondary"
                                 size="sm"
                                 disabled={
-                                  busyAction || transitionNote.trim() === ""
+                                  busyAction ||
+                                  changed ||
+                                  transitionNote.trim() === ""
                                 }
                                 onClick={() =>
                                   void runTransition(req.id, "return", {
@@ -1248,7 +1370,7 @@ export function M4RequestsClient({
                               type="button"
                               variant="secondary"
                               size="sm"
-                              disabled={busyAction}
+                              disabled={busyAction || changed}
                               onClick={() =>
                                 void runTransition(
                                   req.id,
@@ -1268,7 +1390,7 @@ export function M4RequestsClient({
                               type="button"
                               variant="danger"
                               size="sm"
-                              disabled={busyAction}
+                              disabled={busyAction || changed}
                               onClick={() =>
                                 void runTransition(
                                   req.id,
@@ -1347,6 +1469,6 @@ export function M4RequestsClient({
           </section>
         </div>
       </div>
-    </main>
+    </Container>
   );
 }

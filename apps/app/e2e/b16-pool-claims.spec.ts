@@ -1,94 +1,25 @@
+import {
+  choose,
+  field,
+  isRecord,
+  createSupabaseUser,
+  deleteSupabaseUser,
+  signInPasswordToken,
+  assertZeroAxeViolations,
+} from "./support/harness";
 import { randomBytes, randomUUID } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
+
 import { hashBearerToken, PARTICIPANT_SCOPES } from "@nech/auth";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const SUPABASE_URL =
-  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
-const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 const ADMIN_DB_URL =
   process.env.NECH_E2E_ADMIN_DB_URL ??
   "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-async function createSupabaseUser(
-  email: string,
-  password: string,
-): Promise<string> {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: "POST",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  });
-  const body: unknown = await response.json();
-  if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
-    throw new Error(
-      `failed to create user ${email}: ${response.status} ${JSON.stringify(body)}`,
-    );
-  }
-  return body.id;
-}
-
-async function signInPasswordToken(
-  email: string,
-  password: string,
-): Promise<string> {
-  const response = await fetch(
-    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
-    {
-      method: "POST",
-      headers: {
-        apikey: SERVICE_ROLE_KEY,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ email, password }),
-    },
-  );
-  const body: unknown = await response.json();
-  if (
-    !response.ok ||
-    !isRecord(body) ||
-    typeof body.access_token !== "string"
-  ) {
-    throw new Error(
-      `failed to sign in ${email}: ${response.status} ${JSON.stringify(body)}`,
-    );
-  }
-  return body.access_token;
-}
-
-async function deleteSupabaseUser(userId: string): Promise<void> {
-  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
-    method: "DELETE",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-    },
-  }).catch(() => undefined);
-}
-
-async function assertZeroAxeViolations(
-  page: Page,
-  label: string,
-): Promise<void> {
-  const results = await new AxeBuilder({ page }).analyze();
-  expect(
-    results.violations,
-    `axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
-  ).toEqual([]);
-}
-
-test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallback, and 14-scope Connections UI", () => {
+test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope Connections UI", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
   const createdUserIds: string[] = [];
 
@@ -107,6 +38,8 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
   const botToken = `nech_pat_b14_e2e_${randomBytes(16).toString("hex")}`;
 
   let claimedPoolId = "";
+  const claimKey = randomUUID();
+  const extraPools = new Map<string, string>();
 
   test.beforeAll(async () => {
     const [aliceUserId, bobUserId] = await Promise.all([
@@ -151,6 +84,23 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
     });
     expect(setBobCap.status).toBe(200);
 
+    for (const title of ["Expert task", "Lease pause", "Expiry task"]) {
+      const response = await fetch(API_ORIGIN + "/v1/requests", {
+        method: "POST",
+        headers: apiHeaders(aliceToken),
+        body: JSON.stringify({
+          conversationId: convGeneralId,
+          claimable: true,
+          requiredCapabilities: title === "Expert task" ? ["sql", "rust"] : [],
+          title,
+          body: "Review " + title,
+          idempotencyKey: randomUUID(),
+        }),
+      });
+      const data: unknown = await response.json();
+      if (!isRecord(data)) throw new Error("Expected request");
+      extraPools.set(title, field(data.request));
+    }
     const openPoolRes = await fetch(`${API_ORIGIN}/v1/requests`, {
       method: "POST",
       headers: apiHeaders(aliceToken),
@@ -194,7 +144,7 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
       body: JSON.stringify({
         requestId: claimedPoolId,
         leaseSeconds: 600,
-        idempotencyKey: `b14-e2e-bob-claim-${randomUUID()}`,
+        idempotencyKey: claimKey,
       }),
     });
     expect(bobClaimRes.status).toBe(200);
@@ -288,7 +238,7 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b14-pool-e2e] renders open/claimed/unassigned pool labels read-only, blocks BFF pool actions with 409, keeps directed actions working, renders knowledge_ref feed, and shows 14 scopes with 0 axe violations", async ({
+  test("[control:b16-pool-claims-ui] claims, renews, releases, and responds, keeps directed actions working, renders knowledge_ref feed, and shows 14 scopes with 0 axe violations", async ({
     page,
   }) => {
     await page.goto(`${WEB_ORIGIN}/login`);
@@ -298,18 +248,71 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
     await page.waitForURL(new RegExp(`/w/${wsSlug}`), { timeout: 20_000 });
 
     await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/requests`);
-    await expect(page.getByTestId("m4-realtime-status")).toHaveText("Live", {
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live", {
       timeout: 15_000,
     });
     await assertZeroAxeViolations(page, "B14 /requests view");
 
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const item = (title: string) =>
+      page.getByTestId("request-list-item").filter({ hasText: title });
+    await page.getByRole("checkbox", { name: "Open pool (claimable)" }).click();
+    await page.getByLabel("Title", { exact: true }).fill("New open task");
+    await page
+      .getByLabel("Request details", { exact: true })
+      .fill("Please review the result");
+    const required = page.getByRole("combobox", {
+      name: "Required capabilities",
+    });
+    await required.fill("sql");
+    await required.press("Enter");
+    await page.keyboard.press("Escape");
+    await button("Create request").click();
+    await expect(item("New open task")).toContainText("Open pool");
+    await choose(page, "Role", "Claimable pool");
+    await expect(item("Expert task")).toBeVisible();
+    await page.getByRole("checkbox", { name: "Match my capabilities" }).click();
+    await expect(item("Expert task")).toHaveCount(0);
+    await expect(item("Unclaimed Pool Job")).toBeVisible();
+    await choose(page, "Role", "Any role");
+    await item("Expert task").click();
+    await button("Claim").click();
+    await expect(page.getByText(/Missing capabilities · rust/)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Edit my profile" }),
+    ).toHaveAttribute(
+      "href",
+      "/w/" + wsSlug + "/agents?participantId=" + bobPartId,
+    );
+    await item("Lease pause").click();
+    await button("Claim").click();
+    await page.getByLabel(/Note, question/).fill("What is the deadline?");
+    await button("Ask for input").click();
+    await expect(page.getByText(/Lease token .*Paused/)).toBeVisible();
+    await expect(button("Extend lease")).toBeDisabled();
+    await item("Expiry task").click();
+    await button("Claim").click();
+    await expect(button("Extend lease")).toBeEnabled();
+    const expired = extraPools.get("Expiry task");
+    if (!expired) throw new Error("Missing expiry task");
+    await admin`update public.requests set claim_lease_expires_at=created_at+interval '1 microsecond',expires_at=created_at+interval '2 microseconds' where id=${expired}::uuid`;
+    await button("Extend lease").click();
+    await expect(page.getByText("This request expired.").first()).toBeVisible();
     const openItem = page
       .getByTestId("request-list-item")
       .filter({ hasText: "Unclaimed Pool Job" })
       .first();
     await expect(openItem).toContainText("Open pool");
     await openItem.click();
-    await expect(page.getByTestId("pool-request-readonly")).toBeVisible();
+    await page.getByRole("button", { name: "Claim", exact: true }).click();
+    await page.getByRole("button", { name: "Extend lease" }).click();
+    await expect(page.getByText(/renew_lease.*recorded/)).toBeVisible();
+    await page.getByRole("button", { name: "Release claim" }).click();
+    await page.getByRole("button", { name: "Confirm release claim" }).click();
+    await expect(
+      page.getByRole("button", { name: "Claim", exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Accept", exact: true }),
     ).toHaveCount(0);
@@ -320,34 +323,78 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
       .first();
     await expect(claimedItem).toContainText("Claimed pool (Bob Member)");
     await claimedItem.click();
-    await expect(page.getByTestId("pool-request-readonly")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Respond", exact: true }),
-    ).toHaveCount(0);
-
-    const bffPoolBlock = await page.request.post(
-      `${WEB_ORIGIN}/api/workspaces/${wsSlug}/requests/${claimedPoolId}`,
-      {
-        headers: {
-          origin: WEB_ORIGIN,
-          "content-type": "application/json",
-        },
-        data: {
-          action: "respond",
-          text: "Attempt via BFF",
-          idempotencyKey: `b14-e2e-bff-${randomUUID()}`,
-        },
-      },
+    ).toBeVisible();
+    const post = async (data: object) =>
+      page.request.post(
+        WEB_ORIGIN + "/api/workspaces/" + wsSlug + "/requests/" + claimedPoolId,
+        { headers: { origin: WEB_ORIGIN }, data },
+      );
+    const missing = await post({
+      action: "respond",
+      text: "Missing lease",
+      idempotencyKey: randomUUID(),
+    });
+    expect(missing.status()).toBe(400);
+    await page.getByLabel("Response text").fill("Complete the review");
+    const tokenText = await page.getByText(/Lease token/).innerText();
+    const token = Number(tokenText.match(/Lease token (\d+)/)?.[1]);
+    expect(
+      (
+        await post({
+          action: "release",
+          leaseToken: token,
+          idempotencyKey: randomUUID(),
+        })
+      ).status(),
+    ).toBe(200);
+    const claim = {
+      action: "claim",
+      idempotencyKey: randomUUID(),
+      leaseSeconds: 300,
+    };
+    expect((await post(claim)).status()).toBe(200);
+    const replay = await post({
+      action: "claim",
+      idempotencyKey: claimKey,
+      leaseSeconds: 600,
+    });
+    expect(await replay.json()).toMatchObject({
+      replayed: true,
+      claimedLeaseToken: token,
+      request: { lease: { token: token + 1 } },
+    });
+    const stale = await post({
+      action: "respond",
+      text: "Old claim",
+      leaseToken: token,
+      idempotencyKey: randomUUID(),
+    });
+    expect(stale.status()).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: { code: "CLAIM_LEASE_STALE" },
+    });
+    await expect(
+      page.getByRole("button", { name: "Respond", exact: true }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "Reload", exact: true }).click();
+    await expect(page.getByLabel("Response text")).toHaveValue(
+      "Complete the review",
     );
-    expect(bffPoolBlock.status()).toBe(409);
-
+    await page.getByRole("button", { name: "Respond", exact: true }).click();
+    await expect(page.getByTestId("request-detail-status")).toHaveText(
+      /completed|submitted/i,
+    );
     const cancelledItem = page
       .getByTestId("request-list-item")
       .filter({ hasText: "Cancelled Unassigned Pool" })
       .first();
     await expect(cancelledItem).toContainText("Unassigned pool (cancelled)");
     await cancelledItem.click();
-    await expect(page.getByTestId("pool-request-readonly")).toBeVisible();
+    await expect(page.getByTestId("request-detail-status")).toHaveText(
+      /cancelled/i,
+    );
 
     const directedItem = page
       .getByTestId("request-list-item")
@@ -373,8 +420,8 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
       .filter({ hasText: "Ping @alpha-bot before edit" })
       .first();
     await expect(inlineCard).toBeVisible({ timeout: 15_000 });
-    await expect(inlineCard.getByTestId("mention-chip")).toContainText(
-      "@Alpha Bot",
+    await expect(inlineCard.getByTestId("mention-link")).toContainText(
+      "@alpha-bot",
     );
     const inlineMessageId = await inlineCard.getAttribute("data-message-id");
     expect(inlineMessageId).not.toBeNull();
@@ -399,7 +446,7 @@ test.describe("B14/S1 open-pool null-safe read-only UI, knowledge_ref feed fallb
       "Updated without inline bot mention",
       { timeout: 15_000 },
     );
-    await expect(targetCard.getByTestId("mention-chip")).toHaveCount(0);
+    await expect(targetCard.getByTestId("mention-link")).toHaveCount(0);
 
     await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/handoffs`);
     const krHandoffItem = page

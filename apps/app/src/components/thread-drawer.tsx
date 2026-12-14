@@ -1,4 +1,6 @@
 "use client";
+import { MessageComposer, type ActiveMemberOption } from "./message-composer";
+import { ThreadMemoryActions } from "./memory-client";
 
 import {
   Alert,
@@ -7,7 +9,6 @@ import {
   Checkbox,
   Label,
   ScrollArea,
-  Textarea,
 } from "@nech/ui";
 import { Send, X } from "lucide-react";
 import * as React from "react";
@@ -23,11 +24,7 @@ import {
   type WebListThreadMessagesResponse,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
-import {
-  MentionPicker,
-  MessageCard,
-  type ActiveMemberOption,
-} from "./message-feed";
+import { MessageCard } from "./message-feed";
 import { usePendingThreadReply } from "./providers";
 
 function preferNewerThreadRoot(
@@ -148,9 +145,6 @@ export function ThreadDrawer({
   const [broadcast, setBroadcast] = React.useState(
     () => pendingReply?.broadcastToChannel === true,
   );
-  const [mentionIds, setMentionIds] = React.useState<readonly string[]>(
-    () => pendingReply?.mentionParticipantIds ?? [],
-  );
   const [sending, setSending] = React.useState(false);
   const [sendError, setSendError] = React.useState<string | null>(
     () => pendingReply?.errorMessage ?? null,
@@ -173,7 +167,6 @@ export function ThreadDrawer({
     setLoadMoreError(null);
     setReplyText(restored?.text ?? "");
     setBroadcast(restored?.broadcastToChannel === true);
-    setMentionIds(restored?.mentionParticipantIds ?? []);
     setSending(false);
     setSendError(restored?.errorMessage ?? null);
     return () => {
@@ -319,7 +312,12 @@ export function ThreadDrawer({
           hasMore,
           nextAfterSequence,
         });
-        setLoadMoreError(pageError);
+        if (
+          pageError ||
+          !hasMore ||
+          nextAfterSequence !== firstPage.nextAfterSequence
+        )
+          setLoadMoreError(pageError);
         if (
           shouldDrainToTail &&
           pageError === null &&
@@ -628,14 +626,12 @@ export function ThreadDrawer({
       setSendError("Enter a reply before sending.");
       return;
     }
-    const normalizedMentions = [...mentionIds];
+
     const effectiveBroadcast = isChannel && broadcast;
     const matchesPending =
       pendingReply !== null &&
       pendingReply.text === trimmed &&
-      (pendingReply.broadcastToChannel === true) === effectiveBroadcast &&
-      JSON.stringify(pendingReply.mentionParticipantIds ?? []) ===
-        JSON.stringify(normalizedMentions);
+      (pendingReply.broadcastToChannel === true) === effectiveBroadcast;
     const idempotencyKey = matchesPending
       ? pendingReply.idempotencyKey
       : crypto.randomUUID();
@@ -647,9 +643,6 @@ export function ThreadDrawer({
       text: trimmed,
       threadRootMessageId,
       ...(effectiveBroadcast ? { broadcastToChannel: true } : {}),
-      ...(normalizedMentions.length > 0
-        ? { mentionParticipantIds: normalizedMentions }
-        : {}),
     });
     setPendingReply(submission);
     replyAbortRef.current?.abort();
@@ -701,7 +694,6 @@ export function ThreadDrawer({
       setPendingReply(null);
       setReplyText("");
       setBroadcast(false);
-      setMentionIds([]);
       const nextDrainTicket =
         drainRequestRef.current.threadKey === submitThreadKey
           ? drainRequestRef.current.ticket + 1
@@ -733,12 +725,12 @@ export function ThreadDrawer({
       ref={drawerRef}
       aria-label="Thread panel"
       data-testid="thread-drawer"
-      className="flex w-full max-w-md shrink-0 flex-col border-l border-edge bg-surface-subtle"
+      className="flex w-full max-w-[42%] min-w-80 shrink-0 max-md:absolute max-md:inset-0 max-md:z-20 max-md:max-w-full flex-col border-l border-edge bg-surface-subtle"
     >
       <div className="flex items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-ink">Thread</h2>
-          <p className="text-xs text-ink-muted">
+          <p className="text-xs uppercase text-ink-muted">
             {thread !== null
               ? `${thread.root.replyCount} ${thread.root.replyCount === 1 ? "reply" : "replies"}`
               : "Loading replies..."}
@@ -769,6 +761,10 @@ export function ThreadDrawer({
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             ) : null}
+            <ThreadMemoryActions
+              conversationId={conversationId}
+              messages={[thread.root, ...thread.replies]}
+            />
             <ol aria-label="Thread root message" className="space-y-2">
               <MessageCard
                 workspaceSlug={workspaceSlug}
@@ -852,30 +848,16 @@ export function ThreadDrawer({
               </Alert>
             ) : null}
             <Label htmlFor="thread-reply-input">Reply in thread</Label>
-            <Textarea
-              id="thread-reply-input"
-              rows={2}
-              placeholder={
-                isArchived
-                  ? "This channel is archived."
-                  : "Write a thread reply..."
-              }
-              value={replyText}
-              onChange={(e) => {
-                setReplyText(e.target.value);
-                setPendingReply(null);
-              }}
-              disabled={!canReply || sending}
-            />
-            <MentionPicker
+            <MessageComposer
               members={members}
-              selectedIds={mentionIds}
-              disabled={!canReply || sending}
-              onChange={(nextIds) => {
-                setMentionIds(nextIds);
+              id="thread-reply-input"
+              value={replyText}
+              onChange={(text) => {
+                setReplyText(text);
                 setPendingReply(null);
               }}
-              label="Mention in reply"
+              placeholder="Write a thread reply..."
+              disabled={!canReply || sending}
             />
             {isChannel ? (
               <div className="flex items-center gap-2">

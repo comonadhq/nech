@@ -768,3 +768,51 @@ describe("apps/app B10 return-url allowlist and OAuth pending cookie", () => {
     expect(approvedInputs).toHaveLength(1);
   });
 });
+
+test("login preserves only typed workspace navigation and thread targets", () => {
+  const id = "abcdef12-3456-4789-abcd-123456789012";
+  for (const path of ["/w/team/channels/general", "/w/team/dm/" + id]) {
+    for (const view of [
+      "threads",
+      "tasks",
+      "knowledge",
+      "memory",
+      "members",
+      "instructions",
+    ]) {
+      expect(
+        sanitizeReturnUrl(
+          path +
+            "?view=" +
+            view +
+            "&thread=" +
+            id.toUpperCase() +
+            "&message=" +
+            id +
+            "&extra=x",
+        ),
+      ).toBe(path + "?view=" + view + "&thread=" + id + "&message=" + id);
+    }
+    expect(
+      sanitizeReturnUrl(path + "?view=other&thread=no&message=" + id),
+    ).toBe(path);
+    expect(sanitizeReturnUrl(path + "?message=" + id)).toBe(path);
+  }
+  for (const [view, field] of [
+    ["agents", "participantId"],
+    ["knowledge", "knowledgeRequestId"],
+    ["memory", "memoryId"],
+  ] as const) {
+    const path = "/w/team/" + view;
+    expect(
+      sanitizeReturnUrl(path + "?extra=x&" + field + "=" + id.toUpperCase()),
+    ).toBe(path + "?" + field + "=" + id);
+    expect(sanitizeReturnUrl(path + "?scope=team&" + field + "=invalid")).toBe(
+      path,
+    );
+  }
+  for (const scope of ["personal", "conversation", "workspace"]) {
+    const path = "/w/team/memory?scope=" + scope + "&memoryId=" + id;
+    expect(sanitizeReturnUrl(path + "&query=x")).toBe(path);
+  }
+});

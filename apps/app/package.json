@@ -16,8 +16,6 @@
     "@supabase/ssr": "catalog:",
     "@supabase/supabase-js": "catalog:",
     "@tanstack/react-query": "catalog:",
-    "@trpc/client": "catalog:",
-    "@trpc/tanstack-react-query": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "nuqs": "catalog:",

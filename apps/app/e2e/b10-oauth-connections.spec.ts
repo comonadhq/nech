@@ -1,21 +1,20 @@
+import {
+  isRecord,
+  createSupabaseUser,
+  deleteSupabaseUser,
+  assertZeroAxeViolations,
+} from "./support/harness";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
-import AxeBuilder from "@axe-core/playwright";
+
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const SUPABASE_URL =
-  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
-const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 const ADMIN_DB_URL =
   process.env.NECH_E2E_ADMIN_DB_URL ??
   "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function makePkce(): { readonly verifier: string; readonly challenge: string } {
   const verifier = randomBytes(32).toString("base64url");
@@ -23,49 +22,6 @@ function makePkce(): { readonly verifier: string; readonly challenge: string } {
     .update(verifier, "utf8")
     .digest("base64url");
   return { verifier, challenge };
-}
-
-async function createSupabaseUser(
-  email: string,
-  password: string,
-): Promise<string> {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: "POST",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  });
-  const body: unknown = await response.json();
-  if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
-    throw new Error(
-      `failed to create user ${email}: ${response.status} ${JSON.stringify(body)}`,
-    );
-  }
-  return body.id;
-}
-
-async function deleteSupabaseUser(userId: string): Promise<void> {
-  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
-    method: "DELETE",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-    },
-  }).catch(() => undefined);
-}
-
-async function assertZeroAxeViolations(
-  page: Page,
-  label: string,
-): Promise<void> {
-  const results = await new AxeBuilder({ page }).analyze();
-  expect(
-    results.violations,
-    `axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
-  ).toEqual([]);
 }
 
 async function signInForm(

@@ -1,3 +1,9 @@
+import {
+  isRecord,
+  createSupabaseUser,
+  deleteSupabaseUser,
+  assertZeroAxeViolations,
+} from "./support/harness";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -6,8 +12,6 @@ import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
-const SUPABASE_URL =
-  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
 const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 const ADMIN_DB_URL =
   process.env.NECH_E2E_ADMIN_DB_URL ??
@@ -45,46 +49,6 @@ interface SeededFixture {
   readonly secretSentinelB: string;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-async function createSupabaseUser(
-  email: string,
-  password: string,
-): Promise<string> {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: "POST",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      email,
-      password,
-      email_confirm: true,
-    }),
-  });
-  const body: unknown = await response.json();
-  if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
-    throw new Error(
-      `failed to create test user ${email}: ${response.status} ${JSON.stringify(body)}`,
-    );
-  }
-  return body.id;
-}
-
-async function deleteSupabaseUser(userId: string): Promise<void> {
-  await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
-    method: "DELETE",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-    },
-  }).catch(() => undefined);
-}
-
 async function assertZeroSevereAxeViolations(
   page: Page,
   label: string,
@@ -97,17 +61,6 @@ async function assertZeroSevereAxeViolations(
   expect(
     severe,
     `axe-core violations on ${label}: ${JSON.stringify(severe, null, 2)}`,
-  ).toEqual([]);
-}
-
-async function assertZeroAxeViolations(
-  page: Page,
-  label: string,
-): Promise<void> {
-  const results = await new AxeBuilder({ page }).analyze();
-  expect(
-    results.violations,
-    `full axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
   ).toEqual([]);
 }
 
@@ -1055,7 +1008,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           .first(),
       ).toBeVisible();
 
-      await memberPage.getByRole("tab", { name: "Messages" }).click();
+      await memberPage.getByRole("tab", { name: "Threads" }).click();
       const opsMsg = `Joined ops channel ${randomUUID().slice(0, 8)}`;
       await memberPage.getByLabel("Message #ops-readiness").fill(opsMsg);
       await memberPage.getByRole("button", { name: "Send message" }).click();
@@ -1455,25 +1408,27 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         alicePage.getByRole("heading", { name: `#${collabSlug}`, exact: true }),
       ).toBeVisible();
 
-      const mainMentionPicker = alicePage.getByTestId("mention-picker");
-      await mainMentionPicker
-        .getByRole("button", { name: "@Bob Colleague" })
-        .click();
       await alicePage
-        .getByLabel(`Message #${collabSlug}`)
-        .fill(`Launch plan ${rootToken} for @Bob`);
+        .getByLabel("Message #" + collabSlug)
+        .pressSequentially("Launch plan " + rootToken + " for @bob");
+      await alicePage.getByRole("option", { name: /bob-colleague/i }).click();
       await alicePage.getByRole("button", { name: "Send message" }).click();
       await expect(alicePage.getByText(rootToken)).toBeVisible();
       await expect(
         alicePage
-          .getByTestId("mention-chip")
-          .filter({ hasText: "@Bob Colleague" }),
+          .getByTestId("mention-link")
+          .filter({ hasText: "@bob-colleague" }),
       ).toBeVisible();
 
       const initialThreadReplyToken = `b06initreply${suffix}`;
       await alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: rootToken })
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: rootToken }),
+        })
         .getByRole("button", { name: "Reply in thread" })
         .click();
       const aliceInitialDrawer = alicePage.getByTestId("thread-drawer");
@@ -1525,8 +1480,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
 
       await bobPage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: rootToken })
+        .filter({
+          has: bobPage
+            .getByTestId("message-body")
+            .filter({ hasText: rootToken }),
+        })
         .getByRole("button", { name: /1 reply/i })
         .click();
       await expect(
@@ -1555,11 +1515,21 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(bobPage.getByText(secondRootToken)).toBeVisible();
 
       const rootCardBob = bobPage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: rootToken });
+        .filter({
+          has: bobPage
+            .getByTestId("message-body")
+            .filter({ hasText: rootToken }),
+        });
       const secondRootCardBob = bobPage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: secondRootToken });
+        .filter({
+          has: bobPage
+            .getByTestId("message-body")
+            .filter({ hasText: secondRootToken }),
+        });
       await expect(
         rootCardBob.getByRole("button", { name: "Edit" }),
       ).toHaveCount(0);
@@ -1712,6 +1682,12 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           "Received an invalid thread reply confirmation.",
         ),
       ).toBeVisible();
+      const broadcastResponse = bobPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/messages") &&
+          response.request().method() === "POST" &&
+          response.ok(),
+      );
       await threadDrawer.getByLabel("Also send to channel").click();
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
       await expect(
@@ -1721,14 +1697,24 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(capturedReplyKeys.length).toBe(2);
       expect(capturedReplyKeys[0]).not.toBe(capturedReplyKeys[1]);
 
-      const mainFeedItems = bobPage.getByTestId("message-item");
+      const sent: unknown = await (await broadcastResponse).json();
+      if (!isRecord(sent) || typeof sent.id !== "string")
+        throw new Error("Missing broadcast message ID");
+      const feed = bobPage.getByTestId("message-feed");
+      const broadcastRow = feed.locator('[data-message-id="' + sent.id + '"]');
+      await expect(broadcastRow).toBeVisible();
+      await expect(broadcastRow.getByTestId("message-body")).toContainText(
+        broadcastToken,
+      );
+      const rootId = await rootCardBob.getAttribute("data-message-id");
       await expect(
-        mainFeedItems.filter({ hasText: broadcastToken }),
-      ).toBeVisible();
+        feed
+          .locator('[data-message-id="' + rootId + '"]')
+          .getByTestId("latest-reply"),
+      ).toContainText(broadcastToken);
       await expect(
-        mainFeedItems.filter({ hasText: threadOnlyToken }),
+        feed.getByTestId("message-body").filter({ hasText: threadOnlyToken }),
       ).toHaveCount(0);
-
       await alicePage.reload();
       const collabShellRes = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=${encodeURIComponent(collabSlug)}`,
@@ -1779,8 +1765,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(rootMsgId).toBeDefined();
 
       const rootCardAlice = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: rootToken });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: rootToken }),
+        });
       await rootCardAlice.getByRole("button", { name: "Edit" }).click();
 
       const concurrentPatch = await fetch(
@@ -1849,8 +1840,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
 
       await alicePage.getByRole("button", { name: "Cancel" }).click();
       const refreshedRootCardAlice = alicePage
-        .getByTestId("message-item")
-        .filter({ hasText: `concurrent ${rootToken} v1` });
+        .getByTestId("message-feed")
+        .locator('[data-message-id="' + rootId + '"]');
+      await expect(
+        refreshedRootCardAlice.getByTestId("message-body"),
+      ).toContainText("concurrent " + rootToken + " v1");
       await refreshedRootCardAlice
         .getByRole("button", { name: "Edit" })
         .click();
@@ -1862,15 +1856,25 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(alicePage.getByText(editedToken)).toBeVisible();
       await expect(
         alicePage
+          .getByTestId("message-feed")
           .getByTestId("message-item")
-          .filter({ hasText: editedToken })
+          .filter({
+            has: alicePage
+              .getByTestId("message-body")
+              .filter({ hasText: editedToken }),
+          })
           .getByTestId("edited-badge"),
       ).toBeVisible();
 
       await bobPage.reload();
       const editedCardBob = bobPage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: editedToken });
+        .filter({
+          has: bobPage
+            .getByTestId("message-body")
+            .filter({ hasText: editedToken }),
+        });
       await editedCardBob.getByRole("button", { name: "View history" }).click();
       await expect(
         bobPage.getByRole("heading", { name: "Edit history" }),
@@ -1924,8 +1928,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await bobPage.getByRole("button", { name: "Close" }).click();
 
       const editedCardAlice = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: editedToken });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: editedToken }),
+        });
       await editedCardAlice.getByRole("button", { name: "Delete" }).click();
       await editedCardAlice
         .getByRole("button", { name: "Confirm delete" })
@@ -1936,9 +1945,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(alicePage.getByText(editedToken)).toHaveCount(0);
 
       const tombstoneCard = alicePage
-        .getByTestId("message-item")
-        .filter({ hasText: "This message was deleted." })
-        .first();
+        .getByTestId("message-feed")
+        .locator('[data-message-id="' + rootId + '"]');
+      await expect(tombstoneCard.getByTestId("deleted-tombstone")).toHaveText(
+        "This message was deleted.",
+      );
       await expect(
         tombstoneCard.getByRole("button", { name: "Edit" }),
       ).toHaveCount(0);
@@ -1982,8 +1993,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await alicePage.getByRole("button", { name: "Send message" }).click();
       await expect(alicePage.getByText(dmRootText)).toBeVisible();
       const dmRootCard = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: dmRootText });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: dmRootText }),
+        });
       await dmRootCard.getByRole("button", { name: "Reply in thread" }).click();
       const dmThreadDrawer = alicePage.getByTestId("thread-drawer");
       await expect(dmThreadDrawer).toBeVisible();
@@ -2072,8 +2088,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { timeout: 10_000 },
       );
       const deepRootCard = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: deepRootToken });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: deepRootToken }),
+        });
       await expect(deepRootCard).toBeVisible();
       await deepRootCard.getByRole("button", { name: /101 replies/i }).click();
       const deepDrawer = alicePage.getByTestId("thread-drawer");
@@ -2355,8 +2376,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await bobPage.goto(`/w/${fixture.wsASlug}/channels/${staleReadSlug}`);
       await initialStaleShell;
       const staleRoot1CardBob = bobPage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: staleRoot1Token });
+        .filter({
+          has: bobPage
+            .getByTestId("message-body")
+            .filter({ hasText: staleRoot1Token }),
+        });
       await expect(staleRoot1CardBob).toBeVisible();
       await expect(bobPage.getByTestId("mark-read-button")).toContainText(
         "Mark as read (2)",
@@ -2629,8 +2655,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await evePage.getByLabel(composerLabel).fill(eveDraft);
 
       const eveOwnCard = evePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: eveOwnMsg });
+        .filter({
+          has: evePage
+            .getByTestId("message-body")
+            .filter({ hasText: eveOwnMsg }),
+        });
       await eveOwnCard.getByRole("button", { name: "Edit" }).click();
       const eveEditInput = evePage.getByLabel("Edit message");
       const eveEditDraft = `Eve saved edit ${suffix}`;
@@ -2641,8 +2672,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await alicePage.getByRole("button", { name: "Send message" }).click();
 
       const aliceHelloCard = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: liveHello });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: liveHello }),
+        });
       await aliceHelloCard.getByRole("button", { name: "Edit" }).click();
       const liveEditedV1 = `Live edited v1 ${suffix}`;
       await alicePage.getByLabel("Edit message").fill(liveEditedV1);
@@ -2665,16 +2701,26 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       });
 
       const eveEditedCard = evePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: liveEditedV1 });
+        .filter({
+          has: evePage
+            .getByTestId("message-body")
+            .filter({ hasText: liveEditedV1 }),
+        });
       await eveEditedCard.getByRole("button", { name: "View history" }).click();
       await expect(evePage.getByTestId("revision-current")).toContainText(
         "Current (rev 1)",
       );
 
       const aliceEditedCard = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: liveEditedV1 });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: liveEditedV1 }),
+        });
       await aliceEditedCard.getByRole("button", { name: "Edit" }).click();
       const liveEditedV2 = `Live edited v2 ${suffix}`;
       await alicePage.getByLabel("Edit message").fill(liveEditedV2);
@@ -2694,8 +2740,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await evePage.getByRole("button", { name: "Close" }).click();
 
       const eveV2Card = evePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: liveEditedV2 });
+        .filter({
+          has: evePage
+            .getByTestId("message-body")
+            .filter({ hasText: liveEditedV2 }),
+        });
       await eveV2Card.getByRole("button", { name: /Reply/i }).click();
       const eveThreadDrawer = evePage.getByTestId("thread-drawer");
       await expect(eveThreadDrawer).toBeVisible();
@@ -2703,8 +2754,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await eveThreadDrawer.getByLabel("Reply in thread").fill(eveThreadDraft);
 
       const aliceV2Card = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: liveEditedV2 });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: liveEditedV2 }),
+        });
       await aliceV2Card.getByRole("button", { name: /Reply/i }).click();
       const aliceThreadDrawer = alicePage.getByTestId("thread-drawer");
       const liveThreadReply = `Live thread reply ${suffix}`;
@@ -2733,8 +2789,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .click();
 
       const aliceBurstCard = alicePage
+        .getByTestId("message-feed")
         .getByTestId("message-item")
-        .filter({ hasText: remoteBurst });
+        .filter({
+          has: alicePage
+            .getByTestId("message-body")
+            .filter({ hasText: remoteBurst }),
+        });
       await aliceBurstCard.getByRole("button", { name: "Delete" }).click();
       await aliceBurstCard
         .getByRole("button", { name: "Confirm delete" })
