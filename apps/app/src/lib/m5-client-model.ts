@@ -1007,6 +1007,49 @@ export type MemoryEditDraft = (UpdateBody | UpdatedBody) &
     readonly sources: readonly MemorySourceInput[];
   };
 
+export function extractVisibleMemorySources(
+  sources: readonly Dto.MemorySourceViewDto[],
+): readonly MemorySourceInput[] {
+  const input: MemorySourceInput[] = [];
+  for (const source of sources) {
+    if (source.redacted) return [];
+    if (source.kind === "message")
+      input.push({ kind: source.kind, messageId: source.messageId });
+    else if (source.kind === "url")
+      input.push({ kind: source.kind, url: source.url });
+    else if (source.kind === "artefact_version")
+      input.push({
+        kind: source.kind,
+        artefactVersionId: source.artefactVersionId,
+      });
+    else
+      input.push({
+        kind: source.kind,
+        knowledgeRequestId: source.knowledgeRequestId,
+      });
+  }
+  return input;
+}
+
+export function syncUntouchedMemorySources<
+  T extends {
+    readonly sources: readonly MemorySourceInput[];
+    readonly sourcesEdited: boolean;
+  },
+>(draft: T, latestSources: readonly Dto.MemorySourceViewDto[]): T {
+  if (draft.sourcesEdited || latestSources.some((source) => source.redacted)) {
+    return draft;
+  }
+  const next = extractVisibleMemorySources(latestSources);
+  if (
+    draft.sources.length === next.length &&
+    JSON.stringify(draft.sources) === JSON.stringify(next)
+  ) {
+    return draft;
+  }
+  return { ...draft, sources: next };
+}
+
 export function refreshMemoryDraft(
   draft: MemoryEditDraft,
   latest: Dto.MemoryRecordDto,
@@ -1020,7 +1063,7 @@ export function refreshMemoryDraft(
   return {
     draft: sourcesLocked
       ? { ...draft, sourcesEdited: false, sources: [] }
-      : draft,
+      : syncUntouchedMemorySources(draft, latestSources),
     sourcesLocked,
     hiddenSourceCount,
     needsReview:

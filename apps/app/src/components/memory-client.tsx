@@ -19,7 +19,6 @@ import {
 import type {
   MemoryRecordDto,
   GetMemoryResponseDto,
-  MemorySourceViewDto,
   MemoryVersionViewDto,
   ExtractMemoriesResponseDto,
 } from "@nech/contracts";
@@ -233,29 +232,6 @@ function CreateMemory({
     </Dialog>
   );
 }
-function visibleSources(
-  sources: readonly MemorySourceViewDto[],
-): readonly Source[] {
-  const input: Source[] = [];
-  for (const source of sources) {
-    if (source.redacted) return [];
-    if (source.kind === "message")
-      input.push({ kind: source.kind, messageId: source.messageId });
-    else if (source.kind === "url")
-      input.push({ kind: source.kind, url: source.url });
-    else if (source.kind === "artefact_version")
-      input.push({
-        kind: source.kind,
-        artefactVersionId: source.artefactVersionId,
-      });
-    else
-      input.push({
-        kind: source.kind,
-        knowledgeRequestId: source.knowledgeRequestId,
-      });
-  }
-  return input;
-}
 function editableHead({ record, latestSources }: GetMemoryResponseDto): Head {
   const { title, body, summary, tags, knowledgeDomains } = record;
   return {
@@ -264,7 +240,7 @@ function editableHead({ record, latestSources }: GetMemoryResponseDto): Head {
     summary,
     tags,
     knowledgeDomains,
-    sources: visibleSources(latestSources),
+    sources: model.extractVisibleMemorySources(latestSources),
     sourcesEdited: false,
   };
 }
@@ -316,12 +292,17 @@ function MemoryEditor({
     unavailable ||
     (replacing && !target);
   React.useLayoutEffect(() => {
-    if (hidden || unavailable)
+    if (hidden || unavailable) {
       setDraft((previous) =>
         previous.sourcesEdited || previous.sources.length
           ? { ...previous, sourcesEdited: false, sources: [] }
           : previous,
       );
+      return;
+    }
+    setDraft((previous) =>
+      model.syncUntouchedMemorySources(previous, latestSources),
+    );
   }, [hidden, unavailable, latestSources]);
   async function save() {
     if (blocked) return;

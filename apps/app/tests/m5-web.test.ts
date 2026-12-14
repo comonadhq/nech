@@ -1,5 +1,5 @@
 import { describe, expect, test, spyOn } from "bun:test";
-import type { MessageMentionDto } from "@nech/contracts";
+import type { MessageMentionDto, MemorySourceViewDto } from "@nech/contracts";
 import * as ui from "@nech/ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1893,4 +1893,61 @@ test("first auto-selected list row stays pinned when a newer row prepends on rea
   expect(pinFirstSelection(selected, "req-0")).toBe("req-1");
   selected = null;
   expect(pinFirstSelection(selected, "req-9")).toBe("req-9");
+});
+
+test("untouched memory draft sources stay synced when hidden sources become visible or change", () => {
+  const srcA: MemorySourceViewDto = {
+    index: 0,
+    kind: "url",
+    url: "https://example.com/a",
+    redacted: false,
+    verified: false,
+  };
+  const srcE: MemorySourceViewDto = {
+    index: 1,
+    kind: "url",
+    url: "https://example.com/e",
+    redacted: false,
+    verified: false,
+  };
+  const hiddenSource: MemorySourceViewDto = {
+    index: 1,
+    redacted: true,
+    reason: "access_lost",
+  };
+  const srcC: m5.MemoryEditDraft["sources"][number] = {
+    kind: "url",
+    url: "https://example.com/c",
+  };
+  const initialDraft: m5.MemoryEditDraft = {
+    action: "update",
+    expectedVersion: 1,
+    idempotencyKey: "k-sync-1",
+    title: "Policy",
+    summary: null,
+    body: "Body",
+    tags: [],
+    knowledgeDomains: [],
+    sources: m5.extractVisibleMemorySources([srcA, hiddenSource]),
+    sourcesEdited: false,
+  };
+  expect(initialDraft.sources).toEqual([]);
+  const synced = m5.syncUntouchedMemorySources(initialDraft, [srcA, srcE]);
+  expect(synced.sources).toEqual([
+    { kind: "url", url: "https://example.com/a" },
+    { kind: "url", url: "https://example.com/e" },
+  ]);
+  const afterUserAdd: m5.MemoryEditDraft = {
+    ...synced,
+    sources: [...synced.sources, srcC],
+    sourcesEdited: true,
+  };
+  expect(m5.buildMemoryEditBody(afterUserAdd, [srcA, srcE]).sources).toEqual([
+    { kind: "url", url: "https://example.com/a" },
+    { kind: "url", url: "https://example.com/e" },
+    srcC,
+  ]);
+  expect(m5.syncUntouchedMemorySources(afterUserAdd, [srcA])).toBe(
+    afterUserAdd,
+  );
 });
