@@ -168,14 +168,14 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         (${generalBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Other')
     `;
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-        (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner'),
-        (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner')
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+        (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+        (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner', 'authorised', 0)
     `;
 
     const aliceAuth = await authenticateHumanJwt(

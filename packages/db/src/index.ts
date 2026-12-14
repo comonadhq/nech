@@ -197,6 +197,8 @@ export {
   REALTIME_CHANNEL,
   validateRealtimeDirectUrl,
   verifyRealtimeAccess,
+  EMPTY_REALTIME_OBJECT_IDS,
+  type RealtimeObjectIds,
   type IssuedStreamTicket,
   type IssueStreamTicketInput,
   type RealtimeDirectUrlInput,
@@ -663,3 +665,4 @@ export {
   type SearchMemoriesDbResult,
   type TransitionMemoryDbInput,
 } from "./memory";
+export * from "./agent-connect";

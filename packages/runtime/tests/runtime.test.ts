@@ -129,12 +129,12 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAContactId}::uuid, 'guest'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBAgentId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAContactId}::uuid, 'guest', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBAgentId}::uuid, 'member', 'authorised', 0)`;
 
     const wsA = parseWorkspaceId(wsAId);
     const wsB = parseWorkspaceId(wsBId);

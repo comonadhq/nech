@@ -1564,3 +1564,4 @@ export {
   type MemoryConflictFinding,
   type MemoryConflictVerdict,
 } from "./ai-prompts";
+export * from "./agent-connect";

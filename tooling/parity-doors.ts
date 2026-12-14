@@ -153,18 +153,18 @@ async function main(): Promise<number> {
       (${convAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Main team channel'),
       (${convAPrivateId}::uuid, ${wsAId}::uuid, 'founders', 'Founders', 'Private leadership channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B general')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member', 'authorised', 0)`;
 
     const otherWorkspaceRequestId = randomUUID();
     const otherWorkspaceArtefactId = randomUUID();

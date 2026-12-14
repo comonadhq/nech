@@ -161,12 +161,12 @@ describe("apps/api B14 doors, HTTP error mappings, array queries, MCP admin excl
       (${convId}::uuid, ${wsId}::uuid, 'public_channel')`;
     await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
       (${convId}::uuid, ${wsId}::uuid, 'general', 'General', 'B14 API channel')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner'),
-      (${wsId}::uuid, ${convId}::uuid, ${memberPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${convId}::uuid, ${agentAPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${convId}::uuid, ${agentBPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${convId}::uuid, ${contactPartId}::uuid, 'guest')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${memberPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${agentBPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${contactPartId}::uuid, 'guest', 'authorised', 0)`;
 
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 8 });
     const lookupStore = createPgCredentialLookupStore(runtimeDb);

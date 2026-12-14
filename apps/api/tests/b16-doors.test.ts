@@ -205,11 +205,11 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     await admin`insert into public.channels (conversation_id, workspace_id, slug, name) values
       (${channelId}::uuid, ${wsId}::uuid, 'general', 'General'),
       (${otherChannelId}::uuid, ${otherWsId}::uuid, 'general', 'Other General')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsId}::uuid, ${channelId}::uuid, ${humanId}::uuid, 'owner'),
-      (${wsId}::uuid, ${channelId}::uuid, ${agentId}::uuid, 'member'),
-      (${wsId}::uuid, ${channelId}::uuid, ${guestId}::uuid, 'guest'),
-      (${wsId}::uuid, ${channelId}::uuid, ${oauthAgentId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsId}::uuid, ${channelId}::uuid, ${humanId}::uuid, 'owner', 'authorised', 0),
+      (${wsId}::uuid, ${channelId}::uuid, ${agentId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${channelId}::uuid, ${guestId}::uuid, 'guest', 'authorised', 0),
+      (${wsId}::uuid, ${channelId}::uuid, ${oauthAgentId}::uuid, 'member', 'authorised', 0)`;
 
     app = createApiApp({
       runtime,

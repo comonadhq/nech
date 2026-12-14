@@ -179,18 +179,18 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     await admin`insert into public.channels (conversation_id, workspace_id, slug, name) values
       (${mainChannelId}::uuid, ${wsId}::uuid, 'general', 'General'),
       (${privateSourceChannelId}::uuid, ${wsId}::uuid, 'vault', 'Vault')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsId}::uuid, ${mainChannelId}::uuid, ${ownerPartId}::uuid, 'owner'),
-      (${wsId}::uuid, ${mainChannelId}::uuid, ${memberPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${mainChannelId}::uuid, ${agentAPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${mainChannelId}::uuid, ${agentBPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${mainChannelId}::uuid, ${writeOnlyAgentPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${mainChannelId}::uuid, ${contactPartId}::uuid, 'guest'),
-      (${wsId}::uuid, ${mainChannelId}::uuid, ${formerPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${privateSourceChannelId}::uuid, ${ownerPartId}::uuid, 'owner'),
-      (${wsId}::uuid, ${privateSourceChannelId}::uuid, ${agentAPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${dmConvId}::uuid, ${ownerPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${dmConvId}::uuid, ${agentAPartId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsId}::uuid, ${mainChannelId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+      (${wsId}::uuid, ${mainChannelId}::uuid, ${memberPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${mainChannelId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${mainChannelId}::uuid, ${agentBPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${mainChannelId}::uuid, ${writeOnlyAgentPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${mainChannelId}::uuid, ${contactPartId}::uuid, 'guest', 'authorised', 0),
+      (${wsId}::uuid, ${mainChannelId}::uuid, ${formerPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${privateSourceChannelId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+      (${wsId}::uuid, ${privateSourceChannelId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${dmConvId}::uuid, ${ownerPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${dmConvId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0)`;
 
     const [ownerJwt, memberJwt] = await Promise.all([
       signHumanTestJwt(ownerUserId),

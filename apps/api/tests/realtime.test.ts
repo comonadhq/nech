@@ -331,16 +331,16 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       (${generalAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Main'),
       (${privateAId}::uuid, ${wsAId}::uuid, 'secret', 'Secret', 'Private'),
       (${generalBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Other')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${dmABId}::uuid, ${alicePartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${dmABId}::uuid, ${bobPartId}::uuid, 'member'),
-      (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${dmABId}::uuid, ${alicePartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${dmABId}::uuid, ${bobPartId}::uuid, 'member', 'authorised', 0),
+      (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner', 'authorised', 0)`;
 
     broker = createRealtimeBroker({
       rlsDb,
@@ -1381,10 +1381,10 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       (${revCredId}::uuid, ${wsAId}::uuid, ${revPartId}::uuid, ${revConnId}::uuid, null, 'machine', ${hashBearerToken(revToken)}, array['messages:read']::text[], null),
       (${contactCredId}::uuid, ${wsAId}::uuid, ${contactPartId}::uuid, null, ${contactRowId}::uuid, 'external-contact', ${hashBearerToken(contactToken)}, array['messages:read']::text[], null),
       (${expCredId}::uuid, ${wsAId}::uuid, ${expPartId}::uuid, ${expConnId}::uuid, null, 'machine', ${hashBearerToken(expToken)}, array['messages:read']::text[], clock_timestamp() + interval '500 milliseconds')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${generalAId}::uuid, ${revPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${contactPartId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${expPartId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${generalAId}::uuid, ${revPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${contactPartId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${expPartId}::uuid, 'member', 'authorised', 0)`;
 
     const revRes = await app.fetch(
       new Request("http://localhost/v1/realtime/events", {

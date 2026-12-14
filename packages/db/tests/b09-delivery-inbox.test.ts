@@ -1663,6 +1663,13 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         ),
       );
 
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261216000100_b17_external_agent_connect.sql"),
+          "utf8",
+        ),
+      );
+
       const backfilledHandles = await tempAdmin<{ readonly handle: string }[]>`
         select handle
         from public.participants
@@ -1717,7 +1724,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 40, drizzleTables: 31, liveChecked: true },
+        value: { sqlTables: 45, drizzleTables: 32, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });
@@ -1763,13 +1770,13 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         (${chB}::uuid, ${wsId}::uuid, 'inbox-b', 'Inbox B'),
         (${hiddenCh}::uuid, ${wsId}::uuid, 'inbox-hidden', 'Inbox Hidden')`;
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-        (${wsId}::uuid, ${chA}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${chA}::uuid, ${guestPartId}::uuid, 'guest'),
-        (${wsId}::uuid, ${chA}::uuid, ${formerSenderId}::uuid, 'member'),
-        (${wsId}::uuid, ${chB}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${chB}::uuid, ${guestPartId}::uuid, 'guest'),
-        (${wsId}::uuid, ${hiddenCh}::uuid, ${ownerPartId}::uuid, 'owner')`;
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+        (${wsId}::uuid, ${chA}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${chA}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsId}::uuid, ${chA}::uuid, ${formerSenderId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${chB}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${chB}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsId}::uuid, ${hiddenCh}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0)`;
 
     const guestAuth = await authenticateBearerToken(
       runtimeLookup,

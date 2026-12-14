@@ -157,15 +157,15 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
     `;
 
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-        (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${readOnlyPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${privateAId}::uuid, ${bobPartId}::uuid, 'owner'),
-        (${wsAId}::uuid, ${privateAId}::uuid, ${carolPartId}::uuid, 'member'),
-        (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner')
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+        (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${readOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${privateAId}::uuid, ${bobPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsAId}::uuid, ${privateAId}::uuid, ${carolPartId}::uuid, 'member', 'authorised', 0),
+        (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner', 'authorised', 0)
     `;
 
     const authHuman = async (userId: string, wsId: WorkspaceId) => {
@@ -1424,8 +1424,8 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       values (${raceContactId}::uuid, ${wsAId}::uuid, ${raceContactPartId}::uuid, ${`race-contact-${randomUUID().slice(0, 8)}@example.test`}, array['messages:read']::text[])
     `;
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
-      values (${wsAId}::uuid, ${raceRoomId}::uuid, ${raceContactPartId}::uuid, 'guest')
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${wsAId}::uuid, ${raceRoomId}::uuid, ${raceContactPartId}::uuid, 'guest', 'authorised', 0)
     `;
 
     let releaseContactRevoke: (() => void) | undefined;
@@ -1481,8 +1481,8 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       values (${raceEditContactId}::uuid, ${wsAId}::uuid, ${raceEditContactPartId}::uuid, ${`race-edit-contact-${randomUUID().slice(0, 8)}@example.test`}, array['messages:read']::text[])
     `;
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
-      values (${wsAId}::uuid, ${raceRoomId}::uuid, ${raceEditContactPartId}::uuid, 'guest')
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${wsAId}::uuid, ${raceRoomId}::uuid, ${raceEditContactPartId}::uuid, 'guest', 'authorised', 0)
     `;
 
     let releaseEditContactRevoke: (() => void) | undefined;

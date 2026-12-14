@@ -313,20 +313,20 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
         (${secondConvId}::uuid, ${wsId}::uuid, 'second', 'Second')
     `;
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-        (${wsId}::uuid, ${mainConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${adminPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${memberPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${fullAgentPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${writeOnlyPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${readOnlyPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${twoScopePartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${msgOnlyPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${memReadOnlyPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainConvId}::uuid, ${contactPartId}::uuid, 'guest'),
-        (${wsId}::uuid, ${secondConvId}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${secondConvId}::uuid, ${memberPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${secondConvId}::uuid, ${fullAgentPartId}::uuid, 'member')
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+        (${wsId}::uuid, ${mainConvId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${adminPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${memberPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${fullAgentPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${writeOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${readOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${twoScopePartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${msgOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${memReadOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainConvId}::uuid, ${contactPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsId}::uuid, ${secondConvId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${secondConvId}::uuid, ${memberPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${secondConvId}::uuid, ${fullAgentPartId}::uuid, 'member', 'authorised', 0)
     `;
 
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 12 });

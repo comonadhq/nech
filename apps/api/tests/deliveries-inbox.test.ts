@@ -175,18 +175,18 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       (${convPrivateAId}::uuid, ${wsAId}::uuid, 'secret-ops', 'Secret Ops', 'Private channel'),
       (${convPublicBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B channel')`;
 
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partOwnerAId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partMemberAId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partFormerAId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partAgentAId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partGuestAId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${convPrivateAId}::uuid, ${partOwnerAId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convPrivateAId}::uuid, ${partAgentAId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convDmAId}::uuid, ${partOwnerAId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convDmAId}::uuid, ${partAgentAId}::uuid, 'member'),
-      (${wsBId}::uuid, ${convPublicBId}::uuid, ${partOwnerBId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convPublicBId}::uuid, ${partAgentBId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partOwnerAId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partMemberAId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partFormerAId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partAgentAId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convPublicAId}::uuid, ${partGuestAId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${convPrivateAId}::uuid, ${partOwnerAId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convPrivateAId}::uuid, ${partAgentAId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convDmAId}::uuid, ${partOwnerAId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convDmAId}::uuid, ${partAgentAId}::uuid, 'member', 'authorised', 0),
+      (${wsBId}::uuid, ${convPublicBId}::uuid, ${partOwnerBId}::uuid, 'owner', 'authorised', 0),
+      (${wsBId}::uuid, ${convPublicBId}::uuid, ${partAgentBId}::uuid, 'member', 'authorised', 0)`;
 
     const jwtVerifier = createJoseJwtVerifier({
       mode: "jwks",

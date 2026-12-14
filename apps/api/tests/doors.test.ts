@@ -181,17 +181,17 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${convAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'General channel'),
       (${convAPrivateId}::uuid, ${wsAId}::uuid, 'founders', 'Founders', 'Private founders channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B general')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0)`;
 
     const jwtVerifier = createJoseJwtVerifier({
       mode: "jwks",
@@ -728,22 +728,32 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(trpcShellRes.status).toBe(200);
     expect(trpcShellRes.headers.get("cache-control")).toContain("no-store");
 
-    await admin`update public.contacts set revoked_at = now() where id = ${contactAGuestId}::uuid`;
-    try {
-      const revokedRes = await app.fetch(
+    const participantId = randomUUID();
+    const contactId = randomUUID();
+    const token = `nech_door_revoke_${randomUUID()}`;
+    await admin`insert into public.participants (id,workspace_id,kind,role,display_name)
+      values (${participantId},${wsAId},'external_contact','contact','Temporary guest')`;
+    await admin`insert into public.contacts (id,workspace_id,participant_id,external_identifier,scopes)
+      values (${contactId},${wsAId},${participantId},'temporary@external.test',array['messages:read'])`;
+    await admin`insert into private.credentials (id,workspace_id,participant_id,contact_id,principal_kind,token_hash,scopes)
+      values (${randomUUID()},${wsAId},${participantId},${contactId},'external-contact',${hashBearerToken(token)},array['messages:read'])`;
+    await admin`insert into public.conversation_members (workspace_id,conversation_id,participant_id,role,history_mode,history_floor_sequence)
+      values (${wsAId},${convAId},${participantId},'guest','authorised',0)`;
+    const readShell = () =>
+      app.fetch(
         new Request("http://localhost/v1/workspace-shell?channelSlug=general", {
           method: "GET",
           headers: {
-            authorization: `Bearer ${guestToken}`,
+            authorization: `Bearer ${token}`,
             "x-nech-workspace-id": wsAId,
           },
         }),
       );
-      expect([401, 403]).toContain(revokedRes.status);
-      expect(await revokedRes.text()).not.toContain("Door Workspace A");
-    } finally {
-      await admin`update public.contacts set revoked_at = null where id = ${contactAGuestId}::uuid`;
-    }
+    expect((await readShell()).status).toBe(200);
+    await admin`update public.contacts set revoked_at = now() where id = ${contactId}::uuid`;
+    const revokedRes = await readShell();
+    expect([401, 403]).toContain(revokedRes.status);
+    expect(await revokedRes.text()).not.toContain("Door Workspace A");
   });
 
   test("[control:workspace-create-api] [control:workspace-create-retry-api] POST /v1/me/workspaces enforces human JWT auth, slug normalization and reserved names, idempotent replay, and ingress rate limits", async () => {

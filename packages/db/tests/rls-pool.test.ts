@@ -139,12 +139,12 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convPoolWorkerId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convPoolWorkerId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convPoolWorkerId}::uuid, ${partAGuestId}::uuid, 'guest'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convPoolWorkerId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convPoolWorkerId}::uuid, ${partAGuestId}::uuid, 'guest', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0)`;
   });
 
   afterAll(async () => {
@@ -837,11 +837,11 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       (${raceCredExpiringId}::uuid, ${raceWsId}::uuid, ${raceAgentId}::uuid, ${raceConnId}::uuid, null, 'machine', ${hashBearerToken(tokenExpiring)}, array['messages:send', 'messages:read'], pg_catalog.clock_timestamp() + interval '10 seconds')`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${raceConvId}::uuid, ${raceWsId}::uuid, 'public_channel')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceHumanId}::uuid, 'owner'),
-      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceAgentId}::uuid, 'member'),
-      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceGuestId}::uuid, 'guest'),
-      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceRevokedMemberId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceHumanId}::uuid, 'owner', 'authorised', 0),
+      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceAgentId}::uuid, 'member', 'authorised', 0),
+      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceGuestId}::uuid, 'guest', 'authorised', 0),
+      (${raceWsId}::uuid, ${raceConvId}::uuid, ${raceRevokedMemberId}::uuid, 'member', 'authorised', 0)`;
 
     const ws = parseWorkspaceId(raceWsId);
     const conv = parseConversationId(raceConvId);
@@ -1111,16 +1111,14 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     );
     expect(revokedConnRead).toEqual({ ok: true, value: 0 });
 
-    await admin`update private.credentials
-      set expires_at = pg_catalog.clock_timestamp() + interval '120 milliseconds'
-      where id = ${raceCredExpiringId}::uuid`;
-
     const midTxExpiry = await withRlsTransaction<
       { readonly before: number; readonly after: number },
       string
     >(concurrentDb, expiringAgent.value, async (tx) => {
       const beforeRows = await tx.select({ id: messages.id }).from(messages);
-      await Bun.sleep(160);
+      await admin`update private.credentials
+        set expires_at = pg_catalog.clock_timestamp()
+        where id = ${raceCredExpiringId}::uuid`;
       const afterRows = await tx.select({ id: messages.id }).from(messages);
       const expiredAppend = await appendMessageInTx(tx, expiringAgent.value, {
         conversationId: conv.value,
@@ -1256,6 +1254,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "20261213000100",
         "20261214000100",
         "20261215000100",
+        "20261216000100",
       ]);
 
       const roleAudit = await tempAdmin<
@@ -1294,10 +1293,11 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           'nech_artefact_writer',
           'nech_handoff_writer',
           'nech_knowledge_writer',
-          'nech_memory_writer'
+          'nech_memory_writer',
+          'nech_connect_writer'
         )
         order by rolname asc`;
-      expect(roleAudit.length).toBe(18);
+      expect(roleAudit.length).toBe(19);
       for (const row of roleAudit) {
         expect(row.rolinherit).toBe(false);
         expect(row.rolbypassrls).toBe(false);
@@ -1321,7 +1321,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 40, drizzleTables: 31, liveChecked: true },
+        value: { sqlTables: 45, drizzleTables: 32, liveChecked: true },
       });
 
       const b15MigrationPath = join(
@@ -1330,8 +1330,23 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "migrations",
         "20261215000100_b15_memory.sql",
       );
+      const b17MigrationPath = join(
+        SUPABASE_WORKDIR,
+        "supabase",
+        "migrations",
+        "20261216000100_b17_external_agent_connect.sql",
+      );
       const reapply = Bun.spawnSync(
-        ["psql", "-v", "ON_ERROR_STOP=1", tempUrl, "-f", b15MigrationPath],
+        [
+          "psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          tempUrl,
+          "-f",
+          b15MigrationPath,
+          "-f",
+          b17MigrationPath,
+        ],
         { stdout: "pipe", stderr: "pipe" },
       );
       expect(reapply.exitCode).toBe(0);
@@ -1341,7 +1356,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(afterReapply).toEqual({
         ok: true,
-        value: { sqlTables: 40, drizzleTables: 31, liveChecked: true },
+        value: { sqlTables: 45, drizzleTables: 32, liveChecked: true },
       });
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });

@@ -3,6 +3,7 @@
   "specs": ["docs/plans/nech-release-one/B16.md"],
   "tests": [
     "packages/db/tests/b16-shell-projection.test.ts",
+    "packages/db/tests/b17-schema-counts.test.ts",
     "packages/runtime/tests/b16-delivery-golden.test.ts",
     "packages/runtime/tests/b16-read-snapshot.test.ts",
     "apps/api/tests/b16-doors.test.ts",

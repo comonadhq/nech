@@ -179,19 +179,19 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         (${otherWsChannelId}::uuid, ${wsOtherId}::uuid, 'b11-other', 'B11 Other')`;
 
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${requesterPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${assigneePartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${bystanderPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${webhookAgentPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${externalContactPartId}::uuid, 'guest'),
-        (${wsId}::uuid, ${privateChannelId}::uuid, ${requesterPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${privateChannelId}::uuid, ${assigneePartId}::uuid, 'member'),
-        (${wsId}::uuid, ${archivedChannelId}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${archivedChannelId}::uuid, ${requesterPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${archivedChannelId}::uuid, ${assigneePartId}::uuid, 'member'),
-        (${wsOtherId}::uuid, ${otherWsChannelId}::uuid, ${otherWsPartId}::uuid, 'owner')`;
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${requesterPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${assigneePartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${bystanderPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${webhookAgentPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${externalContactPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsId}::uuid, ${privateChannelId}::uuid, ${requesterPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${privateChannelId}::uuid, ${assigneePartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${archivedChannelId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${archivedChannelId}::uuid, ${requesterPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${archivedChannelId}::uuid, ${assigneePartId}::uuid, 'member', 'authorised', 0),
+        (${wsOtherId}::uuid, ${otherWsChannelId}::uuid, ${otherWsPartId}::uuid, 'owner', 'authorised', 0)`;
 
     const authHuman = async (
       userId: string,

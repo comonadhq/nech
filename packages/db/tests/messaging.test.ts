@@ -227,8 +227,8 @@ describe("packages/db RLS transaction adapter and atomic appendMessage", () => {
       (${sendOnlyContactId}::uuid, ${wsAId}::uuid, ${sendOnlyPartId}::uuid, 'sendonly@external.test', array['messages:send'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes) values
       (${sendOnlyCredId}::uuid, ${wsAId}::uuid, ${sendOnlyPartId}::uuid, ${sendOnlyContactId}::uuid, 'external-contact', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${convAId}::uuid, ${sendOnlyPartId}::uuid, 'guest')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${sendOnlyPartId}::uuid, 'guest', 'authorised', 0)`;
 
     const wsA = parseWorkspaceId(wsAId);
     const convA = parseConversationId(convAId);
