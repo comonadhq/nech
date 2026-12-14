@@ -18,12 +18,24 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   isRecord,
   parseOptionalDate,
   withRlsTransaction,
   type RlsDb,
+  type RlsTransactionOptions,
   type RlsTx,
   type StorageFailure,
 } from "./rls";
@@ -45,6 +57,12 @@ export const MAX_MESSAGE_MENTIONS = 50;
 export const MAX_MESSAGE_ARTEFACT_ATTACHMENTS = 10;
 export const DEFAULT_THREAD_REPLY_LIMIT = 50;
 export const MAX_THREAD_REPLY_LIMIT = 100;
+export const MAX_FEED_PAGE_LIMIT = 100;
+
+export const MESSAGE_READ_SNAPSHOT: RlsTransactionOptions = {
+  isolationLevel: "repeatable read",
+  accessMode: "read only",
+};
 export const DEFAULT_SEARCH_LIMIT = 20;
 export const MAX_SEARCH_LIMIT = 50;
 export const MAX_SEARCH_SNIPPET_CODE_POINTS = 240;
@@ -166,7 +184,7 @@ export interface MessageMentionRecord {
   readonly source: "explicit" | "inline";
 }
 
-export interface LiveConversationMessageRecord {
+export interface LiveDeliveryMessageRecord {
   readonly status: "live";
   readonly id: MessageId;
   readonly conversationId: ConversationId;
@@ -191,7 +209,7 @@ export interface LiveConversationMessageRecord {
   readonly mentions: readonly MessageMentionRecord[];
 }
 
-export interface DeletedConversationMessageRecord {
+export interface DeletedDeliveryMessageRecord {
   readonly status: "deleted";
   readonly id: MessageId;
   readonly conversationId: ConversationId;
@@ -216,8 +234,43 @@ export interface DeletedConversationMessageRecord {
   readonly mentions: readonly [];
 }
 
+export type DeliveryMessageRecord =
+  LiveDeliveryMessageRecord | DeletedDeliveryMessageRecord;
+
+export interface ThreadReplyPreviewRecord {
+  readonly messageId: MessageId;
+  readonly senderParticipantId: ParticipantId;
+  readonly senderDisplayName: string;
+  readonly senderHandle: string | null;
+  readonly postedAt: Date;
+  readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
+}
+
+interface HydratedMessageRecordFields {
+  readonly senderHandle: string | null;
+  readonly latestReply: ThreadReplyPreviewRecord | null;
+}
+
+export interface LiveConversationMessageRecord
+  extends LiveDeliveryMessageRecord, HydratedMessageRecordFields {}
+
+export interface DeletedConversationMessageRecord
+  extends DeletedDeliveryMessageRecord, HydratedMessageRecordFields {}
+
 export type ConversationMessageRecord =
   LiveConversationMessageRecord | DeletedConversationMessageRecord;
+
+export interface ConversationFeedRecord {
+  readonly messages: readonly ConversationMessageRecord[];
+  readonly hasMore: boolean;
+  readonly nextBeforeSequence: bigint | null;
+}
+
+export interface ListConversationMessagesQuery {
+  readonly conversationId: ConversationId;
+  readonly beforeSequence?: bigint | undefined;
+  readonly limit: number;
+}
 
 export interface WebhookEventToClaim {
   readonly provider: "chatgpt" | "grok";
@@ -817,6 +870,37 @@ export interface RawStoredMessageRow {
   readonly blocks: unknown;
 }
 
+export interface RawHydrationRow extends RawStoredMessageRow {
+  readonly senderHandle: string | null;
+}
+
+const hydratedMessageColumns = {
+  id: messages.id,
+  conversationId: messages.conversationId,
+  senderParticipantId: messages.senderParticipantId,
+  senderDisplayName: participants.displayName,
+  senderHandle: participants.handle,
+  sequence: messages.sequence,
+  kind: messages.kind,
+  requestId: messages.requestId,
+  handoffId: messages.handoffId,
+  knowledgeRequestId: messages.knowledgeRequestId,
+  correlationId: messages.correlationId,
+  causationId: messages.causationId,
+  postedAt: messages.postedAt,
+  threadRootMessageId: messages.threadRootMessageId,
+  broadcastToChannel: messages.broadcastToChannel,
+  revisionCount: messages.revisionCount,
+  editedAt: messages.editedAt,
+  deletedAt: messages.deletedAt,
+  blocks: messages.blocks,
+};
+
+const senderJoin = and(
+  eq(participants.workspaceId, messages.workspaceId),
+  eq(participants.id, messages.senderParticipantId),
+);
+
 export async function loadMentionsByMessageIdsInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -926,8 +1010,8 @@ export function assembleConversationMessages(
   rawRows: readonly RawStoredMessageRow[],
   replyStatsByRoot: ReadonlyMap<string, ReplyStatsEntry>,
   mentionsByMessage: ReadonlyMap<string, readonly RawMessageMentionInput[]>,
-): Result<readonly ConversationMessageRecord[], StorageFailure> {
-  const hydrated: ConversationMessageRecord[] = [];
+): Result<readonly DeliveryMessageRecord[], StorageFailure> {
+  const hydrated: DeliveryMessageRecord[] = [];
   for (const row of rawRows) {
     const parsedId = parseMessageId(row.id);
     const parsedConvId = parseConversationId(row.conversationId);
@@ -1065,10 +1149,92 @@ export function assembleConversationMessages(
   return { ok: true, value: hydrated };
 }
 
+export function attachThreadPreviews(
+  records: readonly DeliveryMessageRecord[],
+  rows: readonly RawHydrationRow[],
+  latestByRoot: ReadonlyMap<string, ThreadReplyPreviewRecord>,
+): readonly ConversationMessageRecord[] {
+  const senderHandleById = new Map(
+    rows.map((row) => [row.id, row.senderHandle]),
+  );
+  return records.map((record) => ({
+    ...record,
+    senderHandle: senderHandleById.get(record.id) ?? null,
+    latestReply:
+      record.threadRootMessageId === null
+        ? (latestByRoot.get(record.id) ?? null)
+        : null,
+  }));
+}
+
+async function loadLatestRepliesByRootInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  conversationIds: readonly string[],
+  rootIds: readonly string[],
+): Promise<
+  Result<ReadonlyMap<string, ThreadReplyPreviewRecord>, StorageFailure>
+> {
+  const latestByRoot = new Map<string, ThreadReplyPreviewRecord>();
+  if (rootIds.length === 0) {
+    return { ok: true, value: latestByRoot };
+  }
+  const rows = await tx
+    .selectDistinctOn([messages.threadRootMessageId], {
+      rootId: messages.threadRootMessageId,
+      id: messages.id,
+      senderParticipantId: messages.senderParticipantId,
+      senderDisplayName: participants.displayName,
+      senderHandle: participants.handle,
+      postedAt: messages.postedAt,
+      blocks: messages.blocks,
+    })
+    .from(messages)
+    .leftJoin(participants, senderJoin)
+    .where(
+      and(
+        eq(messages.workspaceId, workspaceId),
+        inArray(messages.conversationId, [...conversationIds]),
+        inArray(messages.threadRootMessageId, [...rootIds]),
+        isNull(messages.deletedAt),
+      ),
+    )
+    .orderBy(desc(messages.threadRootMessageId), desc(messages.sequence));
+
+  for (const row of rows) {
+    const parsedId = parseMessageId(row.id);
+    const parsedSender = parseParticipantId(row.senderParticipantId);
+    const parsedBlocks = parseStoredBlocks(row.blocks);
+    if (
+      row.rootId === null ||
+      !parsedId.ok ||
+      !parsedSender.ok ||
+      !parsedBlocks.ok
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt latest thread reply row",
+        },
+      };
+    }
+    latestByRoot.set(row.rootId, {
+      messageId: parsedId.value,
+      senderParticipantId: parsedSender.value,
+      senderDisplayName: row.senderDisplayName ?? "Former Member",
+      senderHandle: row.senderHandle,
+      postedAt: row.postedAt,
+      blocks: parsedBlocks.value,
+    });
+  }
+  return { ok: true, value: latestByRoot };
+}
+
 export async function hydrateConversationMessagesInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
-  rawRows: readonly RawStoredMessageRow[],
+  rawRows: readonly RawHydrationRow[],
 ): Promise<Result<readonly ConversationMessageRecord[], StorageFailure>> {
   if (rawRows.length === 0) {
     return { ok: true, value: [] };
@@ -1122,6 +1288,14 @@ export async function hydrateConversationMessagesInTx(
     }
   }
 
+  const latestResult = await loadLatestRepliesByRootInTx(
+    tx,
+    workspaceId,
+    conversationIds,
+    rootIds,
+  );
+  if (!latestResult.ok) return latestResult;
+
   const mentionsResult = await loadMentionsByMessageIdsInTx(
     tx,
     workspaceId,
@@ -1129,10 +1303,145 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!mentionsResult.ok) return mentionsResult;
 
-  return assembleConversationMessages(
+  const assembled = assembleConversationMessages(
     rawRows,
     replyStatsByRoot,
     mentionsResult.value,
+  );
+  if (!assembled.ok) return assembled;
+
+  return {
+    ok: true,
+    value: attachThreadPreviews(assembled.value, rawRows, latestResult.value),
+  };
+}
+
+export async function assertConversationReadableInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  conversationId: ConversationId,
+): Promise<Result<true, MessageQueryFailure | StorageFailure>> {
+  if (!principal.scopes.includes("messages:read")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing messages:read scope" },
+    };
+  }
+
+  const scopeRows = await tx.execute(
+    sql`select
+      private.has_scope('messages:read') as can_read,
+      private.is_conversation_member(${principal.workspaceId}::uuid, ${conversationId}::uuid) as is_member`,
+  );
+  const firstScope = scopeRows[0];
+  if (!isRecord(firstScope) || firstScope.can_read !== true) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "principal lacks active messages:read scope",
+      },
+    };
+  }
+  if (firstScope.is_member !== true) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ConversationUnavailable",
+        reason: "conversation not found",
+      },
+    };
+  }
+  return { ok: true, value: true };
+}
+
+export async function listChannelFeedInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  query: ListConversationMessagesQuery,
+): Promise<Result<ConversationFeedRecord, StorageFailure>> {
+  const rows = await tx
+    .select(hydratedMessageColumns)
+    .from(messages)
+    .leftJoin(participants, senderJoin)
+    .where(
+      and(
+        eq(messages.workspaceId, workspaceId),
+        eq(messages.conversationId, query.conversationId),
+        or(
+          isNull(messages.threadRootMessageId),
+          eq(messages.broadcastToChannel, true),
+        ),
+        ...(query.beforeSequence !== undefined
+          ? [lt(messages.sequence, query.beforeSequence)]
+          : []),
+      ),
+    )
+    .orderBy(desc(messages.sequence), desc(messages.id))
+    .limit(query.limit + 1);
+
+  const hasMore = rows.length > query.limit;
+  const pageRows = (hasMore ? rows.slice(0, query.limit) : rows).reverse();
+  const hydrated = await hydrateConversationMessagesInTx(
+    tx,
+    workspaceId,
+    pageRows,
+  );
+  if (!hydrated.ok) return hydrated;
+
+  const oldest = hydrated.value[0];
+  return {
+    ok: true,
+    value: {
+      messages: hydrated.value,
+      hasMore,
+      nextBeforeSequence:
+        hasMore && oldest !== undefined ? oldest.sequence : null,
+    },
+  };
+}
+
+export async function listConversationMessagesInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: ListConversationMessagesQuery,
+): Promise<
+  Result<ConversationFeedRecord, MessageQueryFailure | StorageFailure>
+> {
+  if (
+    !Number.isSafeInteger(query.limit) ||
+    query.limit < 1 ||
+    query.limit > MAX_FEED_PAGE_LIMIT
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "InvalidInput",
+        reason: `limit must be between 1 and ${String(MAX_FEED_PAGE_LIMIT)}`,
+      },
+    };
+  }
+  const readable = await assertConversationReadableInTx(
+    tx,
+    principal,
+    query.conversationId,
+  );
+  if (!readable.ok) return readable;
+  return listChannelFeedInTx(tx, principal.workspaceId, query);
+}
+
+export async function listConversationMessages(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  query: ListConversationMessagesQuery,
+): Promise<
+  Result<ConversationFeedRecord, MessageQueryFailure | StorageFailure>
+> {
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    (tx) => listConversationMessagesInTx(tx, principal, query),
+    MESSAGE_READ_SNAPSHOT,
   );
 }
 
@@ -2000,67 +2309,17 @@ export async function listThreadMessagesInTx(
   limit: number,
   afterSequence?: bigint | undefined,
 ): Promise<Result<ThreadMessagesRecord, MessageQueryFailure | StorageFailure>> {
-  if (!principal.scopes.includes("messages:read")) {
-    return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "missing messages:read scope" },
-    };
-  }
-
-  const scopeRows = await tx.execute(
-    sql`select
-      private.has_scope('messages:read') as can_read,
-      private.is_conversation_member(${principal.workspaceId}::uuid, ${conversationId}::uuid) as is_member`,
+  const readable = await assertConversationReadableInTx(
+    tx,
+    principal,
+    conversationId,
   );
-  const firstScope = scopeRows[0];
-  if (!isRecord(firstScope) || firstScope.can_read !== true) {
-    return {
-      ok: false,
-      error: {
-        _tag: "Forbidden",
-        reason: "principal lacks active messages:read scope",
-      },
-    };
-  }
-  if (firstScope.is_member !== true) {
-    return {
-      ok: false,
-      error: {
-        _tag: "ConversationUnavailable",
-        reason: "conversation not found",
-      },
-    };
-  }
+  if (!readable.ok) return readable;
 
   const rootRows = await tx
-    .select({
-      id: messages.id,
-      conversationId: messages.conversationId,
-      senderParticipantId: messages.senderParticipantId,
-      senderDisplayName: participants.displayName,
-      sequence: messages.sequence,
-      kind: messages.kind,
-      requestId: messages.requestId,
-      handoffId: messages.handoffId,
-      knowledgeRequestId: messages.knowledgeRequestId,
-      correlationId: messages.correlationId,
-      causationId: messages.causationId,
-      postedAt: messages.postedAt,
-      threadRootMessageId: messages.threadRootMessageId,
-      broadcastToChannel: messages.broadcastToChannel,
-      revisionCount: messages.revisionCount,
-      editedAt: messages.editedAt,
-      deletedAt: messages.deletedAt,
-      blocks: messages.blocks,
-    })
+    .select(hydratedMessageColumns)
     .from(messages)
-    .leftJoin(
-      participants,
-      and(
-        eq(participants.workspaceId, messages.workspaceId),
-        eq(participants.id, messages.senderParticipantId),
-      ),
-    )
+    .leftJoin(participants, senderJoin)
     .where(
       and(
         eq(messages.workspaceId, principal.workspaceId),
@@ -2091,34 +2350,9 @@ export async function listThreadMessagesInTx(
   }
 
   const replyRows = await tx
-    .select({
-      id: messages.id,
-      conversationId: messages.conversationId,
-      senderParticipantId: messages.senderParticipantId,
-      senderDisplayName: participants.displayName,
-      sequence: messages.sequence,
-      kind: messages.kind,
-      requestId: messages.requestId,
-      handoffId: messages.handoffId,
-      knowledgeRequestId: messages.knowledgeRequestId,
-      correlationId: messages.correlationId,
-      causationId: messages.causationId,
-      postedAt: messages.postedAt,
-      threadRootMessageId: messages.threadRootMessageId,
-      broadcastToChannel: messages.broadcastToChannel,
-      revisionCount: messages.revisionCount,
-      editedAt: messages.editedAt,
-      deletedAt: messages.deletedAt,
-      blocks: messages.blocks,
-    })
+    .select(hydratedMessageColumns)
     .from(messages)
-    .leftJoin(
-      participants,
-      and(
-        eq(participants.workspaceId, messages.workspaceId),
-        eq(participants.id, messages.senderParticipantId),
-      ),
-    )
+    .leftJoin(participants, senderJoin)
     .where(
       and(
         eq(messages.workspaceId, principal.workspaceId),
@@ -2171,15 +2405,19 @@ export async function listThreadMessages(
   limit: number = DEFAULT_THREAD_REPLY_LIMIT,
   afterSequence?: bigint | undefined,
 ): Promise<Result<ThreadMessagesRecord, MessageQueryFailure | StorageFailure>> {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
-    listThreadMessagesInTx(
-      tx,
-      principal,
-      conversationId,
-      threadRootMessageId,
-      limit,
-      afterSequence,
-    ),
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    (tx) =>
+      listThreadMessagesInTx(
+        tx,
+        principal,
+        conversationId,
+        threadRootMessageId,
+        limit,
+        afterSequence,
+      ),
+    MESSAGE_READ_SNAPSHOT,
   );
 }
 
@@ -2606,8 +2844,11 @@ export async function searchMessages(
 ): Promise<
   Result<SearchMessagesResultRecord, MessageQueryFailure | StorageFailure>
 > {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
-    searchMessagesInTx(tx, principal, query),
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    (tx) => searchMessagesInTx(tx, principal, query),
+    MESSAGE_READ_SNAPSHOT,
   );
 }
 
@@ -2895,24 +3136,7 @@ export async function pollInboxInTx(
       conversationKind: conversations.kind,
       channelSlug: channels.slug,
       channelName: channels.name,
-      id: messages.id,
-      conversationId: messages.conversationId,
-      senderParticipantId: messages.senderParticipantId,
-      senderDisplayName: participants.displayName,
-      sequence: messages.sequence,
-      kind: messages.kind,
-      requestId: messages.requestId,
-      handoffId: messages.handoffId,
-      knowledgeRequestId: messages.knowledgeRequestId,
-      correlationId: messages.correlationId,
-      causationId: messages.causationId,
-      postedAt: messages.postedAt,
-      threadRootMessageId: messages.threadRootMessageId,
-      broadcastToChannel: messages.broadcastToChannel,
-      revisionCount: messages.revisionCount,
-      editedAt: messages.editedAt,
-      deletedAt: messages.deletedAt,
-      blocks: messages.blocks,
+      ...hydratedMessageColumns,
     })
     .from(inboxItems)
     .innerJoin(
@@ -2937,13 +3161,7 @@ export async function pollInboxInTx(
         eq(channels.conversationId, inboxItems.conversationId),
       ),
     )
-    .leftJoin(
-      participants,
-      and(
-        eq(participants.workspaceId, messages.workspaceId),
-        eq(participants.id, messages.senderParticipantId),
-      ),
-    )
+    .leftJoin(participants, senderJoin)
     .where(
       and(
         eq(inboxItems.workspaceId, principal.workspaceId),
@@ -3030,7 +3248,10 @@ export async function pollInbox(
 ): Promise<
   Result<InboxPollResultRecord, MessageQueryFailure | StorageFailure>
 > {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
-    pollInboxInTx(tx, principal, query),
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    (tx) => pollInboxInTx(tx, principal, query),
+    MESSAGE_READ_SNAPSHOT,
   );
 }

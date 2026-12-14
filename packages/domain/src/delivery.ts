@@ -17,6 +17,7 @@ import type { DestinationRejectionReason } from "./egress";
 import {
   Conflict,
   ConversationMessageSchema,
+  DeliveryMessageSchema,
   Forbidden,
   InvalidInput,
   IsoUtcTimestampSchema,
@@ -27,9 +28,11 @@ import {
   SearchConversationKindSchema,
   StorageUnavailable,
   toConversationMessageWireRecord,
+  toDeliveryMessageWireRecord,
   Unauthenticated,
   UuidStringSchema,
   type ConversationMessageSnapshot,
+  type DeliveryMessageSnapshot,
   type SearchConversationKind,
 } from "./messaging";
 
@@ -335,7 +338,7 @@ export const MessageAppendedWebhookSchema = Schema.Struct({
     connectionId: UuidStringSchema,
     recipientParticipantId: UuidStringSchema,
     conversation: MessageAppendedWebhookConversationSchema,
-    message: ConversationMessageSchema,
+    message: DeliveryMessageSchema,
   }),
 });
 
@@ -354,13 +357,13 @@ export interface MessageAppendedWebhookSnapshot {
     readonly channelSlug: string | null;
     readonly channelName: string | null;
   };
-  readonly message: ConversationMessageSnapshot;
+  readonly message: DeliveryMessageSnapshot;
 }
 
 export function toMessageAppendedWebhookPayload(
   snapshot: MessageAppendedWebhookSnapshot,
 ): MessageAppendedWebhookPayload {
-  const wireMessage = toConversationMessageWireRecord(snapshot.message);
+  const wireMessage = toDeliveryMessageWireRecord(snapshot.message);
   return {
     type: "message.appended",
     timestamp: wireMessage.postedAt,

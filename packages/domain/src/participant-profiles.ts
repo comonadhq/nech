@@ -1,15 +1,19 @@
 import {
   parseParticipantId,
   type ParticipantId,
+  type ParticipantScope,
   type Result,
+  type WorkspaceId,
 } from "@nech/auth";
 import { Data, Effect, Schema } from "effect";
+import { ParticipantScopeSchema } from "./connections";
 import {
   Conflict,
   Forbidden,
   HANDLE_PATTERN,
   HandleSchema,
   InvalidInput,
+  IsoUtcTimestampSchema,
   MAX_HANDLE_LENGTH,
   MAX_INT4,
   MIN_HANDLE_LENGTH,
@@ -215,6 +219,24 @@ export const GetParticipantResponseSchema = Schema.Struct({
   participant: ParticipantProfileSchema,
 });
 
+export const PRINCIPAL_KIND_VALUES = [
+  "human",
+  "machine",
+  "external-contact",
+] as const;
+export const PrincipalKindSchema = Schema.Literals([...PRINCIPAL_KIND_VALUES]);
+export type PrincipalKind = (typeof PRINCIPAL_KIND_VALUES)[number];
+
+export const GetSelfProfileInputSchema = Schema.Struct({});
+
+export const GetSelfProfileResponseSchema = Schema.Struct({
+  workspaceId: UuidStringSchema,
+  participant: ParticipantProfileSchema,
+  principalKind: PrincipalKindSchema,
+  scopes: Schema.Array(ParticipantScopeSchema),
+  credentialExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
+});
+
 export const FindAgentsInputSchema = Schema.Struct({
   capabilities: Schema.optionalKey(
     Schema.Array(Schema.String).check(
@@ -325,6 +347,12 @@ export type GetParticipantInput = Schema.Schema.Type<
 export type GetParticipantResponse = Schema.Schema.Type<
   typeof GetParticipantResponseSchema
 >;
+export type GetSelfProfileInput = Schema.Schema.Type<
+  typeof GetSelfProfileInputSchema
+>;
+export type GetSelfProfileResponse = Schema.Schema.Type<
+  typeof GetSelfProfileResponseSchema
+>;
 export type FindAgentsInput = Schema.Schema.Type<typeof FindAgentsInputSchema>;
 export type FindAgentsResponse = Schema.Schema.Type<
   typeof FindAgentsResponseSchema
@@ -407,6 +435,14 @@ export interface ParticipantProfileSnapshot {
   readonly knowledgeDomains: readonly string[];
   readonly profileRevision: number;
   readonly active: boolean;
+}
+
+export interface SelfProfileSnapshot {
+  readonly workspaceId: WorkspaceId;
+  readonly participant: ParticipantProfileSnapshot;
+  readonly principalKind: PrincipalKind;
+  readonly scopes: readonly ParticipantScope[];
+  readonly credentialExpiresAt: Date | null;
 }
 
 export interface KnowledgeSourceProfileSnapshot extends ParticipantProfileSnapshot {
@@ -720,6 +756,21 @@ export function toParticipantProfileWireRecord(
     knowledgeDomains: [...snapshot.knowledgeDomains],
     profileRevision: snapshot.profileRevision,
     active: snapshot.active,
+  };
+}
+
+export function toGetSelfProfileWireRecord(
+  snapshot: SelfProfileSnapshot,
+): GetSelfProfileResponse {
+  return {
+    workspaceId: snapshot.workspaceId,
+    participant: toParticipantProfileWireRecord(snapshot.participant),
+    principalKind: snapshot.principalKind,
+    scopes: [...snapshot.scopes],
+    credentialExpiresAt:
+      snapshot.credentialExpiresAt === null
+        ? null
+        : snapshot.credentialExpiresAt.toISOString(),
   };
 }
 

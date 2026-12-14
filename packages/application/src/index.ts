@@ -53,6 +53,7 @@ export {
 export {
   deleteMessage,
   editMessage,
+  listConversationMessages,
   listMessageRevisions,
   listThreadMessages,
   loadWorkspaceShell,
@@ -68,6 +69,7 @@ export {
   type InviteScopeFailure,
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
+  type MessageReadScope,
   type MessageTransactionScope,
   type MessagingServiceShape,
   type ParticipantInvocationService,
@@ -211,6 +213,7 @@ export {
   ParticipantProfileService,
   ParticipantProfileServiceLive,
   ParticipantProfileUnitOfWork,
+  toSelfProfileSnapshot,
   type ParticipantMutationTxFailure,
   type ParticipantProfileRepository,
   type ParticipantProfileServiceShape,

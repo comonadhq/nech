@@ -9,10 +9,17 @@ import { extractApiErrorSpec, toApiErrorDto } from "./errors";
 import { applyPublicOAuthCorsHeaders } from "./oauth";
 import {
   holdsDoorScopes,
+  isMcpProjectedMeta,
   type ApiContext,
-  type ParticipantProcedureMeta,
+  type McpProcedureMeta,
   type ProjectedDoor,
 } from "./router";
+
+type McpDoor = ProjectedDoor & { readonly meta: McpProcedureMeta };
+
+function isMcpDoor(door: ProjectedDoor): door is McpDoor {
+  return isMcpProjectedMeta(door.meta);
+}
 
 export interface McpRequestOptions {
   readonly publicApiOrigin?: string | undefined;
@@ -65,21 +72,14 @@ export async function handleStatelessMcpRequest(
   }
 
   const principal = ctx.auth.principal;
-  const participantDoors = doors.filter(
-    (
-      door,
-    ): door is ProjectedDoor & { readonly meta: ParticipantProcedureMeta } =>
-      door.meta.access === "participant",
-  );
-  const doorsByToolName = new Map<
-    string,
-    ProjectedDoor & { readonly meta: ParticipantProcedureMeta }
-  >();
-  for (const door of participantDoors) {
+  const mcpDoors = doors.filter(isMcpDoor);
+  const doorsByToolName = new Map<string, McpDoor>();
+  for (const door of mcpDoors) {
     doorsByToolName.set(door.meta.mcp.name, door);
   }
-  const visibleDoors = participantDoors.filter((door) =>
-    holdsDoorScopes(principal, door.meta),
+  const visibleDoors = mcpDoors.filter(
+    (door) =>
+      door.meta.access === "self" || holdsDoorScopes(principal, door.meta),
   );
 
   const server = new Server(

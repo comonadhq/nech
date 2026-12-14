@@ -52,6 +52,12 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   const partAMemWriteOnlyId = randomUUID();
   const partAMemTwoScopeId = randomUUID();
   const partAGuestId = randomUUID();
+  const partARevokedHumanId = randomUUID();
+  const partARevokedAgentId = randomUUID();
+  const userRevokedId = randomUUID();
+  const connARevokedAgentId = randomUUID();
+  const credARevokedAgentId = randomUUID();
+  const revokedAgentToken = `nech_door_revoked_${randomUUID()}`;
   const partBHumanId = randomUUID();
   const connAAgentId = randomUUID();
   const connAPreB11AgentId = randomUUID();
@@ -83,6 +89,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   let humanJwt: string;
   let memberHumanJwt: string;
   let emptyHumanJwt: string;
+  let revokedHumanJwt: string;
   let app: ReturnType<typeof createApiApp>;
 
   beforeAll(async () => {
@@ -121,6 +128,14 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       .setExpirationTime("1h")
       .sign(privateKey);
 
+    revokedHumanJwt = await new SignJWT({ role: "authenticated" })
+      .setProtectedHeader({ alg: "ES256", kid: "nech-test-es256" })
+      .setSubject(userRevokedId)
+      .setIssuer(TEST_ISSUER)
+      .setAudience(TEST_AUDIENCE)
+      .setExpirationTime("1h")
+      .sign(privateKey);
+
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`b03-door-a-${wsAId.slice(0, 8)}`}, 'Door Workspace A'),
       (${wsBId}::uuid, ${`b03-door-b-${wsBId.slice(0, 8)}`}, 'Door Workspace B')`;
@@ -134,6 +149,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${partAMemWriteOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemWriteOnly A'),
       (${partAMemTwoScopeId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemTwoScope A'),
       (${partAGuestId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
+      (${partARevokedHumanId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userRevokedId}::uuid, 'Revoked Human A'),
+      (${partARevokedAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Revoked Agent A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
@@ -141,7 +158,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
       (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt'),
       (${connAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'mcp', 'chatgpt'),
-      (${connAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, 'mcp', 'chatgpt')`;
+      (${connAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, 'mcp', 'chatgpt'),
+      (${connARevokedAgentId}::uuid, ${wsAId}::uuid, ${partARevokedAgentId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
       (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'door-guest@external.test', array['messages:read'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
@@ -152,6 +170,9 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${credAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, ${connAMemWriteOnlyId}::uuid, null, 'machine', ${hashBearerToken(memoryWriteOnlyToken)}, array['memory:write']),
       (${credAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, ${connAMemTwoScopeId}::uuid, null, 'machine', ${hashBearerToken(memoryTwoScopeToken)}, array['memory:read', 'memory:write']),
       (${credAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, null, ${contactAGuestId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read'])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes, revoked_at) values
+      (${credARevokedAgentId}::uuid, ${wsAId}::uuid, ${partARevokedAgentId}::uuid, ${connARevokedAgentId}::uuid, 'machine', ${hashBearerToken(revokedAgentToken)}, array['messages:read'], now())`;
+    await admin`update public.participants set revoked_at = now() where id = ${partARevokedHumanId}::uuid`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convAPrivateId}::uuid, ${wsAId}::uuid, 'private_channel'),
@@ -262,6 +283,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       memoryWriteOnlyToken,
       memoryTwoScopeToken,
       externalContactToken: guestToken,
+      revokedHumanJwt,
+      revokedAgentToken,
       preB11AgentToken,
       requestAssigneeParticipantId: partAAgentId,
       otherWorkspaceRequestId,
@@ -279,8 +302,10 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
         memoryWriteOnlyToken,
         memoryTwoScopeToken,
         guestToken,
+        revokedAgentToken,
         humanJwt,
         memberHumanJwt,
+        revokedHumanJwt,
       ],
     };
 
@@ -298,13 +323,14 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasB13Paths).toBe(true);
     expect(report.openApiHasB14Paths).toBe(true);
     expect(report.openApiHasB15Paths).toBe(true);
+    expect(report.openApiHasB16Paths).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.mcpListsShellTool).toBe(true);
     expect(report.mcpExcludesAdminTools).toBe(true);
     expect(report.mcpExcludesHumanTools).toBe(true);
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
-    expect(report.cases.length).toBeGreaterThanOrEqual(84);
+    expect(report.cases.length).toBeGreaterThanOrEqual(95);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);

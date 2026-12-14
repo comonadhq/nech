@@ -39,7 +39,7 @@ With an OAuth token, an MCP client reaches `whoami` only on `/mcp`. There the wo
 MCP dispatch keeps every door, so a call without its scope still gets `FORBIDDEN`.
 OpenAPI documents 200, 400, 401, 403, 429, and 503 for the `self` operation.
 
-A revoked principal gets 403, an unknown or expired credential gets 401, and a header with the wrong workspace gets 403.
+A revoked human gets 403, an unknown, expired, or revoked credential gets 401, and a header with the wrong workspace gets 403.
 `B16` changes no file under `packages/supabase/**`.
 So the totals stay at 40 `FORCE RLS` tables, 31 Drizzle tables, 18 roles, and 14 migrations.
 

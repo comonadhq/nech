@@ -6,6 +6,7 @@ import type {
   ChannelInstructionsSnapshot,
   ChannelInstructionVersionSnapshot,
   Conflict,
+  ConversationFeedSnapshot,
   ConversationMembershipSnapshot,
   ConversationTargetCommand,
   ConversationUnavailable,
@@ -23,6 +24,7 @@ import type {
   IssueWorkspaceInviteCommand,
   LeftConversationSnapshot,
   ListMessageRevisionsQuery,
+  ListMessagesQuery,
   ListThreadMessagesQuery,
   LoadWorkspaceShellQuery,
   MarkConversationReadCommand,
@@ -89,7 +91,37 @@ export class ParticipantInvocation extends Context.Service<
   ParticipantInvocationService
 >()("@nech/application/ParticipantInvocation") {}
 
-export interface MessageTransactionScope {
+export interface MessageReadScope {
+  readonly loadWorkspaceShell: (
+    query: LoadWorkspaceShellQuery,
+  ) => Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure>;
+  readonly listConversationMessages: (
+    query: ListMessagesQuery,
+  ) => Effect.Effect<
+    ConversationFeedSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly listThreadMessages: (
+    query: ListThreadMessagesQuery,
+  ) => Effect.Effect<
+    ThreadMessagesSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly pollInbox: (
+    query: InboxPollQuery,
+  ) => Effect.Effect<
+    InboxPollSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly searchMessages: (
+    query: SearchMessagesQueryCommand,
+  ) => Effect.Effect<
+    SearchMessagesResultSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+}
+
+export interface MessageTransactionScope extends MessageReadScope {
   readonly appendMessage: (
     command: SendMessage,
   ) => Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable>;
@@ -105,22 +137,10 @@ export interface MessageTransactionScope {
     DeletedMessageSnapshot,
     MessageMutationFailure | StorageUnavailable
   >;
-  readonly listThreadMessages: (
-    query: ListThreadMessagesQuery,
-  ) => Effect.Effect<
-    ThreadMessagesSnapshot,
-    MessageQueryFailure | StorageUnavailable
-  >;
   readonly listMessageRevisions: (
     query: ListMessageRevisionsQuery,
   ) => Effect.Effect<
     MessageRevisionsListSnapshot,
-    MessageQueryFailure | StorageUnavailable
-  >;
-  readonly searchMessages: (
-    query: SearchMessagesQueryCommand,
-  ) => Effect.Effect<
-    SearchMessagesResultSnapshot,
     MessageQueryFailure | StorageUnavailable
   >;
   readonly markConversationRead: (
@@ -129,15 +149,6 @@ export interface MessageTransactionScope {
     ReadCursorSnapshot,
     MessageQueryFailure | StorageUnavailable
   >;
-  readonly pollInbox: (
-    query: InboxPollQuery,
-  ) => Effect.Effect<
-    InboxPollSnapshot,
-    MessageQueryFailure | StorageUnavailable
-  >;
-  readonly loadWorkspaceShell: (
-    query: LoadWorkspaceShellQuery,
-  ) => Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure>;
   readonly issueWorkspaceInvite: (
     command: IssueWorkspaceInviteCommand,
   ) => Effect.Effect<IssuedWorkspaceInviteSnapshot, InviteScopeFailure>;
@@ -194,6 +205,10 @@ export interface UnitOfWorkService {
     principal: ParticipantPrincipal,
     run: (scope: MessageTransactionScope) => Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | StorageUnavailable, R>;
+  readonly readSnapshot: <A, E, R>(
+    principal: ParticipantPrincipal,
+    run: (scope: MessageReadScope) => Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | StorageUnavailable, R>;
 }
 
 export class UnitOfWork extends Context.Service<
@@ -238,8 +253,25 @@ export function loadWorkspaceShell(
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
-    return yield* unitOfWork.transaction(principal, (tx) =>
-      tx.loadWorkspaceShell(query),
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      scope.loadWorkspaceShell(query),
+    );
+  });
+}
+
+export function listConversationMessages(
+  query: ListMessagesQuery,
+): Effect.Effect<
+  ConversationFeedSnapshot,
+  Unauthenticated | MessageQueryFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      scope.listConversationMessages(query),
     );
   });
 }
@@ -289,8 +321,8 @@ export function listThreadMessages(
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
-    return yield* unitOfWork.transaction(principal, (tx) =>
-      tx.listThreadMessages(query),
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      scope.listThreadMessages(query),
     );
   });
 }
@@ -323,8 +355,8 @@ export function searchMessages(
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
-    return yield* unitOfWork.transaction(principal, (tx) =>
-      tx.searchMessages(query),
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      scope.searchMessages(query),
     );
   });
 }
@@ -357,8 +389,8 @@ export function pollInbox(
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
-    return yield* unitOfWork.transaction(principal, (tx) =>
-      tx.pollInbox(query),
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      scope.pollInbox(query),
     );
   });
 }
@@ -379,6 +411,13 @@ export interface MessagingServiceShape {
   ) => Effect.Effect<
     DeletedMessageSnapshot,
     Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly list: (
+    query: ListMessagesQuery,
+  ) => Effect.Effect<
+    ConversationFeedSnapshot,
+    Unauthenticated | MessageQueryFailure | StorageUnavailable,
     ParticipantInvocation
   >;
   readonly listThread: (
@@ -449,6 +488,10 @@ export const MessagingServiceLive: Layer.Layer<
         ),
       delete: (command) =>
         deleteMessage(command).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      list: (query) =>
+        listConversationMessages(query).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
       listThread: (query) =>

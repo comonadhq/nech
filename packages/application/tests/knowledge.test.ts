@@ -281,6 +281,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
         Layer.succeed(ParticipantProfileUnitOfWork, {
           transaction: (_principal, fn) =>
             fn({
+              getSelfProfile: () => Effect.succeed(sampleProfile),
               getParticipant: () => Effect.succeed(sampleProfile),
               findAgents: () =>
                 Effect.succeed({

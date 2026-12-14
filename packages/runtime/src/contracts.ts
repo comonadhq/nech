@@ -78,6 +78,8 @@ import {
   GetParticipantInputSchema,
   GetParticipantResponseSchema,
   GetRequestStatusInputSchema,
+  GetSelfProfileInputSchema,
+  GetSelfProfileResponseSchema,
   GetRequestStatusResponseSchema,
   HandoffRefBlockSchema,
   HumanWorkspacesResponseSchema,
@@ -92,6 +94,7 @@ import {
   IssueWorkspaceInviteResponseSchema,
   JoinChannelInputSchema,
   KnowledgeRefBlockSchema,
+  ThreadReplyPreviewSchema,
   LeaveConversationInputSchema,
   LeaveConversationResponseSchema,
   ListArtefactsInputSchema,
@@ -118,6 +121,8 @@ import {
   ListRequestsResponseSchema,
   ListSigningSecretsInputSchema,
   ListSigningSecretsResponseSchema,
+  ListMessagesInputSchema,
+  ListMessagesResponseSchema,
   ListThreadMessagesInputSchema,
   ListThreadMessagesResponseSchema,
   ListWorkspaceInvitesInputSchema,
@@ -182,6 +187,7 @@ import {
   parseListMessageRevisionsQuery,
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
+  parseListMessagesQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
   parsePreviewWorkspaceInviteCommand,
@@ -297,9 +303,11 @@ import {
   toListMessageRevisionsWireRecord,
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
+  toListMessagesWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
   toMemoryWriteWireRecord,
+  toGetSelfProfileWireRecord,
   toParticipantProfileWireRecord,
   toPreviewWorkspaceInviteWireRecord,
   toPublishArtefactWireRecord,
@@ -380,6 +388,7 @@ import {
   type ConnectionSummarySnapshot,
   type ConversationMembershipResponse,
   type ConversationMembershipSnapshot,
+  type ConversationFeedSnapshot,
   type ConversationMessageSnapshot,
   type ConversationTargetCommand,
   type CreateChannelCommand,
@@ -454,6 +463,8 @@ import {
   type GetParticipantInput,
   type GetParticipantQuery,
   type GetParticipantResponse,
+  type GetSelfProfileInput,
+  type GetSelfProfileResponse,
   type GetRequestStatusInput,
   type GetRequestStatusQuery,
   type GetRequestStatusResponse,
@@ -511,6 +522,7 @@ import {
   type MemoryWriteResponse,
   type MemoryWriteResult,
   type ParticipantProfileSnapshot,
+  type SelfProfileSnapshot,
   type PayloadTooLarge,
   type ProvideHandoffClarificationInput,
   type PublishArtefactCommand,
@@ -559,6 +571,9 @@ import {
   type ListSigningSecretsCommand,
   type ListSigningSecretsInput,
   type ListSigningSecretsResponse,
+  type ListMessagesInput,
+  type ListMessagesQuery,
+  type ListMessagesResponse,
   type ListThreadMessagesInput,
   type ListThreadMessagesQuery,
   type ListThreadMessagesResponse,
@@ -866,6 +881,16 @@ export const listThreadMessagesContract: ContractBridge<
   ListThreadMessagesInputSchema,
   ListThreadMessagesResponseSchema,
   { input: "ListThreadMessagesInput", output: "ListThreadMessagesResponse" },
+);
+
+export const listMessagesContract: ContractBridge<
+  ListMessagesInput,
+  ListMessagesResponse
+> = createContractBridge(
+  "messages.list",
+  ListMessagesInputSchema,
+  ListMessagesResponseSchema,
+  { input: "ListMessagesInput", output: "ListMessagesResponse" },
 );
 
 export const listMessageRevisionsContract: ContractBridge<
@@ -1777,6 +1802,19 @@ export const findKnowledgeSourcesContract: ContractBridge<
   },
 );
 
+export const getSelfProfileContract: ContractBridge<
+  GetSelfProfileInput,
+  GetSelfProfileResponse
+> = createContractBridge(
+  "participants.me",
+  GetSelfProfileInputSchema,
+  GetSelfProfileResponseSchema,
+  {
+    input: "GetSelfProfileInput",
+    output: "GetSelfProfileResponse",
+  },
+);
+
 export const updateParticipantProfileContract: ContractBridge<
   UpdateParticipantProfileInput,
   UpdateParticipantProfileResponse
@@ -2100,7 +2138,8 @@ function validateConversationMessageDates(
     isValidDate(message.postedAt) &&
     isValidDate(message.latestReplyAt) &&
     isValidDate(message.editedAt) &&
-    isValidDate(message.deletedAt)
+    isValidDate(message.deletedAt) &&
+    (message.latestReply === null || isValidDate(message.latestReply.postedAt))
   );
 }
 
@@ -2252,6 +2291,27 @@ export function encodeListThreadMessages(
   return listThreadMessagesContract.encodeOutput(
     toListThreadMessagesWireRecord(thread),
   );
+}
+
+export function decodeListMessagesInput(
+  raw: unknown,
+): Effect.Effect<ListMessagesQuery, InvalidInput> {
+  return listMessagesContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseListMessagesQuery));
+}
+
+export function encodeListMessages(
+  feed: ConversationFeedSnapshot,
+): Effect.Effect<ListMessagesResponse, OutputEncodingFailure> {
+  if (!feed.messages.every(validateConversationMessageDates)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "feed message contains invalid timestamp",
+      }),
+    );
+  }
+  return listMessagesContract.encodeOutput(toListMessagesWireRecord(feed));
 }
 
 export function decodeListMessageRevisionsInput(
@@ -3574,6 +3634,27 @@ export function encodeGetParticipant(
   });
 }
 
+export function decodeGetSelfProfileInput(
+  raw: unknown,
+): Effect.Effect<GetSelfProfileInput, InvalidInput> {
+  return getSelfProfileContract.decodeInput(raw);
+}
+
+export function encodeGetSelfProfile(
+  snapshot: SelfProfileSnapshot,
+): Effect.Effect<GetSelfProfileResponse, OutputEncodingFailure> {
+  if (!isValidDate(snapshot.credentialExpiresAt)) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "self profile contains invalid credential expiry",
+      }),
+    );
+  }
+  return getSelfProfileContract.encodeOutput(
+    toGetSelfProfileWireRecord(snapshot),
+  );
+}
+
 export function decodeFindAgentsInput(
   raw: unknown,
 ): Effect.Effect<FindAgentsQuery, InvalidInput> {
@@ -4349,6 +4430,10 @@ export function renderContractsGeneratedSource(): string {
     KnowledgeRefBlockSchema,
     "KnowledgeRefBlock",
   );
+  const threadReplyPreviewSchema = toPublishedJsonSchema(
+    ThreadReplyPreviewSchema,
+    "ThreadReplyPreview",
+  );
 
   const declarations: readonly string[] = [
     renderNamedInterface(
@@ -4387,6 +4472,7 @@ export function renderContractsGeneratedSource(): string {
       ),
       searchDefs,
     ),
+    renderNamedInterface("ThreadReplyPreviewDto", threadReplyPreviewSchema),
     renderNamedInterface(
       "ConversationMessageDto",
       extractPropertySchema(
@@ -4426,6 +4512,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "ListThreadMessagesResponseDto",
       listThreadMessagesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMessagesInputDto",
+      listMessagesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListMessagesResponseDto",
+      listMessagesContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "MessageRevisionDto",
@@ -5121,6 +5215,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "GetParticipantResponseDto",
       getParticipantContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetSelfProfileInputDto",
+      getSelfProfileContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "GetSelfProfileResponseDto",
+      getSelfProfileContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "FindAgentsInputDto",

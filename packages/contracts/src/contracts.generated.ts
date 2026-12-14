@@ -77,6 +77,15 @@ export interface MessageMentionDto {
   readonly source: "explicit" | "inline";
 }
 
+export interface ThreadReplyPreviewDto {
+  readonly messageId: string;
+  readonly postedAt: string;
+  readonly senderDisplayName: string;
+  readonly senderHandle: string | null;
+  readonly senderParticipantId: string;
+  readonly snippet: string;
+}
+
 export type ConversationMessageDto = {
   readonly blocks: readonly [{
     readonly text: string;
@@ -145,6 +154,14 @@ export type ConversationMessageDto = {
   readonly id: string;
   readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
   readonly knowledgeRequestId: string | null;
+  readonly latestReply: {
+    readonly messageId: string;
+    readonly postedAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly snippet: string;
+  } | null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
@@ -157,6 +174,7 @@ export type ConversationMessageDto = {
   readonly requestId: string | null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
+  readonly senderHandle: string | null;
   readonly senderParticipantId: string;
   readonly sequence: string;
   readonly status: "live";
@@ -173,6 +191,14 @@ export type ConversationMessageDto = {
   readonly id: string;
   readonly kind: "message";
   readonly knowledgeRequestId: null;
+  readonly latestReply: {
+    readonly messageId: string;
+    readonly postedAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly snippet: string;
+  } | null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
@@ -180,6 +206,7 @@ export type ConversationMessageDto = {
   readonly requestId: null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
+  readonly senderHandle: string | null;
   readonly senderParticipantId: string;
   readonly sequence: string;
   readonly status: "deleted";
@@ -390,6 +417,14 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
     readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -402,6 +437,7 @@ export interface ListThreadMessagesResponseDto {
     readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "live";
@@ -418,6 +454,14 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -425,6 +469,7 @@ export interface ListThreadMessagesResponseDto {
     readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "deleted";
@@ -498,6 +543,14 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
     readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -510,6 +563,7 @@ export interface ListThreadMessagesResponseDto {
     readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "live";
@@ -526,6 +580,14 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -533,11 +595,149 @@ export interface ListThreadMessagesResponseDto {
     readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
   };
+}
+
+export interface ListMessagesInputDto {
+  readonly beforeSequence?: string;
+  readonly conversationId: string;
+  readonly limit?: number;
+}
+
+export interface ListMessagesResponseDto {
+  readonly hasMore: boolean;
+  readonly messages: readonly ({
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    } | {
+      readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
+      readonly requestId: string;
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+      readonly type: "request_ref";
+    } | {
+      readonly artefactId: string;
+      readonly detectedMimeType: string;
+      readonly filename: string;
+      readonly sha256: string;
+      readonly sizeBytes: number;
+      readonly type: "artefact_ref";
+      readonly versionId: string;
+      readonly versionNumber: number;
+    } | {
+      readonly action: "create" | "accept" | "ask_clarification" | "provide_clarification" | "return_result" | "complete" | "decline" | "cancel";
+      readonly handoffId: string;
+      readonly status: "open" | "accepted" | "needs_clarification" | "returned" | "completed" | "declined" | "cancelled";
+      readonly type: "handoff_ref";
+    } | {
+      readonly action: "ask" | "answer" | "cancel";
+      readonly knowledgeRequestId: string;
+      readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+      readonly status: "open" | "responded" | "cancelled";
+      readonly type: "knowledge_ref";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: string | null;
+    readonly conversationId: string;
+    readonly correlationId: string | null;
+    readonly deletedAt: null;
+    readonly editedAt: string | null;
+    readonly handoffId: string | null;
+    readonly id: string;
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly ({
+      readonly displayName: string;
+      readonly handle: string | null;
+      readonly participantId: string;
+      readonly source: "explicit" | "inline";
+    })[];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: string | null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "live";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [];
+    readonly broadcastToChannel: boolean;
+    readonly causationId: null;
+    readonly conversationId: string;
+    readonly correlationId: null;
+    readonly deletedAt: string;
+    readonly editedAt: string | null;
+    readonly handoffId: null;
+    readonly id: string;
+    readonly kind: "message";
+    readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
+    readonly latestReplyAt: string | null;
+    readonly mentions: readonly [];
+    readonly postedAt: string;
+    readonly replyCount: number;
+    readonly requestId: null;
+    readonly revisionCount: number;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly sequence: string;
+    readonly status: "deleted";
+    readonly threadRootMessageId: string | null;
+  })[];
+  readonly nextBeforeSequence: string | null;
 }
 
 export interface MessageRevisionDto {
@@ -1200,9 +1400,14 @@ export interface WorkspaceShellViewerDto {
   readonly canCreateDm: boolean;
   readonly canManageWorkspace: boolean;
   readonly canSend: boolean;
+  readonly capabilities: readonly (string)[];
+  readonly description: string | null;
   readonly displayName: string;
+  readonly handle: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
+  readonly knowledgeDomains: readonly (string)[];
   readonly participantId: string;
+  readonly profileRevision: number;
   readonly role: "owner" | "admin" | "member" | "contact";
 }
 
@@ -1237,6 +1442,7 @@ export interface WorkspaceShellDirectMessageDto {
   readonly lastSequence: string;
   readonly participants: readonly ({
     readonly displayName: string;
+    readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
   })[];
@@ -1246,6 +1452,7 @@ export interface WorkspaceShellDirectMessageDto {
 
 export interface WorkspaceShellParticipantDto {
   readonly displayName: string;
+  readonly handle: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly participantId: string;
   readonly role: "owner" | "admin" | "member" | "contact";
@@ -1291,6 +1498,7 @@ export type WorkspaceShellActiveConversationDto = {
   readonly members: readonly ({
     readonly conversationRole: "owner" | "member" | "guest";
     readonly displayName: string;
+    readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
     readonly workspaceRole: "owner" | "admin" | "member" | "contact";
@@ -1303,6 +1511,7 @@ export type WorkspaceShellActiveConversationDto = {
     readonly lastSequence: string;
     readonly participants: readonly ({
       readonly displayName: string;
+      readonly handle: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
     })[];
@@ -1313,6 +1522,7 @@ export type WorkspaceShellActiveConversationDto = {
   readonly members: readonly ({
     readonly conversationRole: "owner" | "member" | "guest";
     readonly displayName: string;
+    readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
     readonly workspaceRole: "owner" | "admin" | "member" | "contact";
@@ -1387,6 +1597,14 @@ export type WorkspaceShellMessageDto = {
   readonly id: string;
   readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
   readonly knowledgeRequestId: string | null;
+  readonly latestReply: {
+    readonly messageId: string;
+    readonly postedAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly snippet: string;
+  } | null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
@@ -1399,6 +1617,7 @@ export type WorkspaceShellMessageDto = {
   readonly requestId: string | null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
+  readonly senderHandle: string | null;
   readonly senderParticipantId: string;
   readonly sequence: string;
   readonly status: "live";
@@ -1415,6 +1634,14 @@ export type WorkspaceShellMessageDto = {
   readonly id: string;
   readonly kind: "message";
   readonly knowledgeRequestId: null;
+  readonly latestReply: {
+    readonly messageId: string;
+    readonly postedAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
+    readonly senderParticipantId: string;
+    readonly snippet: string;
+  } | null;
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
@@ -1422,6 +1649,7 @@ export type WorkspaceShellMessageDto = {
   readonly requestId: null;
   readonly revisionCount: number;
   readonly senderDisplayName: string;
+  readonly senderHandle: string | null;
   readonly senderParticipantId: string;
   readonly sequence: string;
   readonly status: "deleted";
@@ -1483,6 +1711,7 @@ export interface WorkspaceShellResponseDto {
     readonly members: readonly ({
       readonly conversationRole: "owner" | "member" | "guest";
       readonly displayName: string;
+      readonly handle: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
       readonly workspaceRole: "owner" | "admin" | "member" | "contact";
@@ -1495,6 +1724,7 @@ export interface WorkspaceShellResponseDto {
       readonly lastSequence: string;
       readonly participants: readonly ({
         readonly displayName: string;
+        readonly handle: string;
         readonly kind: "human" | "agent" | "service" | "external_contact";
         readonly participantId: string;
       })[];
@@ -1505,6 +1735,7 @@ export interface WorkspaceShellResponseDto {
     readonly members: readonly ({
       readonly conversationRole: "owner" | "member" | "guest";
       readonly displayName: string;
+      readonly handle: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
       readonly workspaceRole: "owner" | "admin" | "member" | "contact";
@@ -1531,6 +1762,7 @@ export interface WorkspaceShellResponseDto {
     readonly lastSequence: string;
     readonly participants: readonly ({
       readonly displayName: string;
+      readonly handle: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";
       readonly participantId: string;
     })[];
@@ -1613,6 +1845,14 @@ export interface WorkspaceShellResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
     readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -1625,6 +1865,7 @@ export interface WorkspaceShellResponseDto {
     readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "live";
@@ -1641,6 +1882,14 @@ export interface WorkspaceShellResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -1648,13 +1897,16 @@ export interface WorkspaceShellResponseDto {
     readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
   })[];
+  readonly nextBeforeSequence: string | null;
   readonly participants: readonly ({
     readonly displayName: string;
+    readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
     readonly participantId: string;
     readonly role: "owner" | "admin" | "member" | "contact";
@@ -1664,9 +1916,14 @@ export interface WorkspaceShellResponseDto {
     readonly canCreateDm: boolean;
     readonly canManageWorkspace: boolean;
     readonly canSend: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
     readonly displayName: string;
+    readonly handle: string;
     readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
     readonly participantId: string;
+    readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   };
   readonly workspace: {
@@ -2010,6 +2267,14 @@ export interface InboxItemDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
     readonly knowledgeRequestId: string | null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -2022,6 +2287,7 @@ export interface InboxItemDto {
     readonly requestId: string | null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "live";
@@ -2038,6 +2304,14 @@ export interface InboxItemDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly latestReply: {
+      readonly messageId: string;
+      readonly postedAt: string;
+      readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
+      readonly senderParticipantId: string;
+      readonly snippet: string;
+    } | null;
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
@@ -2045,6 +2319,7 @@ export interface InboxItemDto {
     readonly requestId: null;
     readonly revisionCount: number;
     readonly senderDisplayName: string;
+    readonly senderHandle: string | null;
     readonly senderParticipantId: string;
     readonly sequence: string;
     readonly status: "deleted";
@@ -2128,6 +2403,14 @@ export interface InboxPollResponseDto {
       readonly id: string;
       readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
       readonly knowledgeRequestId: string | null;
+      readonly latestReply: {
+        readonly messageId: string;
+        readonly postedAt: string;
+        readonly senderDisplayName: string;
+        readonly senderHandle: string | null;
+        readonly senderParticipantId: string;
+        readonly snippet: string;
+      } | null;
       readonly latestReplyAt: string | null;
       readonly mentions: readonly ({
         readonly displayName: string;
@@ -2140,6 +2423,7 @@ export interface InboxPollResponseDto {
       readonly requestId: string | null;
       readonly revisionCount: number;
       readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
       readonly senderParticipantId: string;
       readonly sequence: string;
       readonly status: "live";
@@ -2156,6 +2440,14 @@ export interface InboxPollResponseDto {
       readonly id: string;
       readonly kind: "message";
       readonly knowledgeRequestId: null;
+      readonly latestReply: {
+        readonly messageId: string;
+        readonly postedAt: string;
+        readonly senderDisplayName: string;
+        readonly senderHandle: string | null;
+        readonly senderParticipantId: string;
+        readonly snippet: string;
+      } | null;
       readonly latestReplyAt: string | null;
       readonly mentions: readonly [];
       readonly postedAt: string;
@@ -2163,6 +2455,7 @@ export interface InboxPollResponseDto {
       readonly requestId: null;
       readonly revisionCount: number;
       readonly senderDisplayName: string;
+      readonly senderHandle: string | null;
       readonly senderParticipantId: string;
       readonly sequence: string;
       readonly status: "deleted";
@@ -3772,6 +4065,27 @@ export interface GetParticipantResponseDto {
     readonly profileRevision: number;
     readonly role: "owner" | "admin" | "member" | "contact";
   };
+}
+
+export type GetSelfProfileInputDto = unknown;
+
+export interface GetSelfProfileResponseDto {
+  readonly credentialExpiresAt: string | null;
+  readonly participant: {
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly participantId: string;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  };
+  readonly principalKind: "human" | "machine" | "external-contact";
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly workspaceId: string;
 }
 
 export interface FindAgentsInputDto {
@@ -5505,6 +5819,13 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "pattern": "^\\s*\\S[\\s\\S]*$",
                     "type": "string"
                   },
+                  "handle": {
+                    "description": "handle must not be reserved",
+                    "maxLength": 32,
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                    "type": "string"
+                  },
                   "kind": {
                     "enum": [
                       "human",
@@ -5531,6 +5852,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 },
                 "required": [
                   "participantId",
+                  "handle",
                   "displayName",
                   "kind",
                   "workspaceRole",
@@ -5585,6 +5907,13 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                         "pattern": "^\\s*\\S[\\s\\S]*$",
                         "type": "string"
                       },
+                      "handle": {
+                        "description": "handle must not be reserved",
+                        "maxLength": 32,
+                        "minLength": 1,
+                        "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                        "type": "string"
+                      },
                       "kind": {
                         "enum": [
                           "human",
@@ -5602,6 +5931,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     },
                     "required": [
                       "participantId",
+                      "handle",
                       "displayName",
                       "kind"
                     ],
@@ -5655,6 +5985,13 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "pattern": "^\\s*\\S[\\s\\S]*$",
                     "type": "string"
                   },
+                  "handle": {
+                    "description": "handle must not be reserved",
+                    "maxLength": 32,
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                    "type": "string"
+                  },
                   "kind": {
                     "enum": [
                       "human",
@@ -5681,6 +6018,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 },
                 "required": [
                   "participantId",
+                  "handle",
                   "displayName",
                   "kind",
                   "workspaceRole",
@@ -5830,6 +6168,13 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "pattern": "^\\s*\\S[\\s\\S]*$",
                   "type": "string"
                 },
+                "handle": {
+                  "description": "handle must not be reserved",
+                  "maxLength": 32,
+                  "minLength": 1,
+                  "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                  "type": "string"
+                },
                 "kind": {
                   "enum": [
                     "human",
@@ -5847,6 +6192,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               },
               "required": [
                 "participantId",
+                "handle",
                 "displayName",
                 "kind"
               ],
@@ -6506,6 +6852,65 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "latestReply": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "messageId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "type": "string"
+                      },
+                      "postedAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "senderDisplayName": {
+                        "maxLength": 120,
+                        "minLength": 1,
+                        "pattern": "^\\s*\\S[\\s\\S]*$",
+                        "type": "string"
+                      },
+                      "senderHandle": {
+                        "anyOf": [
+                          {
+                            "description": "handle must not be reserved",
+                            "maxLength": 32,
+                            "minLength": 1,
+                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "senderParticipantId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "type": "string"
+                      },
+                      "snippet": {
+                        "maxLength": 160,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "senderParticipantId",
+                      "senderDisplayName",
+                      "senderHandle",
+                      "snippet",
+                      "postedAt"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "latestReplyAt": {
                 "anyOf": [
                   {
@@ -6597,6 +7002,20 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "pattern": "^\\s*\\S[\\s\\S]*$",
                 "type": "string"
               },
+              "senderHandle": {
+                "anyOf": [
+                  {
+                    "description": "handle must not be reserved",
+                    "maxLength": 32,
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "senderParticipantId": {
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -6647,7 +7066,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "editedAt",
               "deletedAt",
               "blocks",
-              "mentions"
+              "mentions",
+              "senderHandle",
+              "latestReply"
             ],
             "type": "object"
           },
@@ -6704,6 +7125,65 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "knowledgeRequestId": {
                 "type": "null"
               },
+              "latestReply": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "messageId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "type": "string"
+                      },
+                      "postedAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "senderDisplayName": {
+                        "maxLength": 120,
+                        "minLength": 1,
+                        "pattern": "^\\s*\\S[\\s\\S]*$",
+                        "type": "string"
+                      },
+                      "senderHandle": {
+                        "anyOf": [
+                          {
+                            "description": "handle must not be reserved",
+                            "maxLength": 32,
+                            "minLength": 1,
+                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "senderParticipantId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "type": "string"
+                      },
+                      "snippet": {
+                        "maxLength": 160,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "senderParticipantId",
+                      "senderDisplayName",
+                      "senderHandle",
+                      "snippet",
+                      "postedAt"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "latestReplyAt": {
                 "anyOf": [
                   {
@@ -6741,6 +7221,20 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "minLength": 1,
                 "pattern": "^\\s*\\S[\\s\\S]*$",
                 "type": "string"
+              },
+              "senderHandle": {
+                "anyOf": [
+                  {
+                    "description": "handle must not be reserved",
+                    "maxLength": 32,
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "senderParticipantId": {
                 "format": "uuid",
@@ -6792,13 +7286,26 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "editedAt",
               "deletedAt",
               "blocks",
-              "mentions"
+              "mentions",
+              "senderHandle",
+              "latestReply"
             ],
             "type": "object"
           }
         ]
       },
       "type": "array"
+    },
+    "nextBeforeSequence": {
+      "anyOf": [
+        {
+          "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "participants": {
       "items": {
@@ -6808,6 +7315,13 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "maxLength": 120,
             "minLength": 1,
             "pattern": "^\\s*\\S[\\s\\S]*$",
+            "type": "string"
+          },
+          "handle": {
+            "description": "handle must not be reserved",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
             "type": "string"
           },
           "kind": {
@@ -6836,6 +7350,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
         },
         "required": [
           "participantId",
+          "handle",
           "displayName",
           "kind",
           "role"
@@ -6859,10 +7374,37 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
         "canSend": {
           "type": "boolean"
         },
+        "capabilities": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "displayName": {
           "maxLength": 120,
           "minLength": 1,
           "pattern": "^\\s*\\S[\\s\\S]*$",
+          "type": "string"
+        },
+        "handle": {
+          "description": "handle must not be reserved",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
           "type": "string"
         },
         "kind": {
@@ -6874,10 +7416,25 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
           ],
           "type": "string"
         },
+        "knowledgeDomains": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
         "participantId": {
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
           "type": "string"
+        },
+        "profileRevision": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
         },
         "role": {
           "enum": [
@@ -6891,9 +7448,14 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
       },
       "required": [
         "participantId",
+        "handle",
         "displayName",
         "kind",
         "role",
+        "description",
+        "capabilities",
+        "knowledgeDomains",
+        "profileRevision",
         "canSend",
         "canManageWorkspace",
         "canCreateChannel",
@@ -6939,7 +7501,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
     "participants",
     "activeChannel",
     "activeConversation",
-    "messages"
+    "messages",
+    "nextBeforeSequence"
   ],
   "title": "WorkspaceShellResponse",
   "type": "object"

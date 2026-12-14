@@ -12,6 +12,7 @@ import {
   type InvalidInput,
   type ParticipantProfileSnapshot,
   type ParticipantUnavailable,
+  type SelfProfileSnapshot,
   type StorageUnavailable,
   type Unauthenticated,
   type UpdateParticipantProfileCommand,
@@ -31,6 +32,10 @@ export type ParticipantMutationTxFailure =
   | StorageUnavailable;
 
 export interface ParticipantProfileRepository {
+  readonly getSelfProfile: () => Effect.Effect<
+    ParticipantProfileSnapshot,
+    ParticipantQueryTxFailure
+  >;
   readonly getParticipant: (
     query: GetParticipantQuery,
   ) => Effect.Effect<ParticipantProfileSnapshot, ParticipantQueryTxFailure>;
@@ -60,7 +65,47 @@ export class ParticipantProfileUnitOfWork extends Context.Service<
   ParticipantProfileUnitOfWorkService
 >()("@nech/application/ParticipantProfileUnitOfWork") {}
 
+export function toSelfProfileSnapshot(
+  principal: ParticipantPrincipal,
+  participant: ParticipantProfileSnapshot,
+): SelfProfileSnapshot {
+  const base = {
+    workspaceId: principal.workspaceId,
+    participant,
+    scopes: principal.scopes,
+  };
+  switch (principal.kind) {
+    case "human":
+      return {
+        ...base,
+        principalKind: "human",
+        credentialExpiresAt: principal.jwtExpiresAt ?? null,
+      };
+    case "machine":
+      return {
+        ...base,
+        principalKind: "machine",
+        credentialExpiresAt: principal.credentialExpiresAt,
+      };
+    case "external-contact":
+      return {
+        ...base,
+        principalKind: "external-contact",
+        credentialExpiresAt: null,
+      };
+    default: {
+      const unhandled: never = principal;
+      return unhandled;
+    }
+  }
+}
+
 export interface ParticipantProfileServiceShape {
+  readonly getSelf: () => Effect.Effect<
+    SelfProfileSnapshot,
+    Unauthenticated | ParticipantQueryTxFailure,
+    ParticipantInvocation
+  >;
   readonly get: (
     query: GetParticipantQuery,
   ) => Effect.Effect<
@@ -112,6 +157,15 @@ export const ParticipantProfileServiceLive: Layer.Layer<
   Effect.gen(function* () {
     const uow = yield* ParticipantProfileUnitOfWork;
     return {
+      getSelf: () =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          const participant = yield* uow.transaction(principal, (repo) =>
+            repo.getSelfProfile(),
+          );
+          return toSelfProfileSnapshot(principal, participant);
+        }),
       get: (query) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;

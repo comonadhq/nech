@@ -13,19 +13,29 @@ import {
   applyMessagePosted,
   ConversationMessageSchema,
   CreateWorkspaceInputSchema,
+  DeliveryMessageSchema,
   EditMessageInputSchema,
+  ListMessagesInputSchema,
   ListThreadMessagesInputSchema,
+  MAX_FEED_PAGE_LIMIT,
+  MAX_REPLY_SNIPPET_CODE_POINTS,
   parseCreateWorkspaceCommand,
   parseEditMessageCommand,
+  parseListMessagesQuery,
   parseListThreadMessagesQuery,
   parseSendMessageCommand,
   SendMessageInputSchema,
   SendMessageResponseSchema,
   StoredBlocksSchema,
+  toConversationMessageWireRecord,
+  toDeliveryMessageWireRecord,
   toMessagePosted,
+  toReplySnippet,
   toSendMessageWireRecord,
   type Conversation,
+  type LiveConversationMessageSnapshot,
   type PostedMessage,
+  type StoredBlock,
 } from "../src";
 
 describe("packages/domain messaging contracts and aggregate", () => {
@@ -488,6 +498,8 @@ describe("packages/domain messaging contracts and aggregate", () => {
       revisionCount: 0,
       editedAt: null,
       deletedAt: null,
+      senderHandle: null,
+      latestReply: null,
       blocks: [
         { type: "text", text: "Answered knowledge request" },
         {
@@ -521,5 +533,189 @@ describe("packages/domain messaging contracts and aggregate", () => {
       expect(decodedMsg.mentions[1]?.handle).toBeNull();
       expect(decodedMsg.mentions[1]?.source).toBe("explicit");
     }
+  });
+
+  test.each<{
+    readonly name: string;
+    readonly blocks: readonly StoredBlock[];
+    readonly expected: string;
+  }>([
+    {
+      name: "no text block gives an empty snippet",
+      blocks: [
+        {
+          type: "request_ref",
+          requestId: "11111111-1111-4111-8111-111111111111",
+          action: "create",
+          status: "requested",
+        },
+      ],
+      expected: "",
+    },
+    {
+      name: "only the first text block is used",
+      blocks: [
+        { type: "text", text: "first" },
+        { type: "text", text: "second" },
+      ],
+      expected: "first",
+    },
+    {
+      name: "whitespace runs collapse to one space and the ends are trimmed",
+      blocks: [{ type: "text", text: "\n  ship\t\tthe \r\n view  " }],
+      expected: "ship the view",
+    },
+    {
+      name: "exactly 160 code points stays whole",
+      blocks: [{ type: "text", text: "😀".repeat(160) }],
+      expected: "😀".repeat(160),
+    },
+    {
+      name: "161 code points cut to 159 code points plus an ellipsis",
+      blocks: [{ type: "text", text: "😀".repeat(161) }],
+      expected: `${"😀".repeat(159)}…`,
+    },
+  ])("toReplySnippet: $name", ({ blocks, expected }) => {
+    const snippet = toReplySnippet(blocks);
+    expect(snippet).toBe(expected);
+    expect(Array.from(snippet).length).toBeLessThanOrEqual(
+      MAX_REPLY_SNIPPET_CODE_POINTS,
+    );
+  });
+
+  test("parseListMessagesQuery defaults the page size, converts the cursor, and rejects out-of-range pages", async () => {
+    const conversationId = randomUUID();
+    const defaults = await Effect.runPromise(
+      parseListMessagesQuery({ conversationId }),
+    );
+    expect(defaults._tag).toBe("ListMessagesQuery");
+    expect(`${defaults.conversationId}`).toBe(conversationId.toLowerCase());
+    expect(defaults.limit).toBe(50);
+    expect("beforeSequence" in defaults).toBe(false);
+
+    const paged = await Effect.runPromise(
+      parseListMessagesQuery({
+        conversationId,
+        beforeSequence: "9223372036854775807",
+        limit: MAX_FEED_PAGE_LIMIT,
+      }),
+    );
+    expect(paged.beforeSequence).toBe(9_223_372_036_854_775_807n);
+    expect(paged.limit).toBe(100);
+
+    for (const input of [
+      { conversationId, limit: 0 },
+      { conversationId, limit: 101 },
+      { conversationId, beforeSequence: "0" },
+      { conversationId, beforeSequence: "9223372036854775808" },
+    ]) {
+      const decoded = Schema.decodeUnknownExit(ListMessagesInputSchema)(input, {
+        onExcessProperty: "error",
+      });
+      expect(Exit.isFailure(decoded)).toBe(true);
+      const parsed = await Effect.runPromiseExit(parseListMessagesQuery(input));
+      expect(Exit.isFailure(parsed)).toBe(true);
+    }
+  });
+
+  test("the signed delivery shape stays frozen while the hydrated message adds senderHandle and latestReply", () => {
+    const rootId = parseMessageId(randomUUID());
+    const replyId = parseMessageId(randomUUID());
+    const convId = parseConversationId(randomUUID());
+    const senderId = parseParticipantId(randomUUID());
+    if (!rootId.ok || !replyId.ok || !convId.ok || !senderId.ok) {
+      throw new Error("fixture identifiers must parse");
+    }
+    const hydrated: LiveConversationMessageSnapshot = {
+      status: "live",
+      id: rootId.value,
+      conversationId: convId.value,
+      senderParticipantId: senderId.value,
+      senderDisplayName: "Alice",
+      sequence: 5n,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      postedAt: new Date("2026-12-14T09:00:00.000Z"),
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 1,
+      latestReplyAt: new Date("2026-12-14T09:05:00.000Z"),
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [{ type: "text", text: "Root" }],
+      mentions: [],
+      senderHandle: "alice",
+      latestReply: {
+        messageId: replyId.value,
+        senderParticipantId: senderId.value,
+        senderDisplayName: "Alice",
+        senderHandle: "alice",
+        postedAt: new Date("2026-12-14T09:05:00.000Z"),
+        blocks: [{ type: "text", text: "  Latest   reply " }],
+      },
+    };
+
+    const delivery = toDeliveryMessageWireRecord(hydrated);
+    expect(Object.keys(delivery)).toEqual([
+      "status",
+      "id",
+      "conversationId",
+      "senderParticipantId",
+      "senderDisplayName",
+      "sequence",
+      "kind",
+      "requestId",
+      "handoffId",
+      "knowledgeRequestId",
+      "correlationId",
+      "causationId",
+      "postedAt",
+      "threadRootMessageId",
+      "broadcastToChannel",
+      "replyCount",
+      "latestReplyAt",
+      "revisionCount",
+      "editedAt",
+      "deletedAt",
+      "blocks",
+      "mentions",
+    ]);
+    expect(
+      Exit.isSuccess(
+        Schema.decodeUnknownExit(DeliveryMessageSchema)(delivery, {
+          onExcessProperty: "error",
+        }),
+      ),
+    ).toBe(true);
+
+    const conversation = toConversationMessageWireRecord(hydrated);
+    expect(conversation.senderHandle).toBe("alice");
+    expect(conversation.latestReply).toEqual({
+      messageId: replyId.value,
+      senderParticipantId: senderId.value,
+      senderDisplayName: "Alice",
+      senderHandle: "alice",
+      snippet: "Latest reply",
+      postedAt: "2026-12-14T09:05:00.000Z",
+    });
+    expect(
+      Exit.isFailure(
+        Schema.decodeUnknownExit(DeliveryMessageSchema)(conversation, {
+          onExcessProperty: "error",
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Exit.isFailure(
+        Schema.decodeUnknownExit(ConversationMessageSchema)(delivery, {
+          onExcessProperty: "error",
+        }),
+      ),
+    ).toBe(true);
   });
 });

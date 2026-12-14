@@ -25,6 +25,8 @@ export interface DoorParityFixture {
   readonly memoryWriteOnlyToken?: string | undefined;
   readonly memoryTwoScopeToken?: string | undefined;
   readonly externalContactToken?: string | undefined;
+  readonly revokedHumanJwt?: string | undefined;
+  readonly revokedAgentToken?: string | undefined;
   readonly preB11AgentToken?: string | undefined;
   readonly requestAssigneeParticipantId?: string | undefined;
   readonly otherWorkspaceRequestId?: string | undefined;
@@ -74,6 +76,7 @@ export interface DoorParityReport {
   readonly openApiHasB13Paths: boolean;
   readonly openApiHasB14Paths: boolean;
   readonly openApiHasB15Paths: boolean;
+  readonly openApiHasB16Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -624,13 +627,19 @@ export function normalizeGenericRestResponse(
   };
 }
 
-async function callGenericRestDoor(
+interface RawDoorResponse {
+  readonly status: number;
+  readonly ok: boolean;
+  readonly rawText: string;
+}
+
+async function requestGenericRestDoor(
   app: Hono,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   headers: Readonly<Record<string, string>>,
   payload: Readonly<Record<string, unknown>>,
-): Promise<DoorNormalizedOutcome<unknown>> {
+): Promise<RawDoorResponse> {
   const isQuery = method === "GET" || method === "DELETE";
   const url = new URL(`http://localhost${path}`);
   const reqHeaders: Record<string, string> = {};
@@ -657,8 +666,18 @@ async function callGenericRestDoor(
       ...(isQuery ? {} : { body: JSON.stringify(payload) }),
     }),
   );
-  const rawText = await res.text();
-  return normalizeGenericRestResponse(res.status, res.ok, rawText);
+  return { status: res.status, ok: res.ok, rawText: await res.text() };
+}
+
+async function callGenericRestDoor(
+  app: Hono,
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  path: string,
+  headers: Readonly<Record<string, string>>,
+  payload: Readonly<Record<string, unknown>>,
+): Promise<DoorNormalizedOutcome<unknown>> {
+  const raw = await requestGenericRestDoor(app, method, path, headers, payload);
+  return normalizeGenericRestResponse(raw.status, raw.ok, raw.rawText);
 }
 
 export function normalizeGenericTrpcResponse(
@@ -698,13 +717,13 @@ export function normalizeGenericTrpcResponse(
   };
 }
 
-async function callGenericTrpcDoor(
+async function requestGenericTrpcDoor(
   app: Hono,
   kind: "query" | "mutation",
   procedurePath: string,
   headers: Readonly<Record<string, string>>,
   payload: unknown,
-): Promise<DoorNormalizedOutcome<unknown>> {
+): Promise<RawDoorResponse> {
   const url = new URL(`http://localhost/trpc/${procedurePath}`);
   if (kind === "query") {
     url.searchParams.set("input", JSON.stringify(payload));
@@ -716,8 +735,24 @@ async function callGenericTrpcDoor(
       ...(kind === "mutation" ? { body: JSON.stringify(payload) } : {}),
     }),
   );
-  const rawText = await res.text();
-  return normalizeGenericTrpcResponse(res.status, res.ok, rawText);
+  return { status: res.status, ok: res.ok, rawText: await res.text() };
+}
+
+async function callGenericTrpcDoor(
+  app: Hono,
+  kind: "query" | "mutation",
+  procedurePath: string,
+  headers: Readonly<Record<string, string>>,
+  payload: unknown,
+): Promise<DoorNormalizedOutcome<unknown>> {
+  const raw = await requestGenericTrpcDoor(
+    app,
+    kind,
+    procedurePath,
+    headers,
+    payload,
+  );
+  return normalizeGenericTrpcResponse(raw.status, raw.ok, raw.rawText);
 }
 
 export function normalizeGenericMcpResponse(
@@ -779,12 +814,12 @@ export function normalizeGenericMcpResponse(
   };
 }
 
-async function callGenericMcpDoor(
+async function requestGenericMcpDoor(
   app: Hono,
   toolName: string,
   headers: Readonly<Record<string, string>>,
   payload: unknown,
-): Promise<DoorNormalizedOutcome<unknown>> {
+): Promise<RawDoorResponse> {
   const res = await app.fetch(
     new Request("http://localhost/mcp", {
       method: "POST",
@@ -803,8 +838,137 @@ async function callGenericMcpDoor(
       }),
     }),
   );
-  const rawText = await res.text();
-  return normalizeGenericMcpResponse(res.status, res.ok, rawText);
+  return { status: res.status, ok: res.ok, rawText: await res.text() };
+}
+
+async function callGenericMcpDoor(
+  app: Hono,
+  toolName: string,
+  headers: Readonly<Record<string, string>>,
+  payload: unknown,
+): Promise<DoorNormalizedOutcome<unknown>> {
+  const raw = await requestGenericMcpDoor(app, toolName, headers, payload);
+  return normalizeGenericMcpResponse(raw.status, raw.ok, raw.rawText);
+}
+
+export interface DoorTransport {
+  readonly restStatus: number;
+  readonly trpcStatus: number;
+  readonly trpcCode: string | null;
+  readonly mcpStatus: number;
+  readonly mcpIsError: boolean | null;
+}
+
+export interface QueryDoorRoute {
+  readonly procedurePath: string;
+  readonly restPath: string;
+  readonly toolName: string;
+}
+
+export interface QueryDoorCall {
+  readonly outcomes: Readonly<Record<DoorName, DoorNormalizedOutcome<unknown>>>;
+  readonly transport: DoorTransport;
+}
+
+const TRPC_CODE_BY_STATUS: Readonly<Record<number, string>> = {
+  400: "BAD_REQUEST",
+  401: "UNAUTHORIZED",
+  403: "FORBIDDEN",
+  404: "NOT_FOUND",
+};
+
+function readTrpcErrorCode(rawText: string): string | null {
+  const parsed = parseJsonSafely(rawText);
+  return isRecord(parsed) &&
+    isRecord(parsed.error) &&
+    isRecord(parsed.error.data) &&
+    typeof parsed.error.data.code === "string"
+    ? parsed.error.data.code
+    : null;
+}
+
+function readMcpIsError(rawText: string): boolean | null {
+  const parsed = parseJsonSafely(rawText);
+  if (!isRecord(parsed) || !isRecord(parsed.result)) return null;
+  return parsed.result.isError === true;
+}
+
+export async function callQueryDoors(
+  app: Hono,
+  route: QueryDoorRoute,
+  headers: Readonly<Record<string, string>>,
+  payload: Readonly<Record<string, unknown>>,
+): Promise<QueryDoorCall> {
+  const trpc = await requestGenericTrpcDoor(
+    app,
+    "query",
+    route.procedurePath,
+    headers,
+    payload,
+  );
+  const rest = await requestGenericRestDoor(
+    app,
+    "GET",
+    route.restPath,
+    headers,
+    payload,
+  );
+  const mcp = await requestGenericMcpDoor(
+    app,
+    route.toolName,
+    headers,
+    payload,
+  );
+  return {
+    outcomes: {
+      trpc: normalizeGenericTrpcResponse(trpc.status, trpc.ok, trpc.rawText),
+      rest: normalizeGenericRestResponse(rest.status, rest.ok, rest.rawText),
+      mcp: normalizeGenericMcpResponse(mcp.status, mcp.ok, mcp.rawText),
+    },
+    transport: {
+      restStatus: rest.status,
+      trpcStatus: trpc.status,
+      trpcCode: readTrpcErrorCode(trpc.rawText),
+      mcpStatus: mcp.status,
+      mcpIsError: readMcpIsError(mcp.rawText),
+    },
+  };
+}
+
+function isUniformSuccessTransport(transport: DoorTransport): boolean {
+  return (
+    transport.restStatus === 200 &&
+    transport.trpcStatus === 200 &&
+    transport.trpcCode === null &&
+    transport.mcpStatus === 200 &&
+    transport.mcpIsError === false
+  );
+}
+
+function isUniformAuthFailureTransport(
+  transport: DoorTransport,
+  status: 401 | 403,
+): boolean {
+  return (
+    transport.restStatus === status &&
+    transport.trpcStatus === status &&
+    transport.trpcCode === TRPC_CODE_BY_STATUS[status] &&
+    transport.mcpStatus === status &&
+    transport.mcpIsError === null
+  );
+}
+
+function isUniformDoorFailureTransport(
+  transport: DoorTransport,
+  status: 400 | 404,
+): boolean {
+  return (
+    transport.restStatus === status &&
+    transport.trpcStatus === status &&
+    transport.trpcCode === TRPC_CODE_BY_STATUS[status] &&
+    transport.mcpStatus === 200 &&
+    transport.mcpIsError === true
+  );
 }
 
 async function listMcpToolNames(
@@ -6853,6 +7017,352 @@ export async function runDoorParitySuite(
     }
   }
 
+  const selfMeOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/participants/me"]) &&
+    isRecord(openApiPaths["/v1/participants/me"].get)
+      ? openApiPaths["/v1/participants/me"].get
+      : undefined;
+  const messagesListOp =
+    openApiPaths !== undefined &&
+    isRecord(openApiPaths["/v1/messages"]) &&
+    isRecord(openApiPaths["/v1/messages"].get)
+      ? openApiPaths["/v1/messages"].get
+      : undefined;
+  const openApiHasB16Paths =
+    selfMeOp !== undefined &&
+    selfMeOp.operationId === "participants.me" &&
+    selfMeOp["x-nech-access"] === "self" &&
+    selfMeOp["x-nech-mcp-tool"] === "whoami" &&
+    !("x-nech-scope" in selfMeOp) &&
+    isRecord(selfMeOp.responses) &&
+    sameJsonValue(Object.keys(selfMeOp.responses).sort(), [
+      "200",
+      "400",
+      "401",
+      "403",
+      "429",
+      "503",
+    ]) &&
+    messagesListOp !== undefined &&
+    messagesListOp.operationId === "messages.list" &&
+    messagesListOp["x-nech-scope"] === "messages:read" &&
+    messagesListOp["x-nech-mcp-tool"] === "messages_list";
+
+  const whoamiRoute: QueryDoorRoute = {
+    procedurePath: "participants.me",
+    restPath: "/v1/participants/me",
+    toolName: "whoami",
+  };
+  const messagesListRoute: QueryDoorRoute = {
+    procedurePath: "messages.list",
+    restPath: "/v1/messages",
+    toolName: "messages_list",
+  };
+
+  const whoamiSuccessCases: readonly {
+    readonly name: string;
+    readonly token: string | undefined;
+    readonly principalKind: "human" | "machine" | "external-contact";
+    readonly scopes: readonly string[] | undefined;
+    readonly expectsExpiry: boolean;
+  }[] = [
+    {
+      name: "b16-whoami-human-jwt",
+      token: fixture.humanJwt,
+      principalKind: "human",
+      scopes: undefined,
+      expectsExpiry: true,
+    },
+    {
+      name: "b16-whoami-agent-full",
+      token: fixture.agentToken,
+      principalKind: "machine",
+      scopes: [
+        "messages:send",
+        "messages:read",
+        "requests:read",
+        "requests:write",
+        "artefacts:read",
+        "artefacts:write",
+        "handoffs:read",
+        "handoffs:write",
+        "knowledge:read",
+        "knowledge:write",
+        "memory:read",
+        "memory:write",
+      ],
+      expectsExpiry: false,
+    },
+    {
+      name: "b16-whoami-memory-write-only",
+      token: fixture.memoryWriteOnlyToken,
+      principalKind: "machine",
+      scopes: ["memory:write"],
+      expectsExpiry: false,
+    },
+    {
+      name: "b16-whoami-external-contact",
+      token: fixture.externalContactToken,
+      principalKind: "external-contact",
+      scopes: ["messages:read"],
+      expectsExpiry: false,
+    },
+  ];
+  for (const spec of whoamiSuccessCases) {
+    if (spec.token === undefined) continue;
+    const headers = buildAuthHeaders(spec.token, fixture.workspaceId);
+    const call = await callQueryDoors(app, whoamiRoute, headers, {});
+    const toolNames = await listMcpToolNames(app, headers, rawTexts);
+    rawTexts.push(
+      call.outcomes.trpc.rawText,
+      call.outcomes.rest.rawText,
+      call.outcomes.mcp.rawText,
+    );
+    const body = call.outcomes.trpc.ok ? call.outcomes.trpc.body : undefined;
+    const matched =
+      call.outcomes.trpc.ok &&
+      call.outcomes.rest.ok &&
+      call.outcomes.mcp.ok &&
+      sameJsonValue(call.outcomes.trpc.body, call.outcomes.rest.body) &&
+      sameJsonValue(call.outcomes.trpc.body, call.outcomes.mcp.body) &&
+      isUniformSuccessTransport(call.transport) &&
+      isRecord(body) &&
+      body.workspaceId === fixture.workspaceId &&
+      body.principalKind === spec.principalKind &&
+      isRecord(body.participant) &&
+      typeof body.participant.handle === "string" &&
+      (spec.scopes === undefined || sameJsonValue(body.scopes, spec.scopes)) &&
+      (spec.expectsExpiry
+        ? typeof body.credentialExpiresAt === "string"
+        : body.credentialExpiresAt === null) &&
+      toolNames.includes("whoami");
+    cases.push({
+      name: spec.name,
+      matched,
+      outcomes: call.outcomes,
+      detail: matched
+        ? `all 3 doors returned identical participants.me for ${spec.principalKind} and MCP listed whoami`
+        : `mismatch on participants.me: transport=${JSON.stringify(call.transport)}, tools=${String(toolNames.includes("whoami"))}`,
+    });
+  }
+
+  const whoamiFailureCases: readonly {
+    readonly name: string;
+    readonly token: string | undefined;
+    readonly workspaceId: string;
+    readonly code: ApiErrorCode;
+    readonly status: 401 | 403;
+  }[] = [
+    {
+      name: "b16-whoami-revoked-human",
+      token: fixture.revokedHumanJwt,
+      workspaceId: fixture.workspaceId,
+      code: "FORBIDDEN",
+      status: 403,
+    },
+    {
+      name: "b16-whoami-revoked-machine",
+      token: fixture.revokedAgentToken,
+      workspaceId: fixture.workspaceId,
+      code: "UNAUTHENTICATED",
+      status: 401,
+    },
+    {
+      name: "b16-whoami-invalid-token",
+      token: `nech_pat_${randomUUID().replaceAll("-", "")}unknown00`,
+      workspaceId: fixture.workspaceId,
+      code: "UNAUTHENTICATED",
+      status: 401,
+    },
+    {
+      name: "b16-whoami-wrong-workspace",
+      token: fixture.agentToken,
+      workspaceId: fixture.otherWorkspaceId,
+      code: "FORBIDDEN",
+      status: 403,
+    },
+  ];
+  for (const spec of whoamiFailureCases) {
+    if (spec.token === undefined) continue;
+    const call = await callQueryDoors(
+      app,
+      whoamiRoute,
+      buildAuthHeaders(spec.token, spec.workspaceId),
+      {},
+    );
+    rawTexts.push(
+      call.outcomes.trpc.rawText,
+      call.outcomes.rest.rawText,
+      call.outcomes.mcp.rawText,
+    );
+    const parity = checkErrorParity(spec.name, spec.code, call.outcomes);
+    const transportOk = isUniformAuthFailureTransport(
+      call.transport,
+      spec.status,
+    );
+    cases.push({
+      ...parity,
+      matched: parity.matched && transportOk,
+      detail: `${parity.detail}, transport=${JSON.stringify(call.transport)}`,
+    });
+  }
+
+  for (const index of [1, 2, 3]) {
+    const seeded = await callRestDoor(app, humanHeaders, {
+      conversationId: fixture.conversationId,
+      idempotencyKey: `parity-b16-list-${String(index)}-${randomUUID()}`,
+      blocks: [{ type: "text", text: `B16 feed page seed ${String(index)}` }],
+    });
+    rawTexts.push(seeded.rawText);
+  }
+  const firstPage = await callQueryDoors(app, messagesListRoute, agentHeaders, {
+    conversationId: fixture.conversationId,
+    limit: 2,
+  });
+  rawTexts.push(
+    firstPage.outcomes.trpc.rawText,
+    firstPage.outcomes.rest.rawText,
+    firstPage.outcomes.mcp.rawText,
+  );
+  const firstBody = firstPage.outcomes.trpc.ok
+    ? firstPage.outcomes.trpc.body
+    : undefined;
+  const firstMessages =
+    isRecord(firstBody) && Array.isArray(firstBody.messages)
+      ? firstBody.messages
+      : [];
+  const firstCursor =
+    isRecord(firstBody) && typeof firstBody.nextBeforeSequence === "string"
+      ? firstBody.nextBeforeSequence
+      : undefined;
+  const secondPage =
+    firstCursor === undefined
+      ? undefined
+      : await callQueryDoors(app, messagesListRoute, agentHeaders, {
+          conversationId: fixture.conversationId,
+          limit: 2,
+          beforeSequence: firstCursor,
+        });
+  if (secondPage !== undefined) {
+    rawTexts.push(
+      secondPage.outcomes.trpc.rawText,
+      secondPage.outcomes.rest.rawText,
+      secondPage.outcomes.mcp.rawText,
+    );
+  }
+  const secondBody =
+    secondPage !== undefined && secondPage.outcomes.trpc.ok
+      ? secondPage.outcomes.trpc.body
+      : undefined;
+  const secondMessages =
+    isRecord(secondBody) && Array.isArray(secondBody.messages)
+      ? secondBody.messages
+      : [];
+  const oldestFirst = firstMessages[0];
+  const newestSecond = secondMessages[secondMessages.length - 1];
+  const twoPagesMatched =
+    secondPage !== undefined &&
+    firstPage.outcomes.trpc.ok &&
+    firstPage.outcomes.rest.ok &&
+    firstPage.outcomes.mcp.ok &&
+    sameJsonValue(firstPage.outcomes.trpc.body, firstPage.outcomes.rest.body) &&
+    sameJsonValue(firstPage.outcomes.trpc.body, firstPage.outcomes.mcp.body) &&
+    secondPage.outcomes.trpc.ok &&
+    secondPage.outcomes.rest.ok &&
+    secondPage.outcomes.mcp.ok &&
+    sameJsonValue(
+      secondPage.outcomes.trpc.body,
+      secondPage.outcomes.rest.body,
+    ) &&
+    sameJsonValue(
+      secondPage.outcomes.trpc.body,
+      secondPage.outcomes.mcp.body,
+    ) &&
+    isUniformSuccessTransport(firstPage.transport) &&
+    isUniformSuccessTransport(secondPage.transport) &&
+    isRecord(firstBody) &&
+    firstBody.hasMore === true &&
+    firstMessages.length === 2 &&
+    secondMessages.length === 2 &&
+    isRecord(oldestFirst) &&
+    oldestFirst.sequence === firstCursor &&
+    isRecord(newestSecond) &&
+    typeof newestSecond.sequence === "string" &&
+    BigInt(newestSecond.sequence) < BigInt(firstCursor ?? "0");
+  cases.push({
+    name: "b16-messages-list-two-pages",
+    matched: twoPagesMatched,
+    outcomes: secondPage?.outcomes ?? firstPage.outcomes,
+    detail: twoPagesMatched
+      ? "all 3 doors returned identical feed pages and nextBeforeSequence cursors"
+      : `mismatch on messages.list paging: first=${JSON.stringify(firstPage.transport)}, cursor=${String(firstCursor)}`,
+  });
+
+  const nonMemberList = await callQueryDoors(
+    app,
+    messagesListRoute,
+    agentHeaders,
+    { conversationId: fixture.otherConversationId },
+  );
+  rawTexts.push(
+    nonMemberList.outcomes.trpc.rawText,
+    nonMemberList.outcomes.rest.rawText,
+    nonMemberList.outcomes.mcp.rawText,
+  );
+  const nonMemberParity = checkErrorParity(
+    "b16-messages-list-non-member",
+    "CONVERSATION_UNAVAILABLE",
+    nonMemberList.outcomes,
+  );
+  cases.push({
+    ...nonMemberParity,
+    matched:
+      nonMemberParity.matched &&
+      isUniformDoorFailureTransport(nonMemberList.transport, 404),
+    detail: `${nonMemberParity.detail}, transport=${JSON.stringify(nonMemberList.transport)}`,
+  });
+
+  const boundCalls = [
+    await callQueryDoors(app, messagesListRoute, agentHeaders, {
+      conversationId: fixture.conversationId,
+      limit: 0,
+    }),
+    await callQueryDoors(app, messagesListRoute, agentHeaders, {
+      conversationId: fixture.conversationId,
+      limit: 101,
+    }),
+  ];
+  for (const call of boundCalls) {
+    rawTexts.push(
+      call.outcomes.trpc.rawText,
+      call.outcomes.rest.rawText,
+      call.outcomes.mcp.rawText,
+    );
+  }
+  const boundChecks = boundCalls.map((call) => ({
+    parity: checkErrorParity(
+      "b16-messages-list-limit-bounds",
+      "INVALID_INPUT",
+      call.outcomes,
+    ),
+    transportOk: isUniformDoorFailureTransport(call.transport, 400),
+  }));
+  const lastBound = boundChecks[boundChecks.length - 1];
+  cases.push({
+    name: "b16-messages-list-limit-bounds",
+    matched: boundChecks.every(
+      (check) => check.parity.matched && check.transportOk,
+    ),
+    outcomes: lastBound?.parity.outcomes ?? nonMemberList.outcomes,
+    detail: boundChecks
+      .map(
+        (check) =>
+          `${check.parity.detail} transportOk=${String(check.transportOk)}`,
+      )
+      .join(" | "),
+  });
+
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -6868,6 +7378,7 @@ export async function runDoorParitySuite(
     openApiHasB13Paths &&
     openApiHasB14Paths &&
     openApiHasB15Paths &&
+    openApiHasB16Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -6893,6 +7404,7 @@ export async function runDoorParitySuite(
     openApiHasB13Paths,
     openApiHasB14Paths,
     openApiHasB15Paths,
+    openApiHasB16Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

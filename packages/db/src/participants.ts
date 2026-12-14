@@ -3,6 +3,7 @@ import {
   type ParticipantId,
   type ParticipantPrincipal,
   type Result,
+  type WorkspaceId,
 } from "@nech/auth";
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
@@ -314,41 +315,12 @@ async function checkKnowledgeReadAccessInTx(
   }
 }
 
-export async function getParticipantInTx(
+export async function selectProfileRowInTx(
   tx: RlsTx,
-  principal: ParticipantPrincipal,
+  workspaceId: WorkspaceId,
   participantId: ParticipantId,
-): Promise<
-  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
-> {
-  const access = await checkKnowledgeReadAccessInTx(tx, principal);
-  if (!access.ok) return access;
-
-  const conditions: SQL[] = [
-    eq(participants.workspaceId, principal.workspaceId),
-    eq(participants.id, participantId),
-  ];
-
-  if (principal.kind === "external-contact") {
-    conditions.push(
-      sql`(
-        ${participants.id} = ${principal.participantId}::uuid
-        or exists (
-          select 1
-            from public.conversation_members cm1
-            join public.conversation_members cm2
-              on cm2.workspace_id = cm1.workspace_id
-             and cm2.conversation_id = cm1.conversation_id
-           where cm1.workspace_id = ${principal.workspaceId}::uuid
-             and cm1.participant_id = ${principal.participantId}::uuid
-             and cm1.revoked_at is null
-             and cm2.participant_id = ${participants.id}
-             and cm2.revoked_at is null
-        )
-      )`,
-    );
-  }
-
+  visibility?: SQL,
+): Promise<Result<ParticipantProfileRecord | null, StorageFailure>> {
   try {
     const rows = await tx
       .select({
@@ -364,20 +336,19 @@ export async function getParticipantInTx(
         revokedAt: participants.revokedAt,
       })
       .from(participants)
-      .where(and(...conditions))
+      .where(
+        and(
+          eq(participants.workspaceId, workspaceId),
+          eq(participants.id, participantId),
+          ...(visibility !== undefined ? [visibility] : []),
+        ),
+      )
       .limit(1);
 
     const row = rows[0];
     if (row === undefined) {
-      return {
-        ok: false,
-        error: {
-          _tag: "ParticipantUnavailable",
-          reason: "participant not found or not accessible",
-        },
-      };
+      return { ok: true, value: null };
     }
-
     const parsed = parseParticipantProfileFromRow({
       ...row,
       active: row.revokedAt === null,
@@ -389,6 +360,105 @@ export async function getParticipantInTx(
   } catch (error) {
     return { ok: false, error: mapPgErrorToStorageFailure(error) };
   }
+}
+
+export async function getParticipantInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  participantId: ParticipantId,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
+> {
+  const access = await checkKnowledgeReadAccessInTx(tx, principal);
+  if (!access.ok) return access;
+
+  const selected = await selectProfileRowInTx(
+    tx,
+    principal.workspaceId,
+    participantId,
+    principal.kind === "external-contact"
+      ? sql`(
+        ${participants.id} = ${principal.participantId}::uuid
+        or exists (
+          select 1
+            from public.conversation_members cm1
+            join public.conversation_members cm2
+              on cm2.workspace_id = cm1.workspace_id
+             and cm2.conversation_id = cm1.conversation_id
+           where cm1.workspace_id = ${principal.workspaceId}::uuid
+             and cm1.participant_id = ${principal.participantId}::uuid
+             and cm1.revoked_at is null
+             and cm2.participant_id = ${participants.id}
+             and cm2.revoked_at is null
+        )
+      )`
+      : undefined,
+  );
+  if (!selected.ok) return selected;
+  if (selected.value === null) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ParticipantUnavailable",
+        reason: "participant not found or not accessible",
+      },
+    };
+  }
+  return { ok: true, value: selected.value };
+}
+
+export async function getSelfProfileInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
+> {
+  try {
+    await applyParticipantTxTimeouts(tx);
+    const rows = await tx.execute(
+      sql`select private.is_active_principal() as active`,
+    );
+    const first = rows[0];
+    if (!isRecord(first)) {
+      return storageFailure("corrupt active principal check");
+    }
+    if (first.active !== true) {
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "principal is not active" },
+      };
+    }
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+
+  const selected = await selectProfileRowInTx(
+    tx,
+    principal.workspaceId,
+    principal.participantId,
+  );
+  if (!selected.ok) return selected;
+  if (selected.value === null || !selected.value.active) {
+    return {
+      ok: false,
+      error: {
+        _tag: "ParticipantUnavailable",
+        reason: "participant not found or not accessible",
+      },
+    };
+  }
+  return { ok: true, value: selected.value };
+}
+
+export async function getSelfProfile(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+): Promise<
+  Result<ParticipantProfileRecord, ParticipantQueryFailure | StorageFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    getSelfProfileInTx(tx, principal),
+  );
 }
 
 export async function getParticipant(

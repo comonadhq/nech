@@ -258,6 +258,8 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       deletedAt: null,
       blocks: [{ type: "text", text: "Request: Ship" }, requestRefBlock],
       mentions: [],
+      senderHandle: "alice",
+      latestReply: null,
     });
     expect(liveMsg.status).toBe("live");
     expect(liveMsg.kind).toBe("request");

@@ -236,6 +236,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
                 ),
               ),
             ),
+          readSnapshot: base.readSnapshot,
         };
         return wrapped;
       }),
@@ -284,6 +285,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
                 Effect.flatMap(() => Effect.never),
               ),
             ),
+          readSnapshot: base.readSnapshot,
         };
         return wrapped;
       }),
