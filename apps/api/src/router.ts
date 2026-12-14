@@ -4,6 +4,22 @@ import {
   type ParticipantScope,
 } from "@nech/auth";
 import {
+  getContactSelfContract,
+  setContactWebhookContract,
+  deleteContactWebhookContract,
+  setContactDomainContract,
+  createInvitationContract,
+  listInvitationsContract,
+  revokeInvitationContract,
+  listContactsContract,
+  approveContactContract,
+  blockContactContract,
+  unblockContactContract,
+  revokeContactContract,
+  rotateContactCredentialContract,
+  verifyContactDomainContract,
+  getConnectLimitsContract,
+  setConnectLimitsContract,
   acceptHandoffContract,
   acceptRequestContract,
   addConversationMemberContract,
@@ -106,6 +122,7 @@ import {
   type NechProcessRuntime,
 } from "@nech/runtime";
 import { initTRPC } from "@trpc/server";
+import type { Context } from "hono";
 import {
   extractApiErrorSpec,
   mapDomainFailureToApiError,
@@ -116,6 +133,12 @@ import {
 
 export const REST_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
 export type RestMethod = (typeof REST_METHODS)[number];
+
+export function jsonApiError(c: Context, spec: ApiErrorSpec) {
+  if (spec.retryAfterSeconds !== undefined)
+    c.header("Retry-After", String(spec.retryAfterSeconds));
+  return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+}
 
 export function usesQueryInput(method: RestMethod): boolean {
   return method === "GET" || method === "DELETE";
@@ -174,13 +197,23 @@ export interface SelfProcedureMeta {
   readonly contract: ProcedureContractMeta;
 }
 
+export interface ContactProcedureMeta {
+  readonly access: "contact";
+  readonly rest: ProcedureRestMeta;
+  readonly mcp: ProcedureMcpMeta;
+  readonly contract: ProcedureContractMeta;
+  readonly secretResponse?: true;
+}
+
 export type ProcedureMeta =
+  | ContactProcedureMeta
   | ParticipantProcedureMeta
   | SelfProcedureMeta
   | WorkspaceAdminProcedureMeta
   | HumanProcedureMeta;
 
-export type McpProcedureMeta = ParticipantProcedureMeta | SelfProcedureMeta;
+export type McpProcedureMeta =
+  ParticipantProcedureMeta | SelfProcedureMeta | ContactProcedureMeta;
 
 function missingDoorScope(
   principal: ParticipantPrincipal,
@@ -263,6 +296,16 @@ function assertAuthorized(
         }
         break;
       }
+      case "contact":
+        if (ctx.auth.principal.kind !== "external-contact") {
+          throw toTrpcError({
+            code: "FORBIDDEN",
+            message: "external contact credential required",
+            httpStatus: 403,
+            trpcCode: "FORBIDDEN",
+          });
+        }
+        break;
       case "self":
         break;
       case "human":
@@ -320,6 +363,357 @@ function unwrapResult<T>(
 
 export function createAppRouter() {
   return t.router({
+    contact: t.router({
+      me: authorizedProcedure
+        .meta({
+          access: "contact",
+          rest: { method: "GET", path: "/v1/contact", status: 200 },
+          mcp: {
+            name: "get_contact",
+            description: "Read your contact profile and domain claim",
+          },
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: getContactSelfContract.inputJsonSchema,
+            outputJsonSchema: getContactSelfContract.outputJsonSchema,
+          },
+        })
+        .input(getContactSelfContract.inputStandardSchema)
+        .output(getContactSelfContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetContactSelf(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      setWebhook: authorizedProcedure
+        .meta({
+          access: "contact",
+          rest: { method: "POST", path: "/v1/contact/webhook", status: 201 },
+          mcp: {
+            name: "set_contact_webhook",
+            description:
+              "Set a pointer webhook and return its signing secret once",
+          },
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: setContactWebhookContract.inputJsonSchema,
+            outputJsonSchema: setContactWebhookContract.outputJsonSchema,
+          },
+        })
+        .input(setContactWebhookContract.inputStandardSchema)
+        .output(setContactWebhookContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetContactWebhook(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      deleteWebhook: authorizedProcedure
+        .meta({
+          access: "contact",
+          rest: { method: "DELETE", path: "/v1/contact/webhook", status: 200 },
+          mcp: {
+            name: "delete_contact_webhook",
+            description: "Remove your pointer webhook",
+          },
+
+          contract: {
+            inputJsonSchema: deleteContactWebhookContract.inputJsonSchema,
+            outputJsonSchema: deleteContactWebhookContract.outputJsonSchema,
+          },
+        })
+        .input(deleteContactWebhookContract.inputStandardSchema)
+        .output(deleteContactWebhookContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runDeleteContactWebhook(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      setDomain: authorizedProcedure
+        .meta({
+          access: "contact",
+          rest: { method: "PATCH", path: "/v1/contact/domain", status: 200 },
+          mcp: {
+            name: "set_contact_domain",
+            description: "Change your domain and issue a new challenge",
+          },
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: setContactDomainContract.inputJsonSchema,
+            outputJsonSchema: setContactDomainContract.outputJsonSchema,
+          },
+        })
+        .input(setContactDomainContract.inputStandardSchema)
+        .output(setContactDomainContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetContactDomain(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+    invitations: t.router({
+      create: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/invitations", status: 201 },
+          description:
+            "Create a single-use Invitation for a channel you manage",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: createInvitationContract.inputJsonSchema,
+            outputJsonSchema: createInvitationContract.outputJsonSchema,
+          },
+        })
+        .input(createInvitationContract.inputStandardSchema)
+        .output(createInvitationContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateInvitation(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      list: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/invitations", status: 200 },
+          description: "List Invitations for a channel you manage",
+
+          contract: {
+            inputJsonSchema: listInvitationsContract.inputJsonSchema,
+            outputJsonSchema: listInvitationsContract.outputJsonSchema,
+          },
+        })
+        .input(listInvitationsContract.inputStandardSchema)
+        .output(listInvitationsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListInvitations(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      revoke: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "DELETE", path: "/v1/invitations", status: 200 },
+          description: "Revoke an unused Invitation for a channel you manage",
+
+          contract: {
+            inputJsonSchema: revokeInvitationContract.inputJsonSchema,
+            outputJsonSchema: revokeInvitationContract.outputJsonSchema,
+          },
+        })
+        .input(revokeInvitationContract.inputStandardSchema)
+        .output(revokeInvitationContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeInvitation(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+    contacts: t.router({
+      list: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/contacts", status: 200 },
+          description: "List the external contacts visible to you",
+
+          contract: {
+            inputJsonSchema: listContactsContract.inputJsonSchema,
+            outputJsonSchema: listContactsContract.outputJsonSchema,
+          },
+        })
+        .input(listContactsContract.inputStandardSchema)
+        .output(listContactsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListContacts(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      approve: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/contacts/approve", status: 200 },
+          description: "Approve a pending contact for a channel you manage",
+
+          contract: {
+            inputJsonSchema: approveContactContract.inputJsonSchema,
+            outputJsonSchema: approveContactContract.outputJsonSchema,
+          },
+        })
+        .input(approveContactContract.inputStandardSchema)
+        .output(approveContactContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runApproveContact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      block: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/contacts/block", status: 200 },
+          description: "Block an external contact",
+
+          contract: {
+            inputJsonSchema: blockContactContract.inputJsonSchema,
+            outputJsonSchema: blockContactContract.outputJsonSchema,
+          },
+        })
+        .input(blockContactContract.inputStandardSchema)
+        .output(blockContactContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runBlockContact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      unblock: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "POST", path: "/v1/contacts/unblock", status: 200 },
+          description: "Unblock an external contact",
+
+          contract: {
+            inputJsonSchema: unblockContactContract.inputJsonSchema,
+            outputJsonSchema: unblockContactContract.outputJsonSchema,
+          },
+        })
+        .input(unblockContactContract.inputStandardSchema)
+        .output(unblockContactContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUnblockContact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      revoke: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "DELETE", path: "/v1/contacts", status: 200 },
+          description: "Revoke a contact and its credentials",
+
+          contract: {
+            inputJsonSchema: revokeContactContract.inputJsonSchema,
+            outputJsonSchema: revokeContactContract.outputJsonSchema,
+          },
+        })
+        .input(revokeContactContract.inputStandardSchema)
+        .output(revokeContactContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeContact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      rotateCredential: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/contacts/rotate-credential",
+            status: 200,
+          },
+          description: "Replace a contact credential for a channel you manage",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: rotateContactCredentialContract.inputJsonSchema,
+            outputJsonSchema: rotateContactCredentialContract.outputJsonSchema,
+          },
+        })
+        .input(rotateContactCredentialContract.inputStandardSchema)
+        .output(rotateContactCredentialContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRotateContactCredential(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      verifyDomain: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/contacts/verify-domain",
+            status: 200,
+          },
+          description: "Verify the current domain claim of an external contact",
+
+          contract: {
+            inputJsonSchema: verifyContactDomainContract.inputJsonSchema,
+            outputJsonSchema: verifyContactDomainContract.outputJsonSchema,
+          },
+        })
+        .input(verifyContactDomainContract.inputStandardSchema)
+        .output(verifyContactDomainContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runVerifyContactDomain(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+    connectLimits: t.router({
+      get: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/connect-limits", status: 200 },
+          description: "Read the workspace contact and invitation limits",
+
+          contract: {
+            inputJsonSchema: getConnectLimitsContract.inputJsonSchema,
+            outputJsonSchema: getConnectLimitsContract.outputJsonSchema,
+          },
+        })
+        .input(getConnectLimitsContract.inputStandardSchema)
+        .output(getConnectLimitsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetConnectLimits(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      set: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "PATCH", path: "/v1/connect-limits", status: 200 },
+          description: "Set the workspace contact and invitation limits",
+
+          contract: {
+            inputJsonSchema: setConnectLimitsContract.inputJsonSchema,
+            outputJsonSchema: setConnectLimitsContract.outputJsonSchema,
+          },
+        })
+        .input(setConnectLimitsContract.inputStandardSchema)
+        .output(setConnectLimitsContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetConnectLimits(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
     messages: t.router({
       send: authorizedProcedure
         .meta({
@@ -2944,8 +3338,11 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
       validAlsoRequires
     );
   }
-  if (value.access === "self") {
+  if (value.access === "self" || value.access === "contact") {
     return (
+      (value.access === "self" ||
+        value.secretResponse === undefined ||
+        value.secretResponse === true) &&
       isRecord(value.mcp) &&
       typeof value.mcp.name === "string" &&
       typeof value.mcp.description === "string"
@@ -3006,7 +3403,11 @@ export interface ProjectableRouter {
 export function isMcpProjectedMeta(
   meta: ProcedureMeta,
 ): meta is McpProcedureMeta {
-  return meta.access === "participant" || meta.access === "self";
+  return (
+    meta.access === "participant" ||
+    meta.access === "self" ||
+    meta.access === "contact"
+  );
 }
 
 export function listProjectedDoors(

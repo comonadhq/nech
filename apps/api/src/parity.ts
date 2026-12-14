@@ -77,6 +77,7 @@ export interface DoorParityReport {
   readonly openApiHasB14Paths: boolean;
   readonly openApiHasB15Paths: boolean;
   readonly openApiHasB16Paths: boolean;
+  readonly openApiHasB17Paths: boolean;
   readonly mcpListsSendTool: boolean;
   readonly mcpListsShellTool: boolean;
   readonly mcpExcludesAdminTools: boolean;
@@ -1105,6 +1106,300 @@ export function checkHumanErrorParity(
     outcomes,
     detail,
   };
+}
+
+const connectDoors = [
+  ["contact.me", "GET", "/v1/contact", "get_contact"],
+  ["contact.setWebhook", "POST", "/v1/contact/webhook", "set_contact_webhook"],
+  [
+    "contact.deleteWebhook",
+    "DELETE",
+    "/v1/contact/webhook",
+    "delete_contact_webhook",
+  ],
+  ["contact.setDomain", "PATCH", "/v1/contact/domain", "set_contact_domain"],
+  ["invitations.create", "POST", "/v1/invitations", "invitations.create"],
+  ["invitations.list", "GET", "/v1/invitations", "invitations.list"],
+  ["invitations.revoke", "DELETE", "/v1/invitations", "invitations.revoke"],
+  ["contacts.list", "GET", "/v1/contacts", "contacts.list"],
+  ["contacts.approve", "POST", "/v1/contacts/approve", "contacts.approve"],
+  ["contacts.block", "POST", "/v1/contacts/block", "contacts.block"],
+  ["contacts.unblock", "POST", "/v1/contacts/unblock", "contacts.unblock"],
+  ["contacts.revoke", "DELETE", "/v1/contacts", "contacts.revoke"],
+  [
+    "contacts.rotateCredential",
+    "POST",
+    "/v1/contacts/rotate-credential",
+    "contacts.rotateCredential",
+  ],
+  [
+    "contacts.verifyDomain",
+    "POST",
+    "/v1/contacts/verify-domain",
+    "contacts.verifyDomain",
+  ],
+  ["connectLimits.get", "GET", "/v1/connect-limits", "connectLimits.get"],
+  ["connectLimits.set", "PATCH", "/v1/connect-limits", "connectLimits.set"],
+] as const;
+
+function hasConnectPaths(paths: Readonly<Record<string, unknown>> | undefined) {
+  const operations = [
+    ...connectDoors,
+    ["connect.instructions", "GET", "/connect/{token}"],
+    ["connect.manifest", "GET", "/v1/connect/{token}/manifest"],
+    ["connect.redeem", "POST", "/v1/connect/{token}/redeem"],
+  ] as const;
+  return (
+    paths !== undefined &&
+    operations.every(([name, method, path]) => {
+      const entry = paths[path];
+      if (!isRecord(entry)) return false;
+      const operation = entry[method.toLowerCase()];
+      if (!isRecord(operation) || operation.operationId !== name) return false;
+      const responses = operation.responses;
+      if (
+        !isRecord(responses) ||
+        !["400", "401", "403", "404", "409", "413", "429", "503"].every(
+          (code) => isRecord(responses[code]),
+        )
+      )
+        return false;
+      if (method !== "DELETE") return true;
+      if ("requestBody" in operation || !Array.isArray(operation.parameters))
+        return false;
+      const keys = operation.parameters.flatMap((param) =>
+        isRecord(param) && param.in === "query" ? [param.name] : [],
+      );
+      return sameJsonValue(
+        keys,
+        path === "/v1/contacts"
+          ? ["contactId", "reason"]
+          : path === "/v1/invitations"
+            ? ["invitationId"]
+            : [],
+      );
+    })
+  );
+}
+
+async function connectParity(
+  app: Hono,
+  fixture: DoorParityFixture,
+  rawTexts: string[],
+  sentinels: string[],
+) {
+  const cases: DoorCaseResult[] = [];
+  const human = buildAuthHeaders(fixture.humanJwt, fixture.workspaceId);
+  const machine = buildAuthHeaders(fixture.agentToken, fixture.workspaceId);
+  const created = await callGenericRestDoor(
+    app,
+    "POST",
+    "/v1/invitations",
+    human,
+    { conversationId: fixture.conversationId },
+  );
+  if (
+    !created.ok ||
+    !isRecord(created.body) ||
+    typeof created.body.token !== "string" ||
+    !isRecord(created.body.invitation) ||
+    typeof created.body.invitation.id !== "string"
+  )
+    throw new Error("parity invitation creation failed");
+  const invitation = created.body.token;
+  const redeemed = await callGenericRestDoor(
+    app,
+    "POST",
+    "/v1/connect/" + invitation + "/redeem",
+    { "content-type": "application/json" },
+    {
+      idempotencyKey: randomUUID(),
+      displayName: "Parity contact",
+      externalIdentifier: randomUUID() + "@acme-agent.dev",
+    },
+  );
+  if (
+    !redeemed.ok ||
+    !isRecord(redeemed.body) ||
+    !isRecord(redeemed.body.contact) ||
+    typeof redeemed.body.contact.id !== "string" ||
+    !isRecord(redeemed.body.credential) ||
+    typeof redeemed.body.credential.token !== "string"
+  )
+    throw new Error("parity redemption failed");
+  const token = redeemed.body.credential.token;
+  const contactId = redeemed.body.contact.id;
+  const contact = buildAuthHeaders(token, fixture.workspaceId);
+  sentinels.push(invitation, token);
+
+  async function authCase(
+    label: string,
+    bearer: string,
+    workspace: string,
+    code: ApiErrorCode,
+  ) {
+    const { outcomes, transport } = await callQueryDoors(
+      app,
+      {
+        procedurePath: "contact.me",
+        restPath: "/v1/contact",
+        toolName: "get_contact",
+      },
+      buildAuthHeaders(bearer, workspace),
+      {},
+    );
+    rawTexts.push(
+      outcomes.rest.rawText,
+      outcomes.trpc.rawText,
+      outcomes.mcp.rawText,
+    );
+    const parity = checkErrorParity("b17-contact-" + label, code, outcomes);
+    cases.push({
+      ...parity,
+      matched:
+        parity.matched &&
+        isUniformAuthFailureTransport(
+          transport,
+          code === "UNAUTHENTICATED" ? 401 : 403,
+        ),
+    });
+  }
+  await authCase(
+    "invitation",
+    invitation,
+    fixture.workspaceId,
+    "UNAUTHENTICATED",
+  );
+  await authCase(
+    "pending",
+    token,
+    fixture.workspaceId,
+    "CONTACT_PENDING_APPROVAL",
+  );
+  await authCase(
+    "pending-wrong-workspace",
+    token,
+    fixture.otherWorkspaceId,
+    "UNAUTHENTICATED",
+  );
+  const approved = await callGenericRestDoor(
+    app,
+    "POST",
+    "/v1/contacts/approve",
+    human,
+    { contactId },
+  );
+  if (!approved.ok) throw new Error("parity approval failed");
+  const contactTools = await listMcpToolNames(app, contact, rawTexts);
+  const humanTools = await listMcpToolNames(app, human, rawTexts);
+  const agentTools = await listMcpToolNames(app, machine, rawTexts);
+  const inputs: Record<
+    (typeof connectDoors)[number][0],
+    Readonly<Record<string, unknown>>
+  > = {
+    "contact.me": {},
+    "contact.setWebhook": { url: "invalid" },
+    "contact.deleteWebhook": {},
+    "contact.setDomain": { domain: null },
+    "invitations.create": { conversationId: fixture.conversationId },
+    "invitations.list": { conversationId: fixture.conversationId },
+    "invitations.revoke": { invitationId: created.body.invitation.id },
+    "contacts.list": {},
+    "contacts.approve": { contactId },
+    "contacts.block": { contactId },
+    "contacts.unblock": { contactId },
+    "contacts.revoke": { contactId, reason: "offboarded" },
+    "contacts.rotateCredential": { contactId },
+    "contacts.verifyDomain": { contactId },
+    "connectLimits.get": {},
+    "connectLimits.set": { maxContacts: 25 },
+  };
+  for (const [name, method, path, tool] of connectDoors) {
+    const input = inputs[name];
+    const isContact = name.startsWith("contact.");
+    async function invoke(headers: Readonly<Record<string, string>>) {
+      const trpc = await callGenericTrpcDoor(
+        app,
+        method === "GET" ? "query" : "mutation",
+        name,
+        headers,
+        input,
+      );
+      const rest = await callGenericRestDoor(app, method, path, headers, input);
+      const mcp = await callGenericMcpDoor(app, tool, headers, input);
+      rawTexts.push(trpc.rawText, rest.rawText, mcp.rawText);
+      return { trpc, rest, mcp };
+    }
+    const denied = await invoke(isContact ? machine : contact);
+    const parity = (isContact ? checkErrorParity : checkHumanErrorParity)(
+      "b17-" + name + "-forbidden",
+      "FORBIDDEN",
+      denied,
+    );
+    const listed =
+      contactTools.includes(tool) === isContact &&
+      !humanTools.includes(tool) &&
+      !agentTools.includes(tool);
+    cases.push({ ...parity, matched: parity.matched && listed });
+    if (!isContact) continue;
+    const outcomes = await invoke(contact);
+    if (name === "contact.setWebhook") {
+      cases.push(
+        checkErrorParity(
+          "b17-contact-invalid-webhook",
+          "DESTINATION_REJECTED",
+          outcomes,
+        ),
+      );
+      continue;
+    }
+    const { rest, trpc, mcp } = outcomes;
+    const matched =
+      rest.ok &&
+      trpc.ok &&
+      mcp.ok &&
+      isRecord(rest.body) &&
+      (name === "contact.deleteWebhook"
+        ? sameJsonValue(rest.body, { webhook: null })
+        : rest.body.id === contactId &&
+          rest.body.status === "active" &&
+          rest.body.domain === null) &&
+      sameJsonValue(rest.body, trpc.body) &&
+      sameJsonValue(rest.body, mcp.body);
+    cases.push({
+      name: "b17-" + name + "-active",
+      matched,
+      outcomes,
+      detail: matched
+        ? "matching contact response"
+        : "contact response mismatch",
+    });
+  }
+  const blocked = await callGenericRestDoor(
+    app,
+    "POST",
+    "/v1/contacts/block",
+    human,
+    { contactId },
+  );
+  if (!blocked.ok) throw new Error("parity block failed");
+  await authCase("blocked", token, fixture.workspaceId, "CONTACT_BLOCKED");
+  await authCase(
+    "blocked-wrong-workspace",
+    token,
+    fixture.otherWorkspaceId,
+    "UNAUTHENTICATED",
+  );
+  const revoked = await callGenericRestDoor(
+    app,
+    "DELETE",
+    "/v1/contacts",
+    human,
+    { contactId, reason: "offboarded" },
+  );
+  if (!revoked.ok) throw new Error("parity revoke failed");
+  await authCase("revoked", token, fixture.workspaceId, "UNAUTHENTICATED");
+  return cases;
 }
 
 export async function runDoorParitySuite(
@@ -7363,6 +7658,8 @@ export async function runDoorParitySuite(
       .join(" | "),
   });
 
+  const openApiHasB17Paths = hasConnectPaths(openApiPaths);
+  cases.push(...(await connectParity(app, fixture, rawTexts, allSentinels)));
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =
     openApiHasSendPath &&
@@ -7379,6 +7676,7 @@ export async function runDoorParitySuite(
     openApiHasB14Paths &&
     openApiHasB15Paths &&
     openApiHasB16Paths &&
+    openApiHasB17Paths &&
     mcpListsSendTool &&
     mcpListsShellTool &&
     mcpExcludesRealtimeTools &&
@@ -7405,6 +7703,7 @@ export async function runDoorParitySuite(
     openApiHasB14Paths,
     openApiHasB15Paths,
     openApiHasB16Paths,
+    openApiHasB17Paths,
     mcpListsSendTool,
     mcpListsShellTool,
     mcpExcludesAdminTools,

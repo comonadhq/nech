@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   createApiApp,
+  createAppRouter,
+  listProjectedDoors,
   createJoseJwtVerifier,
   runDoorParitySuite,
 } from "@nech/api";
@@ -289,15 +291,22 @@ async function main(): Promise<number> {
       );
     }
 
-    if (!report.ok) {
+    const doors = listProjectedDoors(createAppRouter());
+    const toolCount = doors.filter((d) => "mcp" in d.meta).length;
+    if (
+      !report.ok ||
+      doors.length !== 115 ||
+      toolCount !== 83 ||
+      report.cases.length !== 122
+    ) {
       console.error(
-        `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,
+        `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, b17=${String(report.openApiHasB17Paths)}, doors=${doors.length}, tools=${toolCount}, cases=${report.cases.length}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,
       );
       return 1;
     }
 
     console.log(
-      `PASS parity:doors (${report.cases.length} cases across tRPC, REST /v1, and /mcp; OpenAPI 3.1=true; leakedSentinels=0).`,
+      `PASS parity:doors (${doors.length} doors, ${toolCount} MCP tools, ${report.cases.length} cases across tRPC, REST /v1, and /mcp; OpenAPI 3.1=true; leakedSentinels=0).`,
     );
     return 0;
   } finally {

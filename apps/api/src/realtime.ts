@@ -20,7 +20,8 @@ import {
   type RealtimeNotification,
   type RlsDb,
   type StorageFailure,
-  type VerifiedRealtimeAccess,
+  type RealtimeObjectIds,
+  EMPTY_REALTIME_OBJECT_IDS,
 } from "@nech/db";
 import { mapAuthFailureToApiError, toApiErrorDto } from "./errors";
 import { parseBearerHeader } from "./auth";
@@ -195,13 +196,7 @@ export interface RealtimeBrokerConfig {
   readonly stallTimeoutMs?: number | undefined;
   readonly maxStreamLifetimeMs?: number | undefined;
   readonly maxConcurrentVerifies?: number | undefined;
-  readonly verifyAccess?:
-    | ((
-        rlsDb: RlsDb,
-        principal: ParticipantPrincipal,
-        conversationIds: readonly ConversationId[],
-      ) => Promise<Result<VerifiedRealtimeAccess, StorageFailure>>)
-    | undefined;
+  readonly verifyAccess?: typeof verifyRealtimeAccess | undefined;
   readonly now?: (() => Date) | undefined;
 }
 
@@ -224,7 +219,56 @@ type RequiredRealtimeScope =
   | "knowledge:read"
   | "memory:read";
 
+function notificationIds(event: RealtimeNotification): RealtimeObjectIds {
+  const empty = EMPTY_REALTIME_OBJECT_IDS;
+  switch (event.t) {
+    case "message.created":
+    case "message.updated":
+    case "message.deleted":
+      return {
+        ...empty,
+        messageIds: event.r === undefined ? [event.m] : [event.m, event.r],
+      };
+    case "request.updated":
+      return { ...empty, requestIds: [event.q] };
+    case "artefact.updated":
+      return { ...empty, artefactIds: [event.a] };
+    case "handoff.updated":
+      return { ...empty, handoffIds: [event.h] };
+    case "knowledge_request.updated":
+      return { ...empty, knowledgeRequestIds: [event.k] };
+    case "memory.updated":
+    case "read_cursor.updated":
+    case "membership.changed":
+    case "conversation.updated":
+    case "channel.updated":
+    case "auth.participant":
+    case "auth.credential":
+    case "auth.connection":
+    case "auth.contact":
+    case "revoke_all":
+      return empty;
+    default: {
+      const unhandled: never = event;
+      return unhandled;
+    }
+  }
+}
+
+function unionIds(groups: readonly RealtimeObjectIds[]): RealtimeObjectIds {
+  return {
+    messageIds: [...new Set(groups.flatMap((ids) => ids.messageIds))],
+    requestIds: [...new Set(groups.flatMap((ids) => ids.requestIds))],
+    artefactIds: [...new Set(groups.flatMap((ids) => ids.artefactIds))],
+    handoffIds: [...new Set(groups.flatMap((ids) => ids.handoffIds))],
+    knowledgeRequestIds: [
+      ...new Set(groups.flatMap((ids) => ids.knowledgeRequestIds)),
+    ],
+  };
+}
+
 interface OutboundSseFrame {
+  readonly objectIds: RealtimeObjectIds;
   readonly frame: string;
   readonly conversationId: ConversationId | null;
   readonly requiredScope: RequiredRealtimeScope | null;
@@ -538,7 +582,7 @@ export function createRealtimeBroker(
       }
     } else if (
       credentialExpiresAt.getTime() === sub.streamExpiresAt.getTime() &&
-      sub.principal.kind === "machine"
+      sub.principal.kind !== "human"
     ) {
       sub.closeOnExpiryAsRevoked = true;
     }
@@ -595,6 +639,7 @@ export function createRealtimeBroker(
     frame: string,
     conversationId: ConversationId | null = null,
     requiredScope: RequiredRealtimeScope | null = null,
+    objectIds: RealtimeObjectIds = EMPTY_REALTIME_OBJECT_IDS,
   ): void => {
     if (sub.state !== "open") return;
     if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
@@ -627,7 +672,7 @@ export function createRealtimeBroker(
       sub.resyncPending = true;
       return;
     }
-    sub.outboundQueue.push({ frame, conversationId, requiredScope });
+    sub.outboundQueue.push({ frame, conversationId, requiredScope, objectIds });
   };
 
   const pushPendingNotification = (
@@ -691,8 +736,18 @@ export function createRealtimeBroker(
         }
       }
 
+      const contact = sub.principal.kind === "external-contact";
+      const fresh = batch.map((evt) => ({
+        evt,
+        objectIds: contact ? notificationIds(evt) : EMPTY_REALTIME_OBJECT_IDS,
+      }));
+      const objectIds = contact
+        ? unionIds(
+            [...fresh, ...sub.outboundQueue].map((item) => item.objectIds),
+          )
+        : EMPTY_REALTIME_OBJECT_IDS;
       const verified = await verifySemaphore.run(() =>
-        verifyFn(config.rlsDb, sub.principal, [...convSet]),
+        verifyFn(config.rlsDb, sub.principal, [...convSet], objectIds),
       );
 
       if (sub.state !== "open") {
@@ -748,10 +803,7 @@ export function createRealtimeBroker(
           case "handoffs:read":
             return verified.value.canReadHandoffs;
           case "knowledge:read":
-            return (
-              sub.principal.kind !== "external-contact" &&
-              verified.value.canReadKnowledge
-            );
+            return verified.value.canReadKnowledge;
           case "memory:read":
             return (
               sub.principal.kind !== "external-contact" &&
@@ -764,48 +816,48 @@ export function createRealtimeBroker(
         }
       };
 
+      const { visible } = verified.value;
+      const canSee = (ids: RealtimeObjectIds) =>
+        !contact ||
+        (ids.messageIds.every((id) => visible.messageIds.includes(id)) &&
+          ids.requestIds.every((id) => visible.requestIds.includes(id)) &&
+          ids.artefactIds.every((id) => visible.artefactIds.includes(id)) &&
+          ids.handoffIds.every((id) => visible.handoffIds.includes(id)) &&
+          ids.knowledgeRequestIds.every((id) =>
+            visible.knowledgeRequestIds.includes(id),
+          ));
       if (sub.outboundQueue.length > 0) {
         sub.outboundQueue = sub.outboundQueue.filter(
           (item) =>
             (item.conversationId === null ||
               verified.value.allowed.has(item.conversationId)) &&
-            hasLiveScope(item.requiredScope),
+            hasLiveScope(item.requiredScope) &&
+            canSee(item.objectIds),
         );
       }
 
       const batchFrames: OutboundSseFrame[] = [];
-      const collectFrame = (
-        frame: string,
-        conversationId: ConversationId | null = null,
-        requiredScope: RequiredRealtimeScope | null = null,
-      ): void => {
-        batchFrames.push({ frame, conversationId, requiredScope });
-      };
-
       if (resyncReason !== null) {
-        collectFrame(formatSseFrame("resync", { reason: resyncReason }));
+        batchFrames.push({
+          frame: formatSseFrame("resync", { reason: resyncReason }),
+          conversationId: null,
+          requiredScope: null,
+          objectIds: EMPTY_REALTIME_OBJECT_IDS,
+        });
       }
 
-      for (const evt of batch) {
+      for (const { evt, objectIds } of fresh) {
         if (sub.state !== "open") return;
+        if (!canSee(objectIds)) continue;
+        const collectFrame = (
+          frame: string,
+          conversationId: ConversationId | null = null,
+          requiredScope: RequiredRealtimeScope | null = null,
+        ): void => {
+          batchFrames.push({ frame, conversationId, requiredScope, objectIds });
+        };
         switch (evt.t) {
           case "message.created":
-            if (verified.value.allowed.has(evt.c)) {
-              collectFrame(
-                formatSseFrame("message.created", {
-                  workspaceId: evt.w,
-                  conversationId: evt.c,
-                  messageId: evt.m,
-                  ...(evt.r !== undefined
-                    ? { threadRootMessageId: evt.r }
-                    : {}),
-                  sequence: evt.s,
-                }),
-                evt.c,
-                "messages:read",
-              );
-            }
-            break;
           case "message.updated":
           case "message.deleted":
             if (verified.value.allowed.has(evt.c)) {
@@ -814,6 +866,7 @@ export function createRealtimeBroker(
                   workspaceId: evt.w,
                   conversationId: evt.c,
                   messageId: evt.m,
+                  sequence: evt.s,
                   ...(evt.r !== undefined
                     ? { threadRootMessageId: evt.r }
                     : {}),
@@ -924,7 +977,6 @@ export function createRealtimeBroker(
             break;
           case "knowledge_request.updated":
             if (
-              sub.principal.kind !== "external-contact" &&
               verified.value.canReadKnowledge &&
               verified.value.allowed.has(evt.c)
             ) {
@@ -1037,6 +1089,7 @@ export function createRealtimeBroker(
             item.frame,
             item.conversationId,
             item.requiredScope,
+            item.objectIds,
           );
         }
         sub.verifyInFlight = false;
@@ -1154,12 +1207,6 @@ export function createRealtimeBroker(
         (event.t === "artefact.updated" || event.t === "handoff.updated") &&
         event.p !== undefined &&
         sub.participantId !== event.p
-      ) {
-        continue;
-      }
-      if (
-        event.t === "knowledge_request.updated" &&
-        sub.principal.kind === "external-contact"
       ) {
         continue;
       }
@@ -1300,7 +1347,9 @@ export function createRealtimeBroker(
         const headers = corsHeaders();
         headers.set("Content-Type", "application/json; charset=utf-8");
         headers.set("Cache-Control", "no-store");
-        if (spec.httpStatus === 503) {
+        if (spec.retryAfterSeconds !== undefined) {
+          headers.set("Retry-After", String(spec.retryAfterSeconds));
+        } else if (spec.httpStatus === 503) {
           headers.set("Retry-After", "2");
         }
         return new Response(JSON.stringify({ error: dto }), {
@@ -1354,7 +1403,9 @@ export function createRealtimeBroker(
         const headers = corsHeaders();
         headers.set("Content-Type", "application/json; charset=utf-8");
         headers.set("Cache-Control", "no-store");
-        if (spec.httpStatus === 503) {
+        if (spec.retryAfterSeconds !== undefined) {
+          headers.set("Retry-After", String(spec.retryAfterSeconds));
+        } else if (spec.httpStatus === 503) {
           headers.set("Retry-After", "2");
         }
         return new Response(JSON.stringify({ error: dto }), {
@@ -1374,7 +1425,6 @@ export function createRealtimeBroker(
       effectiveConversationId = parsedQueryConv.value;
       const maxExpiryMs = nowFn().getTime() + maxStreamLifetimeMs;
       if (
-        auth.value.kind === "machine" &&
         auth.value.credentialExpiresAt !== null &&
         auth.value.credentialExpiresAt.getTime() <= maxExpiryMs
       ) {

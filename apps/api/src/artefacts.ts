@@ -5,12 +5,9 @@ import {
 } from "@nech/domain";
 import type { Hono } from "hono";
 import { authenticateHttpRequest, type RequestAuthDeps } from "./auth";
-import {
-  mapAuthFailureToApiError,
-  mapDomainFailureToApiError,
-  toApiErrorDto,
-} from "./errors";
+import { mapAuthFailureToApiError, mapDomainFailureToApiError } from "./errors";
 import type { ApiAppDeps } from "./main";
+import { jsonApiError } from "./router";
 
 const MAX_MULTIPART_OVERHEAD_BYTES = 262_144;
 const MAX_MULTIPART_BODY_BYTES =
@@ -52,7 +49,7 @@ type BoundedBodyReadResult =
       readonly kind: "too_large" | "missing" | "read_error";
     };
 
-async function readBoundedRequestBody(
+export async function readBoundedRequestBody(
   request: Request,
   maxBytes: number,
 ): Promise<BoundedBodyReadResult> {
@@ -139,8 +136,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       buildAuthDeps(deps),
     );
     if (!auth.ok) {
-      const spec = mapAuthFailureToApiError(auth.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
     }
     if (!auth.value.scopes.includes("artefacts:write")) {
       return c.json(
@@ -377,8 +373,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       { signal: c.req.raw.signal },
     );
     if (!uploaded.ok) {
-      const spec = mapDomainFailureToApiError(uploaded.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapDomainFailureToApiError(uploaded.error));
     }
     return c.json(uploaded.value, uploaded.value.replayed ? 200 : 201);
   });
@@ -437,8 +432,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       buildAuthDeps(deps),
     );
     if (!auth.ok) {
-      const spec = mapAuthFailureToApiError(auth.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
     }
     if (!auth.value.scopes.includes("artefacts:read")) {
       return c.json(
@@ -516,8 +510,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       { signal: c.req.raw.signal },
     );
     if (!downloaded.ok) {
-      const spec = mapDomainFailureToApiError(downloaded.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
     }
 
     const headers = new Headers({

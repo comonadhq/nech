@@ -51,6 +51,9 @@ export async function handleStatelessMcpRequest(
       "cache-control": "no-store",
     });
     applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
+    if (ctx.auth.error.retryAfterSeconds !== undefined) {
+      headers.set("Retry-After", String(ctx.auth.error.retryAfterSeconds));
+    }
     if (
       ctx.auth.error.httpStatus === 401 &&
       options?.publicApiOrigin !== undefined
@@ -77,10 +80,20 @@ export async function handleStatelessMcpRequest(
   for (const door of mcpDoors) {
     doorsByToolName.set(door.meta.mcp.name, door);
   }
-  const visibleDoors = mcpDoors.filter(
-    (door) =>
-      door.meta.access === "self" || holdsDoorScopes(principal, door.meta),
-  );
+  const visibleDoors = mcpDoors.filter(({ meta }) => {
+    switch (meta.access) {
+      case "self":
+        return true;
+      case "contact":
+        return principal.kind === "external-contact";
+      case "participant":
+        return holdsDoorScopes(principal, meta);
+      default: {
+        const unhandled: never = meta;
+        return unhandled;
+      }
+    }
+  });
 
   const server = new Server(
     { name: "nech-api", version: "0.1.0" },
@@ -102,6 +115,7 @@ export async function handleStatelessMcpRequest(
     })),
   }));
 
+  let retryAfterSeconds: number | undefined;
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const door = doorsByToolName.get(request.params.name);
     if (door === undefined) {
@@ -126,6 +140,9 @@ export async function handleStatelessMcpRequest(
       };
     } catch (error) {
       const spec = extractApiErrorSpec(error);
+      if (spec.retryAfterSeconds !== undefined) {
+        retryAfterSeconds = spec.retryAfterSeconds;
+      }
       const errorPayload = { error: toApiErrorDto(spec) };
       return {
         isError: true,
@@ -144,9 +161,13 @@ export async function handleStatelessMcpRequest(
     const headers = new Headers(res.headers);
     headers.set("cache-control", "no-store");
     applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
+    if (retryAfterSeconds !== undefined) {
+      headers.set("Retry-After", String(retryAfterSeconds));
+    }
     return new Response(res.body, {
-      status: res.status,
-      statusText: res.statusText,
+      status: retryAfterSeconds === undefined ? res.status : 429,
+      statusText:
+        retryAfterSeconds === undefined ? res.statusText : "Too Many Requests",
       headers,
     });
   } finally {

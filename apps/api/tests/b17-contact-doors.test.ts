@@ -1,0 +1,390 @@
+import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { generateExternalContactToken } from "@nech/auth";
+import { API_ERROR_CODES } from "@nech/contracts";
+import {
+  createAppRouter,
+  listProjectedDoors,
+  isMcpProjectedMeta,
+} from "../src/router";
+import {
+  field,
+  record,
+  withConnect,
+  type ConnectFixture,
+} from "./b17-connect-routes.test";
+
+const knowledge = "/v1/knowledge/requests";
+function tool(name: string, input: unknown = {}) {
+  return {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name, arguments: input },
+  };
+}
+function surfaces(f: ConnectFixture, token: string, workspace: string = f.ws) {
+  return [
+    () => f.request("/v1/participants/me", token, "GET", undefined, workspace),
+    () =>
+      f.request(
+        "/trpc/participants.me?input=%7B%7D",
+        token,
+        "GET",
+        undefined,
+        workspace,
+      ),
+    () => f.request("/mcp", token, "POST", tool("whoami"), workspace),
+    () => f.request("/v1/realtime/events", token, "GET", undefined, workspace),
+    () =>
+      f.request(
+        "/v1/artefacts/" + randomUUID() + "/download",
+        token,
+        "GET",
+        undefined,
+        workspace,
+      ),
+    () => f.request("/v1/artefacts/upload", token, "POST", {}, workspace),
+  ];
+}
+
+test("[control:b17-auth-http] invalid credentials take precedence over status on every transport", () =>
+  withConnect(async (f) => {
+    const pending = await f.join({ requireApproval: true });
+    const active = await f.join({ credentialTtlSeconds: 86400 });
+    const expired = await f.join({ credentialTtlSeconds: 86400 });
+    const revoked = await f.join();
+    const invite = await f.invite();
+    const who = await f.request("/v1/participants/me", active.token);
+    expect(who.status).toBe(200);
+    expect(active.expiresAt).toEqual(expect.any(String));
+    expect(await who.json()).toMatchObject({
+      principalKind: "external-contact",
+      credentialExpiresAt: active.expiresAt,
+    });
+    expect(
+      (
+        await f.request("/v1/contacts/block", f.human, "POST", {
+          contactId: active.id,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await f.request(
+          "/v1/contacts?contactId=" + revoked.id,
+          f.human,
+          "DELETE",
+        )
+      ).status,
+    ).toBe(200);
+    async function check(
+      token: string,
+      status = 401,
+      code = "UNAUTHENTICATED",
+      workspace: string = f.ws,
+    ) {
+      for (const invoke of surfaces(f, token, workspace)) {
+        const response = await invoke();
+        expect(response.status).toBe(status);
+        expect(await response.text()).toContain('"code":"' + code + '"');
+      }
+    }
+    await check(generateExternalContactToken().rawToken);
+    await check(invite.token);
+    await check(revoked.token);
+    await check(pending.token, 403, "CONTACT_PENDING_APPROVAL");
+    await check(active.token, 403, "CONTACT_BLOCKED");
+    await check(pending.token, 401, "UNAUTHENTICATED", randomUUID());
+    await check(active.token, 401, "UNAUTHENTICATED", randomUUID());
+    f.clock.ms = Math.max(
+      Date.parse(field(active, "expiresAt")),
+      Date.parse(field(expired, "expiresAt")),
+    );
+    await check(expired.token);
+    await check(active.token);
+  }));
+
+test("[control:b17-rate-limit-http] charge one request before admin authorization and share the budget across transports", () =>
+  withConnect(async (f) => {
+    const { id, token } = await f.join();
+    const adminCancel = () =>
+      f.request("/v1/requests/admin-cancel", token, "POST", {
+        requestId: randomUUID(),
+        idempotencyKey: randomUUID(),
+      });
+    expect((await adminCancel()).status).toBe(403);
+    const balances = () =>
+      f.admin`select bucket,tat from private.contact_rate_limits where contact_id=${id} order by bucket`;
+    expect([...(await balances())]).toEqual([
+      { bucket: "request", tat: new Date(f.clock.ms + 1000) },
+    ]);
+    const reads = surfaces(f, token);
+    for (let i = 1; i < 60; i++) {
+      const read = reads[i % 3];
+      if (!read) throw new Error("missing transport");
+      expect((await read()).status).toBe(200);
+    }
+    for (const invoke of [...reads, adminCancel]) {
+      const res = await invoke();
+      expect(res.status).toBe(429);
+      expect(await res.text()).toContain("RATE_LIMITED");
+      expect(res.headers.get("Retry-After")).toBe("1");
+    }
+    expect([...(await balances())]).toEqual([
+      { bucket: "request", tat: new Date(f.clock.ms + 60000) },
+    ]);
+    f.clock.ms += 1000;
+    expect((await adminCancel()).status).toBe(403);
+  }));
+
+test("all eight contact posting commands keep their charges after failed commands and return HTTP 429 at message 31", () =>
+  withConnect(async (f) => {
+    const { token, id } = await f.join();
+    const conversationId = f.channel,
+      recipientParticipantId = f.owner;
+    const body = {
+      conversationId,
+      blocks: [{ type: "text", text: "One message" }],
+      idempotencyKey: randomUUID(),
+    };
+    const requestId = randomUUID(),
+      knowledgeRequestId = randomUUID();
+    const commands = [
+      ["/v1/messages", body, 201],
+      [
+        "/v1/requests",
+        {
+          conversationId,
+          assigneeParticipantId: f.owner,
+          title: "Case",
+          body: "Details",
+          idempotencyKey: randomUUID(),
+        },
+        201,
+      ],
+      ["/v1/requests/accept", { requestId, idempotencyKey: randomUUID() }, 404],
+      [
+        "/v1/handoffs",
+        {
+          conversationId,
+          recipientParticipantId,
+          title: "Case",
+          summary: "Summary",
+          objective: "Goal",
+          expectedResult: "Report",
+          idempotencyKey: randomUUID(),
+        },
+        201,
+      ],
+      [
+        "/v1/handoffs/accept",
+        { handoffId: randomUUID(), idempotencyKey: randomUUID() },
+        404,
+      ],
+      [
+        knowledge,
+        {
+          conversationId,
+          recipientParticipantId,
+          question: "Where?",
+          purpose: "Help",
+          idempotencyKey: randomUUID(),
+        },
+        201,
+      ],
+      [
+        knowledge + "/answer",
+        {
+          knowledgeRequestId,
+          outcome: "unknown",
+          idempotencyKey: randomUUID(),
+        },
+        404,
+      ],
+      [knowledge + "/cancel", { knowledgeRequestId }, 404],
+    ] as const;
+    for (const [path, input, status] of commands) {
+      const res = await f.request(path, token, "POST", input);
+      expect(res.status, path + " " + (await res.text())).toBe(status);
+    }
+    for (let i = commands.length; i < 30; i++) {
+      expect(
+        (await f.request("/v1/messages", token, "POST", body)).status,
+      ).toBe(201);
+    }
+    for (const [path, input] of [
+      ["/v1/messages", body],
+      ["/trpc/messages.send", body],
+      ["/mcp", tool("messages_send", body)],
+    ] as const) {
+      const response = await f.request(path, token, "POST", input);
+      expect(response.status, path).toBe(429);
+      expect(response.headers.get("Retry-After")).toBe("2");
+      expect(await response.text()).toContain("RATE_LIMITED");
+    }
+    expect([
+      ...(await f.admin`select bucket,tat from private.contact_rate_limits where contact_id=${id} order by bucket`),
+    ]).toEqual([
+      { bucket: "message", tat: new Date(f.clock.ms + 60000) },
+      { bucket: "request", tat: new Date(f.clock.ms + 33000) },
+    ]);
+    f.clock.ms += 2000;
+    expect((await f.request("/v1/messages", token, "POST", body)).status).toBe(
+      201,
+    );
+  }));
+
+test("[control:b17-knowledge-doors] contacts ask, answer, cancel and see only granted requests", () =>
+  withConnect(async (f) => {
+    async function ask(token: string, recipientParticipantId: string) {
+      const response = await f.request(knowledge, token, "POST", {
+        conversationId: f.channel,
+        recipientParticipantId,
+        question: "Where?",
+        purpose: "Help",
+        idempotencyKey: randomUUID(),
+      });
+      expect(response.status).toBe(201);
+      return field(record(await response.json()).request, "id");
+    }
+    const other = await f.join({
+      scopes: ["messages:read", "knowledge:write"],
+    });
+    const hidden = await ask(f.human, other.participant);
+    const { token, participant } = await f.join();
+    const incoming = await ask(f.human, participant);
+    const list = await f.request(knowledge, token);
+    expect(await list.json()).toMatchObject({
+      requests: [{ id: incoming }],
+      hasMore: false,
+    });
+    const detail = (id: string) =>
+      knowledge + "/detail?knowledgeRequestId=" + id;
+    expect((await f.request(detail(hidden), token)).status).toBe(404);
+    expect((await f.request(detail(incoming), token)).status).toBe(200);
+    expect(
+      (
+        await f.request(knowledge + "/answer", token, "POST", {
+          knowledgeRequestId: incoming,
+          outcome: "unknown",
+          idempotencyKey: randomUUID(),
+        })
+      ).status,
+    ).toBe(201);
+    const own = await ask(token, f.owner);
+    const cancelled = await f.request(knowledge + "/cancel", token, "POST", {
+      knowledgeRequestId: own,
+    });
+    expect(await cancelled.json()).toMatchObject({
+      status: "cancelled",
+      knowledgeRequestId: own,
+    });
+    for (const path of [knowledge, detail(incoming)])
+      expect((await f.request(path, other.token)).status).toBe(403);
+    const reader = await f.join({
+      scopes: ["messages:read", "knowledge:read"],
+    });
+    expect((await f.request(knowledge, reader.token)).status).toBe(200);
+    expect(
+      (
+        await f.request(knowledge + "/cancel", reader.token, "POST", {
+          knowledgeRequestId: incoming,
+        })
+      ).status,
+    ).toBe(403);
+    expect((await f.request("/v1/memories", token)).status).toBe(403);
+  }));
+
+test("[control:b17-doors-parity] every contact tool requires a contact and DELETE uses only query parameters", () =>
+  withConnect(async (f) => {
+    const doors = listProjectedDoors(createAppRouter());
+    expect(doors).toHaveLength(115);
+    expect(doors.filter((d) => isMcpProjectedMeta(d.meta))).toHaveLength(83);
+    expect(API_ERROR_CODES).toHaveLength(39);
+    const { token } = await f.join();
+    const tools = [
+      "delete_contact_webhook",
+      "get_contact",
+      "set_contact_domain",
+      "set_contact_webhook",
+    ];
+    for (const principal of [token, f.human]) {
+      const res = await f.request("/mcp", principal, "POST", {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {},
+      });
+      const entries = record(record(await res.json()).result).tools;
+      if (!Array.isArray(entries)) throw new Error("expected tools");
+      const names = entries.map((t) => field(t, "name"));
+      expect(names).toContain("whoami");
+      expect(names.filter((name) => tools.includes(name)).sort()).toEqual(
+        principal === token ? tools : [],
+      );
+    }
+    const paths = record(
+      record(await (await f.request("/openapi.json")).json()).paths,
+    );
+    const redeem = record(record(paths["/v1/connect/{token}/redeem"]).post);
+    const responses = record(redeem.responses);
+    function responseFields(status: string) {
+      const content = record(record(responses[status]).content);
+      const schema = record(record(content["application/json"]).schema);
+      return Object.keys(record(schema.properties)).sort();
+    }
+    expect(responseFields("200")).toEqual(["contactStatus", "status"]);
+    expect(responseFields("201")).toEqual([
+      "contact",
+      "credential",
+      "domainVerification",
+      "status",
+    ]);
+    for (const door of doors) {
+      if (
+        !/^(contact|contacts|invitations|connectLimits)\./.test(
+          door.procedurePath,
+        )
+      )
+        continue;
+      const { method, path } = door.meta.rest;
+      const op = record(record(paths[path])[method.toLowerCase()]);
+      expect(op.operationId).toBe(door.procedurePath);
+      expect(Object.keys(record(op.responses))).toEqual(
+        expect.arrayContaining([
+          "400",
+          "401",
+          "403",
+          "404",
+          "409",
+          "413",
+          "429",
+          "503",
+        ]),
+      );
+      if (method === "DELETE") {
+        expect("requestBody" in op).toBe(false);
+        const res = await f.request(
+          path,
+          path === "/v1/contact/webhook" ? token : f.human,
+          method,
+          {},
+        );
+        expect(res.status).toBe(400);
+      }
+    }
+    const invite = await f.invite();
+    expect(
+      (
+        await f.request(
+          "/v1/invitations?invitationId=" + invite.id,
+          f.human,
+          "DELETE",
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await f.request("/v1/contact/webhook", token, "DELETE")).status,
+    ).toBe(200);
+  }));

@@ -37,7 +37,8 @@ import {
 } from "@trigger.dev/sdk";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
-import { mountArtefactRoutes } from "./artefacts";
+import { mountArtefactRoutes, readBoundedRequestBody } from "./artefacts";
+import { mountConnectRoutes, type ConnectRateLimit } from "./connect";
 import {
   authenticateHttpRequest,
   authenticateHumanBootstrapRequest,
@@ -71,6 +72,7 @@ import {
 } from "./realtime";
 import {
   createAppRouter,
+  jsonApiError,
   listProjectedDoors,
   usesQueryInput,
   type ApiContext,
@@ -121,6 +123,8 @@ export interface ApiAppDeps {
   readonly realtimeBroker?: RealtimeBroker;
   readonly realtimeAllowedOrigins?: readonly string[];
   readonly publicApiOrigin?: string | undefined;
+  readonly connectManifestRateLimit?: ConnectRateLimit | undefined;
+  readonly connectRedeemRateLimit?: ConnectRateLimit | undefined;
   readonly webOrigin?: string | undefined;
   readonly trustProxy?: boolean | undefined;
   readonly oauthRegisterRateLimit?: OAuthRegisterRateLimitConfig | undefined;
@@ -274,8 +278,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     doors
       .filter(
         (door) =>
-          door.meta.access === "workspace-admin" &&
-          door.meta.secretResponse === true,
+          "secretResponse" in door.meta && door.meta.secretResponse === true,
       )
       .map((door) => door.procedurePath),
   );
@@ -324,6 +327,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     registerRateLimit: deps.oauthRegisterRateLimit,
   });
 
+  mountConnectRoutes(app, { ...deps, publicApiOrigin });
   mountArtefactRoutes(app, deps);
 
   app.get("/v1/me/workspaces", async (c) => {
@@ -334,8 +338,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       ...(deps.now !== undefined ? { now: deps.now } : {}),
     });
     if (!listed.ok) {
-      const spec = mapAuthFailureToApiError(listed.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapAuthFailureToApiError(listed.error));
     }
 
     const checked = await humanWorkspacesContract.outputStandardSchema[
@@ -363,8 +366,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       ...(deps.now !== undefined ? { now: deps.now } : {}),
     });
     if (!auth.ok) {
-      const spec = mapAuthFailureToApiError(auth.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
     }
 
     const nowMs = (deps.now ?? (() => new Date()))().getTime();
@@ -406,8 +408,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       },
     );
     if (!created.ok) {
-      const spec = mapDomainFailureToApiError(created.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapDomainFailureToApiError(created.error));
     }
     return c.json(created.value, created.value.replayed ? 200 : 201);
   });
@@ -421,8 +422,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       ...(deps.now !== undefined ? { now: deps.now } : {}),
     });
     if (!auth.ok) {
-      const spec = mapAuthFailureToApiError(auth.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
     }
 
     let rawBody: unknown;
@@ -444,8 +444,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       signal: c.req.raw.signal,
     });
     if (!previewed.ok) {
-      const spec = mapDomainFailureToApiError(previewed.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapDomainFailureToApiError(previewed.error));
     }
     return c.json(previewed.value, 200);
   });
@@ -459,8 +458,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       ...(deps.now !== undefined ? { now: deps.now } : {}),
     });
     if (!auth.ok) {
-      const spec = mapAuthFailureToApiError(auth.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
     }
 
     let rawBody: unknown;
@@ -484,8 +482,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       { signal: c.req.raw.signal },
     );
     if (!redeemed.ok) {
-      const spec = mapDomainFailureToApiError(redeemed.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapDomainFailureToApiError(redeemed.error));
     }
     return c.json(redeemed.value, 200);
   });
@@ -499,8 +496,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       ...(deps.now !== undefined ? { now: deps.now } : {}),
     });
     if (!auth.ok) {
-      const spec = mapAuthFailureToApiError(auth.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
     }
     if (auth.value.kind !== "human") {
       return c.json(
@@ -567,8 +563,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       { signal: c.req.raw.signal },
     );
     if (!issued.ok) {
-      const spec = mapDomainFailureToApiError(issued.error);
-      return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+      return jsonApiError(c, mapDomainFailureToApiError(issued.error));
     }
     return c.json(issued.value, 201);
   });
@@ -660,6 +655,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       if (hasSecretProcedure) {
         c.header("Referrer-Policy", "no-referrer");
       }
+      if (ctx.auth.error.retryAfterSeconds !== undefined)
+        c.header("Retry-After", String(ctx.auth.error.retryAfterSeconds));
       const dto = toApiErrorDto(ctx.auth.error);
       return c.json(
         {
@@ -681,6 +678,17 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       req: c.req.raw,
       router,
       createContext: () => ctx,
+      responseMeta({ errors }) {
+        const headers = new Headers();
+        for (const error of errors) {
+          const { retryAfterSeconds } = extractApiErrorSpec(error);
+          if (retryAfterSeconds !== undefined) {
+            headers.set("Retry-After", String(retryAfterSeconds));
+            break;
+          }
+        }
+        return { headers };
+      },
     });
     const headers = new Headers(trpcRes.headers);
     headers.set("Cache-Control", "no-store");
@@ -697,10 +705,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   for (const door of doors) {
     app.on(door.meta.rest.method, door.meta.rest.path, async (c) => {
       c.header("Cache-Control", "no-store");
-      if (
-        door.meta.access === "workspace-admin" &&
-        door.meta.secretResponse === true
-      ) {
+      if ("secretResponse" in door.meta && door.meta.secretResponse === true) {
         c.header("Referrer-Policy", "no-referrer");
       }
       const ctx = await resolveApiContext(
@@ -709,17 +714,14 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         canonicalMcpResource,
       );
       if (!ctx.auth.authenticated) {
-        return c.json(
-          { error: toApiErrorDto(ctx.auth.error) },
-          ctx.auth.error.httpStatus,
-        );
+        return jsonApiError(c, ctx.auth.error);
       }
 
       let rawBody: unknown;
       if (usesQueryInput(door.meta.rest.method)) {
         if (door.meta.rest.method === "DELETE") {
-          const bodyText = await c.req.text();
-          if (bodyText.trim().length > 0) {
+          const body = await readBoundedRequestBody(c.req.raw, 0);
+          if (!body.ok && body.kind !== "missing") {
             return c.json(
               {
                 error: {
@@ -782,8 +784,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         const result = await door.invoke(ctx, rawBody);
         return c.json(result, door.meta.rest.status);
       } catch (error) {
-        const spec = extractApiErrorSpec(error);
-        return c.json({ error: toApiErrorDto(spec) }, spec.httpStatus);
+        return jsonApiError(c, extractApiErrorSpec(error));
       }
     });
   }
@@ -1024,6 +1025,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       artefactObjectStore,
     }),
     {
+      publicApiOrigin: originConfig.publicApiOrigin,
       destinationPolicy: {
         allowLoopback: egressPolicyResult.value.allowLoopback,
       },

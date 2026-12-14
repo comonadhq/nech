@@ -9,6 +9,7 @@ import {
   redeemWorkspaceInviteContract,
   type JsonSchemaObject,
 } from "@nech/runtime";
+import { manifestContract, redeemContract, replayContract } from "./connect";
 import { usesQueryInput, type ProjectedDoor } from "./router";
 
 export interface OpenApiDocument {
@@ -147,7 +148,83 @@ function projectQueryParameters(
 export function buildOpenApiDocument(
   doors: readonly ProjectedDoor[],
 ): OpenApiDocument {
+  const connectErrors = {
+    "400": apiErrorResponse("Invalid input", true),
+    "401": apiErrorResponse("Unauthenticated", true),
+    "403": apiErrorResponse("Forbidden", true),
+    "404": apiErrorResponse("Invitation unavailable", true),
+    "409": apiErrorResponse("Workspace quota exceeded", true),
+    "413": apiErrorResponse("Payload too large", true),
+    "429": {
+      ...apiErrorResponse("Rate limited", true),
+      headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } },
+    },
+    "503": apiErrorResponse("Storage unavailable", true),
+  };
+  const tokenParameters = [
+    { name: "token", in: "path", required: true, schema: { type: "string" } },
+  ];
+  const manifest = {
+    "application/json": { schema: manifestContract.outputJsonSchema },
+  };
+  const redeemed = {
+    "application/json": { schema: redeemContract.outputJsonSchema },
+  };
   const paths: Record<string, Record<string, unknown>> = {
+    "/connect/{token}": {
+      get: {
+        operationId: "connect.instructions",
+        parameters: tokenParameters,
+        security: [],
+        responses: {
+          ...connectErrors,
+          "200": {
+            description: "Invitation instructions or JSON manifest",
+            content: {
+              ...manifest,
+              "text/html": { schema: { type: "string" } },
+            },
+          },
+        },
+      },
+    },
+    "/v1/connect/{token}/manifest": {
+      get: {
+        operationId: manifestContract.name,
+        parameters: tokenParameters,
+        security: [],
+        responses: {
+          ...connectErrors,
+          "200": { description: "Invitation manifest", content: manifest },
+        },
+      },
+    },
+    "/v1/connect/{token}/redeem": {
+      post: {
+        operationId: redeemContract.name,
+        parameters: tokenParameters,
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: redeemContract.inputJsonSchema },
+          },
+        },
+        responses: {
+          ...connectErrors,
+          "200": {
+            description: "Replay with contact status only",
+            content: {
+              "application/json": { schema: replayContract.outputJsonSchema },
+            },
+          },
+          "201": {
+            description: "Contact created with one-time credential",
+            content: redeemed,
+          },
+        },
+      },
+    },
     "/v1/me/workspaces": {
       get: {
         operationId: "me.workspaces",
@@ -588,6 +665,32 @@ export function buildOpenApiDocument(
           },
         };
         break;
+      case "contact":
+        operation = {
+          operationId: door.procedurePath,
+          description: door.meta.mcp.description,
+          security: [{ bearerAuth: [] }],
+          parameters,
+          "x-nech-access": "contact",
+          "x-nech-mcp-tool": door.meta.mcp.name,
+          ...(door.meta.secretResponse === true
+            ? { "x-nech-secret-response": true }
+            : {}),
+          responses: {
+            ...connectErrors,
+            "404": apiErrorResponse("Contact unavailable", true),
+            "409": apiErrorResponse("Conflict", true),
+            [String(door.meta.rest.status)]: {
+              description: "Success",
+              content: {
+                "application/json": {
+                  schema: door.meta.contract.outputJsonSchema,
+                },
+              },
+            },
+          },
+        };
+        break;
       case "self":
         operation = {
           operationId: door.procedurePath,
@@ -671,6 +774,8 @@ export function buildOpenApiDocument(
                 },
               },
             },
+            "413": connectErrors["413"],
+            "429": connectErrors["429"],
             "400": { description: "Invalid input or destination rejected" },
             "401": { description: "Unauthenticated" },
             "403": { description: "Workspace owner or admin required" },
