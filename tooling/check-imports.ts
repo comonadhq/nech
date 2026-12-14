@@ -488,15 +488,40 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
       )
         return;
       const callee = node.callee;
-      if (callee.type === "Identifier" && callee.name === "require")
+      const memberPropertyName = (
+        expr: Record<string, unknown>,
+      ): string | null => {
+        if (expr.type !== "MemberExpression" || !isRecord(expr.property)) {
+          return null;
+        }
+        if (expr.computed !== true && expr.property.type === "Identifier") {
+          return typeof expr.property.name === "string"
+            ? expr.property.name
+            : null;
+        }
+        if (expr.computed === true && typeof expr.property.value === "string") {
+          return expr.property.value;
+        }
+        return null;
+      };
+      const memberName = memberPropertyName(callee);
+      if (
+        (callee.type === "Identifier" && callee.name === "require") ||
+        memberName === "require"
+      )
         check(node.arguments[0]);
+      if (
+        (callee.type === "Identifier" && callee.name === "createRequire") ||
+        memberName === "createRequire"
+      )
+        violations.push(
+          `${label}: forbidden dynamic require via createRequire`,
+        );
       if (
         callee.type === "MemberExpression" &&
         isRecord(callee.object) &&
         callee.object.type === "MetaProperty" &&
-        isRecord(callee.property) &&
-        (callee.property.name === "resolve" ||
-          callee.property.value === "resolve")
+        memberName === "resolve"
       )
         check(node.arguments[0]);
     });
