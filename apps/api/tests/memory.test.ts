@@ -2702,4 +2702,111 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
       expect(firstRec?.replacesMemoryId).toBe(seedId);
     }
   });
+
+  test("deduplicates equivalent Unicode spellings in neighbour queries so trailing deploy keeps its replacement hint", async () => {
+    const k24 = Array.from(
+      { length: 24 },
+      (_, idx) => `k${String(idx + 1).padStart(2, "0")}`,
+    ).join(" ");
+    const k23 = Array.from(
+      { length: 23 },
+      (_, idx) => `k${String(idx + 1).padStart(2, "0")}`,
+    ).join(" ");
+    const cases: readonly { readonly label: string; readonly title: string }[] =
+      [
+        {
+          label: "j-caron-dup",
+          title: `Never gate000 ${k24} J\u030C \u01F0 deploy`,
+        },
+        {
+          label: "hangul-dup",
+          title: `Never gate000 ${k24} \u1100\u1161 \uAC00 deploy`,
+        },
+        {
+          label: "latin-dup",
+          title: `Never gate000 ${k23} cafe\u0301 café deploy`,
+        },
+      ];
+
+    for (const c of cases) {
+      const chRes = await app.fetch(
+        new Request("http://localhost/v1/channels", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            slug: `ndup-${c.label}-${randomUUID().slice(0, 6)}`,
+            name: `NDup ${c.label}`,
+            kind: "private_channel",
+            memberParticipantIds: [],
+          }),
+        }),
+      );
+      expect(chRes.status).toBe(201);
+      const chBody = await chRes.json();
+      const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+      const seedRes = await app.fetch(
+        new Request("http://localhost/v1/memories", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            scope: "conversation",
+            conversationId: convId,
+            kind: "instruction",
+            requestedStatus: "active",
+            title: "Always deploy",
+            summary: null,
+            body: "Always deploy",
+            tags: [],
+            knowledgeDomains: [],
+            sources: [],
+            idempotencyKey: `ndup-seed-${c.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(seedRes.status).toBe(201);
+      const seedBody = await seedRes.json();
+      const seedId =
+        isRecord(seedBody) && isRecord(seedBody.record)
+          ? String(seedBody.record.id)
+          : "";
+
+      const msgRes = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `ndup-msg-${c.label}-${randomUUID()}`,
+            blocks: [{ type: "text", text: c.title }],
+          }),
+        }),
+      );
+      expect(msgRes.status).toBe(201);
+      const msgBody = await msgRes.json();
+      const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+      const extractRes = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            scope: "conversation",
+            messageIds: [msgId],
+            idempotencyKey: `ndup-ext-${c.label}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(extractRes.status).toBe(201);
+      const extractBody = await extractRes.json();
+      const firstRec =
+        isRecord(extractBody) &&
+        Array.isArray(extractBody.records) &&
+        isRecord(extractBody.records[0])
+          ? extractBody.records[0]
+          : null;
+      expect(firstRec?.replacesMemoryId).toBe(seedId);
+    }
+  });
 });

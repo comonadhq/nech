@@ -992,4 +992,82 @@ describe("MemoryService extraction orchestration and SemanticSearchPort", () => 
     expect(Array.from(q).length).toBe(256);
     expect(q.endsWith(' or "İzmir"')).toBe(true);
   });
+
+  test("deduplicates equivalent Unicode spellings using normalized keys so later words fit within 256 code points", async () => {
+    const m1: MessageId = must(parseMessageId(randomUUID()));
+    const queries: string[] = [];
+    const k24 = Array.from(
+      { length: 24 },
+      (_, idx) => `k${String(idx + 1).padStart(2, "0")}`,
+    ).join(" ");
+    const k23 = Array.from(
+      { length: 23 },
+      (_, idx) => `k${String(idx + 1).padStart(2, "0")}`,
+    ).join(" ");
+    const titles = [
+      `Never gate000 ${k24} J\u030C \u01F0 deploy`,
+      `Never gate000 ${k24} \u1100\u1161 \uAC00 deploy`,
+      `Never gate000 ${k23} cafe\u0301 café deploy`,
+    ];
+    const model: AiModelService = {
+      provider: "norm-dedupe-probe",
+      model: "v1",
+      generate: (req) => {
+        if (req.promptId === "memory.extract_candidates") {
+          return Effect.succeed({
+            output: {
+              candidates: titles.map((title) => ({
+                kind: "instruction" as const,
+                content: {
+                  title,
+                  summary: null,
+                  body: title,
+                  tags: [],
+                  knowledgeDomains: [],
+                },
+                sourceMessageIds: [m1],
+                confidence: 0.9,
+              })),
+            },
+            inputTokens: 12,
+            outputTokens: 12,
+          });
+        }
+        return Effect.succeed({
+          output: { findings: [] },
+          inputTokens: 4,
+          outputTokens: 2,
+        });
+      },
+    };
+    const env = makeFakeMemoryLayer({
+      model,
+      searchImpl: (_principal, query) => {
+        queries.push(query.text);
+        return Effect.succeed({ hits: [], nextCursor: null });
+      },
+    });
+    const invHuman = Layer.succeed(ParticipantInvocation, {
+      currentPrincipal: Effect.succeed(humanPrincipal),
+    });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* MemoryService;
+        return yield* svc.extract({
+          _tag: "ExtractMemoriesCommand",
+          conversationId: convId,
+          scope: "conversation",
+          messageIds: [m1],
+          idempotencyKey: must(parseIdempotencyKey(`nb-nded-${randomUUID()}`)),
+        });
+      }).pipe(Effect.provide(Layer.merge(env.serviceLayer, invHuman))),
+    );
+
+    expect(queries).toHaveLength(3);
+    for (const q of queries) {
+      expect(Array.from(q).length).toBeLessThanOrEqual(256);
+      expect(q.endsWith(' or "deploy"')).toBe(true);
+    }
+  });
 });
