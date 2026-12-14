@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isRecord } from "@nech/runtime";
 import { parseSync } from "oxc-parser";
 import { isGeneratedContractsFresh } from "./generate-contracts";
@@ -363,16 +363,22 @@ export function scanNextBuildOutputs(
   return { scannedFiles: files.length, violations };
 }
 
-const codeSuffixes = [
-  ".ts",
-  ".tsx",
-  ".mts",
-  ".cts",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-];
+const sdkSourceSuffixes = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];
+const sdkDeclarationSuffixes = [".d.ts", ".d.mts", ".d.cts"];
+const sdkAllowedSrcSuffixes = [...sdkSourceSuffixes, ...sdkDeclarationSuffixes];
+const sdkDistSuffixes = [".js", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
+const jsxSuffixes = [".tsx", ".jsx"];
+const codeSuffixes = [...sdkSourceSuffixes, ...jsxSuffixes];
+
+function hasExactSuffix(name: string, suffixes: readonly string[]): boolean {
+  return suffixes.some((ext) => name.endsWith(ext));
+}
+
+function hasNodeModulesSegment(relPath: string): boolean {
+  return relPath
+    .split(sep)
+    .some((segment) => segment.toLowerCase() === "node_modules");
+}
 
 function scanSdkTree(directory: string, distribution: boolean): string[] {
   const root = realpathSync(directory);
@@ -408,13 +414,23 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
       "files",
       "include",
       "rootDir",
+      "jsx",
+      "jsxImportSource",
     ]) {
-      const obj = key === "paths" || key === "rootDir" ? compiler : config;
+      const obj =
+        key === "paths" ||
+        key === "rootDir" ||
+        key === "jsx" ||
+        key === "jsxImportSource"
+          ? compiler
+          : config;
       if (!Object.hasOwn(obj, key)) continue;
       const paths: unknown[] = Array.isArray(obj[key]) ? obj[key] : [obj[key]];
       if (
         key === "references" ||
         key === "paths" ||
+        key === "jsx" ||
+        key === "jsxImportSource" ||
         paths.some(
           (p) =>
             typeof p !== "string" ||
@@ -444,9 +460,9 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
       violations.push(label + ": symlink escape");
       return;
     }
-    const hasCodeSuffix = (candidate: string): boolean => {
-      const lower = candidate.toLowerCase();
-      return codeSuffixes.some((ext) => lower.endsWith(ext));
+    const hasAllowedResolvedSuffix = (candidate: string): boolean => {
+      const name = basename(candidate);
+      return hasExactSuffix(name, sdkAllowedSrcSuffixes);
     };
     const normalizedPath = file.replace(/\.[A-Za-z]+$/, (ext) =>
       ext.toLowerCase(),
@@ -474,13 +490,17 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
         spec.startsWith("node:") ||
         (!distribution &&
           label.startsWith("tests" + sep) &&
-          spec === "bun:test")
+          spec === "bun:test") ||
+        (!distribution &&
+          label === join("scripts", "build.ts") &&
+          spec === "oxc-parser")
       )
         return;
       if (/^\.\.?\//.test(spec)) {
         let resolved: string | undefined;
         try {
-          resolved = Bun.resolveSync(spec, dirname(file));
+          const candidate = Bun.resolveSync(spec, dirname(file));
+          if (existsSync(candidate)) resolved = candidate;
         } catch {
           resolved = undefined;
         }
@@ -489,7 +509,7 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
           if (local(base)) {
             const options = [
               base,
-              ...codeSuffixes.flatMap((ext) => [
+              ...sdkAllowedSrcSuffixes.flatMap((ext) => [
                 base + ext,
                 join(base, "index" + ext),
               ]),
@@ -502,9 +522,11 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
         }
         if (
           resolved &&
+          existsSync(resolved) &&
           local(resolved) &&
           local(realpathSync(resolved)) &&
-          hasCodeSuffix(resolved)
+          !hasNodeModulesSegment(relative(root, resolved)) &&
+          hasAllowedResolvedSuffix(resolved)
         ) {
           scan(resolved);
           return;
@@ -554,9 +576,21 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
         }
         if (node.type === "ImportAttribute") {
           const value = readStaticString(node.value);
-          if (value === "macro") {
-            violations.push(`${label}: forbidden macro import attribute`);
-          }
+          violations.push(
+            value === "macro"
+              ? `${label}: forbidden macro import attribute`
+              : `${label}: forbidden import attribute`,
+          );
+        }
+        if (
+          node.type === "ImportExpression" &&
+          node.options !== null &&
+          node.options !== undefined
+        ) {
+          violations.push(`${label}: forbidden dynamic import attributes`);
+        }
+        if (node.type === "JSXElement" || node.type === "JSXFragment") {
+          violations.push(`${label}: forbidden JSX syntax`);
         }
         if (
           node.type === "TSImportEqualsDeclaration" &&
@@ -641,25 +675,60 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
     };
     walkWithParent(parsed.program, null, null);
   }
-  function walk(dir: string, linksOnly = false) {
+  function walk(dir: string, linksOnly = false, inSrc = false) {
     for (const item of readdirSync(dir, { withFileTypes: true })) {
       const file = join(dir, item.name);
+      const label = relative(root, file);
       const lowerName = item.name.toLowerCase();
-      if (item.isSymbolicLink())
-        violations.push(relative(root, file) + ": symlink");
-      else if (item.isDirectory()) {
+      if (item.isSymbolicLink()) {
+        violations.push(label + ": symlink");
+      } else if (item.isDirectory()) {
         const isRootBuildOutput =
           dir === root &&
           !distribution &&
           (lowerName === "node_modules" || lowerName === "dist");
-        walk(file, linksOnly || isRootBuildOutput);
-      } else if (linksOnly) continue;
-      else if (!distribution && dir !== root && lowerName === "package.json")
-        violations.push(
-          relative(root, file) + ": forbidden nested package.json",
-        );
-      else if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) scan(file);
-      else if (/^tsconfig.*\.json$/i.test(item.name)) scanConfig(file);
+        if (!linksOnly && !isRootBuildOutput && lowerName === "node_modules") {
+          violations.push(label + ": forbidden nested node_modules directory");
+        }
+        if (!linksOnly && inSrc && lowerName === "dist") {
+          violations.push(label + ": forbidden nested dist directory");
+        }
+        const childInSrc =
+          inSrc || (dir === root && !distribution && lowerName === "src");
+        walk(file, linksOnly || isRootBuildOutput, childInSrc);
+      } else if (linksOnly) {
+        continue;
+      } else if (
+        !distribution &&
+        dir !== root &&
+        lowerName === "package.json"
+      ) {
+        violations.push(label + ": forbidden nested package.json");
+      } else if (jsxSuffixes.some((ext) => lowerName.endsWith(ext))) {
+        violations.push(label + ": forbidden JSX/TSX file in MIT SDK");
+        scan(file);
+      } else if (distribution) {
+        if (!hasExactSuffix(item.name, sdkDistSuffixes)) {
+          violations.push(label + ": disallowed file in MIT dist");
+        }
+        if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) {
+          scan(file);
+        }
+      } else if (inSrc) {
+        if (!hasExactSuffix(item.name, sdkAllowedSrcSuffixes)) {
+          violations.push(label + ": disallowed file in MIT src");
+        }
+        if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) {
+          scan(file);
+        }
+      } else if (codeSuffixes.some((ext) => lowerName.endsWith(ext))) {
+        if (!hasExactSuffix(item.name, sdkAllowedSrcSuffixes)) {
+          violations.push(label + ": disallowed code suffix in MIT SDK");
+        }
+        scan(file);
+      } else if (/^tsconfig.*\.json$/i.test(item.name)) {
+        scanConfig(file);
+      }
     }
   }
   walk(root);
