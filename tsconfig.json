@@ -12,6 +12,8 @@
     "packages/*/src/**/*.tsx",
     "packages/*/tests/**/*.ts",
     "packages/*/tests/**/*.tsx",
+    "packages/sdk/*/src/**/*.ts",
+    "packages/sdk/*/tests/**/*.ts",
     "apps/*/trigger.config.ts",
     "apps/*/next.config.ts",
     "apps/*/playwright.config.ts",

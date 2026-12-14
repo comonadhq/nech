@@ -188,7 +188,7 @@ async function resolveMcpApiContext(
   };
 }
 
-function parseQueryInput(
+export function parseQueryInput(
   rawQueries: Readonly<Record<string, readonly string[]>>,
   inputJsonSchema: JsonSchemaObject,
 ):

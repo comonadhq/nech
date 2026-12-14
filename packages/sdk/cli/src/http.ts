@@ -1,0 +1,618 @@
+import { createHash } from "node:crypto";
+import {
+  closeSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import type { CliSession, CliIo } from "./cli";
+import { isObject } from "./config";
+import { CLI_OPERATIONS, type CliOperation } from "./operations";
+
+export type Result<T, E> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: E };
+
+export type ExitCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 130;
+export interface HttpFailureObservation {
+  readonly status: number;
+  readonly body: unknown;
+}
+export type CliFailure = {
+  readonly pending?: {
+    readonly idempotencyKey: string;
+    readonly attempts: number;
+    readonly replayFile: string;
+  };
+} & (
+  | { readonly kind: "usage"; readonly message: string }
+  | {
+      readonly kind: "config";
+      readonly message: string;
+      readonly unsafeFile: boolean;
+    }
+  | {
+      readonly kind: "api";
+      readonly status: number;
+      readonly error: WireApiError;
+    }
+  | {
+      readonly kind: "network";
+      readonly message: string;
+      readonly attempts: number;
+      readonly ambiguous: boolean;
+      readonly idempotencyKey: string | null;
+    }
+  | { readonly kind: "interrupted"; readonly idempotencyKey: string | null }
+  | {
+      readonly kind: "replay";
+      readonly reason: "pending" | "missing" | "foreign";
+      readonly idempotencyKey: string;
+      readonly replayFile: string;
+    }
+  | { readonly kind: "secret"; readonly field: "idempotencyKey" | "body" }
+);
+export interface WireApiError {
+  readonly code: string;
+  readonly message: string;
+  readonly details?: unknown;
+}
+export type AttemptOutcome =
+  | {
+      readonly kind: "response";
+      readonly status: number;
+      readonly retryAfterMs: number | null;
+    }
+  | { readonly kind: "network-error" };
+export type RetryDecision =
+  | { readonly kind: "stop" }
+  | { readonly kind: "retry"; readonly delayMs: number };
+
+export function parseCliFailure({
+  status,
+  body,
+}: HttpFailureObservation): CliFailure {
+  const error = isObject(body) ? body.error : undefined;
+  if (status >= 300 && status < 400)
+    return {
+      kind: "api",
+      status,
+      error: {
+        code: "REDIRECT",
+        message:
+          "The API redirected to another location. The CLI does not follow redirects with credentials.",
+      },
+    };
+  if (
+    isObject(error) &&
+    typeof error.message === "string" &&
+    typeof error.code === "string"
+  ) {
+    return {
+      kind: "api",
+      status,
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details === undefined ? {} : { details: error.details }),
+      },
+    };
+  }
+  return {
+    kind: "api",
+    status,
+    error: { code: "HTTP_ERROR", message: "The API returned HTTP " + status },
+  };
+}
+export function exitCodeFor(failure: CliFailure): ExitCode {
+  switch (failure.kind) {
+    case "config":
+      return failure.unsafeFile ? 3 : 2;
+    case "usage":
+    case "secret":
+      return 2;
+    case "api": {
+      const { status } = failure;
+      if ((status >= 300 && status < 400) || status === 401 || status === 403)
+        return 3;
+      if (status === 404) return 4;
+      if (status === 409) return 5;
+      if (status === 408 || status === 429 || status >= 500) return 6;
+      return 2;
+    }
+    case "network":
+      return 6;
+    case "interrupted":
+      return 130;
+    case "replay":
+      return failure.reason === "pending"
+        ? 5
+        : failure.reason === "missing"
+          ? 4
+          : 3;
+    default: {
+      const unreachable: never = failure;
+      return unreachable;
+    }
+  }
+}
+function failureInfo(failure: CliFailure): WireApiError {
+  switch (failure.kind) {
+    case "usage":
+      return { code: "USAGE", message: failure.message };
+    case "config":
+      return { code: "CONFIG", message: failure.message };
+    case "api":
+      return failure.error;
+    case "network":
+      return { code: "NETWORK_ERROR", message: failure.message };
+    case "interrupted":
+      return { code: "INTERRUPTED", message: "Interrupted" };
+    case "secret":
+      return {
+        code: "SECRET_IN_WRITE",
+        message:
+          "The write contains the active credential token. Remove it and try again.",
+        details: { field: failure.field },
+      };
+    case "replay": {
+      const messages = {
+        pending:
+          "A pending write already uses this idempotency key. Run nech replay <key>, or nech replay drop <key> after you check the state.",
+        missing:
+          "No pending replay record for this key, API, workspace, and credential.",
+        foreign:
+          "This replay record belongs to another credential or workspace.",
+      };
+      return {
+        code: "REPLAY_" + failure.reason.toUpperCase(),
+        message: messages[failure.reason],
+        details: {
+          idempotencyKey: failure.idempotencyKey,
+          replayFile: failure.replayFile,
+        },
+      };
+    }
+    default: {
+      const unreachable: never = failure;
+      return unreachable;
+    }
+  }
+}
+export function diagnostic(text: string) {
+  return text.replace(
+    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc)_[A-Za-z0-9_-]+/gi,
+    "[REDACTED]",
+  );
+}
+function redactError(value: unknown): unknown {
+  if (typeof value === "string") return diagnostic(value);
+  if (Array.isArray(value)) return value.map(redactError);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, v]) => [diagnostic(key), redactError(v)]),
+  );
+}
+export function reportFailure(
+  io: CliIo,
+  json: boolean,
+  failure: CliFailure,
+): ExitCode {
+  const exitCode = exitCodeFor(failure);
+  const info = failureInfo(failure);
+  const error = failure.pending ? { ...info, details: failure.pending } : info;
+  io.stderr(error.message + "\n");
+  if (failure.pending)
+    io.stderr(
+      `Outcome unknown. Run nech replay ${failure.pending.idempotencyKey} to get the original result.\n`,
+    );
+  if (json)
+    io.stdout(JSON.stringify({ error: redactError(error), exitCode }) + "\n");
+  return exitCode;
+}
+
+export function planRetry(
+  op: CliOperation,
+  outcome: AttemptOutcome,
+  attempt: number,
+): RetryDecision {
+  const stop: RetryDecision = { kind: "stop" };
+  if (attempt >= 3 || (op.method !== "GET" && !op.idempotencyKey)) return stop;
+  let delayMs = attempt === 1 ? 250 : 1000;
+  if (outcome.kind === "response") {
+    const { status, retryAfterMs } = outcome;
+    if (
+      ![502, 503, 504].includes(status) &&
+      !(status === 429 && retryAfterMs !== null && retryAfterMs <= 10000)
+    )
+      return stop;
+    if (retryAfterMs !== null)
+      delayMs = Math.max(1000, Math.min(10000, retryAfterMs));
+  }
+  return { kind: "retry", delayMs };
+}
+export function retryAfter(headers: Headers): number | null {
+  const value = headers.get("Retry-After");
+  if (value === null) return null;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
+}
+export function findActiveSecret(
+  token: string,
+  idempotencyKey: string,
+  serializedBody: string,
+): "idempotencyKey" | "body" | null {
+  return idempotencyKey.includes(token)
+    ? "idempotencyKey"
+    : serializedBody.includes(token)
+      ? "body"
+      : null;
+}
+function hash(text: string) {
+  return createHash("sha256").update(text).digest("hex");
+}
+function replayPath(session: CliSession) {
+  const { auth, idempotencyKey } = session;
+  const credentialFingerprint = hash(auth.token);
+  const apiOrigin = auth.apiUrl.origin;
+  const workspaceId = auth.workspaceId;
+  const name = hash(
+    [apiOrigin, workspaceId, credentialFingerprint, idempotencyKey].join("\0"),
+  );
+  return {
+    replayFile: join(session.replayDir, name + ".json"),
+    identity: { apiOrigin, workspaceId, credentialFingerprint, idempotencyKey },
+  };
+}
+type ReplayPath = ReturnType<typeof replayPath>;
+function replayFailure(
+  { replayFile, identity }: ReplayPath,
+  reason: "pending" | "missing" | "foreign",
+): { ok: false; error: CliFailure } {
+  return {
+    ok: false,
+    error: {
+      kind: "replay",
+      reason,
+      replayFile,
+      idempotencyKey: identity.idempotencyKey,
+    },
+  };
+}
+export class ReplayIOError extends Error {}
+async function locked<T>(
+  path: ReplayPath,
+  action: () => Promise<Result<T, CliFailure>>,
+): Promise<Result<T, CliFailure>> {
+  const lock = path.replayFile + ".lock";
+  for (let attempt = 0; attempt <= 20; attempt++) {
+    let fd: number;
+    try {
+      fd = openSync(lock, "wx", 0o600);
+    } catch (error) {
+      if (!isObject(error) || error.code !== "EEXIST") throw error;
+      if (attempt === 20) return replayFailure(path, "pending");
+      await delay(20 + Math.floor(Math.random() * 6));
+      continue;
+    }
+    try {
+      return await action();
+    } finally {
+      closeSync(fd);
+      unlinkSync(lock);
+    }
+  }
+  throw new ReplayIOError();
+}
+export async function checkPendingWrite(
+  session: CliSession,
+): Promise<Result<null, CliFailure>> {
+  const path = replayPath(session);
+  try {
+    if (!lstatSync(session.replayDir, { throwIfNoEntry: false }))
+      return { ok: true, value: null };
+    return await locked(path, async () => {
+      if (lstatSync(path.replayFile, { throwIfNoEntry: false }))
+        return replayFailure(path, "pending");
+      return { ok: true, value: null };
+    });
+  } catch {
+    throw new ReplayIOError("Cannot write the replay record");
+  }
+}
+interface ReceiptFile {
+  readonly path: ReplayPath;
+  readonly bytes: string;
+}
+async function createRecord(
+  op: CliOperation,
+  body: string,
+  session: CliSession,
+): Promise<Result<ReceiptFile, CliFailure>> {
+  const path = replayPath(session);
+  const bytes = JSON.stringify({
+    version: 1,
+    recordId: crypto.randomUUID(),
+    operationId: op.id,
+    method: op.method,
+    path: op.path,
+    ...path.identity,
+    body,
+  });
+  try {
+    mkdirSync(session.replayDir, { recursive: true, mode: 0o700 });
+    return await locked(path, async () => {
+      let fd: number;
+      try {
+        fd = openSync(path.replayFile, "wx", 0o600);
+      } catch (error) {
+        if (isObject(error) && error.code === "EEXIST")
+          return replayFailure(path, "pending");
+        throw error;
+      }
+      try {
+        try {
+          writeFileSync(fd, bytes);
+          fsyncSync(fd);
+        } finally {
+          closeSync(fd);
+        }
+      } catch (error) {
+        unlinkSync(path.replayFile);
+        throw error;
+      }
+      return { ok: true, value: { path, bytes } };
+    });
+  } catch {
+    throw new ReplayIOError("Cannot write the replay record");
+  }
+}
+async function removeOwn(record: ReceiptFile, session: CliSession) {
+  const { path, bytes } = record;
+  try {
+    const result = await locked(path, async () => {
+      if (readFileSync(path.replayFile, "utf8") === bytes) {
+        await session.beforeUnlink?.();
+        unlinkSync(path.replayFile);
+      }
+      return { ok: true, value: null };
+    });
+    if (result.ok) return;
+  } catch (error) {
+    if (isObject(error) && error.code === "ENOENT") return;
+  }
+  session.io.stderr(
+    "Warning: Cannot remove the replay record. Check " + path.replayFile + "\n",
+  );
+}
+export async function replay(
+  session: CliSession,
+  drop: boolean,
+): Promise<Result<unknown, CliFailure>> {
+  const path = replayPath(session);
+  const { replayFile, identity } = path;
+  mkdirSync(session.replayDir, { recursive: true, mode: 0o700 });
+  const saved = await locked(path, async () => {
+    let bytes: string;
+    try {
+      bytes = readFileSync(replayFile, "utf8");
+    } catch (error) {
+      if (isObject(error) && error.code === "ENOENT")
+        return replayFailure(path, "missing");
+      throw error;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(bytes);
+    } catch {
+      return replayFailure(path, "foreign");
+    }
+    if (
+      !isObject(raw) ||
+      raw.version !== 1 ||
+      typeof raw.recordId !== "string" ||
+      typeof raw.body !== "string" ||
+      Object.entries(identity).some(([key, value]) => raw[key] !== value)
+    )
+      return replayFailure(path, "foreign");
+    const op = CLI_OPERATIONS.find(
+      (o) =>
+        o.id === raw.operationId &&
+        o.path === raw.path &&
+        o.method === raw.method &&
+        o.idempotencyKey,
+    );
+    if (!op) return replayFailure(path, "foreign");
+    if (drop) unlinkSync(replayFile);
+    return { ok: true, value: { bytes, op, body: raw.body } };
+  });
+  if (!saved.ok) return saved;
+  const { bytes, op, body } = saved.value;
+  if (drop)
+    return {
+      ok: true,
+      value: {
+        operationId: op.id,
+        method: op.method,
+        path: op.path,
+        replayFile,
+      },
+    };
+  const field = findActiveSecret(
+    session.auth.token,
+    session.idempotencyKey,
+    body,
+  );
+  if (field) return { ok: false, error: { kind: "secret", field } };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return replayFailure(path, "foreign");
+  }
+  if (!isObject(parsed) || parsed.idempotencyKey !== identity.idempotencyKey)
+    return replayFailure(path, "foreign");
+  return request(
+    op,
+    session,
+    new URL(op.path, session.auth.apiUrl),
+    body,
+    { path, bytes },
+    true,
+  );
+}
+
+export function headersFor(session: CliSession) {
+  return {
+    authorization: "Bearer " + session.auth.token,
+    "x-nech-workspace-id": session.auth.workspaceId,
+  };
+}
+async function request(
+  op: CliOperation,
+  session: CliSession,
+  url: URL,
+  body?: string,
+  record?: ReceiptFile,
+  hadAmbiguousAttempt = false,
+): Promise<Result<unknown, CliFailure>> {
+  const { signal } = session;
+  const idempotencyKey = record?.path.identity.idempotencyKey ?? null;
+  let attempts = 0;
+  function unresolved(failure: CliFailure): Result<never, CliFailure> {
+    return {
+      ok: false,
+      error: record
+        ? {
+            ...failure,
+            pending: {
+              attempts,
+              idempotencyKey: session.idempotencyKey,
+              replayFile: record.path.replayFile,
+            },
+          }
+        : failure,
+    };
+  }
+  while (!signal.aborted) {
+    attempts++;
+    let outcome: AttemptOutcome;
+    let failure: CliFailure;
+    try {
+      const res = await session.fetch(url, {
+        method: op.method,
+        redirect: "manual",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        headers: {
+          ...headersFor(session),
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body }),
+      });
+      const { status } = res;
+      let value: unknown = null;
+      try {
+        const raw = await res.text();
+        if (raw) value = JSON.parse(raw);
+      } catch (error) {
+        if (res.ok) throw error;
+        value = null;
+      }
+      if (signal.aborted) break;
+      if (res.ok) {
+        if (record) await removeOwn(record, session);
+        return { ok: true, value };
+      }
+      failure = parseCliFailure({ status, body: value });
+      if (
+        record &&
+        ((!hadAmbiguousAttempt && [400, 404, 409].includes(status)) ||
+          (status === 409 &&
+            failure.kind === "api" &&
+            failure.error.code === "IDEMPOTENCY_CONFLICT"))
+      ) {
+        await removeOwn(record, session);
+        return { ok: false, error: failure };
+      }
+      outcome = {
+        kind: "response",
+        status,
+        retryAfterMs: retryAfter(res.headers),
+      };
+    } catch {
+      if (signal.aborted) break;
+      failure = {
+        kind: "network",
+        message: "Network request failed.",
+        attempts,
+        ambiguous: op.method === "POST",
+        idempotencyKey,
+      };
+      outcome = { kind: "network-error" };
+    }
+    const decision = planRetry(op, outcome, attempts);
+    if (decision.kind === "stop") {
+      if (op.method === "POST" && !record && exitCodeFor(failure) === 6)
+        return unresolved({
+          kind: "network",
+          attempts,
+          ambiguous: true,
+          idempotencyKey: null,
+          message:
+            "Outcome unknown. Check the current state before you try again.",
+        });
+      return unresolved(failure);
+    }
+    hadAmbiguousAttempt = true;
+    try {
+      await session.sleep(decision.delayMs, signal);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  }
+  return unresolved({ kind: "interrupted", idempotencyKey });
+}
+export async function sendWithRetry(
+  op: CliOperation,
+  body: unknown,
+  session: CliSession,
+): Promise<Result<unknown, CliFailure>> {
+  const serialized = JSON.stringify(body);
+  const field = findActiveSecret(
+    session.auth.token,
+    op.idempotencyKey ? session.idempotencyKey : "",
+    serialized,
+  );
+  if (field) return { ok: false, error: { kind: "secret", field } };
+  const created = op.idempotencyKey
+    ? await createRecord(op, serialized, session)
+    : undefined;
+  if (created && !created.ok) return created;
+  return request(
+    op,
+    session,
+    new URL(op.path, session.auth.apiUrl),
+    serialized,
+    created?.value,
+  );
+}
+export function getJson(
+  op: CliOperation,
+  query: Readonly<Record<string, string | readonly string[]>>,
+  session: CliSession,
+): Promise<Result<unknown, CliFailure>> {
+  const url = new URL(op.path, session.auth.apiUrl);
+  for (const [key, value] of Object.entries(query))
+    url.searchParams.set(
+      key,
+      typeof value === "string" ? value : value.join(","),
+    );
+  return request(op, session, url);
+}

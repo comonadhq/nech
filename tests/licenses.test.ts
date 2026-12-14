@@ -1,10 +1,17 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   checkLicenses,
+  checkSdkPackages,
   evaluateSpdxExpression,
   extractPackageJsonFromTarball,
   renderNoticeSection,
@@ -596,4 +603,65 @@ describe("lockfile license coverage and NOTICE.md verification", () => {
       "at-file-dep",
     ]);
   });
+});
+
+test("[control:b16-sdk-mit-licenses] rejects dependencies, incomplete grants and unpublished targets", async () => {
+  const root = createLockfileFixture({ packages: [] });
+  const dir = join(root, "packages/sdk/example");
+  mkdirSync(dir, { recursive: true });
+  const license = readFileSync(
+    join(import.meta.dir, "../packages/sdk/cli/LICENSE"),
+    "utf8",
+  );
+  const manifest = {
+    name: "example",
+    license: "MIT",
+    files: ["dist", "LICENSE", "README.md"],
+    exports: { "./operations": { default: "./dist/operations.js" } },
+    bin: { example: "./dist/nech.js" },
+  };
+  const write = (fields: object) =>
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ ...manifest, ...fields }),
+    );
+  write({});
+  expect(checkSdkPackages(root).map((x) => x.reason)).toEqual([
+    "missing LICENSE",
+  ]);
+  for (const text of [
+    license.split("Permission")[0] ?? "",
+    license.replace("Comonad", "Other"),
+  ]) {
+    writeFileSync(join(dir, "LICENSE"), text);
+    expect(checkSdkPackages(root).map((x) => x.reason)).toEqual([
+      "incorrect MIT text",
+    ]);
+  }
+  writeFileSync(join(dir, "LICENSE"), license);
+  expect(checkSdkPackages(root)).toEqual([]);
+  for (const fields of [
+    { license: undefined },
+    { license: "AGPL-3.0" },
+    { private: true },
+    { dependencies: { a: "1" } },
+    { peerDependencies: { a: "1" } },
+    { optionalDependencies: { a: "1" } },
+    { bundledDependencies: ["a"] },
+    { devDependencies: { "@nech/contracts": "workspace:*" } },
+    { files: ["src"] },
+    { exports: { ".": { types: "./src/operations.ts" } } },
+    { exports: { "./package.json": "./package.json" } },
+    { exports: ["./dist/../src/root.js"] },
+    { bin: "./src/main.ts" },
+  ]) {
+    write(fields);
+    expect(checkSdkPackages(root).map((x) => x.reason)).toEqual([
+      "forbidden " + Object.keys(fields)[0],
+    ]);
+  }
+  const report = await checkLicenses({ repoRoot: root });
+  expect(report.ok ? [] : report.error.failures.map((x) => x.reason)).toEqual([
+    "forbidden bin",
+  ]);
 });

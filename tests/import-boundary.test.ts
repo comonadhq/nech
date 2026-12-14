@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
@@ -8,6 +14,8 @@ import {
   scanClientSourceTreeAst,
   scanDirectoryForEffectReferences,
   scanNextBuildOutputs,
+  scanSdkMitBoundaryAst,
+  scanSdkDistAst,
   scanServerEgressBoundaryAst,
   scanSingleReaderSourcesBoundaryAst,
   type ImportBoundaryReport,
@@ -110,6 +118,13 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       ).toBe(true);
 
       const transitiveRoot = join(dir, "workspace");
+      mkdirSync(transitiveRoot);
+      writeFileSync(
+        join(transitiveRoot, "package.json"),
+        JSON.stringify({
+          workspaces: { packages: ["apps/*", "packages/*", "packages/sdk/*"] },
+        }),
+      );
       mkdirSync(join(transitiveRoot, "packages", "contracts"), {
         recursive: true,
       });
@@ -384,6 +399,138 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
       expect(apiViolations.some((v) => v.includes("bad-hm-sql.ts"))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("[control:b16-sdk-mit-imports] MIT source and distribution stay local", () => {
+  test("follows workspace globs and rejects a package missing from the workspace", () => {
+    const root = mkdtempSync(join(tmpdir(), "sdk-globs-"));
+    try {
+      const dir = join(root, "packages/sdk/example");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "example", dependencies: { effect: "4" } }),
+      );
+      for (const globs of [["packages/*"], ["packages/*", "packages/sdk/*"]]) {
+        writeFileSync(
+          join(root, "package.json"),
+          JSON.stringify({ workspaces: { packages: globs } }),
+        );
+        expect(checkWorkspaceDependencyClosure(root, "example")).toEqual([
+          globs.length === 1
+            ? "example is outside the workspace globs"
+            : "dependency closure example -> effect reaches effect",
+        ]);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  test("rejects nonlocal syntax, paths, symlinks and invalid modules throughout a package", () => {
+    const root = mkdtempSync(join(tmpdir(), "sdk-imports-"));
+    try {
+      const dir = join(root, "packages/sdk/example");
+      for (const part of ["scripts", "src", "tests", "dist"])
+        mkdirSync(join(dir, part), { recursive: true });
+      const write = (name: string, text: string) =>
+        writeFileSync(join(dir, name), text);
+      write("package.json", '{"name":"example"}');
+      write("src/a.ts", 'import "./b";');
+      write("src/b.ts", 'import "node:path";');
+      write("tests/a.test.ts", 'import "bun:test";');
+      write("dist/a.js", 'import "zod";');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([]);
+      expect(scanSdkDistAst(join(dir, "dist"))).toEqual([
+        'a.js: forbidden import "zod"',
+      ]);
+      const cases: readonly [string, string][] = [
+        ['import type { X } from "@nech/contracts"', "@nech/contracts"],
+        ['type T = import("@nech/contracts").X', "@nech/contracts"],
+        ['import x = require("@nech/db")', "@nech/db"],
+        ['import "effect"', "effect"],
+        ['import "zod"', "zod"],
+        [
+          'import "../../../packages/db/src/index"',
+          "../../../packages/db/src/index",
+        ],
+        ['export * from "@nech/domain"', "@nech/domain"],
+        ['export {x} from "external"', "external"],
+        ['import("@nech/auth")', "@nech/auth"],
+        ["import(name)", "non-literal"],
+        ['require("x")', '"x"'],
+        ["require(name)", "non-literal"],
+        ['import.meta.resolve("x")', '"x"'],
+        ['/// <reference path="../../../db/index.ts" />', "reference path"],
+        ['/// <reference types="node" />', "reference types"],
+        ['import "/etc/file"', "/etc/file"],
+        ['import "bun:test"', "bun:test"],
+        ['import "./absent"', "absent"],
+        ["import {", "parse"],
+      ];
+      for (const [code, pattern] of cases) {
+        write("src/b.ts", code);
+        const errors = scanSdkMitBoundaryAst(root);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toContain("src/b.ts");
+        expect(errors[0]).toContain(pattern);
+      }
+      write("src/b.ts", 'import "node:fs"');
+      write("scripts/tool.cjs", 'require("effect")');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([
+        'scripts/tool.cjs: forbidden import "effect"',
+      ]);
+      write("scripts/tool.cjs", "const unusedSdkVariable = 2");
+      const lint = Bun.spawnSync([
+        "bunx",
+        "--no-install",
+        "oxlint",
+        "--deny-warnings",
+        root,
+      ]);
+      expect(lint.exitCode).toBe(1);
+      expect(lint.stdout.toString() + lint.stderr.toString()).toContain(
+        "unusedSdkVariable",
+      );
+      symlinkSync("../../db/src", join(dir, "link"));
+      expect(scanSdkMitBoundaryAst(root)).toEqual(["link: symlink"]);
+      rmSync(join(dir, "link"));
+      symlinkSync("../src", join(dir, "dist/link"));
+      expect(scanSdkMitBoundaryAst(root)).toEqual(["dist/link: symlink"]);
+      rmSync(join(dir, "dist/link"));
+      write("src/b.ts", 'import "../dist/a.js"');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([
+        'dist/a.js: forbidden import "zod"',
+      ]);
+      write("src/b.ts", 'import "node:fs"');
+      write("shared.json", '{"compilerOptions":{"paths":{"x":["../other"]}}}');
+      write("tsconfig.extra.json", '{"extends":"./shared.json"}');
+      expect(scanSdkMitBoundaryAst(root)).toEqual([
+        "shared.json: forbidden paths",
+      ]);
+      for (const [key, value] of Object.entries({
+        paths: { x: ["x"] },
+        extends: "../../tsconfig.json",
+        references: [],
+        files: ["../file"],
+        include: ["../**"],
+        rootDir: "../",
+      })) {
+        write(
+          "tsconfig.extra.json",
+          JSON.stringify(
+            ["paths", "rootDir"].includes(key)
+              ? { compilerOptions: { [key]: value } }
+              : { [key]: value },
+          ),
+        );
+        expect(scanSdkMitBoundaryAst(root)).toEqual([
+          `tsconfig.extra.json: forbidden ${key}`,
+        ]);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

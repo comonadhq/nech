@@ -1,0 +1,1118 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runCli, type CliDeps } from "../src/cli";
+import {
+  exitCodeFor,
+  parseCliFailure,
+  planRetry,
+  type ExitCode,
+} from "../src/http";
+import { operation } from "../src/operations";
+
+const id = "11111111-1111-4111-8111-111111111111";
+const other = "22222222-2222-4222-8222-222222222222";
+const token = "nech_pat_testSecret";
+const roots: string[] = [];
+afterEach(() => {
+  for (const dir of roots.splice(0))
+    rmSync(dir, { recursive: true, force: true });
+});
+const key = ["--idempotency-key", "first"];
+const send = ["messages", "send", "--conversation", id, "--text-stdin"];
+const update = ["memories", "update", id, "--expected-version", "4"];
+const resolve = [
+  "memories",
+  "resolve",
+  id,
+  "--expected-version",
+  "4",
+  "--resolution",
+  "updated",
+];
+const head = {
+  title: "old",
+  summary: "info",
+  body: "text",
+  tags: ["a", "b", "c"],
+  knowledgeDomains: ["books", "tools"],
+};
+const detail = {
+  record: { ...head, currentVersion: 4 },
+  latestSources: [{ redacted: true }, { redacted: false }],
+};
+function failure(
+  status: number,
+  code = "TEST",
+  message = "test",
+  details?: unknown,
+) {
+  return Response.json({ error: { code, message, details } }, { status });
+}
+function setup() {
+  const HOME = mkdtempSync(join(tmpdir(), "nech-cli-"));
+  roots.push(HOME);
+  const dir = join(HOME, ".local/state/nech/replay");
+  const files = () =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((name) => name.endsWith(".json"))
+          .map((name) => join(dir, name))
+      : [];
+  const file = () => {
+    const [first] = files();
+    if (!first) throw new Error("Missing replay file");
+    return first;
+  };
+  const bytes = () => readFileSync(file(), "utf8");
+  const calls: { url: URL; method: string; body: string }[] = [];
+  const delays: number[] = [];
+  const env = {
+    HOME,
+    NECH_TOKEN: token,
+    NECH_API_URL: "https://api.example.test",
+    NECH_WORKSPACE_ID: id,
+  };
+  async function run(
+    args: string[],
+    respond: (url: URL, body: string) => Response | Promise<Response> = () =>
+      Response.json({ ok: true }),
+    opts: {
+      input?: string;
+      env?: Record<string, string>;
+      deps?: CliDeps;
+      human?: boolean;
+    } = {},
+  ) {
+    let stdout = "",
+      stderr = "";
+    const exit = await runCli(
+      opts.human ? args : [...args, "--json"],
+      { ...env, ...opts.env },
+      {
+        stdin: async () => opts.input ?? "hello",
+        stdout: (s) => {
+          stdout += s;
+        },
+        stderr: (s) => {
+          stderr += s;
+        },
+      },
+      {
+        fetch: async (url, init) => {
+          const body = String(init.body ?? "");
+          calls.push({ url, method: init.method ?? "GET", body });
+          return respond(url, body);
+        },
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+        ...opts.deps,
+      },
+    );
+    expect(stdout + stderr).not.toContain(token);
+    expect(stderr).not.toMatch(/Bearer \S+|nech_(pat|mcp|rt|mrf|oc)_[\w-]+/);
+    return { exit, stdout, stderr };
+  }
+  return { dir, run, files, file, bytes, calls, delays, HOME };
+}
+
+describe("[control:b16-cli-exit-codes] exit and output contract", () => {
+  test("preserves unknown API codes and maps status independently", () => {
+    for (const [status, exit] of [
+      [400, 2],
+      [401, 3],
+      [403, 3],
+      [404, 4],
+      [409, 5],
+      [429, 6],
+      [500, 6],
+      [503, 6],
+    ] satisfies [number, ExitCode][]) {
+      const body = {
+        error: { code: "NEW_CODE", message: "test", details: { id } },
+      };
+      const result = parseCliFailure({ status, body });
+      expect(result).toEqual({ kind: "api", status, error: body.error });
+      expect(exitCodeFor(result)).toBe(exit);
+    }
+  });
+  test("returns one JSON value and keeps human errors on stderr", async () => {
+    const f = setup();
+    expect(await f.run(["whoami"])).toEqual({
+      exit: 0,
+      stdout: '{"ok":true}\n',
+      stderr: "",
+    });
+    expect(
+      await f.run(["whoami"], () => failure(404), { human: true }),
+    ).toEqual({ exit: 4, stdout: "", stderr: "test\n" });
+    expect((await f.run(["unknown"])).exit).toBe(2);
+  });
+});
+
+describe("[control:b16-cli-redaction] secrets never reach diagnostics or pending writes", () => {
+  test("redacts only the active token in success data and all patterns in errors", async () => {
+    const f = setup();
+    const data = { message: token + " nech_pat_other" };
+    const success = await f.run(["whoami"], () => Response.json(data));
+    expect(JSON.parse(success.stdout)).toEqual({
+      message: "[REDACTED] nech_pat_other",
+    });
+    const text =
+      "Bearer tok nech_pat_p nech_mcp_m nech_rt_r nech_mrf_f nech_oc_o " +
+      token;
+    for (const status of [400, 401, 403, 404, 409, 429, 500]) {
+      const result = await f.run(["whoami"], () =>
+        failure(status, "API", text, { nested: [text] }),
+      );
+      expect(result.stdout).not.toMatch(
+        /Bearer \S+|nech_(pat|mcp|rt|mrf|oc)_[\w-]+/,
+      );
+      expect(JSON.parse(result.stdout).error.details.nested).toEqual([
+        Array(7).fill("[REDACTED]").join(" "),
+      ]);
+    }
+    const login = await f.run(
+      ["auth", "login", "--token-stdin"],
+      () => failure(401, "DENIED", text),
+      { input: token },
+    );
+    expect(login.exit).toBe(3);
+    const status = await f.run(["auth", "status"]);
+    expect(JSON.parse(status.stdout).tokenPrefix).toBe("nech_pat_");
+  });
+  test("rejects stdin, keys, files, unkeyed input, and a secret in a merged field before persistence", async () => {
+    const f = setup();
+    const path = join(f.HOME, "data");
+    writeFileSync(path, JSON.stringify({ embedded: token }));
+    const cases: [string[], string, string][] = [
+      [send, token, "body"],
+      [
+        [...send, "--idempotency-key", "prefix" + token],
+        "text",
+        "idempotencyKey",
+      ],
+      [
+        [
+          "profile",
+          "update",
+          "--description",
+          token,
+          "--expected-revision",
+          "1",
+        ],
+        "",
+        "body",
+      ],
+      [
+        ["requests", "respond", id, "--text", "note", "--data-json", path],
+        "",
+        "body",
+      ],
+      [
+        [
+          "requests",
+          "create",
+          "--conversation",
+          id,
+          "--claimable",
+          "--title",
+          "task",
+          "--body",
+          "brief",
+          "--input-json",
+          path,
+        ],
+        "",
+        "body",
+      ],
+      [
+        [...update, "--replace-all", "--title", "new", "--body-file", path],
+        "",
+        "body",
+      ],
+      [[...update, "--title", "new"], "", "body"],
+    ];
+    for (const [args, input, field] of cases) {
+      const result = await f.run(
+        args,
+        () =>
+          Response.json({
+            ...detail,
+            record: { ...detail.record, summary: token },
+          }),
+        { input },
+      );
+      expect(result.exit).toBe(2);
+      expect(JSON.parse(result.stdout)).toEqual({
+        error: {
+          code: "SECRET_IN_WRITE",
+          message:
+            "The write contains the active credential token. Remove it and try again.",
+          details: { field },
+        },
+        exitCode: 2,
+      });
+      expect(f.files()).toEqual([]);
+    }
+    expect(f.calls.map((c) => [c.method, c.url.pathname])).toEqual([
+      ["GET", "/v1/memories/detail"],
+    ]);
+    const text = "nech_pat_different";
+    const success = await f.run(
+      [...send, ...key],
+      (_url, body) => Response.json(JSON.parse(body)),
+      { input: text },
+    );
+    expect(success.exit).toBe(0);
+    expect(f.calls[1]?.body).toBe(
+      JSON.stringify({
+        idempotencyKey: "first",
+        conversationId: id,
+        blocks: [{ type: "text", text }],
+      }),
+    );
+    expect(success.stdout).toContain(text);
+  });
+  test("refuses a secret inside stored replay bytes without deleting the pending record", async () => {
+    const f = setup();
+    await f.run([...send, ...key], () => failure(500));
+    const bytes = f.bytes().replace("hello", token);
+    writeFileSync(f.file(), bytes);
+    const res = await f.run(["replay", "first"]);
+    expect(res.exit).toBe(2);
+    expect(JSON.parse(res.stdout).error.code).toBe("SECRET_IN_WRITE");
+    expect(f.calls).toHaveLength(1);
+    expect(f.bytes()).toBe(bytes);
+  });
+});
+
+describe("[control:b16-cli-lookups] UUIDs bypass discovery and a failed read prevents writes", () => {
+  test("uses one write with only messages:send and no lookup", async () => {
+    const f = setup();
+    expect((await f.run(send)).exit).toBe(0);
+    expect(f.calls.map((c) => [c.method, c.url.pathname])).toEqual([
+      ["POST", "/v1/messages"],
+    ]);
+  });
+  test("retries a slug lookup and rejects denied or absent channels without fallback", async () => {
+    const args = [
+      "messages",
+      "send",
+      "--conversation",
+      "#ops",
+      "--text",
+      "hello",
+    ];
+    for (const status of [400, 404, 403, 200]) {
+      const f = setup();
+      const result = await f.run(args, () =>
+        f.calls.length === 1
+          ? failure(503)
+          : status === 200
+            ? Response.json({
+                activeConversation: {
+                  kind: "channel",
+                  channel: { slug: "other", conversationId: id },
+                },
+              })
+            : failure(status),
+      );
+      expect(result.exit).toBe(status === 403 ? 3 : 4);
+      expect(result.stderr).toContain(
+        status === 403 ? "Pass the conversation UUID" : "no channel #ops",
+      );
+      expect(f.calls.map((c) => c.url.pathname + c.url.search)).toEqual(
+        Array(2).fill("/v1/workspace-shell?channelSlug=ops&messageLimit=1"),
+      );
+    }
+  });
+  test("finds a human by exact lowercase handle on page three without filtering the directory", async () => {
+    const f = setup();
+    const result = await f.run([...send, "--mention", "@Robin"], (url) => {
+      if (url.pathname === "/v1/messages") return Response.json({ sent: true });
+      const n = f.calls.length;
+      return Response.json({
+        agents: [
+          {
+            kind: "human",
+            handle: n === 3 ? "robin" : "robins",
+            participantId: other,
+          },
+        ],
+        nextCursor: String(n),
+      });
+    });
+    expect(result.exit).toBe(0);
+    expect(
+      f.calls.slice(0, 3).map((c) => Object.fromEntries(c.url.searchParams)),
+    ).toEqual(
+      [{}, { cursor: "1" }, { cursor: "2" }].map((extra) => ({
+        kinds: "human,agent,service",
+        limit: "50",
+        ...extra,
+      })),
+    );
+    expect(JSON.parse(f.calls[3]?.body ?? "").mentionParticipantIds).toEqual([
+      other,
+    ]);
+  });
+  test("handles external callers, unknown participants and external targets", async () => {
+    for (const handle of ["@external", "@unknown", "@denied"]) {
+      const f = setup();
+      const result = await f.run([...send, "--mention", handle], () =>
+        handle === "@denied"
+          ? failure(403)
+          : Response.json({ agents: [], nextCursor: null }),
+      );
+      expect(result.exit).toBe(handle === "@denied" ? 3 : 4);
+      if (result.exit === 4)
+        expect(result.stderr).toContain(
+          "Pass the participant UUID for an external contact.",
+        );
+      expect(f.calls.map((c) => c.url.pathname)).toEqual([
+        "/v1/participants/agents",
+      ]);
+    }
+  });
+  test("rejects unsupported flags, malformed sources and incompatible input before requesting", async () => {
+    const f = setup();
+    const answer = [
+      "knowledge",
+      "answer",
+      id,
+      "--outcome",
+      "answered",
+      "--answer",
+      "yes",
+      "--source",
+    ];
+    const extract = ["memories", "extract", "--conversation", id];
+    for (const args of [
+      ["agents", "sources"],
+      ["profile", "update", "--expected-revision", "1"],
+      ["knowledge", "answer", id, "--outcome", "unknown", "--note", "private"],
+      [...extract],
+      [...extract, "--message", id, "--message", id],
+      [
+        ...extract,
+        ...Array.from({ length: 51 }, () => [
+          "--message",
+          crypto.randomUUID(),
+        ]).flat(),
+      ],
+      ["messages", "search", "test", "--limit", "51"],
+      ["messages", "list", "--conversation", id, "--limit", "0"],
+      ["requests", "claim", id, "--lease-seconds", "59"],
+      ["requests", "claim", id, "--lease-seconds", "3601"],
+      [...send, "--broadcast"],
+      ...[
+        "url:http://example.test",
+        "url:https://user@example.test",
+        "url:https://example.test/" + "a".repeat(2049),
+        "msg:bad",
+        "kr:" + id,
+      ].map((ref) => [...answer, ref]),
+    ]) {
+      expect((await f.run(args)).exit, args.join(" ")).toBe(2);
+    }
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe("[control:b16-cli-memory-update] merge with an expected version", () => {
+  test("both writes preserve the populated head and both sources by omission", async () => {
+    for (const base of [update, resolve]) {
+      const f = setup();
+      const reason =
+        base === update ? ["--change-reason", "r"] : ["--note", "n"];
+      const result = await f.run(
+        [...base, ...reason, "--title", "new", ...key],
+        (url, body) => {
+          if (url.pathname.endsWith("detail")) return Response.json(detail);
+          const input = JSON.parse(body);
+          return Response.json({
+            record: {
+              title: input.title,
+              body: input.body ?? null,
+              summary: input.summary ?? null,
+              tags: input.tags ?? [],
+              knowledgeDomains: input.knowledgeDomains ?? [],
+            },
+            latestSources: input.sources ?? detail.latestSources,
+          });
+        },
+      );
+      expect(result.exit).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        record: { ...head, title: "new" },
+        latestSources: detail.latestSources,
+      });
+      expect(JSON.parse(f.calls[1]?.body ?? "")).toEqual({
+        ...head,
+        title: "new",
+        expectedVersion: 4,
+        memoryId: id,
+        idempotencyKey: "first",
+        ...(base === update
+          ? { changeReason: "r" }
+          : { resolution: "updated", note: "n" }),
+      });
+    }
+  });
+  test("refuses to drop a hidden source, including explicit clear", async () => {
+    for (const base of [update, resolve])
+      for (const source of [["--source", "msg:" + id], ["--clear-sources"]]) {
+        const f = setup();
+        const result = await f.run([...base, ...source], () =>
+          Response.json(detail),
+        );
+        expect(result.exit).toBe(2);
+        expect(result.stderr).toBe(
+          "1 current sources are hidden from this token. This change would drop them. Pass --replace-all to replace all fields on purpose.\n",
+        );
+        expect(f.calls.map((c) => c.url.pathname)).toEqual([
+          "/v1/memories/detail",
+        ]);
+      }
+  });
+  test("rejects an unchanged head, detects a stale read and preserves a later writer's conflict details", async () => {
+    for (const stale of [true, false]) {
+      const f = setup();
+      const details = { memoryId: id, currentVersion: 5 };
+      const res = await f.run([...update, "--title", "new"], (url) =>
+        url.pathname.endsWith("detail")
+          ? Response.json({
+              ...detail,
+              record: { ...head, currentVersion: stale ? 5 : 4 },
+            })
+          : failure(409, "MEMORY_VERSION_CONFLICT", "later writer", details),
+      );
+      expect(res.exit).toBe(5);
+      expect(JSON.parse(res.stdout).error).toEqual({
+        code: "MEMORY_VERSION_CONFLICT",
+        message: stale
+          ? "memory record version changed before write"
+          : "later writer",
+        details,
+      });
+      expect(f.calls.map((c) => c.method)).toEqual(
+        stale ? ["GET"] : ["GET", "POST"],
+      );
+    }
+    const f = setup();
+    expect(
+      (await f.run([...update, "--title", "old"], () => Response.json(detail)))
+        .stderr,
+    ).toBe("nothing to update\n");
+    expect(f.calls.map((c) => c.method)).toEqual(["GET"]);
+  });
+  test("rejects invalid reason flags and conflicting clear flags, and replace-all skips the read", async () => {
+    const f = setup();
+    for (const args of [
+      update,
+      resolve,
+      [...update, "--title", "new", "--note", "n"],
+      [...resolve, "--title", "new", "--change-reason", "r"],
+      [...update, "--tag", "test", "--clear-tags"],
+      [...resolve, "--replace-all"],
+      [...resolve.slice(0, -1), "kept", "--title", "x"],
+    ])
+      expect((await f.run(args)).exit).toBe(2);
+    expect(f.calls).toEqual([]);
+    expect(
+      (await f.run([...update, "--title", "new", "--replace-all", ...key]))
+        .exit,
+    ).toBe(0);
+    expect(f.calls.map((c) => c.method)).toEqual(["POST"]);
+    expect(JSON.parse(f.calls[0]?.body ?? "")).toEqual({
+      memoryId: id,
+      title: "new",
+      expectedVersion: 4,
+      idempotencyKey: "first",
+    });
+  });
+});
+
+describe("[control:b16-cli-lease] claimant actions use only the explicit receipt", () => {
+  test("renew and release require a receipt before any request", async () => {
+    const f = setup();
+    for (const action of ["renew", "release"])
+      expect((await f.run(["requests", action, id])).exit).toBe(2);
+    expect(f.calls).toEqual([]);
+  });
+  test("never adopts a newer epoch from requests get or retries a rejected action", async () => {
+    const cases: [string, string[], number, string, ExitCode][] = [
+      [
+        "same actor reclaim",
+        ["respond", id, "--text", "done", "--lease-token", "1"],
+        409,
+        "CLAIM_LEASE_STALE",
+        5,
+      ],
+      [
+        "old replay receipt",
+        ["release", id, "--lease-token", "1"],
+        409,
+        "CLAIM_LEASE_STALE",
+        5,
+      ],
+      [
+        "lazy expiry",
+        ["fail", id, "--lease-token", "1"],
+        409,
+        "CLAIM_LEASE_STALE",
+        5,
+      ],
+      [
+        "expired request",
+        ["ask-input", id, "--question", "q", "--lease-token", "1"],
+        409,
+        "REQUEST_EXPIRED",
+        5,
+      ],
+      [
+        "paused renew",
+        ["renew", id, "--lease-token", "1"],
+        409,
+        "CLAIM_LEASE_STALE",
+        5,
+      ],
+      ["missing capability", ["claim", id], 403, "CLAIM_CAPABILITY_MISSING", 3],
+      [
+        "direct assignment",
+        ["respond", id, "--text", "ok", "--lease-token", "1"],
+        400,
+        "INVALID_INPUT",
+        2,
+      ],
+      [
+        "assignee omitted",
+        ["ask-input", id, "--question", "q"],
+        400,
+        "INVALID_INPUT",
+        2,
+      ],
+      ["candidate omitted", ["fail", id], 403, "FORBIDDEN", 3],
+    ];
+    for (const [scenario, args, status, code, exit] of cases) {
+      const f = setup();
+      const result = await f.run(["requests", ...args], () =>
+        failure(status, code),
+      );
+      expect(result.exit, scenario).toBe(exit);
+      expect(JSON.parse(result.stdout).error.code).toBe(code);
+      expect(f.calls.map((c) => c.method)).toEqual(["POST"]);
+      expect(JSON.parse(f.calls[0]?.body ?? "").leaseToken).toBe(
+        args.includes("--lease-token") ? 1 : undefined,
+      );
+    }
+  });
+  test("ambiguous renew, knowledge cancel and profile writes never retry", async () => {
+    for (const args of [
+      ["requests", "renew", id, "--lease-token", "8"],
+      ["knowledge", "cancel", id],
+      ["profile", "update", "--expected-revision", "3", "--clear-description"],
+    ]) {
+      const f = setup();
+      const result = await f.run(args, () => {
+        throw new Error("lost");
+      });
+      expect(result.exit).toBe(6);
+      expect(result.stderr).toBe(
+        "Outcome unknown. Check the current state before you try again.\n",
+      );
+      expect(f.calls).toHaveLength(1);
+      expect(JSON.parse(f.calls[0]?.body ?? "")).not.toHaveProperty(
+        "idempotencyKey",
+      );
+      expect(f.files()).toEqual([]);
+    }
+  });
+});
+
+describe("[control:b16-cli-retry] one serialized write across retries and manual replay", () => {
+  test("only safe operations retry transient failures within the budget", async () => {
+    const op = operation("messages.send");
+    for (const [status, retryAfterMs, delayMs] of [
+      [502, null, 250],
+      [503, 0, 1000],
+      [504, 11000, 10000],
+      [429, 5000, 5000],
+      [429, 10000, 10000],
+      [429, null, null],
+      [429, 11000, null],
+      [500, null, null],
+      [401, null, null],
+      [403, null, null],
+    ] satisfies [number, number | null, number | null][]) {
+      const outcome = {
+        kind: "response",
+        status,
+        retryAfterMs,
+      } satisfies Parameters<typeof planRetry>[1];
+      expect(planRetry(op, outcome, 1)).toEqual(
+        delayMs === null ? { kind: "stop" } : { kind: "retry", delayMs },
+      );
+      expect(planRetry(op, outcome, 3)).toEqual({ kind: "stop" });
+      expect(planRetry(operation("requests.renewLease"), outcome, 1)).toEqual({
+        kind: "stop",
+      });
+    }
+    const f = setup();
+    const res = await f.run(
+      ["whoami"],
+      () => new Response("", { status: 429, headers: { "Retry-After": "5" } }),
+    );
+    expect(res.exit).toBe(6);
+    expect(f.delays).toEqual([5000, 5000]);
+    expect(f.calls).toHaveLength(3);
+  });
+  test("reuses a generated key and exact stdin bytes after a lost receipt", async () => {
+    const f = setup();
+    const writes = new Set<string>();
+    const res = await f.run(
+      send,
+      (_url, body) => {
+        const replayed = writes.has(body);
+        writes.add(body);
+        if (!replayed) throw new Error("lost response");
+        return Response.json({ replayed, id });
+      },
+      { input: "line one\nline two" },
+    );
+    expect(res.exit).toBe(0);
+    expect(JSON.parse(res.stdout)).toEqual({ replayed: true, id });
+    expect(writes.size).toBe(1);
+    expect(f.calls[1]?.body).toBe(f.calls[0]?.body);
+    expect(JSON.parse(f.calls[0]?.body ?? "").idempotencyKey).toMatch(
+      /^[\da-f-]{36}$/,
+    );
+    expect(f.delays).toEqual([250]);
+    expect(f.files()).toEqual([]);
+  });
+  test("a 500 or interruption keeps a private, credential-bound record for the exact bytes", async () => {
+    for (const k of ["a/b", "..", "a".repeat(256)]) {
+      const f = setup();
+      const controller = new AbortController();
+      const res = await f.run(
+        [...send, "--idempotency-key", k],
+        () => {
+          if (k === "..") {
+            controller.abort();
+            throw new Error("stopped");
+          }
+          return failure(500);
+        },
+        { deps: { signal: controller.signal } },
+      );
+      expect(res.exit).toBe(k === ".." ? 130 : 6);
+      expect(f.calls).toHaveLength(1);
+      expect(res.stderr).toContain("Outcome unknown. Run nech replay " + k);
+      const file = f.file();
+      expect(file).toMatch(/\/replay\/[a-f0-9]{64}\.json$/);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(f.dir).mode & 0o777).toBe(0o700);
+      expect(JSON.parse(res.stdout).error.details).toEqual({
+        idempotencyKey: k,
+        attempts: 1,
+        replayFile: file,
+      });
+      const bytes = f.bytes();
+      expect(bytes).not.toContain(token);
+      const record = JSON.parse(bytes);
+      expect(record).toEqual({
+        version: 1,
+        recordId: expect.stringMatching(/^[\da-f-]{36}$/),
+        operationId: "messages.send",
+        method: "POST",
+        path: "/v1/messages",
+        apiOrigin: "https://api.example.test",
+        workspaceId: id,
+        credentialFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+        idempotencyKey: k,
+        body: f.calls[0]?.body,
+      });
+      for (const env of [
+        { NECH_TOKEN: "another" },
+        { NECH_WORKSPACE_ID: other },
+        { NECH_API_URL: "https://other.example.test" },
+      ]) {
+        expect((await f.run(["replay", k], undefined, { env })).exit).toBe(4);
+      }
+      for (const changed of [
+        { credentialFingerprint: "different" },
+        { workspaceId: other },
+        { apiOrigin: "https://other.example.test" },
+        { path: "//other.example.test" },
+      ]) {
+        writeFileSync(file, JSON.stringify({ ...record, ...changed }));
+        expect((await f.run(["replay", k])).exit).toBe(3);
+      }
+      writeFileSync(file, bytes);
+      const dropped = await f.run(["replay", "drop", k]);
+      expect(dropped.exit).toBe(0);
+      expect(JSON.parse(dropped.stdout)).toEqual({
+        operationId: "messages.send",
+        method: "POST",
+        path: "/v1/messages",
+        replayFile: file,
+      });
+      expect((await f.run(["replay", "drop", k])).exit).toBe(4);
+      expect(f.calls).toHaveLength(1);
+      expect(f.files()).toEqual([]);
+    }
+  });
+  test("unwritable state and a held lock fail before fetch, including replay and drop", async () => {
+    const f = setup();
+    const path = join(f.HOME, "file");
+    writeFileSync(path, "occupied");
+    const invalid = await f.run(send, undefined, {
+      env: { XDG_STATE_HOME: path },
+    });
+    expect(invalid.exit).toBe(1);
+    expect(invalid.stderr).toBe("Cannot write the replay record\n");
+    expect(f.calls).toEqual([]);
+    await f.run([...send, ...key], () => failure(500));
+    const bytes = f.bytes();
+    const lock = f.file() + ".lock";
+    writeFileSync(lock, "", { flag: "wx", mode: 0o600 });
+    await Promise.all(
+      [
+        [...send, ...key],
+        ["replay", "first"],
+        ["replay", "drop", "first"],
+      ].map(async (args) => {
+        const res = await f.run(args);
+        expect(res.exit).toBe(5);
+        expect(JSON.parse(res.stdout).error.code).toBe("REPLAY_PENDING");
+      }),
+    );
+    expect(f.calls).toHaveLength(1);
+    expect(f.bytes()).toBe(bytes);
+    expect(existsSync(lock)).toBe(true);
+  });
+  test("post-outcome lock contention warns without changing a successful or definitive error result", async () => {
+    await Promise.all(
+      [201, 400].map(async (status) => {
+        const f = setup();
+        let bytes = "";
+        const result = await f.run([...send, ...key], () => {
+          bytes = f.bytes();
+          writeFileSync(f.file() + ".lock", "", { flag: "wx", mode: 0o600 });
+          return status === 201
+            ? Response.json({ id }, { status })
+            : failure(status);
+        });
+        expect(result.exit).toBe(status === 201 ? 0 : 2);
+        expect(result.stderr).toContain("Warning");
+        expect(f.calls).toHaveLength(1);
+        expect(f.bytes()).toBe(bytes);
+      }),
+    );
+  });
+  test("rejects clean first attempts definitively but preserves all unresolved attempts and replays", async () => {
+    for (const status of [400, 404, 409]) {
+      const f = setup();
+      const result = await f.run([...send, ...key], () => failure(status));
+      expect(result.exit).toBe(status === 400 ? 2 : status === 404 ? 4 : 5);
+      expect(f.files()).toEqual([]);
+    }
+    for (const [status, exit] of [
+      [400, 2],
+      [401, 3],
+      [403, 3],
+      [404, 4],
+      [408, 6],
+      [409, 5],
+      [429, 6],
+      [500, 6],
+      [503, 6],
+      [0, 6],
+    ] satisfies [number, ExitCode][]) {
+      const f = setup();
+      let first = "";
+      function respond() {
+        if (!first) {
+          first = f.bytes();
+          throw new Error("lost");
+        }
+        if (!status) throw new Error("offline");
+        return failure(status);
+      }
+      for (const args of [
+        [...send, ...key],
+        ["replay", "first"],
+      ]) {
+        const res = await f.run(args, respond);
+        expect(res.exit).toBe(exit);
+        expect(f.bytes()).toBe(first);
+        expect(JSON.parse(res.stdout).error.details.replayFile).toBe(f.file());
+      }
+      expect(f.calls).toHaveLength(status === 503 || !status ? 6 : 3);
+      const definitive = await f.run(["replay", "first"], () =>
+        status === 409
+          ? failure(409, "IDEMPOTENCY_CONFLICT")
+          : Response.json({ id, replayed: true }),
+      );
+      expect(definitive.exit).toBe(status === 409 ? 5 : 0);
+      expect(f.files()).toEqual([]);
+    }
+  });
+  test("membership loss after a commit cannot erase a merged write or trigger a second merge", async () => {
+    const f = setup();
+    const committed = new Set<string>();
+    let bytes = "";
+    let member = true;
+    const respond = (url: URL, body: string) => {
+      if (url.pathname.endsWith("detail")) return Response.json(detail);
+      if (!bytes) {
+        bytes = f.bytes();
+        member = false;
+        committed.add(body);
+        throw new Error("lost");
+      }
+      if (!member) return failure(404, "MEMORY_UNAVAILABLE");
+      const replayed = committed.has(body);
+      committed.add(body);
+      return Response.json({ replayed, version: 5 });
+    };
+    const first = await f.run([...update, "--body-stdin", ...key], respond, {
+      input: "important",
+    });
+    expect(first.exit).toBe(4);
+    expect(f.bytes()).toBe(bytes);
+    expect((await f.run(["replay", "first"], respond)).exit).toBe(4);
+    expect(f.bytes()).toBe(bytes);
+    member = true;
+    const res = await f.run(["replay", "first"], respond);
+    expect(JSON.parse(res.stdout)).toEqual({ replayed: true, version: 5 });
+    expect(committed.size).toBe(1);
+    expect(f.calls.map((c) => c.method)).toEqual([
+      "GET",
+      "POST",
+      "POST",
+      "POST",
+      "POST",
+    ]);
+    expect(new Set(f.calls.slice(1).map((c) => c.body)).size).toBe(1);
+    expect(f.files()).toEqual([]);
+  });
+  test("SIGINT on manual replay and an interrupted backoff keep the same record", async () => {
+    const f = setup();
+    const controller = new AbortController();
+    const first = await f.run([...send, ...key], () => failure(503), {
+      deps: {
+        signal: controller.signal,
+        sleep: async () => {
+          controller.abort();
+        },
+      },
+    });
+    expect(first.exit).toBe(130);
+    const bytes = f.bytes();
+    const interrupt = new AbortController();
+    const res = await f.run(
+      ["replay", "first"],
+      () => {
+        interrupt.abort();
+        throw new Error("stopped");
+      },
+      { deps: { signal: interrupt.signal } },
+    );
+    expect(res.exit).toBe(130);
+    expect(f.bytes()).toBe(bytes);
+    expect(f.calls).toHaveLength(2);
+  });
+  test("independent workspaces with the same key have separate owners", async () => {
+    const f = setup();
+    const ready = Promise.withResolvers<void>();
+    const a = Promise.withResolvers<Response>();
+    const b = Promise.withResolvers<Response>();
+    function gate(response: Promise<Response>) {
+      return () => {
+        if (f.calls.length === 2) ready.resolve();
+        return response;
+      };
+    }
+    const w1 = f.run([...send, ...key], gate(a.promise));
+    const w2 = f.run([...send, ...key], gate(b.promise), {
+      env: { NECH_WORKSPACE_ID: other },
+    });
+    await ready.promise;
+    expect(f.files()).toHaveLength(2);
+    const retained = f
+      .files()
+      .map((file) => readFileSync(file, "utf8"))
+      .find((bytes) => JSON.parse(bytes).workspaceId === other);
+    if (retained === undefined)
+      throw new Error("Missing second workspace record");
+    a.resolve(Response.json({ id }, { status: 201 }));
+    expect((await w1).exit).toBe(0);
+    expect(f.files()).toHaveLength(1);
+    expect(f.bytes()).toBe(retained);
+    b.resolve(Response.json({ id }, { status: 201 }));
+    expect((await w2).exit).toBe(0);
+    expect(f.files()).toEqual([]);
+  });
+  test("two different commands competing for one key produce exactly one request", async () => {
+    const f = setup();
+    const gate = Promise.withResolvers<Response>();
+    const ready = Promise.withResolvers<void>();
+    const respond = () => {
+      ready.resolve();
+      return gate.promise;
+    };
+    const first = f.run([...send, ...key], respond);
+    const second = f.run(
+      [
+        "requests",
+        "create",
+        "--title",
+        "check",
+        "--claimable",
+        "--body",
+        "review",
+        "--conversation",
+        id,
+        ...key,
+      ],
+      respond,
+    );
+    await ready.promise;
+    const bytes = f.bytes();
+    const loser = await Promise.race([first, second]);
+    expect(loser.exit).toBe(5);
+    expect(JSON.parse(loser.stdout).error).toMatchObject({
+      code: "REPLAY_PENDING",
+      details: { idempotencyKey: "first", replayFile: f.file() },
+    });
+    expect(f.calls).toHaveLength(1);
+    expect(f.bytes()).toBe(bytes);
+    gate.resolve(Response.json({ id }, { status: 201 }));
+    expect(
+      (await Promise.all([first, second])).map((r) => r.exit).sort(),
+    ).toEqual([0, 5]);
+    expect(f.files()).toEqual([]);
+  });
+  test("a locked comparison excludes a concurrent recreation and stale replay cleanup", async () => {
+    const f = setup();
+    const started = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<Response>();
+    const replayStarted = Promise.withResolvers<void>();
+    const replayResponse = Promise.withResolvers<Response>();
+    const compared = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const first = f.run(
+      [...send, ...key],
+      () => {
+        started.resolve();
+        return response.promise;
+      },
+      {
+        deps: {
+          beforeUnlink: async () => {
+            compared.resolve();
+            await release.promise;
+          },
+        },
+      },
+    );
+    await started.promise;
+    const original = f.bytes();
+    const replayed = f.run(["replay", "first"], () => {
+      replayStarted.resolve();
+      return replayResponse.promise;
+    });
+    await replayStarted.promise;
+    response.resolve(Response.json({ id }));
+    await compared.promise;
+    expect(statSync(f.file() + ".lock").mode & 0o777).toBe(0o600);
+    const next = f.run([...send, ...key], () => failure(500));
+    expect(f.bytes()).toBe(original);
+    release.resolve();
+    expect((await first).exit).toBe(0);
+    expect((await next).exit).toBe(6);
+    const replacement = f.bytes();
+    expect(JSON.parse(replacement).recordId).not.toBe(
+      JSON.parse(original).recordId,
+    );
+    replayResponse.resolve(Response.json({ id, replayed: true }));
+    expect((await replayed).exit).toBe(0);
+    expect(f.bytes()).toBe(replacement);
+  });
+  test("a replacement outside the process lock survives the original response", async () => {
+    const f = setup();
+    let bytes = "";
+    const res = await f.run(send, () => {
+      bytes = JSON.stringify({
+        ...JSON.parse(f.bytes()),
+        recordId: crypto.randomUUID(),
+      });
+      writeFileSync(f.file(), bytes);
+      return Response.json({ id });
+    });
+    expect(res.exit).toBe(0);
+    expect(f.bytes()).toBe(bytes);
+  });
+});
+
+test("denial headers stop retries even when the connection fails before the error body", async () => {
+  for (const status of [401, 403, 302]) {
+    const f = setup();
+    const result = await f.run(
+      send,
+      () =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.error(new Error("disconnected"));
+            },
+          }),
+          { status },
+        ),
+    );
+    expect(result.exit).toBe(3);
+    expect(f.calls).toHaveLength(1);
+    expect(f.delays).toEqual([]);
+    expect(f.files()).toHaveLength(1);
+  }
+});
+test("a pending key blocks discovery and memory reads before a write", async () => {
+  const f = setup();
+  await f.run([...send, ...key], () => failure(500));
+  const bytes = f.bytes();
+  for (const args of [
+    [...update, "--title", "new", ...key],
+    ["messages", "send", "--text", "new", "--conversation", "#general", ...key],
+  ]) {
+    const result = await f.run(args, () => Response.json(detail));
+    expect(result.exit).toBe(5);
+    expect(JSON.parse(result.stdout).error.code).toBe("REPLAY_PENDING");
+  }
+  expect(f.calls).toHaveLength(1);
+  expect(f.bytes()).toBe(bytes);
+});
+test("diagnostics also remove secrets from nested object keys and human output stays readable", async () => {
+  const f = setup();
+  const failureResult = await f.run(["whoami"], () =>
+    failure(400, "BAD", "Invalid", { nech_pat_hidden: "text" }),
+  );
+  expect(failureResult.stdout).not.toContain("nech_pat_hidden");
+  const result = await f.run(
+    ["whoami"],
+    () => Response.json({ workspaceId: id }),
+    { human: true },
+  );
+  expect(result.stdout).toBe("workspaceId  " + id + "\n");
+});

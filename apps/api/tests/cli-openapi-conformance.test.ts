@@ -1,0 +1,96 @@
+import { expect, test } from "bun:test";
+import { isRecord } from "@nech/runtime";
+import { CLI_OPERATIONS } from "../../../packages/sdk/cli/src/operations";
+import { buildOpenApiDocument } from "../src/openapi";
+import { createAppRouter, listProjectedDoors } from "../src/router";
+
+function object(value: unknown) {
+  if (!isRecord(value)) throw new Error("Expected an OpenAPI object");
+  return value;
+}
+function variants(
+  schema: unknown,
+): readonly Readonly<Record<string, unknown>>[] {
+  const root = object(schema);
+  const union = root.anyOf ?? root.oneOf;
+  return Array.isArray(union) ? union.flatMap(variants) : [root];
+}
+function includesPointer(schema: unknown, path: readonly string[]): boolean {
+  const [key, ...rest] = path;
+  if (!key) return true;
+  return variants(schema).some((branch) => {
+    const next =
+      key === "*"
+        ? branch.items
+        : isRecord(branch.properties)
+          ? branch.properties[key]
+          : undefined;
+    return next !== undefined && includesPointer(next, rest);
+  });
+}
+function jsonSchema(contentOwner: unknown) {
+  return object(object(object(contentOwner).content)["application/json"])
+    .schema;
+}
+
+test("[control:b16-cli-openapi] every operation conforms to the door, including nested reads", () => {
+  const { paths } = buildOpenApiDocument(listProjectedDoors(createAppRouter()));
+  expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(
+    CLI_OPERATIONS.length,
+  );
+  for (const op of CLI_OPERATIONS) {
+    const route = object(paths[op.path]?.[op.method.toLowerCase()]);
+    expect(route.operationId).toBe(op.id);
+    const fields = new Set<string>();
+    const required = new Set<string>();
+    if (op.method === "POST") {
+      const branches = variants(jsonSchema(route.requestBody));
+      for (const branch of branches) {
+        for (const k of Object.keys(object(branch.properties))) fields.add(k);
+        if (Array.isArray(branch.required))
+          for (const k of branch.required) {
+            if (typeof k !== "string")
+              throw new Error("Invalid required field");
+            expect(op.inputFields, op.id).toContain(k);
+            if (
+              branches.every(
+                (b) => Array.isArray(b.required) && b.required.includes(k),
+              )
+            )
+              required.add(k);
+          }
+      }
+    } else if (Array.isArray(route.parameters)) {
+      for (const param of route.parameters) {
+        if (
+          isRecord(param) &&
+          param.in === "query" &&
+          typeof param.name === "string"
+        ) {
+          fields.add(param.name);
+          if (param.required) required.add(param.name);
+        }
+      }
+    }
+    expect(
+      op.inputFields.filter((f) => !fields.has(f)),
+      op.id,
+    ).toEqual([]);
+    expect([...required].sort(), op.id).toEqual(
+      [...op.requiredInputFields].sort(),
+    );
+    expect([...required].every((k) => op.inputFields.includes(k))).toBe(true);
+    expect(fields.has("idempotencyKey")).toBe(op.idempotencyKey);
+    const responses = object(route.responses);
+    for (const pointer of op.readsOutputFields) {
+      expect(pointer.startsWith("/")).toBe(true);
+      expect(
+        includesPointer(
+          jsonSchema(responses["201"] ?? responses["200"]),
+          pointer.slice(1).split("/"),
+        ),
+        op.id + pointer,
+      ).toBe(true);
+    }
+  }
+});

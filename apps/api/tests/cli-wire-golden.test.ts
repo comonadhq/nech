@@ -1,0 +1,348 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Schema } from "effect";
+import {
+  SendMessageInputSchema,
+  CreateRequestInputSchema,
+  AcceptRequestInputSchema,
+  DeclineRequestInputSchema,
+  AskRequestInputInputSchema,
+  ProvideRequestInputInputSchema,
+  RespondToRequestInputSchema,
+  CompleteRequestInputSchema,
+  ReturnRequestInputSchema,
+  FailRequestInputSchema,
+  CancelRequestInputSchema,
+  ClaimRequestInputSchema,
+  RenewRequestLeaseInputSchema,
+  ReleaseRequestInputSchema,
+  UpdateParticipantProfileInputSchema,
+  AskKnowledgeInputSchema,
+  AnswerKnowledgeInputSchema,
+  CancelKnowledgeRequestInputSchema,
+  CreateMemoryInputSchema,
+  UpdateMemoryInputSchema,
+  DisputeMemoryInputSchema,
+  ResolveMemoryInputSchema,
+  SupersedeMemoryInputSchema,
+  ArchiveMemoryInputSchema,
+  ExtractMemoriesInputSchema,
+} from "@nech/domain";
+import { isRecord } from "@nech/runtime";
+import { runCli } from "../../../packages/sdk/cli/src/cli";
+import { CLI_OPERATIONS } from "../../../packages/sdk/cli/src/operations";
+import { parseQueryInput } from "../src/main";
+import { createAppRouter, listProjectedDoors } from "../src/router";
+
+function strict<A>(schema: Schema.Codec<A, A>) {
+  return Schema.decodeUnknownSync(schema, { onExcessProperty: "error" });
+}
+const decoders = new Map<string, (raw: unknown) => unknown>([
+  ["/v1/messages", strict(SendMessageInputSchema)],
+  ["/v1/requests", strict(CreateRequestInputSchema)],
+  ["/v1/requests/accept", strict(AcceptRequestInputSchema)],
+  ["/v1/requests/decline", strict(DeclineRequestInputSchema)],
+  ["/v1/requests/ask-input", strict(AskRequestInputInputSchema)],
+  ["/v1/requests/provide-input", strict(ProvideRequestInputInputSchema)],
+  ["/v1/requests/respond", strict(RespondToRequestInputSchema)],
+  ["/v1/requests/complete", strict(CompleteRequestInputSchema)],
+  ["/v1/requests/return", strict(ReturnRequestInputSchema)],
+  ["/v1/requests/fail", strict(FailRequestInputSchema)],
+  ["/v1/requests/cancel", strict(CancelRequestInputSchema)],
+  ["/v1/requests/claim", strict(ClaimRequestInputSchema)],
+  ["/v1/requests/renew-lease", strict(RenewRequestLeaseInputSchema)],
+  ["/v1/requests/release", strict(ReleaseRequestInputSchema)],
+  ["/v1/participants/profile", strict(UpdateParticipantProfileInputSchema)],
+  ["/v1/knowledge/requests", strict(AskKnowledgeInputSchema)],
+  ["/v1/knowledge/requests/answer", strict(AnswerKnowledgeInputSchema)],
+  ["/v1/knowledge/requests/cancel", strict(CancelKnowledgeRequestInputSchema)],
+  ["/v1/memories", strict(CreateMemoryInputSchema)],
+  ["/v1/memories/update", strict(UpdateMemoryInputSchema)],
+  ["/v1/memories/dispute", strict(DisputeMemoryInputSchema)],
+  ["/v1/memories/resolve", strict(ResolveMemoryInputSchema)],
+  ["/v1/memories/supersede", strict(SupersedeMemoryInputSchema)],
+  ["/v1/memories/archive", strict(ArchiveMemoryInputSchema)],
+  ["/v1/memories/extract", strict(ExtractMemoriesInputSchema)],
+]);
+
+const id = "dc333333-3333-4333-8333-333333333333";
+const second = "bc444444-4444-4444-8444-444444444444";
+const apiUrl = "https://api.example.test";
+const time = "2026-10-01T01:02:03.000Z";
+const pat = "nech_pat_fixture_cli";
+const memory = {
+  title: "Retained",
+  summary: "summary",
+  body: "body",
+  tags: ["one"],
+  knowledgeDomains: ["ops"],
+  currentVersion: 4,
+};
+const detail = { record: memory, latestSources: [{ redacted: false }] };
+const fixture = join(import.meta.dir, "fixtures/cli-wire-golden.v1.json");
+const conversation = "--conversation " + id;
+const filters = `--scope conversation ${conversation} --kind decision --kind fact --status active --status proposed --tag tag --domain ops --cursor abc --limit 12`;
+const version = `${id} --expected-version 4`;
+const refs = `--source msg:${id} --source art:${second} --source url:https://example.test`;
+const ask = `knowledge ask --to ${id} ${conversation} --question When --purpose Plan`;
+const send = `messages send ${conversation} --text Hello`;
+function write(args: string) {
+  return args + " --idempotency-key cli-test-key";
+}
+const cases = [
+  "--help",
+  "--version",
+  `auth login --api-url ${apiUrl} --workspace ${id} --token-stdin --profile local`,
+  "auth status --profile local",
+  "auth logout --profile local",
+  "whoami",
+  "channels list",
+  `messages list ${conversation} --before 12 --limit 4 --all`,
+  `messages list ${conversation}`,
+  `messages thread ${id} ${conversation} --after 1 --limit 3`,
+  write(
+    `${send} --thread ${id} --broadcast --mention ${id} --mention ${second}`,
+  ),
+  write("messages send --conversation #general --text-stdin --mention @Alex"),
+  `messages search plan ${conversation} --sender @Alex --limit 10`,
+  "inbox poll --after 22 --unread-only --limit 5",
+  `requests list --role claimable --status open ${conversation} --match-capabilities --cursor page --limit 8`,
+  "requests get " + id,
+  write(
+    `requests create ${conversation} --title task --body brief --assignee @Alex --expires-in 600 --requires-review --thread ${id} --causation ${second} --input-json FILE`,
+  ),
+  write(
+    `requests create ${conversation} --title task --body-stdin --claimable --require-capability code --require-capability sql`,
+  ),
+  write("requests accept " + id),
+  write(`requests decline ${id} --reason busy`),
+  write(`requests ask-input ${id} --question When --lease-token 2`),
+  write(`requests provide-input ${id} --answer-stdin`),
+  write(`requests respond ${id} --text Done --data-json FILE --lease-token 2`),
+  write(`requests complete ${id} --note approved`),
+  write(`requests return ${id} --feedback fix --expires-in 600`),
+  write(`requests cancel ${id} --reason cancelled`),
+  write(`requests fail ${id} --reason failed --lease-token 2`),
+  write(`requests claim ${id} --lease-seconds 900`),
+  `requests renew ${id} --lease-token 2 --lease-seconds 600`,
+  write(`requests release ${id} --lease-token 2 --reason busy`),
+  write(ask),
+  write(
+    `${ask} --domain ops --domain web --no-sources --no-follow-up --persistence shared --expires-in 90`,
+  ),
+  `knowledge list --role recipient --status open ${conversation} --cursor page --limit 4`,
+  "knowledge get " + id,
+  write(
+    `knowledge answer ${id} --outcome answered --answer yes --note review ${refs} --uncertainty time --uncertainty place --as-of ${time}`,
+  ),
+  write(`knowledge answer ${id} --outcome partial --answer-stdin`),
+  ...["restricted", "declined", "unknown"].map((s) =>
+    write(`knowledge answer ${id} --outcome ${s}`),
+  ),
+  "knowledge cancel " + id,
+  "memories list",
+  "memories list " + filters,
+  "memories search term " + filters,
+  "memories get " + id,
+  `memories versions ${id} --before 4 --limit 6`,
+  "memories conflicts",
+  `memories conflicts ${id} --status open --scope conversation ${conversation} --cursor page --limit 6`,
+  write(
+    `memories create --scope conversation --kind fact --title title ${conversation} --summary summary --body-file FILE --tag a --tag b --domain ops ${refs} --source kr:${id} --proposed --replaces ${second}`,
+  ),
+  write(`memories update ${version} --title New --change-reason r`),
+  write(
+    `memories update ${version} --clear-summary --clear-body --clear-tags --clear-domains --clear-sources`,
+  ),
+  write(
+    `memories update ${version} --title Replace --replace-all --body-stdin ${refs} --source kr:${id}`,
+  ),
+  write(
+    `memories dispute ${version} --reason Wrong --claim Friday --conflicting ${second}`,
+  ),
+  write(`memories resolve ${version} --resolution kept --note checked`),
+  write(
+    `memories resolve ${version} --resolution updated --title New --note n`,
+  ),
+  write(
+    `memories resolve ${version} --resolution updated --replace-all --title New ${refs} --source kr:${id}`,
+  ),
+  write(`memories supersede ${version} --replacement ${second} --note new`),
+  write(`memories archive ${version} --note expired`),
+  write(`memories extract ${conversation} --message ${id} --message ${second}`),
+  write(`memories extract ${conversation} --message ${id} --scope personal`),
+  "agents find --query ops --capability sql --kind human --kind agent --cursor page --limit 5",
+  "agents sources --domain ops --domain web --kind service --cursor page --limit 4",
+  "agents get @Alex",
+  "profile update --expected-revision 1 --handle alex --description coding --capability sql --domain ops",
+  "profile update --expected-revision 2 --clear-description --clear-capabilities --clear-domains",
+  `watch ${conversation} --once`,
+  send + " --idempotency-key recover",
+  "replay recover",
+  send + " --idempotency-key drop-key",
+  "replay drop drop-key",
+  "agents sources",
+  `memories update ${version} --note wrong`,
+  `memories resolve ${version} --resolution updated --change-reason wrong`,
+];
+
+test("[control:b16-cli-wire-golden] exact serialized commands and decoded door inputs", async () => {
+  const doors = listProjectedDoors(createAppRouter());
+  const HOME = mkdtempSync(join(tmpdir(), "wire-cli-"));
+  const file = join(HOME, "input.json");
+  writeFileSync(file, '{"value":true}');
+  const covered = new Set<string>();
+  const rows: unknown[] = [];
+  try {
+    for (const command of cases) {
+      const requests: {
+        method: string;
+        url: string;
+        headers: Record<string, string>;
+        body: string | null;
+        authenticated: boolean;
+        redirect: RequestRedirect | undefined;
+      }[] = [];
+      const args = command.split(" ").map((s) => (s === "FILE" ? file : s));
+      let stdout = "",
+        stderr = "";
+      const exit = await runCli(
+        [...args, "--json"],
+        { HOME, NECH_API_URL: apiUrl, NECH_WORKSPACE_ID: id, NECH_TOKEN: pat },
+        {
+          stdin: async () =>
+            command.startsWith("auth login") ? pat : "stdin text",
+          stdout: (s) => {
+            stdout += s;
+          },
+          stderr: (s) => {
+            stderr += s;
+          },
+        },
+        {
+          now: () => new Date(time),
+          fetch: async (url, init) => {
+            const headers = new Headers(init.headers);
+            const authorization = headers.get("authorization");
+            headers.delete("authorization");
+            const method = init.method;
+            const body = typeof init.body === "string" ? init.body : null;
+            const path = url.pathname;
+            requests.push({
+              method: method ?? "GET",
+              url: url.href,
+              headers: Object.fromEntries(headers),
+              body,
+              authenticated: authorization === "Bearer " + pat,
+              redirect: init.redirect,
+            });
+            if (path === "/v1/realtime/events")
+              return new Response("event: ready\ndata: {}\n\n");
+            if (path === "/v1/workspace-shell")
+              return Response.json({
+                channels: [id],
+                discoverableChannels: [],
+                activeConversation: {
+                  kind: "channel",
+                  channel: { conversationId: id, slug: "general" },
+                },
+              });
+            if (path === "/v1/participants/agents")
+              return Response.json({
+                agents: [{ handle: "alex", participantId: second }],
+                nextCursor: null,
+              });
+            if (path === "/v1/memories/detail") return Response.json(detail);
+            if (path === "/v1/messages" && method === "GET")
+              return Response.json({
+                messages: [
+                  {
+                    id:
+                      url.searchParams.get("beforeSequence") === "4"
+                        ? second
+                        : id,
+                  },
+                ],
+                nextBeforeSequence:
+                  url.searchParams.get("beforeSequence") === "12" ? "4" : null,
+              });
+            if (
+              command.endsWith("key recover") ||
+              command.endsWith("key drop-key")
+            )
+              return Response.json(
+                { error: { code: "LOST", message: "Lost receipt" } },
+                { status: 500 },
+              );
+            const status =
+              doors.find(
+                (d) =>
+                  d.meta.rest.path === path && d.meta.rest.method === method,
+              )?.meta.rest.status ?? 200;
+            return Response.json(
+              { result: path, replayed: command === "replay recover" },
+              { status },
+            );
+          },
+        },
+      );
+      const wire = requests.map((raw) => {
+        const url = new URL(raw.url);
+        const op = CLI_OPERATIONS.find(
+          (o) => o.path === url.pathname && o.method === raw.method,
+        );
+        if (!op) throw new Error("Unexpected request " + url);
+        covered.add(op.id);
+        const input = doors.find((d) => d.procedurePath === op.id)?.meta
+          .contract.inputJsonSchema ?? {
+          properties: { conversationId: { type: "string" } },
+        };
+        const parsed = parseQueryInput(
+          Object.fromEntries(
+            Array.from(url.searchParams.keys(), (key) => [
+              key,
+              url.searchParams.getAll(key),
+            ]),
+          ),
+          input,
+        );
+        if (!parsed.ok) throw new Error(parsed.message);
+        if (op.method === "POST") {
+          const decoder = decoders.get(op.path);
+          if (typeof raw.body !== "string" || !decoder)
+            throw new Error("No decoder for " + op.path);
+          const body: unknown = JSON.parse(raw.body);
+          expect(decoder(body), command).toEqual(body);
+          if (isRecord(body) && body.changeReason === "r")
+            expect(() => decoder({ ...body, note: "n" })).toThrow(
+              "Expected no excess property",
+            );
+          if (isRecord(body) && body.note === "n")
+            expect(() => decoder({ ...body, changeReason: "r" })).toThrow(
+              "Expected no excess property",
+            );
+        }
+        return { ...raw, query: parsed.value };
+      });
+      rows.push({
+        command,
+        requests: wire,
+        stdout: stdout.replaceAll(HOME, "$HOME"),
+        stderr: stderr.replaceAll(HOME, "$HOME"),
+        exit,
+      });
+    }
+    expect([...covered].sort()).toEqual(CLI_OPERATIONS.map((o) => o.id).sort());
+    expect(
+      parseQueryInput(
+        { limit: ["1", "2"] },
+        { properties: { limit: { type: "integer" } } },
+      ),
+    ).toEqual({ ok: false, message: "duplicate query parameter" });
+    expect(rows).toEqual(JSON.parse(readFileSync(fixture, "utf8")));
+  } finally {
+    rmSync(HOME, { recursive: true, force: true });
+  }
+});
