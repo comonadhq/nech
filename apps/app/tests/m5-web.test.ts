@@ -58,6 +58,7 @@ import * as handoffList from "../src/app/api/workspaces/[workspaceSlug]/handoffs
 import config from "../next.config";
 import * as shell from "../src/lib/workspace-shell";
 import {
+  createWorkspaceReadController,
   createWorkspaceWriteState,
   syncWorkspaceReadPath,
   useWorkspaceChrome,
@@ -2230,4 +2231,41 @@ test("feed history closes gap races when head advances during loadOlder, loadOld
   expect(ctrlC.getState().error).toBe("");
   expect(ctrlC.getState().history.anchorHeadCursor).toBe("72");
   expect(ctrlC.getState().history.items.some((r) => r.seq === 71)).toBe(true);
+});
+
+test("workspace read controller keeps the active detail when an earlier mutation callback triggers reload after switching rows", async () => {
+  const fetched: string[] = [];
+  const controller = createWorkspaceReadController<string>({
+    initialPath: "/api/workspaces/acme/knowledge/q1",
+    read: async (path) => {
+      fetched.push(path);
+      return { ok: true, data: `detail:${path}` };
+    },
+  });
+
+  await controller.load();
+  expect(controller.getState().result?.data).toBe(
+    "detail:/api/workspaces/acme/knowledge/q1",
+  );
+  const capturedReloadFromQ1 = controller.load;
+
+  controller.setPath("/api/workspaces/acme/knowledge/q2");
+  expect(controller.getState().result).toBeNull();
+  await controller.load();
+  expect(controller.getState().result?.data).toBe(
+    "detail:/api/workspaces/acme/knowledge/q2",
+  );
+
+  await capturedReloadFromQ1();
+  expect(controller.getState().activePath).toBe(
+    "/api/workspaces/acme/knowledge/q2",
+  );
+  expect(controller.getState().result?.data).toBe(
+    "detail:/api/workspaces/acme/knowledge/q2",
+  );
+  expect(fetched).toEqual([
+    "/api/workspaces/acme/knowledge/q1",
+    "/api/workspaces/acme/knowledge/q2",
+    "/api/workspaces/acme/knowledge/q2",
+  ]);
 });

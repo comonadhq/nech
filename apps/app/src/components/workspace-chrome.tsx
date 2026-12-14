@@ -1013,48 +1013,102 @@ export function syncWorkspaceReadPath<T>(
   return { activePath: nextPath, result: null };
 }
 
+export type WorkspaceReadFetchResult<T> =
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly status: number; readonly message: string };
+
+export interface WorkspaceReadController<T> {
+  readonly getState: () => WorkspaceReadState<T>;
+  readonly setPath: (nextPath: string | null) => WorkspaceReadState<T>;
+  readonly load: () => Promise<WorkspaceReadFetchResult<T> | undefined>;
+  readonly cancel: () => void;
+}
+
+export function createWorkspaceReadController<T>(options: {
+  readonly initialPath: string | null;
+  readonly read: (
+    path: string,
+    signal: AbortSignal,
+  ) => Promise<WorkspaceReadFetchResult<T>>;
+  readonly onChange?: (state: WorkspaceReadState<T>) => void;
+}): WorkspaceReadController<T> {
+  const guard = createLatestRequestGuard();
+  let state: WorkspaceReadState<T> = {
+    activePath: options.initialPath,
+    result: null,
+  };
+  return {
+    getState: () => state,
+    cancel: () => guard.cancel(),
+    setPath: (nextPath: string | null) => {
+      const next = syncWorkspaceReadPath(state, nextPath);
+      if (next === state) return state;
+      guard.cancel();
+      state = next;
+      return state;
+    },
+    load: async () => {
+      const targetPath = state.activePath;
+      if (!targetPath) return undefined;
+      const ticket = guard.begin();
+      const result = await options.read(targetPath, ticket.signal);
+      if (!ticket.isLatest() || state.activePath !== targetPath) {
+        return undefined;
+      }
+      state = {
+        activePath: targetPath,
+        result: result.ok
+          ? { path: targetPath, data: result.data, error: "", status: 200 }
+          : {
+              path: targetPath,
+              data: null,
+              error: result.message,
+              status: result.status,
+            },
+      };
+      options.onChange?.(state);
+      return result;
+    },
+  };
+}
+
 export function useWorkspaceRead<T>(
   path: string | null,
   parse: (raw: unknown) => T | undefined,
 ) {
-  const [guard] = React.useState(createLatestRequestGuard);
   const parseRef = React.useRef(parse);
   parseRef.current = parse;
   const [state, setState] = React.useState<WorkspaceReadState<T>>({
     activePath: path,
     result: null,
   });
-  const synced = syncWorkspaceReadPath(state, path);
+  const [controller] = React.useState(() =>
+    createWorkspaceReadController<T>({
+      initialPath: path,
+      read: (targetPath, signal) =>
+        workspaceRead(targetPath, parseRef.current, signal),
+      onChange: setState,
+    }),
+  );
+  const synced = controller.setPath(path);
   if (synced !== state) {
     setState(synced);
   }
-  const load = React.useCallback(async () => {
-    if (!path) return;
-    const ticket = guard.begin();
-    const result = await workspaceRead(path, parseRef.current, ticket.signal);
-    if (!ticket.isLatest()) return;
-    setState({
-      activePath: path,
-      result: result.ok
-        ? { path, data: result.data, error: "", status: 200 }
-        : { path, data: null, error: result.message, status: result.status },
-    });
-    return result;
-  }, [path, guard]);
   React.useEffect(() => {
+    controller.setPath(path);
     if (!path) {
-      guard.cancel();
+      controller.cancel();
       return;
     }
-    void load();
-    return guard.cancel;
-  }, [path, load, guard]);
+    void controller.load();
+    return () => controller.cancel();
+  }, [controller, path]);
   const current = synced.result?.path === path ? synced.result : null;
   return {
     data: current?.data ?? null,
     error: current?.error ?? "",
     status: current?.status,
-    reload: load,
+    reload: controller.load,
   };
 }
 interface PageData<T> {
@@ -1075,20 +1129,21 @@ export function useWorkspaceList<T>(
   } | null>(null);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  const latest = React.useRef({ parse, key });
-  latest.current = { parse, key };
+  const latest = React.useRef({ path, parse, key, cursorName });
+  latest.current = { path, parse, key, cursorName };
   const load = React.useCallback(
     async (cursor: string | null = null) => {
-      if (!path) return;
+      const targetPath = latest.current.path;
+      if (!targetPath) return;
       const ticket = guard.begin();
       setLoading(true);
       setError("");
       const url =
         cursor === null
-          ? path
-          : path +
-            (path.includes("?") ? "&" : "?") +
-            cursorName +
+          ? targetPath
+          : targetPath +
+            (targetPath.includes("?") ? "&" : "?") +
+            latest.current.cursorName +
             "=" +
             encodeURIComponent(cursor);
       const result = await workspaceRead(
@@ -1096,7 +1151,7 @@ export function useWorkspaceList<T>(
         latest.current.parse,
         ticket.signal,
       );
-      if (!ticket.isLatest()) return;
+      if (!ticket.isLatest() || latest.current.path !== targetPath) return;
       setLoading(false);
       if (!result.ok) {
         setError(result.message);
@@ -1104,24 +1159,28 @@ export function useWorkspaceList<T>(
         return;
       }
       setPage((previous) => ({
-        path,
+        path: targetPath,
         rows: mergePaginatedItems(
-          cursor && previous?.path === path ? previous.rows : [],
+          cursor && previous?.path === targetPath ? previous.rows : [],
           result.data.rows,
           latest.current.key,
         ),
-        cursor: bindCursor(path, result.data.next),
+        cursor: bindCursor(targetPath, result.data.next),
       }));
     },
-    [path, guard, cursorName],
+    [guard],
   );
   React.useEffect(() => {
     setPage(null);
     setError("");
     setLoading(false);
+    if (!path) {
+      guard.cancel();
+      return;
+    }
     void load();
     return guard.cancel;
-  }, [load, guard]);
+  }, [path, cursorName, load, guard]);
   const cursor =
     path && page ? resolveCursorForFilter(page.cursor, path) : null;
   return {
