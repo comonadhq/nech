@@ -1231,6 +1231,33 @@ async function loadLatestRepliesByRootInTx(
   return { ok: true, value: latestByRoot };
 }
 
+async function assertMessageReadActiveInTx(
+  tx: RlsTx,
+): Promise<
+  Result<true, { readonly _tag: "Forbidden"; readonly reason: string }>
+> {
+  const authRows = await tx.execute(
+    sql`select
+      private.is_active_principal() as active,
+      private.has_scope('messages:read') as can_read`,
+  );
+  const authRow = authRows[0];
+  if (
+    !isRecord(authRow) ||
+    authRow.active !== true ||
+    authRow.can_read !== true
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "principal authorization expired during hydration",
+      },
+    };
+  }
+  return { ok: true, value: true };
+}
+
 export async function hydrateConversationMessagesInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -1242,6 +1269,8 @@ export async function hydrateConversationMessagesInTx(
   >
 > {
   if (rawRows.length === 0) {
+    const authCheck = await assertMessageReadActiveInTx(tx);
+    if (!authCheck.ok) return authCheck;
     return { ok: true, value: [] };
   }
 
@@ -1301,27 +1330,18 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!latestResult.ok) return latestResult;
 
+  const mentionsResult = await loadMentionsByMessageIdsInTx(
+    tx,
+    workspaceId,
+    liveIds,
+  );
+  if (!mentionsResult.ok) return mentionsResult;
+
+  const authCheck = await assertMessageReadActiveInTx(tx);
+  if (!authCheck.ok) return authCheck;
+
   for (const [rootId, stats] of replyStatsByRoot) {
     if (stats.count > 0 && !latestResult.value.has(rootId)) {
-      const authRows = await tx.execute(
-        sql`select
-          private.is_active_principal() as active,
-          private.has_scope('messages:read') as can_read`,
-      );
-      const authRow = authRows[0];
-      if (
-        !isRecord(authRow) ||
-        authRow.active !== true ||
-        authRow.can_read !== true
-      ) {
-        return {
-          ok: false,
-          error: {
-            _tag: "Forbidden",
-            reason: "principal authorization expired during hydration",
-          },
-        };
-      }
       return {
         ok: false,
         error: {
@@ -1331,13 +1351,6 @@ export async function hydrateConversationMessagesInTx(
       };
     }
   }
-
-  const mentionsResult = await loadMentionsByMessageIdsInTx(
-    tx,
-    workspaceId,
-    liveIds,
-  );
-  if (!mentionsResult.ok) return mentionsResult;
 
   const assembled = assembleConversationMessages(
     rawRows,

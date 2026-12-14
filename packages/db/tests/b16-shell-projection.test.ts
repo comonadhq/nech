@@ -483,55 +483,81 @@ describe("B16 shell projection, discovery boundary, and zero migrations", () => 
     });
   });
 
-  test("rejects incomplete reply preview hydration when a credential expires between count and preview reads", async () => {
-    const expiringCredId = randomUUID();
-    const expiringToken = `nech_b16_expiring_${randomUUID()}`;
-    const expiringConnId = randomUUID();
-    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider)
-      values (${expiringConnId}::uuid, ${wsId}::uuid, ${readerId}::uuid, 'mcp', 'chatgpt')`;
-    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes, expires_at)
-      values (${expiringCredId}::uuid, ${wsId}::uuid, ${readerId}::uuid, ${expiringConnId}::uuid, 'machine', ${hashBearerToken(expiringToken)}, array['messages:read'], now() + interval '400 milliseconds')`;
+  test("rejects incomplete hydration when a credential expires before reply-count, preview, or mentions reads", async () => {
     const lookup = createPgCredentialLookupStore(rlsDb);
-    const expiringAuth = await authenticateBearerToken(
-      lookup,
-      expiringToken,
-      wsId,
-    );
-    if (!expiringAuth.ok) {
-      throw new Error("expiring credential must authenticate before expiry");
-    }
+    const runExpiryProbe = async (
+      delayAt: "before_reply_counts" | "before_preview" | "before_mentions",
+    ) => {
+      const expiringCredId = randomUUID();
+      const expiringToken = `nech_b16_expiring_${randomUUID()}`;
+      const expiringConnId = randomUUID();
+      await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider)
+        values (${expiringConnId}::uuid, ${wsId}::uuid, ${readerId}::uuid, 'mcp', 'chatgpt')`;
+      await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes, expires_at)
+        values (${expiringCredId}::uuid, ${wsId}::uuid, ${readerId}::uuid, ${expiringConnId}::uuid, 'machine', ${hashBearerToken(expiringToken)}, array['messages:read'], now() + interval '350 milliseconds')`;
+      const expiringAuth = await authenticateBearerToken(
+        lookup,
+        expiringToken,
+        wsId,
+      );
+      if (!expiringAuth.ok) {
+        throw new Error("expiring credential must authenticate before expiry");
+      }
 
-    const result = await withRlsTransaction(
-      rlsDb,
-      expiringAuth.value,
-      async (tx) => {
-        const delayedTx = new Proxy(tx, {
-          get(target, prop, receiver) {
-            if (prop === "selectDistinctOn") {
-              return (...args: Parameters<typeof target.selectDistinctOn>) => {
-                Atomics.wait(
-                  new Int32Array(new SharedArrayBuffer(4)),
-                  0,
-                  0,
-                  550,
-                );
-                return target.selectDistinctOn(...args);
-              };
-            }
-            return Reflect.get(target, prop, receiver);
-          },
-        });
-        return listChannelFeedInTx(delayedTx, wsId, {
-          conversationId: channelId,
-          limit: 50,
-        });
-      },
-      MESSAGE_READ_SNAPSHOT,
-    );
+      let selectCalls = 0;
+      const pause = () => {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+      };
+      return withRlsTransaction(
+        rlsDb,
+        expiringAuth.value,
+        async (tx) => {
+          const delayedTx = new Proxy(tx, {
+            get(target, prop, receiver) {
+              if (prop === "select") {
+                return (...args: Parameters<typeof target.select>) => {
+                  selectCalls += 1;
+                  if (
+                    (delayAt === "before_reply_counts" && selectCalls === 2) ||
+                    (delayAt === "before_mentions" && selectCalls === 3)
+                  ) {
+                    pause();
+                  }
+                  return target.select(...args);
+                };
+              }
+              if (prop === "selectDistinctOn") {
+                return (
+                  ...args: Parameters<typeof target.selectDistinctOn>
+                ) => {
+                  if (delayAt === "before_preview") {
+                    pause();
+                  }
+                  return target.selectDistinctOn(...args);
+                };
+              }
+              return Reflect.get(target, prop, receiver);
+            },
+          });
+          return listChannelFeedInTx(delayedTx, wsId, {
+            conversationId: channelId,
+            limit: 50,
+          });
+        },
+        MESSAGE_READ_SNAPSHOT,
+      );
+    };
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error._tag).toBe("Forbidden");
+    for (const point of [
+      "before_reply_counts",
+      "before_preview",
+      "before_mentions",
+    ] as const) {
+      const result = await runExpiryProbe(point);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error._tag).toBe("Forbidden");
+      }
     }
   });
 });
