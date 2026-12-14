@@ -122,6 +122,7 @@ export interface FeedHistoryState<T> {
   readonly items: readonly T[];
   readonly nextCursor: BoundListCursor | null;
   readonly pagesLoaded: number;
+  readonly anchorHeadCursor: MaybeCursor;
 }
 
 export function emptyFeedHistory<T>(conversationId = ""): FeedHistoryState<T> {
@@ -130,7 +131,21 @@ export function emptyFeedHistory<T>(conversationId = ""): FeedHistoryState<T> {
     items: [],
     nextCursor: null,
     pagesLoaded: 0,
+    anchorHeadCursor: null,
   };
+}
+
+export function needsFeedHistorySync<T>(
+  history: FeedHistoryState<T>,
+  conversationId: string,
+  headNextBeforeSequence: MaybeCursor,
+): boolean {
+  return (
+    Boolean(conversationId) &&
+    history.conversationId === conversationId &&
+    history.pagesLoaded > 0 &&
+    history.anchorHeadCursor !== headNextBeforeSequence
+  );
 }
 
 export function resolveFeedHistoryCursor<T>(
@@ -138,6 +153,9 @@ export function resolveFeedHistoryCursor<T>(
   conversationId: string,
   headNextBeforeSequence: MaybeCursor,
 ): MaybeCursor {
+  if (needsFeedHistorySync(history, conversationId, headNextBeforeSequence)) {
+    return headNextBeforeSequence;
+  }
   if (history.conversationId === conversationId && history.pagesLoaded > 0) {
     return resolveCursorForFilter(history.nextCursor, conversationId);
   }
@@ -176,6 +194,7 @@ export async function reloadFeedHistoryPages<T>(options: {
         items: [],
         nextCursor: null,
         pagesLoaded: 0,
+        anchorHeadCursor: null,
       },
     };
   }
@@ -200,6 +219,7 @@ export async function reloadFeedHistoryPages<T>(options: {
       items: merged,
       nextCursor: bindCursor(conversationId, cursor),
       pagesLoaded: loaded,
+      anchorHeadCursor: headNextBeforeSequence,
     },
   };
 }
@@ -308,12 +328,49 @@ export function createFeedHistoryController<T>(options: {
       conversationId: string,
       headNextBeforeSequence: MaybeCursor,
     ) => {
+      if (!conversationId) return;
+      if (
+        needsFeedHistorySync(
+          state.history,
+          conversationId,
+          headNextBeforeSequence,
+        )
+      ) {
+        const targetPages = state.history.pagesLoaded + 1;
+        const ticket = guard.begin();
+        setState({ ...state, loading: true, error: "" });
+        try {
+          const synced = await reloadFeedHistoryPages({
+            conversationId,
+            headNextBeforeSequence,
+            pagesLoaded: targetPages,
+            fetchPage: (beforeSequence) =>
+              options.fetchPage(conversationId, beforeSequence, ticket.signal),
+            getKey: options.getKey,
+          });
+          if (!ticket.isLatest()) return;
+          if (!synced.ok) {
+            setState({ ...state, loading: false, error: synced.error });
+            return;
+          }
+          setState({
+            history: synced.history,
+            loading: false,
+            error: "",
+          });
+        } finally {
+          if (ticket.isLatest() && state.loading) {
+            setState({ ...state, loading: false });
+          }
+        }
+        return;
+      }
       const cursor = resolveFeedHistoryCursor(
         state.history,
         conversationId,
         headNextBeforeSequence,
       );
-      if (!cursor || !conversationId) return;
+      if (!cursor) return;
       const ticket = guard.begin();
       setState({ ...state, loading: true, error: "" });
       try {
@@ -335,6 +392,10 @@ export function createFeedHistoryController<T>(options: {
           state.history.conversationId === conversationId
             ? state.history.pagesLoaded
             : 0;
+        const priorAnchor =
+          state.history.conversationId === conversationId && priorPages > 0
+            ? state.history.anchorHeadCursor
+            : headNextBeforeSequence;
         setState({
           history: {
             conversationId,
@@ -345,6 +406,7 @@ export function createFeedHistoryController<T>(options: {
             ),
             nextCursor: bindCursor(conversationId, page.nextBeforeSequence),
             pagesLoaded: priorPages + 1,
+            anchorHeadCursor: priorAnchor,
           },
           loading: false,
           error: "",

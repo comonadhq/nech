@@ -38,6 +38,7 @@ import {
   createFeedHistoryController,
   emptyFeedHistory,
   mergePaginatedItems,
+  needsFeedHistorySync,
   resolveFeedHistoryCursor,
   type FeedHistoryViewState,
 } from "../lib/list-sync";
@@ -842,10 +843,16 @@ export function MessageFeed({
   );
 
   const mountedConversationRef = React.useRef(conversation);
+  const lastAutoAnchorSyncRef = React.useRef<{
+    head: string | null;
+    anchor: string | null;
+    pages: number;
+  } | null>(null);
   React.useEffect(() => {
     if (mountedConversationRef.current !== conversation) {
       mountedConversationRef.current = conversation;
       controller.reset(conversation);
+      lastAutoAnchorSyncRef.current = null;
       lastRefreshRef.current = {
         headCursor: headCursorRef.current,
         refreshTick: refreshTickRef.current,
@@ -861,14 +868,43 @@ export function MessageFeed({
       headCursor: view.nextBeforeSequence,
       refreshTick: nextTick,
     };
-    if (
-      prev.headCursor === view.nextBeforeSequence &&
-      prev.refreshTick === nextTick
-    ) {
+    const refreshChanged =
+      prev.headCursor !== view.nextBeforeSequence ||
+      prev.refreshTick !== nextTick;
+    const anchorDrifted = needsFeedHistorySync(
+      feedState.history,
+      conversation,
+      view.nextBeforeSequence,
+    );
+    if (!refreshChanged && !anchorDrifted) {
       return;
     }
+    if (!refreshChanged && anchorDrifted) {
+      const attempt = lastAutoAnchorSyncRef.current;
+      if (
+        attempt !== null &&
+        attempt.head === view.nextBeforeSequence &&
+        attempt.anchor === feedState.history.anchorHeadCursor &&
+        attempt.pages === feedState.history.pagesLoaded
+      ) {
+        return;
+      }
+      lastAutoAnchorSyncRef.current = {
+        head: view.nextBeforeSequence,
+        anchor: feedState.history.anchorHeadCursor,
+        pages: feedState.history.pagesLoaded,
+      };
+    } else {
+      lastAutoAnchorSyncRef.current = null;
+    }
     void controller.sync(conversation, view.nextBeforeSequence);
-  }, [controller, conversation, view.nextBeforeSequence, refreshTick]);
+  }, [
+    controller,
+    conversation,
+    view.nextBeforeSequence,
+    refreshTick,
+    feedState.history,
+  ]);
 
   const refreshLoadedHistory = React.useCallback(async () => {
     await controller.sync(conversation, headCursorRef.current);

@@ -15,6 +15,7 @@ import {
   createLatestRequestGuard,
   emptyFeedHistory,
   mergePaginatedItems,
+  needsFeedHistorySync,
   pinFirstSelection,
   reloadFeedHistoryPages,
   resolveCursorForFilter,
@@ -2147,4 +2148,86 @@ test("feed history sync superseding loadOlder clears loading on both success and
   page2Gate2.resolve({ ok: false, error: "Aborted" });
   await older2;
   expect(controller2.getState().loading).toBe(false);
+});
+
+test("feed history closes gap races when head advances during loadOlder, loadOlder cancels sync, or sync fails before loadOlder", async () => {
+  type Row = { readonly id: string; readonly seq: number };
+  const conv = "conv-races";
+  const allRows: readonly Row[] = Array.from({ length: 121 }, (_, idx) => ({
+    id: `m-${idx + 1}`,
+    seq: idx + 1,
+  }));
+  const servePage = (
+    beforeSequence: string,
+  ): FetchFeedHistoryPageResult<Row> => {
+    const bound = Number(beforeSequence);
+    const matching = allRows.filter((row) => row.seq < bound).slice(-50);
+    const oldest = matching[0];
+    return {
+      ok: true,
+      messages: matching,
+      nextBeforeSequence: oldest && oldest.seq > 1 ? String(oldest.seq) : null,
+    };
+  };
+
+  const page1Gate = Promise.withResolvers<FetchFeedHistoryPageResult<Row>>();
+  const ctrlA = createFeedHistoryController<Row>({
+    initialConversationId: conv,
+    fetchPage: async (_conv, before) =>
+      before === "71" ? page1Gate.promise : servePage(before),
+    getKey: (row) => row.id,
+  });
+  const firstLoadA = ctrlA.loadOlder(conv, "71");
+  await ctrlA.sync(conv, "72");
+  page1Gate.resolve(servePage("71"));
+  await firstLoadA;
+  expect(needsFeedHistorySync(ctrlA.getState().history, conv, "72")).toBe(true);
+  await ctrlA.sync(conv, "72");
+  expect(needsFeedHistorySync(ctrlA.getState().history, conv, "72")).toBe(
+    false,
+  );
+  expect(ctrlA.getState().history.items.some((r) => r.seq === 71)).toBe(true);
+
+  const syncGateB = Promise.withResolvers<FetchFeedHistoryPageResult<Row>>();
+  let syncBlocked = true;
+  const ctrlB = createFeedHistoryController<Row>({
+    initialConversationId: conv,
+    fetchPage: async (_conv, before) => {
+      if (before === "72" && syncBlocked) {
+        syncBlocked = false;
+        return syncGateB.promise;
+      }
+      return servePage(before);
+    },
+    getKey: (row) => row.id,
+  });
+  await ctrlB.loadOlder(conv, "71");
+  const pendingSyncB = ctrlB.sync(conv, "72");
+  await ctrlB.loadOlder(conv, "72");
+  syncGateB.resolve({ ok: false, error: "Aborted" });
+  await pendingSyncB;
+  expect(ctrlB.getState().history.items.some((r) => r.seq === 71)).toBe(true);
+  expect(ctrlB.getState().history.pagesLoaded).toBe(2);
+  expect(ctrlB.getState().history.anchorHeadCursor).toBe("72");
+
+  let failSyncOnce = true;
+  const ctrlC = createFeedHistoryController<Row>({
+    initialConversationId: conv,
+    fetchPage: async (_conv, before) => {
+      if (before === "72" && failSyncOnce) {
+        failSyncOnce = false;
+        return { ok: false, error: "Temporary 503" };
+      }
+      return servePage(before);
+    },
+    getKey: (row) => row.id,
+  });
+  await ctrlC.loadOlder(conv, "71");
+  await ctrlC.sync(conv, "72");
+  expect(ctrlC.getState().error).toBe("Temporary 503");
+  expect(needsFeedHistorySync(ctrlC.getState().history, conv, "72")).toBe(true);
+  await ctrlC.loadOlder(conv, "72");
+  expect(ctrlC.getState().error).toBe("");
+  expect(ctrlC.getState().history.anchorHeadCursor).toBe("72");
+  expect(ctrlC.getState().history.items.some((r) => r.seq === 71)).toBe(true);
 });
