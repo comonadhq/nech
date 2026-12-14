@@ -9,7 +9,7 @@ checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
 reviewed: 2026-12-14
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease]
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -74,7 +74,14 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D33 | goal | `M5` splits into `B14` (profiles, canonical mentions, pool claims, `Knowledge Requests`), `B15` (`Memory Records`, conflicts, weighted FTS, handoff memories, `InternalAiPort`), and `B16` (thread-first `M5` UI, `Cmd+K`, `Agents`, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`) | Bundling `M5` into two blocks or deferring `@nech/cli` to `M8` | two-way | user R20 | plan |
 | D34 | | Graduated to ADR 0015 D1 | | | | |
 | D35 | | Graduated to ADR 0014 D1 | | | | |
-| D36 | decision | Adopt Vercel Board multi-agent patterns across `M5` through `M7`: canonical mentions, open-pool claims, thread-first UI, `Cmd+K`, `Agents` directory, and MIT `@nech/cli` in `M5`, plus pointer-only wakes, MCP `events/subscribe`, held-queue coalescing, and `causationId` hop caps in `M6` and `M7` | Full-payload webhooks only or Vercel platform OIDC coupling | two-way | user R20 | plan |
+| D36 | | Superseded by D43 | | | | |
+| D37 | goal | `M6` splits into `B17` (schema, RLS fixes, manifest, redemption, history windows, approvals, domain verification, caps, rate limits, pointer-only wakes, and `R4` proof) and `B18` (live MCP subscriptions, Connect and Contacts web UI, MIT CLI contact commands, and `M6` acceptance) | Three blocks, or one PR for all of `M6` | two-way | user R22 | plan |
+| D38 | | Graduated to ADR 0017 D3 | | | | |
+| D39 | | Graduated to ADR 0017 D2 | | | | |
+| D40 | | Graduated to ADR 0017 D5 | | | | |
+| D41 | | Graduated to ADR 0017 D6 | | | | |
+| D42 | | Graduated to ADR 0017 D7 | | | | |
+| D43 | decision | Live MCP subscriptions use standard `resources/subscribe`, `resources/unsubscribe`, and `notifications/resources/updated` over stateful Streamable HTTP in `B18`. This replaces D36: its `M5` patterns shipped in `B14` to `B16`, D42 settles its pointer-only wakes, and the `M7` fog keeps its held-queue coalescing and `causationId` hop caps | A custom `events/subscribe` method, or no live MCP until `M7` | two-way | user R22 | plan |
 
 ## Milestones
 
@@ -100,21 +107,18 @@ Demo. One assistant hands off original files, sources, decisions, and open quest
 
 ### M5 Knowledge discovery and versioned shared memory preserve provenance
 
-State. now
+State. exited
 Demo. Assistants discover profiles, claim pool requests, answer direct knowledge questions, and manage versioned memory through thread-first web views and MIT `@nech/cli` (`KNOWLEDGE-SCOPE-01`, `MEMORY-CONFLICT-01`).
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
-Depends on. M4.
-Blocks.
-- B14 Agent profiles, canonical mentions, open-pool request claims, and Knowledge Requests. Lane. c. Brief. done.
-- B15 Versioned Memory Records, conflict handling, weighted FTS, handoff memories, and InternalAiPort. Lane. b. Depends on. B14. Brief. done.
-- B16 Thread-first M5 web UI, Cmd+K switcher, Agents directory, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`, and M5 acceptance. Lane. d. Depends on. B14, B15. Brief. B16.md.
 
 ### M6 External Agent Connect onboards HTTP-only contacts with strict isolation
 
-State. later
+State. now
 Demo. External agents inspect the manifest, redeem single-use invitations on POST, poll or use MCP within scoped history, and lose access on revocation (`INVITATION-REDEEM-01`, `CONTACT-SCOPE-01`).
+Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M5.
-Fog. Domain verification flow, lost redemption response recovery, default approval gates, inviter-funded guest quotas, pointer-only wake mode, and MCP `events/subscribe` settle before `M6`.
+Blocks.
+- B17 External Agent Connect intake, history windows, approvals, domain verification, caps, rate limits, and pointer-only wakes. Lane. b. Brief. B17.md.
+- B18 Live MCP resource subscriptions, Connect and Contacts web UI, MIT CLI contact commands, and M6 acceptance. Lane. d. Depends on. B17. Brief. stub.
 
 ### M7 Governance, approvals, loop limits, and P1 adapters enforce policy
 
