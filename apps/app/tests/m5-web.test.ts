@@ -153,6 +153,27 @@ describe("[control:b16-mention-linkify] only stored visible targets link", () =>
       [plain(prefix + "@alice")],
     ]);
   });
+  test("renders mentions when Map.groupBy is unavailable in older browsers", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Map, "groupBy");
+    Object.defineProperty(Map, "groupBy", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(
+        renderMessageMentions({
+          blocks: [textBlock("Hi @alice"), textBlock("Ping @bob")],
+          mentions: [alice, bob],
+        }),
+      ).toEqual([
+        [plain("Hi "), link("@alice", aliceId, "@alice")],
+        [plain("Ping "), link("@bob", bobId, "@bob")],
+      ]);
+    } finally {
+      if (descriptor) Object.defineProperty(Map, "groupBy", descriptor);
+    }
+  });
 });
 
 describe("[control:b16-latest-request-guard] current tickets and keyed lists", () => {

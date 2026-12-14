@@ -80,7 +80,15 @@ export function segmentMentionView({
   blocks,
   decisions,
 }: LinkedMentionView): MessageTextSegments {
-  const byBlock = Map.groupBy(decisions, (decision) => decision.blockIndex);
+  const byBlock = new Map<number, MentionLinkDecision[]>();
+  for (const decision of decisions) {
+    const group = byBlock.get(decision.blockIndex);
+    if (group) {
+      group.push(decision);
+    } else {
+      byBlock.set(decision.blockIndex, [decision]);
+    }
+  }
   return blocks.map((block, index) => {
     if (
       !isRecord(block) ||
