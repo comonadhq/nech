@@ -503,6 +503,10 @@ describe("PR CI workflow security and pin invariants", () => {
       ? proofRaw.abstraction.relation
       : [];
 
+    expect(objects).toHaveLength(7);
+    expect(arrows).toHaveLength(5);
+    expect(relation).toHaveLength(25);
+
     for (const arrow of arrows) {
       if (isRecord(arrow) && typeof arrow.name === "string") {
         expect(typedWitnessText).toContain(arrow.name);

@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import * as fs from "node:fs";
 import { join, resolve } from "node:path";
 import type { MessageMentionDto } from "@nech/contracts";
 import {
@@ -46,7 +46,7 @@ function loadMentionVectorInputs(): readonly MentionViewInput[] {
     "fixtures",
     "inline-mention-vectors.v1.json",
   );
-  const parsed: unknown = JSON.parse(readFileSync(fixturePath, "utf8"));
+  const parsed: unknown = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
   if (!isRecord(parsed) || !Array.isArray(parsed.cases)) {
     throw new Error("inline-mention-vectors fixture must expose a cases array");
   }
@@ -227,12 +227,22 @@ function recordPureEffects<T>(run: () => T): {
     effects.push("Math.random");
     return 0;
   });
+  const uuidSpy = spyOn(crypto, "randomUUID").mockImplementation(() => {
+    effects.push("crypto.randomUUID");
+    return "00000000-0000-4000-8000-000000000000";
+  });
+  const readSpy = spyOn(fs, "readFileSync").mockImplementation(() => {
+    effects.push("fs.readFileSync");
+    throw new Error("unexpected fs.readFileSync in pure arrow");
+  });
   try {
     return { result: run(), effects };
   } finally {
     fetchSpy.mockRestore();
     nowSpy.mockRestore();
     randomSpy.mockRestore();
+    uuidSpy.mockRestore();
+    readSpy.mockRestore();
   }
 }
 
@@ -333,12 +343,21 @@ describe("B16 pure category laws for mention rendering and CLI error mapping", (
     const cliComposite = compose(exitCodeFor, parseCliFailure);
 
     const { effects } = recordPureEffects(() => {
+      let linkedSpansSeen = 0;
+      let unlinkedSpansSeen = 0;
+      const seenCodes = new Set<ExitCode>();
       for (const input of mentionInputs) {
         const left = leftGrouped(input);
         const right = rightGrouped(input);
         const direct = renderMessageMentions(input);
         expect(left).toEqual(right);
         expect(left).toEqual(direct);
+        for (const block of left) {
+          for (const segment of block) {
+            if (segment.kind === "mention") linkedSpansSeen += 1;
+            else if (segment.text.includes("@")) unlinkedSpansSeen += 1;
+          }
+        }
       }
 
       for (const [observation, expectedCode] of HTTP_FAILURE_CASES) {
@@ -354,7 +373,11 @@ describe("B16 pure category laws for mention rendering and CLI error mapping", (
         expect(viaComposite).toBe(expectedCode);
         expect(leftIdAssoc).toBe(viaComposite);
         expect(rightIdAssoc).toBe(viaComposite);
+        seenCodes.add(viaComposite);
       }
+      expect(linkedSpansSeen).toBeGreaterThan(0);
+      expect(unlinkedSpansSeen).toBeGreaterThan(0);
+      expect(seenCodes.size).toBe(5);
     });
     expect(effects).toEqual([]);
   });
