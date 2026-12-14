@@ -50,6 +50,7 @@ import {
   initialsFor,
   formatUtcTime,
 } from "../lib/shared";
+import { useWorkspaceEvent } from "./workspace-chrome";
 import {
   buildEditMessagePatchBody,
   buildEditedMessageBlocks,
@@ -748,6 +749,7 @@ interface MessageFeedProps {
   readonly activeLabel: string;
   readonly members: readonly ActiveMemberOption[];
   readonly activeThreadRootId?: string | null;
+  readonly refreshTick?: number | undefined;
   readonly onOpenThread: (rootMessageId: string) => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
@@ -759,6 +761,7 @@ export function MessageFeed({
   activeLabel,
   members,
   activeThreadRootId = null,
+  refreshTick,
   onOpenThread,
   onOpenRevisions,
   onMutated,
@@ -770,9 +773,17 @@ export function MessageFeed({
   >(() => emptyFeedHistory(conversation));
   const historyRef = React.useRef(history);
   historyRef.current = history;
-  const lastHeadCursorRef = React.useRef<string | null>(
-    view.nextBeforeSequence,
-  );
+  const headCursorRef = React.useRef<string | null>(view.nextBeforeSequence);
+  headCursorRef.current = view.nextBeforeSequence;
+  const refreshTickRef = React.useRef<number>(refreshTick ?? 0);
+  refreshTickRef.current = refreshTick ?? 0;
+  const lastRefreshRef = React.useRef<{
+    headCursor: string | null;
+    refreshTick: number;
+  }>({
+    headCursor: view.nextBeforeSequence,
+    refreshTick: refreshTick ?? 0,
+  });
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
 
@@ -854,14 +865,26 @@ export function MessageFeed({
     setHistory(reset);
     setError("");
     setLoading(false);
-    lastHeadCursorRef.current = view.nextBeforeSequence;
+    lastRefreshRef.current = {
+      headCursor: headCursorRef.current,
+      refreshTick: refreshTickRef.current,
+    };
     return () => guard.cancel();
   }, [guard, conversation]);
 
   React.useEffect(() => {
-    const previousHeadCursor = lastHeadCursorRef.current;
-    lastHeadCursorRef.current = view.nextBeforeSequence;
-    if (previousHeadCursor === view.nextBeforeSequence) return;
+    const nextTick = refreshTick ?? 0;
+    const prev = lastRefreshRef.current;
+    lastRefreshRef.current = {
+      headCursor: view.nextBeforeSequence,
+      refreshTick: nextTick,
+    };
+    if (
+      prev.headCursor === view.nextBeforeSequence &&
+      prev.refreshTick === nextTick
+    ) {
+      return;
+    }
     const current = historyRef.current;
     if (current.conversationId === conversation && current.pagesLoaded > 0) {
       void syncLoadedHistory(
@@ -870,7 +893,29 @@ export function MessageFeed({
         current.pagesLoaded,
       );
     }
-  }, [conversation, view.nextBeforeSequence, syncLoadedHistory]);
+  }, [conversation, view.nextBeforeSequence, refreshTick, syncLoadedHistory]);
+
+  const refreshLoadedHistory = React.useCallback(async () => {
+    const current = historyRef.current;
+    if (current.conversationId === conversation && current.pagesLoaded > 0) {
+      await syncLoadedHistory(
+        conversation,
+        headCursorRef.current,
+        current.pagesLoaded,
+      );
+    }
+  }, [conversation, syncLoadedHistory]);
+
+  const handleMutated = React.useCallback(async () => {
+    await onMutated();
+    if (refreshTick === undefined) {
+      await refreshLoadedHistory();
+    }
+  }, [onMutated, refreshTick, refreshLoadedHistory]);
+
+  useWorkspaceEvent(["shell"], () => {
+    void refreshLoadedHistory();
+  });
 
   const older = history.conversationId === conversation ? history.items : [];
   const cursor = resolveFeedHistoryCursor(
@@ -953,7 +998,7 @@ export function MessageFeed({
               activeThreadRootId={activeThreadRootId}
               onOpenThread={onOpenThread}
               onOpenRevisions={onOpenRevisions}
-              onMutated={onMutated}
+              onMutated={handleMutated}
             />
           ),
         )}

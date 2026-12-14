@@ -254,6 +254,43 @@ describe("[control:b16-latest-request-guard] current tickets and keyed lists", (
     expect(resolveFeedHistoryCursor(synced.history, "other-conv", "99")).toBe(
       "99",
     );
+
+    let olderRevision = 0;
+    let olderText = "v1";
+    const beforeEdit = await reloadFeedHistoryPages({
+      conversationId: convA,
+      headNextBeforeSequence: "72",
+      pagesLoaded: 1,
+      fetchPage: async () => ({
+        ok: true,
+        messages: [
+          { id: "older-1", seq: 71, text: olderText, rev: olderRevision },
+        ],
+        nextBeforeSequence: null,
+      }),
+      getKey: (item) => item.id,
+    });
+    expect(beforeEdit.ok).toBe(true);
+    olderRevision = 1;
+    olderText = "v2";
+    const afterEdit = await reloadFeedHistoryPages({
+      conversationId: convA,
+      headNextBeforeSequence: "72",
+      pagesLoaded: 1,
+      fetchPage: async () => ({
+        ok: true,
+        messages: [
+          { id: "older-1", seq: 71, text: olderText, rev: olderRevision },
+        ],
+        nextBeforeSequence: null,
+      }),
+      getKey: (item) => item.id,
+    });
+    expect(afterEdit.ok).toBe(true);
+    if (!afterEdit.ok) return;
+    expect(afterEdit.history.items).toEqual([
+      { id: "older-1", seq: 71, text: "v2", rev: 1 },
+    ]);
   });
 });
 

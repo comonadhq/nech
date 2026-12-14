@@ -253,6 +253,7 @@ export function WorkspaceShellClient({
   const [activeThreadTargetMessageId, setActiveThreadTargetMessageId] =
     React.useState<string | null>(null);
   const [threadRefreshTick, setThreadRefreshTick] = React.useState(0);
+  const [historyRefreshTick, setHistoryRefreshTick] = React.useState(0);
   const [loadedThreadSequences, setLoadedThreadSequences] = React.useState<
     readonly string[]
   >([]);
@@ -341,6 +342,7 @@ export function WorkspaceShellClient({
     await queryClient.invalidateQueries({
       queryKey: ["workspace-shell", workspaceSlug],
     });
+    setHistoryRefreshTick((tick) => tick + 1);
     if (!isStaleChannelRoute) {
       router.refresh();
     }
@@ -764,6 +766,7 @@ export function WorkspaceShellClient({
                   view={view}
                   activeLabel={activeLabel}
                   members={activeMemberOptions}
+                  refreshTick={historyRefreshTick}
                   onOpenThread={(rootId) => {
                     setActiveThreadRootId(rootId);
                     setActiveThreadTargetMessageId(null);
