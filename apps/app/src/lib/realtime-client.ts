@@ -236,6 +236,13 @@ export type RealtimeEvent =
       readonly workspaceId: string;
       readonly conversationId: string;
       readonly knowledgeRequestId: string;
+    }
+  | {
+      readonly type: "memory.updated";
+      readonly workspaceId: string;
+      readonly memoryId: string;
+      readonly scope: "personal" | "conversation" | "workspace";
+      readonly conversationId: string | null;
     };
 
 export function parseRealtimeEventFrame(
@@ -395,6 +402,37 @@ export function parseRealtimeEventFrame(
           conversationId: parsed.conversationId,
           knowledgeRequestId: parsed.knowledgeRequestId,
         };
+      }
+      return undefined;
+    case "memory.updated":
+      if (
+        typeof parsed.workspaceId === "string" &&
+        typeof parsed.memoryId === "string" &&
+        (parsed.scope === "personal" ||
+          parsed.scope === "conversation" ||
+          parsed.scope === "workspace")
+      ) {
+        if (
+          parsed.scope === "conversation" &&
+          typeof parsed.conversationId === "string"
+        ) {
+          return {
+            type: "memory.updated",
+            workspaceId: parsed.workspaceId,
+            memoryId: parsed.memoryId,
+            scope: parsed.scope,
+            conversationId: parsed.conversationId,
+          };
+        }
+        if (parsed.scope !== "conversation" && parsed.conversationId === null) {
+          return {
+            type: "memory.updated",
+            workspaceId: parsed.workspaceId,
+            memoryId: parsed.memoryId,
+            scope: parsed.scope,
+            conversationId: null,
+          };
+        }
       }
       return undefined;
     default:

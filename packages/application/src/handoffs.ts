@@ -19,11 +19,13 @@ import {
   buildArtefactStorageObjectKey,
   buildHandoffArchivePath,
   computeHandoffExportRetryDelaySeconds,
+  countHandoffRedactions,
   Forbidden,
   HANDOFF_EXPORT_LEASE_SECONDS,
   HANDOFF_EXPORT_SWEEP_BUDGET_MS,
   HANDOFF_EXPORT_SWEEP_PAGE_SIZE,
   HANDOFF_SCHEMA_VERSION,
+  HandoffManifestSchema,
   InvalidInput,
   MAX_ARTEFACT_STORAGE_BYTES,
   prepareDeterministicZipEntry,
@@ -51,6 +53,7 @@ import {
   type HandoffExportUnavailable,
   type HandoffManifest,
   type HandoffManifestItem,
+  type HandoffManifestMemoryEntry,
   type HandoffReturnConversation,
   type HandoffSummarySnapshot,
   type HandoffTransitionSnapshot,
@@ -58,6 +61,8 @@ import {
   type IdempotencyConflict,
   type ListHandoffsQuery,
   type ListHandoffsSnapshot,
+  type MemoryUnavailable,
+  type MemoryVersionConflict,
   type MessageUnavailable,
   type PreparedZipEntry,
   type RequestedHandoffExportSnapshot,
@@ -69,7 +74,7 @@ import {
   type Unauthenticated,
   type ZipError,
 } from "@nech/domain";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 import { ArtefactObjectStore } from "./artefacts";
 import { ParticipantInvocation } from "./messaging";
 
@@ -80,6 +85,8 @@ export type HandoffMutationTxFailure =
   | RequestUnavailable
   | MessageUnavailable
   | ArtefactUnavailable
+  | MemoryUnavailable
+  | MemoryVersionConflict
   | HandoffUnavailable
   | IdempotencyConflict
   | Conflict
@@ -96,6 +103,7 @@ export interface GetHandoffDataSnapshot {
   readonly handoff: HandoffSummarySnapshot;
   readonly returnConversation: HandoffReturnConversation;
   readonly items: readonly HandoffManifestItem[];
+  readonly memories: readonly HandoffManifestMemoryEntry[];
   readonly transitions: readonly HandoffTransitionSnapshot[];
   readonly exports: readonly HandoffExportSnapshot[];
 }
@@ -211,6 +219,17 @@ export const HandoffServiceLive: Layer.Layer<
               new Forbidden({ reason: "missing handoffs:write scope" }),
             );
           }
+          if (
+            command.memories.length > 0 &&
+            (principal.kind === "external-contact" ||
+              !principal.scopes.includes("memory:read"))
+          ) {
+            return yield* Effect.fail(
+              new Forbidden({
+                reason: "attaching memories requires memory:read scope",
+              }),
+            );
+          }
           if (principal.participantId === command.recipientParticipantId) {
             return yield* Effect.fail(
               new InvalidInput({
@@ -256,8 +275,11 @@ export const HandoffServiceLive: Layer.Layer<
             returnConversation: data.returnConversation,
             items: [...data.items],
             transitions: data.transitions.map(toHandoffTransitionWireRecord),
-            memories: [],
-            redactedItemCount: data.items.filter((i) => i.redacted).length,
+            memories: [...data.memories],
+            redactedItemCount: countHandoffRedactions({
+              items: data.items,
+              memories: data.memories,
+            }),
           };
           const markdown = renderHandoffMarkdown(manifest);
           return {
@@ -408,6 +430,7 @@ export interface LoadedHandoffExportContext {
   readonly handoff: HandoffSummarySnapshot;
   readonly returnConversation: HandoffReturnConversation;
   readonly items: readonly HandoffExportContextItem[];
+  readonly memories: readonly HandoffManifestMemoryEntry[];
   readonly transitions: readonly HandoffTransitionSnapshot[];
 }
 
@@ -415,10 +438,9 @@ export type LoadHandoffExportContextOutcome =
   | { readonly kind: "ok"; readonly context: LoadedHandoffExportContext }
   | { readonly kind: "stale_lease" | "requester_access_lost" | "forbidden" };
 
-export interface CompleteHandoffExportCommand {
+interface CompleteHandoffExportCommandBase {
   readonly handoffExportId: HandoffExportId;
   readonly leaseToken: string;
-  readonly resultStatus: "ready" | "failed" | "retry";
   readonly artefactId: ArtefactId | null;
   readonly versionId: ArtefactVersionId | null;
   readonly title: string | null;
@@ -431,8 +453,20 @@ export interface CompleteHandoffExportCommand {
   readonly retryDelaySeconds: number;
   readonly usedMessagesRead?: boolean | undefined;
   readonly usedArtefactsRead?: boolean | undefined;
-  readonly usedSourceConversationIds?: readonly ConversationId[] | undefined;
 }
+
+export type CompleteHandoffExportCommand =
+  | (CompleteHandoffExportCommandBase & {
+      readonly resultStatus: "ready";
+      readonly usedSourceConversationIds: readonly ConversationId[];
+      readonly visibleMemoryItemIds: readonly string[];
+    })
+  | (CompleteHandoffExportCommandBase & {
+      readonly resultStatus: "failed" | "retry";
+      readonly usedSourceConversationIds?:
+        readonly ConversationId[] | undefined;
+      readonly visibleMemoryItemIds?: readonly string[] | undefined;
+    });
 
 export interface CompleteHandoffExportOutcome {
   readonly kind:
@@ -537,6 +571,7 @@ export type HandoffExportDecision =
       readonly usedMessagesRead: boolean;
       readonly usedArtefactsRead: boolean;
       readonly usedSourceConversationIds: readonly ConversationId[];
+      readonly visibleMemoryItemIds: readonly string[];
       readonly deadlineMs: number;
       readonly readNowMs?: (() => number) | undefined;
     }
@@ -666,6 +701,13 @@ export function claimAndBuildHandoffExport(
     }
 
     const context = loaded.context;
+    const manifestMemories: readonly HandoffManifestMemoryEntry[] = [
+      ...context.memories,
+    ];
+    const initialRedactedCount = countHandoffRedactions({
+      items: context.items,
+      memories: manifestMemories,
+    });
     const manifestItems: HandoffManifestItem[] = [];
     const preparedFiles: PreparedZipEntry[] = [];
     let runningArchiveBytes = 22;
@@ -689,7 +731,7 @@ export function claimAndBuildHandoffExport(
           leaseToken: claim.leaseToken,
           resultStatus: "retry",
           errorReason: "EXPORT_TIME_BUDGET_EXCEEDED",
-          redactedItemCount: context.items.filter((i) => i.redacted).length,
+          redactedItemCount: initialRedactedCount,
           retryDelaySeconds,
         } as const;
       }
@@ -712,7 +754,7 @@ export function claimAndBuildHandoffExport(
               leaseToken: claim.leaseToken,
               resultStatus: "failed",
               errorReason: "BUNDLED_ARTEFACT_EXCEEDS_LIMIT",
-              redactedItemCount: context.items.filter((i) => i.redacted).length,
+              redactedItemCount: initialRedactedCount,
               retryDelaySeconds,
             } as const;
           case "ObjectNotFound":
@@ -723,7 +765,7 @@ export function claimAndBuildHandoffExport(
               leaseToken: claim.leaseToken,
               resultStatus: "retry",
               errorReason: "BUNDLED_ARTEFACT_STORAGE_MISSING",
-              redactedItemCount: context.items.filter((i) => i.redacted).length,
+              redactedItemCount: initialRedactedCount,
               retryDelaySeconds,
             } as const;
           case "ObjectAlreadyExists":
@@ -738,7 +780,7 @@ export function claimAndBuildHandoffExport(
                 deadlineMs - env.nowMs() <= 0
                   ? "EXPORT_TIME_BUDGET_EXCEEDED"
                   : "STORAGE_TRANSIENT_UNAVAILABLE",
-              redactedItemCount: context.items.filter((i) => i.redacted).length,
+              redactedItemCount: initialRedactedCount,
               retryDelaySeconds,
             } as const;
           default: {
@@ -760,7 +802,7 @@ export function claimAndBuildHandoffExport(
           leaseToken: claim.leaseToken,
           resultStatus: "failed",
           errorReason: "BUNDLED_ARTEFACT_SHA256_MISMATCH",
-          redactedItemCount: context.items.filter((i) => i.redacted).length,
+          redactedItemCount: initialRedactedCount,
           retryDelaySeconds,
         } as const;
       }
@@ -778,7 +820,7 @@ export function claimAndBuildHandoffExport(
           leaseToken: claim.leaseToken,
           resultStatus: "failed",
           errorReason: formatZipError(prepared.error).slice(0, 500),
-          redactedItemCount: context.items.filter((i) => i.redacted).length,
+          redactedItemCount: initialRedactedCount,
           retryDelaySeconds,
         } as const;
       }
@@ -795,7 +837,7 @@ export function claimAndBuildHandoffExport(
             _tag: "ArchiveTooLarge",
             maxBytes: MAX_ARTEFACT_STORAGE_BYTES,
           }).slice(0, 500),
-          redactedItemCount: context.items.filter((i) => i.redacted).length,
+          redactedItemCount: initialRedactedCount,
           retryDelaySeconds,
         } as const;
       }
@@ -821,16 +863,32 @@ export function claimAndBuildHandoffExport(
       });
     }
 
-    const redactedItemCount = manifestItems.filter((i) => i.redacted).length;
+    const redactedItemCount = countHandoffRedactions({
+      items: manifestItems,
+      memories: manifestMemories,
+    });
     const manifest: HandoffManifest = {
       schemaVersion: HANDOFF_SCHEMA_VERSION,
       handoff: toHandoffSummaryWireRecord(context.handoff),
       returnConversation: context.returnConversation,
       items: manifestItems,
       transitions: context.transitions.map(toHandoffTransitionWireRecord),
-      memories: [],
+      memories: manifestMemories,
       redactedItemCount,
     };
+
+    const validatedManifest = yield* Effect.result(
+      Schema.decodeUnknownEffect(HandoffManifestSchema)(manifest, {
+        onExcessProperty: "error",
+      }),
+    );
+    if (validatedManifest._tag === "Failure") {
+      return yield* Effect.fail(
+        new StorageUnavailable({
+          reason: "handoff manifest failed strict schema validation",
+        }),
+      );
+    }
 
     if (deadlineMs - env.nowMs() <= 0) {
       return {
@@ -846,7 +904,7 @@ export function claimAndBuildHandoffExport(
     }
 
     const built = assembleDeterministicHandoffZip({
-      manifest,
+      manifest: validatedManifest.success,
       preparedFiles,
       maxArchiveBytes: MAX_ARTEFACT_STORAGE_BYTES,
     });
@@ -881,6 +939,10 @@ export function claimAndBuildHandoffExport(
       }
     }
     const usedSourceConversationIds = [...usedSourceConvSet].sort();
+    const visibleMemoryItemIds = manifestMemories
+      .filter((mem) => !mem.redacted)
+      .map((mem) => mem.memoryItemId)
+      .sort();
 
     return {
       kind: "commit_ready",
@@ -908,6 +970,7 @@ export function claimAndBuildHandoffExport(
           (!item.redacted || item.reason !== "access_lost"),
       ),
       usedSourceConversationIds,
+      visibleMemoryItemIds,
       deadlineMs,
       readNowMs: env.nowMs,
     } as const;
@@ -1131,6 +1194,7 @@ export function commitHandoffExport(
             usedMessagesRead: decision.usedMessagesRead,
             usedArtefactsRead: decision.usedArtefactsRead,
             usedSourceConversationIds: decision.usedSourceConversationIds,
+            visibleMemoryItemIds: decision.visibleMemoryItemIds,
           })
           .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
 

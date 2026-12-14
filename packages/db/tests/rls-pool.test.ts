@@ -1145,7 +1145,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
   });
 
-  test("[control:migration-resume-converges] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
+  test("[control:migration-resume-converges] [control:b15-drift-pins] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
     const tempDbName = `nech_resume_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-resume-"));
 
@@ -1255,14 +1255,93 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "20261212000100",
         "20261213000100",
         "20261214000100",
+        "20261215000100",
       ]);
+
+      const roleAudit = await tempAdmin<
+        {
+          readonly rolname: string;
+          readonly rolcanlogin: boolean;
+          readonly rolinherit: boolean;
+          readonly rolbypassrls: boolean;
+          readonly runtime_member: boolean;
+          readonly worker_member: boolean;
+        }[]
+      >`
+        select
+          rolname,
+          rolcanlogin,
+          rolinherit,
+          rolbypassrls,
+          pg_has_role('nech_runtime', rolname, 'member') as runtime_member,
+          pg_has_role('nech_worker_runtime', rolname, 'member') as worker_member
+        from pg_roles
+        where rolname in (
+          'nech_runtime',
+          'nech_worker_runtime',
+          'nech_tenant',
+          'nech_worker',
+          'nech_audit_reader',
+          'nech_auth_helper',
+          'nech_audit_writer',
+          'nech_bootstrap_writer',
+          'nech_message_writer',
+          'nech_ticket_writer',
+          'nech_connection_writer',
+          'nech_delivery_writer',
+          'nech_oauth_writer',
+          'nech_request_writer',
+          'nech_artefact_writer',
+          'nech_handoff_writer',
+          'nech_knowledge_writer',
+          'nech_memory_writer'
+        )
+        order by rolname asc`;
+      expect(roleAudit.length).toBe(18);
+      for (const row of roleAudit) {
+        expect(row.rolinherit).toBe(false);
+        expect(row.rolbypassrls).toBe(false);
+        const isLoginRole =
+          row.rolname === "nech_runtime" ||
+          row.rolname === "nech_worker_runtime";
+        expect(row.rolcanlogin).toBe(isLoginRole);
+        if (row.rolname !== "nech_runtime" && row.rolname !== "nech_tenant") {
+          expect(row.runtime_member).toBe(false);
+        }
+        if (
+          row.rolname !== "nech_worker_runtime" &&
+          row.rolname !== "nech_worker"
+        ) {
+          expect(row.worker_member).toBe(false);
+        }
+      }
 
       const converged = await checkSchemaDrift({
         liveConnectionString: tempUrl,
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 35, drizzleTables: 27, liveChecked: true },
+        value: { sqlTables: 40, drizzleTables: 31, liveChecked: true },
+      });
+
+      const b15MigrationPath = join(
+        SUPABASE_WORKDIR,
+        "supabase",
+        "migrations",
+        "20261215000100_b15_memory.sql",
+      );
+      const reapply = Bun.spawnSync(
+        ["psql", "-v", "ON_ERROR_STOP=1", tempUrl, "-f", b15MigrationPath],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(reapply.exitCode).toBe(0);
+
+      const afterReapply = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(afterReapply).toEqual({
+        ok: true,
+        value: { sqlTables: 40, drizzleTables: 31, liveChecked: true },
       });
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });

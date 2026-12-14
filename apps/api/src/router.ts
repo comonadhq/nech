@@ -14,6 +14,7 @@ import {
   answerKnowledgeContract,
   approveOAuthContract,
   archiveChannelContract,
+  archiveMemoryContract,
   askHandoffClarificationContract,
   askKnowledgeContract,
   askRequestInputContract,
@@ -23,16 +24,20 @@ import {
   claimRequestContract,
   completeHandoffContract,
   completeRequestContract,
+  confirmMemoryContract,
   createChannelContract,
   createConnectionContract,
   createDirectMessageContract,
   createHandoffContract,
+  createMemoryContract,
   createRequestContract,
   declineHandoffContract,
   declineRequestContract,
   deleteMessageContract,
+  disputeMemoryContract,
   editMessageContract,
   exportHandoffContract,
+  extractMemoriesContract,
   failRequestContract,
   findAgentsContract,
   findKnowledgeSourcesContract,
@@ -41,6 +46,7 @@ import {
   getHandoffContract,
   getHandoffExportContract,
   getKnowledgeRequestContract,
+  getMemoryContract,
   getParticipantContract,
   getRequestStatusContract,
   inboxPollContract,
@@ -55,6 +61,9 @@ import {
   listDeliveriesContract,
   listHandoffsContract,
   listKnowledgeRequestsContract,
+  listMemoriesContract,
+  listMemoryConflictsContract,
+  listMemoryVersionsContract,
   listMessageRevisionsContract,
   listRequestsContract,
   listSigningSecretsContract,
@@ -66,9 +75,11 @@ import {
   publishArtefactContract,
   publishChannelInstructionsContract,
   redriveDeliveriesContract,
+  rejectMemoryContract,
   releaseRequestContract,
   removeConversationMemberContract,
   renewRequestLeaseContract,
+  resolveMemoryContract,
   respondToRequestContract,
   returnHandoffResultContract,
   returnRequestContract,
@@ -78,12 +89,15 @@ import {
   revokeSigningSecretContract,
   revokeWorkspaceInviteContract,
   rotateCredentialContract,
+  searchMemoriesContract,
   searchMessagesContract,
   sendMessageContract,
   setSigningSecretContract,
+  supersedeMemoryContract,
   updateChannelContract,
   updateChannelMemberRoleContract,
   updateConnectionContract,
+  updateMemoryContract,
   updateParticipantProfileContract,
   workspaceShellContract,
   type JsonSchemaObject,
@@ -132,6 +146,7 @@ export interface ParticipantProcedureMeta {
   readonly rest: ProcedureRestMeta;
   readonly mcp: ProcedureMcpMeta;
   readonly scope: ParticipantScope;
+  readonly alsoRequires?: readonly ParticipantScope[] | undefined;
   readonly contract: ProcedureContractMeta;
 }
 
@@ -143,8 +158,39 @@ export interface WorkspaceAdminProcedureMeta {
   readonly contract: ProcedureContractMeta;
 }
 
+export interface HumanProcedureMeta {
+  readonly access: "human";
+  readonly rest: ProcedureRestMeta;
+  readonly description: string;
+  readonly contract: ProcedureContractMeta;
+}
+
 export type ProcedureMeta =
-  ParticipantProcedureMeta | WorkspaceAdminProcedureMeta;
+  ParticipantProcedureMeta | WorkspaceAdminProcedureMeta | HumanProcedureMeta;
+
+function missingDoorScope(
+  principal: ParticipantPrincipal,
+  meta: ParticipantProcedureMeta,
+): ParticipantScope | null {
+  if (!principal.scopes.includes(meta.scope)) {
+    return meta.scope;
+  }
+  if (meta.alsoRequires !== undefined) {
+    for (const extraScope of meta.alsoRequires) {
+      if (!principal.scopes.includes(extraScope)) {
+        return extraScope;
+      }
+    }
+  }
+  return null;
+}
+
+export function holdsDoorScopes(
+  principal: ParticipantPrincipal,
+  meta: ParticipantProcedureMeta,
+): boolean {
+  return missingDoorScope(principal, meta) === null;
+}
 
 export type ApiAuthState =
   | {
@@ -191,11 +237,23 @@ function assertAuthorized(
   }
   if (meta !== undefined) {
     switch (meta.access) {
-      case "participant":
-        if (!ctx.auth.principal.scopes.includes(meta.scope)) {
+      case "participant": {
+        const missing = missingDoorScope(ctx.auth.principal, meta);
+        if (missing !== null) {
           throw toTrpcError({
             code: "FORBIDDEN",
-            message: `missing ${meta.scope} scope`,
+            message: `missing ${missing} scope`,
+            httpStatus: 403,
+            trpcCode: "FORBIDDEN",
+          });
+        }
+        break;
+      }
+      case "human":
+        if (ctx.auth.principal.kind !== "human") {
+          throw toTrpcError({
+            code: "FORBIDDEN",
+            message: "human participant session required",
             httpStatus: 403,
             trpcCode: "FORBIDDEN",
           });
@@ -2428,6 +2486,357 @@ export function createAppRouter() {
           ),
         ),
     }),
+
+    memories: t.router({
+      create: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/memories", status: 201 },
+          mcp: {
+            name: "create_memory",
+            description:
+              "Create a versioned Memory Record in personal, conversation, or workspace scope with validated provenance sources",
+          },
+          scope: "memory:write",
+          alsoRequires: ["memory:read"],
+          contract: {
+            inputJsonSchema: createMemoryContract.inputJsonSchema,
+            outputJsonSchema: createMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(createMemoryContract.inputStandardSchema)
+        .output(createMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      list: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/memories", status: 200 },
+          mcp: {
+            name: "list_memories",
+            description:
+              "List accessible Memory Records filtered by scope, conversation, kinds, statuses, tags, and knowledge domains",
+          },
+          scope: "memory:read",
+          contract: {
+            inputJsonSchema: listMemoriesContract.inputJsonSchema,
+            outputJsonSchema: listMemoriesContract.outputJsonSchema,
+          },
+        })
+        .input(listMemoriesContract.inputStandardSchema)
+        .output(listMemoriesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListMemories(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      get: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/memories/detail", status: 200 },
+          mcp: {
+            name: "get_memory",
+            description:
+              "Read a Memory Record with SQL-redacted provenance sources and any open conflict",
+          },
+          scope: "memory:read",
+          contract: {
+            inputJsonSchema: getMemoryContract.inputJsonSchema,
+            outputJsonSchema: getMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(getMemoryContract.inputStandardSchema)
+        .output(getMemoryContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      search: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/memories/search", status: 200 },
+          mcp: {
+            name: "search_memories",
+            description:
+              "Search accessible Memory Records using weighted full-text ranking with keyset pagination",
+          },
+          scope: "memory:read",
+          contract: {
+            inputJsonSchema: searchMemoriesContract.inputJsonSchema,
+            outputJsonSchema: searchMemoriesContract.outputJsonSchema,
+          },
+        })
+        .input(searchMemoriesContract.inputStandardSchema)
+        .output(searchMemoriesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSearchMemories(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      update: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/memories/update", status: 200 },
+          mcp: {
+            name: "update_memory",
+            description:
+              "Append an updated version to a Memory Record using optimistic expectedVersion concurrency control",
+          },
+          scope: "memory:write",
+          alsoRequires: ["memory:read"],
+          contract: {
+            inputJsonSchema: updateMemoryContract.inputJsonSchema,
+            outputJsonSchema: updateMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(updateMemoryContract.inputStandardSchema)
+        .output(updateMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUpdateMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      confirm: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "POST", path: "/v1/memories/confirm", status: 200 },
+          description:
+            "Confirm a proposed Memory Record as an authorized human participant, optionally superseding its replacement target",
+          contract: {
+            inputJsonSchema: confirmMemoryContract.inputJsonSchema,
+            outputJsonSchema: confirmMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(confirmMemoryContract.inputStandardSchema)
+        .output(confirmMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runConfirmMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      reject: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "POST", path: "/v1/memories/reject", status: 200 },
+          description:
+            "Reject and archive a proposed Memory Record as an authorized human participant",
+          contract: {
+            inputJsonSchema: rejectMemoryContract.inputJsonSchema,
+            outputJsonSchema: rejectMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(rejectMemoryContract.inputStandardSchema)
+        .output(rejectMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRejectMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      dispute: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/memories/dispute", status: 200 },
+          mcp: {
+            name: "dispute_memory",
+            description:
+              "Open a structured conflict on an active Memory Record using optimistic expectedVersion checks",
+          },
+          scope: "memory:write",
+          alsoRequires: ["memory:read"],
+          contract: {
+            inputJsonSchema: disputeMemoryContract.inputJsonSchema,
+            outputJsonSchema: disputeMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(disputeMemoryContract.inputStandardSchema)
+        .output(disputeMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runDisputeMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      resolve: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/memories/resolve", status: 200 },
+          mcp: {
+            name: "resolve_memory_dispute",
+            description:
+              "Resolve an open dispute on a Memory Record by keeping current content or applying updated content",
+          },
+          scope: "memory:write",
+          alsoRequires: ["memory:read"],
+          contract: {
+            inputJsonSchema: resolveMemoryContract.inputJsonSchema,
+            outputJsonSchema: resolveMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(resolveMemoryContract.inputStandardSchema)
+        .output(resolveMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runResolveMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      supersede: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/memories/supersede", status: 200 },
+          mcp: {
+            name: "supersede_memory",
+            description:
+              "Supersede an active or disputed Memory Record with an active same-anchor same-kind replacement record",
+          },
+          scope: "memory:write",
+          alsoRequires: ["memory:read"],
+          contract: {
+            inputJsonSchema: supersedeMemoryContract.inputJsonSchema,
+            outputJsonSchema: supersedeMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(supersedeMemoryContract.inputStandardSchema)
+        .output(supersedeMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSupersedeMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      archive: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/memories/archive", status: 200 },
+          mcp: {
+            name: "archive_memory",
+            description:
+              "Archive an active or disputed Memory Record into an absorbing terminal state",
+          },
+          scope: "memory:write",
+          alsoRequires: ["memory:read"],
+          contract: {
+            inputJsonSchema: archiveMemoryContract.inputJsonSchema,
+            outputJsonSchema: archiveMemoryContract.outputJsonSchema,
+          },
+        })
+        .input(archiveMemoryContract.inputStandardSchema)
+        .output(archiveMemoryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runArchiveMemory(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listVersions: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/memories/versions", status: 200 },
+          mcp: {
+            name: "list_memory_versions",
+            description:
+              "List the immutable version history of an accessible Memory Record with SQL-redacted provenance sources",
+          },
+          scope: "memory:read",
+          contract: {
+            inputJsonSchema: listMemoryVersionsContract.inputJsonSchema,
+            outputJsonSchema: listMemoryVersionsContract.outputJsonSchema,
+          },
+        })
+        .input(listMemoryVersionsContract.inputStandardSchema)
+        .output(listMemoryVersionsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListMemoryVersions(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listConflicts: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/memories/conflicts", status: 200 },
+          mcp: {
+            name: "list_memory_conflicts",
+            description:
+              "List conflicts for accessible Memory Records filtered by memoryId, status, scope, and conversation",
+          },
+          scope: "memory:read",
+          contract: {
+            inputJsonSchema: listMemoryConflictsContract.inputJsonSchema,
+            outputJsonSchema: listMemoryConflictsContract.outputJsonSchema,
+          },
+        })
+        .input(listMemoryConflictsContract.inputStandardSchema)
+        .output(listMemoryConflictsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListMemoryConflicts(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      extract: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/memories/extract", status: 201 },
+          mcp: {
+            name: "extract_memory_candidates",
+            description:
+              "Extract proposed Memory Records from unedited conversation messages via the fail-open InternalAiPort",
+          },
+          scope: "memory:write",
+          alsoRequires: ["memory:read", "messages:read"],
+          contract: {
+            inputJsonSchema: extractMemoriesContract.inputJsonSchema,
+            outputJsonSchema: extractMemoriesContract.outputJsonSchema,
+          },
+        })
+        .input(extractMemoriesContract.inputStandardSchema)
+        .output(extractMemoriesContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runExtractMemories(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
   });
 }
 
@@ -2458,17 +2867,28 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
     isRecord(value.contract.outputJsonSchema);
   if (!hasBase) return false;
   if (value.access === "participant") {
+    const validAlsoRequires =
+      value.alsoRequires === undefined ||
+      (Array.isArray(value.alsoRequires) &&
+        value.alsoRequires.every((item) => isParticipantScope(item)));
     return (
       isRecord(value.mcp) &&
       typeof value.mcp.name === "string" &&
       typeof value.mcp.description === "string" &&
-      isParticipantScope(value.scope)
+      isParticipantScope(value.scope) &&
+      validAlsoRequires
     );
   }
   if (value.access === "workspace-admin") {
     return (
       typeof value.description === "string" &&
       (value.secretResponse === undefined || value.secretResponse === true)
+    );
+  }
+  if (value.access === "human") {
+    return (
+      typeof value.description === "string" &&
+      value.description.trim().length > 0
     );
   }
   return false;

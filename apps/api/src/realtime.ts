@@ -221,7 +221,8 @@ type RequiredRealtimeScope =
   | "requests:read"
   | "artefacts:read"
   | "handoffs:read"
-  | "knowledge:read";
+  | "knowledge:read"
+  | "memory:read";
 
 interface OutboundSseFrame {
   readonly frame: string;
@@ -243,6 +244,8 @@ interface StreamSubscription {
   pendingNotifications: RealtimeNotification[];
   pendingAuthCheck: boolean;
   verifyInFlight: boolean;
+  pullVerifyRequested: boolean;
+  pullVerifyInFlight: boolean;
   pendingResyncReason: "listener_reconnected" | "queue_overflow" | null;
   outboundQueue: OutboundSseFrame[];
   resyncPending: boolean;
@@ -574,21 +577,16 @@ export function createRealtimeBroker(
       }
       return;
     }
-    while (
-      sub.state === "open" &&
-      !sub.pendingAuthCheck &&
-      !sub.verifyInFlight &&
-      (controller.desiredSize ?? 0) > 0 &&
-      sub.outboundQueue.length > 0
-    ) {
-      const next = sub.outboundQueue.shift();
-      if (next === undefined) break;
-      try {
-        controller.enqueue(textEncoder.encode(next.frame));
-      } catch {
-        closeStream(sub);
-        return;
-      }
+    if (sub.outboundQueue.length === 0) {
+      return;
+    }
+    const drained = sub.outboundQueue.splice(0);
+    try {
+      controller.enqueue(
+        textEncoder.encode(drained.map((item) => item.frame).join("")),
+      );
+    } catch {
+      closeStream(sub);
     }
   };
 
@@ -660,6 +658,8 @@ export function createRealtimeBroker(
     const batch = sub.pendingNotifications.splice(0);
     const needsAuthCheck = sub.pendingAuthCheck;
     sub.pendingAuthCheck = false;
+    const startedForPull = sub.pullVerifyRequested;
+    sub.pullVerifyRequested = false;
     const resyncReason = sub.pendingResyncReason;
     sub.pendingResyncReason = null;
 
@@ -674,6 +674,7 @@ export function createRealtimeBroker(
 
     sub.flushInFlight = true;
     sub.verifyInFlight = true;
+    sub.pullVerifyInFlight = startedForPull;
     try {
       const convSet = new Set<ConversationId>();
       if (sub.scopedConversationId !== null) {
@@ -751,6 +752,11 @@ export function createRealtimeBroker(
               sub.principal.kind !== "external-contact" &&
               verified.value.canReadKnowledge
             );
+          case "memory:read":
+            return (
+              sub.principal.kind !== "external-contact" &&
+              verified.value.canReadMemory
+            );
           default: {
             const unhandled: never = scope;
             return unhandled;
@@ -766,11 +772,18 @@ export function createRealtimeBroker(
             hasLiveScope(item.requiredScope),
         );
       }
-      sub.verifyInFlight = false;
-      drainOutboundQueue(sub);
+
+      const batchFrames: OutboundSseFrame[] = [];
+      const collectFrame = (
+        frame: string,
+        conversationId: ConversationId | null = null,
+        requiredScope: RequiredRealtimeScope | null = null,
+      ): void => {
+        batchFrames.push({ frame, conversationId, requiredScope });
+      };
 
       if (resyncReason !== null) {
-        enqueueFrame(sub, formatSseFrame("resync", { reason: resyncReason }));
+        collectFrame(formatSseFrame("resync", { reason: resyncReason }));
       }
 
       for (const evt of batch) {
@@ -778,8 +791,7 @@ export function createRealtimeBroker(
         switch (evt.t) {
           case "message.created":
             if (verified.value.allowed.has(evt.c)) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("message.created", {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -797,8 +809,7 @@ export function createRealtimeBroker(
           case "message.updated":
           case "message.deleted":
             if (verified.value.allowed.has(evt.c)) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame(evt.t, {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -817,8 +828,7 @@ export function createRealtimeBroker(
               evt.p === sub.participantId &&
               verified.value.allowed.has(evt.c)
             ) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("read_cursor.updated", {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -831,8 +841,7 @@ export function createRealtimeBroker(
             break;
           case "membership.changed":
             if (verified.value.allowed.has(evt.c)) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("membership.changed", {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -845,8 +854,7 @@ export function createRealtimeBroker(
               evt.p === sub.participantId &&
               sub.scopedConversationId === null
             ) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("resync", { reason: "membership_changed" }),
               );
             }
@@ -854,8 +862,7 @@ export function createRealtimeBroker(
           case "conversation.updated":
           case "channel.updated":
             if (verified.value.allowed.has(evt.c)) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame(evt.t, {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -870,8 +877,7 @@ export function createRealtimeBroker(
               verified.value.canReadRequests &&
               verified.value.allowed.has(evt.c)
             ) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("request.updated", {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -888,8 +894,7 @@ export function createRealtimeBroker(
               verified.value.allowed.has(evt.c) &&
               (evt.p === undefined || evt.p === sub.participantId)
             ) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("artefact.updated", {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -906,8 +911,7 @@ export function createRealtimeBroker(
               verified.value.allowed.has(evt.c) &&
               (evt.p === undefined || evt.p === sub.participantId)
             ) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("handoff.updated", {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -924,8 +928,7 @@ export function createRealtimeBroker(
               verified.value.canReadKnowledge &&
               verified.value.allowed.has(evt.c)
             ) {
-              enqueueFrame(
-                sub,
+              collectFrame(
                 formatSseFrame("knowledge_request.updated", {
                   workspaceId: evt.w,
                   conversationId: evt.c,
@@ -934,6 +937,51 @@ export function createRealtimeBroker(
                 evt.c,
                 "knowledge:read",
               );
+            }
+            break;
+          case "memory.updated":
+            if (
+              sub.principal.kind !== "external-contact" &&
+              verified.value.canReadMemory
+            ) {
+              if (evt.s === "p") {
+                if (evt.p === sub.participantId) {
+                  collectFrame(
+                    formatSseFrame("memory.updated", {
+                      workspaceId: evt.w,
+                      memoryId: evt.m,
+                      scope: "personal",
+                      conversationId: null,
+                    }),
+                    null,
+                    "memory:read",
+                  );
+                }
+              } else if (evt.s === "c") {
+                if (verified.value.allowed.has(evt.c)) {
+                  collectFrame(
+                    formatSseFrame("memory.updated", {
+                      workspaceId: evt.w,
+                      memoryId: evt.m,
+                      scope: "conversation",
+                      conversationId: evt.c,
+                    }),
+                    evt.c,
+                    "memory:read",
+                  );
+                }
+              } else {
+                collectFrame(
+                  formatSseFrame("memory.updated", {
+                    workspaceId: evt.w,
+                    memoryId: evt.m,
+                    scope: "workspace",
+                    conversationId: null,
+                  }),
+                  null,
+                  "memory:read",
+                );
+              }
             }
             break;
           case "auth.participant":
@@ -948,10 +996,57 @@ export function createRealtimeBroker(
           }
         }
       }
+
+      if (sub.state !== "open") return;
+      if (nowFn().getTime() >= sub.streamExpiresAt.getTime()) {
+        expireStream(sub);
+        return;
+      }
+      const controller = sub.controller;
+      if (
+        controller !== null &&
+        (controller.desiredSize ?? 0) > 0 &&
+        !sub.pendingAuthCheck
+      ) {
+        const combined: string[] = [];
+        if (sub.resyncPending) {
+          sub.resyncPending = false;
+          combined.push(formatSseFrame("resync", { reason: "queue_overflow" }));
+        }
+        for (const item of sub.outboundQueue.splice(0)) {
+          combined.push(item.frame);
+        }
+        for (const item of batchFrames) {
+          combined.push(item.frame);
+        }
+        sub.verifyInFlight = false;
+        sub.pullVerifyInFlight = false;
+        sub.lastDrainAt = nowFn().getTime();
+        if (combined.length > 0) {
+          try {
+            controller.enqueue(textEncoder.encode(combined.join("")));
+          } catch {
+            closeStream(sub);
+            return;
+          }
+        }
+      } else {
+        for (const item of batchFrames) {
+          enqueueFrame(
+            sub,
+            item.frame,
+            item.conversationId,
+            item.requiredScope,
+          );
+        }
+        sub.verifyInFlight = false;
+        sub.pullVerifyInFlight = false;
+      }
     } catch {
       closeStream(sub);
     } finally {
       sub.verifyInFlight = false;
+      sub.pullVerifyInFlight = false;
       sub.flushInFlight = false;
       if (sub.flushAgain && sub.state === "open") {
         sub.flushAgain = false;
@@ -1032,9 +1127,26 @@ export function createRealtimeBroker(
     }
 
     for (const sub of wsSubs) {
+      if (event.t === "memory.updated") {
+        if (sub.principal.kind === "external-contact") {
+          continue;
+        }
+        if (event.s === "p" && event.p !== sub.participantId) {
+          continue;
+        }
+        if (
+          sub.scopedConversationId !== null &&
+          (event.s !== "c" || sub.scopedConversationId !== event.c)
+        ) {
+          continue;
+        }
+        pushPendingNotification(sub, event);
+        scheduleCoalescedFlush(sub);
+        continue;
+      }
       if (
         sub.scopedConversationId !== null &&
-        sub.scopedConversationId !== event.c
+        (!("c" in event) || sub.scopedConversationId !== event.c)
       ) {
         continue;
       }
@@ -1323,6 +1435,8 @@ export function createRealtimeBroker(
       pendingNotifications: [],
       pendingAuthCheck: false,
       verifyInFlight: false,
+      pullVerifyRequested: false,
+      pullVerifyInFlight: false,
       pendingResyncReason: null,
       outboundQueue: [],
       resyncPending: false,
@@ -1523,6 +1637,21 @@ export function createRealtimeBroker(
           }
         },
         pull() {
+          if (
+            !sub.resyncPending &&
+            sub.outboundQueue.some(
+              (item) =>
+                item.conversationId !== null || item.requiredScope !== null,
+            )
+          ) {
+            if (!sub.pullVerifyInFlight) {
+              sub.lastDrainAt = nowFn().getTime();
+              sub.pendingAuthCheck = true;
+              sub.pullVerifyRequested = true;
+              void flushPending(sub);
+            }
+            return;
+          }
           drainOutboundQueue(sub);
         },
         cancel() {

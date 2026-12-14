@@ -1,3 +1,4 @@
+import { API_ERROR_CODES } from "@nech/contracts";
 import {
   createWorkspaceContract,
   humanWorkspacesContract,
@@ -30,9 +31,91 @@ export interface OpenApiDocument {
         readonly bearerFormat: "JWT";
         readonly description: string;
       };
+      readonly humanParticipantJwtAuth: {
+        readonly type: "http";
+        readonly scheme: "bearer";
+        readonly bearerFormat: "JWT";
+        readonly description: string;
+      };
+    };
+    readonly schemas: {
+      readonly ApiError: JsonSchemaObject;
+      readonly MemoryVersionConflictError: JsonSchemaObject;
     };
   };
   readonly paths: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+
+const MEMORY_CONFLICT_409_PROCEDURES = new Set<string>([
+  "handoffs.create",
+  "memories.create",
+  "memories.update",
+  "memories.confirm",
+  "memories.reject",
+  "memories.dispute",
+  "memories.resolve",
+  "memories.supersede",
+  "memories.archive",
+  "memories.extract",
+]);
+
+const API_ERROR_ENVELOPE_SCHEMA: JsonSchemaObject = {
+  type: "object",
+  additionalProperties: false,
+  required: ["error"],
+  properties: {
+    error: {
+      $ref: "#/components/schemas/ApiError",
+    },
+  },
+};
+
+const CONFLICT_409_ENVELOPE_SCHEMA: JsonSchemaObject = {
+  oneOf: [
+    API_ERROR_ENVELOPE_SCHEMA,
+    {
+      type: "object",
+      additionalProperties: false,
+      required: ["error"],
+      properties: {
+        error: {
+          $ref: "#/components/schemas/MemoryVersionConflictError",
+        },
+      },
+    },
+  ],
+};
+
+function apiErrorResponse(
+  description: string,
+  withSchema: boolean,
+): Readonly<Record<string, unknown>> {
+  return withSchema
+    ? {
+        description,
+        content: {
+          "application/json": {
+            schema: API_ERROR_ENVELOPE_SCHEMA,
+          },
+        },
+      }
+    : { description };
+}
+
+function conflict409Response(
+  description: string,
+  withConflictUnion: boolean,
+): Readonly<Record<string, unknown>> {
+  return withConflictUnion
+    ? {
+        description,
+        content: {
+          "application/json": {
+            schema: CONFLICT_409_ENVELOPE_SCHEMA,
+          },
+        },
+      }
+    : { description };
 }
 
 function projectQueryParameters(
@@ -463,6 +546,9 @@ export function buildOpenApiDocument(
         ]
       : [workspaceHeaderParam];
 
+    const hasConflictUnion = MEMORY_CONFLICT_409_PROCEDURES.has(
+      door.procedurePath,
+    );
     let operation: Record<string, unknown>;
     switch (door.meta.access) {
       case "participant":
@@ -472,6 +558,10 @@ export function buildOpenApiDocument(
           security: [{ bearerAuth: [] }],
           parameters,
           "x-nech-scope": door.meta.scope,
+          ...(door.meta.alsoRequires !== undefined &&
+          door.meta.alsoRequires.length > 0
+            ? { "x-nech-also-requires": [...door.meta.alsoRequires] }
+            : {}),
           "x-nech-mcp-tool": door.meta.mcp.name,
           responses: {
             [String(door.meta.rest.status)]: {
@@ -482,16 +572,51 @@ export function buildOpenApiDocument(
                 },
               },
             },
-            "400": { description: "Invalid input" },
-            "401": { description: "Unauthenticated" },
-            "403": { description: "Forbidden" },
-            "404": { description: "Resource unavailable" },
-            "409": { description: "Conflict or idempotency conflict" },
+            "400": apiErrorResponse("Invalid input", hasConflictUnion),
+            "401": apiErrorResponse("Unauthenticated", hasConflictUnion),
+            "403": apiErrorResponse("Forbidden", hasConflictUnion),
+            "404": apiErrorResponse("Resource unavailable", hasConflictUnion),
+            "409": conflict409Response(
+              "Conflict or idempotency conflict",
+              hasConflictUnion,
+            ),
             ...(door.procedurePath === "artefacts.publish"
               ? { "413": { description: "Payload too large" } }
               : {}),
-            "429": { description: "Rate limited" },
-            "503": { description: "Storage unavailable" },
+            "429": apiErrorResponse("Rate limited", hasConflictUnion),
+            "503": apiErrorResponse("Storage unavailable", hasConflictUnion),
+          },
+        };
+        break;
+      case "human":
+        operation = {
+          operationId: door.procedurePath,
+          description: door.meta.description,
+          security: [{ humanParticipantJwtAuth: [] }],
+          parameters,
+          "x-nech-access": "human",
+          responses: {
+            [String(door.meta.rest.status)]: {
+              description: "Success",
+              content: {
+                "application/json": {
+                  schema: door.meta.contract.outputJsonSchema,
+                },
+              },
+            },
+            "400": apiErrorResponse("Invalid input", hasConflictUnion),
+            "401": apiErrorResponse("Unauthenticated", hasConflictUnion),
+            "403": apiErrorResponse(
+              "Human participant session or scope authority required",
+              hasConflictUnion,
+            ),
+            "404": apiErrorResponse("Resource unavailable", hasConflictUnion),
+            "409": conflict409Response(
+              "Conflict, version conflict, or idempotency conflict",
+              hasConflictUnion,
+            ),
+            "429": apiErrorResponse("Rate limited", hasConflictUnion),
+            "503": apiErrorResponse("Storage unavailable", hasConflictUnion),
           },
         };
         break;
@@ -565,6 +690,59 @@ export function buildOpenApiDocument(
           bearerFormat: "JWT",
           description:
             "Supabase human JWT for an active Workspace owner or admin",
+        },
+        humanParticipantJwtAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+          description:
+            "Supabase human JWT for an active human Workspace participant",
+        },
+      },
+      schemas: {
+        ApiError: {
+          type: "object",
+          additionalProperties: false,
+          required: ["code", "message"],
+          properties: {
+            code: {
+              type: "string",
+              enum: API_ERROR_CODES.filter(
+                (code) => code !== "MEMORY_VERSION_CONFLICT",
+              ),
+            },
+            message: {
+              type: "string",
+            },
+          },
+        },
+        MemoryVersionConflictError: {
+          type: "object",
+          additionalProperties: false,
+          required: ["code", "message", "details"],
+          properties: {
+            code: {
+              const: "MEMORY_VERSION_CONFLICT",
+            },
+            message: {
+              type: "string",
+            },
+            details: {
+              type: "object",
+              additionalProperties: false,
+              required: ["memoryId", "currentVersion"],
+              properties: {
+                memoryId: {
+                  type: "string",
+                  format: "uuid",
+                },
+                currentVersion: {
+                  type: "integer",
+                  minimum: 1,
+                },
+              },
+            },
+          },
         },
       },
     },

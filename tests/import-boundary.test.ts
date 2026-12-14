@@ -7,9 +7,9 @@ import {
   checkWorkspaceDependencyClosure,
   scanClientSourceTreeAst,
   scanDirectoryForEffectReferences,
-  scanKnowledgeSourcesBoundaryAst,
   scanNextBuildOutputs,
   scanServerEgressBoundaryAst,
+  scanSingleReaderSourcesBoundaryAst,
   type ImportBoundaryReport,
 } from "../tooling/check-imports";
 
@@ -256,14 +256,14 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
         "utf8",
       );
 
-      const dbViolations = scanKnowledgeSourcesBoundaryAst(
+      const dbViolations = scanSingleReaderSourcesBoundaryAst(
         join(dir, "packages", "db", "src"),
         dir,
       );
       expect(dbViolations).toHaveLength(1);
       expect(dbViolations[0]).toContain("bad-rpc.ts");
 
-      const apiViolations = scanKnowledgeSourcesBoundaryAst(
+      const apiViolations = scanSingleReaderSourcesBoundaryAst(
         join(dir, "apps", "api", "src"),
         dir,
       );
@@ -272,6 +272,116 @@ describe("tooling/check-imports Effect and direct-DB boundary enforcement", () =
         true,
       );
       expect(apiViolations.some((v) => v.includes("bad-sql.ts"))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("[control:b15-memory-sources-single-reader] forbids raw memory_versions.sources access outside packages/db/src/memory.ts", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nech-memory-sources-guard-"));
+    try {
+      mkdirSync(join(dir, "packages", "db", "src"), { recursive: true });
+      mkdirSync(join(dir, "apps", "api", "src"), { recursive: true });
+
+      writeFileSync(
+        join(dir, "packages", "db", "src", "memory.ts"),
+        [
+          "export const read = (sql: (s: TemplateStringsArray) => unknown, memoryVersions: { sources: unknown }) => [",
+          "  sql`select private.read_memory_version_sources_in_tx(array[]::uuid[])`,",
+          "  memoryVersions.sources,",
+          "];",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "packages", "db", "src", "bad-mem-rpc.ts"),
+        'export const leak = () => "select private.read_memory_version_sources_in_tx(array[]::uuid[])";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "apps", "api", "src", "bad-mem-drizzle.ts"),
+        "export const leak = (memoryVersions: { sources: unknown }) => memoryVersions.sources;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "apps", "api", "src", "bad-mem-sql.ts"),
+        "export const leak = (sql: (s: TemplateStringsArray) => unknown) => sql`select sources from public.memory_versions`;\n",
+        "utf8",
+      );
+
+      const dbViolations = scanSingleReaderSourcesBoundaryAst(
+        join(dir, "packages", "db", "src"),
+        dir,
+      );
+      expect(dbViolations).toHaveLength(1);
+      expect(dbViolations[0]).toContain("bad-mem-rpc.ts");
+
+      const apiViolations = scanSingleReaderSourcesBoundaryAst(
+        join(dir, "apps", "api", "src"),
+        dir,
+      );
+      expect(apiViolations).toHaveLength(2);
+      expect(apiViolations.some((v) => v.includes("bad-mem-drizzle.ts"))).toBe(
+        true,
+      );
+      expect(apiViolations.some((v) => v.includes("bad-mem-sql.ts"))).toBe(
+        true,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("[control:b15-handoff-memories-single-reader] forbids raw handoff_memories access outside packages/db/src/handoffs.ts", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nech-handoff-memories-guard-"));
+    try {
+      mkdirSync(join(dir, "packages", "db", "src", "schema"), {
+        recursive: true,
+      });
+      mkdirSync(join(dir, "apps", "api", "src"), { recursive: true });
+
+      writeFileSync(
+        join(dir, "packages", "db", "src", "schema", "workspaces.ts"),
+        'export const handoffMemories = { name: "handoff_memories" };\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "packages", "db", "src", "handoffs.ts"),
+        "export const read = (sql: (s: TemplateStringsArray) => unknown) => sql`select * from private.read_handoff_memories_in_tx(null)`;\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "packages", "db", "src", "bad-hm-rpc.ts"),
+        'export const leak = () => "select * from private.read_handoff_memories_in_tx(null)";\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "apps", "api", "src", "bad-hm-drizzle.ts"),
+        "export const leak = (db: { from: (t: unknown) => unknown }, handoffMemories: unknown) => db.from(handoffMemories);\n",
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "apps", "api", "src", "bad-hm-sql.ts"),
+        "export const leak = (sql: (s: TemplateStringsArray) => unknown) => sql`select memory_id from public.handoff_memories`;\n",
+        "utf8",
+      );
+
+      const dbViolations = scanSingleReaderSourcesBoundaryAst(
+        join(dir, "packages", "db", "src"),
+        dir,
+      );
+      expect(dbViolations).toHaveLength(1);
+      expect(dbViolations[0]).toContain("bad-hm-rpc.ts");
+
+      const apiViolations = scanSingleReaderSourcesBoundaryAst(
+        join(dir, "apps", "api", "src"),
+        dir,
+      );
+      expect(apiViolations).toHaveLength(2);
+      expect(apiViolations.some((v) => v.includes("bad-hm-drizzle.ts"))).toBe(
+        true,
+      );
+      expect(apiViolations.some((v) => v.includes("bad-hm-sql.ts"))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -217,6 +217,11 @@ export function useWorkspaceRealtime(
           flags.shell = true;
           scheduleFlush();
           return;
+        case "memory.updated":
+          flags.shell = true;
+          flags.handoffs = true;
+          scheduleFlush();
+          return;
         default: {
           const unhandled: never = event;
           return unhandled;

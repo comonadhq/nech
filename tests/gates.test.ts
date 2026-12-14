@@ -202,19 +202,30 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] B14 spec-links matrix and ChangeProof reference existing files, all plan criteria, and real exported symbols", () => {
-    const linksPath = join(REPO_ROOT, ".astack", "b14-s1-links.json");
-    const proofPath = join(REPO_ROOT, ".astack", "proof", "b14-s1.json");
+  test("[control:spec-trace-valid] [control:b15-proof-execution] B15 spec-links matrix and ChangeProof reference existing files, all 21 plan criteria, 39 invariants, 47 negatives, and real exported symbols while B14 brief is retired", () => {
+    const linksPath = join(REPO_ROOT, ".astack", "b15-s1-links.json");
+    const proofPath = join(REPO_ROOT, ".astack", "proof", "b15-s1.json");
     const planPath = join(
       REPO_ROOT,
       "docs",
       "plans",
       "nech-release-one",
-      "B14.md",
+      "B15.md",
     );
     expect(existsSync(linksPath)).toBe(true);
     expect(existsSync(proofPath)).toBe(true);
     expect(existsSync(planPath)).toBe(true);
+    expect(
+      existsSync(
+        join(REPO_ROOT, "docs", "plans", "nech-release-one", "B14.md"),
+      ),
+    ).toBe(false);
+    expect(existsSync(join(REPO_ROOT, ".astack", "proof", "b14-s1.json"))).toBe(
+      false,
+    );
+    expect(existsSync(join(REPO_ROOT, ".astack", "b14-s1-links.json"))).toBe(
+      false,
+    );
 
     const planText = readFileSync(planPath, "utf8");
     const planCriteria = new Set<string>(
@@ -222,7 +233,7 @@ describe("PR CI workflow security and pin invariants", () => {
         (m) => m[1] ?? "",
       ),
     );
-    expect(planCriteria.size).toBe(20);
+    expect(planCriteria.size).toBe(21);
 
     const linksRaw: unknown = JSON.parse(readFileSync(linksPath, "utf8"));
     const proofRaw: unknown = JSON.parse(readFileSync(proofPath, "utf8"));
@@ -235,7 +246,7 @@ describe("PR CI workflow security and pin invariants", () => {
         Array.isArray(linksRaw.tests) &&
         "links" in linksRaw &&
         Array.isArray(linksRaw.links) &&
-        linksRaw.links.length >= 20,
+        linksRaw.links.length >= 21,
     ).toBe(true);
     if (
       typeof linksRaw === "object" &&
@@ -298,7 +309,7 @@ describe("PR CI workflow security and pin invariants", () => {
       const planPropIds = [
         ...planText.matchAll(/check:\s*prop\s+([a-z0-9-]+)/g),
       ].map((m) => m[1] ?? "");
-      expect(planPropIds.length).toBeGreaterThanOrEqual(4);
+      expect(planPropIds.length).toBeGreaterThanOrEqual(5);
       for (const propId of planPropIds) {
         expect(linkedControlIds.has(propId)).toBe(true);
         expect(testCorpus).toContain(`[${"control"}:${propId}]`);
@@ -308,7 +319,7 @@ describe("PR CI workflow security and pin invariants", () => {
       typeof proofRaw === "object" &&
         proofRaw !== null &&
         "change" in proofRaw &&
-        proofRaw.change === "b14-s1" &&
+        proofRaw.change === "b15-s1" &&
         "domain" in proofRaw &&
         typeof proofRaw.domain === "object" &&
         proofRaw.domain !== null &&
@@ -325,7 +336,16 @@ describe("PR CI workflow security and pin invariants", () => {
         proofRaw.model !== null &&
         "module" in proofRaw.model &&
         typeof proofRaw.model.module === "string" &&
-        existsSync(join(REPO_ROOT, proofRaw.model.module)),
+        existsSync(join(REPO_ROOT, proofRaw.model.module)) &&
+        "config" in proofRaw.model &&
+        typeof proofRaw.model.config === "string" &&
+        existsSync(join(REPO_ROOT, proofRaw.model.config)) &&
+        "invariants" in proofRaw.model &&
+        Array.isArray(proofRaw.model.invariants) &&
+        proofRaw.model.invariants.length === 39 &&
+        "negative" in proofRaw &&
+        Array.isArray(proofRaw.negative) &&
+        proofRaw.negative.length === 47,
     ).toBe(true);
 
     if (

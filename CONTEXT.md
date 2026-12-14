@@ -134,3 +134,23 @@ _Code_: `participants.knowledge_domains`
 A time-bound fenced epoch (`claim_lease_token`, `claim_lease_expires_at`) granting exclusive execution authority over an open-pool Request until completion, release, or lease expiry.
 _Avoid_: Task lock, claim timeout
 _Code_: `requests.claim_lease_token`
+
+**Memory Version**:
+An immutable append-only snapshot recorded on every Memory Record creation or state mutation with contiguous version numbers and `expectedVersion` compare-and-swap protection.
+_Avoid_: Memory edit log, memory history entry
+_Code_: `memory_versions`
+
+**Memory Conflict**:
+A tracked dispute row attached to a Memory Record so that a record is `disputed` if and only if it holds one open conflict, closed atomically on every exit from `disputed`.
+_Avoid_: Contradiction flag, dispute comment
+_Code_: `memory_conflicts`
+
+**Governance Authority**:
+The scope-specific human role required to make a `decision` or `instruction` Memory Record effective: human owner for `personal`, active human member for `conversation`, and human workspace `owner` or `admin` for `workspace`.
+_Avoid_: Admin override, approval role
+_Code_: `resolveMemoryAuthority`
+
+**AI Usage Event**:
+A private append-only telemetry and extraction receipt row recording prompt identity, token counts, latency, and fail-open outcome without storing message or prompt text.
+_Avoid_: LLM log, inference audit
+_Code_: `private.ai_usage_events`

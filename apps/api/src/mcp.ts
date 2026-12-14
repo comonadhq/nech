@@ -7,10 +7,11 @@ import {
 import { isRecord } from "@nech/runtime";
 import { extractApiErrorSpec, toApiErrorDto } from "./errors";
 import { applyPublicOAuthCorsHeaders } from "./oauth";
-import type {
-  ApiContext,
-  ParticipantProcedureMeta,
-  ProjectedDoor,
+import {
+  holdsDoorScopes,
+  type ApiContext,
+  type ParticipantProcedureMeta,
+  type ProjectedDoor,
 } from "./router";
 
 export interface McpRequestOptions {
@@ -78,7 +79,7 @@ export async function handleStatelessMcpRequest(
     doorsByToolName.set(door.meta.mcp.name, door);
   }
   const visibleDoors = participantDoors.filter((door) =>
-    principal.scopes.includes(door.meta.scope),
+    holdsDoorScopes(principal, door.meta),
   );
 
   const server = new Server(

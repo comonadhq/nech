@@ -49,17 +49,23 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   const partAPreB11AgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
   const partASendOnlyId = randomUUID();
+  const partAMemWriteOnlyId = randomUUID();
+  const partAMemTwoScopeId = randomUUID();
   const partAGuestId = randomUUID();
   const partBHumanId = randomUUID();
   const connAAgentId = randomUUID();
   const connAPreB11AgentId = randomUUID();
   const connAReadOnlyId = randomUUID();
   const connASendOnlyId = randomUUID();
+  const connAMemWriteOnlyId = randomUUID();
+  const connAMemTwoScopeId = randomUUID();
   const contactAGuestId = randomUUID();
   const credAAgentId = randomUUID();
   const credAPreB11AgentId = randomUUID();
   const credAReadOnlyId = randomUUID();
   const credASendOnlyId = randomUUID();
+  const credAMemWriteOnlyId = randomUUID();
+  const credAMemTwoScopeId = randomUUID();
   const credAGuestId = randomUUID();
   const convAId = randomUUID();
   const convAPrivateId = randomUUID();
@@ -68,6 +74,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
   const preB11AgentToken = `nech_door_preb11_${randomUUID()}`;
   const readOnlyToken = `nech_door_ro_${randomUUID()}`;
   const sendOnlyToken = `nech_door_so_${randomUUID()}`;
+  const memoryWriteOnlyToken = `nech_door_mwo_${randomUUID()}`;
+  const memoryTwoScopeToken = `nech_door_m2s_${randomUUID()}`;
   const guestToken = `nech_door_guest_${randomUUID()}`;
 
   let runtimeDb: RlsDb;
@@ -123,20 +131,26 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${partAPreB11AgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'PreB11 Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
+      (${partAMemWriteOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemWriteOnly A'),
+      (${partAMemTwoScopeId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemTwoScope A'),
       (${partAGuestId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
-      (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
+      (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt'),
+      (${connAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'mcp', 'chatgpt'),
+      (${connAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
       (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'door-guest@external.test', array['messages:read'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, null, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, null, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, null, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
+      (${credAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, ${connAMemWriteOnlyId}::uuid, null, 'machine', ${hashBearerToken(memoryWriteOnlyToken)}, array['memory:write']),
+      (${credAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, ${connAMemTwoScopeId}::uuid, null, 'machine', ${hashBearerToken(memoryTwoScopeToken)}, array['memory:read', 'memory:write']),
       (${credAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, null, ${contactAGuestId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
@@ -152,6 +166,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest'),
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner')`;
@@ -176,7 +192,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] [control:b08-door-security] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
+  test("[control:parity-doors] [control:workspace-shell-doors] [control:secret-redaction-doors] [control:b08-door-security] [control:b15-doors-parity] tRPC, REST /v1, OpenAPI, and stateless /mcp agree on valid, replay, invalid, forbidden, unauthorized, and sentinel fixtures", async () => {
     const partBAssigneeId = randomUUID();
     const otherWorkspaceRequestId = randomUUID();
     const otherWorkspaceArtefactId = randomUUID();
@@ -243,6 +259,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       agentToken,
       readOnlyToken,
       sendOnlyToken,
+      memoryWriteOnlyToken,
+      memoryTwoScopeToken,
       externalContactToken: guestToken,
       preB11AgentToken,
       requestAssigneeParticipantId: partAAgentId,
@@ -258,6 +276,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
         preB11AgentToken,
         readOnlyToken,
         sendOnlyToken,
+        memoryWriteOnlyToken,
+        memoryTwoScopeToken,
         guestToken,
         humanJwt,
         memberHumanJwt,
@@ -277,12 +297,14 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.openApiHasB12Paths).toBe(true);
     expect(report.openApiHasB13Paths).toBe(true);
     expect(report.openApiHasB14Paths).toBe(true);
+    expect(report.openApiHasB15Paths).toBe(true);
     expect(report.mcpListsSendTool).toBe(true);
     expect(report.mcpListsShellTool).toBe(true);
     expect(report.mcpExcludesAdminTools).toBe(true);
+    expect(report.mcpExcludesHumanTools).toBe(true);
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
-    expect(report.cases.length).toBeGreaterThanOrEqual(34);
+    expect(report.cases.length).toBeGreaterThanOrEqual(84);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);
@@ -1392,8 +1414,43 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(openApiRes.status).toBe(200);
     const openApiDoc: unknown = await openApiRes.json();
     const serializedOpenApi = JSON.stringify(openApiDoc);
-    expect(serializedOpenApi).not.toContain('"$ref"');
     expect(serializedOpenApi).not.toContain('"$defs"');
+    const componentSchemas =
+      isRecord(openApiDoc) &&
+      isRecord(openApiDoc.components) &&
+      isRecord(openApiDoc.components.schemas)
+        ? openApiDoc.components.schemas
+        : {};
+    const unresolvedRefs: string[] = [];
+    const seenRefs = new Set<string>();
+    const visitRefs = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        for (const item of node) visitRefs(item);
+        return;
+      }
+      if (!isRecord(node)) return;
+      if (typeof node.$ref === "string") {
+        seenRefs.add(node.$ref);
+        if (
+          !node.$ref.startsWith("#/components/schemas/") ||
+          !Object.hasOwn(
+            componentSchemas,
+            node.$ref.slice("#/components/schemas/".length),
+          )
+        ) {
+          unresolvedRefs.push(node.$ref);
+        }
+      }
+      for (const value of Object.values(node)) {
+        visitRefs(value);
+      }
+    };
+    visitRefs(openApiDoc);
+    expect(unresolvedRefs).toEqual([]);
+    expect(seenRefs.has("#/components/schemas/ApiError")).toBe(true);
+    expect(
+      seenRefs.has("#/components/schemas/MemoryVersionConflictError"),
+    ).toBe(true);
 
     expect(isRecord(openApiDoc) && isRecord(openApiDoc.paths)).toBe(true);
     if (!isRecord(openApiDoc) || !isRecord(openApiDoc.paths)) return;

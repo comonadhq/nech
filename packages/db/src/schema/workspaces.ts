@@ -75,6 +75,11 @@ export const participants = pgTable(
   },
   (table) => [
     unique("participants_workspace_id_id_key").on(table.workspaceId, table.id),
+    uniqueIndex("participants_workspace_id_id_kind_key").on(
+      table.workspaceId,
+      table.id,
+      table.kind,
+    ),
     unique("participants_workspace_handle_key").on(
       table.workspaceId,
       table.handle,
@@ -1362,6 +1367,9 @@ export const handoffExports = pgTable(
     requesterCanReadArtefacts: boolean("requester_can_read_artefacts")
       .default(false)
       .notNull(),
+    requesterCanReadMemories: boolean("requester_can_read_memories")
+      .default(false)
+      .notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     payloadHash: text("payload_hash").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -1602,6 +1610,386 @@ export const knowledgeResponses = pgTable(
   ],
 );
 
+export const memoryRecords = pgTable(
+  "memory_records",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    scope: text("scope").notNull(),
+    conversationId: uuid("conversation_id"),
+    ownerParticipantId: uuid("owner_participant_id"),
+    anchorId: uuid("anchor_id").notNull(),
+    kind: text("kind").notNull(),
+    status: text("status").notNull(),
+    origin: text("origin").default("direct").notNull(),
+    currentVersion: integer("current_version").default(1).notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    body: text("body"),
+    tags: text("tags").array().default([]).notNull(),
+    knowledgeDomains: text("knowledge_domains").array().default([]).notNull(),
+    replacesMemoryId: uuid("replaces_memory_id"),
+    supersededByMemoryId: uuid("superseded_by_memory_id"),
+    confirmedByParticipantId: uuid("confirmed_by_participant_id"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    searchVector: tsvector("search_vector")
+      .default(sql`''::tsvector`)
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    terminalAt: timestamp("terminal_at", { withTimezone: true }),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("memory_records_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("memory_records_anchor_key").on(
+      table.workspaceId,
+      table.id,
+      table.scope,
+      table.anchorId,
+    ),
+    unique("memory_records_anchor_kind_key").on(
+      table.workspaceId,
+      table.id,
+      table.scope,
+      table.anchorId,
+      table.kind,
+    ),
+    foreignKey({
+      name: "memory_records_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "memory_records_owner_fkey",
+      columns: [table.workspaceId, table.ownerParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "memory_records_confirmed_by_fkey",
+      columns: [table.workspaceId, table.confirmedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "memory_records_replaces_fkey",
+      columns: [
+        table.workspaceId,
+        table.replacesMemoryId,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+      foreignColumns: [
+        table.workspaceId,
+        table.id,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+    }),
+    foreignKey({
+      name: "memory_records_superseded_by_fkey",
+      columns: [
+        table.workspaceId,
+        table.supersededByMemoryId,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+      foreignColumns: [
+        table.workspaceId,
+        table.id,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+    }),
+  ],
+);
+
+export const memoryVersions = pgTable(
+  "memory_versions",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    memoryId: uuid("memory_id").notNull(),
+    scope: text("scope").notNull(),
+    anchorId: uuid("anchor_id").notNull(),
+    kind: text("kind").notNull(),
+    version: integer("version").notNull(),
+    fromStatus: text("from_status"),
+    action: text("action").notNull(),
+    status: text("status").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    body: text("body"),
+    tags: text("tags").array().default([]).notNull(),
+    knowledgeDomains: text("knowledge_domains").array().default([]).notNull(),
+    sources: jsonb("sources")
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    confirmedByParticipantId: uuid("confirmed_by_participant_id"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    authorParticipantId: uuid("author_participant_id").notNull(),
+    authorKind: text("author_kind").notNull(),
+    changeReason: text("change_reason"),
+    relatedMemoryId: uuid("related_memory_id"),
+    idempotencyKey: text("idempotency_key"),
+    payloadHash: text("payload_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    primaryKey({
+      name: "memory_versions_pkey",
+      columns: [table.workspaceId, table.memoryId, table.version],
+    }),
+    unique("memory_versions_action_key").on(
+      table.workspaceId,
+      table.memoryId,
+      table.version,
+      table.action,
+    ),
+    unique("memory_versions_author_idempotency_key").on(
+      table.workspaceId,
+      table.authorParticipantId,
+      table.idempotencyKey,
+    ),
+    foreignKey({
+      name: "memory_versions_memory_fkey",
+      columns: [
+        table.workspaceId,
+        table.memoryId,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+      foreignColumns: [
+        memoryRecords.workspaceId,
+        memoryRecords.id,
+        memoryRecords.scope,
+        memoryRecords.anchorId,
+        memoryRecords.kind,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "memory_versions_related_fkey",
+      columns: [
+        table.workspaceId,
+        table.relatedMemoryId,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+      foreignColumns: [
+        memoryRecords.workspaceId,
+        memoryRecords.id,
+        memoryRecords.scope,
+        memoryRecords.anchorId,
+        memoryRecords.kind,
+      ],
+    }),
+    foreignKey({
+      name: "memory_versions_author_fkey",
+      columns: [table.workspaceId, table.authorParticipantId, table.authorKind],
+      foreignColumns: [
+        participants.workspaceId,
+        participants.id,
+        participants.kind,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "memory_versions_confirmed_by_fkey",
+      columns: [table.workspaceId, table.confirmedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const memoryConflicts = pgTable(
+  "memory_conflicts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    memoryId: uuid("memory_id").notNull(),
+    scope: text("scope").notNull(),
+    anchorId: uuid("anchor_id").notNull(),
+    kind: text("kind").notNull(),
+    conflictingMemoryId: uuid("conflicting_memory_id"),
+    reason: text("reason").notNull(),
+    claim: text("claim"),
+    status: text("status").default("open").notNull(),
+    openedVersion: integer("opened_version").notNull(),
+    openedAction: text("opened_action").default("dispute").notNull(),
+    raisedByParticipantId: uuid("raised_by_participant_id").notNull(),
+    resolutionVersion: integer("resolution_version"),
+    resolutionAction: text("resolution_action"),
+    resolvedByParticipantId: uuid("resolved_by_participant_id"),
+    resolutionNote: text("resolution_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("memory_conflicts_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    uniqueIndex("memory_conflicts_one_open_key")
+      .on(table.workspaceId, table.memoryId)
+      .where(sql`status = 'open'`),
+    foreignKey({
+      name: "memory_conflicts_memory_fkey",
+      columns: [
+        table.workspaceId,
+        table.memoryId,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+      foreignColumns: [
+        memoryRecords.workspaceId,
+        memoryRecords.id,
+        memoryRecords.scope,
+        memoryRecords.anchorId,
+        memoryRecords.kind,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "memory_conflicts_conflicting_fkey",
+      columns: [
+        table.workspaceId,
+        table.conflictingMemoryId,
+        table.scope,
+        table.anchorId,
+        table.kind,
+      ],
+      foreignColumns: [
+        memoryRecords.workspaceId,
+        memoryRecords.id,
+        memoryRecords.scope,
+        memoryRecords.anchorId,
+        memoryRecords.kind,
+      ],
+    }),
+    foreignKey({
+      name: "memory_conflicts_opened_version_fkey",
+      columns: [
+        table.workspaceId,
+        table.memoryId,
+        table.openedVersion,
+        table.openedAction,
+      ],
+      foreignColumns: [
+        memoryVersions.workspaceId,
+        memoryVersions.memoryId,
+        memoryVersions.version,
+        memoryVersions.action,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "memory_conflicts_resolution_version_fkey",
+      columns: [
+        table.workspaceId,
+        table.memoryId,
+        table.resolutionVersion,
+        table.resolutionAction,
+      ],
+      foreignColumns: [
+        memoryVersions.workspaceId,
+        memoryVersions.memoryId,
+        memoryVersions.version,
+        memoryVersions.action,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "memory_conflicts_raised_by_fkey",
+      columns: [table.workspaceId, table.raisedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "memory_conflicts_resolved_by_fkey",
+      columns: [table.workspaceId, table.resolvedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const handoffMemories = pgTable(
+  "handoff_memories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    handoffId: uuid("handoff_id").notNull(),
+    position: integer("position").notNull(),
+    memoryId: uuid("memory_id").notNull(),
+    memoryScope: text("memory_scope").notNull(),
+    memoryAnchorId: uuid("memory_anchor_id").notNull(),
+    pinnedVersion: integer("pinned_version").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("handoff_memories_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("handoff_memories_handoff_position_key").on(
+      table.workspaceId,
+      table.handoffId,
+      table.position,
+    ),
+    unique("handoff_memories_handoff_memory_key").on(
+      table.workspaceId,
+      table.handoffId,
+      table.memoryId,
+    ),
+    foreignKey({
+      name: "handoff_memories_handoff_fkey",
+      columns: [table.workspaceId, table.conversationId, table.handoffId],
+      foreignColumns: [
+        handoffs.workspaceId,
+        handoffs.conversationId,
+        handoffs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_memories_memory_fkey",
+      columns: [
+        table.workspaceId,
+        table.memoryId,
+        table.memoryScope,
+        table.memoryAnchorId,
+      ],
+      foreignColumns: [
+        memoryRecords.workspaceId,
+        memoryRecords.id,
+        memoryRecords.scope,
+        memoryRecords.anchorId,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "handoff_memories_version_fkey",
+      columns: [table.workspaceId, table.memoryId, table.pinnedVersion],
+      foreignColumns: [
+        memoryVersions.workspaceId,
+        memoryVersions.memoryId,
+        memoryVersions.version,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const publicSchema = {
   workspaces,
   participants,
@@ -1630,6 +2018,10 @@ export const publicSchema = {
   handoffExports,
   knowledgeRequests,
   knowledgeResponses,
+  memoryRecords,
+  memoryVersions,
+  memoryConflicts,
+  handoffMemories,
 } as const;
 
 export type Workspace = typeof workspaces.$inferSelect;

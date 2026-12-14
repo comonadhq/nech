@@ -57,6 +57,11 @@ export {
   type RealtimeBrokerStats,
 } from "./realtime";
 export {
+  checkErrorParity,
+  checkHumanErrorParity,
+  normalizeGenericMcpResponse,
+  normalizeGenericRestResponse,
+  normalizeGenericTrpcResponse,
   runDoorParitySuite,
   type DoorCaseResult,
   type DoorNormalizedOutcome,
@@ -65,12 +70,14 @@ export {
 } from "./parity";
 export {
   createAppRouter,
+  holdsDoorScopes,
   listProjectedDoors,
   REST_METHODS,
   usesQueryInput,
   type ApiAuthState,
   type ApiContext,
   type AppRouter,
+  type HumanProcedureMeta,
   type ParticipantProcedureMeta,
   type ProcedureContractMeta,
   type ProcedureMcpMeta,

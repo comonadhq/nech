@@ -50,6 +50,7 @@ import {
   handoffStatusTone,
   isAmbiguousSubmissionStatus,
   isHandoffTerminal,
+  memoryStatusTone,
   mergePaginatedItemsById,
   parseCreateHandoffResponse,
   parseExportHandoffResponse,
@@ -109,6 +110,25 @@ const INITIAL_HANDOFF_FILTER: HandoffListFilter = {
 
 function serializeHandoffFilter(filter: HandoffListFilter): string {
   return `${filter.role}:${filter.status}`;
+}
+
+function memoryLiveStatusLabel(
+  status: "proposed" | "disputed" | "superseded" | "archived",
+): string {
+  switch (status) {
+    case "disputed":
+      return "disputed";
+    case "superseded":
+      return "superseded since";
+    case "archived":
+      return "archived since";
+    case "proposed":
+      return "proposed";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
 }
 
 export function M4HandoffsClient({
@@ -1471,6 +1491,84 @@ export function M4HandoffsClient({
                             </ol>
                           )}
                         </div>
+
+                        <section
+                          aria-labelledby="handoff-memories-heading"
+                          className="space-y-2"
+                        >
+                          <h2
+                            id="handoff-memories-heading"
+                            className="text-sm font-semibold text-ink"
+                          >
+                            Memories (
+                            {(activeDetail.manifest.memories ?? []).length})
+                          </h2>
+                          {(activeDetail.manifest.memories ?? []).length ===
+                          0 ? (
+                            <p className="text-xs text-ink-muted">
+                              No pinned memories.
+                            </p>
+                          ) : (
+                            <ol className="space-y-2">
+                              {(activeDetail.manifest.memories ?? []).map(
+                                (mem) =>
+                                  mem.redacted ? (
+                                    <li
+                                      key={mem.memoryItemId}
+                                      data-testid="redacted-memory-item"
+                                      data-redaction-reason={mem.reason}
+                                      className="rounded-lg border border-edge bg-surface-subtle p-3 text-xs"
+                                    >
+                                      <Badge tone="warning">
+                                        Redacted · {mem.reason}
+                                      </Badge>
+                                      <p className="mt-1 text-ink-muted">
+                                        Memory #{mem.position} is hidden under
+                                        live visibility rules.
+                                      </p>
+                                    </li>
+                                  ) : (
+                                    <li
+                                      key={mem.memoryItemId}
+                                      data-testid="pinned-memory-item"
+                                      className="rounded-lg border border-edge p-3 text-xs"
+                                    >
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <Badge tone="neutral">{mem.kind}</Badge>
+                                        <span className="font-medium text-ink">
+                                          {mem.title}
+                                        </span>
+                                        <span className="text-ink-muted">
+                                          {mem.scope} · v{mem.version}
+                                        </span>
+                                        {mem.currentStatus !== "active" ? (
+                                          <Badge
+                                            tone={memoryStatusTone(
+                                              mem.currentStatus,
+                                            )}
+                                          >
+                                            {memoryLiveStatusLabel(
+                                              mem.currentStatus,
+                                            )}
+                                          </Badge>
+                                        ) : null}
+                                      </div>
+                                      {mem.summary !== null ? (
+                                        <p className="mt-1 whitespace-pre-wrap text-ink-muted">
+                                          {mem.summary}
+                                        </p>
+                                      ) : null}
+                                      {mem.note !== null ? (
+                                        <p className="mt-1 whitespace-pre-wrap text-ink-muted">
+                                          Note: {mem.note}
+                                        </p>
+                                      ) : null}
+                                    </li>
+                                  ),
+                              )}
+                            </ol>
+                          )}
+                        </section>
 
                         {!hoTerminal ? (
                           <div className="space-y-3 rounded-lg border border-edge p-3">

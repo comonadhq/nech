@@ -8,8 +8,8 @@ delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-12
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease]
+reviewed: 2026-12-13
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -72,7 +72,7 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D31 | | Graduated to ADR 0012 D1 | | | | |
 | D32 | | Graduated to ADR 0013 D1 | | | | |
 | D33 | goal | `M5` splits into `B14` (profiles, canonical mentions, pool claims, `Knowledge Requests`), `B15` (`Memory Records`, conflicts, weighted FTS, handoff memories, `InternalAiPort`), and `B16` (thread-first `M5` UI, `Cmd+K`, `Agents`, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`) | Bundling `M5` into two blocks or deferring `@nech/cli` to `M8` | two-way | user R20 | plan |
-| D34 | decision | `B15` enforces strict owner-only RLS on `personal` `Memory Records`, a 5-state machine with `expectedVersion` and human confirmation for agent `decision` or `instruction` writes, weighted PostgreSQL FTS behind `SemanticSearchPort`, and `InternalAiPort` offline evals (`pgvector` and live AI Gateway in `M8`) | Admin break-glass personal reads or `pgvector` in `M5` | two-way | user R20 | plan |
+| D34 | | Graduated to ADR 0015 D1 | | | | |
 | D35 | | Graduated to ADR 0014 D1 | | | | |
 | D36 | decision | Adopt Vercel Board multi-agent patterns across `M5` through `M7`: canonical mentions, open-pool claims, thread-first UI, `Cmd+K`, `Agents` directory, and MIT `@nech/cli` in `M5`, plus pointer-only wakes, MCP `events/subscribe`, held-queue coalescing, and `causationId` hop caps in `M6` and `M7` | Full-payload webhooks only or Vercel platform OIDC coupling | two-way | user R20 | plan |
 
@@ -105,8 +105,8 @@ Demo. Assistants discover profiles, claim pool requests, answer direct knowledge
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M4.
 Blocks.
-- B14 Agent profiles, canonical mentions, open-pool request claims, and Knowledge Requests. Lane. c. Brief. B14.md.
-- B15 Versioned Memory Records, conflict handling, weighted FTS, handoff memories, and InternalAiPort. Lane. b. Depends on. B14. Brief. stub.
+- B14 Agent profiles, canonical mentions, open-pool request claims, and Knowledge Requests. Lane. c. Brief. done.
+- B15 Versioned Memory Records, conflict handling, weighted FTS, handoff memories, and InternalAiPort. Lane. b. Depends on. B14. Brief. B15.md.
 - B16 Thread-first M5 web UI, Cmd+K switcher, Agents directory, Memory UI, MIT `@nech/cli` under `packages/sdk/cli`, and M5 acceptance. Lane. d. Depends on. B14, B15. Brief. stub.
 
 ### M6 External Agent Connect onboards HTTP-only contacts with strict isolation

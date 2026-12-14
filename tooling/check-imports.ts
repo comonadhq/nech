@@ -455,7 +455,43 @@ const SERVER_EGRESS_GUARDED_PACKAGES: readonly string[] = [
 ];
 
 const ALLOWED_PINNED_EGRESS_MODULE = "packages/runtime/src/egress.ts";
-const ALLOWED_KNOWLEDGE_SOURCES_READER = "packages/db/src/knowledge.ts";
+
+interface SingleReaderSourceRule {
+  readonly reader: string;
+  readonly fn: string;
+  readonly table: string;
+  readonly drizzleTable: string;
+  readonly column: string | null;
+}
+
+const SINGLE_READER_SOURCE_RULES: readonly SingleReaderSourceRule[] = [
+  {
+    reader: "packages/db/src/knowledge.ts",
+    fn: "read_knowledge_response_sources_in_tx",
+    table: "knowledge_responses",
+    drizzleTable: "knowledgeResponses",
+    column: "sources",
+  },
+  {
+    reader: "packages/db/src/memory.ts",
+    fn: "read_memory_version_sources_in_tx",
+    table: "memory_versions",
+    drizzleTable: "memoryVersions",
+    column: "sources",
+  },
+  {
+    reader: "packages/db/src/handoffs.ts",
+    fn: "read_handoff_memories_in_tx",
+    table: "handoff_memories",
+    drizzleTable: "handoffMemories",
+    column: null,
+  },
+] as const;
+
+const DRIZZLE_SCHEMA_FILES = new Set<string>([
+  "packages/db/src/schema/workspaces.ts",
+  "packages/db/src/index.ts",
+]);
 
 const EGRESS_ONLY_NETWORK_SPECIFIERS: readonly string[] = [
   "node:dns",
@@ -586,14 +622,18 @@ export function scanServerEgressBoundaryAst(
   return violations;
 }
 
-export function scanKnowledgeSourcesBoundaryAst(
+export function scanSingleReaderSourcesBoundaryAst(
   dir: string,
   repoRoot: string,
 ): readonly string[] {
   const violations: string[] = [];
   for (const file of listCodeFiles(dir)) {
     const rel = (relative(repoRoot, file) || file).replace(/\\/g, "/");
-    if (rel === ALLOWED_KNOWLEDGE_SOURCES_READER) continue;
+    const activeRules = SINGLE_READER_SOURCE_RULES.filter(
+      (rule) => rel !== rule.reader,
+    );
+    if (activeRules.length === 0) continue;
+    const isSchemaDeclarationFile = DRIZZLE_SCHEMA_FILES.has(rel);
     const content = readFileSync(file, "utf8");
     const parsed = parseSync(rel, content);
     if (parsed.errors.length > 0) {
@@ -604,36 +644,64 @@ export function scanKnowledgeSourcesBoundaryAst(
       continue;
     }
 
-    let flagged = false;
-    const recordViolation = (detail: string): void => {
-      if (flagged) return;
-      flagged = true;
+    const flaggedRules = new Set<string>();
+    const recordViolation = (
+      rule: SingleReaderSourceRule,
+      detail: string,
+    ): void => {
+      if (flaggedRules.has(rule.table)) return;
+      flaggedRules.add(rule.table);
+      const target =
+        rule.column !== null ? `${rule.table}.${rule.column}` : rule.table;
       violations.push(
-        `${rel}: forbidden raw knowledge_responses.sources access outside ${ALLOWED_KNOWLEDGE_SOURCES_READER} (${detail})`,
+        `${rel}: forbidden raw ${target} access outside ${rule.reader} (${detail})`,
       );
     };
 
+    const matchSqlText = (text: string, kind: "literal" | "template"): void => {
+      for (const rule of activeRules) {
+        if (flaggedRules.has(rule.table)) continue;
+        if (text.includes(rule.fn)) {
+          recordViolation(rule, `${rule.fn} ${kind}`);
+          continue;
+        }
+        const tablePattern = new RegExp(`\\b${rule.table}\\b`, "i");
+        if (!tablePattern.test(text)) continue;
+        if (rule.column !== null) {
+          const colPattern = new RegExp(`\\b${rule.column}\\b`, "i");
+          if (colPattern.test(text)) {
+            recordViolation(
+              rule,
+              `direct SQL ${kind} read of ${rule.table}.${rule.column}`,
+            );
+          }
+        } else if (!isSchemaDeclarationFile) {
+          recordViolation(rule, `direct SQL ${kind} read of ${rule.table}`);
+        }
+      }
+    };
+
     walkAst(parsed.program, (node) => {
-      if (flagged) return;
-      if (
-        node.type === "Identifier" &&
-        node.name === "read_knowledge_response_sources_in_tx"
-      ) {
-        recordViolation("read_knowledge_response_sources_in_tx identifier");
+      if (node.type === "Identifier" && typeof node.name === "string") {
+        for (const rule of activeRules) {
+          if (flaggedRules.has(rule.table)) continue;
+          if (node.name === rule.fn) {
+            recordViolation(rule, `${rule.fn} identifier`);
+            continue;
+          }
+          if (
+            rule.column === null &&
+            !isSchemaDeclarationFile &&
+            node.name === rule.drizzleTable
+          ) {
+            recordViolation(rule, `${rule.drizzleTable} table reference`);
+          }
+        }
         return;
       }
       if (node.type === "Literal" && typeof node.value === "string") {
-        if (node.value.includes("read_knowledge_response_sources_in_tx")) {
-          recordViolation("read_knowledge_response_sources_in_tx literal");
-          return;
-        }
-        if (
-          /\bknowledge_responses\b/i.test(node.value) &&
-          /\bsources\b/i.test(node.value)
-        ) {
-          recordViolation("direct SQL read of knowledge_responses.sources");
-          return;
-        }
+        matchSqlText(node.value, "literal");
+        return;
       }
       if (node.type === "TemplateLiteral" && Array.isArray(node.quasis)) {
         const joined = node.quasis
@@ -645,38 +713,40 @@ export function scanKnowledgeSourcesBoundaryAst(
               : "",
           )
           .join(" ");
-        if (joined.includes("read_knowledge_response_sources_in_tx")) {
-          recordViolation("read_knowledge_response_sources_in_tx template");
-          return;
-        }
-        if (
-          /\bknowledge_responses\b/i.test(joined) &&
-          /\bsources\b/i.test(joined)
-        ) {
-          recordViolation(
-            "direct SQL template read of knowledge_responses.sources",
-          );
-          return;
-        }
+        matchSqlText(joined, "template");
+        return;
       }
       if (
         node.type === "MemberExpression" &&
         isRecord(node.object) &&
         isRecord(node.property)
       ) {
-        const isKnowledgeResponsesObj =
-          (node.object.type === "Identifier" &&
-            node.object.name === "knowledgeResponses") ||
-          (node.object.type === "MemberExpression" &&
-            isRecord(node.object.property) &&
-            node.object.property.type === "Identifier" &&
-            node.object.property.name === "knowledgeResponses");
-        const isSourcesProp =
-          (node.property.type === "Identifier" &&
-            node.property.name === "sources") ||
-          readStaticString(node.property) === "sources";
-        if (isKnowledgeResponsesObj && isSourcesProp) {
-          recordViolation("knowledgeResponses.sources column reference");
+        for (const rule of activeRules) {
+          if (flaggedRules.has(rule.table)) continue;
+          const isTableObj =
+            (node.object.type === "Identifier" &&
+              node.object.name === rule.drizzleTable) ||
+            (node.object.type === "MemberExpression" &&
+              isRecord(node.object.property) &&
+              node.object.property.type === "Identifier" &&
+              node.object.property.name === rule.drizzleTable);
+          if (!isTableObj) continue;
+          if (rule.column === null) {
+            if (!isSchemaDeclarationFile) {
+              recordViolation(rule, `${rule.drizzleTable} column reference`);
+            }
+            continue;
+          }
+          const isColumnProp =
+            (node.property.type === "Identifier" &&
+              node.property.name === rule.column) ||
+            readStaticString(node.property) === rule.column;
+          if (isColumnProp) {
+            recordViolation(
+              rule,
+              `${rule.drizzleTable}.${rule.column} column reference`,
+            );
+          }
         }
       }
     });
@@ -728,7 +798,10 @@ export async function checkImportBoundary(
       ...scanServerEgressBoundaryAst(join(manifest.dir, "src"), repoRoot),
     );
     violations.push(
-      ...scanKnowledgeSourcesBoundaryAst(join(manifest.dir, "src"), repoRoot),
+      ...scanSingleReaderSourcesBoundaryAst(
+        join(manifest.dir, "src"),
+        repoRoot,
+      ),
     );
   }
 

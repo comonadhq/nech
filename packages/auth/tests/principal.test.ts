@@ -33,6 +33,8 @@ import {
   parseHandoffTransitionId,
   parseKnowledgeRequestId,
   parseKnowledgeResponseId,
+  parseMemoryConflictId,
+  parseMemoryId,
   parseOutboxId,
   parseParticipantId,
   parseRequestId,
@@ -1227,6 +1229,31 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     ).toEqual({
       ok: false,
       error: { _tag: "Forbidden", reason: "knowledge request row not found" },
+    });
+  });
+
+  test("parses branded B15 MemoryId and MemoryConflictId and admits memory scopes", () => {
+    const memoryId = parseMemoryId("AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA");
+    const conflictId = parseMemoryConflictId(
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    );
+    expect(memoryId.ok).toBe(true);
+    if (memoryId.ok) {
+      expect<string>(memoryId.value).toBe(
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      );
+    }
+    expect(conflictId.ok).toBe(true);
+    if (conflictId.ok) {
+      expect<string>(conflictId.value).toBe(
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      );
+    }
+    expect(parseMemoryId("not-a-uuid").ok).toBe(false);
+    expect(parseMemoryConflictId("").ok).toBe(false);
+    expect(parseScopes(["memory:read", "memory:write"])).toEqual({
+      ok: true,
+      value: ["memory:read", "memory:write"],
     });
   });
 });

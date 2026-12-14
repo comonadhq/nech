@@ -4,12 +4,14 @@ import {
   ConnectionUnitOfWork,
   HandoffUnitOfWork,
   KnowledgeUnitOfWork,
+  MemoryUnitOfWork,
   OAuthStore,
   ObjectAlreadyExists,
   ObjectNotFound,
   ObjectTooLarge,
   ParticipantProfileUnitOfWork,
   RequestUnitOfWork,
+  SemanticSearchPort,
   UnitOfWork,
   WorkspaceBootstrap,
   type AdminCancelOutcome,
@@ -40,6 +42,10 @@ import {
   type KnowledgeQueryTxFailure,
   type KnowledgeRepository,
   type KnowledgeUnitOfWorkService,
+  type MemoryMutationTxFailure,
+  type MemoryQueryTxFailure,
+  type MemoryRepository,
+  type MemoryUnitOfWorkService,
   type MessageTransactionScope,
   type OAuthStoreService,
   type ParticipantMutationTxFailure,
@@ -54,6 +60,7 @@ import {
   type RequestRepository,
   type RequestTransitionOutcome,
   type RequestUnitOfWorkService,
+  type SemanticSearchPortService,
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
 } from "@nech/application";
@@ -73,6 +80,7 @@ import {
   createConnectionInTx,
   createDirectMessageInTx,
   createHandoffInTx,
+  createMemoryInTx,
   createRequestInTx,
   createWorkspaceWithGeneral,
   deleteMessageInTx,
@@ -80,10 +88,12 @@ import {
   exchangeCode,
   findAgentsInTx,
   findKnowledgeSourcesInTx,
+  findMemoryExtractionAndLoadMessagesInTx,
   getArtefactInTx,
   getHandoffExportInTx,
   getHandoffInTx,
   getKnowledgeRequestInTx,
+  getMemoryInTx,
   getParticipantInTx,
   getRequestStatusInTx,
   issueCredentialInTx,
@@ -100,6 +110,9 @@ import {
   listDeliveriesInTx,
   listHandoffsInTx,
   listKnowledgeRequestsInTx,
+  listMemoriesInTx,
+  listMemoryConflictsInTx,
+  listMemoryVersionsInTx,
   listMessageRevisionsInTx,
   listRequestsInTx,
   listThreadMessagesInTx,
@@ -113,6 +126,7 @@ import {
   previewWorkspaceInvite,
   publishArtefactVersionInTx,
   publishChannelInstructionsInTx,
+  recordMemoryExtractionInTx,
   redeemWorkspaceInvite,
   redriveDeliveriesInTx,
   refreshToken,
@@ -128,9 +142,11 @@ import {
   revokeToken,
   revokeWorkspaceInviteInTx,
   rotateCredentialInTx,
+  searchMemories,
   searchMessagesInTx,
   setConnectionSecretInTx,
   transitionHandoffInTx,
+  transitionMemoryInTx,
   transitionRequestInTx,
   updateChannelInTx,
   updateChannelMemberRoleInTx,
@@ -148,6 +164,7 @@ import {
   type IssueOAuthCodeFailure as DbIssueOAuthCodeFailure,
   type KnowledgeMutationFailure as DbKnowledgeMutationFailure,
   type KnowledgeQueryFailure as DbKnowledgeQueryFailure,
+  type MemoryDbFailure,
   type MessageMutationFailure as DbMessageMutationFailure,
   type MessageQueryFailure as DbMessageQueryFailure,
   type ParticipantMutationFailure as DbParticipantMutationFailure,
@@ -158,6 +175,7 @@ import {
   type RlsDb,
   type RlsTx,
   type StorageFailure,
+  type TransitionMemoryDbInput,
   type WorkspaceCreateFailure as DbWorkspaceCreateFailure,
   type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
@@ -175,15 +193,22 @@ import {
   CredentialUnavailable,
   DeliveryUnavailable,
   encodeHandoffListCursor,
+  encodeMemoryConflictCursor,
+  encodeMemoryListCursor,
+  encodeMemorySearchCursor,
   Forbidden,
   HandleTaken,
   HandoffExportUnavailable,
   HandoffUnavailable,
+  HumanConfirmationRequired,
   IdempotencyConflict,
   InvalidInput,
   InvalidTransition,
   InviteUnavailable,
   KnowledgeRequestUnavailable,
+  MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+  MemoryUnavailable,
+  MemoryVersionConflict,
   MessageUnavailable,
   ParticipantUnavailable,
   RateLimited,
@@ -228,6 +253,7 @@ import {
   type SearchMessagesResultSnapshot,
   type SendMessage,
   type ThreadMessagesSnapshot,
+  type TransitionMemoryCommand,
   type UpdateChannelCommand,
   type UpdateChannelMemberRoleCommand,
   type WorkspaceInvitePreviewSnapshot,
@@ -1999,6 +2025,14 @@ function mapHandoffMutationFailure(
       return new ArtefactUnavailable({ reason: error.reason });
     case "HandoffUnavailable":
       return new HandoffUnavailable({ reason: error.reason });
+    case "MemoryUnavailable":
+      return new MemoryUnavailable({ reason: error.reason });
+    case "MemoryVersionConflict":
+      return new MemoryVersionConflict({
+        reason: error.reason,
+        memoryId: error.memoryId,
+        currentVersion: error.currentVersion,
+      });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
     case "Conflict":
@@ -2029,6 +2063,8 @@ function mapHandoffQueryFailure(
     case "RequestUnavailable":
     case "MessageUnavailable":
     case "ArtefactUnavailable":
+    case "MemoryUnavailable":
+    case "MemoryVersionConflict":
     case "IdempotencyConflict":
     case "Conflict":
     case "StorageUnavailable":
@@ -2061,6 +2097,7 @@ function createHandoffRepositoryScope(
             openQuestions: command.openQuestions,
             citations: command.citations,
             items: command.items,
+            memories: command.memories,
             idempotencyKey: command.idempotencyKey,
           }),
         mapHandoffMutationFailure,
@@ -2636,4 +2673,503 @@ export function makeKnowledgeUnitOfWorkLayer(
     KnowledgeUnitOfWork,
     makeKnowledgeUnitOfWorkService(rlsDb),
   );
+}
+
+function mapMemoryMutationFailure(
+  error: MemoryDbFailure,
+): MemoryMutationTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason: error.reason });
+    case "MessageUnavailable":
+      return new MessageUnavailable({ reason: error.reason });
+    case "MemoryUnavailable":
+      return new MemoryUnavailable({ reason: error.reason });
+    case "MemoryVersionConflict":
+      return new MemoryVersionConflict({
+        reason: error.reason,
+        memoryId: error.memoryId,
+        currentVersion: error.currentVersion,
+      });
+    case "HumanConfirmationRequired":
+      return new HumanConfirmationRequired({ reason: error.reason });
+    case "InvalidTransition":
+      return new InvalidTransition({ reason: error.reason });
+    case "IdempotencyConflict":
+      return new IdempotencyConflict({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapMemoryQueryFailure(error: MemoryDbFailure): MemoryQueryTxFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "MemoryUnavailable":
+      return new MemoryUnavailable({ reason: error.reason });
+    case "ConversationUnavailable":
+    case "MessageUnavailable":
+    case "MemoryVersionConflict":
+    case "HumanConfirmationRequired":
+    case "InvalidTransition":
+    case "IdempotencyConflict":
+    case "Conflict":
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function toTransitionMemoryDbInput(
+  command: TransitionMemoryCommand,
+): TransitionMemoryDbInput {
+  switch (command._tag) {
+    case "UpdateMemoryCommand":
+      return {
+        memoryId: command.memoryId,
+        action: "update",
+        expectedVersion: command.expectedVersion,
+        title: command.content.title,
+        summary: command.content.summary,
+        body: command.content.body,
+        tags: command.content.tags,
+        knowledgeDomains: command.content.knowledgeDomains,
+        sources: command.sources,
+        relatedMemoryId: null,
+        resolution: null,
+        reason: null,
+        claim: null,
+        note: command.changeReason,
+        idempotencyKey: command.idempotencyKey,
+        expectedReplacedVersion: null,
+      };
+    case "ConfirmMemoryCommand":
+      return {
+        memoryId: command.memoryId,
+        action: "confirm",
+        expectedVersion: command.expectedVersion,
+        title: null,
+        summary: null,
+        body: null,
+        tags: null,
+        knowledgeDomains: null,
+        sources: null,
+        relatedMemoryId: null,
+        resolution: null,
+        reason: null,
+        claim: null,
+        note: command.note,
+        idempotencyKey: command.idempotencyKey,
+        expectedReplacedVersion: command.expectedReplacedVersion,
+      };
+    case "RejectMemoryCommand":
+      return {
+        memoryId: command.memoryId,
+        action: "reject",
+        expectedVersion: command.expectedVersion,
+        title: null,
+        summary: null,
+        body: null,
+        tags: null,
+        knowledgeDomains: null,
+        sources: null,
+        relatedMemoryId: null,
+        resolution: null,
+        reason: null,
+        claim: null,
+        note: command.note,
+        idempotencyKey: command.idempotencyKey,
+        expectedReplacedVersion: null,
+      };
+    case "DisputeMemoryCommand":
+      return {
+        memoryId: command.memoryId,
+        action: "dispute",
+        expectedVersion: command.expectedVersion,
+        title: null,
+        summary: null,
+        body: null,
+        tags: null,
+        knowledgeDomains: null,
+        sources: null,
+        relatedMemoryId: command.conflictingMemoryId,
+        resolution: null,
+        reason: command.reason,
+        claim: command.claim,
+        note: null,
+        idempotencyKey: command.idempotencyKey,
+        expectedReplacedVersion: null,
+      };
+    case "ResolveMemoryCommand":
+      return {
+        memoryId: command.memoryId,
+        action: "resolve",
+        expectedVersion: command.expectedVersion,
+        title:
+          command.resolution._tag === "updated"
+            ? command.resolution.content.title
+            : null,
+        summary:
+          command.resolution._tag === "updated"
+            ? command.resolution.content.summary
+            : null,
+        body:
+          command.resolution._tag === "updated"
+            ? command.resolution.content.body
+            : null,
+        tags:
+          command.resolution._tag === "updated"
+            ? command.resolution.content.tags
+            : null,
+        knowledgeDomains:
+          command.resolution._tag === "updated"
+            ? command.resolution.content.knowledgeDomains
+            : null,
+        sources:
+          command.resolution._tag === "updated"
+            ? command.resolution.sources
+            : null,
+        relatedMemoryId: null,
+        resolution: command.resolution._tag,
+        reason: null,
+        claim: null,
+        note: command.note,
+        idempotencyKey: command.idempotencyKey,
+        expectedReplacedVersion: null,
+      };
+    case "SupersedeMemoryCommand":
+      return {
+        memoryId: command.memoryId,
+        action: "supersede",
+        expectedVersion: command.expectedVersion,
+        title: null,
+        summary: null,
+        body: null,
+        tags: null,
+        knowledgeDomains: null,
+        sources: null,
+        relatedMemoryId: command.replacementMemoryId,
+        resolution: null,
+        reason: null,
+        claim: null,
+        note: command.note,
+        idempotencyKey: command.idempotencyKey,
+        expectedReplacedVersion: null,
+      };
+    case "ArchiveMemoryCommand":
+      return {
+        memoryId: command.memoryId,
+        action: "archive",
+        expectedVersion: command.expectedVersion,
+        title: null,
+        summary: null,
+        body: null,
+        tags: null,
+        knowledgeDomains: null,
+        sources: null,
+        relatedMemoryId: null,
+        resolution: null,
+        reason: null,
+        claim: null,
+        note: command.note,
+        idempotencyKey: command.idempotencyKey,
+        expectedReplacedVersion: null,
+      };
+    default: {
+      const unhandled: never = command;
+      return unhandled;
+    }
+  }
+}
+
+function createMemoryRepositoryScope(
+  rlsTx: RlsTx,
+  principal: ParticipantPrincipal,
+): MemoryRepository {
+  return {
+    createMemory: (command) =>
+      runDbCall(
+        () =>
+          createMemoryInTx(rlsTx, principal, {
+            scope: command.scope._tag,
+            conversationId:
+              command.scope._tag === "conversation"
+                ? command.scope.conversationId
+                : null,
+            kind: command.kind,
+            requestedStatus: command.requestedStatus,
+            content: command.content,
+            sources: command.sources,
+            replacesMemoryId: command.replacesMemoryId,
+            idempotencyKey: command.idempotencyKey,
+          }),
+        mapMemoryMutationFailure,
+      ),
+
+    transitionMemory: (command) =>
+      runDbCall(
+        () =>
+          transitionMemoryInTx(
+            rlsTx,
+            principal,
+            toTransitionMemoryDbInput(command),
+          ),
+        mapMemoryMutationFailure,
+      ),
+
+    getMemory: (query) =>
+      runDbCall(
+        () => getMemoryInTx(rlsTx, principal, query.memoryId),
+        mapMemoryQueryFailure,
+      ),
+
+    listMemories: (query) =>
+      runDbCall(
+        () =>
+          listMemoriesInTx(rlsTx, principal, {
+            filters: query.filters,
+            limit: query.limit,
+            cursor:
+              query.cursor === null
+                ? null
+                : {
+                    updatedAtText: query.cursor.updatedAtText,
+                    id: query.cursor.id,
+                  },
+          }),
+        mapMemoryQueryFailure,
+      ).pipe(
+        Effect.map((result) => ({
+          records: result.records,
+          hasMore: result.hasMore,
+          nextCursor:
+            result.nextCursor === null
+              ? null
+              : encodeMemoryListCursor({
+                  updatedAtText: result.nextCursor.updatedAtText,
+                  id: result.nextCursor.id,
+                  queryHash: query.queryHash,
+                }),
+        })),
+      ),
+
+    listMemoryVersions: (query) =>
+      runDbCall(
+        () =>
+          listMemoryVersionsInTx(rlsTx, principal, {
+            memoryId: query.memoryId,
+            limit: query.limit,
+            beforeVersion: query.beforeVersion,
+          }),
+        mapMemoryQueryFailure,
+      ),
+
+    listMemoryConflicts: (query) =>
+      runDbCall(
+        () =>
+          listMemoryConflictsInTx(rlsTx, principal, {
+            memoryId: query.memoryId,
+            status: query.status,
+            scope: query.scope,
+            conversationId: query.conversationId,
+            limit: query.limit,
+            cursor:
+              query.cursor === null
+                ? null
+                : {
+                    createdAtText: query.cursor.createdAtText,
+                    id: query.cursor.id,
+                  },
+          }),
+        mapMemoryQueryFailure,
+      ).pipe(
+        Effect.map((result) => ({
+          conflicts: result.conflicts,
+          hasMore: result.hasMore,
+          nextCursor:
+            result.nextCursor === null
+              ? null
+              : encodeMemoryConflictCursor({
+                  createdAtText: result.nextCursor.createdAtText,
+                  id: result.nextCursor.id,
+                  queryHash: query.queryHash,
+                }),
+        })),
+      ),
+
+    findMemoryExtraction: (command) =>
+      runDbCall(
+        () =>
+          findMemoryExtractionAndLoadMessagesInTx(rlsTx, principal, {
+            conversationId: command.conversationId,
+            scope: command.scope,
+            messageIds: command.messageIds,
+            idempotencyKey: command.idempotencyKey,
+            maxTotalCodePoints: MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
+          }),
+        mapMemoryMutationFailure,
+      ),
+
+    recordMemoryExtraction: (input) =>
+      runDbCall(
+        () =>
+          recordMemoryExtractionInTx(rlsTx, principal, {
+            conversationId: input.conversationId,
+            scope: input.scope,
+            captured: input.captured,
+            extractionUsage: input.extractionUsage,
+            detectionUsage: input.detectionUsage,
+            candidates: input.candidates,
+            idempotencyKey: input.idempotencyKey,
+          }),
+        mapMemoryMutationFailure,
+      ),
+  };
+}
+
+export function makeMemoryUnitOfWorkService(
+  rlsDb: RlsDb,
+): MemoryUnitOfWorkService {
+  return {
+    transaction: <A, E, R>(
+      principal: ParticipantPrincipal,
+      run: (repo: MemoryRepository) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StorageUnavailable, R> =>
+      Effect.gen(function* () {
+        const services = yield* Effect.context<R>();
+        const runForkWith = Effect.runForkWith(services);
+
+        return yield* Effect.callback<A, E | StorageUnavailable>((resume) => {
+          let interrupted = false;
+          let activeFiber: Fiber.Fiber<A, E> | undefined;
+
+          const txPromise = withRlsTransaction<A, Exit.Exit<A, E>>(
+            rlsDb,
+            principal,
+            async (rlsTx) => {
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              const repo = createMemoryRepositoryScope(rlsTx, principal);
+              const childFiber = runForkWith(run(repo));
+              activeFiber = childFiber;
+              if (interrupted) {
+                await Effect.runPromise(Fiber.interrupt(childFiber));
+              }
+              const exit = await Effect.runPromise(Fiber.await(childFiber));
+              activeFiber = undefined;
+              if (interrupted) {
+                return { ok: false, error: Exit.interrupt() };
+              }
+              if (Exit.isSuccess(exit)) {
+                return { ok: true, value: exit.value };
+              }
+              return { ok: false, error: exit };
+            },
+          );
+
+          void txPromise.then(
+            (result) => {
+              if (result.ok) {
+                resume(Effect.succeed(result.value));
+                return;
+              }
+              if (Exit.isExit(result.error)) {
+                resume(result.error);
+                return;
+              }
+              resume(
+                Effect.fail(
+                  new StorageUnavailable({ reason: result.error.reason }),
+                ),
+              );
+            },
+            (defect) => {
+              resume(Effect.die(defect));
+            },
+          );
+
+          return Effect.promise(async () => {
+            interrupted = true;
+            if (activeFiber !== undefined) {
+              await Effect.runPromise(Fiber.interrupt(activeFiber));
+            }
+            await txPromise.catch(() => undefined);
+          });
+        });
+      }),
+  };
+}
+
+export function makeMemoryUnitOfWorkLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<MemoryUnitOfWork> {
+  return Layer.succeed(MemoryUnitOfWork, makeMemoryUnitOfWorkService(rlsDb));
+}
+
+export function makeSemanticSearchService(
+  rlsDb: RlsDb,
+): SemanticSearchPortService {
+  return {
+    capabilities: {
+      modes: ["fts"],
+      vectorEnabled: false,
+    },
+    searchMemories: (principal, query) =>
+      runDbCall(
+        () =>
+          searchMemories(rlsDb, principal, {
+            text: query.text,
+            filters: query.filters,
+            limit: query.limit,
+            cursor:
+              query.cursor === null
+                ? null
+                : {
+                    rankText: query.cursor.rankText,
+                    updatedAtText: query.cursor.updatedAtText,
+                    id: query.cursor.id,
+                  },
+          }),
+        mapMemoryQueryFailure,
+      ).pipe(
+        Effect.map((result) => ({
+          hits: result.hits.map((hit) => ({
+            record: hit.record,
+            rank: hit.rank,
+          })),
+          nextCursor:
+            result.nextCursor === null
+              ? null
+              : encodeMemorySearchCursor({
+                  rankText: result.nextCursor.rankText,
+                  updatedAtText: result.nextCursor.updatedAtText,
+                  id: result.nextCursor.id,
+                  queryHash: query.queryHash,
+                }),
+        })),
+      ),
+  };
+}
+
+export function makeSemanticSearchLayer(
+  rlsDb: RlsDb,
+): Layer.Layer<SemanticSearchPort> {
+  return Layer.succeed(SemanticSearchPort, makeSemanticSearchService(rlsDb));
 }

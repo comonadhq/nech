@@ -210,6 +210,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             },
           ],
           transitions: [],
+          memories: [],
           exports: [],
         }),
       transitionHandoff: () =>
@@ -497,6 +498,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             },
             items: contextItems,
             transitions,
+            memories: [],
           },
         }),
       completeHandoffExport: (
@@ -795,6 +797,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             },
             items,
             transitions: [],
+            memories: [],
           },
         }),
       completeHandoffExport: (_principal, command) =>
@@ -1046,6 +1049,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             },
             items,
             transitions: [],
+            memories: [],
           },
         }),
       completeHandoffExport: (_principal, command) =>

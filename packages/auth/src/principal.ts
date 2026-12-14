@@ -51,6 +51,8 @@ export type HandoffTransitionId = Id<"HandoffTransition">;
 export type HandoffExportId = Id<"HandoffExport">;
 export type KnowledgeRequestId = Id<"KnowledgeRequest">;
 export type KnowledgeResponseId = Id<"KnowledgeResponse">;
+export type MemoryId = Id<"Memory">;
+export type MemoryConflictId = Id<"MemoryConflict">;
 export type IdempotencyKey = Id<"IdempotencyKey">;
 
 export const PARTICIPANT_SCOPES = [
@@ -219,6 +221,16 @@ export function parseKnowledgeResponseId(
   raw: string,
 ): Result<KnowledgeResponseId, string> {
   return parseUuid(raw, "KnowledgeResponse");
+}
+
+export function parseMemoryId(raw: string): Result<MemoryId, string> {
+  return parseUuid(raw, "Memory");
+}
+
+export function parseMemoryConflictId(
+  raw: string,
+): Result<MemoryConflictId, string> {
+  return parseUuid(raw, "MemoryConflict");
 }
 
 export function generateArtefactId(): ArtefactId {

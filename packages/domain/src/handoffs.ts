@@ -6,6 +6,7 @@ import {
   parseHandoffExportId,
   parseHandoffId,
   parseIdempotencyKey,
+  parseMemoryId,
   parseMessageId,
   parseParticipantId,
   parseRequestId,
@@ -16,6 +17,7 @@ import {
   type HandoffId,
   type HandoffTransitionId,
   type IdempotencyKey,
+  type MemoryId,
   type MessageId,
   type OutboxId,
   type ParticipantId,
@@ -50,6 +52,16 @@ import {
   type StoredBlock,
 } from "./messaging";
 import type { ArtefactUnavailable } from "./artefacts";
+import {
+  countUnicodeCodePoints,
+  isWellFormedUnicode,
+  MAX_HANDOFF_MEMORIES,
+  MemoryKindSchema,
+  MemoryStatusSchema,
+  type MemoryKind,
+  type MemoryUnavailable,
+  type MemoryVersionConflict,
+} from "./memory";
 import type { RequestUnavailable } from "./requests";
 import {
   assembleDeterministicZip,
@@ -196,6 +208,8 @@ export type HandoffOperationFailure =
   | RequestUnavailable
   | MessageUnavailable
   | ArtefactUnavailable
+  | MemoryUnavailable
+  | MemoryVersionConflict
   | HandoffUnavailable
   | HandoffExportUnavailable
   | IdempotencyConflict
@@ -214,10 +228,20 @@ const Sha256HexSchema = Schema.String.check(
   }),
 );
 
+const ValidUnicodeTextCheck = Schema.makeFilter(
+  (value: string) => !value.includes("\u0000") && isWellFormedUnicode(value),
+  {
+    description:
+      "string must contain well-formed Unicode without NUL characters",
+    toJsonSchema: () => ({}),
+  },
+);
+
 function nonBlankStringSchema(maxCodePoints: number) {
   return Schema.String.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(maxCodePoints),
+    ValidUnicodeTextCheck,
     Schema.isPattern(/^\s*\S[\s\S]*$/, {
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
@@ -586,10 +610,58 @@ export type HandoffReturnConversation = Schema.Schema.Type<
   typeof HandoffReturnConversationSchema
 >;
 
-export const HandoffReservedMemorySchema = Schema.Struct({
+export const HandoffManifestRedactedMemorySchema = Schema.Struct({
+  memoryItemId: UuidStringSchema,
+  position: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(MAX_HANDOFF_MEMORIES),
+  ),
+  redacted: Schema.Literal(true),
+  reason: Schema.Literal("access_lost"),
+});
+
+export const HandoffManifestMemorySchema = Schema.Struct({
+  memoryItemId: UuidStringSchema,
+  position: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(MAX_HANDOFF_MEMORIES),
+  ),
+  redacted: Schema.Literal(false),
   id: UuidStringSchema,
   title: Schema.String,
+  version: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(MAX_INT4),
+  ),
+  kind: MemoryKindSchema,
+  scope: Schema.Literals(["conversation", "workspace"]),
+  conversationId: Schema.NullOr(UuidStringSchema),
+  summary: Schema.NullOr(Schema.String),
+  body: Schema.NullOr(Schema.String),
+  tags: Schema.Array(Schema.String),
+  knowledgeDomains: Schema.Array(Schema.String),
+  versionCreatedAt: IsoUtcTimestampSchema,
+  currentStatus: MemoryStatusSchema,
+  currentVersion: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(MAX_INT4),
+  ),
+  note: Schema.NullOr(Schema.String),
 });
+
+export const HandoffManifestMemoryEntrySchema = Schema.Union([
+  HandoffManifestRedactedMemorySchema,
+  HandoffManifestMemorySchema,
+]);
+export type HandoffManifestRedactedMemory = Schema.Schema.Type<
+  typeof HandoffManifestRedactedMemorySchema
+>;
+export type HandoffManifestMemory = Schema.Schema.Type<
+  typeof HandoffManifestMemorySchema
+>;
+export type HandoffManifestMemoryEntry = Schema.Schema.Type<
+  typeof HandoffManifestMemoryEntrySchema
+>;
 
 export const HandoffManifestSchema = Schema.Struct({
   schemaVersion: Schema.Literal(HANDOFF_SCHEMA_VERSION),
@@ -597,10 +669,25 @@ export const HandoffManifestSchema = Schema.Struct({
   returnConversation: HandoffReturnConversationSchema,
   items: Schema.Array(HandoffManifestItemSchema),
   transitions: Schema.Array(HandoffTransitionWireSchema),
-  memories: Schema.optionalKey(Schema.Array(HandoffReservedMemorySchema)),
+  memories: Schema.optionalKey(
+    Schema.Array(HandoffManifestMemoryEntrySchema).check(
+      Schema.isMaxLength(MAX_HANDOFF_MEMORIES),
+    ),
+  ),
   redactedItemCount: NonNegativeIntSchema,
 });
 export type HandoffManifest = Schema.Schema.Type<typeof HandoffManifestSchema>;
+
+export function countHandoffRedactions(manifest: {
+  readonly items: readonly { readonly redacted: boolean }[];
+  readonly memories?: readonly { readonly redacted: boolean }[] | undefined;
+}): number {
+  const redactedItems = manifest.items.filter((i) => i.redacted).length;
+  const redactedMemories = (manifest.memories ?? []).filter(
+    (m) => m.redacted,
+  ).length;
+  return redactedItems + redactedMemories;
+}
 
 export type EvaluateHandoffItemInput =
   | {
@@ -750,6 +837,25 @@ export function buildHandoffArchivePath(
   return `files/${padded}_${sanitizeZipFilename(filename)}`;
 }
 
+function formatMemoryKindLabel(kind: MemoryKind): string {
+  switch (kind) {
+    case "fact":
+      return "Fact";
+    case "decision":
+      return "Decision";
+    case "instruction":
+      return "Instruction";
+    case "preference":
+      return "Preference";
+    case "procedure":
+      return "Procedure";
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
+}
+
 export function renderHandoffMarkdown(manifest: HandoffManifest): string {
   const lines: string[] = [];
   const h = manifest.handoff;
@@ -858,6 +964,28 @@ export function renderHandoffMarkdown(manifest: HandoffManifest): string {
       }
     }
   }
+  if (manifest.memories !== undefined && manifest.memories.length > 0) {
+    lines.push("");
+    lines.push("## Memories");
+    lines.push("");
+    for (const mem of manifest.memories) {
+      if (mem.redacted) {
+        lines.push(
+          `${mem.position}. [Redacted: \`${mem.reason}\`] (memory item \`${mem.memoryItemId}\`)`,
+        );
+      } else {
+        lines.push(
+          `${mem.position}. ${formatMemoryKindLabel(mem.kind)} \`${mem.id}\` v${mem.version} (${mem.scope}, ${mem.currentStatus}): ${mem.title}`,
+        );
+        if (mem.summary !== null) {
+          lines.push(`   ${mem.summary}`);
+        }
+        if (mem.note !== null) {
+          lines.push(`   Note: ${mem.note}`);
+        }
+      }
+    }
+  }
   lines.push("");
   lines.push("## Transitions");
   lines.push("");
@@ -907,7 +1035,7 @@ export function assembleDeterministicHandoffZip(
   const normalizedManifest: HandoffManifest = {
     ...input.manifest,
     memories: input.manifest.memories ?? [],
-    redactedItemCount: input.manifest.items.filter((i) => i.redacted).length,
+    redactedItemCount: countHandoffRedactions(input.manifest),
   };
   const manifestJson = `${JSON.stringify(normalizedManifest, null, 2)}\n`;
   const manifestBytes = Buffer.from(manifestJson, "utf8");
@@ -1018,6 +1146,22 @@ export type CreateHandoffItemInput = Schema.Schema.Type<
   typeof CreateHandoffItemInputSchema
 >;
 
+export const CreateHandoffMemoryInputSchema = Schema.Struct({
+  memoryId: UuidStringSchema,
+  expectedVersion: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(MAX_INT4),
+    ),
+  ),
+  note: Schema.optionalKey(
+    Schema.NullOr(nonBlankStringSchema(MAX_HANDOFF_ITEM_NOTE_CODE_POINTS)),
+  ),
+});
+export type CreateHandoffMemoryInput = Schema.Schema.Type<
+  typeof CreateHandoffMemoryInputSchema
+>;
+
 export const CreateHandoffInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   recipientParticipantId: UuidStringSchema,
@@ -1049,6 +1193,11 @@ export const CreateHandoffInputSchema = Schema.Struct({
   items: Schema.optionalKey(
     Schema.Array(CreateHandoffItemInputSchema).check(
       Schema.isMaxLength(MAX_HANDOFF_ITEMS),
+    ),
+  ),
+  memories: Schema.optionalKey(
+    Schema.Array(CreateHandoffMemoryInputSchema).check(
+      Schema.isMaxLength(MAX_HANDOFF_MEMORIES),
     ),
   ),
   idempotencyKey: nonBlankStringSchema(256),
@@ -1327,6 +1476,12 @@ export type CreateHandoffItemCommand =
       readonly note: string | null;
     };
 
+export interface CreateHandoffMemoryCommand {
+  readonly memoryId: MemoryId;
+  readonly expectedVersion: number | null;
+  readonly note: string | null;
+}
+
 export interface CreateHandoffCommand {
   readonly _tag: "CreateHandoffCommand";
   readonly conversationId: ConversationId;
@@ -1341,6 +1496,7 @@ export interface CreateHandoffCommand {
   readonly openQuestions: readonly string[];
   readonly citations: readonly HandoffCitation[];
   readonly items: readonly CreateHandoffItemCommand[];
+  readonly memories: readonly CreateHandoffMemoryCommand[];
   readonly idempotencyKey: IdempotencyKey;
 }
 
@@ -1520,8 +1676,13 @@ function normalizeTrimmedText(
   maxCodePoints: number,
   issues: string[],
 ): string {
+  if (raw.includes("\u0000") || !isWellFormedUnicode(raw)) {
+    issues.push(
+      `${field} must contain well-formed Unicode without NUL characters`,
+    );
+  }
   const trimmed = raw.trim();
-  const len = Array.from(trimmed).length;
+  const len = countUnicodeCodePoints(trimmed);
   if (len < 1 || len > maxCodePoints) {
     issues.push(`${field} must be between 1 and ${maxCodePoints} characters`);
   }
@@ -1695,6 +1856,53 @@ export function parseCreateHandoffCommand(
     }
   }
 
+  const memories: CreateHandoffMemoryCommand[] = [];
+  const seenMemoryIds = new Set<MemoryId>();
+  if (input.memories !== undefined) {
+    if (input.memories.length > MAX_HANDOFF_MEMORIES) {
+      issues.push(`memories cannot exceed ${MAX_HANDOFF_MEMORIES} items`);
+    } else {
+      for (const mem of input.memories) {
+        const memId = parseMemoryId(mem.memoryId);
+        if (!memId.ok) {
+          issues.push("invalid memoryId in handoff memories");
+          continue;
+        }
+        if (seenMemoryIds.has(memId.value)) {
+          issues.push("duplicate memoryId in handoff memories");
+          continue;
+        }
+        seenMemoryIds.add(memId.value);
+        let expectedVersion: number | null = null;
+        if (mem.expectedVersion !== undefined) {
+          if (
+            !Number.isSafeInteger(mem.expectedVersion) ||
+            mem.expectedVersion < 1 ||
+            mem.expectedVersion > MAX_INT4
+          ) {
+            issues.push("invalid expectedVersion in handoff memories");
+            continue;
+          }
+          expectedVersion = mem.expectedVersion;
+        }
+        const note =
+          mem.note !== undefined && mem.note !== null
+            ? normalizeTrimmedText(
+                mem.note,
+                "memories.note",
+                MAX_HANDOFF_ITEM_NOTE_CODE_POINTS,
+                issues,
+              )
+            : null;
+        memories.push({
+          memoryId: memId.value,
+          expectedVersion,
+          note,
+        });
+      }
+    }
+  }
+
   if (!conv.ok || !recipient.ok || !key.ok || issues.length > 0) {
     return Effect.fail(
       new InvalidInput({
@@ -1718,6 +1926,7 @@ export function parseCreateHandoffCommand(
     openQuestions,
     citations,
     items,
+    memories,
     idempotencyKey: key.value,
   });
 }

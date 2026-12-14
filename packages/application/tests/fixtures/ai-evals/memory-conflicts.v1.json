@@ -1,0 +1,128 @@
+[
+  {
+    "id": "conf-01-always-vs-never",
+    "candidate": { "kind": "instruction", "title": "Never run backups" },
+    "neighbour": { "kind": "instruction", "title": "Always run backups" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-02-never-vs-always",
+    "candidate": { "kind": "instruction", "title": "Always run backups" },
+    "neighbour": { "kind": "instruction", "title": "Never run backups" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-03-do-vs-do-not",
+    "candidate": { "kind": "instruction", "title": "Do not deploy on Fridays" },
+    "neighbour": { "kind": "instruction", "title": "Do deploy on Fridays" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-04-do-not-vs-do",
+    "candidate": { "kind": "instruction", "title": "Do deploy on Fridays" },
+    "neighbour": { "kind": "instruction", "title": "Do not deploy on Fridays" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-05-must-vs-must-not",
+    "candidate": {
+      "kind": "instruction",
+      "title": "Must not cache personal rows"
+    },
+    "neighbour": { "kind": "instruction", "title": "Must cache personal rows" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-06-dont-vs-always",
+    "candidate": { "kind": "instruction", "title": "Don't skip lint checks" },
+    "neighbour": { "kind": "instruction", "title": "Always skip lint checks" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-07-no-longer-fact",
+    "candidate": { "kind": "fact", "title": "Staging is no longer open" },
+    "neighbour": { "kind": "fact", "title": "Staging is open" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-08-numeric-drift-minutes",
+    "candidate": { "kind": "fact", "title": "Rollback window is 30 minutes" },
+    "neighbour": { "kind": "fact", "title": "Rollback window is 15 minutes" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-09-numeric-drift-days",
+    "candidate": {
+      "kind": "decision",
+      "title": "Retain audit logs for 90 days"
+    },
+    "neighbour": {
+      "kind": "decision",
+      "title": "Retain audit logs for 30 days"
+    },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-10-numeric-drift-version",
+    "candidate": { "kind": "decision", "title": "Use PostgreSQL 17" },
+    "neighbour": { "kind": "decision", "title": "Use PostgreSQL 16" },
+    "expected": "contradicts"
+  },
+  {
+    "id": "conf-11-exact-duplicate",
+    "candidate": { "kind": "fact", "title": "API runs on Bun" },
+    "neighbour": { "kind": "fact", "title": "API runs on Bun" },
+    "expected": "duplicates"
+  },
+  {
+    "id": "conf-12-duplicate-case-punctuation",
+    "candidate": { "kind": "instruction", "title": "Always run backups." },
+    "neighbour": { "kind": "instruction", "title": "always   run backups" },
+    "expected": "duplicates"
+  },
+  {
+    "id": "conf-13-duplicate-both-negative",
+    "candidate": { "kind": "instruction", "title": "Never force push main" },
+    "neighbour": { "kind": "instruction", "title": "Do not force push main" },
+    "expected": "duplicates"
+  },
+  {
+    "id": "conf-14-refines-more-specific",
+    "candidate": {
+      "kind": "procedure",
+      "title": "Reset local database and run pgTAP suite"
+    },
+    "neighbour": { "kind": "procedure", "title": "Reset local database" },
+    "expected": "refines"
+  },
+  {
+    "id": "conf-15-refines-fact-detail",
+    "candidate": {
+      "kind": "fact",
+      "title": "Staging backup retention in eu-west"
+    },
+    "neighbour": { "kind": "fact", "title": "Staging backup retention" },
+    "expected": "refines"
+  },
+  {
+    "id": "conf-16-cross-kind-ignored",
+    "candidate": { "kind": "fact", "title": "Never run backups" },
+    "neighbour": { "kind": "instruction", "title": "Always run backups" },
+    "expected": null
+  },
+  {
+    "id": "conf-17-unrelated-subjects",
+    "candidate": { "kind": "fact", "title": "Frontend uses Next 15" },
+    "neighbour": {
+      "kind": "fact",
+      "title": "Staging backup retention is 14 days"
+    },
+    "expected": null
+  },
+  {
+    "id": "conf-18-same-numeric-value-duplicate",
+    "candidate": { "kind": "fact", "title": "Rollback window is 15 minutes" },
+    "neighbour": { "kind": "fact", "title": "Rollback window is 15 minutes" },
+    "expected": "duplicates"
+  }
+]

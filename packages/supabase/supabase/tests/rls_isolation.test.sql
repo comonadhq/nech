@@ -1,6 +1,6 @@
 begin;
 
-select plan(506);
+select plan(586);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  35,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] all 35 tables enable and force RLS'
+  40,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 40 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  17,
-  'all 17 restricted roles lack superuser, bypassrls, and inherit'
+  18,
+  'all 18 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -123,10 +123,20 @@ select is(
 
 select is(
   (
+    select rolcanlogin
+    from pg_roles
+    where rolname = 'nech_memory_writer'
+  ),
+  false,
+  'nech_memory_writer cannot log in directly'
+);
+
+select is(
+  (
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -139,7 +149,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -184,7 +194,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -373,6 +383,11 @@ select is(
   'nech_runtime is not a member of nech_knowledge_writer'
 );
 select is(
+  pg_has_role('nech_runtime', 'nech_memory_writer', 'member'),
+  false,
+  'nech_runtime is not a member of nech_memory_writer'
+);
+select is(
   pg_has_role('nech_worker_runtime', 'nech_tenant', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_tenant'
@@ -436,6 +451,11 @@ select is(
   pg_has_role('nech_worker_runtime', 'nech_knowledge_writer', 'member'),
   false,
   'nech_worker_runtime is not a member of nech_knowledge_writer'
+);
+select is(
+  pg_has_role('nech_worker_runtime', 'nech_memory_writer', 'member'),
+  false,
+  'nech_worker_runtime is not a member of nech_memory_writer'
 );
 
 set local role nech_runtime;
@@ -1607,7 +1627,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'stream_tickets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   '[control:b07-ticket-writer-sql] only nech_ticket_writer holds privileges on private.stream_tickets'
@@ -1632,7 +1652,7 @@ select is(
   (
     select count(*)::integer
     from (
-      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer']) as role_name
+      select unnest(array['public', 'anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer']) as role_name
     ) r
     where (
       (r.role_name = 'public' and (has_function_privilege('public', 'private.notify_realtime_row()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_truncate()', 'EXECUTE') or has_function_privilege('public', 'private.notify_realtime_m4_row()', 'EXECUTE')))
@@ -1640,7 +1660,7 @@ select is(
     )
   ),
   0,
-  'realtime trigger functions revoke EXECUTE from all 20 audited roles'
+  'realtime trigger functions revoke EXECUTE from all 21 audited roles'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -1849,7 +1869,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'connection_secrets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   '[control:b08-connection-writer-sql] only nech_connection_writer holds privileges on private.connection_secrets'
@@ -2171,7 +2191,7 @@ select is(
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
       and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   '[control:b09-attempt-immutability] no audited role holds UPDATE, DELETE, or TRUNCATE on private.delivery_attempts'
@@ -2183,7 +2203,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'delivery_attempts'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   'only nech_delivery_writer holds privileges on private.delivery_attempts'
@@ -2445,7 +2465,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name in ('oauth_clients', 'oauth_authorization_codes', 'oauth_refresh_tokens')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   '[control:b10-oauth-rls-context] only nech_oauth_writer holds privileges on private OAuth tables'
@@ -4130,11 +4150,17 @@ select is(
     select count(*)::integer
     from information_schema.role_table_grants
     where table_schema = 'public'
-      and table_name in ('handoffs', 'handoff_items', 'handoff_transitions', 'handoff_exports')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_knowledge_writer')
+      and table_name in ('handoffs', 'handoff_items', 'handoff_transitions', 'handoff_exports', 'handoff_memories')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_knowledge_writer', 'nech_memory_writer')
+  ) + (
+    select count(*)::integer
+    from information_schema.role_column_grants
+    where table_schema = 'public'
+      and table_name = 'handoff_memories'
+      and grantee in ('anon', 'authenticated', 'nech_tenant', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
-  '[control:b13-handoff-writer-grants] only nech_tenant and nech_handoff_writer hold privileges on handoff tables'
+  '[control:b13-handoff-writer-grants] only nech_tenant and nech_handoff_writer hold privileges on handoff tables and only nech_handoff_writer holds privileges on handoff_memories'
 );
 
 select is(
@@ -4147,6 +4173,7 @@ select is(
         ('public', 'handoff_items'),
         ('public', 'handoff_transitions'),
         ('public', 'handoff_exports'),
+        ('public', 'handoff_memories'),
         ('public', 'participants'),
         ('public', 'contacts'),
         ('public', 'conversations'),
@@ -4163,11 +4190,11 @@ select is(
 select is(
   (
     select count(*)::integer
-    from unnest(array['lease_token', 'lease_expires_at', 'next_attempt_at', 'attempt', 'payload_hash', 'requester_can_read_messages', 'requester_can_read_artefacts', 'requested_by_credential_id', 'requested_by_connection_id']) as col
+    from unnest(array['lease_token', 'lease_expires_at', 'next_attempt_at', 'attempt', 'payload_hash', 'requester_can_read_messages', 'requester_can_read_artefacts', 'requester_can_read_memories', 'requested_by_credential_id', 'requested_by_connection_id']) as col
     where has_column_privilege('nech_tenant', 'public.handoff_exports', col, 'SELECT')
   ),
   0,
-  'nech_tenant lacks SELECT privilege on all 9 internal lease, retry, scope, credential, connection, and hash columns of handoff_exports'
+  'nech_tenant lacks SELECT privilege on all 10 internal lease, retry, scope, credential, connection, and hash columns of handoff_exports'
 );
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
@@ -4680,7 +4707,10 @@ select is(
       512,
       1,
       null,
-      15
+      15,
+      false,
+      true,
+      array['70000000-0000-4000-8000-000000000001'::uuid]
     )
   ),
   true,
@@ -4934,10 +4964,32 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name in ('knowledge_requests', 'knowledge_responses')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_memory_writer')
+  ) + (
+    select count(*)::integer
+    from information_schema.role_column_grants
+    where table_schema = 'public'
+      and (
+        (
+          table_name = 'knowledge_responses'
+          and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_memory_writer')
+        )
+        or (
+          table_name = 'knowledge_requests'
+          and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer')
+        )
+        or (
+          table_name = 'knowledge_requests'
+          and grantee = 'nech_memory_writer'
+          and not (
+            (privilege_type = 'SELECT' and column_name in ('id', 'workspace_id', 'conversation_id'))
+            or (privilege_type = 'UPDATE' and column_name = 'updated_at')
+          )
+        )
+      )
   ),
   0,
-  '[control:b14-knowledge-writer-grants] only nech_tenant and nech_knowledge_writer hold privileges on knowledge tables'
+  '[control:b14-knowledge-writer-grants] only nech_tenant, nech_knowledge_writer, and scoped nech_memory_writer columns hold privileges on knowledge tables'
 );
 
 select is(
@@ -4980,7 +5032,7 @@ select is(
     where table_schema = 'public'
       and table_name = 'knowledge_responses'
       and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer')
   ),
   0,
   'no audited role holds UPDATE, DELETE, or TRUNCATE privilege on immutable public.knowledge_responses'
@@ -6267,6 +6319,1306 @@ select is(
   ),
   14,
   'all 12 B14 write/clock/handle RPCs are volatile and both read-only helpers are stable'
+);
+
+select is(
+  (
+    select
+      not pg_has_role('nech_runtime', 'nech_memory_writer', 'member')
+      and not pg_has_role('nech_worker_runtime', 'nech_memory_writer', 'member')
+      and not pg_has_role('nech_tenant', 'nech_memory_writer', 'member')
+      and not pg_has_role('nech_worker', 'nech_memory_writer', 'member')
+      and pg_has_role('postgres', 'nech_memory_writer', 'set')
+  ),
+  true,
+  'nech_memory_writer is isolated from runtime/tenant/worker roles and settable by postgres'
+);
+
+select is(
+  (
+    select
+      has_function_privilege('nech_tenant', 'private.create_memory_in_tx(text, uuid, text, text, text, text, text, text[], text[], jsonb, uuid, text)', 'EXECUTE')
+      and has_function_privilege('nech_tenant', 'private.transition_memory_in_tx(uuid, text, integer, text, text, text, text[], text[], jsonb, uuid, text, text, text, text, text, integer)', 'EXECUTE')
+      and has_function_privilege('nech_tenant', 'private.find_memory_extraction_in_tx(uuid, text, uuid[], text)', 'EXECUTE')
+      and has_function_privilege('nech_tenant', 'private.record_memory_extraction_in_tx(uuid, text, jsonb, jsonb, jsonb, jsonb, text)', 'EXECUTE')
+      and has_function_privilege('nech_tenant', 'private.read_memory_version_sources_in_tx(uuid, integer[])', 'EXECUTE')
+      and has_function_privilege('nech_tenant', 'private.read_handoff_memories_in_tx(uuid)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.memory_version_snapshot(uuid, uuid, integer)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.find_memory_receipts(uuid, uuid, text)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.memory_extraction_receipt(uuid, uuid)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.assert_memory_consistency(uuid, uuid)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.record_memory_audit(uuid, text, uuid, text, text, uuid, jsonb)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.peek_memory_conversations_in_tx(uuid[])', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.lock_and_verify_attachable_memories_in_tx(uuid[], uuid, uuid)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.load_pinned_memories_in_tx(jsonb, uuid, boolean)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.memory_create_status(text, text, text, text, text)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.memory_transition_verdict(text, text, text, text)', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.memory_extraction_payload_hash(uuid, text, uuid[])', 'EXECUTE')
+      and not has_function_privilege('nech_tenant', 'private.memory_extraction_item_key(text, integer)', 'EXECUTE')
+  ),
+  true,
+  'nech_tenant holds EXECUTE only on the 6 tenant B15 RPCs and zero internal memory helpers'
+);
+
+select is(
+  (
+    select array_agg(distinct (table_schema || '.' || table_name) order by (table_schema || '.' || table_name))
+    from (
+      select table_schema, table_name from information_schema.role_table_grants where grantee = 'nech_memory_writer'
+      union
+      select table_schema, table_name from information_schema.role_column_grants where grantee = 'nech_memory_writer'
+    ) g
+  ),
+  array[
+    'private.ai_usage_events',
+    'public.artefact_versions',
+    'public.artefacts',
+    'public.conversation_members',
+    'public.conversations',
+    'public.knowledge_requests',
+    'public.memory_conflicts',
+    'public.memory_records',
+    'public.memory_versions',
+    'public.messages',
+    'public.participants'
+  ]::text[],
+  '[control:b15-memory-writer-grants] nech_memory_writer holds table or column privileges on the exact 11 scoped tables only'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from (
+      values
+        ('public.messages', 'idempotency_key', 'SELECT'),
+        ('public.messages', 'payload_hash', 'SELECT'),
+        ('public.messages', 'blocks', 'SELECT'),
+        ('public.messages', 'sender_participant_id', 'SELECT'),
+        ('public.messages', 'search_vector', 'SELECT'),
+        ('public.knowledge_requests', 'create_idempotency_key', 'SELECT'),
+        ('public.knowledge_requests', 'create_payload_hash', 'SELECT'),
+        ('public.knowledge_requests', 'question', 'SELECT'),
+        ('public.artefact_versions', 'storage_bucket', 'SELECT'),
+        ('public.artefact_versions', 'storage_object_key', 'SELECT'),
+        ('public.artefact_versions', 'idempotency_key', 'SELECT'),
+        ('public.artefact_versions', 'payload_hash', 'SELECT'),
+        ('public.memory_records', 'search_vector', 'UPDATE')
+    ) as forbidden(tbl, col, priv)
+    where has_column_privilege('nech_memory_writer', forbidden.tbl, forbidden.col, forbidden.priv)
+  ) + (
+    select count(*)::integer
+    from unnest(array['public.contacts', 'public.handoffs', 'public.handoff_items', 'public.handoff_transitions', 'public.handoff_exports', 'public.handoff_memories', 'public.audit_events']) as tbl
+    where has_table_privilege('nech_memory_writer', tbl, 'SELECT')
+       or has_any_column_privilege('nech_memory_writer', tbl, 'SELECT,INSERT,UPDATE')
+  ),
+  0,
+  'nech_memory_writer cannot read forbidden upstream columns, cannot UPDATE search_vector, and holds zero privileges on contacts, handoffs, and audit_events'
+);
+
+select is(
+  (
+    select
+      has_function_privilege('nech_memory_writer', 'private.read_uuid_claim(text)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.current_workspace_id()', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.current_participant_id()', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.current_credential_id()', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.current_connection_id()', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.current_principal_kind()', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.is_active_principal()', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.has_scope(text)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.is_workspace_admin()', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.is_conversation_member(uuid, uuid)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.lock_active_credential(uuid, uuid)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.lock_active_connection(uuid, uuid)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.peek_artefact_version_conversations_in_tx(uuid[])', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.lock_and_verify_citable_artefact_versions_in_tx(uuid[], uuid)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.record_memory_audit(uuid, text, uuid, text, text, uuid, jsonb)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'util.are_valid_memory_labels(text[], integer)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'util.are_valid_memory_sources(jsonb)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'util.build_memory_search_vector(text, text, text, text[], text[], text, text)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.memory_create_status(text, text, text, text, text)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.memory_transition_verdict(text, text, text, text)', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.memory_extraction_payload_hash(uuid, text, uuid[])', 'EXECUTE')
+      and has_function_privilege('nech_memory_writer', 'private.memory_extraction_item_key(text, integer)', 'EXECUTE')
+      and not has_function_privilege('nech_memory_writer', 'private.record_connection_audit(uuid, uuid, text, text, uuid, jsonb)', 'EXECUTE')
+      and not has_function_privilege('nech_memory_writer', 'private.create_handoff_in_tx(uuid, uuid, uuid, text, text, text, text, jsonb, jsonb, jsonb, jsonb, jsonb, text, jsonb)', 'EXECUTE')
+      and not has_function_privilege('nech_memory_writer', 'private.read_handoff_memories_in_tx(uuid)', 'EXECUTE')
+  ),
+  true,
+  'nech_memory_writer holds exact 22 helper EXECUTE grants and zero connection-audit or handoff EXECUTE grants'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from unnest(array['sources', 'idempotency_key', 'payload_hash']) as col
+    where has_column_privilege('nech_tenant', 'public.memory_versions', col, 'SELECT')
+  ) + (
+    select count(*)::integer
+    from unnest(array['public.handoff_memories', 'private.ai_usage_events']) as tbl
+    where has_table_privilege('nech_tenant', tbl, 'SELECT')
+       or has_any_column_privilege('nech_tenant', tbl, 'SELECT,INSERT,UPDATE')
+  ),
+  0,
+  'nech_tenant lacks SELECT on memory_versions.sources/idempotency_key/payload_hash and holds zero privileges on handoff_memories and private.ai_usage_events'
+);
+
+grant usage on schema extensions to nech_memory_writer;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+set local role nech_memory_writer;
+select throws_ok($$update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_memory_writer lock-only policy blocks updating public.participants');
+select throws_ok($$update public.conversations set updated_at = now() where id = '70000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_memory_writer lock-only policy blocks updating public.conversations');
+select throws_ok($$update public.conversation_members set revoked_at = now() where conversation_id = '70000000-0000-4000-8000-000000000001' and participant_id = '20000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_memory_writer lock-only policy blocks updating public.conversation_members');
+select throws_ok($$update public.messages set edited_at = now() where id = '80000000-0000-4000-8000-000000000001'$$, '42501', null, 'nech_memory_writer lock-only policy blocks updating public.messages');
+reset role;
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-00000000b151', '10000000-0000-4000-8000-000000000001', 'human', 'member', '30000000-0000-4000-8000-00000000b151', 'B15 Member'),
+  ('20000000-0000-4000-8000-00000000b152', '10000000-0000-4000-8000-000000000001', 'agent', 'member', null, 'B15 Agent'),
+  ('20000000-0000-4000-8000-00000000b156', '10000000-0000-4000-8000-000000000001', 'human', 'member', '30000000-0000-4000-8000-00000000b156', 'B15 Erasure Owner');
+
+insert into public.connections (id, workspace_id, participant_id, transport, provider) values
+  ('40000000-0000-4000-8000-00000000b152', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b152', 'mcp', 'chatgpt'),
+  ('40000000-0000-4000-8000-00000000b159', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b152', 'mcp', 'chatgpt');
+
+update public.connections
+   set status = 'revoked', revoked_at = now()
+ where id = '40000000-0000-4000-8000-00000000b159';
+
+insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes, revoked_at, expires_at) values
+  ('60000000-0000-4000-8000-00000000b152', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b152', '40000000-0000-4000-8000-00000000b152', null, 'machine', repeat('b', 60) || '1502', array['messages:read', 'artefacts:read', 'knowledge:read', 'handoffs:read', 'handoffs:write', 'memory:read', 'memory:write'], null, null),
+  ('60000000-0000-4000-8000-00000000b153', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b152', '40000000-0000-4000-8000-00000000b152', null, 'machine', repeat('b', 60) || '1503', array['memory:write'], null, null),
+  ('60000000-0000-4000-8000-00000000b154', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b152', '40000000-0000-4000-8000-00000000b152', null, 'machine', repeat('b', 60) || '1504', array['memory:read', 'memory:write'], now(), null),
+  ('60000000-0000-4000-8000-00000000b155', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-00000000b152', '40000000-0000-4000-8000-00000000b152', null, 'machine', repeat('b', 60) || '1505', array['memory:read', 'memory:write'], null, now() - interval '1 minute');
+
+insert into public.conversations (id, workspace_id, kind, last_sequence) values
+  ('70000000-0000-4000-8000-00000000b151', '10000000-0000-4000-8000-000000000001', 'public_channel', 0),
+  ('70000000-0000-4000-8000-00000000b152', '10000000-0000-4000-8000-000000000001', 'private_channel', 0);
+
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-00000000b151', '10000000-0000-4000-8000-000000000001', 'b15-shared', 'B15 Shared'),
+  ('70000000-0000-4000-8000-00000000b152', '10000000-0000-4000-8000-000000000001', 'b15-private', 'B15 Private');
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b151', '20000000-0000-4000-8000-000000000001', 'owner'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b151', '20000000-0000-4000-8000-00000000b151', 'member'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b151', '20000000-0000-4000-8000-00000000b152', 'member'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b151', '20000000-0000-4000-8000-000000000003', 'member'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b152', '20000000-0000-4000-8000-000000000001', 'owner'),
+  ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b152', '20000000-0000-4000-8000-00000000b152', 'member');
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b15_priv_msg_id',
+  (
+    select message_id::text
+    from private.append_message_in_tx(
+      '70000000-0000-4000-8000-00000000b152'::uuid,
+      'pgtap-b15-priv-msg-1',
+      repeat('1', 64),
+      '[{"type":"text","text":"Private ledger decision note"}]'::jsonb,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select set_config('pgtap.b15_art_id', '91000000-0000-4000-8000-00000000b152', true);
+select set_config('pgtap.b15_art_ver_id', '92000000-0000-4000-8000-00000000b152', true);
+
+select private.publish_artefact_version_in_tx(
+  current_setting('pgtap.b15_art_id')::uuid,
+  current_setting('pgtap.b15_art_ver_id')::uuid,
+  true,
+  '70000000-0000-4000-8000-00000000b152'::uuid,
+  null,
+  null,
+  'B15 Clean Spec',
+  null,
+  'spec.md',
+  'text/markdown',
+  'text/markdown',
+  64,
+  repeat('d', 64),
+  'pgtap-b15-art-1'
+);
+
+select set_config(
+  'pgtap.b15_kr_id',
+  (
+    select knowledge_request_id::text
+    from private.ask_knowledge_in_tx(
+      '70000000-0000-4000-8000-00000000b152'::uuid,
+      '20000000-0000-4000-8000-00000000b152'::uuid,
+      'Which Postgres version?',
+      'Architecture record',
+      array['infra']::text[],
+      false,
+      false,
+      'shared',
+      3600,
+      'pgtap-b15-kr-1'
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+reset role;
+
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.artefact_version_id', current_setting('pgtap.b15_art_ver_id'), true);
+set local role nech_worker;
+select set_config(
+  'pgtap.b15_art_lease',
+  (select scan_lease_token::text from private.claim_artefact_scan_in_tx(current_setting('pgtap.b15_art_ver_id')::uuid, 90) where outcome = 'claimed'),
+  true
+);
+select private.complete_artefact_scan_in_tx(current_setting('pgtap.b15_art_ver_id')::uuid, current_setting('pgtap.b15_art_lease')::uuid, 'clean', 'local-m4', 'clean', 15);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b152', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b154', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b152', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.artefact_version_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Revoked cred', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-auth-revoked')),
+  'forbidden_credential',
+  '[control:b15-conditional-auth-locks] revoked machine credential fails with forbidden_credential'
+);
+
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b155', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Expired cred', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-auth-expired')),
+  'forbidden_credential',
+  'expired machine credential fails with forbidden_credential'
+);
+
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b152', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b159', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Revoked conn', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-auth-revoked-conn')),
+  'forbidden_connection',
+  'revoked machine connection fails with forbidden_connection'
+);
+
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b153', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b152', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Write only', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-write-only')),
+  'forbidden_scope',
+  'memory:write without memory:read fails with forbidden_scope'
+);
+
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b152', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.create_memory_in_tx('personal', null, 'decision', 'active', 'Agent self rule', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-agent-pers-dec')),
+  'human_confirmation_required',
+  '[control:b15-governance-sql] agent cannot create personal decision'
+);
+
+select is(
+  (select outcome from private.create_memory_in_tx('personal', null, 'fact', 'proposed', 'Agent proposed personal', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-agent-pers-prop')),
+  'human_confirmation_required',
+  'agent cannot create proposed personal fact'
+);
+
+select set_config(
+  'pgtap.b15_agent_pers_id',
+  (
+    select record_json->>'id'
+    from private.create_memory_in_tx('personal', null, 'fact', 'active', 'Agent personal fact', 'Private scratch', null, array['scratch']::text[], '{}'::text[], '[]'::jsonb, null, 'b15-agent-pers-fact')
+    where outcome = 'ok' and (record_json->>'status') = 'active'
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b15_agent_pers_id') ~ '^[0-9a-f-]{36}$',
+  true,
+  'active machine credential creates active personal fact'
+);
+
+reset role;
+select set_config('nech.workspace_id', '', true);
+set local role nech_memory_writer;
+select is(
+  (select count(*)::integer from (select id from public.memory_records where id = current_setting('pgtap.b15_agent_pers_id')::uuid for update) s),
+  0,
+  'nech_memory_writer cannot lock active participant memory_records FOR UPDATE with empty workspace claim'
+);
+reset role;
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name, revoked_at)
+values ('20000000-0000-4000-8000-00000000b157', '10000000-0000-4000-8000-000000000001', 'human', 'member', '30000000-0000-4000-8000-00000000b157', 'B15 Revoked Lock Probe', now());
+insert into public.memory_records (id, workspace_id, scope, owner_participant_id, anchor_id, kind, status, origin, current_version, title)
+values ('95000000-0000-4000-8000-00000000b157', '10000000-0000-4000-8000-000000000001', 'personal', '20000000-0000-4000-8000-00000000b157', '20000000-0000-4000-8000-00000000b157', 'fact', 'active', 'direct', 1, 'Revoked lock probe');
+insert into public.memory_versions (workspace_id, memory_id, scope, anchor_id, kind, version, from_status, action, status, title, author_participant_id, author_kind)
+values ('10000000-0000-4000-8000-000000000001', '95000000-0000-4000-8000-00000000b157', 'personal', '20000000-0000-4000-8000-00000000b157', 'fact', 1, null, 'create', 'active', 'Revoked lock probe', '20000000-0000-4000-8000-00000000b157', 'human');
+
+select set_config('nech.workspace_id', '', true);
+set local role nech_memory_writer;
+select is(
+  (select count(*)::integer from (select id from public.memory_records where id = '95000000-0000-4000-8000-00000000b157'::uuid for update) s),
+  1,
+  'nech_memory_writer can lock revoked participant personal memory_records FOR UPDATE with empty workspace claim'
+);
+select throws_ok(
+  $$update public.memory_records set title = 'Tampered' where id = '95000000-0000-4000-8000-00000000b157'::uuid$$,
+  '42501',
+  null,
+  'memory_records_update_erasure_lock_memory_writer blocks claim-less UPDATE on revoked participant memory_records'
+);
+delete from public.memory_records where id = '95000000-0000-4000-8000-00000000b157'::uuid;
+reset role;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b152', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b152', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b152', true);
+set local role nech_tenant;
+
+select set_config(
+  'pgtap.b15_ws_dec_id',
+  (
+    select record_json->>'id'
+    from private.create_memory_in_tx('workspace', null, 'decision', 'active', 'Use Postgres 17 for ledger', 'Agreed in sync', 'Body text', array['ledger']::text[], array['infra']::text[], '[]'::jsonb, null, 'b15-agent-ws-dec')
+    where outcome = 'ok' and (record_json->>'status') = 'proposed'
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b15_ws_dec_id') ~ '^[0-9a-f-]{36}$',
+  true,
+  'agent creating workspace decision with requestedStatus active lands as proposed'
+);
+
+select is(
+  (select outcome from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_id')::uuid, 'confirm', 1, null, null, null, null, null, null, null, null, null, null, null, 'b15-agent-confirm', null)),
+  'human_confirmation_required',
+  'machine cannot confirm proposed memory'
+);
+
+reset role;
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b151', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b151', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select outcome from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_id')::uuid, 'confirm', 1, null, null, null, null, null, null, null, null, null, null, null, 'b15-member-confirm-ws', null)),
+  'forbidden_authority',
+  'non-admin human cannot confirm workspace decision'
+);
+
+select is(
+  (select outcome from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_id')::uuid, 'reject', 1, null, null, null, null, null, null, null, null, null, null, null, 'b15-member-reject-ws', null)),
+  'forbidden_authority',
+  'non-admin human cannot reject workspace decision'
+);
+
+reset role;
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select count(*)::integer
+    from public.memory_records
+    where id = current_setting('pgtap.b15_agent_pers_id')::uuid
+  ) + (
+    select count(*)::integer
+    from public.memory_versions
+    where memory_id = current_setting('pgtap.b15_agent_pers_id')::uuid
+  ) + (
+    select count(*)::integer
+    from private.read_memory_version_sources_in_tx(current_setting('pgtap.b15_agent_pers_id')::uuid, array[1])
+  ),
+  0,
+  '[control:b15-personal-isolation-sql] workspace owner reads 0 rows of another participant personal memory across records, versions, and sources'
+);
+
+select is(
+  (select outcome from private.transition_memory_in_tx(current_setting('pgtap.b15_agent_pers_id')::uuid, 'archive', 1, null, null, null, null, null, null, null, null, null, null, null, 'b15-owner-touch-agent-pers', null)),
+  'memory_unavailable',
+  'workspace owner transitioning another participant personal memory gets uniform memory_unavailable'
+);
+
+select is(
+  (
+    select outcome = 'ok' and (record_json->>'status') = 'active' and (record_json->>'version')::integer = 2 and (record_json->>'confirmedByParticipantId') = '20000000-0000-4000-8000-000000000001'
+    from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_id')::uuid, 'confirm', 1, null, null, null, null, null, null, null, null, null, null, 'Approved', 'b15-admin-confirm-ws', null)
+  ),
+  true,
+  'human workspace owner confirms workspace decision to active v2'
+);
+
+select is(
+  (
+    select outcome = 'memory_version_conflict'
+       and conflict_memory_id = current_setting('pgtap.b15_ws_dec_id')::uuid
+       and conflict_current_version = 2
+    from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_id')::uuid, 'update', 1, 'Stale edit', null, null, '{}'::text[], '{}'::text[], null, null, null, null, null, null, 'b15-stale-cas', null)
+  ),
+  true,
+  '[control:b15-version-cas-sql] stale expectedVersion returns memory_version_conflict with memoryId and currentVersion'
+);
+
+select set_config(
+  'pgtap.b15_ws_dec_v2_prop_id',
+  (
+    select record_json->>'id'
+    from private.create_memory_in_tx('workspace', null, 'decision', 'proposed', 'Use Postgres 17.12 for ledger', 'Updated target', null, array['ledger']::text[], array['infra']::text[], '[]'::jsonb, current_setting('pgtap.b15_ws_dec_id')::uuid, 'b15-ws-dec-prop-rep')
+    where outcome = 'ok' and (record_json->>'status') = 'proposed'
+  ),
+  true
+);
+
+select is(
+  (
+    select outcome = 'ok' and (record_json->>'status') = 'disputed' and (record_json->>'version')::integer = 3
+    from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_id')::uuid, 'dispute', 2, null, null, null, null, null, null, null, null, 'Need patch version', 'Pin 17.12', null, 'b15-dispute-ws-dec', null)
+  ),
+  true,
+  '[control:b15-conflicts-sql] dispute opens conflict and advances version to 3'
+);
+
+select is(
+  (
+    select outcome = 'memory_version_conflict'
+       and conflict_memory_id = current_setting('pgtap.b15_ws_dec_id')::uuid
+       and conflict_current_version = 3
+    from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid, 'confirm', 1, null, null, null, null, null, null, null, null, null, null, null, 'b15-swap-stale-target', 2)
+  ),
+  true,
+  'confirm swap with stale expectedReplacedVersion returns memory_version_conflict naming replaced record'
+);
+
+select is(
+  (
+    select outcome = 'ok'
+       and (record_json->>'status') = 'active'
+       and (record_json->>'version')::integer = 2
+       and (replaced_json->>'id') = current_setting('pgtap.b15_ws_dec_id')
+       and (replaced_json->>'status') = 'superseded'
+       and (replaced_json->>'version')::integer = 4
+       and (replaced_json->>'supersededByMemoryId') = current_setting('pgtap.b15_ws_dec_v2_prop_id')
+    from private.transition_memory_in_tx(current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid, 'confirm', 1, null, null, null, null, null, null, null, null, null, null, 'Swap approved', 'b15-swap-ok', 3)
+  ),
+  true,
+  'confirm swap atomically activates proposal, supersedes disputed target, and closes open conflict'
+);
+
+select is(
+  (
+    select status || ':' || resolution_action || ':' || resolution_version::text
+    from public.memory_conflicts
+    where memory_id = current_setting('pgtap.b15_ws_dec_id')::uuid
+  ),
+  'resolved_superseded:supersede:4',
+  'confirm swap closes disputed target conflict with resolved_superseded at resolution_version 4'
+);
+
+select is(
+  (select outcome from private.create_memory_in_tx('workspace', null, 'decision', 'proposed', 'Against terminal', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, current_setting('pgtap.b15_ws_dec_id')::uuid, 'b15-prop-terminal')),
+  'replacement_unavailable',
+  'new proposal cannot target superseded memory'
+);
+
+select set_config(
+  'pgtap.b15_b3_target_id',
+  (
+    select record_json->>'id'
+    from private.create_memory_in_tx('workspace', null, 'fact', 'active', 'B3 target fact', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-b3-target')
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select set_config(
+  'pgtap.b15_b3_prop_id',
+  (
+    select record_json->>'id'
+    from private.create_memory_in_tx('workspace', null, 'fact', 'proposed', 'B3 proposal fact', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, current_setting('pgtap.b15_b3_target_id')::uuid, 'b15-b3-prop')
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select private.transition_memory_in_tx(current_setting('pgtap.b15_b3_target_id')::uuid, 'archive', 1, null, null, null, null, null, null, null, null, null, null, 'Archived first', 'b15-b3-archive', null);
+
+select is(
+  (select outcome from private.transition_memory_in_tx(current_setting('pgtap.b15_b3_prop_id')::uuid, 'confirm', 1, null, null, null, null, null, null, null, null, null, null, null, 'b15-b3-confirm-archived', 2)),
+  'invalid_transition',
+  'confirm swap against archived target fails with invalid_transition and writes nothing'
+);
+
+select is(
+  (select outcome from private.create_memory_in_tx('conversation', '70000000-0000-4000-8000-00000000b152'::uuid, 'fact', 'active', 'Cited memory', 'Summary', null, '{}'::text[], '{}'::text[], jsonb_build_array(jsonb_build_object('kind', 'message', 'messageId', current_setting('pgtap.b15_priv_msg_id')), jsonb_build_object('kind', 'artefact_version', 'artefactVersionId', current_setting('pgtap.b15_art_ver_id')), jsonb_build_object('kind', 'knowledge_request', 'knowledgeRequestId', current_setting('pgtap.b15_kr_id')), jsonb_build_object('kind', 'url', 'url', 'https://example.com/spec')), null, 'b15-src-ok')),
+  'ok',
+  'create_memory_in_tx verifies message, clean artefact, knowledge request, and https URL sources'
+);
+
+select set_config(
+  'pgtap.b15_src_mem_id',
+  (
+    select id::text
+    from public.memory_records
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and conversation_id = '70000000-0000-4000-8000-00000000b152'
+      and title = 'Cited memory'
+    limit 1
+  ),
+  true
+);
+
+select is(
+  (
+    select outcome || ':' || coalesce(invalid_source_index::text, 'null')
+    from private.create_memory_in_tx('conversation', '70000000-0000-4000-8000-00000000b152'::uuid, 'fact', 'active', 'Bad src', null, null, '{}'::text[], '{}'::text[], jsonb_build_array(jsonb_build_object('kind', 'url', 'url', 'https://example.com/ok'), jsonb_build_object('kind', 'message', 'messageId', '80000000-0000-4000-8000-00000000ffff')), null, 'b15-src-bad')
+  ),
+  'invalid_source:1',
+  'create_memory_in_tx returns invalid_source with exact failing index'
+);
+
+select is(
+  (
+    select (sources->0->>'redacted')::boolean = false
+       and (sources->0->>'kind') = 'message'
+       and (sources->1->>'redacted')::boolean = false
+       and (sources->1->>'kind') = 'artefact_version'
+       and (sources->2->>'redacted')::boolean = false
+       and (sources->2->>'kind') = 'knowledge_request'
+       and (sources->3->>'redacted')::boolean = false
+       and (sources->3->>'kind') = 'url'
+    from private.read_memory_version_sources_in_tx(current_setting('pgtap.b15_src_mem_id')::uuid, array[1])
+  ),
+  true,
+  '[control:b15-sources-redaction] read_memory_version_sources_in_tx returns all 4 visible sources for active member'
+);
+
+reset role;
+update private.credentials
+   set scopes = array['memory:read']::text[]
+ where id = '60000000-0000-4000-8000-00000000b152';
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b152', true);
+select set_config('nech.principal_kind', 'machine', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b152', true);
+select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b152', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select (sources->0) = '{"index":0,"redacted":true,"reason":"access_lost"}'::jsonb
+       and (sources->1) = '{"index":1,"redacted":true,"reason":"access_lost"}'::jsonb
+       and (sources->2) = '{"index":2,"redacted":true,"reason":"access_lost"}'::jsonb
+       and (sources->3->>'kind') = 'url'
+    from private.read_memory_version_sources_in_tx(current_setting('pgtap.b15_src_mem_id')::uuid, array[1])
+  ),
+  true,
+  'read_memory_version_sources_in_tx redacts message, artefact, and knowledge sources to access_lost without IDs when source scopes are missing'
+);
+
+reset role;
+update private.credentials
+   set scopes = array['messages:read', 'artefacts:read', 'knowledge:read', 'handoffs:read', 'handoffs:write', 'memory:read', 'memory:write']::text[]
+ where id = '60000000-0000-4000-8000-00000000b152';
+
+update public.messages set blocks = '[]'::jsonb, deleted_at = now(), deleted_by_participant_id = '20000000-0000-4000-8000-000000000001' where id = current_setting('pgtap.b15_priv_msg_id')::uuid;
+update public.artefacts set revoked_at = now(), revoked_by_participant_id = '20000000-0000-4000-8000-000000000001' where id = current_setting('pgtap.b15_art_id')::uuid;
+
+set local role nech_tenant;
+select is(
+  (
+    select (sources->0) = '{"index":0,"redacted":true,"reason":"deleted"}'::jsonb
+       and (sources->1) = '{"index":1,"redacted":true,"reason":"revoked"}'::jsonb
+    from private.read_memory_version_sources_in_tx(current_setting('pgtap.b15_src_mem_id')::uuid, array[1])
+  ),
+  true,
+  'read_memory_version_sources_in_tx reports deleted and revoked when caller retains source access'
+);
+
+reset role;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000002', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000004', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000002', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (select count(*)::integer from public.memory_records)
+    + (select count(*)::integer from public.memory_versions)
+    + (select count(*)::integer from public.memory_conflicts),
+  0,
+  '[control:b15-memory-tenant-isolation] cross-workspace tenant reads 0 rows across memory_records, memory_versions, and memory_conflicts'
+);
+
+reset role;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (select count(*)::integer from public.memory_records)
+    + (select count(*)::integer from private.read_memory_version_sources_in_tx(current_setting('pgtap.b15_src_mem_id')::uuid, array[1])),
+  0,
+  'external-contact reads 0 memory records and 0 source rows'
+);
+
+select is(
+  (select outcome from private.create_memory_in_tx('workspace', null, 'fact', 'active', 'External denied', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-ext-create')),
+  'forbidden_actor',
+  'external-contact fails with forbidden_actor on create_memory_in_tx'
+);
+
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b156', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b156', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select set_config('pgtap.b15_er_m1', (select record_json->>'id' from private.create_memory_in_tx('personal', null, 'fact', 'active', 'Erase chain 1', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-er-1') where outcome = 'ok'), true);
+select set_config('pgtap.b15_er_m2', (select record_json->>'id' from private.create_memory_in_tx('personal', null, 'fact', 'active', 'Erase chain 2', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-er-2') where outcome = 'ok'), true);
+select set_config('pgtap.b15_er_m3', (select record_json->>'id' from private.create_memory_in_tx('personal', null, 'fact', 'proposed', 'Erase chain 3', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, current_setting('pgtap.b15_er_m2')::uuid, 'b15-er-3') where outcome = 'ok'), true);
+select private.transition_memory_in_tx(current_setting('pgtap.b15_er_m1')::uuid, 'supersede', 1, null, null, null, null, null, null, current_setting('pgtap.b15_er_m2')::uuid, null, null, null, 'Superseded', 'b15-er-sup', null);
+select private.transition_memory_in_tx(current_setting('pgtap.b15_er_m2')::uuid, 'dispute', 1, null, null, null, null, null, null, current_setting('pgtap.b15_er_m3')::uuid, null, 'Disputed', null, null, 'b15-er-disp', null);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000002', true);
+select throws_ok(
+  $$update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-00000000b156'$$,
+  '42501',
+  null,
+  '[control:b15-personal-erasure-sql] revoking participant under foreign workspace claim fails with 42501'
+);
+
+select set_config('nech.workspace_id', '', true);
+update public.participants set revoked_at = now() where id = '20000000-0000-4000-8000-00000000b156';
+
+select is(
+  (select count(*)::integer from public.memory_records where owner_participant_id = '20000000-0000-4000-8000-00000000b156')
+    + (select count(*)::integer from public.memory_versions where memory_id in (current_setting('pgtap.b15_er_m1')::uuid, current_setting('pgtap.b15_er_m2')::uuid, current_setting('pgtap.b15_er_m3')::uuid))
+    + (select count(*)::integer from public.memory_conflicts where memory_id in (current_setting('pgtap.b15_er_m1')::uuid, current_setting('pgtap.b15_er_m2')::uuid, current_setting('pgtap.b15_er_m3')::uuid)),
+  0,
+  'revoking participant erases linked personal supersession chain, disputes, proposals, and versions to 0'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from public.audit_events
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and actor_kind = 'system_worker'
+      and actor_participant_id is null
+      and event_type = 'memory.personal_erased'
+      and entity_type = 'participant'
+      and entity_id = '20000000-0000-4000-8000-00000000b156'
+      and metadata = '{}'::jsonb
+  ),
+  1,
+  'participant revocation records one memory.personal_erased system_worker audit event with empty metadata'
+);
+
+select is(
+  (select count(*)::integer from public.memory_records where id = current_setting('pgtap.b15_agent_pers_id')::uuid),
+  1,
+  'participant revocation leaves other owners personal memories untouched'
+);
+
+select throws_ok(
+  $$
+    insert into public.memory_versions (workspace_id, memory_id, scope, anchor_id, kind, version, from_status, action, status, title, author_participant_id, author_kind)
+    values ('10000000-0000-4000-8000-000000000001', current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid, 'workspace', '10000000-0000-4000-8000-000000000001', 'decision', 99, 'proposed', 'confirm', 'active', 'Forged machine confirm', '20000000-0000-4000-8000-00000000b152', 'agent')
+  $$,
+  '23514',
+  null,
+  '[control:b15-structural-governance] memory_versions_review_author_check rejects machine confirm'
+);
+
+select throws_ok(
+  $$
+    insert into public.memory_versions (workspace_id, memory_id, scope, anchor_id, kind, version, from_status, action, status, title, author_participant_id, author_kind)
+    values ('10000000-0000-4000-8000-000000000001', current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid, 'workspace', '10000000-0000-4000-8000-000000000001', 'decision', 99, 'proposed', 'confirm', 'active', 'Forged author_kind', '20000000-0000-4000-8000-00000000b152', 'human')
+  $$,
+  '23503',
+  null,
+  'memory_versions_author_fkey rejects forged human author_kind for an agent participant'
+);
+
+select throws_ok(
+  $$
+    insert into public.memory_versions (workspace_id, memory_id, scope, anchor_id, kind, version, from_status, action, status, title, author_participant_id, author_kind, idempotency_key, payload_hash)
+    values ('10000000-0000-4000-8000-000000000001', current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid, 'workspace', '10000000-0000-4000-8000-000000000001', 'decision', 99, 'active', 'update', 'active', 'Reserved prefix', '20000000-0000-4000-8000-000000000001', 'human', 'extract:' || repeat('0', 64) || ':1', repeat('0', 64))
+  $$,
+  '23514',
+  null,
+  'memory_versions_key_prefix_check rejects extract: prefix on non-extract action'
+);
+
+select throws_ok(
+  $$
+    update public.memory_records
+       set title = 'Skip version', current_version = current_version + 2
+     where id = current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid
+  $$,
+  '42501',
+  null,
+  'guard_memory_record_update rejects version increment other than +1'
+);
+
+select throws_ok(
+  $$
+    do $blk$
+    begin
+      perform set_config('nech.workspace_id', '', true);
+      update public.memory_records set status = 'disputed', current_version = 3, updated_at = now() where id = current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid;
+      set constraints all immediate;
+    end;
+    $blk$;
+  $$,
+  '23514',
+  null,
+  'deferred assert_memory_consistency rejects head update without matching version under NULL workspace claim'
+);
+
+select throws_ok(
+  $$
+    do $blk$
+    begin
+      perform set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+      update public.memory_records set status = 'disputed', current_version = 3, updated_at = now() where id = current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid;
+      set constraints all immediate;
+    end;
+    $blk$;
+  $$,
+  '23514',
+  null,
+  'deferred assert_memory_consistency rejects head update without matching version under matching workspace claim'
+);
+
+select throws_ok(
+  $$
+    do $blk$
+    begin
+      perform set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000002', true);
+      update public.memory_records set status = 'disputed', current_version = 3, updated_at = now() where id = current_setting('pgtap.b15_ws_dec_v2_prop_id')::uuid;
+      set constraints all immediate;
+    end;
+    $blk$;
+  $$,
+  '23514',
+  null,
+  'deferred assert_memory_consistency rejects foreign workspace claim instead of masking inconsistency'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome
+    from private.create_memory_in_tx(
+      'workspace',
+      null,
+      'fact',
+      'active',
+      'Maximal probe ' || repeat('t', 180),
+      'Summary ' || repeat('s', 1980),
+      (select string_agg('tok' || i::text, ' ') from generate_series(1, 1800) as i) || ' 汉字 🚀',
+      (select array_agg('tag-' || lpad(i::text, 2, '0') || '-' || repeat('a', 55)) from generate_series(1, 16) as i),
+      (select array_agg('dom-' || lpad(i::text, 2, '0') || '-' || repeat('b', 55)) from generate_series(1, 8) as i),
+      '[]'::jsonb,
+      null,
+      'b15-fts-max'
+    )
+  ),
+  'ok',
+  'maximal 19,736-code-point memory record inserts without program_limit_exceeded'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from public.memory_records
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and search_vector @@ websearch_to_tsquery('english', 'tok1799')
+  ),
+  1,
+  'maximal memory record search_vector matches probe token'
+);
+
+select is(
+  (
+    select outcome
+    from private.create_memory_in_tx(
+      'workspace',
+      null,
+      'fact',
+      'active',
+      'Long Han body',
+      null,
+      repeat('汉', 16000),
+      '{}'::text[],
+      '{}'::text[],
+      '[]'::jsonb,
+      null,
+      'b15-fts-han-16k'
+    )
+  ),
+  'ok',
+  '16,000-character unspaced Han body stores without error'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from public.memory_records
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and title = 'Long Han body'
+      and search_vector @@ websearch_to_tsquery('english', repeat('汉', 10))
+  ),
+  0,
+  'unspaced 16,000-character Han word exceeds 2,048-byte parser limit and drops silently without error'
+);
+
+select private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Zephyr title hit', 'Plain summary', 'Plain body', '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-rank-a');
+select private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Plain title B', 'Zephyr summary hit', 'Plain body', '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-rank-b');
+select private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Plain title C', 'Plain summary', 'Zephyr body hit', '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-rank-c');
+select private.create_memory_in_tx('workspace', null, 'decision', 'active', 'Quasar pure marker', 'No kind word here', 'No kind word here', '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-rank-d');
+
+select is(
+  (
+    select array_agg(title order by ts_rank_cd('{0.1, 0.2, 0.4, 1.0}'::real[], search_vector, websearch_to_tsquery('english', 'zephyr')) desc)
+    from public.memory_records
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and search_vector @@ websearch_to_tsquery('english', 'zephyr')
+  ),
+  array['Zephyr title hit', 'Plain title B', 'Plain title C']::text[],
+  'weighted FTS ranks title (A) above summary (B) above body (C)'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from public.memory_records
+    where workspace_id = '10000000-0000-4000-8000-000000000001'
+      and title = 'Quasar pure marker'
+      and search_vector @@ websearch_to_tsquery('english', 'decision')
+  ),
+  1,
+  'weight D indexes kind so querying decision finds a decision record whose text fields omit that word'
+);
+
+select throws_ok(
+  $$select * from public.handoff_memories$$,
+  '42501',
+  null,
+  '[control:b15-handoff-memories-sql] direct tenant SELECT on public.handoff_memories fails with 42501'
+);
+
+select set_config(
+  'pgtap.b15_hf_id',
+  (
+    select handoff_id::text
+    from private.create_handoff_in_tx(
+      '70000000-0000-4000-8000-00000000b151'::uuid,
+      '20000000-0000-4000-8000-00000000b152'::uuid,
+      null,
+      'B15 Pinned Handoff',
+      'Transfer context',
+      'Summary with pinned memories',
+      'Expected result',
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      'b15-hf-mem-1',
+      jsonb_build_array(
+        jsonb_build_object('memoryId', current_setting('pgtap.b15_ws_dec_v2_prop_id'), 'expectedVersion', 2, 'note', 'Binding workspace decision'),
+        jsonb_build_object('memoryId', current_setting('pgtap.b15_src_mem_id'), 'expectedVersion', 1, 'note', 'Private channel memory')
+      )
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select is(
+  current_setting('pgtap.b15_hf_id') ~ '^[0-9a-f-]{36}$',
+  true,
+  'create_handoff_in_tx pins shared active workspace and conversation memories'
+);
+
+select is(
+  (
+    select outcome || ':' || coalesce(conflict_memory_id::text, 'null') || ':' || coalesce(conflict_current_version::text, 'null')
+    from private.create_handoff_in_tx(
+      '70000000-0000-4000-8000-00000000b151'::uuid,
+      '20000000-0000-4000-8000-00000000b152'::uuid,
+      null,
+      'Stale Pin',
+      'Obj',
+      'Sum',
+      'Exp',
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      'b15-hf-mem-stale',
+      jsonb_build_array(jsonb_build_object('memoryId', current_setting('pgtap.b15_ws_dec_v2_prop_id'), 'expectedVersion', 1))
+    )
+  ),
+  'memory_version_conflict:' || current_setting('pgtap.b15_ws_dec_v2_prop_id') || ':2',
+  'create_handoff_in_tx returns memory_version_conflict with memoryId and currentVersion on stale expectedVersion'
+);
+
+select is(
+  (
+    select outcome
+    from private.create_handoff_in_tx(
+      '70000000-0000-4000-8000-00000000b151'::uuid,
+      '20000000-0000-4000-8000-00000000b152'::uuid,
+      null,
+      'Personal Pin Denied',
+      'Obj',
+      'Sum',
+      'Exp',
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      'b15-hf-mem-pers',
+      jsonb_build_array(jsonb_build_object('memoryId', current_setting('pgtap.b15_agent_pers_id')))
+    )
+  ),
+  'memory_unavailable',
+  'create_handoff_in_tx refuses personal memory with uniform memory_unavailable'
+);
+
+select is(
+  (
+    select jsonb_array_length(m) = 2
+       and (m->0->>'redacted')::boolean = false
+       and (m->1->>'redacted')::boolean = false
+    from (select private.read_handoff_memories_in_tx(current_setting('pgtap.b15_hf_id')::uuid) as m) s
+  ),
+  true,
+  'read_handoff_memories_in_tx returns both visible pins for member with access'
+);
+
+reset role;
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b151', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b151', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select (m->0->>'redacted')::boolean = false
+       and (m->1->>'redacted')::boolean = true
+       and (m->1->>'reason') = 'access_lost'
+       and (select array_agg(k order by k) from jsonb_object_keys(m->1) as k) = array['memoryItemId', 'position', 'reason', 'redacted']::text[]
+    from (select private.read_handoff_memories_in_tx(current_setting('pgtap.b15_hf_id')::uuid) as m) s
+  ),
+  true,
+  'read_handoff_memories_in_tx returns exact 4-key access_lost view for non-member of memory conversation'
+);
+
+reset role;
+update public.contacts set scopes = array['messages:read', 'handoffs:read', 'handoffs:write', 'memory:read'] where id = '50000000-0000-4000-8000-000000000001';
+update private.credentials set scopes = array['messages:read', 'handoffs:read', 'handoffs:write', 'memory:read'] where id = '60000000-0000-4000-8000-000000000002';
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000003', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
+set local role nech_tenant;
+
+select is(
+  (
+    select outcome
+    from private.create_handoff_in_tx(
+      '70000000-0000-4000-8000-00000000b151'::uuid,
+      '20000000-0000-4000-8000-000000000001'::uuid,
+      null,
+      'Ext Contact Memory Pin',
+      'Obj',
+      'Sum',
+      'Exp',
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      '[]'::jsonb,
+      'b15-ext-hf-mem',
+      jsonb_build_array(jsonb_build_object('memoryId', current_setting('pgtap.b15_ws_dec_v2_prop_id')))
+    )
+  ),
+  'forbidden_scope',
+  'external contact holding memory:read in contacts and credentials still fails with forbidden_scope when attaching a workspace memory'
+);
+
+select is(
+  (
+    select (m->0->>'redacted')::boolean = true
+       and (m->0->>'reason') = 'access_lost'
+       and (select array_agg(k order by k) from jsonb_object_keys(m->0) as k) = array['memoryItemId', 'position', 'reason', 'redacted']::text[]
+       and (m->1->>'redacted')::boolean = true
+       and (select array_agg(k order by k) from jsonb_object_keys(m->1) as k) = array['memoryItemId', 'position', 'reason', 'redacted']::text[]
+    from (select private.read_handoff_memories_in_tx(current_setting('pgtap.b15_hf_id')::uuid) as m) s
+  ),
+  true,
+  'external contact reading handoff memories gets exact 4-key access_lost on every pin'
+);
+
+reset role;
+update public.contacts set scopes = array['messages:send', 'messages:read'] where id = '50000000-0000-4000-8000-000000000001';
+update private.credentials set scopes = array['messages:send', 'messages:read'] where id = '60000000-0000-4000-8000-000000000002';
+
+select throws_ok(
+  $$
+    insert into public.handoff_memories (workspace_id, conversation_id, handoff_id, position, memory_id, memory_scope, memory_anchor_id, pinned_version)
+    values ('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-00000000b151', current_setting('pgtap.b15_hf_id')::uuid, 3, current_setting('pgtap.b15_agent_pers_id')::uuid, 'personal', '20000000-0000-4000-8000-00000000b152', 1)
+  $$,
+  '23514',
+  null,
+  'handoff_memories_scope_check structurally forbids personal memory attachment'
+);
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'worker', true);
+select set_config('nech.handoff_export_id', '94000000-0000-4000-8000-00000000b151', true);
+set local role nech_worker;
+
+select is(
+  (
+    select outcome
+    from private.complete_handoff_export_in_tx(
+      '94000000-0000-4000-8000-00000000b151'::uuid,
+      gen_random_uuid(),
+      'ready',
+      gen_random_uuid(),
+      gen_random_uuid(),
+      'Export',
+      'handoff.zip',
+      repeat('e', 64),
+      repeat('f', 64),
+      512,
+      0,
+      null,
+      15,
+      false,
+      false,
+      null::uuid[],
+      '{}'::uuid[]
+    )
+  ),
+  'invalid_input',
+  'complete_handoff_export_in_tx rejects ready commit with NULL p_used_source_conversation_ids'
+);
+reset role;
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.handoff_export_id', '', true);
+set local role nech_tenant;
+
+select throws_ok(
+  $$select * from private.ai_usage_events$$,
+  '42501',
+  null,
+  '[control:b15-ai-usage-sql] direct tenant SELECT on private.ai_usage_events fails with 42501'
+);
+
+select set_config(
+  'pgtap.b15_ext_msg_id',
+  (
+    select message_id::text
+    from private.append_message_in_tx(
+      '70000000-0000-4000-8000-00000000b151'::uuid,
+      'pgtap-b15-ext-msg-1',
+      repeat('2', 64),
+      '[{"type":"text","text":"Decision: Always run daily backups"}]'::jsonb,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    )
+    where outcome = 'ok'
+  ),
+  true
+);
+
+select is(
+  (
+    select outcome = 'ok'
+       and not replayed
+       and jsonb_array_length(receipt_json->'records') = 1
+       and (receipt_json->'records'->0->>'status') = 'proposed'
+       and (receipt_json->'records'->0->>'origin') = 'ai_extracted'
+    from private.record_memory_extraction_in_tx(
+      '70000000-0000-4000-8000-00000000b151'::uuid,
+      'conversation',
+      jsonb_build_array(jsonb_build_object('messageId', current_setting('pgtap.b15_ext_msg_id'), 'revision', 0)),
+      jsonb_build_object('promptVersion', 1, 'promptSha256', repeat('a', 64), 'provider', 'offline', 'model', 'deterministic-v1', 'status', 'ok', 'errorCode', null, 'inputTokens', 12, 'outputTokens', 20, 'latencyMs', 5),
+      jsonb_build_object('promptVersion', 1, 'promptSha256', repeat('b', 64), 'provider', 'offline', 'model', 'deterministic-v1', 'status', 'ok', 'errorCode', null, 'inputTokens', 15, 'outputTokens', 4, 'latencyMs', 3, 'outputItemCount', 0),
+      jsonb_build_array(jsonb_build_object('kind', 'instruction', 'title', 'Always run daily backups', 'summary', null, 'body', 'Always run daily backups', 'tags', '[]'::jsonb, 'knowledgeDomains', '[]'::jsonb, 'sourceMessageIds', jsonb_build_array(current_setting('pgtap.b15_ext_msg_id')), 'replacesMemoryId', null)),
+      'b15-ext-key-1'
+    )
+  ),
+  true,
+  'record_memory_extraction_in_tx writes proposed ai_extracted record and both ai_usage_events rows atomically'
+);
+
+select is(
+  (select outcome from private.create_memory_in_tx('workspace', null, 'fact', 'active', 'Cross store collision', null, null, '{}'::text[], '{}'::text[], '[]'::jsonb, null, 'b15-ext-key-1')),
+  'idempotency_conflict',
+  'create_memory_in_tx rejects caller key already used by extraction in private.ai_usage_events'
+);
+
+select is(
+  (
+    select outcome
+    from private.record_memory_extraction_in_tx(
+      '70000000-0000-4000-8000-00000000b151'::uuid,
+      'conversation',
+      jsonb_build_array(jsonb_build_object('messageId', current_setting('pgtap.b15_ext_msg_id'), 'revision', 99)),
+      jsonb_build_object('promptVersion', 1, 'promptSha256', repeat('a', 64), 'provider', 'offline', 'model', 'deterministic-v1', 'status', 'ok', 'errorCode', null, 'inputTokens', 12, 'outputTokens', 20, 'latencyMs', 5),
+      null,
+      '[]'::jsonb,
+      'b15-ext-key-stale-rev'
+    )
+  ),
+  'messages_changed',
+  'record_memory_extraction_in_tx returns messages_changed when captured message revision disagrees'
+);
+reset role;
+
+select throws_ok(
+  $$update private.ai_usage_events set latency_ms = 999$$,
+  '42501',
+  null,
+  'prevent_ai_usage_event_mutation blocks UPDATE on private.ai_usage_events'
+);
+
+select throws_ok(
+  $$delete from private.ai_usage_events$$,
+  '42501',
+  null,
+  'prevent_ai_usage_event_mutation blocks DELETE on private.ai_usage_events'
+);
+
+select throws_ok(
+  $$
+    insert into private.ai_usage_events (workspace_id, actor_participant_id, operation, receipt_event_id, prompt_id, prompt_version, prompt_sha256, provider, model, status, fallback_used, error_code, input_tokens, output_tokens, latency_ms, output_item_count, created_memory_ids, idempotency_key_sha256, payload_hash)
+    select workspace_id, actor_participant_id, 'memory.detect_conflicts', id, 'memory.detect_conflicts', 1, repeat('b', 64), 'offline', 'v1', 'ok', false, null, 1, 1, 1, 51, null, null, null
+    from private.ai_usage_events
+    where operation = 'memory.extract_candidates'
+    limit 1
+  $$,
+  '23514',
+  null,
+  'ai_usage_events_counts_check rejects output_item_count 51'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and (
+        (
+          p.proname in (
+            'create_memory_in_tx',
+            'transition_memory_in_tx',
+            'record_memory_extraction_in_tx',
+            'lock_and_verify_attachable_memories_in_tx'
+          )
+          and p.provolatile = 'v'
+        )
+        or (
+          p.proname in (
+            'find_memory_extraction_in_tx',
+            'read_memory_version_sources_in_tx',
+            'peek_memory_conversations_in_tx',
+            'load_pinned_memories_in_tx',
+            'read_handoff_memories_in_tx'
+          )
+          and p.provolatile = 's'
+        )
+      )
+  ),
+  9,
+  'all 4 B15 write/lock RPCs are volatile and all 5 read-only RPCs/helpers are stable'
 );
 
 select * from finish();

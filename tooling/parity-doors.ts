@@ -42,16 +42,22 @@ async function main(): Promise<number> {
   const partAPreB11AgentId = randomUUID();
   const partAReadOnlyId = randomUUID();
   const partASendOnlyId = randomUUID();
+  const partAMemWriteOnlyId = randomUUID();
+  const partAMemTwoScopeId = randomUUID();
   const partBHumanId = randomUUID();
   const partBAssigneeId = randomUUID();
   const connAAgentId = randomUUID();
   const connAPreB11AgentId = randomUUID();
   const connAReadOnlyId = randomUUID();
   const connASendOnlyId = randomUUID();
+  const connAMemWriteOnlyId = randomUUID();
+  const connAMemTwoScopeId = randomUUID();
   const credAAgentId = randomUUID();
   const credAPreB11AgentId = randomUUID();
   const credAReadOnlyId = randomUUID();
   const credASendOnlyId = randomUUID();
+  const credAMemWriteOnlyId = randomUUID();
+  const credAMemTwoScopeId = randomUUID();
   const convAId = randomUUID();
   const convAPrivateId = randomUUID();
   const convBId = randomUUID();
@@ -59,6 +65,8 @@ async function main(): Promise<number> {
   const preB11AgentToken = `nech_parity_preb11_${randomUUID()}`;
   const readOnlyToken = `nech_parity_ro_${randomUUID()}`;
   const sendOnlyToken = `nech_parity_so_${randomUUID()}`;
+  const memoryWriteOnlyToken = `nech_parity_mwo_${randomUUID()}`;
+  const memoryTwoScopeToken = `nech_parity_m2s_${randomUUID()}`;
 
   try {
     const { publicKey, privateKey } = await generateKeyPair("ES256");
@@ -91,18 +99,24 @@ async function main(): Promise<number> {
       (${partAPreB11AgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'PreB11 Agent A'),
       (${partAReadOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ReadOnly A'),
       (${partASendOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'SendOnly A'),
+      (${partAMemWriteOnlyId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemWriteOnly A'),
+      (${partAMemTwoScopeId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MemTwoScope A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob'),
       (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Bob Agent')`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, 'mcp', 'grok'),
-      (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt')`;
+      (${connASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, 'mcp', 'chatgpt'),
+      (${connAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'mcp', 'chatgpt'),
+      (${connAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
-      (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send'])`;
+      (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
+      (${credAMemWriteOnlyId}::uuid, ${wsAId}::uuid, ${partAMemWriteOnlyId}::uuid, ${connAMemWriteOnlyId}::uuid, 'machine', ${hashBearerToken(memoryWriteOnlyToken)}, array['memory:write']),
+      (${credAMemTwoScopeId}::uuid, ${wsAId}::uuid, ${partAMemTwoScopeId}::uuid, ${connAMemTwoScopeId}::uuid, 'machine', ${hashBearerToken(memoryTwoScopeToken)}, array['memory:read', 'memory:write'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convAPrivateId}::uuid, ${wsAId}::uuid, 'private_channel'),
@@ -117,6 +131,8 @@ async function main(): Promise<number> {
       (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member'),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member'),
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
@@ -214,6 +230,8 @@ async function main(): Promise<number> {
       expiredRequestId,
       readOnlyToken,
       sendOnlyToken,
+      memoryWriteOnlyToken,
+      memoryTwoScopeToken,
       channelSlug: "general",
       privateChannelSlug: "founders",
       unprefixedSentinel: "whsec_sentinel_cli_999111",
@@ -223,6 +241,8 @@ async function main(): Promise<number> {
         preB11AgentToken,
         readOnlyToken,
         sendOnlyToken,
+        memoryWriteOnlyToken,
+        memoryTwoScopeToken,
         humanJwt,
         memberHumanJwt,
       ],

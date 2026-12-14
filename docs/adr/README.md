@@ -16,3 +16,4 @@
 | [0012](./0012-private-artefacts-quarantine-and-revocation.md)          | Private artefacts, quarantine scanning, and instant revocation advance M4                               | Accepted |
 | [0013](./0013-portable-handoffs-zip-exports-and-m4-ui.md)              | Portable handoffs, deterministic ZIP exports, and M4 web views complete M4                              | Accepted |
 | [0014](./0014-knowledge-requests-profiles-mentions-and-pool-claims.md) | Knowledge requests, participant profiles, inline mentions, and leased pool claims start M5              | Accepted |
+| [0015](./0015-memory-records-conflicts-search-and-internal-ai.md)      | Memory Records, conflicts, weighted search, handoff memories, and InternalAiPort                        | Accepted |

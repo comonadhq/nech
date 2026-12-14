@@ -18,8 +18,10 @@ import {
   getAssigneeRequestActions,
   getRecipientHandoffActions,
   isAmbiguousSubmissionStatus,
+  memoryStatusTone,
   mergePaginatedItemsById,
   parseGetHandoffResponse,
+  parseHandoffManifestMemory,
   parseGetRequestStatusResponse,
   parseListArtefactsResponse,
   parseListRequestsResponse,
@@ -1252,5 +1254,117 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     });
     expect(pickerEditedPatch.mentionParticipantIds).toEqual([carolId, USER_ID]);
     expect(pickerEditedPatch.mentionParticipantIds).not.toContain(bobId);
+  });
+
+  test("[control:b15-web-memories] parses strict 4-key redacted and 17-key visible handoff manifest memories and rejects leaks, missing keys, and personal scope", () => {
+    const visibleRaw = {
+      memoryItemId: "11111111-1111-4111-8111-111111111111",
+      position: 1,
+      redacted: false,
+      id: "22222222-2222-4222-8222-222222222222",
+      title: "Use PostgreSQL 17",
+      version: 2,
+      kind: "decision",
+      scope: "conversation",
+      conversationId: CONV_ID,
+      summary: "Agreed in review",
+      body: "Full text",
+      tags: ["infra"],
+      knowledgeDomains: ["db"],
+      versionCreatedAt: "2026-12-15T10:00:00.000Z",
+      currentStatus: "disputed",
+      currentVersion: 3,
+      note: "Binding",
+    };
+    const redactedRaw = {
+      memoryItemId: "33333333-3333-4333-8333-333333333333",
+      position: 2,
+      redacted: true,
+      reason: "access_lost",
+    };
+
+    const parsedVisible = parseHandoffManifestMemory(visibleRaw);
+    expect(parsedVisible).toBeDefined();
+    expect(parsedVisible?.redacted).toBe(false);
+
+    const parsedRedacted = parseHandoffManifestMemory(redactedRaw);
+    expect(parsedRedacted).toEqual({
+      memoryItemId: "33333333-3333-4333-8333-333333333333",
+      position: 2,
+      redacted: true,
+      reason: "access_lost",
+    });
+
+    expect(
+      parseHandoffManifestMemory({
+        ...redactedRaw,
+        memoryId: "22222222-2222-4222-8222-222222222222",
+      }),
+    ).toBeUndefined();
+
+    const { note: _missingNote, ...missingKeyVisible } = visibleRaw;
+    expect(parseHandoffManifestMemory(missingKeyVisible)).toBeUndefined();
+
+    expect(
+      parseHandoffManifestMemory({
+        ...visibleRaw,
+        scope: "personal",
+        conversationId: null,
+      }),
+    ).toBeUndefined();
+
+    expect(memoryStatusTone("active")).toBe("success");
+    expect(memoryStatusTone("disputed")).toBe("warning");
+    expect(memoryStatusTone("superseded")).toBe("neutral");
+    expect(memoryStatusTone("archived")).toBe("neutral");
+    expect(memoryStatusTone("proposed")).toBe("neutral");
+
+    expect(
+      parseRealtimeEventFrame({
+        event: "memory.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          memoryId: "22222222-2222-4222-8222-222222222222",
+          scope: "conversation",
+          conversationId: CONV_ID,
+        }),
+      }),
+    ).toEqual({
+      type: "memory.updated",
+      workspaceId: WS_ID,
+      memoryId: "22222222-2222-4222-8222-222222222222",
+      scope: "conversation",
+      conversationId: CONV_ID,
+    });
+
+    expect(
+      parseRealtimeEventFrame({
+        event: "memory.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          memoryId: "22222222-2222-4222-8222-222222222222",
+          scope: "workspace",
+          conversationId: null,
+        }),
+      }),
+    ).toEqual({
+      type: "memory.updated",
+      workspaceId: WS_ID,
+      memoryId: "22222222-2222-4222-8222-222222222222",
+      scope: "workspace",
+      conversationId: null,
+    });
+
+    expect(
+      parseRealtimeEventFrame({
+        event: "memory.updated",
+        data: JSON.stringify({
+          workspaceId: WS_ID,
+          memoryId: "22222222-2222-4222-8222-222222222222",
+          scope: "conversation",
+          conversationId: null,
+        }),
+      }),
+    ).toBeUndefined();
   });
 });
