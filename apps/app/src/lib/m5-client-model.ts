@@ -1089,6 +1089,47 @@ export function refreshMemoryDraft(
   };
 }
 
+export type MemoryActionFields =
+  | Omit<UpdateBody, "idempotencyKey">
+  | Omit<KeptBody, "idempotencyKey">
+  | Omit<UpdatedBody, "idempotencyKey">
+  | Omit<Body<"confirm", Dto.ConfirmMemoryInputDto>, "idempotencyKey">
+  | Omit<Body<"reject", Dto.RejectMemoryInputDto>, "idempotencyKey">
+  | Omit<Body<"dispute", Dto.DisputeMemoryInputDto>, "idempotencyKey">
+  | Omit<Body<"supersede", Dto.SupersedeMemoryInputDto>, "idempotencyKey">
+  | Omit<Body<"archive", Dto.ArchiveMemoryInputDto>, "idempotencyKey">;
+
+export interface PendingAmbiguousMemoryWrite {
+  readonly intentSignature: string;
+  readonly fields: MemoryActionFields;
+  readonly idempotencyKey: string;
+}
+
+export function memoryWriteIntentSignature(fields: MemoryActionFields): string {
+  if (fields.action === "confirm") {
+    const {
+      expectedVersion: _expectedVersion,
+      expectedReplacedVersion: _expectedReplacedVersion,
+      ...rest
+    } = fields;
+    return JSON.stringify(rest);
+  }
+  const { expectedVersion: _expectedVersion, ...rest } = fields;
+  return JSON.stringify(rest);
+}
+
+export function resolveMemorySubmission(
+  pending: PendingAmbiguousMemoryWrite | null,
+  candidate: MemoryActionBody,
+): PendingAmbiguousMemoryWrite {
+  const { idempotencyKey, ...fields } = candidate;
+  const intentSignature = memoryWriteIntentSignature(fields);
+  if (pending !== null && pending.intentSignature === intentSignature) {
+    return pending;
+  }
+  return { intentSignature, fields, idempotencyKey };
+}
+
 export function buildMemoryEditBody(
   draft: MemoryEditDraft,
   latestSources: readonly Dto.MemorySourceViewDto[],

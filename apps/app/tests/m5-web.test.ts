@@ -2011,3 +2011,38 @@ test("transient memory reload failure preserves edited draft sources until hidde
   expect(afterHidden.sourcesEdited).toBe(false);
   expect(afterHidden.sources).toEqual([]);
 });
+
+test("ambiguous memory write retains its original key and expected version across realtime rebase", () => {
+  const firstCandidate: m5.MemoryActionBody = {
+    action: "update",
+    expectedVersion: 1,
+    idempotencyKey: "k-ambiguous-1",
+    title: "Updated policy",
+    summary: null,
+    body: "Use UTC everywhere",
+    tags: ["ops"],
+    knowledgeDomains: ["release"],
+  };
+  const pending = m5.resolveMemorySubmission(null, firstCandidate);
+  expect(pending.idempotencyKey).toBe("k-ambiguous-1");
+  expect(pending.fields.expectedVersion).toBe(1);
+
+  const rebasedSameIntent: m5.MemoryActionBody = {
+    ...firstCandidate,
+    expectedVersion: 2,
+    idempotencyKey: "k-ambiguous-2",
+  };
+  const retried = m5.resolveMemorySubmission(pending, rebasedSameIntent);
+  expect(retried).toBe(pending);
+  expect(retried.idempotencyKey).toBe("k-ambiguous-1");
+  expect(retried.fields.expectedVersion).toBe(1);
+
+  const editedIntent: m5.MemoryActionBody = {
+    ...rebasedSameIntent,
+    title: "Different policy",
+    idempotencyKey: "k-ambiguous-3",
+  };
+  const fresh = m5.resolveMemorySubmission(pending, editedIntent);
+  expect(fresh.idempotencyKey).toBe("k-ambiguous-3");
+  expect(fresh.fields.expectedVersion).toBe(2);
+});

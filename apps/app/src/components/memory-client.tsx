@@ -28,6 +28,7 @@ import type {
 } from "../lib/workspace-shell-model";
 import { UUID_PATTERN } from "../lib/return-url";
 import * as model from "../lib/m5-client-model";
+import { isAmbiguousSubmissionStatus } from "../lib/m4-client-model";
 import { isMemoryKind } from "../lib/m4-client-model";
 import { formatUtcDateTime } from "../lib/shared";
 import { SourceEditor, SourceList, type Source } from "./knowledge-client";
@@ -273,6 +274,8 @@ function MemoryEditor({
   const [reason, setReason] = React.useState("");
   const [claim, setClaim] = React.useState("");
   const [other, setOther] = React.useState("");
+  const [pendingWrite, setPendingWrite] =
+    React.useState<model.PendingAmbiguousMemoryWrite | null>(null);
   const write = useWorkspaceWrite();
   const expectedVersion = observed.record.currentVersion;
   const replacing = action === "confirm" && !!record.replacesMemoryId;
@@ -296,6 +299,38 @@ function MemoryEditor({
       model.reconcileMemoryDraftSources(previous, latestSources, unavailable),
     );
   }, [unavailable, latestSources]);
+  async function submitResolved(submission: model.PendingAmbiguousMemoryWrite) {
+    const result = await write.send(
+      "/api/workspaces/" + workspaceSlug + "/memories/" + record.id,
+      submission.fields,
+      model.parseMemoryWriteResponse,
+      "key",
+      submission.idempotencyKey,
+    );
+    if (result?.ok) {
+      setPendingWrite(null);
+      onSaved();
+      return;
+    }
+    if (result === undefined || isAmbiguousSubmissionStatus(result.status)) {
+      setPendingWrite(submission);
+      return;
+    }
+    setPendingWrite(null);
+    if (
+      result.status === 409 &&
+      result.failure?.code === "MEMORY_VERSION_CONFLICT"
+    ) {
+      const details = result.failure.details;
+      if (!details || !model.memoryConflictReloadIds(record, details).length)
+        return;
+      setConflict(details.currentVersion);
+      setRecovering(true);
+      await reload();
+      setRecovering(false);
+      write.setError("");
+    }
+  }
   async function save() {
     if (blocked) return;
     const optionalNote = note.trim() ? { note } : {};
@@ -356,31 +391,7 @@ function MemoryEditor({
     }
     const body = build();
     if (!body) return;
-    const { idempotencyKey, ...fields } = body;
-    const result = await write.send(
-      "/api/workspaces/" + workspaceSlug + "/memories/" + record.id,
-      fields,
-      model.parseMemoryWriteResponse,
-      "key",
-      idempotencyKey,
-    );
-    if (result?.ok) {
-      onSaved();
-      return;
-    }
-    if (
-      result?.status === 409 &&
-      result.failure?.code === "MEMORY_VERSION_CONFLICT"
-    ) {
-      const details = result.failure.details;
-      if (!details || !model.memoryConflictReloadIds(record, details).length)
-        return;
-      setConflict(details.currentVersion);
-      setRecovering(true);
-      await reload();
-      setRecovering(false);
-      write.setError("");
-    }
+    await submitResolved(model.resolveMemorySubmission(pendingWrite, body));
   }
   return (
     <div
@@ -395,7 +406,37 @@ function MemoryEditor({
           {observed.target?.currentVersion}
         </p>
       ) : null}
-      {changed ? (
+      {pendingWrite !== null && changed ? (
+        <div role="alert" className="space-y-2">
+          <p>
+            The previous save did not confirm, and this memory is now version{" "}
+            {targetChanged
+              ? target?.currentVersion
+              : (conflict ?? record.currentVersion)}
+            . Retry to verify whether your save already committed.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={write.busy || recovering || unavailable}
+              variant="secondary"
+              onClick={() => void submitResolved(pendingWrite)}
+            >
+              Retry previous save
+            </Button>
+            <Button
+              disabled={recovering || unavailable || (replacing && !target)}
+              variant="secondary"
+              onClick={() => {
+                observe({ record, target });
+                setConflict(null);
+                write.setError("");
+              }}
+            >
+              Review and save again
+            </Button>
+          </div>
+        </div>
+      ) : changed ? (
         <div role="alert">
           This memory changed. It is now version{" "}
           {targetChanged
