@@ -472,7 +472,15 @@ export async function replay(
         o.idempotencyKey,
     );
     if (!op) return replayFailure(path, "foreign");
-    if (drop) unlinkSync(replayFile);
+    if (drop) {
+      if (session.signal.aborted) {
+        return {
+          ok: false,
+          error: { kind: "interrupted", idempotencyKey: null },
+        };
+      }
+      unlinkSync(replayFile);
+    }
     return { ok: true, value: { bytes, op, body: raw.body } };
   });
   if (!saved.ok) return saved;
