@@ -55,8 +55,10 @@ import config from "../next.config";
 import * as shell from "../src/lib/workspace-shell";
 import {
   createWorkspaceWriteState,
+  syncWorkspaceReadPath,
   useWorkspaceChrome,
   WorkspaceChromeProvider,
+  type WorkspaceReadState,
 } from "../src/components/workspace-chrome";
 import ChannelPage from "../src/app/w/[workspaceSlug]/channels/[channelSlug]/page";
 import DmPage from "../src/app/w/[workspaceSlug]/dm/[conversationId]/page";
@@ -1867,4 +1869,17 @@ test("plain DM setup calls preserve a pending keyed question idempotency key acr
   expect(retry?.key).toBe("key-first");
   tracker.finish("key", 201, true);
   expect(tracker.current()).toBeNull();
+});
+
+test("workspace read state clears cached data across path -> null -> path reopen", () => {
+  const mePath = "/api/workspaces/acme/participants/me";
+  const loaded: WorkspaceReadState<{ revision: number }> = {
+    activePath: mePath,
+    result: { path: mePath, data: { revision: 1 }, error: "", status: 200 },
+  };
+  expect(syncWorkspaceReadPath(loaded, mePath)).toBe(loaded);
+  const closed = syncWorkspaceReadPath(loaded, null);
+  expect(closed).toEqual({ activePath: null, result: null });
+  const reopened = syncWorkspaceReadPath(closed, mePath);
+  expect(reopened).toEqual({ activePath: mePath, result: null });
 });

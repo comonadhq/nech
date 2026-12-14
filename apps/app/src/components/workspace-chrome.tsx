@@ -993,34 +993,63 @@ export async function workspaceRead<T>(
     } as const;
   }
 }
+export interface WorkspaceReadEntry<T> {
+  readonly path: string;
+  readonly data: T | null;
+  readonly error: string;
+  readonly status: number;
+}
+
+export interface WorkspaceReadState<T> {
+  readonly activePath: string | null;
+  readonly result: WorkspaceReadEntry<T> | null;
+}
+
+export function syncWorkspaceReadPath<T>(
+  state: WorkspaceReadState<T>,
+  nextPath: string | null,
+): WorkspaceReadState<T> {
+  if (state.activePath === nextPath) return state;
+  return { activePath: nextPath, result: null };
+}
+
 export function useWorkspaceRead<T>(
   path: string | null,
   parse: (raw: unknown) => T | undefined,
 ) {
   const [guard] = React.useState(createLatestRequestGuard);
-  const [result, setResult] = React.useState<{
-    path: string;
-    data: T | null;
-    error: string;
-    status: number;
-  } | null>(null);
+  const parseRef = React.useRef(parse);
+  parseRef.current = parse;
+  const [state, setState] = React.useState<WorkspaceReadState<T>>({
+    activePath: path,
+    result: null,
+  });
+  const synced = syncWorkspaceReadPath(state, path);
+  if (synced !== state) {
+    setState(synced);
+  }
   const load = React.useCallback(async () => {
     if (!path) return;
     const ticket = guard.begin();
-    const result = await workspaceRead(path, parse, ticket.signal);
+    const result = await workspaceRead(path, parseRef.current, ticket.signal);
     if (!ticket.isLatest()) return;
-    setResult(
-      result.ok
+    setState({
+      activePath: path,
+      result: result.ok
         ? { path, data: result.data, error: "", status: 200 }
         : { path, data: null, error: result.message, status: result.status },
-    );
+    });
     return result;
-  }, [path, parse, guard]);
+  }, [path, guard]);
   React.useEffect(() => {
+    if (!path) {
+      guard.cancel();
+      return;
+    }
     void load();
     return guard.cancel;
-  }, [load, guard]);
-  const current = result?.path === path ? result : null;
+  }, [path, load, guard]);
+  const current = synced.result?.path === path ? synced.result : null;
   return {
     data: current?.data ?? null,
     error: current?.error ?? "",
