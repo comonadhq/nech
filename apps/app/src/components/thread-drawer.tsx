@@ -13,6 +13,10 @@ import {
 import { Send, X } from "lucide-react";
 import * as React from "react";
 import {
+  computeThreadRefreshTarget,
+  resolvePendingLoadMoreTarget,
+} from "../lib/list-sync";
+import {
   createPendingSubmission,
   toRetrySendInput,
   type PendingSubmission,
@@ -85,6 +89,13 @@ export function ThreadDrawer({
   const drainDoneRef = React.useRef<{ threadKey: string; ticket: number }>({
     threadKey: "",
     ticket: 0,
+  });
+  const pendingLoadMoreTargetRef = React.useRef<{
+    threadKey: string;
+    count: number;
+  }>({
+    threadKey: "",
+    count: 0,
   });
   const loadMoreErrorRef = React.useRef<string | null>(null);
   loadMoreErrorRef.current = loadMoreError;
@@ -160,6 +171,10 @@ export function ThreadDrawer({
     loadingMoreRef.current = false;
     drainRequestRef.current = { threadKey: threadIdentityKey, ticket: 0 };
     drainDoneRef.current = { threadKey: threadIdentityKey, ticket: 0 };
+    pendingLoadMoreTargetRef.current = {
+      threadKey: threadIdentityKey,
+      count: 0,
+    };
     lastTargetAttemptRef.current = null;
     const restored = pendingReplyRef.current;
     setThread(null);
@@ -201,8 +216,21 @@ export function ThreadDrawer({
         : 0;
     const shouldDrainToTail = drainTicket > doneTicket;
     let pageError: string | null = null;
-    const targetLoadedCount =
-      Math.max(100, loadedCountRef.current) + (wasLoadingMore ? 100 : 0);
+    const previousPendingTarget =
+      pendingLoadMoreTargetRef.current.threadKey === threadIdentityKey
+        ? pendingLoadMoreTargetRef.current.count
+        : 0;
+    const targetLoadedCount = computeThreadRefreshTarget({
+      loadedCount: loadedCountRef.current,
+      wasLoadingMore,
+      pendingLoadMoreTarget: previousPendingTarget,
+    });
+    if (wasLoadingMore && targetLoadedCount > previousPendingTarget) {
+      pendingLoadMoreTargetRef.current = {
+        threadKey: threadIdentityKey,
+        count: targetLoadedCount,
+      };
+    }
     const wantedTargetId = targetMessageIdRef.current;
     lastTargetAttemptRef.current = wantedTargetId;
 
@@ -326,6 +354,17 @@ export function ThreadDrawer({
           drainDoneRef.current = {
             threadKey: threadIdentityKey,
             ticket: drainTicket,
+          };
+        }
+        if (pendingLoadMoreTargetRef.current.threadKey === threadIdentityKey) {
+          pendingLoadMoreTargetRef.current = {
+            threadKey: threadIdentityKey,
+            count: resolvePendingLoadMoreTarget({
+              currentTarget: pendingLoadMoreTargetRef.current.count,
+              mergedCount: merged.length,
+              hasMore,
+              pageError,
+            }),
           };
         }
       } catch (err: unknown) {

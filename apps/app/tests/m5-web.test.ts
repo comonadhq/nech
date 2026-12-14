@@ -11,6 +11,7 @@ import {
 } from "../src/lib/mention-render";
 import {
   bindCursor,
+  computeThreadRefreshTarget,
   createFeedHistoryController,
   createLatestRequestGuard,
   emptyFeedHistory,
@@ -20,6 +21,7 @@ import {
   reloadFeedHistoryPages,
   resolveCursorForFilter,
   resolveFeedHistoryCursor,
+  resolvePendingLoadMoreTarget,
   type FetchFeedHistoryPageResult,
 } from "../src/lib/list-sync";
 import { listWorkspaces } from "../src/lib/api-client";
@@ -2268,4 +2270,40 @@ test("workspace read controller keeps the active detail when an earlier mutation
     "/api/workspaces/acme/knowledge/q2",
     "/api/workspaces/acme/knowledge/q2",
   ]);
+});
+
+test("thread drawer preserves pending load-more target across back-to-back refresh ticks until replies load", () => {
+  let pendingTarget = 0;
+  const target1 = computeThreadRefreshTarget({
+    loadedCount: 100,
+    wasLoadingMore: true,
+    pendingLoadMoreTarget: pendingTarget,
+  });
+  expect(target1).toBe(200);
+  pendingTarget = target1;
+
+  const target2 = computeThreadRefreshTarget({
+    loadedCount: 100,
+    wasLoadingMore: false,
+    pendingLoadMoreTarget: pendingTarget,
+  });
+  expect(target2).toBe(200);
+
+  expect(
+    resolvePendingLoadMoreTarget({
+      currentTarget: pendingTarget,
+      mergedCount: 100,
+      hasMore: true,
+      pageError: "Transient 503",
+    }),
+  ).toBe(200);
+
+  expect(
+    resolvePendingLoadMoreTarget({
+      currentTarget: pendingTarget,
+      mergedCount: 101,
+      hasMore: false,
+      pageError: null,
+    }),
+  ).toBe(0);
 });

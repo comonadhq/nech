@@ -109,6 +109,33 @@ export function createFilterListGuard<F>(
   };
 }
 
+export function computeThreadRefreshTarget(params: {
+  readonly loadedCount: number;
+  readonly wasLoadingMore: boolean;
+  readonly pendingLoadMoreTarget: number;
+  readonly pageSize?: number;
+}): number {
+  const pageSize = params.pageSize ?? 100;
+  const base = Math.max(pageSize, params.loadedCount);
+  return Math.max(
+    base + (params.wasLoadingMore ? pageSize : 0),
+    params.pendingLoadMoreTarget,
+  );
+}
+
+export function resolvePendingLoadMoreTarget(params: {
+  readonly currentTarget: number;
+  readonly mergedCount: number;
+  readonly hasMore: boolean;
+  readonly pageError: string | null;
+}): number {
+  if (params.pageError !== null) return params.currentTarget;
+  if (!params.hasMore || params.mergedCount >= params.currentTarget) {
+    return 0;
+  }
+  return params.currentTarget;
+}
+
 export function pinFirstSelection(
   selected: string | null,
   firstRowId: string | undefined,
