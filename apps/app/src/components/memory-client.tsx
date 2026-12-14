@@ -333,7 +333,9 @@ function MemoryEditor({
   }
   async function save() {
     if (blocked) return;
-    const optionalNote = note.trim() ? { note } : {};
+    const trimmedNote = note.trim();
+    const trimmedClaim = claim.trim();
+    const optionalNote = trimmedNote ? { note: trimmedNote } : {};
     const bound = { expectedVersion, idempotencyKey: crypto.randomUUID() };
     function build(): model.MemoryActionBody | undefined {
       switch (action) {
@@ -342,7 +344,7 @@ function MemoryEditor({
             observed.record,
             observed.target,
             bound.idempotencyKey,
-            note || undefined,
+            trimmedNote || undefined,
           );
         case "reject":
         case "archive":
@@ -352,7 +354,7 @@ function MemoryEditor({
             ...bound,
             action,
             reason,
-            ...(claim ? { claim } : {}),
+            ...(trimmedClaim ? { claim: trimmedClaim } : {}),
             ...(other ? { conflictingMemoryId: other } : {}),
           };
         case "supersede":
@@ -368,7 +370,7 @@ function MemoryEditor({
               ...bound,
               action,
               ...draft,
-              ...(note ? { changeReason: note } : {}),
+              ...(trimmedNote ? { changeReason: trimmedNote } : {}),
             },
             latestSources,
           );
