@@ -560,4 +560,55 @@ describe("B16 shell projection, discovery boundary, and zero migrations", () => 
       }
     }
   });
+
+  test("loadWorkspaceShell treats revoked public-channel membership with null removal_reason as non-joinable", async () => {
+    const memberUserId = randomUUID();
+    const memberId = must(parseParticipantId(randomUUID()));
+    const voluntaryId = must(parseConversationId(randomUUID()));
+    const adminRemovedId = must(parseConversationId(randomUUID()));
+
+    await admin`insert into public.participants
+      (id, workspace_id, kind, role, user_id, display_name, handle) values
+      (${memberId}::uuid, ${wsId}::uuid, 'human', 'member', ${memberUserId}::uuid, 'Null Reason Member', 'null-reason')`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values
+      (${voluntaryId}::uuid, ${wsId}::uuid, 'public_channel'),
+      (${adminRemovedId}::uuid, ${wsId}::uuid, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name) values
+      (${voluntaryId}::uuid, ${wsId}::uuid, 'voluntary-left', 'Voluntary Left'),
+      (${adminRemovedId}::uuid, ${wsId}::uuid, 'admin-kicked', 'Admin Kicked')`;
+    await admin`insert into public.conversation_members
+      (workspace_id, conversation_id, participant_id, role, revoked_at, removal_reason) values
+      (${wsId}::uuid, ${channelId}::uuid, ${memberId}::uuid, 'member', clock_timestamp(), null),
+      (${wsId}::uuid, ${voluntaryId}::uuid, ${memberId}::uuid, 'member', clock_timestamp(), 'voluntary_leave'),
+      (${wsId}::uuid, ${adminRemovedId}::uuid, ${memberId}::uuid, 'member', clock_timestamp(), 'admin_removed')`;
+
+    const lookup = createPgCredentialLookupStore(rlsDb);
+    const memberAuth = await authenticateHumanJwt(
+      jwtVerifier,
+      lookup,
+      await signHumanTestJwt(memberUserId),
+      wsId,
+    );
+    const shell = await loadWorkspaceShell(rlsDb, must(memberAuth), {
+      messageLimit: 1,
+    });
+    expect(shell.ok).toBe(true);
+    if (!shell.ok) return;
+
+    const bySlug = new Map(
+      shell.value.discoverableChannels.map((channel) => [
+        channel.slug,
+        { isMember: channel.isMember, canJoin: channel.canJoin },
+      ]),
+    );
+    expect(bySlug.get("general")).toEqual({ isMember: false, canJoin: false });
+    expect(bySlug.get("voluntary-left")).toEqual({
+      isMember: false,
+      canJoin: true,
+    });
+    expect(bySlug.get("admin-kicked")).toEqual({
+      isMember: false,
+      canJoin: false,
+    });
+  });
 });

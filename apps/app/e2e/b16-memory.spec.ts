@@ -266,11 +266,27 @@ test.describe("[control:b16-memory-ui]", () => {
         await route.fulfill({ response });
       },
     );
+    const memoryRoutePath = new URL(url + "memory").pathname;
     const denied = page.waitForResponse(
       (res) => new URL(res.url()).pathname === path && res.status() === 404,
     );
+    const refreshedAfterRevoke = page.waitForResponse((res) => {
+      const targetUrl = new URL(res.url());
+      return (
+        targetUrl.pathname === memoryRoutePath &&
+        targetUrl.searchParams.get("memoryId") === removed &&
+        targetUrl.searchParams.has("_rsc") &&
+        res.status() === 200
+      );
+    });
+    const refreshedShell = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === base + "shell",
+    );
     await button("Save update").click();
     await denied;
+    await refreshedAfterRevoke;
+    expect((await refreshedShell).status()).toBe(200);
+    await page.unroute((targetUrl) => targetUrl.pathname === path);
     await expect(
       detail.getByText(/This memory is no longer available/),
     ).toBeVisible();
