@@ -287,6 +287,37 @@ function replayFailure(
   };
 }
 export class ReplayIOError extends Error {}
+const STALE_LOCK_AGE_MS = 30_000;
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !(isObject(error) && error.code === "ESRCH");
+  }
+}
+function isStaleLock(lock: string): boolean {
+  const info = lstatSync(lock, { throwIfNoEntry: false });
+  if (!info || !info.isFile()) return false;
+  if (Date.now() - info.mtimeMs > STALE_LOCK_AGE_MS) return true;
+  try {
+    const raw = readFileSync(lock, "utf8");
+    if (/^[1-9][0-9]*\n$/.test(raw)) {
+      const pid = Number(raw.trim());
+      if (Number.isSafeInteger(pid) && !isProcessAlive(pid)) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+function unlinkIfPresent(filePath: string): void {
+  try {
+    unlinkSync(filePath);
+  } catch (error) {
+    if (!isObject(error) || error.code !== "ENOENT") throw error;
+  }
+}
 async function locked<T>(
   path: ReplayPath,
   action: () => Promise<Result<T, CliFailure>>,
@@ -298,15 +329,20 @@ async function locked<T>(
       fd = openSync(lock, "wx", 0o600);
     } catch (error) {
       if (!isObject(error) || error.code !== "EEXIST") throw error;
+      if (isStaleLock(lock)) {
+        unlinkIfPresent(lock);
+        continue;
+      }
       if (attempt === 20) return replayFailure(path, "pending");
       await delay(20 + Math.floor(Math.random() * 6));
       continue;
     }
     try {
+      writeFileSync(fd, String(process.pid) + "\n");
       return await action();
     } finally {
       closeSync(fd);
-      unlinkSync(lock);
+      unlinkIfPresent(lock);
     }
   }
   throw new ReplayIOError();

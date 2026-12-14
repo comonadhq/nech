@@ -6,6 +6,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1115,4 +1116,29 @@ test("diagnostics also remove secrets from nested object keys and human output s
     { human: true },
   );
   expect(result.stdout).toBe("workspaceId  " + id + "\n");
+});
+test("stale replay lock files recover automatically for replay and drop", async () => {
+  const f = setup();
+  const initial = await f.run([...send, ...key], () => failure(500));
+  expect(initial.exit).toBe(6);
+  const lockPath = f.file() + ".lock";
+  writeFileSync(lockPath, "");
+  const staleAt = new Date(Date.now() - 60_000);
+  utimesSync(lockPath, staleAt, staleAt);
+  const replayed = await f.run(["replay", "first"], () =>
+    Response.json({ id, replayed: true }),
+  );
+  expect(replayed.exit).toBe(0);
+  expect(existsSync(lockPath)).toBe(false);
+  expect(f.files()).toEqual([]);
+
+  const second = await f.run([...send, ...key], () => failure(500));
+  expect(second.exit).toBe(6);
+  writeFileSync(lockPath, "99999999\n");
+  const dropped = await f.run(["replay", "drop", "first"], () =>
+    Response.json({}),
+  );
+  expect(dropped.exit).toBe(0);
+  expect(existsSync(lockPath)).toBe(false);
+  expect(f.files()).toEqual([]);
 });
