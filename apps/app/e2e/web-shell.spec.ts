@@ -420,8 +420,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const guestPartId = randomUUID();
     await admin`insert into public.participants (id, workspace_id, kind, role, display_name)
       values (${guestPartId}::uuid, ${fixture.wsAId}::uuid, 'external_contact', 'contact', 'Vendor Guest')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
-      values (${fixture.wsAId}::uuid, ${fixture.convEngId}::uuid, ${guestPartId}::uuid, 'guest')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${fixture.wsAId}::uuid, ${fixture.convEngId}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0)`;
     await page.reload();
     await page.getByRole("tab", { name: /Members/ }).click();
     const guestRow = page.locator("li", { hasText: "Vendor Guest" });

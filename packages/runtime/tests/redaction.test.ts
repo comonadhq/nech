@@ -93,3 +93,46 @@ describe("B10 OAuth 2.1 secret redaction", () => {
     });
   });
 });
+
+describe("B17 Agent Connect secret redaction", () => {
+  for (const prefix of ["nech_inv_", "nech_ext_"]) {
+    test(
+      prefix + " disappears from log lines, headers, URLs and nested data",
+      () => {
+        const token = prefix + "Ab9_-".repeat(8) + "xyZ";
+        const url = "https://api.acme-agent.dev/connect/" + token;
+        expect(
+          redactSecrets(
+            "rejected " + token + " on /v1/connect/" + token + "/redeem",
+          ),
+        ).toBe(
+          "rejected " + REDACTED + " on /v1/connect/" + REDACTED + "/redeem",
+        );
+        expect(redactSecrets("Authorization: Bearer " + token)).toBe(
+          "Authorization: Bearer " + REDACTED,
+        );
+        expect(
+          redactUnknown({
+            headers: {
+              authorization: "Bearer " + token,
+              "x-request-id": "abc",
+            },
+            attempts: [
+              { detail: "invalid " + token, url },
+              { path: "/v1/inbox?token=" + token + "&limit=1" },
+            ],
+          }),
+        ).toEqual({
+          headers: { authorization: REDACTED, "x-request-id": "abc" },
+          attempts: [
+            {
+              detail: "invalid " + REDACTED,
+              url: "https://api.acme-agent.dev/" + REDACTED,
+            },
+            { path: "/v1/inbox?token=" + REDACTED + "&limit=1" },
+          ],
+        });
+      },
+    );
+  }
+});
