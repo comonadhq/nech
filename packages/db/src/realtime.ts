@@ -62,6 +62,7 @@ export type RealtimeNotification =
       readonly c: ConversationId;
       readonly m: MessageId;
       readonly r?: MessageId;
+      readonly s?: string;
     }
   | {
       readonly t: "message.deleted";
@@ -69,6 +70,7 @@ export type RealtimeNotification =
       readonly c: ConversationId;
       readonly m: MessageId;
       readonly r?: MessageId;
+      readonly s?: string;
     }
   | {
       readonly t: "membership.changed";
@@ -311,7 +313,7 @@ export function parseRealtimeNotification(
     }
     case "message.updated":
     case "message.deleted": {
-      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "m", "r"]))) {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "m", "r", "s"]))) {
         return { ok: false, error: `unexpected fields on ${kind} event` };
       }
       const w = readStringField(parsed, "w");
@@ -319,6 +321,13 @@ export function parseRealtimeNotification(
       const m = readStringField(parsed, "m");
       if (w === undefined || c === undefined || m === undefined) {
         return { ok: false, error: `invalid fields on ${kind} event` };
+      }
+      const s = readStringField(parsed, "s");
+      if (
+        parsed.s !== undefined &&
+        (s === undefined || !isValidPositiveSequence(s))
+      ) {
+        return { ok: false, error: `invalid sequence on ${kind} event` };
       }
       const parsedW = parseWorkspaceId(w);
       const parsedC = parseConversationId(c);
@@ -346,6 +355,7 @@ export function parseRealtimeNotification(
           c: parsedC.value,
           m: parsedM.value,
           ...(parsedRoot !== undefined ? { r: parsedRoot } : {}),
+          ...(s !== undefined ? { s } : {}),
         },
       };
     }

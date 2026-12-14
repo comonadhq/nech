@@ -11,6 +11,7 @@ import {
   hashBearerToken,
   parseConversationId,
   parseIdempotencyKey,
+  parseMessageId,
   parseParticipantId,
   parseWorkspaceId,
   type ConversationId,
@@ -328,6 +329,57 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       expect(parseRealtimeNotification(raw).ok).toBe(false);
     }
   });
+
+  test.each(["message.updated", "message.deleted"] as const)(
+    "parseRealtimeNotification reads %s frames with and without an optional sequence",
+    (kind) => {
+      const messageId = must(parseMessageId(randomUUID()));
+      const rootId = must(parseMessageId(randomUUID()));
+      expect(
+        parseRealtimeNotification(
+          JSON.stringify({ t: kind, w: wsAId, c: generalAId, m: messageId }),
+        ),
+      ).toEqual({
+        ok: true,
+        value: { t: kind, w: wsAId, c: generalAId, m: messageId },
+      });
+      expect(
+        parseRealtimeNotification(
+          JSON.stringify({
+            t: kind,
+            w: wsAId,
+            c: generalAId,
+            m: messageId,
+            r: rootId,
+            s: "42",
+          }),
+        ),
+      ).toEqual({
+        ok: true,
+        value: {
+          t: kind,
+          w: wsAId,
+          c: generalAId,
+          m: messageId,
+          r: rootId,
+          s: "42",
+        },
+      });
+      for (const s of [0, "0", "9223372036854775808", "-1", "x"]) {
+        expect(
+          parseRealtimeNotification(
+            JSON.stringify({
+              t: kind,
+              w: wsAId,
+              c: generalAId,
+              m: messageId,
+              s,
+            }),
+          ).ok,
+        ).toBe(false);
+      }
+    },
+  );
 
   test("[control:realtime-ticket-lifecycle] enforces atomic single-use consume under concurrency, expiry, cleanup, and post-issue revocation", async () => {
     const generated = generateStreamTicket();
