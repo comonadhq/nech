@@ -207,18 +207,35 @@ export function AskQuestion({
   const [sourcesRequested, setSources] = React.useState(true);
   const [followUpAllowed, setFollowUp] = React.useState(true);
   const [persistencePreference, setPreference] = React.useState("none");
+  const dmWrite = useWorkspaceWrite();
   const write = useWorkspaceWrite();
+  const resolvedDm = React.useRef<{
+    recipientId: string;
+    conversationId: string;
+  } | null>(null);
   const members =
     (conversationId ? view.activeConversation?.members : view.participants) ??
     [];
   async function submit() {
-    const id = recipient
-      ? await ensureDirectMessage(
-          write,
+    dmWrite.setError("");
+    let id: string | null = conversation;
+    if (recipient) {
+      if (resolvedDm.current?.recipientId === recipient.participantId) {
+        id = resolvedDm.current.conversationId;
+      } else {
+        id = await ensureDirectMessage(
+          dmWrite,
           view.workspace.slug,
           recipient.participantId,
-        )
-      : conversation;
+        );
+        if (id) {
+          resolvedDm.current = {
+            recipientId: recipient.participantId,
+            conversationId: id,
+          };
+        }
+      }
+    }
     if (!id) return;
     const result = await write.send(
       "/api/workspaces/" + view.workspace.slug + "/knowledge",
@@ -315,11 +332,17 @@ export function AskQuestion({
           checked={followUpAllowed}
           onChange={setFollowUp}
         />
-        {write.error ? <p role="alert">{write.error}</p> : null}
+        {dmWrite.error || write.error ? (
+          <p role="alert">{dmWrite.error || write.error}</p>
+        ) : null}
         <div className="flex gap-3">
           <Button
             disabled={
-              write.busy || !participant || !question.trim() || !purpose.trim()
+              dmWrite.busy ||
+              write.busy ||
+              !participant ||
+              !question.trim() ||
+              !purpose.trim()
             }
             onClick={() => void submit()}
           >

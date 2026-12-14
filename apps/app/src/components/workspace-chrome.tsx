@@ -1103,31 +1103,73 @@ export function useWorkspaceList<T>(
     loading,
   };
 }
+export type WorkspaceWriteMode = "key" | "plain" | "patch";
+
+export interface WorkspaceWriteState {
+  readonly begin: (
+    path: string,
+    body: object,
+    mode: WorkspaceWriteMode,
+    key?: string,
+  ) => PendingSubmissionKey | null;
+  readonly finish: (
+    mode: WorkspaceWriteMode,
+    status: number | null,
+    parsedOk: boolean,
+  ) => void;
+  readonly current: () => PendingSubmissionKey | null;
+}
+
+export function createWorkspaceWriteState(): WorkspaceWriteState {
+  let pending: PendingSubmissionKey | null = null;
+  return {
+    begin: (path, body, mode, key) => {
+      if (mode !== "key") return null;
+      const submission = resolveSubmissionKey(
+        pending,
+        JSON.stringify({ path, body }),
+        () => key ?? crypto.randomUUID(),
+      );
+      pending = submission;
+      return submission;
+    },
+    finish: (mode, status, parsedOk) => {
+      if (mode !== "key") return;
+      if (
+        parsedOk ||
+        (status !== null && !isAmbiguousSubmissionStatus(status))
+      ) {
+        pending = null;
+      }
+    },
+    current: () => pending,
+  };
+}
+
 export function useWorkspaceWrite() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
-  const pending = React.useRef<PendingSubmissionKey | null>(null);
+  const state = React.useRef<WorkspaceWriteState | null>(null);
+  if (state.current === null) state.current = createWorkspaceWriteState();
   const saving = React.useRef(false);
   async function send<T>(
     path: string,
     body: object,
     parse: (raw: unknown) => T | undefined,
-    mode: "key" | "plain" | "patch" = "key",
+    mode: WorkspaceWriteMode = "key",
     key?: string,
   ) {
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
     setError("");
-    const submission =
-      mode === "key"
-        ? resolveSubmissionKey(
-            pending.current,
-            JSON.stringify({ path, body }),
-            () => key ?? crypto.randomUUID(),
-          )
-        : null;
-    pending.current = submission;
+    const tracker = state.current;
+    if (tracker === null) {
+      saving.current = false;
+      setBusy(false);
+      return;
+    }
+    const submission = tracker.begin(path, body, mode, key);
     try {
       const response = await fetch(path, {
         method: mode === "patch" ? "PATCH" : "POST",
@@ -1139,20 +1181,21 @@ export function useWorkspaceWrite() {
       const raw = await readJsonSafe(response);
       if (response.status === 401) window.location.assign("/login");
       if (!response.ok) {
-        if (!isAmbiguousSubmissionStatus(response.status))
-          pending.current = null;
+        tracker.finish(mode, response.status, false);
         const failure = readApiErrorDto(raw);
         setError(failure?.message ?? "Unable to save changes.");
         return { ok: false, status: response.status, failure } as const;
       }
       const data = parse(raw);
       if (data === undefined) {
+        tracker.finish(mode, null, false);
         setError("Invalid workspace receipt.");
         return;
       }
-      pending.current = null;
+      tracker.finish(mode, response.status, true);
       return { ok: true, data } as const;
     } catch {
+      tracker.finish(mode, null, false);
       setError("Network error. Check your connection and try again.");
       return;
     } finally {

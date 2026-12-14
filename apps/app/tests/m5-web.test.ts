@@ -54,6 +54,7 @@ import * as handoffList from "../src/app/api/workspaces/[workspaceSlug]/handoffs
 import config from "../next.config";
 import * as shell from "../src/lib/workspace-shell";
 import {
+  createWorkspaceWriteState,
   useWorkspaceChrome,
   WorkspaceChromeProvider,
 } from "../src/components/workspace-chrome";
@@ -1818,4 +1819,52 @@ test("routes enforce admin access, supply path ids and send three fields for wit
     auth.mockRestore();
     discovery.mockRestore();
   }
+});
+
+test("plain DM setup calls preserve a pending keyed question idempotency key across ambiguous retries", () => {
+  const tracker = createWorkspaceWriteState();
+  const payload = {
+    conversationId: "01950000-0000-7000-8000-000000000010",
+    recipientParticipantId: "01950000-0000-7000-8000-000000000011",
+    question: "How is rotation configured?",
+    purpose: "Release check",
+  };
+  expect(
+    tracker.begin(
+      "/api/workspaces/acme/direct-messages",
+      { participantIds: [payload.recipientParticipantId] },
+      "plain",
+    ),
+  ).toBeNull();
+  tracker.finish("plain", 200, true);
+
+  const first = tracker.begin(
+    "/api/workspaces/acme/knowledge",
+    payload,
+    "key",
+    "key-first",
+  );
+  expect(first?.key).toBe("key-first");
+  tracker.finish("key", 502, false);
+  expect(tracker.current()?.key).toBe("key-first");
+
+  expect(
+    tracker.begin(
+      "/api/workspaces/acme/direct-messages",
+      { participantIds: [payload.recipientParticipantId] },
+      "plain",
+    ),
+  ).toBeNull();
+  tracker.finish("plain", 200, true);
+  expect(tracker.current()?.key).toBe("key-first");
+
+  const retry = tracker.begin(
+    "/api/workspaces/acme/knowledge",
+    payload,
+    "key",
+    "key-second",
+  );
+  expect(retry?.key).toBe("key-first");
+  tracker.finish("key", 201, true);
+  expect(tracker.current()).toBeNull();
 });
