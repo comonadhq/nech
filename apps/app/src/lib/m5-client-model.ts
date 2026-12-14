@@ -416,7 +416,7 @@ type MemorySourceInput = NonNullable<
 const storedSourceUrl: Guard<string> = (value): value is string => {
   if (
     !string(value) ||
-    value.length > 2048 ||
+    [...value].length > 2048 ||
     !/^https:\/\//i.test(value) ||
     !URL.canParse(value)
   )
