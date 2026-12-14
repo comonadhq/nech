@@ -39,6 +39,9 @@ function must<T>(
 }
 
 const workerLookupStore: CredentialLookupStore = {
+  async consumeContactBudget() {
+    return { ok: true, value: { _tag: "Allowed" } };
+  },
   lookupCredentialByHash: async () => ({ ok: true, value: undefined }),
   lookupOAuthAccessCredentialByHash: async () => ({
     ok: true,

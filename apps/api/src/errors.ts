@@ -1,3 +1,5 @@
+import type { QuotaExceeded } from "@nech/application";
+import { retryAfterSeconds } from "@nech/domain";
 import type { AuthFailure } from "@nech/auth";
 import type {
   ApiErrorCode,
@@ -24,7 +26,7 @@ import { TRPCError } from "@trpc/server";
 
 export type TrpcErrorCode = TRPCError["code"];
 
-export type ApiErrorSpec =
+export type ApiErrorSpec = { readonly retryAfterSeconds?: number } & (
   | {
       readonly code: Exclude<ApiErrorCode, "MEMORY_VERSION_CONFLICT">;
       readonly message: string;
@@ -37,7 +39,8 @@ export type ApiErrorSpec =
       readonly httpStatus: 409;
       readonly trpcCode: "CONFLICT";
       readonly details: MemoryVersionConflictDetailsDto;
-    };
+    }
+);
 
 export class ApiDomainError extends Error {
   readonly spec: ApiErrorSpec;
@@ -65,6 +68,21 @@ export function mapAuthFailureToApiError(error: AuthFailure): ApiErrorSpec {
         httpStatus: 403,
         trpcCode: "FORBIDDEN",
       };
+    case "ContactInactive":
+      return {
+        code:
+          error.status === "blocked"
+            ? "CONTACT_BLOCKED"
+            : "CONTACT_PENDING_APPROVAL",
+        message:
+          error.status === "blocked"
+            ? "external contact is blocked"
+            : "external contact waits for approval",
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
+      };
+    case "RateLimited":
+      return contactRateLimit(error.retryAfterMs);
     case "AuthUnavailable":
       return {
         code: "STORAGE_UNAVAILABLE",
@@ -79,8 +97,18 @@ export function mapAuthFailureToApiError(error: AuthFailure): ApiErrorSpec {
   }
 }
 
+function contactRateLimit(ms: number): ApiErrorSpec {
+  return {
+    code: "RATE_LIMITED",
+    message: "contact rate limit exceeded",
+    httpStatus: 429,
+    trpcCode: "TOO_MANY_REQUESTS",
+    retryAfterSeconds: retryAfterSeconds(ms),
+  };
+}
 export function mapDomainFailureToApiError(
   error:
+    | QuotaExceeded
     | PostMessageFailure
     | MessageOperationFailure
     | LoadWorkspaceShellFailure
@@ -334,7 +362,23 @@ export function mapDomainFailureToApiError(
         httpStatus: 409,
         trpcCode: "CONFLICT",
       };
+    case "ContactWebhookManagedByContact":
+      return {
+        code: "CONFLICT",
+        message:
+          "the contact manages this webhook destination, so revoke the connection to remove it",
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "QuotaExceeded":
+      return {
+        code: "QUOTA_EXCEEDED",
+        message: "workspace connection quota exceeded",
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
     case "RateLimited":
+      if ("retryAfterMs" in error) return contactRateLimit(error.retryAfterMs);
       return {
         code: "RATE_LIMITED",
         message: redactSecrets(error.reason),

@@ -11,7 +11,7 @@ import {
   type ParticipantId,
   type WorkspaceId,
 } from "@nech/auth";
-import { Data, Effect, Schema } from "effect";
+import { Brand, Data, Effect, Schema } from "effect";
 import type { ConnectionUnavailable } from "./connections";
 import type { DestinationRejectionReason } from "./egress";
 import {
@@ -26,6 +26,7 @@ import {
   NonNegativeSequenceStringSchema,
   OutputEncodingFailure,
   SearchConversationKindSchema,
+  SequenceStringSchema,
   StorageUnavailable,
   toConversationMessageWireRecord,
   toDeliveryMessageWireRecord,
@@ -381,6 +382,69 @@ export function toMessageAppendedWebhookPayload(
       message: wireMessage,
     },
   };
+}
+
+export const DeliveryPayloadModeSchema = Schema.Literals(["full", "pointer"]);
+export type DeliveryPayloadMode = Schema.Schema.Type<
+  typeof DeliveryPayloadModeSchema
+>;
+
+export interface PointerWakeRow {
+  readonly deliveryId: DeliveryId;
+  readonly workspaceId: WorkspaceId;
+  readonly conversationId: ConversationId;
+  readonly messageId: MessageId;
+  readonly sequence: bigint;
+  readonly threadRootMessageId: MessageId | null;
+  readonly postedAt: Date;
+}
+export interface PointerDeliveryRecord extends Omit<
+  PointerWakeRow,
+  "sequence" | "postedAt"
+> {
+  readonly sequence: string;
+  readonly postedAt: string;
+}
+export const PointerWakeWebhookSchema = Schema.Struct({
+  event: Schema.Literal("message.appended"),
+  deliveryId: UuidStringSchema,
+  workspaceId: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  messageId: UuidStringSchema,
+  sequence: SequenceStringSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  postedAt: IsoUtcTimestampSchema,
+});
+export type PointerWakeWebhook = Schema.Schema.Type<
+  typeof PointerWakeWebhookSchema
+>;
+export type PointerWakeBody = string & Brand.Brand<"PointerWakeBody">;
+const pointerBody = Brand.nominal<PointerWakeBody>();
+
+export function toPointerDeliveryRecord(
+  row: PointerWakeRow,
+): PointerDeliveryRecord {
+  return {
+    deliveryId: row.deliveryId,
+    workspaceId: row.workspaceId,
+    conversationId: row.conversationId,
+    messageId: row.messageId,
+    sequence: row.sequence.toString(),
+    threadRootMessageId: row.threadRootMessageId,
+    postedAt: row.postedAt.toISOString(),
+  };
+}
+export function toPointerWakeWebhookPayload(
+  record: PointerDeliveryRecord,
+): PointerWakeWebhook {
+  return { event: "message.appended", ...record };
+}
+export function encodePointerBody(
+  payload: PointerWakeWebhook,
+): PointerWakeBody {
+  return pointerBody(
+    JSON.stringify(Schema.decodeUnknownSync(PointerWakeWebhookSchema)(payload)),
+  );
 }
 
 export const InboxPollInputSchema = Schema.Struct({

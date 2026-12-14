@@ -73,6 +73,9 @@ async function makeHumanPrincipal(): Promise<HumanPrincipal> {
       },
     },
     {
+      async consumeContactBudget() {
+        return { ok: true, value: { _tag: "Allowed" } };
+      },
       async lookupCredentialByHash() {
         return { ok: true, value: undefined };
       },
@@ -114,6 +117,9 @@ async function makeAgentPrincipal(
   const token = `nech_pat_mem_${randomUUID()}`;
   const res = await authenticateBearerToken(
     {
+      async consumeContactBudget() {
+        return { ok: true, value: { _tag: "Allowed" } };
+      },
       async lookupCredentialByHash(hash) {
         if (hash !== hashBearerToken(token)) {
           return { ok: true, value: undefined };
@@ -127,6 +133,7 @@ async function makeAgentPrincipal(
             connectionId: randomUUID(),
             contactId: null,
             principalKind: "machine",
+            contactStatus: null,
             scopes,
             revokedAt: null,
             expiresAt: null,

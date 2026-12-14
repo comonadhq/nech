@@ -34,6 +34,12 @@ import {
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import postgres from "postgres";
 import { createApiApp, createJoseJwtVerifier } from "../src";
+import {
+  mapAuthFailureToApiError,
+  mapDomainFailureToApiError,
+} from "../src/errors";
+import { QuotaExceeded, RateLimited } from "@nech/application";
+import { ContactWebhookManagedByContact } from "@nech/domain";
 
 const ADMIN_URL =
   process.env.NECH_TEST_ADMIN_DB_URL ??
@@ -340,11 +346,11 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
                   delivery.leaseToken,
                 ),
             );
-            expect(payload.ok && payload.value !== null).toBe(true);
-            if (payload.ok && payload.value !== null) {
+            expect(payload.ok && payload.value?.mode === "full").toBe(true);
+            if (payload.ok && payload.value?.mode === "full") {
               const built = buildDeliveryWebhookBody(
                 wsBrand.value,
-                payload.value,
+                payload.value.record,
               );
               expect(built.ok).toBe(true);
               if (built.ok) {
@@ -1007,4 +1013,48 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       isRecord(dcrBody) && dcrBody.scope === PARTICIPANT_SCOPES.join(" "),
     ).toBe(true);
   });
+});
+
+test("B17 maps inactive contacts, capacity limits and contact-managed webhooks to distinct API errors", () => {
+  for (const [status, code] of [
+    ["pending_approval", "CONTACT_PENDING_APPROVAL"],
+    ["blocked", "CONTACT_BLOCKED"],
+  ] as const) {
+    expect(
+      mapAuthFailureToApiError({ _tag: "ContactInactive", status }),
+    ).toMatchObject({ code, httpStatus: 403, trpcCode: "FORBIDDEN" });
+  }
+  for (const [retryAfterMs, retryAfterSeconds] of [
+    [1, 1],
+    [1000, 1],
+    [1001, 2],
+  ] as const) {
+    const auth = mapAuthFailureToApiError({
+      _tag: "RateLimited",
+      retryAfterMs,
+    });
+    expect(auth).toMatchObject({
+      code: "RATE_LIMITED",
+      httpStatus: 429,
+      trpcCode: "TOO_MANY_REQUESTS",
+      retryAfterSeconds,
+    });
+    expect(
+      mapDomainFailureToApiError(new RateLimited({ retryAfterMs })),
+    ).toEqual(auth);
+  }
+  expect(
+    mapDomainFailureToApiError(new QuotaExceeded({ reason: "quota_exceeded" })),
+  ).toMatchObject({
+    code: "QUOTA_EXCEEDED",
+    httpStatus: 409,
+    trpcCode: "CONFLICT",
+  });
+  expect(
+    mapDomainFailureToApiError(
+      new ContactWebhookManagedByContact({
+        reason: "contact_webhook_managed_by_contact",
+      }),
+    ),
+  ).toMatchObject({ code: "CONFLICT", httpStatus: 409, trpcCode: "CONFLICT" });
 });

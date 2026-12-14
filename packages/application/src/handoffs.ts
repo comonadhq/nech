@@ -1,3 +1,4 @@
+import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import {
   computeSha256Hex,
   generateArtefactId,
@@ -149,7 +150,7 @@ export interface HandoffServiceShape {
     command: CreateHandoffCommand,
   ) => Effect.Effect<
     CreatedHandoffSnapshot,
-    Unauthenticated | HandoffMutationTxFailure,
+    RateLimited | Unauthenticated | HandoffMutationTxFailure,
     ParticipantInvocation
   >;
   readonly list: (
@@ -170,7 +171,7 @@ export interface HandoffServiceShape {
     command: TransitionHandoffCommand,
   ) => Effect.Effect<
     TransitionedHandoffSnapshot,
-    Unauthenticated | HandoffMutationTxFailure,
+    RateLimited | Unauthenticated | HandoffMutationTxFailure,
     ParticipantInvocation
   >;
   readonly adminCancel: (
@@ -214,6 +215,7 @@ export const HandoffServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
+          yield* chargeContactMessage(principal);
           if (!principal.scopes.includes("handoffs:write")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing handoffs:write scope" }),
@@ -297,6 +299,7 @@ export const HandoffServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
+          yield* chargeContactMessage(principal);
           if (!principal.scopes.includes("handoffs:write")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing handoffs:write scope" }),

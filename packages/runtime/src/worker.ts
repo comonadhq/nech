@@ -124,6 +124,7 @@ import {
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
 import {
   buildDeliveryWebhookBody,
+  buildPointerWakeWebhookBody,
   makeOutboundWebhookSender,
   type OutboundWebhookSigner,
   type PinnedDeliveryTransport,
@@ -144,6 +145,9 @@ function mapWorkerAuthFailure(
     case "Forbidden":
     case "Unauthenticated":
       return new Forbidden({ reason: redactSecrets(error.reason) });
+    case "ContactInactive":
+    case "RateLimited":
+      return new Forbidden({ reason: "worker access denied" });
     case "AuthUnavailable":
       return new StorageUnavailable({ reason: redactSecrets(error.reason) });
     default: {
@@ -211,6 +215,7 @@ export function decodeDeliveryJob(
 
 export function makeWorkerUnitOfWorkService(
   workerDb: RlsDb,
+  loadPayload = loadDeliveryPayloadInTx,
 ): WorkerUnitOfWorkService {
   const lookupStore = createPgCredentialLookupStore(workerDb);
   return {
@@ -311,7 +316,7 @@ export function makeWorkerUnitOfWorkService(
                     },
                   };
                 case "claimed": {
-                  const payload = await loadDeliveryPayloadInTx(
+                  const payload = await loadPayload(
                     tx,
                     claimVal.delivery.deliveryId,
                     claimVal.delivery.leaseToken,
@@ -320,18 +325,42 @@ export function makeWorkerUnitOfWorkService(
                   if (payload.value === null) {
                     return { ok: true, value: { kind: "busy" } };
                   }
-                  const built = buildDeliveryWebhookBody(
-                    principal.workspaceId,
-                    payload.value,
-                  );
-                  if (!built.ok) {
-                    return {
-                      ok: false,
-                      error: {
-                        _tag: "StorageUnavailable",
-                        reason: built.reason,
-                      },
-                    };
+                  const loaded = payload.value;
+                  let rawBody: string;
+                  switch (loaded.mode) {
+                    case "inactive":
+                      return {
+                        ok: true,
+                        value: {
+                          kind: "target_revoked",
+                          deliveryId: claimVal.delivery.deliveryId,
+                          leaseToken: claimVal.delivery.leaseToken,
+                          attempt: claimVal.delivery.attempt,
+                        },
+                      };
+                    case "pointer":
+                      rawBody = buildPointerWakeWebhookBody(loaded.record);
+                      break;
+                    case "full": {
+                      const built = buildDeliveryWebhookBody(
+                        principal.workspaceId,
+                        loaded.record,
+                      );
+                      if (!built.ok)
+                        return {
+                          ok: false,
+                          error: {
+                            _tag: "StorageUnavailable",
+                            reason: built.reason,
+                          },
+                        };
+                      rawBody = built.rawBody;
+                      break;
+                    }
+                    default: {
+                      const unhandled: never = loaded;
+                      return unhandled;
+                    }
                   }
                   return {
                     ok: true,
@@ -340,11 +369,11 @@ export function makeWorkerUnitOfWorkService(
                       deliveryId: claimVal.delivery.deliveryId,
                       leaseToken: claimVal.delivery.leaseToken,
                       attempt: claimVal.delivery.attempt,
-                      connectionId: payload.value.connectionId,
-                      destinationUrl: payload.value.destinationUrl,
-                      targetActive: payload.value.targetActive,
-                      envelopes: payload.value.envelopes,
-                      rawBody: built.rawBody,
+                      connectionId: loaded.record.connectionId,
+                      destinationUrl: loaded.record.destinationUrl,
+                      targetActive: loaded.record.targetActive,
+                      envelopes: loaded.record.envelopes,
+                      rawBody,
                     },
                   };
                 }
@@ -442,11 +471,16 @@ export function makeWorkerUnitOfWorkService(
 
 export function makeWorkerUnitOfWorkLayer(
   workerDb: RlsDb,
+  loadPayload = loadDeliveryPayloadInTx,
 ): Layer.Layer<WorkerUnitOfWork> {
-  return Layer.succeed(WorkerUnitOfWork, makeWorkerUnitOfWorkService(workerDb));
+  return Layer.succeed(
+    WorkerUnitOfWork,
+    makeWorkerUnitOfWorkService(workerDb, loadPayload),
+  );
 }
 
 export interface CreateWorkerRuntimeOptions {
+  readonly loadPayload?: typeof loadDeliveryPayloadInTx;
   readonly cipher: SecretCipher;
   readonly sign: OutboundWebhookSigner;
   readonly deliver?: PinnedDeliveryTransport | undefined;
@@ -493,7 +527,7 @@ export function createWorkerLayer(
   });
 
   const depsLayer = Layer.mergeAll(
-    makeWorkerUnitOfWorkLayer(workerDb),
+    makeWorkerUnitOfWorkLayer(workerDb, options.loadPayload),
     Layer.succeed(OutboundWebhookSender, senderAdapter),
     Layer.succeed(DeliveryEnvironment, envService),
   );

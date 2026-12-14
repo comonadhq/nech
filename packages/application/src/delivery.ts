@@ -44,6 +44,12 @@ export type ExpandOutboxOutcome =
 
 export type ClaimedDeliveryWork =
   | {
+      readonly kind: "target_revoked";
+      readonly deliveryId: DeliveryId;
+      readonly leaseToken: bigint;
+      readonly attempt: number;
+    }
+  | {
       readonly kind: "claimed";
       readonly deliveryId: DeliveryId;
       readonly leaseToken: bigint;
@@ -291,6 +297,7 @@ export function executeDeliveryJob(
           stoppedBy = "drained";
           break;
         }
+        case "target_revoked":
         case "claimed": {
           consecutiveSkewNones = 0;
           attempted += 1;
@@ -298,7 +305,9 @@ export function executeDeliveryJob(
           const startedAt = new Date(startedAtMs);
           const remainingSendMs = sendDeadlineMs - startedAtMs;
           const outcome: DeliveryAttemptOutcome =
-            !claimed.targetActive || claimed.destinationUrl === null
+            claimed.kind === "target_revoked" ||
+            !claimed.targetActive ||
+            claimed.destinationUrl === null
               ? { _tag: "TargetRevoked" }
               : remainingSendMs <= 0
                 ? { _tag: "Timeout", phase: "total" }

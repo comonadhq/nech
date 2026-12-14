@@ -287,3 +287,5 @@ export {
   type SemanticSearchPortService,
   type SemanticSearchQuery,
 } from "./memory";
+
+export * from "./agent-connect";

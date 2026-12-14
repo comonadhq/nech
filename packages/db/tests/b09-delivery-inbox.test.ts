@@ -577,11 +577,12 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       loadDeliveryPayloadInTx(tx, deliveryId, 1n),
     );
     expect(payloadTx.ok).toBe(true);
-    if (!payloadTx.ok || payloadTx.value === null) return;
-    expect(payloadTx.value.rawMessage.sequence).toBe(9007199254740993n);
-    expect(payloadTx.value.envelopes.length).toBe(2);
-    expect(payloadTx.value.envelopes[0]?.version).toBe(2);
-    expect(payloadTx.value.envelopes[1]?.version).toBe(1);
+    if (!payloadTx.ok || payloadTx.value?.mode !== "full")
+      throw new Error("missing full delivery");
+    expect(payloadTx.value.record.rawMessage.sequence).toBe(9007199254740993n);
+    expect(payloadTx.value.record.envelopes.length).toBe(2);
+    expect(payloadTx.value.record.envelopes[0]?.version).toBe(2);
+    expect(payloadTx.value.record.envelopes[1]?.version).toBe(1);
 
     const badDelay = await completeDelivery(workerDb, worker, {
       deliveryId,
@@ -735,9 +736,10 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       loadDeliveryPayloadInTx(tx, deliveryId, tombstoneLeaseToken),
     );
     expect(tombstonePayload.ok).toBe(true);
-    if (tombstonePayload.ok && tombstonePayload.value !== null) {
-      expect(tombstonePayload.value.rawMessage.deletedAt).not.toBeNull();
-      expect(tombstonePayload.value.rawMessage.blocks).toEqual([]);
+    expect(tombstonePayload.ok && tombstonePayload.value?.mode).toBe("full");
+    if (tombstonePayload.ok && tombstonePayload.value?.mode === "full") {
+      expect(tombstonePayload.value.record.rawMessage.deletedAt).not.toBeNull();
+      expect(tombstonePayload.value.record.rawMessage.blocks).toEqual([]);
     }
     await completeDelivery(workerDb, worker, {
       deliveryId,

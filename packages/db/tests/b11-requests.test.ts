@@ -994,17 +994,22 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
             workerAuth.value,
             (tx) => loadDeliveryPayloadInTx(tx, dlv.deliveryId, dlv.leaseToken),
           );
-          expect(payload.ok && payload.value !== null).toBe(true);
-          if (payload.ok && payload.value !== null) {
-            expect(payload.value.rawMessage.kind).toBe("request");
-            expect(payload.value.rawMessage.requestId).toBe(reqId);
-            expect(payload.value.rawMessage.correlationId).toBe(
+          expect(payload.ok && payload.value?.mode === "full").toBe(true);
+          if (payload.ok && payload.value?.mode === "full") {
+            expect(payload.value.record.rawMessage.kind).toBe("request");
+            expect(payload.value.record.rawMessage.requestId).toBe(reqId);
+            expect(payload.value.record.rawMessage.correlationId).toBe(
               created.value.request.correlationId,
             );
             const assembled = assembleConversationMessages(
-              [payload.value.rawMessage],
+              [payload.value.record.rawMessage],
               new Map(),
-              new Map([[payload.value.rawMessage.id, payload.value.mentions]]),
+              new Map([
+                [
+                  payload.value.record.rawMessage.id,
+                  payload.value.record.mentions,
+                ],
+              ]),
             );
             expect(assembled.ok).toBe(true);
             if (assembled.ok) {

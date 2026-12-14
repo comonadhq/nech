@@ -5,6 +5,17 @@ import {
 } from "@nech/application";
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import {
+  CreateInvitationInputSchema,
+  InvitationSummarySchema,
+  ContactSelfSchema,
+  ContactSummarySchema,
+  ConnectLimitsSchema,
+  UuidStringSchema,
+  IsoUtcTimestampSchema,
+  InvitationManifestSchema,
+  RedeemInvitationInputSchema,
+  RedeemInvitationResponseSchema,
+  PointerWakeWebhookSchema,
   AcceptHandoffInputSchema,
   AcceptRequestInputSchema,
   AddConversationMemberInputSchema,
@@ -842,6 +853,157 @@ export function createContractBridge<Input, Output>(
 }
 
 const EmptyInputSchema = Schema.Struct({});
+const noConnectInput = Schema.Record(Schema.String, Schema.Never);
+const contactIdInput = Schema.Struct({ contactId: UuidStringSchema });
+const contactReason = Schema.Struct({
+  ...contactIdInput.fields,
+  reason: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(240)),
+  ),
+});
+const contactResult = Schema.Struct({ contact: ContactSummarySchema });
+const limit = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const createInvitationContract = createContractBridge(
+  "invitations.create",
+  CreateInvitationInputSchema,
+  Schema.Struct({
+    invitation: InvitationSummarySchema,
+    token: Schema.String,
+    url: Schema.String,
+  }),
+  { input: "CreateInvitationInput", output: "CreateInvitationResponse" },
+);
+export const listInvitationsContract = createContractBridge(
+  "invitations.list",
+  Schema.Struct({ conversationId: Schema.optionalKey(UuidStringSchema) }),
+  Schema.Struct({ invitations: Schema.Array(InvitationSummarySchema) }),
+  { input: "ListInvitationsInput", output: "ListInvitationsResponse" },
+);
+export const revokeInvitationContract = createContractBridge(
+  "invitations.revoke",
+  Schema.Struct({ invitationId: UuidStringSchema }),
+  Schema.Struct({ status: Schema.Literal("revoked") }),
+  { input: "RevokeInvitationInput", output: "RevokeInvitationResponse" },
+);
+export const listContactsContract = createContractBridge(
+  "contacts.list",
+  noConnectInput,
+  Schema.Struct({ contacts: Schema.Array(ContactSummarySchema) }),
+  { input: "ListContactsInput", output: "ListContactsResponse" },
+);
+export const approveContactContract = createContractBridge(
+  "contacts.approve",
+  contactIdInput,
+  contactResult,
+  { input: "ApproveContactInput", output: "ApproveContactResponse" },
+);
+export const blockContactContract = createContractBridge(
+  "contacts.block",
+  contactReason,
+  contactResult,
+  { input: "BlockContactInput", output: "BlockContactResponse" },
+);
+export const unblockContactContract = createContractBridge(
+  "contacts.unblock",
+  contactIdInput,
+  contactResult,
+  { input: "UnblockContactInput", output: "UnblockContactResponse" },
+);
+export const revokeContactContract = createContractBridge(
+  "contacts.revoke",
+  contactReason,
+  contactResult,
+  { input: "RevokeContactInput", output: "RevokeContactResponse" },
+);
+export const rotateContactCredentialContract = createContractBridge(
+  "contacts.rotateCredential",
+  contactIdInput,
+  Schema.Struct({
+    credential: Schema.Struct({
+      token: Schema.String,
+      expiresAt: Schema.NullOr(IsoUtcTimestampSchema),
+    }),
+  }),
+  {
+    input: "RotateContactCredentialInput",
+    output: "RotateContactCredentialResponse",
+  },
+);
+export const verifyContactDomainContract = createContractBridge(
+  "contacts.verifyDomain",
+  contactIdInput,
+  Schema.Struct({ domainStatus: Schema.Literals(["verified", "failed"]) }),
+  { input: "VerifyContactDomainInput", output: "VerifyContactDomainResponse" },
+);
+export const getContactSelfContract = createContractBridge(
+  "contact.me",
+  noConnectInput,
+  ContactSelfSchema,
+  { input: "GetContactSelfInput", output: "GetContactSelfResponse" },
+);
+export const setContactWebhookContract = createContractBridge(
+  "contact.setWebhook",
+  Schema.Struct({
+    url: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
+  }),
+  Schema.Struct({
+    webhook: Schema.Struct({
+      connectionId: UuidStringSchema,
+      destinationHost: Schema.String,
+      payloadMode: Schema.Literal("pointer"),
+    }),
+    signingSecret: Schema.String,
+  }),
+  { input: "SetContactWebhookInput", output: "SetContactWebhookResponse" },
+);
+export const deleteContactWebhookContract = createContractBridge(
+  "contact.deleteWebhook",
+  noConnectInput,
+  Schema.Struct({ webhook: Schema.Null }),
+  {
+    input: "DeleteContactWebhookInput",
+    output: "DeleteContactWebhookResponse",
+  },
+);
+export const setContactDomainContract = createContractBridge(
+  "contact.setDomain",
+  Schema.Struct({ domain: Schema.NullOr(Schema.String) }),
+  ContactSelfSchema,
+  { input: "SetContactDomainInput", output: "SetContactDomainResponse" },
+);
+export const getConnectLimitsContract = createContractBridge(
+  "connectLimits.get",
+  noConnectInput,
+  ConnectLimitsSchema,
+  { input: "GetConnectLimitsInput", output: "GetConnectLimitsResponse" },
+);
+export const setConnectLimitsContract = createContractBridge(
+  "connectLimits.set",
+  Schema.Struct({
+    maxContacts: Schema.optionalKey(limit),
+    maxPendingInvitations: Schema.optionalKey(limit),
+  }),
+  ConnectLimitsSchema,
+  { input: "SetConnectLimitsInput", output: "SetConnectLimitsResponse" },
+);
+const connectContracts = [
+  ["CreateInvitation", createInvitationContract],
+  ["ListInvitations", listInvitationsContract],
+  ["RevokeInvitation", revokeInvitationContract],
+  ["ListContacts", listContactsContract],
+  ["ApproveContact", approveContactContract],
+  ["BlockContact", blockContactContract],
+  ["UnblockContact", unblockContactContract],
+  ["RevokeContact", revokeContactContract],
+  ["RotateContactCredential", rotateContactCredentialContract],
+  ["VerifyContactDomain", verifyContactDomainContract],
+  ["GetContactSelf", getContactSelfContract],
+  ["SetContactWebhook", setContactWebhookContract],
+  ["DeleteContactWebhook", deleteContactWebhookContract],
+  ["SetContactDomain", setContactDomainContract],
+  ["GetConnectLimits", getConnectLimitsContract],
+  ["SetConnectLimits", setConnectLimitsContract],
+] as const;
 
 export const sendMessageContract: ContractBridge<
   SendMessageInput,
@@ -4436,6 +4598,32 @@ export function renderContractsGeneratedSource(): string {
   );
 
   const declarations: readonly string[] = [
+    ...connectContracts.flatMap(([name, contract]) => [
+      renderNamedInterface(name + "InputDto", contract.inputJsonSchema),
+      renderNamedInterface(name + "ResponseDto", contract.outputJsonSchema),
+    ]),
+    renderNamedInterface(
+      "InvitationManifestDto",
+      toPublishedJsonSchema(InvitationManifestSchema, "InvitationManifest"),
+    ),
+    renderNamedInterface(
+      "RedeemInvitationInputDto",
+      toPublishedJsonSchema(
+        RedeemInvitationInputSchema,
+        "RedeemInvitationInput",
+      ),
+    ),
+    renderNamedInterface(
+      "RedeemInvitationResponseDto",
+      toPublishedJsonSchema(
+        RedeemInvitationResponseSchema,
+        "RedeemInvitationResponse",
+      ),
+    ),
+    renderNamedInterface(
+      "PointerWakeWebhookDto",
+      toPublishedJsonSchema(PointerWakeWebhookSchema, "PointerWakeWebhook"),
+    ),
     renderNamedInterface(
       "ParticipantScopeDto",
       extractArrayItemSchema(issueCredentialContract.inputJsonSchema, "scopes"),
@@ -5536,6 +5724,9 @@ export function renderContractsGeneratedSource(): string {
     '  "ARTEFACT_SCAN_FAILED",',
     '  "ARTEFACT_REVOKED",',
     '  "IDEMPOTENCY_CONFLICT",',
+    '  "CONTACT_PENDING_APPROVAL",',
+    '  "CONTACT_BLOCKED",',
+    '  "QUOTA_EXCEEDED",',
     '  "RATE_LIMITED",',
     '  "STORAGE_UNAVAILABLE",',
     '  "INTERNAL_ERROR",',

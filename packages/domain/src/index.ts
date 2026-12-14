@@ -1,3 +1,17 @@
+import { Data } from "effect";
+export class ContactRateLimited extends Data.TaggedError("RateLimited")<{
+  readonly retryAfterMs: number;
+}> {}
+export type SendFailure =
+  import("./messaging").SendFailure | ContactRateLimited;
+export type PostMessageFailure =
+  import("./messaging").PostMessageFailure | ContactRateLimited;
+export type KnowledgeOperationFailure =
+  import("./knowledge").KnowledgeOperationFailure | ContactRateLimited;
+export type RequestOperationFailure =
+  import("./requests").RequestOperationFailure | ContactRateLimited;
+export type HandoffOperationFailure =
+  import("./handoffs").HandoffOperationFailure | ContactRateLimited;
 export {
   classifyIpAddress,
   DestinationRejected,
@@ -11,10 +25,12 @@ export {
   type IpClassification,
 } from "./egress";
 export {
-  ConnectionParticipantKindSchema,
+  ConnectionSummaryParticipantKindSchema as ConnectionParticipantKindSchema,
   ConnectionStatusSchema,
   ConnectionSummaryWireSchema,
   ConnectionTransportSchema,
+  ContactWebhookManagedByContact,
+  type SetPayloadModeCommand,
   ConnectionUnavailable,
   CreateConnectionInputSchema,
   CreateConnectionResponseSchema,
@@ -69,7 +85,7 @@ export {
   UpdateConnectionInputSchema,
   UpdateConnectionResponseSchema,
   type ConnectionAdminDomainFailure,
-  type ConnectionParticipantKind,
+  type ConnectionSummaryParticipantKind as ConnectionParticipantKind,
   type ConnectionStatus,
   type ConnectionSummarySnapshot,
   type ConnectionTransport,
@@ -130,6 +146,16 @@ export {
   DELIVERY_MAX_RETRY_DELAY_MS,
   DELIVERY_MIN_RETRY_DELAY_MS,
   DELIVERY_TASK_MAX_DURATION_SECONDS,
+  DeliveryPayloadModeSchema,
+  type DeliveryPayloadMode,
+  PointerWakeWebhookSchema,
+  type PointerWakeWebhook,
+  type PointerWakeRow,
+  type PointerDeliveryRecord,
+  type PointerWakeBody,
+  toPointerDeliveryRecord,
+  toPointerWakeWebhookPayload,
+  encodePointerBody,
   DeliveryFailureCodeSchema,
   DeliveryFailureCodeValues,
   DeliveryJobSchema,
@@ -341,7 +367,6 @@ export {
   type MessageRevisionSnapshot,
   type MessageRevisionsListSnapshot,
   type PostedMessage,
-  type PostMessageFailure,
   type ReadCursorSnapshot,
   type RequestRefBlock,
   type SearchConversationKind,
@@ -351,7 +376,6 @@ export {
   type SearchMessagesQueryCommand,
   type SearchMessagesResponse,
   type SearchMessagesResultSnapshot,
-  type SendFailure,
   type SendMessage,
   type SendMessageInput,
   type SendMessageResponse,
@@ -738,7 +762,6 @@ export {
   type RequestListCursor,
   type RequestListRole,
   type RequestListStatusFilter,
-  type RequestOperationFailure,
   type RequestParticipantTransitionAction,
   type RequestResponseSnapshot,
   type RequestResponseWire,
@@ -1068,7 +1091,6 @@ export {
   type HandoffManifestMessageItem,
   type HandoffManifestRedactedItem,
   type HandoffManifestRedactedMemory,
-  type HandoffOperationFailure,
   type HandoffParticipantAction,
   type HandoffRedactionReason,
   type HandoffReturnConversation,
@@ -1285,7 +1307,6 @@ export {
   type KnowledgeListCursor,
   type KnowledgeListRole,
   type KnowledgeListStatusFilter,
-  type KnowledgeOperationFailure,
   type KnowledgeOutcome,
   type KnowledgePersistencePreference,
   type KnowledgeRedactionReason,

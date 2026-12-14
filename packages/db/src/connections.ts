@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   generateOutboundSigningSecret,
   generateParticipantToken,
+  parseContactId,
+  type ContactId,
   parseConnectionId,
   parseConnectionSecretId,
   parseCredentialId,
@@ -37,7 +39,9 @@ export const MAX_OVERLAP_SECONDS = 604_800;
 
 export type ConnectionTransport = "mcp" | "webhook" | "rest" | "a2a";
 export type ConnectionStatus = "active" | "revoked";
-export type ConnectionParticipantKind = "agent" | "service";
+export type ConnectionParticipantKind =
+  "agent" | "service" | "external_contact";
+type PayloadMode = "full" | "pointer";
 export type SigningSecretStatus =
   "active" | "overlapping" | "expired" | "revoked";
 
@@ -54,6 +58,10 @@ export interface SigningSecretMetadata {
 }
 
 export type ConnectionAdminFailure =
+  | {
+      readonly _tag: "ContactWebhookManagedByContact";
+      readonly reason: "contact_webhook_managed_by_contact";
+    }
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "ParticipantUnavailable"; readonly reason: string }
@@ -67,7 +75,10 @@ export type CreateConnectionParticipantInput =
   | {
       readonly mode: "create";
       readonly displayName: string;
-      readonly participantKind: ConnectionParticipantKind;
+      readonly participantKind: Exclude<
+        ConnectionParticipantKind,
+        "external_contact"
+      >;
     }
   | {
       readonly mode: "existing";
@@ -78,11 +89,14 @@ export interface CreateConnectionInput {
   readonly participant: CreateConnectionParticipantInput;
   readonly transport: ConnectionTransport;
   readonly provider: string;
-  readonly destinationUrl: string | null;
-  readonly destinationHost: string | null;
+  readonly destinationUrl?: string | null;
+  readonly destinationHost?: string | null;
+  readonly deliveryPayloadMode?: PayloadMode | undefined;
 }
 
 export interface CreatedConnection {
+  readonly contactId: ContactId | null;
+  readonly payloadMode: PayloadMode;
   readonly connectionId: ConnectionId;
   readonly workspaceId: WorkspaceId;
   readonly participantId: ParticipantId;
@@ -96,6 +110,8 @@ export interface CreatedConnection {
 }
 
 export interface ConnectionSummary {
+  readonly contactId: ContactId | null;
+  readonly payloadMode: PayloadMode;
   readonly connectionId: ConnectionId;
   readonly workspaceId: WorkspaceId;
   readonly participantId: ParticipantId;
@@ -259,7 +275,9 @@ function isConnectionStatus(value: unknown): value is ConnectionStatus {
 function isConnectionParticipantKind(
   value: unknown,
 ): value is ConnectionParticipantKind {
-  return value === "agent" || value === "service";
+  return (
+    value === "agent" || value === "service" || value === "external_contact"
+  );
 }
 
 function isSecretPurpose(value: unknown): value is SecretPurpose {
@@ -380,6 +398,10 @@ function parseConnectionSummaryRow(
   if (
     typeof row.connection_id !== "string" ||
     typeof row.workspace_id !== "string" ||
+    (row.contact_id !== null && typeof row.contact_id !== "string") ||
+    (row.delivery_payload_mode !== "full" &&
+      row.delivery_payload_mode !== "pointer") ||
+    (row.contact_id !== null && row.delivery_payload_mode !== "pointer") ||
     typeof row.participant_id !== "string" ||
     typeof row.participant_display_name !== "string" ||
     !isConnectionParticipantKind(row.participant_kind) ||
@@ -397,6 +419,8 @@ function parseConnectionSummaryRow(
       },
     };
   }
+  const contact =
+    row.contact_id === null ? null : parseContactId(row.contact_id);
   const connectionId = parseConnectionId(row.connection_id);
   const workspaceId = parseWorkspaceId(row.workspace_id);
   const participantId = parseParticipantId(row.participant_id);
@@ -408,6 +432,7 @@ function parseConnectionSummaryRow(
     row.active_outbound_secret_count,
   );
   if (
+    (contact !== null && !contact.ok) ||
     !connectionId.ok ||
     !workspaceId.ok ||
     !participantId.ok ||
@@ -430,6 +455,8 @@ function parseConnectionSummaryRow(
   return {
     ok: true,
     value: {
+      contactId: contact?.value ?? null,
+      payloadMode: row.delivery_payload_mode,
       connectionId: connectionId.value,
       workspaceId: workspaceId.value,
       participantId: participantId.value,
@@ -486,8 +513,8 @@ export async function createConnectionInTx(
       ${participantKind},
       ${input.transport},
       ${input.provider},
-      ${input.destinationUrl},
-      ${input.destinationHost}
+      ${input.destinationUrl ?? null},
+      ${input.destinationHost ?? null}${input.deliveryPayloadMode === undefined ? sql`` : sql`, ${input.deliveryPayloadMode}`}
     )`,
   );
   const row = rows[0];
@@ -501,7 +528,26 @@ export async function createConnectionInTx(
     };
   }
 
-  switch (row.outcome) {
+  const outcome = (
+    [
+      "forbidden",
+      "invalid_input",
+      "destination_required",
+      "participant_unavailable",
+      "ok",
+    ] as const
+  ).find((value) => value === row.outcome);
+  if (outcome === undefined)
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: `unexpected create_connection_in_tx outcome "${row.outcome}"`,
+      },
+    };
+  switch (outcome) {
+    case "destination_required":
+      return { ok: false, error: { _tag: "InvalidInput", reason: outcome } };
     case "forbidden":
       return {
         ok: false,
@@ -563,9 +609,13 @@ export async function createConnectionInTx(
           },
         };
       }
+      if (row.participant_kind === "external_contact")
+        return getWorkspaceConnectionInTx(tx, principal, parsedConn.value);
       return {
         ok: true,
         value: {
+          contactId: null,
+          payloadMode: input.deliveryPayloadMode ?? "full",
           connectionId: parsedConn.value,
           workspaceId: principal.workspaceId,
           participantId: parsedPart.value,
@@ -579,14 +629,10 @@ export async function createConnectionInTx(
         },
       };
     }
-    default:
-      return {
-        ok: false,
-        error: {
-          _tag: "StorageUnavailable",
-          reason: `unexpected create_connection_in_tx outcome "${row.outcome}"`,
-        },
-      };
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
   }
 }
 
@@ -619,7 +665,7 @@ export async function listWorkspaceConnectionsInTx(
       created_at,
       updated_at,
       active_inbound_secret_count,
-      active_outbound_secret_count
+      active_outbound_secret_count,contact_id,delivery_payload_mode
     from private.list_workspace_connections()`,
   );
   const summaries: ConnectionSummary[] = [];
@@ -659,7 +705,7 @@ export async function getWorkspaceConnectionInTx(
       created_at,
       updated_at,
       active_inbound_secret_count,
-      active_outbound_secret_count
+      active_outbound_secret_count,contact_id,delivery_payload_mode
     from private.get_workspace_connection(${connectionId}::uuid)`,
   );
   const first = rows[0];
@@ -708,7 +754,29 @@ export async function updateConnectionDestinationInTx(
     };
   }
 
-  switch (row.outcome) {
+  const outcome = (
+    [
+      "forbidden",
+      "invalid_input",
+      "contact_webhook_managed_by_contact",
+      "connection_unavailable",
+      "ok",
+    ] as const
+  ).find((value) => value === row.outcome);
+  if (outcome === undefined)
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: `unexpected update_connection_destination_in_tx outcome "${row.outcome}"`,
+      },
+    };
+  switch (outcome) {
+    case "contact_webhook_managed_by_contact":
+      return {
+        ok: false,
+        error: { _tag: "ContactWebhookManagedByContact", reason: outcome },
+      };
     case "forbidden":
       return {
         ok: false,
@@ -771,14 +839,62 @@ export async function updateConnectionDestinationInTx(
         },
       };
     }
-    default:
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
+export interface SetConnectionPayloadModeInput {
+  readonly connectionId: ConnectionId;
+  readonly payloadMode: PayloadMode;
+}
+export async function setConnectionPayloadModeInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: SetConnectionPayloadModeInput,
+): Promise<Result<"updated", ConnectionAdminFailure | StorageFailure>> {
+  const human = requireHumanPrincipal(
+    principal,
+    "change connection payload mode",
+  );
+  if (!human.ok) return human;
+  const [row] = await tx.execute(
+    sql`select outcome from private.set_connection_payload_mode_in_tx(${input.connectionId}::uuid,${input.payloadMode})`,
+  );
+  const outcome = (
+    [
+      "updated",
+      "forbidden",
+      "not_found",
+      "contact_webhook_pointer_only",
+    ] as const
+  ).find((value) => value === row?.outcome);
+  switch (outcome) {
+    case "updated":
+      return { ok: true, value: outcome };
+    case "forbidden":
+      return { ok: false, error: { _tag: "Forbidden", reason: outcome } };
+    case "not_found":
+      return {
+        ok: false,
+        error: { _tag: "ConnectionUnavailable", reason: outcome },
+      };
+    case "contact_webhook_pointer_only":
+      return { ok: false, error: { _tag: "Conflict", reason: outcome } };
+    case undefined:
       return {
         ok: false,
         error: {
           _tag: "StorageUnavailable",
-          reason: `unexpected update_connection_destination_in_tx outcome "${row.outcome}"`,
+          reason: "unexpected payload mode outcome",
         },
       };
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
   }
 }
 

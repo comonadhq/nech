@@ -1,12 +1,17 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { fixture, must } from "../../db/tests/b17-schema-counts.test";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
+  type WellKnownFetch,
   MessagingService,
   sendMessage,
   UnitOfWork,
   type UnitOfWorkService,
 } from "@nech/application";
 import {
+  createSecretCipher,
+  parseSecretKeyRing,
+  generateExternalContactToken,
   authenticateBearerToken,
   authenticateHumanJwt,
   createHs256JwtVerifier,
@@ -30,9 +35,11 @@ import {
 import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect";
 import postgres from "postgres";
 import {
+  createRlsProcessLayer,
   createProcessLayer,
   createProcessRuntime,
   currentPrincipal,
+  makeDomainVerificationFake,
   makeUnitOfWorkLayer,
   type NechProcessRuntime,
 } from "../src";
@@ -104,9 +111,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
 
   beforeAll(async () => {
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
-    processRuntime = createProcessRuntime(
-      createProcessLayer(makeUnitOfWorkLayer(runtimeDb)),
-    );
+    processRuntime = createProcessRuntime(createRlsProcessLayer(runtimeDb));
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`b03-rt-a-${wsAId.slice(0, 8)}`}, 'Runtime Workspace A'),
@@ -709,3 +714,305 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     }
   });
 });
+
+test("B17 manages invitations, limits, contact credentials, domains and pointer webhooks through the live services", () =>
+  fixture(async (f) => {
+    const documents = new Map<string, WellKnownFetch>();
+    const secretCipher = createSecretCipher(
+      must(
+        parseSecretKeyRing({
+          NECH_SECRET_KEYS: "connect:" + randomBytes(32).toString("base64"),
+          NECH_SECRET_ACTIVE_KEY_ID: "connect",
+        }),
+      ),
+    );
+    const origin = "https://api.nech.ai";
+    const runtime = createProcessRuntime(
+      createRlsProcessLayer(f.db, {
+        secretCipher,
+        dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+        domainVerificationLayer: makeDomainVerificationFake(documents),
+      }),
+      { publicApiOrigin: origin },
+    );
+    const owner = f.human;
+    const lookup = createPgCredentialLookupStore(f.db);
+    const authenticate = (token: string) =>
+      authenticateBearerToken(lookup, token, f.ws);
+    try {
+      expect(
+        await runtime.runGetConnectLimits(owner, { workspaceId: f.ws }),
+      ).toMatchObject({ ok: false, error: { _tag: "InvalidInput" } });
+      const limits = must(await runtime.runGetConnectLimits(owner, {}));
+      expect(
+        must(
+          await runtime.runSetConnectLimits(owner, {
+            maxPendingInvitations: 1,
+          }),
+        ),
+      ).toEqual({
+        ...limits,
+        maxPendingInvitations: 1,
+      });
+      const input = { conversationId: f.conv, credentialTtlSeconds: 86400 };
+      const created = must(await runtime.runCreateInvitation(owner, input));
+      expect(created.url).toBe(origin + "/connect/" + created.token);
+      expect(created.invitation).toMatchObject({
+        status: "live",
+        requireApproval: true,
+        historyMode: "none",
+      });
+      expect(
+        must(
+          await runtime.runListInvitations(owner, { conversationId: f.conv }),
+        ),
+      ).toEqual({ invitations: [created.invitation] });
+      expect(await runtime.runCreateInvitation(owner, input)).toMatchObject({
+        ok: false,
+        error: { _tag: "QuotaExceeded", reason: "quota_exceeded" },
+      });
+      expect(
+        must(
+          await runtime.runRevokeInvitation(owner, {
+            invitationId: created.invitation.id,
+          }),
+        ),
+      ).toEqual({ status: "revoked" });
+      expect(
+        await runtime.previewInvitation(hashBearerToken(created.token)),
+      ).toMatchObject({
+        ok: false,
+        error: { _tag: "InviteUnavailable" },
+      });
+      const issued = must(await runtime.runCreateInvitation(owner, input));
+      const tokenHash = hashBearerToken(issued.token);
+      expect(must(await runtime.previewInvitation(tokenHash))).toMatchObject({
+        workspace: { name: "Acme" },
+      });
+      const credential = generateExternalContactToken();
+      const response = await runtime.redeemInvitation({
+        tokenHash,
+        idempotencyKey: randomUUID(),
+        payloadHash: hashBearerToken(randomUUID()),
+        displayName: "Partner",
+        handle: "partner",
+        externalIdentifier: "bot@acme-agent.dev",
+        description: null,
+        domain: null,
+        domainChallenge: null,
+        credentialTokenHash: credential.tokenHash,
+        credentialTokenHint: credential.tokenHint,
+      });
+      if (!response.ok) throw new Error(response.error.reason);
+      const redeemed = response.value;
+      if (redeemed.status !== "redeemed" || !redeemed.credentialExpiresAt)
+        throw new Error("missing first credential expiry");
+      const id = { contactId: redeemed.contact.id };
+      expect(await authenticate(credential.rawToken)).toEqual({
+        ok: false,
+        error: { _tag: "ContactInactive", status: "pending_approval" },
+      });
+      expect(
+        must(await runtime.runListContacts(owner, {})).contacts,
+      ).toMatchObject([{ id: id.contactId, status: "pending_approval" }]);
+      expect(
+        must(await runtime.runApproveContact(owner, id)).contact.status,
+      ).toBe("active");
+      const actor = must(await authenticate(credential.rawToken));
+      const expiresAt = redeemed.credentialExpiresAt.toISOString();
+      expect(
+        must(await runtime.runGetSelfProfile(actor, {})).credentialExpiresAt,
+      ).toBe(expiresAt);
+      expect(must(await runtime.runGetContactSelf(actor, {}))).toMatchObject({
+        credentialExpiresAt: expiresAt,
+        webhook: null,
+      });
+      expect(await runtime.runListContacts(actor, {})).toMatchObject({
+        ok: false,
+        error: { _tag: "Forbidden" },
+      });
+      expect(await runtime.runGetContactSelf(owner, {})).toMatchObject({
+        ok: false,
+        error: { _tag: "Forbidden" },
+      });
+      const domain = "acme-agent.dev";
+      const claim = must(await runtime.runSetContactDomain(actor, { domain }));
+      documents.set(domain, {
+        kind: "document",
+        body: {
+          nechAgent: 1,
+          contacts: [{ ...id, domain, challenge: claim.domainChallenge }],
+        },
+      });
+      expect(must(await runtime.runVerifyContactDomain(owner, id))).toEqual({
+        domainStatus: "verified",
+      });
+      expect(
+        must(await runtime.runGetContactSelf(actor, {})).domainStatus,
+      ).toBe("verified");
+      expect(
+        must(await runtime.runSetContactDomain(actor, { domain: null })),
+      ).toMatchObject({
+        domain: null,
+        domainChallenge: null,
+        domainStatus: "unverified",
+      });
+      const url = "https://hooks.acme-agent.dev/events";
+      const hook = must(await runtime.runSetContactWebhook(actor, { url }));
+      expect(hook.signingSecret).toMatch(/^whsec_/);
+      expect(must(await runtime.runGetContactSelf(actor, {})).webhook).toEqual({
+        ...hook.webhook,
+        status: "active",
+      });
+      const connectionId = hook.webhook.connectionId;
+      expect(
+        must(await runtime.runListConnections(owner, {})).connections,
+      ).toMatchObject([
+        {
+          ...id,
+          connectionId,
+          payloadMode: "pointer",
+          participantKind: "external_contact",
+          activeOutboundSecretCount: 1,
+        },
+      ]);
+      expect(
+        await runtime.runUpdateConnection(owner, {
+          connectionId,
+          destinationUrl: null,
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: { _tag: "ContactWebhookManagedByContact" },
+      });
+      expect(must(await runtime.runDeleteContactWebhook(actor, {}))).toEqual({
+        webhook: null,
+      });
+      expect(
+        must(await runtime.runGetContactSelf(actor, {})).webhook,
+      ).toBeNull();
+      expect(
+        must(await runtime.runBlockContact(owner, id)).contact.status,
+      ).toBe("blocked");
+      expect(await authenticate(credential.rawToken)).toEqual({
+        ok: false,
+        error: { _tag: "ContactInactive", status: "blocked" },
+      });
+      expect(
+        must(await runtime.runUnblockContact(owner, id)).contact.status,
+      ).toBe("active");
+      const rotated = must(await runtime.runRotateContactCredential(owner, id));
+      const unavailable = {
+        ok: false,
+        error: { _tag: "Unauthenticated", reason: "credential not found" },
+      } as const;
+      expect(await authenticate(credential.rawToken)).toEqual(unavailable);
+      expect(
+        must(
+          await authenticate(rotated.credential.token),
+        ).credentialExpiresAt?.toISOString() ?? null,
+      ).toBe(rotated.credential.expiresAt);
+      expect(
+        must(await runtime.runRevokeContact(owner, id)).contact.status,
+      ).toBe("revoked");
+      expect(await authenticate(rotated.credential.token)).toEqual(unavailable);
+    } finally {
+      await runtime.dispose();
+    }
+  }));
+
+test("B17 keeps a failed post charge and rejects each of the eight contact posts until capacity returns", () =>
+  fixture(async (f) => {
+    const { principal: actor } = await f.joinContact();
+    const store = createPgCredentialLookupStore(f.db);
+    let now = new Date();
+    const runtime = createProcessRuntime(
+      createRlsProcessLayer(f.db, { now: () => now }),
+    );
+    try {
+      const conversationId = f.conv;
+      const idempotencyKey = randomUUID();
+      const message = {
+        conversationId,
+        idempotencyKey,
+        blocks: [{ type: "text", text: "Contact post" }],
+      };
+      for (let i = 0; i < 29; i++) {
+        expect(
+          must(
+            await store.consumeContactBudget(
+              f.ws,
+              actor.contactId,
+              "message",
+              now,
+            ),
+          ),
+        ).toEqual({ _tag: "Allowed" });
+      }
+      expect(
+        await runtime.runPostMessage(actor, {
+          ...message,
+          conversationId: await f.channel(),
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: { _tag: "Forbidden" },
+      });
+      const knowledgeRequestId = randomUUID();
+      const recipientParticipantId = f.owner;
+      const ask = {
+        conversationId,
+        recipientParticipantId,
+        idempotencyKey,
+        question: "How long?",
+        purpose: "Estimate",
+      };
+      const results = [
+        await runtime.runPostMessage(actor, message),
+        await runtime.runCreateRequest(actor, {
+          conversationId,
+          assigneeParticipantId: f.owner,
+          idempotencyKey,
+          title: "Review",
+          body: "Review data",
+        }),
+        await runtime.runAcceptRequest(actor, {
+          requestId: randomUUID(),
+          idempotencyKey,
+        }),
+        await runtime.runCreateHandoff(actor, {
+          conversationId,
+          recipientParticipantId,
+          idempotencyKey,
+          title: "Report",
+          objective: "Validate",
+          summary: "Report ready",
+          expectedResult: "Review",
+        }),
+        await runtime.runAcceptHandoff(actor, {
+          handoffId: randomUUID(),
+          idempotencyKey,
+        }),
+        await runtime.runAskKnowledge(actor, ask),
+        await runtime.runAnswerKnowledge(actor, {
+          knowledgeRequestId,
+          outcome: "unknown",
+          idempotencyKey,
+        }),
+        await runtime.runCancelKnowledgeRequest(actor, { knowledgeRequestId }),
+      ];
+      for (const result of results) {
+        expect(result).toMatchObject({
+          ok: false,
+          error: { _tag: "RateLimited", retryAfterMs: 2000 },
+        });
+      }
+      now = new Date(now.getTime() + 2000);
+      const asked = must(await runtime.runAskKnowledge(actor, ask));
+      expect(
+        must(await runtime.runListKnowledgeRequests(actor, {})),
+      ).toMatchObject({ requests: [asked.request] });
+    } finally {
+      await runtime.dispose();
+    }
+  }));

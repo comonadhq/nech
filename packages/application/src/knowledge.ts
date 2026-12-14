@@ -1,3 +1,4 @@
+import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import type {
   KnowledgeExpiryWorkerPrincipal,
   KnowledgeRequestId,
@@ -156,7 +157,7 @@ export interface KnowledgeServiceShape {
     command: AskKnowledgeCommand,
   ) => Effect.Effect<
     AskedKnowledgeSnapshot,
-    Unauthenticated | KnowledgeMutationTxFailure,
+    RateLimited | Unauthenticated | KnowledgeMutationTxFailure,
     ParticipantInvocation
   >;
   readonly list: (
@@ -177,14 +178,20 @@ export interface KnowledgeServiceShape {
     command: AnswerKnowledgeCommand,
   ) => Effect.Effect<
     AnsweredKnowledgeSnapshot,
-    Unauthenticated | KnowledgeMutationTxFailure | KnowledgeRequestExpired,
+    | RateLimited
+    | Unauthenticated
+    | KnowledgeMutationTxFailure
+    | KnowledgeRequestExpired,
     ParticipantInvocation
   >;
   readonly cancel: (
     command: CancelKnowledgeRequestCommand,
   ) => Effect.Effect<
     CancelledKnowledgeSnapshot,
-    Unauthenticated | KnowledgeMutationTxFailure | KnowledgeRequestExpired,
+    | RateLimited
+    | Unauthenticated
+    | KnowledgeMutationTxFailure
+    | KnowledgeRequestExpired,
     ParticipantInvocation
   >;
 }
@@ -207,13 +214,7 @@ export const KnowledgeServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
-          if (principal.kind === "external-contact") {
-            return yield* Effect.fail(
-              new Forbidden({
-                reason: "external contacts cannot ask knowledge requests",
-              }),
-            );
-          }
+          yield* chargeContactMessage(principal);
           if (!principal.scopes.includes("knowledge:write")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing knowledge:write scope" }),
@@ -235,13 +236,6 @@ export const KnowledgeServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
-          if (principal.kind === "external-contact") {
-            return yield* Effect.fail(
-              new Forbidden({
-                reason: "external contacts cannot access knowledge requests",
-              }),
-            );
-          }
           if (!principal.scopes.includes("knowledge:read")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing knowledge:read scope" }),
@@ -255,13 +249,6 @@ export const KnowledgeServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
-          if (principal.kind === "external-contact") {
-            return yield* Effect.fail(
-              new Forbidden({
-                reason: "external contacts cannot access knowledge requests",
-              }),
-            );
-          }
           if (!principal.scopes.includes("knowledge:read")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing knowledge:read scope" }),
@@ -275,13 +262,7 @@ export const KnowledgeServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
-          if (principal.kind === "external-contact") {
-            return yield* Effect.fail(
-              new Forbidden({
-                reason: "external contacts cannot answer knowledge requests",
-              }),
-            );
-          }
+          yield* chargeContactMessage(principal);
           if (!principal.scopes.includes("knowledge:write")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing knowledge:write scope" }),
@@ -296,13 +277,7 @@ export const KnowledgeServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
-          if (principal.kind === "external-contact") {
-            return yield* Effect.fail(
-              new Forbidden({
-                reason: "external contacts cannot cancel knowledge requests",
-              }),
-            );
-          }
+          yield* chargeContactMessage(principal);
           if (!principal.scopes.includes("knowledge:write")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing knowledge:write scope" }),

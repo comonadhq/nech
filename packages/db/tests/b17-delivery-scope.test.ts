@@ -1,6 +1,22 @@
-import { parseConnectionId } from "@nech/auth";
+import {
+  authorizeWorkerOutbox,
+  parseDeliveryId,
+  parseOutboxId,
+  parseConnectionId,
+} from "@nech/auth";
+import { WORKER_RUNTIME_URL } from "./test-env";
 import { expect, test } from "bun:test";
 import {
+  createConnection,
+  getWorkspaceConnection,
+  listWorkspaceConnections,
+  updateConnectionDestination,
+  revokeConnection,
+  setConnectionPayloadModeInTx,
+  withRlsTransaction,
+  createRlsDb,
+  createPgCredentialLookupStore,
+  loadDeliveryPayload,
   blockContactInTx,
   deleteContactWebhookInTx,
   getContactSelfInTx,
@@ -173,3 +189,268 @@ for (const loss of [
       }
     }));
 }
+
+test("[control:b17-pointer-projection] contact pointers decode as typed rows and inactive loads expose only ids", () =>
+  fixture(async (f) => {
+    const c = await f.joinContact();
+    const h = hook();
+    must(await f.run((tx) => setContactWebhookInTx(tx, h), c.principal));
+    const msg = await f.post();
+    const lease = await claim(f, msg.outbox);
+    const worker = createRlsDb({ connectionString: WORKER_RUNTIME_URL });
+    try {
+      const principal = must(
+        await authorizeWorkerOutbox(
+          createPgCredentialLookupStore(worker),
+          f.ws,
+          must(parseOutboxId(msg.outbox)),
+        ),
+      );
+      const deliveryId = must(parseDeliveryId(lease.delivery_id));
+      const load = async () =>
+        must(
+          await loadDeliveryPayload(
+            worker,
+            principal,
+            deliveryId,
+            BigInt(lease.lease_token),
+          ),
+        );
+      const ids = {
+        deliveryId,
+        connectionId: h.connectionId,
+        recipientParticipantId: c.participantId,
+        conversationId: f.conv,
+      };
+      const active = await load();
+      expect(active).toMatchObject({
+        mode: "pointer",
+        record: {
+          ...ids,
+          targetActive: true,
+          destinationUrl: h.destinationUrl,
+        },
+      });
+      if (active?.mode !== "pointer") throw new Error("no pointer");
+      expect(active.record.envelopes.map((e) => e.secretId)).toEqual([
+        h.secretId,
+      ]);
+      expect(active.record.pointer).toEqual({
+        deliveryId,
+        workspaceId: f.ws,
+        conversationId: f.conv,
+        messageId: msg.id,
+        sequence: BigInt(msg.sequence),
+        threadRootMessageId: null,
+        postedAt: expect.any(Date),
+      });
+      const otherWorkerConversation = await f.channel();
+      const other = await f.post(null, otherWorkerConversation);
+      const otherWorker = must(
+        await authorizeWorkerOutbox(
+          createPgCredentialLookupStore(worker),
+          f.ws,
+          must(parseOutboxId(other.outbox)),
+        ),
+      );
+      const byConversation = await f.admin.begin(async (tx) => {
+        await tx`set local role nech_delivery_writer`;
+        return tx`select private.load_pointer_wake_in_tx(${f.ws},${f.conv},${other.id}) as pointer`;
+      });
+      expect(byConversation).toHaveLength(0);
+      await f.admin`update public.deliveries set outbox_id=${other.outbox},message_id=${other.id} where id=${deliveryId}`;
+      expect(
+        must(
+          await loadDeliveryPayload(
+            worker,
+            otherWorker,
+            deliveryId,
+            BigInt(lease.lease_token),
+          ),
+        ),
+      ).toEqual({
+        mode: "inactive",
+        record: { ...ids, conversationId: otherWorkerConversation },
+      });
+      await f.admin`update public.deliveries set outbox_id=${msg.outbox},message_id=${msg.id} where id=${deliveryId}`;
+      expect(await load()).toEqual(active);
+      must(await f.run((tx) => revokeContactInTx(tx, c.id, null)));
+      expect(await load()).toEqual({ mode: "inactive", record: ids });
+    } finally {
+      await worker.close();
+    }
+  }));
+
+test("[control:b17-contact-webhook-connection] connection adapters keep contact ownership and allow internal destination and mode changes", () =>
+  fixture(async (f) => {
+    const contact = await f.joinContact();
+    const h = hook();
+    const target = {
+      participant: { mode: "existing", participantId: contact.participantId },
+      transport: "webhook",
+      provider: "hook",
+    } as const;
+    for (const missing of [
+      {},
+      { destinationUrl: null, destinationHost: null },
+    ]) {
+      expect(
+        await createConnection(f.db, f.human, { ...target, ...missing }),
+      ).toEqual({
+        ok: false,
+        error: { _tag: "InvalidInput", reason: "destination_required" },
+      });
+    }
+    expect(must(await listWorkspaceConnections(f.db, f.human))).toHaveLength(0);
+    const destination = {
+      destinationUrl: h.destinationUrl,
+      destinationHost: h.destinationHost,
+    };
+    const external = must(
+      await createConnection(f.db, f.human, { ...target, ...destination }),
+    );
+    const internal = must(
+      await createConnection(f.db, f.human, {
+        ...target,
+        ...destination,
+        participant: {
+          mode: "create",
+          displayName: "Internal",
+          participantKind: "agent",
+        },
+        deliveryPayloadMode: "pointer",
+      }),
+    );
+    for (const created of [external, internal]) {
+      const connectionId = created.connectionId;
+      const isContact = created === external;
+      const expected = {
+        connectionId,
+        participantKind: isContact ? "external_contact" : "agent",
+        contactId: isContact ? contact.id : null,
+        payloadMode: "pointer",
+        status: "active",
+      };
+      expect(created).toMatchObject(expected);
+      const detail = async () =>
+        must(await getWorkspaceConnection(f.db, f.human, connectionId));
+      const list = async () =>
+        must(await listWorkspaceConnections(f.db, f.human)).find(
+          (c) => c.connectionId === connectionId,
+        );
+      expect(await detail()).toMatchObject(expected);
+      expect(await list()).toEqual(await detail());
+      const mode = await withRlsTransaction(f.db, f.human, (tx) =>
+        setConnectionPayloadModeInTx(tx, f.human, {
+          connectionId,
+          payloadMode: "full",
+        }),
+      );
+      if (isContact)
+        expect(mode).toEqual({
+          ok: false,
+          error: { _tag: "Conflict", reason: "contact_webhook_pointer_only" },
+        });
+      else expect(must(mode)).toBe("updated");
+      for (const url of [h.destinationUrl + "/new", null]) {
+        const update = await updateConnectionDestination(f.db, f.human, {
+          connectionId,
+          destinationUrl: url,
+          destinationHost: url === null ? null : h.destinationHost,
+        });
+        if (isContact)
+          expect(update).toEqual({
+            ok: false,
+            error: {
+              _tag: "ContactWebhookManagedByContact",
+              reason: "contact_webhook_managed_by_contact",
+            },
+          });
+        else expect(must(update).destinationUrl).toBe(url);
+        expect(await detail()).toMatchObject({
+          destinationUrl: isContact ? h.destinationUrl : url,
+          payloadMode: isContact ? "pointer" : "full",
+        });
+      }
+      must(await revokeConnection(f.db, f.human, { connectionId }));
+      expect(await list()).toEqual(await detail());
+      expect(await detail()).toMatchObject({
+        ...expected,
+        status: "revoked",
+        payloadMode: isContact ? "pointer" : "full",
+      });
+    }
+  }));
+
+test("[control:b17-pointer-projection] internal connections load full messages by default and opt into pointer delivery", () =>
+  fixture(async (f) => {
+    const h = hook();
+    const internal = must(
+      await createConnection(f.db, f.human, {
+        participant: {
+          mode: "create",
+          displayName: "Internal",
+          participantKind: "agent",
+        },
+        transport: "webhook",
+        provider: "internal",
+        destinationUrl: h.destinationUrl,
+        destinationHost: h.destinationHost,
+      }),
+    );
+    const { connectionId, participantId } = internal;
+    expect(internal.payloadMode).toBe("full");
+    await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${f.ws},${f.conv},${participantId},'member')`;
+    await f.admin`insert into private.connection_secrets(workspace_id,connection_id,purpose,version,key_id,iv,ciphertext,auth_tag) values (${f.ws},${connectionId},'outbound_sign',1,'fixture',${h.iv},${h.ciphertext},${h.authTag})`;
+    const worker = createRlsDb({ connectionString: WORKER_RUNTIME_URL });
+    try {
+      for (const mode of ["full", "pointer"] as const) {
+        if (mode === "pointer")
+          must(
+            await withRlsTransaction(f.db, f.human, (tx) =>
+              setConnectionPayloadModeInTx(tx, f.human, {
+                connectionId,
+                payloadMode: mode,
+              }),
+            ),
+          );
+        const msg = await f.post();
+        const principal = must(
+          await authorizeWorkerOutbox(
+            createPgCredentialLookupStore(worker),
+            f.ws,
+            must(parseOutboxId(msg.outbox)),
+          ),
+        );
+        const lease = await claim(f, msg.outbox);
+        const deliveryId = must(parseDeliveryId(lease.delivery_id));
+        const loaded = must(
+          await loadDeliveryPayload(
+            worker,
+            principal,
+            deliveryId,
+            BigInt(lease.lease_token),
+          ),
+        );
+        expect(loaded).toMatchObject({
+          mode,
+          record: {
+            deliveryId,
+            connectionId,
+            recipientParticipantId: participantId,
+            targetActive: true,
+            conversationId: f.conv,
+            destinationUrl: h.destinationUrl,
+          },
+        });
+        if (loaded?.mode === "pointer")
+          expect(loaded.record.pointer.messageId).toBe(msg.id);
+        else if (loaded?.mode === "full")
+          expect(loaded.record.rawMessage.blocks).toEqual([
+            { type: "text", text: "history fixture" },
+          ]);
+      }
+    } finally {
+      await worker.close();
+    }
+  }));

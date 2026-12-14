@@ -671,12 +671,12 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
               claimed.value.delivery.leaseToken,
             );
             expect(deliv.ok).toBe(true);
-            expect(deliv.ok && deliv.value !== null).toBe(true);
-            if (deliv.ok && deliv.value !== null) {
-              const alphaMention = deliv.value.mentions.find(
+            expect(deliv.ok && deliv.value?.mode === "full").toBe(true);
+            if (deliv.ok && deliv.value?.mode === "full") {
+              const alphaMention = deliv.value.record.mentions.find(
                 (m) => m.participantId === agentAPartId,
               );
-              const bobMention = deliv.value.mentions.find(
+              const bobMention = deliv.value.record.mentions.find(
                 (m) => m.participantId === memberPartId,
               );
               expect(alphaMention?.handle).toBe("alpha-ops");

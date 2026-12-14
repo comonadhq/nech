@@ -1,3 +1,4 @@
+import type { PointerWakeRow } from "@nech/domain";
 import {
   parseConnectionId,
   parseConnectionSecretId,
@@ -198,6 +199,21 @@ export type CompleteDeliveryVerdict =
       readonly failureCode: DeliveryCompletionTerminalCode;
       readonly httpStatus: number | null;
     };
+
+export type InactiveDeliveryTarget = Pick<
+  DeliveryPayloadRecord,
+  "deliveryId" | "connectionId" | "recipientParticipantId" | "conversationId"
+>;
+export interface PointerDeliveryPayloadRecord extends InactiveDeliveryTarget {
+  readonly destinationUrl: string | null;
+  readonly targetActive: true;
+  readonly envelopes: readonly OutboundSignEnvelopeRecord[];
+  readonly pointer: PointerWakeRow;
+}
+export type LoadedDeliveryPayload =
+  | { readonly mode: "full"; readonly record: DeliveryPayloadRecord }
+  | { readonly mode: "pointer"; readonly record: PointerDeliveryPayloadRecord }
+  | { readonly mode: "inactive"; readonly record: InactiveDeliveryTarget };
 
 export interface CompleteDeliveryInput {
   readonly deliveryId: DeliveryId;
@@ -630,7 +646,7 @@ export async function loadDeliveryPayloadInTx(
   tx: RlsTx,
   deliveryId: DeliveryId,
   leaseToken: bigint,
-): Promise<Result<DeliveryPayloadRecord | null, StorageFailure>> {
+): Promise<Result<LoadedDeliveryPayload | null, StorageFailure>> {
   const rows = await tx.execute(
     sql`select
           delivery_id,
@@ -646,7 +662,7 @@ export async function loadDeliveryPayloadInTx(
           reply_count,
           latest_reply_at,
           mentions_json,
-          envelopes_json
+          envelopes_json,payload_mode,pointer_json
         from private.load_delivery_payload_in_tx(
           ${deliveryId}::uuid,
           ${leaseToken.toString()}::bigint
@@ -666,7 +682,7 @@ export async function loadDeliveryPayloadInTx(
     typeof first.recipient_participant_id !== "string" ||
     typeof first.conversation_id !== "string" ||
     typeof first.target_active !== "boolean" ||
-    !isConversationKind(first.conversation_kind) ||
+    (first.payload_mode !== "pointer" && first.payload_mode !== "full") ||
     (first.destination_url !== null &&
       typeof first.destination_url !== "string") ||
     (first.channel_slug !== null && typeof first.channel_slug !== "string") ||
@@ -679,19 +695,129 @@ export async function loadDeliveryPayloadInTx(
   const parsedConnection = parseConnectionId(first.connection_id);
   const parsedRecipient = parseParticipantId(first.recipient_participant_id);
   const parsedConversation = parseConversationId(first.conversation_id);
-  const replyCount = parseNonNegativeInt(first.reply_count);
-  const latestReplyAt = parseOptionalDate(first.latest_reply_at);
   if (
     !parsedDelivery.ok ||
     !parsedConnection.ok ||
     !parsedRecipient.ok ||
     !parsedConversation.ok ||
-    !replyCount.ok ||
-    !latestReplyAt.ok
-  ) {
+    parsedDelivery.value !== deliveryId
+  )
     return storageError("corrupt load_delivery_payload_in_tx identifiers");
+  const ids = {
+    deliveryId: parsedDelivery.value,
+    connectionId: parsedConnection.value,
+    recipientParticipantId: parsedRecipient.value,
+    conversationId: parsedConversation.value,
+  };
+  if (first.payload_mode === "pointer" && !first.target_active)
+    return { ok: true, value: { mode: "inactive", record: ids } };
+  const rawEnvelopes = parseJsonValue(first.envelopes_json);
+  if (!Array.isArray(rawEnvelopes)) {
+    return storageError("corrupt delivery payload envelopes_json");
+  }
+  const envelopes: OutboundSignEnvelopeRecord[] = [];
+  for (const item of rawEnvelopes) {
+    if (
+      !isRecord(item) ||
+      typeof item.secretId !== "string" ||
+      typeof item.keyId !== "string"
+    ) {
+      return storageError("corrupt delivery payload envelope entry");
+    }
+    const secretId = parseConnectionSecretId(item.secretId);
+    const version = parseNonNegativeInt(item.version);
+    const iv = parseHexBuffer(item.ivHex, "iv", 12);
+    const ciphertext = parseHexBuffer(item.ciphertextHex, "ciphertext");
+    const authTag = parseHexBuffer(item.authTagHex, "authTag", 16);
+    if (
+      !secretId.ok ||
+      !version.ok ||
+      !iv.ok ||
+      !ciphertext.ok ||
+      !authTag.ok
+    ) {
+      return storageError("corrupt delivery payload envelope bytes");
+    }
+    envelopes.push({
+      secretId: secretId.value,
+      version: version.value,
+      keyId: item.keyId,
+      iv: iv.value,
+      ciphertext: ciphertext.value,
+      authTag: authTag.value,
+    });
   }
 
+  const shared = {
+    ...ids,
+    destinationUrl: first.destination_url,
+    envelopes: Object.freeze(envelopes),
+  };
+  switch (first.payload_mode) {
+    case "pointer": {
+      const raw = parseJsonValue(first.pointer_json);
+      if (
+        !isRecord(raw) ||
+        Object.keys(raw).length !== 6 ||
+        typeof raw.workspaceId !== "string" ||
+        typeof raw.messageId !== "string" ||
+        typeof raw.conversationId !== "string" ||
+        (raw.threadRootMessageId !== null &&
+          typeof raw.threadRootMessageId !== "string")
+      )
+        return storageError("corrupt pointer projection");
+      const workspace = parseWorkspaceId(raw.workspaceId);
+      const conversation = parseConversationId(raw.conversationId);
+      const message = parseMessageId(raw.messageId);
+      const root =
+        raw.threadRootMessageId === null
+          ? null
+          : parseMessageId(raw.threadRootMessageId);
+      const sequence = parseNonNegativeBigInt(raw.sequence);
+      const postedAt = parseRequiredDate(raw.postedAt, "postedAt");
+      if (
+        !workspace.ok ||
+        !conversation.ok ||
+        conversation.value !== ids.conversationId ||
+        !message.ok ||
+        (root !== null && !root.ok) ||
+        !sequence.ok ||
+        sequence.value === 0n ||
+        !postedAt.ok
+      )
+        return storageError("invalid pointer fields");
+      const pointer: PointerWakeRow = {
+        deliveryId,
+        workspaceId: workspace.value,
+        conversationId: conversation.value,
+        messageId: message.value,
+        threadRootMessageId: root?.value ?? null,
+        sequence: sequence.value,
+        postedAt: postedAt.value,
+      };
+      return {
+        ok: true,
+        value: {
+          mode: "pointer",
+          record: { ...shared, targetActive: true, pointer },
+        },
+      };
+    }
+    case "full":
+      break;
+    default: {
+      const unhandled: never = first.payload_mode;
+      return unhandled;
+    }
+  }
+  const replyCount = parseNonNegativeInt(first.reply_count);
+  const latestReplyAt = parseOptionalDate(first.latest_reply_at);
+  if (
+    !isConversationKind(first.conversation_kind) ||
+    !replyCount.ok ||
+    !latestReplyAt.ok
+  )
+    return storageError("invalid full delivery fields");
   const rawMsg = parseJsonValue(first.message_json);
   if (!isRecord(rawMsg)) {
     return storageError("corrupt delivery payload message_json");
@@ -783,60 +909,21 @@ export async function loadDeliveryPayloadInTx(
     });
   }
 
-  const rawEnvelopes = parseJsonValue(first.envelopes_json);
-  if (!Array.isArray(rawEnvelopes)) {
-    return storageError("corrupt delivery payload envelopes_json");
-  }
-  const envelopes: OutboundSignEnvelopeRecord[] = [];
-  for (const item of rawEnvelopes) {
-    if (
-      !isRecord(item) ||
-      typeof item.secretId !== "string" ||
-      typeof item.keyId !== "string"
-    ) {
-      return storageError("corrupt delivery payload envelope entry");
-    }
-    const secretId = parseConnectionSecretId(item.secretId);
-    const version = parseNonNegativeInt(item.version);
-    const iv = parseHexBuffer(item.ivHex, "iv", 12);
-    const ciphertext = parseHexBuffer(item.ciphertextHex, "ciphertext");
-    const authTag = parseHexBuffer(item.authTagHex, "authTag", 16);
-    if (
-      !secretId.ok ||
-      !version.ok ||
-      !iv.ok ||
-      !ciphertext.ok ||
-      !authTag.ok
-    ) {
-      return storageError("corrupt delivery payload envelope bytes");
-    }
-    envelopes.push({
-      secretId: secretId.value,
-      version: version.value,
-      keyId: item.keyId,
-      iv: iv.value,
-      ciphertext: ciphertext.value,
-      authTag: authTag.value,
-    });
-  }
-
   return {
     ok: true,
     value: {
-      deliveryId: parsedDelivery.value,
-      connectionId: parsedConnection.value,
-      recipientParticipantId: parsedRecipient.value,
-      destinationUrl: first.destination_url,
-      targetActive: first.target_active,
-      conversationId: parsedConversation.value,
-      conversationKind: first.conversation_kind,
-      channelSlug: first.channel_slug,
-      channelName: first.channel_name,
-      rawMessage,
-      replyCount: replyCount.value,
-      latestReplyAt: latestReplyAt.value,
-      mentions: Object.freeze(mentions),
-      envelopes: Object.freeze(envelopes),
+      mode: "full",
+      record: {
+        ...shared,
+        targetActive: first.target_active,
+        conversationKind: first.conversation_kind,
+        channelSlug: first.channel_slug,
+        channelName: first.channel_name,
+        rawMessage,
+        replyCount: replyCount.value,
+        latestReplyAt: latestReplyAt.value,
+        mentions: Object.freeze(mentions),
+      },
     },
   };
 }
@@ -846,7 +933,7 @@ export async function loadDeliveryPayload(
   principal: DeliveryWorkerPrincipal,
   deliveryId: DeliveryId,
   leaseToken: bigint,
-): Promise<Result<DeliveryPayloadRecord | null, StorageFailure>> {
+): Promise<Result<LoadedDeliveryPayload | null, StorageFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     loadDeliveryPayloadInTx(tx, deliveryId, leaseToken),
   );

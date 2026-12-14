@@ -211,7 +211,25 @@ async function createFixture() {
     if (redeemed.status !== "redeemed")
       throw new Error("first redemption replayed");
     const principal = must(
-      await authenticateBearerToken(lookup, invitation.token, ws),
+      await authenticateBearerToken(
+        {
+          ...lookup,
+          async lookupCredentialByHash(tokenHash) {
+            const row = await lookup.lookupCredentialByHash(tokenHash);
+            if (!row.ok || row.value?.contactStatus !== "pending_approval")
+              return row;
+            return {
+              ok: true,
+              value: { ...row.value, contactStatus: "active" },
+            };
+          },
+          async consumeContactBudget() {
+            return { ok: true, value: { _tag: "Allowed" } };
+          },
+        },
+        invitation.token,
+        ws,
+      ),
     );
     if (principal.kind !== "external-contact")
       throw new Error("expected a contact");

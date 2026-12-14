@@ -1,3 +1,4 @@
+import { ContactBudget } from "../src";
 import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
@@ -37,6 +38,9 @@ async function makeVerifiedMachinePrincipal(): Promise<ParticipantPrincipal> {
   const expectedHash = hashBearerToken(rawToken);
 
   const store: CredentialLookupStore = {
+    async consumeContactBudget() {
+      return { ok: true, value: { _tag: "Allowed" } };
+    },
     async lookupCredentialByHash(tokenHash) {
       if (tokenHash !== expectedHash) return { ok: true, value: undefined };
       return {
@@ -48,6 +52,7 @@ async function makeVerifiedMachinePrincipal(): Promise<ParticipantPrincipal> {
           connectionId,
           contactId: null,
           principalKind: "machine",
+          contactStatus: null,
           scopes: ["messages:send", "messages:read"],
           revokedAt: null,
           expiresAt: null,
@@ -160,6 +165,12 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
     const result = await Effect.runPromise(
       sendMessage(command).pipe(
         Effect.provide(stubUow),
+        Effect.provide(
+          Layer.succeed(ContactBudget, {
+            now: () => new Date(0),
+            consume: () => Effect.die(new Error("unexpected contact charge")),
+          }),
+        ),
         Effect.provideService(ParticipantInvocation, {
           currentPrincipal: Effect.succeed(principal),
         }),
@@ -176,6 +187,12 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         return yield* svc.send(command);
       }).pipe(
         Effect.provide(Layer.provide(MessagingServiceLive, stubUow)),
+        Effect.provide(
+          Layer.succeed(ContactBudget, {
+            now: () => new Date(0),
+            consume: () => Effect.die(new Error("unexpected contact charge")),
+          }),
+        ),
         Effect.provideService(ParticipantInvocation, {
           currentPrincipal: Effect.succeed(principal),
         }),
@@ -245,6 +262,12 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
     const unauthExit = await Effect.runPromiseExit(
       sendMessage(command).pipe(
         Effect.provide(forbiddenUow),
+        Effect.provide(
+          Layer.succeed(ContactBudget, {
+            now: () => new Date(0),
+            consume: () => Effect.die(new Error("unexpected contact charge")),
+          }),
+        ),
         Effect.provideService(ParticipantInvocation, {
           currentPrincipal: Effect.fail(
             new Unauthenticated({ reason: "missing bearer token" }),
@@ -266,6 +289,12 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
     const forbiddenExit = await Effect.runPromiseExit(
       sendMessage(command).pipe(
         Effect.provide(forbiddenUow),
+        Effect.provide(
+          Layer.succeed(ContactBudget, {
+            now: () => new Date(0),
+            consume: () => Effect.die(new Error("unexpected contact charge")),
+          }),
+        ),
         Effect.provideService(ParticipantInvocation, {
           currentPrincipal: Effect.succeed(principal),
         }),

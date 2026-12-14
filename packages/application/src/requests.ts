@@ -1,3 +1,4 @@
+import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import type {
   ParticipantPrincipal,
   RequestId,
@@ -41,6 +42,7 @@ import { ParticipantInvocation } from "./messaging";
 import { sweepDue } from "./sweep";
 
 export type RequestMutationTxFailure =
+  | RateLimited
   | InvalidInput
   | Forbidden
   | ConversationUnavailable
@@ -208,6 +210,7 @@ export function transitionRequest(
   return Effect.gen(function* () {
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
+    yield* chargeContactMessage(principal);
     const unitOfWork = yield* RequestUnitOfWork;
     return yield* unitOfWork.transaction(principal, (repo) =>
       repo.transitionRequest(input),
@@ -279,6 +282,7 @@ export const RequestServiceLive: Layer.Layer<
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
+          yield* chargeContactMessage(principal);
           if (!principal.scopes.includes("requests:write")) {
             return yield* Effect.fail(
               new Forbidden({ reason: "missing requests:write scope" }),

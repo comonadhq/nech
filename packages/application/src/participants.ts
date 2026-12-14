@@ -95,7 +95,7 @@ export function toSelfProfileSnapshot(
       return {
         ...base,
         principalKind: "external-contact",
-        credentialExpiresAt: null,
+        credentialExpiresAt: principal.credentialExpiresAt,
       };
     default: {
       const unhandled: never = principal;

@@ -6,6 +6,7 @@ import {
   parseInboundSigningSecret,
   parseParticipantId,
   parseScopes,
+  type ContactId,
   type ConnectionId,
   type ConnectionSecretId,
   type CredentialId,
@@ -14,6 +15,10 @@ import {
   type SecretPurpose,
   type WorkspaceId,
 } from "@nech/auth";
+import {
+  DeliveryPayloadModeSchema,
+  type DeliveryPayloadMode,
+} from "./delivery";
 import { Data, Effect, Schema } from "effect";
 import {
   DestinationRejected,
@@ -64,6 +69,11 @@ export const ConnectionParticipantKindSchema = Schema.Literals([
   "agent",
   "service",
 ]);
+export const ConnectionSummaryParticipantKindSchema = Schema.Literals([
+  "external_contact",
+  "agent",
+  "service",
+]);
 export const SecretPurposeSchema = Schema.Literals([
   "inbound_verify",
   "outbound_sign",
@@ -107,6 +117,7 @@ export const CreateConnectionInputSchema = Schema.Struct({
   participantId: Schema.optionalKey(UuidStringSchema),
   displayName: Schema.optionalKey(NonBlankNameSchema),
   participantKind: Schema.optionalKey(ConnectionParticipantKindSchema),
+  deliveryPayloadMode: Schema.optionalKey(DeliveryPayloadModeSchema),
   transport: ConnectionTransportSchema,
   provider: ProviderSlugSchema,
   destinationUrl: Schema.optionalKey(Schema.NullOr(DestinationUrlInputSchema)),
@@ -117,7 +128,9 @@ export const CreateConnectionResponseSchema = Schema.Struct({
   workspaceId: UuidStringSchema,
   participantId: UuidStringSchema,
   participantDisplayName: NonBlankNameSchema,
-  participantKind: ConnectionParticipantKindSchema,
+  participantKind: ConnectionSummaryParticipantKindSchema,
+  contactId: Schema.optionalKey(Schema.NullOr(UuidStringSchema)),
+  payloadMode: Schema.optionalKey(DeliveryPayloadModeSchema),
   transport: ConnectionTransportSchema,
   provider: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
   status: ConnectionStatusSchema,
@@ -132,7 +145,9 @@ export const ConnectionSummaryWireSchema = Schema.Struct({
   workspaceId: UuidStringSchema,
   participantId: UuidStringSchema,
   participantDisplayName: NonBlankNameSchema,
-  participantKind: ConnectionParticipantKindSchema,
+  participantKind: ConnectionSummaryParticipantKindSchema,
+  contactId: Schema.optionalKey(Schema.NullOr(UuidStringSchema)),
+  payloadMode: Schema.optionalKey(DeliveryPayloadModeSchema),
   transport: ConnectionTransportSchema,
   provider: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
   status: ConnectionStatusSchema,
@@ -151,7 +166,8 @@ export const ListConnectionsResponseSchema = Schema.Struct({
 
 export const UpdateConnectionInputSchema = Schema.Struct({
   connectionId: UuidStringSchema,
-  destinationUrl: Schema.NullOr(DestinationUrlInputSchema),
+  deliveryPayloadMode: Schema.optionalKey(DeliveryPayloadModeSchema),
+  destinationUrl: Schema.optionalKey(Schema.NullOr(DestinationUrlInputSchema)),
 });
 
 export const UpdateConnectionResponseSchema = Schema.Struct({
@@ -415,7 +431,12 @@ export interface SigningSecretMetadataSnapshot {
 
 export type ConnectionTransport = "mcp" | "webhook" | "rest" | "a2a";
 export type ConnectionStatus = "active" | "revoked";
-export type ConnectionParticipantKind = "agent" | "service";
+export type ConnectionSummaryParticipantKind = Schema.Schema.Type<
+  typeof ConnectionSummaryParticipantKindSchema
+>;
+export type ConnectionParticipantKind = Schema.Schema.Type<
+  typeof ConnectionParticipantKindSchema
+>;
 
 export type CreateConnectionCommandParticipant =
   | {
@@ -429,15 +450,21 @@ export type CreateConnectionCommandParticipant =
     };
 
 export interface CreateConnectionCommand {
+  readonly deliveryPayloadMode?: DeliveryPayloadMode | undefined;
   readonly participant: CreateConnectionCommandParticipant;
   readonly transport: ConnectionTransport;
   readonly provider: string;
   readonly destination: CanonicalDestinationUrl | null;
 }
 
+export interface SetPayloadModeCommand {
+  readonly connectionId: ConnectionId;
+  readonly payloadMode: DeliveryPayloadMode;
+}
 export interface UpdateConnectionCommand {
   readonly connectionId: ConnectionId;
-  readonly destination: CanonicalDestinationUrl | null;
+  readonly deliveryPayloadMode?: DeliveryPayloadMode | undefined;
+  readonly destination: CanonicalDestinationUrl | null | undefined;
 }
 
 export interface RevokeConnectionCommand {
@@ -487,7 +514,9 @@ export interface CreatedConnectionSnapshot {
   readonly workspaceId: WorkspaceId;
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
-  readonly participantKind: ConnectionParticipantKind;
+  readonly participantKind: ConnectionSummaryParticipantKind;
+  readonly contactId: ContactId | null;
+  readonly payloadMode: DeliveryPayloadMode;
   readonly transport: ConnectionTransport;
   readonly provider: string;
   readonly status: ConnectionStatus;
@@ -500,7 +529,9 @@ export interface ConnectionSummarySnapshot {
   readonly workspaceId: WorkspaceId;
   readonly participantId: ParticipantId;
   readonly participantDisplayName: string;
-  readonly participantKind: ConnectionParticipantKind;
+  readonly participantKind: ConnectionSummaryParticipantKind;
+  readonly contactId: ContactId | null;
+  readonly payloadMode: DeliveryPayloadMode;
   readonly transport: ConnectionTransport;
   readonly provider: string;
   readonly status: ConnectionStatus;
@@ -588,7 +619,11 @@ export interface RevokedSigningSecretSnapshot {
   readonly revokedAt: Date;
 }
 
+export class ContactWebhookManagedByContact extends Data.TaggedError(
+  "ContactWebhookManagedByContact",
+)<{ readonly reason: string }> {}
 export type ConnectionAdminDomainFailure =
+  | ContactWebhookManagedByContact
   | Unauthenticated
   | Forbidden
   | InvalidInput
@@ -672,6 +707,7 @@ export function parseCreateConnectionCommand(
 
     return Effect.succeed({
       participant,
+      deliveryPayloadMode: input.deliveryPayloadMode,
       transport: input.transport,
       provider: input.provider.trim().toLowerCase(),
       destination,
@@ -698,6 +734,20 @@ export function parseUpdateConnectionCommand(
       );
     }
     let destination: CanonicalDestinationUrl | null = null;
+    if (input.destinationUrl === undefined) {
+      if (input.deliveryPayloadMode === undefined)
+        return Effect.fail(
+          new InvalidInput({
+            reason: "no connection changes",
+            issues: ["provide a destination or payload mode"],
+          }),
+        );
+      return Effect.succeed({
+        connectionId: parsedConn.value,
+        destination: undefined,
+        deliveryPayloadMode: input.deliveryPayloadMode,
+      });
+    }
     if (input.destinationUrl !== null) {
       const parsedDest = parseDestinationUrl(input.destinationUrl, options);
       if (!parsedDest.ok) {
@@ -707,6 +757,7 @@ export function parseUpdateConnectionCommand(
     }
     return Effect.succeed({
       connectionId: parsedConn.value,
+      deliveryPayloadMode: input.deliveryPayloadMode,
       destination,
     });
   });
@@ -968,6 +1019,8 @@ export function toCreatedConnectionWireRecord(
     participantId: snapshot.participantId,
     participantDisplayName: snapshot.participantDisplayName,
     participantKind: snapshot.participantKind,
+    contactId: snapshot.contactId,
+    payloadMode: snapshot.payloadMode,
     transport: snapshot.transport,
     provider: snapshot.provider,
     status: snapshot.status,
@@ -986,6 +1039,8 @@ export function toListConnectionsWireRecord(
       participantId: item.participantId,
       participantDisplayName: item.participantDisplayName,
       participantKind: item.participantKind,
+      contactId: item.contactId,
+      payloadMode: item.payloadMode,
       transport: item.transport,
       provider: item.provider,
       status: item.status,

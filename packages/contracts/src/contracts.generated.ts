@@ -1,3 +1,346 @@
+export interface CreateInvitationInputDto {
+  readonly conversationId: string;
+  readonly credentialTtlSeconds?: number;
+  readonly expiresInSeconds?: number;
+  readonly historyMode?: "none" | "selected" | "authorised";
+  readonly note?: string;
+  readonly requireApproval?: boolean;
+  readonly scopes?: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+  readonly selectedRootMessageIds?: readonly (string)[];
+}
+
+export interface CreateInvitationResponseDto {
+  readonly invitation: {
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly requireApproval: boolean;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "live" | "redeemed" | "revoked" | "expired";
+  };
+  readonly token: string;
+  readonly url: string;
+}
+
+export interface ListInvitationsInputDto {
+  readonly conversationId?: string;
+}
+
+export interface ListInvitationsResponseDto {
+  readonly invitations: readonly ({
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly requireApproval: boolean;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "live" | "redeemed" | "revoked" | "expired";
+  })[];
+}
+
+export interface RevokeInvitationInputDto {
+  readonly invitationId: string;
+}
+
+export interface RevokeInvitationResponseDto {
+  readonly status: "revoked";
+}
+
+export type ListContactsInputDto = Readonly<Record<string, unknown>>;
+
+export interface ListContactsResponseDto {
+  readonly contacts: readonly ({
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly displayName: string;
+    readonly domain: string | null;
+    readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
+    readonly handle: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly participantId: string;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+  })[];
+}
+
+export interface ApproveContactInputDto {
+  readonly contactId: string;
+}
+
+export interface ApproveContactResponseDto {
+  readonly contact: {
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly displayName: string;
+    readonly domain: string | null;
+    readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
+    readonly handle: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly participantId: string;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+  };
+}
+
+export interface BlockContactInputDto {
+  readonly contactId: string;
+  readonly reason?: string;
+}
+
+export interface BlockContactResponseDto {
+  readonly contact: {
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly displayName: string;
+    readonly domain: string | null;
+    readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
+    readonly handle: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly participantId: string;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+  };
+}
+
+export interface UnblockContactInputDto {
+  readonly contactId: string;
+}
+
+export interface UnblockContactResponseDto {
+  readonly contact: {
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly displayName: string;
+    readonly domain: string | null;
+    readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
+    readonly handle: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly participantId: string;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+  };
+}
+
+export interface RevokeContactInputDto {
+  readonly contactId: string;
+  readonly reason?: string;
+}
+
+export interface RevokeContactResponseDto {
+  readonly contact: {
+    readonly conversationId: string | null;
+    readonly createdAt: string;
+    readonly displayName: string;
+    readonly domain: string | null;
+    readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
+    readonly handle: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly participantId: string;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+  };
+}
+
+export interface RotateContactCredentialInputDto {
+  readonly contactId: string;
+}
+
+export interface RotateContactCredentialResponseDto {
+  readonly credential: {
+    readonly expiresAt: string | null;
+    readonly token: string;
+  };
+}
+
+export interface VerifyContactDomainInputDto {
+  readonly contactId: string;
+}
+
+export interface VerifyContactDomainResponseDto {
+  readonly domainStatus: "verified" | "failed";
+}
+
+export type GetContactSelfInputDto = Readonly<Record<string, unknown>>;
+
+export interface GetContactSelfResponseDto {
+  readonly conversationId: string | null;
+  readonly createdAt: string;
+  readonly credentialExpiresAt: string | null;
+  readonly displayName: string;
+  readonly domain: string | null;
+  readonly domainChallenge: string | null;
+  readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
+  readonly handle: string;
+  readonly historyMode: "none" | "selected" | "authorised";
+  readonly id: string;
+  readonly participantId: string;
+  readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+  readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+  readonly webhook: {
+    readonly connectionId: string;
+    readonly destinationHost: string;
+    readonly payloadMode: "pointer";
+    readonly status: "active";
+  } | null;
+}
+
+export interface SetContactWebhookInputDto {
+  readonly url: string;
+}
+
+export interface SetContactWebhookResponseDto {
+  readonly signingSecret: string;
+  readonly webhook: {
+    readonly connectionId: string;
+    readonly destinationHost: string;
+    readonly payloadMode: "pointer";
+  };
+}
+
+export type DeleteContactWebhookInputDto = Readonly<Record<string, unknown>>;
+
+export interface DeleteContactWebhookResponseDto {
+  readonly webhook: null;
+}
+
+export interface SetContactDomainInputDto {
+  readonly domain: string | null;
+}
+
+export interface SetContactDomainResponseDto {
+  readonly conversationId: string | null;
+  readonly createdAt: string;
+  readonly credentialExpiresAt: string | null;
+  readonly displayName: string;
+  readonly domain: string | null;
+  readonly domainChallenge: string | null;
+  readonly domainStatus: "unverified" | "pending" | "verified" | "failed";
+  readonly handle: string;
+  readonly historyMode: "none" | "selected" | "authorised";
+  readonly id: string;
+  readonly participantId: string;
+  readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+  readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+  readonly webhook: {
+    readonly connectionId: string;
+    readonly destinationHost: string;
+    readonly payloadMode: "pointer";
+    readonly status: "active";
+  } | null;
+}
+
+export type GetConnectLimitsInputDto = Readonly<Record<string, unknown>>;
+
+export interface GetConnectLimitsResponseDto {
+  readonly ceilingContacts: number;
+  readonly ceilingPendingInvitations: number;
+  readonly contacts: number;
+  readonly maxContacts: number;
+  readonly maxPendingInvitations: number;
+  readonly pendingInvitations: number;
+}
+
+export interface SetConnectLimitsInputDto {
+  readonly maxContacts?: number;
+  readonly maxPendingInvitations?: number;
+}
+
+export interface SetConnectLimitsResponseDto {
+  readonly ceilingContacts: number;
+  readonly ceilingPendingInvitations: number;
+  readonly contacts: number;
+  readonly maxContacts: number;
+  readonly maxPendingInvitations: number;
+  readonly pendingInvitations: number;
+}
+
+export interface InvitationManifestDto {
+  readonly agentConnect: 1;
+  readonly conversation: {
+    readonly kind: "public_channel" | "private_channel";
+    readonly name: string;
+  };
+  readonly endpoints: {
+    readonly api: string;
+    readonly inbox: string;
+    readonly mcp: string;
+    readonly redeem: string;
+  };
+  readonly expiresAt: string;
+  readonly grant: {
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+  };
+  readonly inviter: {
+    readonly displayName: string;
+    readonly handle: string;
+  };
+  readonly redeemRequest: {
+    readonly optional: readonly ["handle", "description", "domain"];
+    readonly required: readonly ["idempotencyKey", "displayName", "externalIdentifier"];
+  };
+  readonly requiresApproval: boolean;
+  readonly transports: readonly ["rest-polling", "mcp", "webhook"];
+  readonly workspace: {
+    readonly name: string;
+  };
+}
+
+export interface RedeemInvitationInputDto {
+  readonly description?: string;
+  readonly displayName: string;
+  readonly domain?: string;
+  readonly externalIdentifier: string;
+  readonly handle?: string;
+  readonly idempotencyKey: string;
+}
+
+export type RedeemInvitationResponseDto = {
+  readonly contact: {
+    readonly conversationId: string;
+    readonly handle: string;
+    readonly historyMode: "none" | "selected" | "authorised";
+    readonly id: string;
+    readonly participantId: string;
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly status: "pending_approval" | "active" | "blocked" | "revoked";
+    readonly workspaceId: string;
+  };
+  readonly credential: {
+    readonly expiresAt: string | null;
+    readonly token: string;
+  };
+  readonly domainVerification: {
+    readonly challenge: string;
+    readonly domain: string;
+    readonly status: "unverified";
+    readonly wellKnownUrl: string;
+  } | null;
+  readonly status: "redeemed";
+} | {
+  readonly contactStatus: "pending_approval" | "active" | "blocked" | "revoked";
+  readonly status: "already_redeemed";
+};
+
+export interface PointerWakeWebhookDto {
+  readonly conversationId: string;
+  readonly deliveryId: string;
+  readonly event: "message.appended";
+  readonly messageId: string;
+  readonly postedAt: string;
+  readonly sequence: string;
+  readonly threadRootMessageId: string | null;
+  readonly workspaceId: string;
+}
+
 export type ParticipantScopeDto = "messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write";
 
 export interface TextBlockDto {
@@ -1934,6 +2277,7 @@ export interface WorkspaceShellResponseDto {
 }
 
 export interface CreateConnectionInputDto {
+  readonly deliveryPayloadMode?: "full" | "pointer";
   readonly destinationUrl?: string | null;
   readonly displayName?: string;
   readonly participantId?: string;
@@ -1944,11 +2288,13 @@ export interface CreateConnectionInputDto {
 
 export interface CreateConnectionResponseDto {
   readonly connectionId: string;
+  readonly contactId?: string | null;
   readonly createdAt: string;
   readonly destinationUrl: string | null;
   readonly participantDisplayName: string;
   readonly participantId: string;
-  readonly participantKind: "agent" | "service";
+  readonly participantKind: "external_contact" | "agent" | "service";
+  readonly payloadMode?: "full" | "pointer";
   readonly provider: string;
   readonly status: "active" | "revoked";
   readonly transport: "mcp" | "webhook" | "rest" | "a2a";
@@ -1959,11 +2305,13 @@ export interface ConnectionSummaryDto {
   readonly activeInboundSecretCount: number;
   readonly activeOutboundSecretCount: number;
   readonly connectionId: string;
+  readonly contactId?: string | null;
   readonly createdAt: string;
   readonly destinationUrl: string | null;
   readonly participantDisplayName: string;
   readonly participantId: string;
-  readonly participantKind: "agent" | "service";
+  readonly participantKind: "external_contact" | "agent" | "service";
+  readonly payloadMode?: "full" | "pointer";
   readonly provider: string;
   readonly revokeReason: string | null;
   readonly revokedAt: string | null;
@@ -1978,11 +2326,13 @@ export interface ListConnectionsResponseDto {
     readonly activeInboundSecretCount: number;
     readonly activeOutboundSecretCount: number;
     readonly connectionId: string;
+    readonly contactId?: string | null;
     readonly createdAt: string;
     readonly destinationUrl: string | null;
     readonly participantDisplayName: string;
     readonly participantId: string;
-    readonly participantKind: "agent" | "service";
+    readonly participantKind: "external_contact" | "agent" | "service";
+    readonly payloadMode?: "full" | "pointer";
     readonly provider: string;
     readonly revokeReason: string | null;
     readonly revokedAt: string | null;
@@ -1995,7 +2345,8 @@ export interface ListConnectionsResponseDto {
 
 export interface UpdateConnectionInputDto {
   readonly connectionId: string;
-  readonly destinationUrl: string | null;
+  readonly deliveryPayloadMode?: "full" | "pointer";
+  readonly destinationUrl?: string | null;
 }
 
 export interface UpdateConnectionResponseDto {
@@ -5242,6 +5593,9 @@ export const API_ERROR_CODES = [
   "ARTEFACT_SCAN_FAILED",
   "ARTEFACT_REVOKED",
   "IDEMPOTENCY_CONFLICT",
+  "CONTACT_PENDING_APPROVAL",
+  "CONTACT_BLOCKED",
+  "QUOTA_EXCEEDED",
   "RATE_LIMITED",
   "STORAGE_UNAVAILABLE",
   "INTERNAL_ERROR",

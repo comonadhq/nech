@@ -3,6 +3,22 @@ export {
   type MakeInternalAiLayerOptions,
 } from "./ai-adapter";
 export {
+  createInvitationContract,
+  listInvitationsContract,
+  revokeInvitationContract,
+  listContactsContract,
+  approveContactContract,
+  blockContactContract,
+  unblockContactContract,
+  revokeContactContract,
+  rotateContactCredentialContract,
+  verifyContactDomainContract,
+  getContactSelfContract,
+  setContactWebhookContract,
+  deleteContactWebhookContract,
+  setContactDomainContract,
+  getConnectLimitsContract,
+  setConnectLimitsContract,
   acceptHandoffContract,
   acceptRequestContract,
   addConversationMemberContract,
@@ -288,6 +304,7 @@ export {
 } from "./contracts";
 export {
   buildDeliveryWebhookBody,
+  buildPointerWakeWebhookBody,
   makeOutboundWebhookSender,
   sendSignedWebhook,
   type OutboundWebhookSenderAdapter,
@@ -356,6 +373,7 @@ export {
   UNEXPECTED_EXCESS_PROPERTY_MESSAGE,
 } from "./redaction";
 export {
+  makeAgentConnectStoreLayer,
   makeArtefactObjectStoreLayer,
   makeArtefactObjectStoreService,
   makeArtefactUnitOfWorkLayer,
@@ -382,6 +400,7 @@ export {
   makeWorkspaceBootstrapService,
 } from "./rls";
 export {
+  makeContactBudgetLayer,
   createProcessLayer,
   createProcessRuntime,
   createRlsProcessLayer,
@@ -444,3 +463,8 @@ export {
   type WorkerProcessRuntime,
   type WorkerProcessServices,
 } from "./worker";
+
+export {
+  makeDomainVerificationLayer,
+  makeDomainVerificationFake,
+} from "./domain-verification";
