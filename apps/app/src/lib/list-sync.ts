@@ -109,6 +109,14 @@ export function createFilterListGuard<F>(
   };
 }
 
+export function pinFirstSelection(
+  selected: string | null,
+  firstRowId: string | undefined,
+): string | null {
+  if (selected !== null) return selected;
+  return firstRowId ?? null;
+}
+
 export interface FeedHistoryState<T> {
   readonly conversationId: string;
   readonly items: readonly T[];

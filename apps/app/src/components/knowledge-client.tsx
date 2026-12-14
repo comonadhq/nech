@@ -24,6 +24,7 @@ import type {
 } from "@nech/contracts";
 import { isRecord, formatUtcDateTime } from "../lib/shared";
 import { UUID_PATTERN } from "../lib/return-url";
+import { pinFirstSelection } from "../lib/list-sync";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import * as model from "../lib/m5-client-model";
 import {
@@ -442,7 +443,9 @@ function AnswerForm({
 }
 export function KnowledgePanel({ view, conversationId }: PanelProps) {
   const target = useSearchParams().get("knowledgeRequestId");
-  const [selected, select] = React.useState<string | null>(null);
+  const [selected, select] = React.useState<string | null>(() =>
+    !conversationId && target && UUID_PATTERN.test(target) ? target : null,
+  );
   React.useEffect(() => {
     select(
       !conversationId && target && UUID_PATTERN.test(target) ? target : null,
@@ -466,7 +469,13 @@ export function KnowledgePanel({ view, conversationId }: PanelProps) {
     },
     (r) => r.id,
   );
-  const id = selected ?? list.rows[0]?.id;
+  const pinnedId = pinFirstSelection(selected, list.rows[0]?.id);
+  React.useEffect(() => {
+    if (selected === null && pinnedId !== null) {
+      select(pinnedId);
+    }
+  }, [selected, pinnedId]);
+  const id = pinnedId ?? undefined;
   const path = base + "/" + id;
   const detail = useWorkspaceRead(
     id ? path : null,

@@ -5,6 +5,7 @@ import { Button, Badge, Tabs, TabsList, TabsTab, TabsPanel } from "@nech/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { UUID_PATTERN } from "../lib/return-url";
+import { pinFirstSelection } from "../lib/list-sync";
 import * as model from "../lib/m5-client-model";
 import {
   Check,
@@ -23,7 +24,9 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
   const router = useRouter();
   const queryId = useSearchParams().get("participantId");
   const base = "/api/workspaces/" + view.workspace.slug + "/participants";
-  const [selected, select] = React.useState<string | null>(null);
+  const [selected, select] = React.useState<string | null>(() =>
+    queryId && UUID_PATTERN.test(queryId) ? queryId : null,
+  );
   const [sources, setSources] = React.useState(false);
   const [text, setText] = React.useState("");
   const [filters, setFilters] = React.useState<readonly string[]>([]);
@@ -57,7 +60,16 @@ export function AgentsClient({ view }: { readonly view: WorkspaceShellView }) {
     },
     (item) => item.participantId,
   );
-  const participantId = selected ?? directory.rows[0]?.participantId;
+  const pinnedParticipantId = pinFirstSelection(
+    selected,
+    directory.rows[0]?.participantId,
+  );
+  React.useEffect(() => {
+    if (selected === null && pinnedParticipantId !== null) {
+      select(pinnedParticipantId);
+    }
+  }, [selected, pinnedParticipantId]);
+  const participantId = pinnedParticipantId ?? undefined;
   const detail = useWorkspaceRead(
     participantId ? base + "/" + participantId : null,
     model.parseGetParticipantResponse,

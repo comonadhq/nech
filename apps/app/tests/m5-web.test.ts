@@ -14,6 +14,7 @@ import {
   createLatestRequestGuard,
   emptyFeedHistory,
   mergePaginatedItems,
+  pinFirstSelection,
   reloadFeedHistoryPages,
   resolveCursorForFilter,
   resolveFeedHistoryCursor,
@@ -1882,4 +1883,14 @@ test("workspace read state clears cached data across path -> null -> path reopen
   expect(closed).toEqual({ activePath: null, result: null });
   const reopened = syncWorkspaceReadPath(closed, mePath);
   expect(reopened).toEqual({ activePath: mePath, result: null });
+});
+
+test("first auto-selected list row stays pinned when a newer row prepends on realtime refresh", () => {
+  let selected: string | null = null;
+  expect(pinFirstSelection(selected, undefined)).toBeNull();
+  selected = pinFirstSelection(selected, "req-1");
+  expect(selected).toBe("req-1");
+  expect(pinFirstSelection(selected, "req-0")).toBe("req-1");
+  selected = null;
+  expect(pinFirstSelection(selected, "req-9")).toBe("req-9");
 });
