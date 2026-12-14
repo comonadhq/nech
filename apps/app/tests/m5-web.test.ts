@@ -11,6 +11,7 @@ import {
 } from "../src/lib/mention-render";
 import {
   bindCursor,
+  createFeedHistoryController,
   createLatestRequestGuard,
   emptyFeedHistory,
   mergePaginatedItems,
@@ -18,6 +19,7 @@ import {
   reloadFeedHistoryPages,
   resolveCursorForFilter,
   resolveFeedHistoryCursor,
+  type FetchFeedHistoryPageResult,
 } from "../src/lib/list-sync";
 import { listWorkspaces } from "../src/lib/api-client";
 import { relayApiResult } from "../src/lib/route-helpers";
@@ -2075,4 +2077,74 @@ test("stored https source URL views tolerate U+FEFF while inputs keep strict whi
       sources: [{ kind: "url", url: "https://example.com/\uFEFFdoc" }],
     }),
   ).toBeUndefined();
+});
+
+test("feed history sync superseding loadOlder clears loading on both success and failure", async () => {
+  type Row = { readonly id: string; readonly seq: number };
+  const conv = "conv-loading";
+  const page2Gate = Promise.withResolvers<FetchFeedHistoryPageResult<Row>>();
+  let syncShouldFail = false;
+  let calls = 0;
+  const controller = createFeedHistoryController<Row>({
+    initialConversationId: conv,
+    fetchPage: async (_conv, before, _signal) => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          ok: true,
+          messages: [{ id: "m1", seq: 70 }],
+          nextBeforeSequence: "70",
+        };
+      }
+      if (before === "70") return page2Gate.promise;
+      if (syncShouldFail) return { ok: false, error: "Transient error" };
+      return {
+        ok: true,
+        messages: [{ id: "m1", seq: 70 }],
+        nextBeforeSequence: "70",
+      };
+    },
+    getKey: (row) => row.id,
+  });
+
+  await controller.loadOlder(conv, "71");
+  expect(controller.getState().loading).toBe(false);
+  expect(controller.getState().history.pagesLoaded).toBe(1);
+
+  const olderPromise = controller.loadOlder(conv, "71");
+  expect(controller.getState().loading).toBe(true);
+
+  await controller.sync(conv, "72");
+  expect(controller.getState().loading).toBe(false);
+
+  page2Gate.resolve({ ok: false, error: "Aborted" });
+  await olderPromise;
+  expect(controller.getState().loading).toBe(false);
+
+  const page2Gate2 = Promise.withResolvers<FetchFeedHistoryPageResult<Row>>();
+  syncShouldFail = true;
+  const controller2 = createFeedHistoryController<Row>({
+    initialConversationId: conv,
+    fetchPage: async (_conv, before) => {
+      if (before === "71") {
+        return {
+          ok: true,
+          messages: [{ id: "m1", seq: 70 }],
+          nextBeforeSequence: "70",
+        };
+      }
+      if (before === "70") return page2Gate2.promise;
+      return { ok: false, error: "Sync failed" };
+    },
+    getKey: (row) => row.id,
+  });
+  await controller2.loadOlder(conv, "71");
+  const older2 = controller2.loadOlder(conv, "71");
+  expect(controller2.getState().loading).toBe(true);
+  await controller2.sync(conv, "72");
+  expect(controller2.getState().loading).toBe(false);
+  expect(controller2.getState().error).toBe("Sync failed");
+  page2Gate2.resolve({ ok: false, error: "Aborted" });
+  await older2;
+  expect(controller2.getState().loading).toBe(false);
 });

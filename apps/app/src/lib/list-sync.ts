@@ -203,3 +203,157 @@ export async function reloadFeedHistoryPages<T>(options: {
     },
   };
 }
+
+export interface FeedHistoryPageResult<T> {
+  readonly ok: true;
+  readonly messages: readonly T[];
+  readonly nextBeforeSequence: MaybeCursor;
+}
+
+export type FetchFeedHistoryPageResult<T> =
+  FeedHistoryPageResult<T> | { readonly ok: false; readonly error: string };
+
+export interface FeedHistoryViewState<T> {
+  readonly history: FeedHistoryState<T>;
+  readonly loading: boolean;
+  readonly error: string;
+}
+
+export interface FeedHistoryController<T> {
+  readonly getState: () => FeedHistoryViewState<T>;
+  readonly reset: (conversationId: string) => void;
+  readonly cancel: () => void;
+  readonly sync: (
+    conversationId: string,
+    headNextBeforeSequence: MaybeCursor,
+  ) => Promise<void>;
+  readonly loadOlder: (
+    conversationId: string,
+    headNextBeforeSequence: MaybeCursor,
+  ) => Promise<void>;
+}
+
+export function createFeedHistoryController<T>(options: {
+  readonly initialConversationId: string;
+  readonly fetchPage: (
+    conversationId: string,
+    beforeSequence: string,
+    signal: AbortSignal,
+  ) => Promise<FetchFeedHistoryPageResult<T>>;
+  readonly getKey: (item: T) => string;
+  readonly onChange?: (state: FeedHistoryViewState<T>) => void;
+}): FeedHistoryController<T> {
+  const guard = createLatestRequestGuard();
+  let state: FeedHistoryViewState<T> = {
+    history: emptyFeedHistory<T>(options.initialConversationId),
+    loading: false,
+    error: "",
+  };
+
+  function setState(next: FeedHistoryViewState<T>): void {
+    state = next;
+    options.onChange?.(state);
+  }
+
+  return {
+    getState: () => state,
+    cancel: () => guard.cancel(),
+    reset: (conversationId: string) => {
+      guard.cancel();
+      setState({
+        history: emptyFeedHistory<T>(conversationId),
+        loading: false,
+        error: "",
+      });
+    },
+    sync: async (
+      conversationId: string,
+      headNextBeforeSequence: MaybeCursor,
+    ) => {
+      const current = state.history;
+      if (
+        !conversationId ||
+        current.conversationId !== conversationId ||
+        current.pagesLoaded <= 0
+      ) {
+        return;
+      }
+      const ticket = guard.begin();
+      try {
+        const synced = await reloadFeedHistoryPages({
+          conversationId,
+          headNextBeforeSequence,
+          pagesLoaded: current.pagesLoaded,
+          fetchPage: (beforeSequence) =>
+            options.fetchPage(conversationId, beforeSequence, ticket.signal),
+          getKey: options.getKey,
+        });
+        if (!ticket.isLatest()) return;
+        if (!synced.ok) {
+          setState({ ...state, loading: false, error: synced.error });
+          return;
+        }
+        setState({
+          history: synced.history,
+          loading: false,
+          error: "",
+        });
+      } finally {
+        if (ticket.isLatest() && state.loading) {
+          setState({ ...state, loading: false });
+        }
+      }
+    },
+    loadOlder: async (
+      conversationId: string,
+      headNextBeforeSequence: MaybeCursor,
+    ) => {
+      const cursor = resolveFeedHistoryCursor(
+        state.history,
+        conversationId,
+        headNextBeforeSequence,
+      );
+      if (!cursor || !conversationId) return;
+      const ticket = guard.begin();
+      setState({ ...state, loading: true, error: "" });
+      try {
+        const page = await options.fetchPage(
+          conversationId,
+          cursor,
+          ticket.signal,
+        );
+        if (!ticket.isLatest()) return;
+        if (!page.ok) {
+          setState({ ...state, loading: false, error: page.error });
+          return;
+        }
+        const priorItems =
+          state.history.conversationId === conversationId
+            ? state.history.items
+            : [];
+        const priorPages =
+          state.history.conversationId === conversationId
+            ? state.history.pagesLoaded
+            : 0;
+        setState({
+          history: {
+            conversationId,
+            items: mergePaginatedItems(
+              page.messages,
+              priorItems,
+              options.getKey,
+            ),
+            nextCursor: bindCursor(conversationId, page.nextBeforeSequence),
+            pagesLoaded: priorPages + 1,
+          },
+          loading: false,
+          error: "",
+        });
+      } finally {
+        if (ticket.isLatest() && state.loading) {
+          setState({ ...state, loading: false });
+        }
+      }
+    },
+  };
+}

@@ -35,13 +35,11 @@ import {
   type MessageTextSegments,
 } from "../lib/mention-render";
 import {
-  bindCursor,
-  createLatestRequestGuard,
+  createFeedHistoryController,
   emptyFeedHistory,
   mergePaginatedItems,
-  reloadFeedHistoryPages,
   resolveFeedHistoryCursor,
-  type FeedHistoryState,
+  type FeedHistoryViewState,
 } from "../lib/list-sync";
 import { parseListMessagesResponse } from "../lib/m5-client-model";
 import {
@@ -767,12 +765,6 @@ export function MessageFeed({
   onMutated,
 }: MessageFeedProps): React.JSX.Element {
   const conversation = view.messages[0]?.conversationId ?? "";
-  const [guard] = React.useState(createLatestRequestGuard);
-  const [history, setHistory] = React.useState<
-    FeedHistoryState<WebConversationMessage>
-  >(() => emptyFeedHistory(conversation));
-  const historyRef = React.useRef(history);
-  historyRef.current = history;
   const headCursorRef = React.useRef<string | null>(view.nextBeforeSequence);
   headCursorRef.current = view.nextBeforeSequence;
   const refreshTickRef = React.useRef<number>(refreshTick ?? 0);
@@ -784,8 +776,6 @@ export function MessageFeed({
     headCursor: view.nextBeforeSequence,
     refreshTick: refreshTick ?? 0,
   });
-  const [error, setError] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
 
   const fetchHistoryPage = React.useCallback(
     async (
@@ -831,46 +821,38 @@ export function MessageFeed({
     },
     [workspaceSlug],
   );
+  const fetchHistoryPageRef = React.useRef(fetchHistoryPage);
+  fetchHistoryPageRef.current = fetchHistoryPage;
 
-  const syncLoadedHistory = React.useCallback(
-    async (
-      targetConversation: string,
-      headNextBeforeSequence: string | null,
-      pagesLoaded: number,
-    ): Promise<void> => {
-      if (!targetConversation || pagesLoaded <= 0) return;
-      const ticket = guard.begin();
-      const synced = await reloadFeedHistoryPages({
-        conversationId: targetConversation,
-        headNextBeforeSequence,
-        pagesLoaded,
-        fetchPage: (beforeSequence) =>
-          fetchHistoryPage(targetConversation, beforeSequence, ticket.signal),
-        getKey: (item) => item.id,
-      });
-      if (!ticket.isLatest()) return;
-      if (!synced.ok) {
-        setError(synced.error);
-        return;
-      }
-      setError("");
-      setHistory(synced.history);
-    },
-    [fetchHistoryPage, guard],
+  const [feedState, setFeedState] = React.useState<
+    FeedHistoryViewState<WebConversationMessage>
+  >(() => ({
+    history: emptyFeedHistory<WebConversationMessage>(conversation),
+    loading: false,
+    error: "",
+  }));
+  const [controller] = React.useState(() =>
+    createFeedHistoryController<WebConversationMessage>({
+      initialConversationId: conversation,
+      fetchPage: (targetConversation, beforeSequence, signal) =>
+        fetchHistoryPageRef.current(targetConversation, beforeSequence, signal),
+      getKey: (item) => item.id,
+      onChange: setFeedState,
+    }),
   );
 
+  const mountedConversationRef = React.useRef(conversation);
   React.useEffect(() => {
-    const reset = emptyFeedHistory<WebConversationMessage>(conversation);
-    historyRef.current = reset;
-    setHistory(reset);
-    setError("");
-    setLoading(false);
-    lastRefreshRef.current = {
-      headCursor: headCursorRef.current,
-      refreshTick: refreshTickRef.current,
-    };
-    return () => guard.cancel();
-  }, [guard, conversation]);
+    if (mountedConversationRef.current !== conversation) {
+      mountedConversationRef.current = conversation;
+      controller.reset(conversation);
+      lastRefreshRef.current = {
+        headCursor: headCursorRef.current,
+        refreshTick: refreshTickRef.current,
+      };
+    }
+    return () => controller.cancel();
+  }, [controller, conversation]);
 
   React.useEffect(() => {
     const nextTick = refreshTick ?? 0;
@@ -885,26 +867,12 @@ export function MessageFeed({
     ) {
       return;
     }
-    const current = historyRef.current;
-    if (current.conversationId === conversation && current.pagesLoaded > 0) {
-      void syncLoadedHistory(
-        conversation,
-        view.nextBeforeSequence,
-        current.pagesLoaded,
-      );
-    }
-  }, [conversation, view.nextBeforeSequence, refreshTick, syncLoadedHistory]);
+    void controller.sync(conversation, view.nextBeforeSequence);
+  }, [controller, conversation, view.nextBeforeSequence, refreshTick]);
 
   const refreshLoadedHistory = React.useCallback(async () => {
-    const current = historyRef.current;
-    if (current.conversationId === conversation && current.pagesLoaded > 0) {
-      await syncLoadedHistory(
-        conversation,
-        headCursorRef.current,
-        current.pagesLoaded,
-      );
-    }
-  }, [conversation, syncLoadedHistory]);
+    await controller.sync(conversation, headCursorRef.current);
+  }, [controller, conversation]);
 
   const handleMutated = React.useCallback(async () => {
     await onMutated();
@@ -917,6 +885,7 @@ export function MessageFeed({
     void refreshLoadedHistory();
   });
 
+  const { history, loading, error } = feedState;
   const older = history.conversationId === conversation ? history.items : [];
   const cursor = resolveFeedHistoryCursor(
     history,
@@ -924,36 +893,7 @@ export function MessageFeed({
     view.nextBeforeSequence,
   );
   async function loadOlder() {
-    if (!cursor || !conversation) return;
-    const ticket = guard.begin();
-    setLoading(true);
-    setError("");
-    try {
-      const page = await fetchHistoryPage(conversation, cursor, ticket.signal);
-      if (!ticket.isLatest()) return;
-      if (!page.ok) {
-        setError(page.error);
-        return;
-      }
-      setHistory((current) => {
-        const priorItems =
-          current.conversationId === conversation ? current.items : [];
-        const priorPages =
-          current.conversationId === conversation ? current.pagesLoaded : 0;
-        return {
-          conversationId: conversation,
-          items: mergePaginatedItems(
-            page.messages,
-            priorItems,
-            (item) => item.id,
-          ),
-          nextCursor: bindCursor(conversation, page.nextBeforeSequence),
-          pagesLoaded: priorPages + 1,
-        };
-      });
-    } finally {
-      if (ticket.isLatest()) setLoading(false);
-    }
+    await controller.loadOlder(conversation, view.nextBeforeSequence);
   }
   if (view.messages.length === 0) {
     return (
