@@ -830,4 +830,139 @@ describe("InternalAiPort deterministic offline evals and fail-open contract", ()
       expect(out.output[0]?.verdict).toBe(c.expectedVerdict);
     }
   });
+
+  test("collapses repeated and non-breaking spaces before polarity and subject matching in both line orders", async () => {
+    const m1 = must(parseMessageId(randomUUID()));
+    const variants = [
+      "No longer support",
+      "No  longer support",
+      "No\u00A0longer support",
+      "Do  not deploy",
+      "Must\u00A0not deploy",
+    ];
+    const seedPairs: readonly {
+      readonly seed: string;
+      readonly cand: string;
+      readonly expected: "duplicates" | "contradicts";
+    }[] = [
+      {
+        seed: "No longer support",
+        cand: "No  longer support",
+        expected: "duplicates",
+      },
+      {
+        seed: "No longer support",
+        cand: "No\u00A0longer support",
+        expected: "duplicates",
+      },
+      {
+        seed: "Always support",
+        cand: "No  longer support",
+        expected: "contradicts",
+      },
+      {
+        seed: "Always support",
+        cand: "No\u00A0longer support",
+        expected: "contradicts",
+      },
+      {
+        seed: "Do not deploy",
+        cand: "Do  not deploy",
+        expected: "duplicates",
+      },
+      {
+        seed: "Must not deploy",
+        cand: "Must\u00A0not deploy",
+        expected: "duplicates",
+      },
+    ];
+
+    for (const pair of seedPairs) {
+      const memId = must(parseMemoryId(randomUUID()));
+      const out = await Effect.runPromise(
+        Effect.gen(function* () {
+          const ai = yield* InternalAiPort;
+          return yield* ai.detectMemoryConflicts({
+            candidates: [
+              {
+                kind: "instruction",
+                content: {
+                  title: pair.cand,
+                  summary: null,
+                  body: pair.cand,
+                  tags: [],
+                  knowledgeDomains: [],
+                },
+                sourceMessageIds: [m1],
+                confidence: 0.9,
+              },
+            ],
+            neighbours: {
+              _tag: "Found",
+              rows: [
+                {
+                  memoryId: memId,
+                  kind: "instruction",
+                  version: 1,
+                  content: {
+                    title: pair.seed,
+                    summary: null,
+                    body: pair.seed,
+                    tags: [],
+                    knowledgeDomains: [],
+                  },
+                },
+              ],
+            },
+          });
+        }).pipe(Effect.provide(makeOfflinePortLayer())),
+      );
+      expect(out._tag).toBe("Completed");
+      expect(out.output).toHaveLength(1);
+      expect(out.output[0]?.verdict).toBe(pair.expected);
+    }
+
+    for (const text of [
+      "Instruction: No longer support\nInstruction: No  longer support\nInstruction: No\u00A0longer support",
+      "Instruction: No\u00A0longer support\nInstruction: No  longer support\nInstruction: No longer support",
+    ]) {
+      const out = await Effect.runPromise(
+        Effect.gen(function* () {
+          const ai = yield* InternalAiPort;
+          return yield* ai.extractMemoryCandidates({
+            scope: "conversation",
+            messages: [
+              {
+                id: m1,
+                authorKind: "human",
+                postedAt: "2026-12-15T12:00:00.000Z",
+                text,
+              },
+            ],
+          });
+        }).pipe(Effect.provide(makeOfflinePortLayer())),
+      );
+      expect(out._tag).toBe("Completed");
+      expect(out.output).toHaveLength(1);
+    }
+
+    const multiSpaceOut = await Effect.runPromise(
+      Effect.gen(function* () {
+        const ai = yield* InternalAiPort;
+        return yield* ai.extractMemoryCandidates({
+          scope: "conversation",
+          messages: [
+            {
+              id: m1,
+              authorKind: "human",
+              postedAt: "2026-12-15T12:00:00.000Z",
+              text: `${variants[3]}\n${variants[4]}`,
+            },
+          ],
+        });
+      }).pipe(Effect.provide(makeOfflinePortLayer())),
+    );
+    expect(multiSpaceOut._tag).toBe("Completed");
+    expect(multiSpaceOut.output).toHaveLength(2);
+  });
 });

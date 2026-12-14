@@ -364,14 +364,14 @@ const STATEMENT_PREFIX_RULES: readonly {
   readonly kind: MemoryKind;
   readonly confidence: number;
 }[] = [
-  { pattern: /^we decided\s+(.+)$/i, kind: "decision", confidence: 0.85 },
-  { pattern: /^we will\s+(.+)$/i, kind: "decision", confidence: 0.85 },
+  { pattern: /^we\s+decided\s+(.+)$/i, kind: "decision", confidence: 0.85 },
+  { pattern: /^we\s+will\s+(.+)$/i, kind: "decision", confidence: 0.85 },
   { pattern: /^prefer\s+(.+)$/i, kind: "preference", confidence: 0.85 },
   { pattern: /^always\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
   { pattern: /^never\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
-  { pattern: /^must not\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
+  { pattern: /^must\s+not\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
   { pattern: /^must\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
-  { pattern: /^do not\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
+  { pattern: /^do\s+not\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
   { pattern: /^don't\s+(.+)$/i, kind: "instruction", confidence: 0.85 },
 ];
 
@@ -435,11 +435,15 @@ const SUBJECT_STOPWORDS_PATTERN =
 const NUMBER_TOKEN_PATTERN =
   /(?<![\p{L}\p{M}\p{N}_])\d+(?:\.\d+)?(?![\p{L}\p{M}\p{N}_])/gu;
 
+function normalizeOfflineTitle(title: string): string {
+  return normalizeMemorySearchKey(title).replace(/\s+/g, " ").trim();
+}
+
 function analyzeConflictTitle(title: string): {
   readonly polarity: "negative" | "positive";
   readonly subject: string;
 } {
-  const normalized = normalizeMemorySearchKey(title.trim());
+  const normalized = normalizeOfflineTitle(title);
   const polarity = NEGATIVE_POLARITY_PATTERN.test(normalized)
     ? "negative"
     : "positive";
@@ -518,9 +522,7 @@ function runOfflineExtraction(input: ExtractCandidatesPromptInput): {
       if (candidates.length >= input.maxCandidates) break;
       const extracted = extractLineCandidate(rawLine);
       if (extracted === null) continue;
-      const dedupeKey = normalizeMemorySearchKey(extracted.title)
-        .replace(/\s+/g, " ")
-        .trim();
+      const dedupeKey = normalizeOfflineTitle(extracted.title);
       if (seenKeys.has(dedupeKey)) continue;
       seenKeys.add(dedupeKey);
       candidates.push({

@@ -3055,4 +3055,90 @@ describe("apps/api B15 Memory doors, human doors, write scopes, search filters, 
     const firstRec = isRecord(records[0]) ? records[0] : null;
     expect(firstRec?.replacesMemoryId).toBe(seedId);
   });
+
+  test("treats repeated and non-breaking spaces in multi-word negation identically across both line orders", async () => {
+    const chRes = await app.fetch(
+      new Request("http://localhost/v1/channels", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          slug: `ws-neg-${randomUUID().slice(0, 6)}`,
+          name: "Whitespace Negation Parity",
+          kind: "private_channel",
+          memberParticipantIds: [],
+        }),
+      }),
+    );
+    expect(chRes.status).toBe(201);
+    const chBody = await chRes.json();
+    const convId = isRecord(chBody) ? String(chBody.conversationId) : "";
+
+    const seedRes = await app.fetch(
+      new Request("http://localhost/v1/memories", {
+        method: "POST",
+        headers: headers(ownerJwt),
+        body: JSON.stringify({
+          scope: "conversation",
+          conversationId: convId,
+          kind: "instruction",
+          requestedStatus: "active",
+          title: "No longer support",
+          summary: null,
+          body: "No longer support",
+          tags: [],
+          knowledgeDomains: [],
+          sources: [],
+          idempotencyKey: `ws-neg-seed-${randomUUID()}`,
+        }),
+      }),
+    );
+    expect(seedRes.status).toBe(201);
+
+    const payloads = [
+      "Instruction: No  longer support",
+      "Instruction: No\u00A0longer support",
+      "Instruction: No longer support\nInstruction: No  longer support",
+      "Instruction: No  longer support\nInstruction: No longer support",
+      "Instruction: No\u00A0longer support\nInstruction: No longer support",
+    ];
+
+    for (const [idx, text] of payloads.entries()) {
+      const msgRes = await app.fetch(
+        new Request("http://localhost/v1/messages", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            idempotencyKey: `ws-neg-msg-${idx}-${randomUUID()}`,
+            blocks: [{ type: "text", text }],
+          }),
+        }),
+      );
+      expect(msgRes.status).toBe(201);
+      const msgBody = await msgRes.json();
+      const msgId = isRecord(msgBody) ? String(msgBody.id) : "";
+
+      const extractRes = await app.fetch(
+        new Request("http://localhost/v1/memories/extract", {
+          method: "POST",
+          headers: headers(ownerJwt),
+          body: JSON.stringify({
+            conversationId: convId,
+            scope: "conversation",
+            messageIds: [msgId],
+            idempotencyKey: `ws-neg-ext-${idx}-${randomUUID()}`,
+          }),
+        }),
+      );
+      expect(extractRes.status).toBe(201);
+      const extractBody = await extractRes.json();
+      const records =
+        isRecord(extractBody) && Array.isArray(extractBody.records)
+          ? extractBody.records
+          : [];
+      expect(records).toHaveLength(1);
+      const firstRec = isRecord(records[0]) ? records[0] : null;
+      expect(firstRec?.replacesMemoryId).toBeNull();
+    }
+  });
 });
