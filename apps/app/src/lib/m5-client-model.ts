@@ -413,17 +413,23 @@ type KnowledgeSource = KnowledgeAnswer["sources"][number];
 type MemorySourceInput = NonNullable<
   Dto.CreateMemoryInputDto["sources"]
 >[number];
-const sourceUrl: Guard<string> = (value): value is string => {
+const storedSourceUrl: Guard<string> = (value): value is string => {
   if (
     !string(value) ||
     value.length > 2048 ||
-    !/^https:\/\/\S+$/i.test(value) ||
+    !/^https:\/\//i.test(value) ||
     !URL.canParse(value)
   )
     return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
   const url = new URL(value);
-  return !url.username && !url.password;
+  return url.protocol === "https:" && !url.username && !url.password;
 };
+const sourceUrl: Guard<string> = (value): value is string =>
+  !/\s/.test(String(value)) && storedSourceUrl(value);
 const messageRef = exact<Extract<MemorySourceInput, { kind: "message" }>>({
   kind: oneOf("message"),
   messageId: id,
@@ -450,7 +456,7 @@ const redacted = exact<Extract<Dto.MemorySourceViewDto, { redacted: true }>>({
 const urlView = exact<Extract<Dto.MemorySourceViewDto, { kind: "url" }>>({
   ...visible,
   kind: oneOf("url"),
-  url: sourceUrl,
+  url: storedSourceUrl,
   verified: oneOf(false),
 });
 const messageViewFields = {

@@ -2046,3 +2046,33 @@ test("ambiguous memory write retains its original key and expected version acros
   expect(fresh.idempotencyKey).toBe("k-ambiguous-3");
   expect(fresh.fields.expectedVersion).toBe(2);
 });
+
+test("stored https source URL views tolerate U+FEFF while inputs keep strict whitespace rejection", () => {
+  const detail = m5.parseGetMemoryResponse({
+    record: memory,
+    latestSources: [
+      {
+        index: 0,
+        kind: "url",
+        redacted: false,
+        verified: false,
+        url: "https://example.com/\uFEFFdoc",
+      },
+    ],
+    openConflict: null,
+  });
+  expect(detail?.latestSources).toHaveLength(1);
+  expect(
+    m5.parseMemoryActionBody({
+      action: "update",
+      expectedVersion: 1,
+      idempotencyKey: "k-feff-1",
+      title: "Policy",
+      summary: null,
+      body: "Body",
+      tags: [],
+      knowledgeDomains: [],
+      sources: [{ kind: "url", url: "https://example.com/\uFEFFdoc" }],
+    }),
+  ).toBeUndefined();
+});
