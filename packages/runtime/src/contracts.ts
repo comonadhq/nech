@@ -1,4 +1,16 @@
 import {
+  RequestApprovalInputSchema,
+  RequestApprovalResponseSchema,
+  GetApprovalInputSchema,
+  GetApprovalResponseSchema,
+  ListApprovalsInputSchema,
+  ListApprovalsResponseSchema,
+  ConsumeApprovalInputSchema,
+  ConsumeApprovalResponseSchema,
+  CancelApprovalInputSchema,
+  CancelApprovalResponseSchema,
+  DecideApprovalInputSchema,
+  DecideApprovalResponseSchema,
   SetPolicyInputSchema,
   SetPolicyResponseSchema,
   ListPoliciesInputSchema,
@@ -1007,6 +1019,42 @@ export const setConnectLimitsContract = createContractBridge(
   ConnectLimitsSchema,
   { input: "SetConnectLimitsInput", output: "SetConnectLimitsResponse" },
 );
+export const requestApprovalContract = createContractBridge(
+  "approvals.request",
+  RequestApprovalInputSchema,
+  RequestApprovalResponseSchema,
+  { input: "RequestApprovalInput", output: "RequestApprovalResponse" },
+);
+export const getApprovalContract = createContractBridge(
+  "approvals.get",
+  GetApprovalInputSchema,
+  GetApprovalResponseSchema,
+  { input: "GetApprovalInput", output: "GetApprovalResponse" },
+);
+export const listApprovalsContract = createContractBridge(
+  "approvals.list",
+  ListApprovalsInputSchema,
+  ListApprovalsResponseSchema,
+  { input: "ListApprovalsInput", output: "ListApprovalsResponse" },
+);
+export const consumeApprovalContract = createContractBridge(
+  "approvals.consume",
+  ConsumeApprovalInputSchema,
+  ConsumeApprovalResponseSchema,
+  { input: "ConsumeApprovalInput", output: "ConsumeApprovalResponse" },
+);
+export const cancelApprovalContract = createContractBridge(
+  "approvals.cancel",
+  CancelApprovalInputSchema,
+  CancelApprovalResponseSchema,
+  { input: "CancelApprovalInput", output: "CancelApprovalResponse" },
+);
+export const decideApprovalContract = createContractBridge(
+  "approvals.decide",
+  DecideApprovalInputSchema,
+  DecideApprovalResponseSchema,
+  { input: "DecideApprovalInput", output: "DecideApprovalResponse" },
+);
 export const setPolicyContract = createContractBridge(
   "policies.set",
   SetPolicyInputSchema,
@@ -1038,6 +1086,12 @@ export const releaseHeldWakeContract = createContractBridge(
   { input: "ReleaseHeldWakeInput", output: "ReleaseHeldWakeResponse" },
 );
 const namedContracts = [
+  ["RequestApproval", requestApprovalContract],
+  ["GetApproval", getApprovalContract],
+  ["ListApprovals", listApprovalsContract],
+  ["ConsumeApproval", consumeApprovalContract],
+  ["CancelApproval", cancelApprovalContract],
+  ["DecideApproval", decideApprovalContract],
   ["SetPolicy", setPolicyContract],
   ["ListPolicies", listPoliciesContract],
   ["GetEffectivePolicy", getEffectivePolicyContract],
@@ -5792,6 +5846,8 @@ export function renderContractsGeneratedSource(): string {
     '  "HUMAN_CONFIRMATION_REQUIRED",',
     '  "PAYLOAD_TOO_LARGE",',
     '  "POLICY_BUDGET_EXCEEDED",',
+    '  "APPROVAL_STALE",',
+    '  "APPROVAL_UNAVAILABLE",',
     '  "CONFLICT",',
     '  "INVALID_TRANSITION",',
     '  "REQUEST_EXPIRED",',

@@ -7,6 +7,7 @@ import type {
   HandoffExportWorkerPrincipal,
   HandoffId,
   ParticipantPrincipal,
+  ApprovalExpiryWorkerPrincipal,
   HeldWakeWorkerPrincipal,
   KnowledgeExpiryWorkerPrincipal,
   RequestSweepWorkerPrincipal,
@@ -289,8 +290,9 @@ export const workerPrincipalDiscriminatesExportFromScan: AssertNotAssignable<
   HandoffExportWorkerPrincipal
 > = true;
 
-export type WorkerPrincipalCoversAllSixTasks = AssertAssignable<
+export type WorkerPrincipalCoversAllSevenTasks = AssertAssignable<
   WorkerPrincipal,
+  | ApprovalExpiryWorkerPrincipal
   | HeldWakeWorkerPrincipal
   | KnowledgeExpiryWorkerPrincipal
   | DeliveryWorkerPrincipal

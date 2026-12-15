@@ -688,3 +688,18 @@ export {
   type DueHeldWake,
   listDueHeldWakes,
 } from "./governance";
+export {
+  type ApprovalDbFailure,
+  type ApprovalExpiryOutcome,
+  type DueApproval,
+  withApprovalTransaction,
+  requestApprovalInTx,
+  decideApprovalInTx,
+  consumeApprovalInTx,
+  cancelApprovalInTx,
+  getApprovalInTx,
+  listApprovalsInTx,
+  expireApprovalInTx,
+  createPgApprovalLookupStore,
+  listDueApprovals,
+} from "./approvals";

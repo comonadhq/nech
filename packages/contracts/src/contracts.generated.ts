@@ -60,6 +60,125 @@ export interface PolicyLayerRulesDto {
   readonly wakeRatePerMinute?: number | null;
 }
 
+export interface RequestApprovalInputDto {
+  readonly action: string;
+  readonly artefactSha256?: string;
+  readonly artefactVersionId?: string;
+  readonly consequences: string;
+  readonly conversationId: string;
+  readonly expiresInSeconds?: number;
+  readonly handoffId?: string;
+  readonly idempotencyKey: string;
+  readonly parameters: Readonly<Record<string, unknown>>;
+  readonly reason: string;
+  readonly requestId?: string;
+  readonly requiredApproverParticipantId: string;
+}
+
+export interface RequestApprovalResponseDto {
+  readonly approvalId: string;
+  readonly expiresAt: string;
+  readonly messageId: string;
+  readonly parametersSha256: string;
+  readonly replayed: boolean;
+  readonly status: "pending" | "clarification_requested" | "approved" | "declined" | "expired" | "consumed" | "cancelled";
+}
+
+export interface GetApprovalInputDto {
+  readonly approvalId: string;
+}
+
+export interface GetApprovalResponseDto {
+  readonly action: string;
+  readonly approvalId: string;
+  readonly artefactSha256: string | null;
+  readonly artefactVersionId: string | null;
+  readonly consequences: string;
+  readonly consumedAt: string | null;
+  readonly conversationId: string;
+  readonly createdAt: string;
+  readonly decidedAt: string | null;
+  readonly expiresAt: string;
+  readonly handoffId: string | null;
+  readonly parameters: Readonly<Record<string, unknown>>;
+  readonly parametersSha256: string;
+  readonly reason: string;
+  readonly requestId: string | null;
+  readonly requesterParticipantId: string;
+  readonly requiredApproverParticipantId: string;
+  readonly status: "pending" | "clarification_requested" | "approved" | "declined" | "expired" | "consumed" | "cancelled";
+  readonly terminalAt: string | null;
+}
+
+export interface ListApprovalsInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly status?: "pending" | "clarification_requested" | "approved" | "declined" | "expired" | "consumed" | "cancelled";
+}
+
+export interface ListApprovalsResponseDto {
+  readonly items: readonly ({
+    readonly action: string;
+    readonly approvalId: string;
+    readonly artefactSha256: string | null;
+    readonly artefactVersionId: string | null;
+    readonly consequences: string;
+    readonly consumedAt: string | null;
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly decidedAt: string | null;
+    readonly expiresAt: string;
+    readonly handoffId: string | null;
+    readonly parameters: Readonly<Record<string, unknown>>;
+    readonly parametersSha256: string;
+    readonly reason: string;
+    readonly requestId: string | null;
+    readonly requesterParticipantId: string;
+    readonly requiredApproverParticipantId: string;
+    readonly status: "pending" | "clarification_requested" | "approved" | "declined" | "expired" | "consumed" | "cancelled";
+    readonly terminalAt: string | null;
+  })[];
+  readonly nextCursor: string | null;
+}
+
+export interface ConsumeApprovalInputDto {
+  readonly action: string;
+  readonly approvalId: string;
+  readonly artefactSha256?: string;
+  readonly artefactVersionId?: string;
+  readonly idempotencyKey: string;
+  readonly parameters: Readonly<Record<string, unknown>>;
+}
+
+export interface ConsumeApprovalResponseDto {
+  readonly approvalId: string;
+  readonly status: "consumed";
+}
+
+export interface CancelApprovalInputDto {
+  readonly approvalId: string;
+}
+
+export interface CancelApprovalResponseDto {
+  readonly approvalId: string;
+  readonly status: "cancelled";
+}
+
+export interface DecideApprovalInputDto {
+  readonly approvalId: string;
+  readonly decision: "approve" | "decline" | "request_clarification";
+  readonly idempotencyKey: string;
+  readonly note?: string;
+}
+
+export interface DecideApprovalResponseDto {
+  readonly approvalId: string;
+  readonly messageId: string;
+  readonly replayed: boolean;
+  readonly status: "pending" | "clarification_requested" | "approved" | "declined" | "expired" | "consumed" | "cancelled";
+}
+
 export interface SetPolicyInputDto {
   readonly expectedVersion: number;
   readonly rules: {
@@ -5826,6 +5945,8 @@ export const API_ERROR_CODES = [
   "HUMAN_CONFIRMATION_REQUIRED",
   "PAYLOAD_TOO_LARGE",
   "POLICY_BUDGET_EXCEEDED",
+  "APPROVAL_STALE",
+  "APPROVAL_UNAVAILABLE",
   "CONFLICT",
   "INVALID_TRANSITION",
   "REQUEST_EXPIRED",

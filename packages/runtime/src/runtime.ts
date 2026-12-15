@@ -1,4 +1,13 @@
 import {
+  ApprovalStore,
+  type ApprovalFailure,
+  type ApprovalMessage,
+  requestApproval,
+  getApproval,
+  listApprovals,
+  consumeApproval,
+  cancelApproval,
+  decideApproval,
   GovernanceStore,
   type GovernanceFailure,
   setPolicy,
@@ -7,7 +16,7 @@ import {
   listHeldWakes,
   releaseHeldWake,
 } from "@nech/application";
-import { makeGovernanceStoreLayer } from "./rls";
+import { makeApprovalStoreLayer, makeGovernanceStoreLayer } from "./rls";
 import {
   AgentConnectStore,
   Invitations,
@@ -209,6 +218,12 @@ import {
   decodeAdminCancelRequestInput,
   decodeAdminRevokeArtefactInput,
   decodeAdminUpdateParticipantProfileInput,
+  requestApprovalContract,
+  getApprovalContract,
+  listApprovalsContract,
+  consumeApprovalContract,
+  cancelApprovalContract,
+  decideApprovalContract,
   setPolicyContract,
   listPoliciesContract,
   getEffectivePolicyContract,
@@ -460,6 +475,7 @@ class PublicConnect extends Context.Service<
   PublicConnectMethods
 >()("@nech/runtime/PublicConnect") {}
 export type ProcessRuntimeServices =
+  | ApprovalStore
   | GovernanceStore
   | PublicConnect
   | Invitations
@@ -686,6 +702,16 @@ export function makeContactBudgetLayer(
 }
 const unavailableConnect = () =>
   Effect.fail(new StorageUnavailable({ reason: "agent connect unavailable" }));
+const unavailableApproval = () =>
+  Effect.fail(new StorageUnavailable({ reason: "approval store unavailable" }));
+const unavailableApprovalStore = Layer.succeed(ApprovalStore, {
+  request: unavailableApproval,
+  get: unavailableApproval,
+  list: unavailableApproval,
+  consume: unavailableApproval,
+  cancel: unavailableApproval,
+  decide: unavailableApproval,
+});
 const unavailableGovernance = () =>
   Effect.fail(new StorageUnavailable({ reason: "governance unavailable" }));
 const unavailableGovernanceStore = Layer.succeed(GovernanceStore, {
@@ -766,6 +792,7 @@ export function createProcessLayer(
     redeemInvitation: publicUnavailable,
   },
   governanceStore: Layer.Layer<GovernanceStore> = unavailableGovernanceStore,
+  approvalStore: Layer.Layer<ApprovalStore> = unavailableApprovalStore,
 ): Layer.Layer<ProcessRuntimeServices> {
   const connectServices = Layer.provide(
     Layer.mergeAll(
@@ -827,6 +854,7 @@ export function createProcessLayer(
     contactBudgetLayer,
     connectServices,
     governanceStore,
+    approvalStore,
     Layer.succeed(PublicConnect, publicMethods),
     connectionServices,
     oauthServices,
@@ -874,6 +902,7 @@ export function createRlsProcessLayer(
       redeemInvitation: (input) => redeemInvitation(rlsDb, input),
     },
     makeGovernanceStoreLayer(rlsDb),
+    makeApprovalStoreLayer(rlsDb),
   );
 }
 
@@ -900,6 +929,30 @@ type TenantOperation<
   Result<Parameters<C["encodeOutput"]>[0], E | OutputEncodingFailure>
 >;
 export interface NechProcessRuntime extends PublicConnectMethods {
+  readonly runRequestApproval: TenantOperation<
+    typeof requestApprovalContract,
+    ApprovalFailure
+  >;
+  readonly runGetApproval: TenantOperation<
+    typeof getApprovalContract,
+    ApprovalFailure
+  >;
+  readonly runListApprovals: TenantOperation<
+    typeof listApprovalsContract,
+    ApprovalFailure
+  >;
+  readonly runConsumeApproval: TenantOperation<
+    typeof consumeApprovalContract,
+    ApprovalFailure
+  >;
+  readonly runCancelApproval: TenantOperation<
+    typeof cancelApprovalContract,
+    ApprovalFailure
+  >;
+  readonly runDecideApproval: TenantOperation<
+    typeof decideApprovalContract,
+    ApprovalFailure
+  >;
   readonly runSetPolicy: TenantOperation<
     typeof setPolicyContract,
     GovernanceFailure
@@ -1929,7 +1982,49 @@ export function createProcessRuntime(
         contract.name + " failed",
         options,
       );
+  const notifyApproval = <T>(
+    workspaceId: WorkspaceId,
+    { outboxId, response }: ApprovalMessage<T>,
+  ) =>
+    (outboxId === null
+      ? Effect.void
+      : enqueueDeliveryNotification({
+          workspaceId,
+          outboxId,
+          idempotencyKey: "outbox:" + outboxId,
+        })
+    ).pipe(Effect.as(response));
   return {
+    runRequestApproval: (principal, input, options) =>
+      runTenant(
+        principal,
+        requestApprovalContract.decodeInput(input).pipe(
+          Effect.flatMap(requestApproval),
+          Effect.flatMap((message) =>
+            notifyApproval(principal.workspaceId, message),
+          ),
+          Effect.flatMap(requestApprovalContract.encodeOutput),
+        ),
+        "request approval failed",
+        options,
+      ),
+    runGetApproval: operation(getApprovalContract, getApproval),
+    runListApprovals: operation(listApprovalsContract, listApprovals),
+    runConsumeApproval: operation(consumeApprovalContract, consumeApproval),
+    runCancelApproval: operation(cancelApprovalContract, cancelApproval),
+    runDecideApproval: (principal, input, options) =>
+      runTenant(
+        principal,
+        decideApprovalContract.decodeInput(input).pipe(
+          Effect.flatMap(decideApproval),
+          Effect.flatMap((message) =>
+            notifyApproval(principal.workspaceId, message),
+          ),
+          Effect.flatMap(decideApprovalContract.encodeOutput),
+        ),
+        "decide approval failed",
+        options,
+      ),
     runSetPolicy: operation(setPolicyContract, setPolicy),
     runListPolicies: operation(listPoliciesContract, listPolicies),
     runGetEffectivePolicy: operation(

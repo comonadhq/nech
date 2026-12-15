@@ -203,6 +203,7 @@ describe("B16 one REPEATABLE READ READ ONLY snapshot per message read door", () 
         set_config('nech.artefact_version_id', ${binding.artefactVersionId}, true),
         set_config('nech.handoff_export_id', ${binding.handoffExportId}, true),
         set_config('nech.held_wake_id', ${binding.heldWakeId}, true),
+        set_config('nech.approval_id', ${binding.approvalId}, true),
         set_config('nech.knowledge_request_id', ${binding.knowledgeRequestId}, true),
         set_config('nech.auth_mode', ${binding.authMode}, true)`;
       await tx`set local role nech_tenant`;

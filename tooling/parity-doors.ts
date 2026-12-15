@@ -137,7 +137,7 @@ async function main(): Promise<number> {
     await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
       (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'parity-guest@external.test', array['messages:read'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write','approvals:read','approvals:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
@@ -254,6 +254,7 @@ async function main(): Promise<number> {
       memberHumanJwt,
       agentToken,
       preB11AgentToken,
+      approvalApproverId: partAHumanId,
       requestAssigneeParticipantId: partAAgentId,
       otherWorkspaceRequestId,
       otherWorkspaceArtefactId,
@@ -295,9 +296,9 @@ async function main(): Promise<number> {
     const toolCount = doors.filter((d) => "mcp" in d.meta).length;
     if (
       !report.ok ||
-      doors.length !== 120 ||
-      toolCount !== 84 ||
-      report.cases.length !== 124
+      doors.length !== 126 ||
+      toolCount !== 89 ||
+      report.cases.length !== 134
     ) {
       console.error(
         `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, b17=${String(report.openApiHasB17Paths)}, doors=${doors.length}, tools=${toolCount}, cases=${report.cases.length}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,

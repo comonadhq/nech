@@ -163,7 +163,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
       (${contactAGuestId}::uuid, ${wsAId}::uuid, ${partAGuestId}::uuid, 'door-guest@external.test', array['messages:read'])`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
-      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write']),
+      (${credAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, ${connAAgentId}::uuid, null, 'machine', ${hashBearerToken(agentToken)}, array['messages:send', 'messages:read', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write','approvals:read','approvals:write']),
       (${credAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, ${connAPreB11AgentId}::uuid, null, 'machine', ${hashBearerToken(preB11AgentToken)}, array['messages:send', 'messages:read']),
       (${credAReadOnlyId}::uuid, ${wsAId}::uuid, ${partAReadOnlyId}::uuid, ${connAReadOnlyId}::uuid, null, 'machine', ${hashBearerToken(readOnlyToken)}, array['messages:read']),
       (${credASendOnlyId}::uuid, ${wsAId}::uuid, ${partASendOnlyId}::uuid, ${connASendOnlyId}::uuid, null, 'machine', ${hashBearerToken(sendOnlyToken)}, array['messages:send']),
@@ -286,6 +286,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       revokedHumanJwt,
       revokedAgentToken,
       preB11AgentToken,
+      approvalApproverId: partAHumanId,
       requestAssigneeParticipantId: partAAgentId,
       otherWorkspaceRequestId,
       otherWorkspaceArtefactId,
@@ -331,7 +332,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.mcpScopeFiltered).toBe(true);
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.openApiHasB17Paths).toBe(true);
-    expect(report.cases.length).toBe(124);
+    expect(report.cases.length).toBe(134);
 
     expect(parseApiPort(undefined)).toBe(DEFAULT_API_PORT);
     expect(DEFAULT_API_PORT).toBe(3701);

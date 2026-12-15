@@ -56,3 +56,11 @@ export {
   type HeldWakeReleaseProcessRuntime,
   type CreateHeldWakeReleaseRuntimeOptions,
 } from "./governance";
+export {
+  sweepExpiredApprovalsTask,
+  APPROVAL_SWEEP_TASK_MAX_DURATION_SECONDS,
+  createApprovalSweepRuntime,
+  createConfiguredApprovalSweepRuntime,
+  type ApprovalSweepProcessRuntime,
+  type CreateApprovalSweepRuntimeOptions,
+} from "./approvals";

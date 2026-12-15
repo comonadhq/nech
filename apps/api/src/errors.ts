@@ -1,4 +1,4 @@
-import type { QuotaExceeded } from "@nech/application";
+import type { ApprovalFailure, QuotaExceeded } from "@nech/application";
 import { retryAfterSeconds } from "@nech/domain";
 import type { AuthFailure } from "@nech/auth";
 import type {
@@ -108,6 +108,7 @@ function contactRateLimit(ms: number): ApiErrorSpec {
 }
 export function mapDomainFailureToApiError(
   error:
+    | ApprovalFailure
     | QuotaExceeded
     | PostMessageFailure
     | MessageOperationFailure
@@ -305,6 +306,20 @@ export function mapDomainFailureToApiError(
         message: redactSecrets(error.reason),
         httpStatus: 413,
         trpcCode: "PAYLOAD_TOO_LARGE",
+      };
+    case "ApprovalStale":
+      return {
+        code: "APPROVAL_STALE",
+        message: error.reason,
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
+    case "ApprovalUnavailable":
+      return {
+        code: "APPROVAL_UNAVAILABLE",
+        message: "approval unavailable",
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
       };
     case "PolicyBudgetExceeded":
       return {

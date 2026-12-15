@@ -305,3 +305,21 @@ export {
   releaseDueHeldWakes,
   type HeldWakeSweepResult,
 } from "./governance";
+export {
+  APPROVAL_SWEEP_BUDGET_MS,
+  APPROVAL_SWEEP_PAGE_SIZE,
+  type ApprovalFailure,
+  type ApprovalMessage,
+  type ApprovalSweepOptions,
+  type ApprovalSweepOutcome,
+  type ApprovalSweepResult,
+  type ApprovalTarget,
+  ApprovalStore,
+  requestApproval,
+  decideApproval,
+  consumeApproval,
+  cancelApproval,
+  getApproval,
+  listApprovals,
+  sweepExpiredApprovals,
+} from "./approvals";

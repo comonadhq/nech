@@ -424,8 +424,8 @@ test("[control:b19-held-release] 300 seeded actions preserve the latest held mes
       expect(releases).toBeGreaterThan(1);
       expect(sink.bodies).toEqual([]);
       const idle = must(await inspectIdleConnection(s.worker));
-      expect(Object.keys(idle.claims)).toHaveLength(14);
-      expect(Object.values(idle.claims)).toEqual(Array(14).fill(null));
+      expect(Object.keys(idle.claims)).toHaveLength(15);
+      expect(Object.values(idle.claims)).toEqual(Array(15).fill(null));
     } finally {
       await delivery.dispose();
       await s.close();

@@ -3,6 +3,12 @@ export {
   type MakeInternalAiLayerOptions,
 } from "./ai-adapter";
 export {
+  requestApprovalContract,
+  getApprovalContract,
+  listApprovalsContract,
+  consumeApprovalContract,
+  cancelApprovalContract,
+  decideApprovalContract,
   setPolicyContract,
   listPoliciesContract,
   getEffectivePolicyContract,
@@ -474,7 +480,10 @@ export {
   makeDomainVerificationFake,
 } from "./domain-verification";
 export {
+  createApprovalSweepRuntime,
   createHeldWakeReleaseRuntime,
+  type ApprovalSweepProcessRuntime,
+  type CreateApprovalSweepRuntimeOptions,
   type HeldWakeReleaseProcessRuntime,
   type CreateHeldWakeReleaseRuntimeOptions,
 } from "./worker";

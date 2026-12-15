@@ -1,3 +1,23 @@
+import { ApprovalStore, type ApprovalFailure } from "@nech/application";
+import {
+  type ApprovalDbFailure,
+  withApprovalTransaction,
+  requestApprovalInTx,
+  decideApprovalInTx,
+  getApprovalInTx,
+  listApprovalsInTx,
+  consumeApprovalInTx,
+  cancelApprovalInTx,
+} from "@nech/db";
+import {
+  ApprovalUnavailable,
+  ApprovalStale,
+  APPROVAL_STALE_REASONS,
+  RequestApprovalResponseSchema,
+  DecideApprovalResponseSchema,
+  GetApprovalResponseSchema,
+  ListApprovalsResponseSchema,
+} from "@nech/domain";
 import { GovernanceStore, type GovernanceFailure } from "@nech/application";
 import {
   type GovernanceDbFailure,
@@ -3541,5 +3561,88 @@ export function makeGovernanceStoreLayer(db: RlsDb) {
       ),
     releaseHeldWake: (actor, input) =>
       run(actor, (tx) => releaseHeldWakeAdminInTx(tx, input)),
+  });
+}
+
+function mapApprovalFailure(error: ApprovalDbFailure): ApprovalFailure {
+  const { reason } = error;
+  switch (error._tag) {
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason });
+    case "Forbidden":
+      return new Forbidden({ reason });
+    case "ApprovalUnavailable":
+      return new ApprovalUnavailable({ reason });
+    case "ApprovalStale": {
+      const stale = APPROVAL_STALE_REASONS.find((item) => item === reason);
+      return stale === undefined
+        ? new StorageUnavailable({ reason: "unknown stale reason" })
+        : new ApprovalStale({ reason: stale });
+    }
+    case "PolicyBudgetExceeded":
+      return new PolicyBudgetExceeded(error);
+    case "InvalidInput":
+      return new InvalidInput({ reason, issues: [reason] });
+    case "IdempotencyConflict":
+      return new IdempotencyConflict({ reason });
+    case "InvalidTransition":
+      return new InvalidTransition({ reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+export function makeApprovalStoreLayer(db: RlsDb) {
+  const run = <A>(
+    actor: ParticipantPrincipal,
+    action: (tx: RlsTx) => Promise<Result<A, ApprovalDbFailure>>,
+  ) =>
+    runDbCall(
+      () => withApprovalTransaction(db, actor, action),
+      mapApprovalFailure,
+    );
+  const decodeRequest = Schema.decodeUnknownSync(RequestApprovalResponseSchema);
+  const decodeDecision = Schema.decodeUnknownSync(DecideApprovalResponseSchema);
+  const decodeGet = Schema.decodeUnknownSync(GetApprovalResponseSchema);
+  const decodeList = Schema.decodeUnknownSync(ListApprovalsResponseSchema);
+  return Layer.succeed(ApprovalStore, {
+    request: (actor, input) =>
+      run(actor, async (tx) => {
+        const result = await requestApprovalInTx(tx, input);
+        if (result.ok === false) return result;
+        const { outboxId, ...receipt } = result.value;
+        return {
+          ok: true,
+          value: { outboxId, response: decodeRequest(receipt) },
+        };
+      }),
+    decide: (actor, input) =>
+      run(actor, async (tx) => {
+        const result = await decideApprovalInTx(tx, input);
+        if (result.ok === false) return result;
+        const { outboxId, ...receipt } = result.value;
+        return {
+          ok: true,
+          value: { outboxId, response: decodeDecision(receipt) },
+        };
+      }),
+    get: (actor, input) =>
+      run(actor, async (tx) => {
+        const result = await getApprovalInTx(tx, input);
+        return result.ok
+          ? { ok: true, value: decodeGet(result.value) }
+          : result;
+      }),
+    list: (actor, input) =>
+      run(actor, async (tx) => {
+        const result = await listApprovalsInTx(tx, input);
+        return result.ok
+          ? { ok: true, value: decodeList(result.value) }
+          : result;
+      }),
+    consume: (actor, input) =>
+      run(actor, (tx) => consumeApprovalInTx(tx, input)),
+    cancel: (actor, input) => run(actor, (tx) => cancelApprovalInTx(tx, input)),
   });
 }

@@ -9,6 +9,8 @@ import {
   authorizeWorkerHandoffExport,
   authorizeWorkerKnowledgeExpiry,
   authorizeWorkerOutbox,
+  authorizeWorkerApprovalExpiry,
+  parseApprovalId,
   authorizeWorkerHeldWake,
   parseHeldWakeId,
   authorizeWorkerRequest,
@@ -224,6 +226,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: "",
         handoffExportId: "",
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "participant-token",
       });
@@ -251,6 +254,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: "",
         handoffExportId: "",
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "external-contact-token",
       });
@@ -391,6 +395,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: "",
         handoffExportId: "",
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "supabase-jwt",
       });
@@ -418,6 +423,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: "",
         handoffExportId: "",
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -469,6 +475,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: "",
         handoffExportId: "",
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -1028,6 +1035,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: verId,
         handoffExportId: "",
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -1128,6 +1136,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: "",
         handoffExportId: expId.value,
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -1219,6 +1228,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         artefactVersionId: "",
         handoffExportId: "",
         heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: krId.value,
         authMode: "worker-task",
       });
@@ -1300,6 +1310,7 @@ test("held wake authority binds the looked up workspace and wake alone", async (
   expect(result.value.task).toBe("release-held-wakes");
   expect(toRlsBinding(result.value)).toEqual({
     ...row,
+    approvalId: "",
     role: "nech_worker",
     principalKind: "worker",
     authMode: "worker-task",
@@ -1325,6 +1336,58 @@ test("held wake authority binds the looked up workspace and wake alone", async (
     });
   }
   expect(await lookup({ ...row, heldWakeId: "broken" })).toMatchObject({
+    ok: false,
+    error: { _tag: "AuthUnavailable" },
+  });
+});
+
+test("approval expiry binds only the verified workspace and approval", async () => {
+  const ws = parseWorkspaceId(WORKSPACE_A);
+  const held = parseApprovalId("99999999-9999-4999-8999-999999999999");
+  if (!ws.ok || !held.ok) throw Error("invalid fixture");
+  const lookup = (value?: { workspaceId: string; approvalId: string }) =>
+    authorizeWorkerApprovalExpiry(
+      {
+        async lookupApprovalForWorker() {
+          return { ok: true, value };
+        },
+      },
+      ws.value,
+      held.value,
+    );
+  const row = { workspaceId: ws.value, approvalId: held.value };
+  const result = await lookup(row);
+  if (!result.ok) throw Error(result.error.reason);
+  expect(isVerifiedPrincipal(result.value)).toBe(true);
+  expect(result.value.task).toBe("sweep-expired-approvals");
+  expect(toRlsBinding(result.value)).toEqual({
+    ...row,
+    heldWakeId: "",
+    role: "nech_worker",
+    principalKind: "worker",
+    authMode: "worker-task",
+    participantId: "",
+    userId: "",
+    credentialId: "",
+    connectionId: "",
+    contactId: "",
+    outboxId: "",
+    requestId: "",
+    artefactVersionId: "",
+    handoffExportId: "",
+    knowledgeRequestId: "",
+  });
+  for (const bad of [
+    undefined,
+    { ...row, workspaceId: WORKSPACE_B },
+    { ...row, approvalId: OUTBOX_A },
+  ]) {
+    expect(await lookup(bad)).toMatchObject({
+      ok: false,
+      error: { _tag: "Forbidden" },
+    });
+  }
+  expect(await lookup({ ...row, approvalId: "broken" })).toMatchObject({
     ok: false,
     error: { _tag: "AuthUnavailable" },
   });

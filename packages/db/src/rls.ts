@@ -90,6 +90,7 @@ export interface IdleConnectionProbe {
     readonly artefactVersionId: string | null;
     readonly handoffExportId: string | null;
     readonly heldWakeId: string | null;
+    readonly approvalId: string | null;
     readonly knowledgeRequestId: string | null;
     readonly authMode: string | null;
   }>;
@@ -264,6 +265,7 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.artefact_version_id', ${binding.artefactVersionId}, true),
           set_config('nech.handoff_export_id', ${binding.handoffExportId}, true),
           set_config('nech.held_wake_id', ${binding.heldWakeId}, true),
+          set_config('nech.approval_id', ${binding.approvalId}, true),
         set_config('nech.knowledge_request_id', ${binding.knowledgeRequestId}, true),
           set_config('nech.auth_mode', ${binding.authMode}, true)`,
       );
@@ -335,6 +337,7 @@ export async function inspectIdleConnection(
         nullif(current_setting('nech.artefact_version_id', true), '') as artefact_version_id,
         nullif(current_setting('nech.handoff_export_id', true), '') as handoff_export_id,
         nullif(current_setting('nech.held_wake_id', true), '') as held_wake_id,
+        nullif(current_setting('nech.approval_id', true), '') as approval_id,
         nullif(current_setting('nech.knowledge_request_id', true), '') as knowledge_request_id,
         nullif(current_setting('nech.auth_mode', true), '') as auth_mode`;
     const first = rows[0];
@@ -390,6 +393,7 @@ export async function inspectIdleConnection(
           artefactVersionId: readNullableString(first.artefact_version_id),
           handoffExportId: readNullableString(first.handoff_export_id),
           heldWakeId: readNullableString(first.held_wake_id),
+          approvalId: readNullableString(first.approval_id),
           knowledgeRequestId: readNullableString(first.knowledge_request_id),
           authMode: readNullableString(first.auth_mode),
         },
@@ -481,6 +485,7 @@ export async function bindWorkspace(
                   row.workspaceId === principal.workspaceId,
               );
               break;
+            case "sweep-expired-approvals":
             case "release-held-wakes":
             case "sweep-expired-requests":
             case "scan-artefact-version":
