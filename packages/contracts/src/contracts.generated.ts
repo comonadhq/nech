@@ -1,3 +1,241 @@
+export interface HeldWakeDto {
+  readonly connectionId: string;
+  readonly conversationId: string;
+  readonly firstHeldAt: string;
+  readonly heldCount: number;
+  readonly heldWakeId: string;
+  readonly holdReason: "paused" | "quiet" | "rate";
+  readonly lastHeldAt: string;
+  readonly latestMessageId: string;
+  readonly latestSequence: string;
+  readonly releaseAfter: string | null;
+}
+
+export interface PolicyRulesDto {
+  readonly approvalRequiredActions: readonly (string)[];
+  readonly blockedActions: readonly (string)[];
+  readonly burstPerMinute: number;
+  readonly maxApprovalTtlSeconds: number;
+  readonly maxHopDepth: number;
+  readonly maxWorkflowMessages: number;
+  readonly paused: boolean;
+  readonly quietWindows: readonly ({
+    readonly endMinute: number;
+    readonly startMinute: number;
+  })[];
+  readonly wakeMode: "manual" | "mentions_and_requests" | "all_messages";
+  readonly wakeRatePerMinute: number | null;
+}
+
+export type PolicyTargetDto = {
+  readonly scope: "workspace";
+} | {
+  readonly participantId: string;
+  readonly scope: "participant";
+} | {
+  readonly conversationId: string;
+  readonly scope: "channel";
+} | {
+  readonly requestId: string;
+  readonly scope: "request";
+};
+
+export interface PolicyLayerRulesDto {
+  readonly approvalRequiredActions?: readonly (string)[];
+  readonly blockedActions?: readonly (string)[];
+  readonly burstPerMinute?: number;
+  readonly maxApprovalTtlSeconds?: number;
+  readonly maxHopDepth?: number;
+  readonly maxWorkflowMessages?: number;
+  readonly paused?: boolean;
+  readonly quietWindow?: {
+    readonly endMinute: number;
+    readonly startMinute: number;
+  };
+  readonly quietWindows?: readonly ({
+    readonly endMinute: number;
+    readonly startMinute: number;
+  })[];
+  readonly wakeMode?: "manual" | "mentions_and_requests" | "all_messages";
+  readonly wakeRatePerMinute?: number | null;
+}
+
+export interface SetPolicyInputDto {
+  readonly expectedVersion: number;
+  readonly rules: {
+    readonly approvalRequiredActions?: readonly (string)[];
+    readonly blockedActions?: readonly (string)[];
+    readonly burstPerMinute?: number;
+    readonly maxApprovalTtlSeconds?: number;
+    readonly maxHopDepth?: number;
+    readonly maxWorkflowMessages?: number;
+    readonly paused?: boolean;
+    readonly quietWindow?: {
+      readonly endMinute: number;
+      readonly startMinute: number;
+    };
+    readonly quietWindows?: readonly ({
+      readonly endMinute: number;
+      readonly startMinute: number;
+    })[];
+    readonly wakeMode?: "manual" | "mentions_and_requests" | "all_messages";
+    readonly wakeRatePerMinute?: number | null;
+  };
+  readonly target: {
+    readonly scope: "workspace";
+  } | {
+    readonly participantId: string;
+    readonly scope: "participant";
+  } | {
+    readonly conversationId: string;
+    readonly scope: "channel";
+  } | {
+    readonly requestId: string;
+    readonly scope: "request";
+  };
+}
+
+export interface SetPolicyResponseDto {
+  readonly policyId: string;
+  readonly rules: {
+    readonly approvalRequiredActions?: readonly (string)[];
+    readonly blockedActions?: readonly (string)[];
+    readonly burstPerMinute?: number;
+    readonly maxApprovalTtlSeconds?: number;
+    readonly maxHopDepth?: number;
+    readonly maxWorkflowMessages?: number;
+    readonly paused?: boolean;
+    readonly quietWindow?: {
+      readonly endMinute: number;
+      readonly startMinute: number;
+    };
+    readonly quietWindows?: readonly ({
+      readonly endMinute: number;
+      readonly startMinute: number;
+    })[];
+    readonly wakeMode?: "manual" | "mentions_and_requests" | "all_messages";
+    readonly wakeRatePerMinute?: number | null;
+  };
+  readonly target: {
+    readonly scope: "workspace";
+  } | {
+    readonly participantId: string;
+    readonly scope: "participant";
+  } | {
+    readonly conversationId: string;
+    readonly scope: "channel";
+  } | {
+    readonly requestId: string;
+    readonly scope: "request";
+  };
+  readonly version: number;
+}
+
+export interface ListPoliciesInputDto {
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly scope?: "workspace" | "channel" | "participant" | "request";
+}
+
+export interface ListPoliciesResponseDto {
+  readonly items: readonly ({
+    readonly policyId: string;
+    readonly rules: {
+      readonly approvalRequiredActions?: readonly (string)[];
+      readonly blockedActions?: readonly (string)[];
+      readonly burstPerMinute?: number;
+      readonly maxApprovalTtlSeconds?: number;
+      readonly maxHopDepth?: number;
+      readonly maxWorkflowMessages?: number;
+      readonly paused?: boolean;
+      readonly quietWindow?: {
+        readonly endMinute: number;
+        readonly startMinute: number;
+      };
+      readonly quietWindows?: readonly ({
+        readonly endMinute: number;
+        readonly startMinute: number;
+      })[];
+      readonly wakeMode?: "manual" | "mentions_and_requests" | "all_messages";
+      readonly wakeRatePerMinute?: number | null;
+    };
+    readonly target: {
+      readonly scope: "workspace";
+    } | {
+      readonly participantId: string;
+      readonly scope: "participant";
+    } | {
+      readonly conversationId: string;
+      readonly scope: "channel";
+    } | {
+      readonly requestId: string;
+      readonly scope: "request";
+    };
+    readonly version: number;
+  })[];
+  readonly nextCursor: string | null;
+}
+
+export interface GetEffectivePolicyInputDto {
+  readonly conversationId: string;
+  readonly requestId?: string;
+}
+
+export interface GetEffectivePolicyResponseDto {
+  readonly rules: {
+    readonly approvalRequiredActions: readonly (string)[];
+    readonly blockedActions: readonly (string)[];
+    readonly burstPerMinute: number;
+    readonly maxApprovalTtlSeconds: number;
+    readonly maxHopDepth: number;
+    readonly maxWorkflowMessages: number;
+    readonly paused: boolean;
+    readonly quietWindows: readonly ({
+      readonly endMinute: number;
+      readonly startMinute: number;
+    })[];
+    readonly wakeMode: "manual" | "mentions_and_requests" | "all_messages";
+    readonly wakeRatePerMinute: number | null;
+  };
+  readonly versions: Readonly<Record<string, number>>;
+}
+
+export interface ListHeldWakesInputDto {
+  readonly connectionId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export interface ListHeldWakesResponseDto {
+  readonly items: readonly ({
+    readonly connectionId: string;
+    readonly conversationId: string;
+    readonly firstHeldAt: string;
+    readonly heldCount: number;
+    readonly heldWakeId: string;
+    readonly holdReason: "paused" | "quiet" | "rate";
+    readonly lastHeldAt: string;
+    readonly latestMessageId: string;
+    readonly latestSequence: string;
+    readonly releaseAfter: string | null;
+  })[];
+  readonly nextCursor: string | null;
+}
+
+export interface ReleaseHeldWakeInputDto {
+  readonly connectionId: string;
+  readonly conversationId: string;
+}
+
+export type ReleaseHeldWakeResponseDto = {
+  readonly outboxId: string;
+  readonly outcome: "released";
+} | {
+  readonly outboxId: null;
+  readonly outcome: "missing" | "busy" | "dropped" | "held";
+};
+
 export interface CreateInvitationInputDto {
   readonly conversationId: string;
   readonly credentialTtlSeconds?: number;
@@ -566,7 +804,9 @@ export interface SendMessageInputDto {
     readonly type: "text";
   })[]];
   readonly broadcastToChannel?: boolean;
+  readonly causationId?: string;
   readonly conversationId: string;
+  readonly correlationId?: string;
   readonly idempotencyKey: string;
   readonly mentionParticipantIds?: readonly (string)[];
   readonly threadRootMessageId?: string;
@@ -5585,6 +5825,7 @@ export const API_ERROR_CODES = [
   "MEMORY_VERSION_CONFLICT",
   "HUMAN_CONFIRMATION_REQUIRED",
   "PAYLOAD_TOO_LARGE",
+  "POLICY_BUDGET_EXCEEDED",
   "CONFLICT",
   "INVALID_TRANSITION",
   "REQUEST_EXPIRED",
@@ -5694,7 +5935,17 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
     "broadcastToChannel": {
       "type": "boolean"
     },
+    "causationId": {
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+      "type": "string"
+    },
     "conversationId": {
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+      "type": "string"
+    },
+    "correlationId": {
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
       "type": "string"

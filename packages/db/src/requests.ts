@@ -1,3 +1,4 @@
+import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseConversationId,
   parseMessageId,
@@ -331,6 +332,7 @@ export type ExpireRequestResult =
   | { readonly kind: "forbidden" };
 
 export type RequestMutationFailure =
+  | PolicyBudgetDbFailure
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
@@ -746,7 +748,10 @@ export async function createRequestInTx(
         )`,
     );
   } catch (error) {
-    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+    return {
+      ok: false,
+      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+    };
   }
 
   const [row] = Array.from(rows);
@@ -936,7 +941,9 @@ export async function transitionRequestInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: TransitionRequestInputRecord,
-): Promise<Result<TransitionRequestTxOutcome, StorageFailure>> {
+): Promise<
+  Result<TransitionRequestTxOutcome, StorageFailure | PolicyBudgetDbFailure>
+> {
   if (!principal.scopes.includes("requests:write")) {
     return rejectedTransition({
       _tag: "Forbidden",
@@ -1002,7 +1009,10 @@ export async function transitionRequestInTx(
         )`,
     );
   } catch (error) {
-    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+    return {
+      ok: false,
+      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+    };
   }
 
   const [row] = Array.from(rows);
@@ -1211,7 +1221,9 @@ export async function renewRequestLeaseInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: RenewRequestLeaseInputRecord,
-): Promise<Result<RenewRequestLeaseTxOutcome, StorageFailure>> {
+): Promise<
+  Result<RenewRequestLeaseTxOutcome, StorageFailure | PolicyBudgetDbFailure>
+> {
   if (!principal.scopes.includes("requests:write")) {
     return rejectedRenew({
       _tag: "Forbidden",
@@ -1237,7 +1249,10 @@ export async function renewRequestLeaseInTx(
         )`,
     );
   } catch (error) {
-    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+    return {
+      ok: false,
+      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+    };
   }
 
   const [row] = Array.from(rows);
@@ -1369,7 +1384,9 @@ export async function adminCancelRequestInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: AdminCancelRequestInputRecord,
-): Promise<Result<AdminCancelRequestTxOutcome, StorageFailure>> {
+): Promise<
+  Result<AdminCancelRequestTxOutcome, StorageFailure | PolicyBudgetDbFailure>
+> {
   if (principal.kind !== "human") {
     return rejectedAdminCancel({
       _tag: "Forbidden",
@@ -1396,7 +1413,10 @@ export async function adminCancelRequestInTx(
         )`,
     );
   } catch (error) {
-    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+    return {
+      ok: false,
+      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+    };
   }
 
   const [row] = Array.from(rows);

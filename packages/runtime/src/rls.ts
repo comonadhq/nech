@@ -1,3 +1,19 @@
+import { GovernanceStore, type GovernanceFailure } from "@nech/application";
+import {
+  type GovernanceDbFailure,
+  setPolicyInTx,
+  listPoliciesInTx,
+  getEffectivePolicyInTx,
+  listHeldWakesInTx,
+  releaseHeldWakeAdminInTx,
+} from "@nech/db";
+import {
+  SetPolicyResponseSchema,
+  ListPoliciesResponseSchema,
+  GetEffectivePolicyResponseSchema,
+  ListHeldWakesResponseSchema,
+} from "@nech/domain";
+import { PolicyBudgetExceeded } from "@nech/domain";
 import {
   AgentConnectStore,
   QuotaExceeded,
@@ -192,7 +208,8 @@ import {
   type ConnectionAdminFailure as DbConnectionAdminFailure,
   type ConversationLifecycleFailure as DbConversationFailure,
   type DeliveryAdminFailure as DbDeliveryAdminFailure,
-  type HandoffDbFailure,
+  type HandoffMutationDbFailure,
+  type HandoffQueryDbFailure,
   type InviteManageFailure as DbInviteManageFailure,
   type InviteRedeemFailure as DbInviteRedeemFailure,
   type IssueOAuthCodeFailure as DbIssueOAuthCodeFailure,
@@ -315,6 +332,8 @@ function mapDbFailure(
   error: DbAppendFailure | StorageFailure,
 ): AppendFailure | StorageUnavailable {
   switch (error._tag) {
+    case "PolicyBudgetExceeded":
+      return new PolicyBudgetExceeded(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -632,27 +651,7 @@ function createMessageTransactionScope(
       command: SendMessage,
     ): Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable> =>
       runDbCall(
-        () =>
-          appendMessageInTx(rlsTx, principal, {
-            conversationId: command.conversationId,
-            idempotencyKey: command.idempotencyKey,
-            blocks: command.blocks,
-            ...(command.threadRootMessageId !== undefined
-              ? { threadRootMessageId: command.threadRootMessageId }
-              : {}),
-            ...(command.broadcastToChannel !== undefined
-              ? { broadcastToChannel: command.broadcastToChannel }
-              : {}),
-            ...(command.mentionParticipantIds !== undefined
-              ? { mentionParticipantIds: command.mentionParticipantIds }
-              : {}),
-            ...(command.artefactVersionIds !== undefined
-              ? { artefactVersionIds: command.artefactVersionIds }
-              : {}),
-            ...(command.webhookEvent !== undefined
-              ? { webhookEvent: command.webhookEvent }
-              : {}),
-          }),
+        () => appendMessageInTx(rlsTx, principal, command),
         mapDbFailure,
       ),
 
@@ -1507,6 +1506,8 @@ function mapRequestMutationFailure(
   error: DbRequestMutationFailure | StorageFailure,
 ): RequestMutationTxFailure {
   switch (error._tag) {
+    case "PolicyBudgetExceeded":
+      return new PolicyBudgetExceeded(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -2115,9 +2116,11 @@ export function makeArtefactObjectStoreLayer(
 }
 
 function mapHandoffMutationFailure(
-  error: HandoffDbFailure,
+  error: HandoffMutationDbFailure,
 ): HandoffMutationTxFailure {
   switch (error._tag) {
+    case "PolicyBudgetExceeded":
+      return new PolicyBudgetExceeded(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -2155,7 +2158,7 @@ function mapHandoffMutationFailure(
 }
 
 function mapHandoffQueryFailure(
-  error: HandoffDbFailure,
+  error: HandoffQueryDbFailure,
 ): HandoffQueryTxFailure {
   switch (error._tag) {
     case "InvalidInput":
@@ -2593,6 +2596,8 @@ function mapKnowledgeMutationFailure(
   error: DbKnowledgeMutationFailure | StorageFailure,
 ): KnowledgeMutationTxFailure {
   switch (error._tag) {
+    case "PolicyBudgetExceeded":
+      return new PolicyBudgetExceeded(error);
     case "InvalidInput":
       return new InvalidInput({ reason: error.reason, issues: [error.reason] });
     case "Forbidden":
@@ -2672,7 +2677,7 @@ function createKnowledgeRepositoryScope(
             asOfAt: command.asOfAt,
             idempotencyKey: command.idempotencyKey,
           }),
-        (err: StorageFailure) => new StorageUnavailable({ reason: err.reason }),
+        mapKnowledgeMutationFailure,
       ).pipe(
         Effect.map((outcome): AnswerKnowledgeOutcome =>
           outcome._tag === "Rejected"
@@ -2692,7 +2697,7 @@ function createKnowledgeRepositoryScope(
             principal,
             command.knowledgeRequestId,
           ),
-        (err: StorageFailure) => new StorageUnavailable({ reason: err.reason }),
+        mapKnowledgeMutationFailure,
       ).pipe(
         Effect.map((outcome): CancelKnowledgeOutcome =>
           outcome._tag === "Rejected"
@@ -3469,4 +3474,72 @@ export function makeAgentConnectStoreLayer(
       ),
   };
   return Layer.succeed(AgentConnectStore, { repo, cipher });
+}
+
+function mapGovernanceFailure(error: GovernanceDbFailure): GovernanceFailure {
+  const { reason } = error;
+  switch (error._tag) {
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason });
+    case "InvalidInput":
+      return new InvalidInput({ reason, issues: [reason] });
+    case "Forbidden":
+      return new Forbidden({ reason });
+    case "Conflict":
+      return new Conflict({ reason });
+    case "ConversationUnavailable":
+      return new ConversationUnavailable({ reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+export function makeGovernanceStoreLayer(db: RlsDb) {
+  const run = <A>(
+    actor: ParticipantPrincipal,
+    action: (tx: RlsTx) => Promise<Result<A, GovernanceDbFailure>>,
+  ) =>
+    runDbCall(
+      () => withRlsTransaction(db, actor, action),
+      mapGovernanceFailure,
+    );
+  const checked = <A>(
+    actor: ParticipantPrincipal,
+    action: (tx: RlsTx) => Promise<Result<unknown, GovernanceDbFailure>>,
+    decode: (value: unknown) => A,
+  ) =>
+    run(actor, async (tx) => {
+      const result = await action(tx);
+      if (!result.ok) return result;
+      return { ok: true, value: decode(result.value) };
+    });
+  return Layer.succeed(GovernanceStore, {
+    setPolicy: (actor, input) =>
+      checked(
+        actor,
+        (tx) => setPolicyInTx(tx, input),
+        Schema.decodeUnknownSync(SetPolicyResponseSchema),
+      ),
+    listPolicies: (actor, input) =>
+      checked(
+        actor,
+        (tx) => listPoliciesInTx(tx, input),
+        Schema.decodeUnknownSync(ListPoliciesResponseSchema),
+      ),
+    getEffectivePolicy: (actor, input) =>
+      checked(
+        actor,
+        (tx) => getEffectivePolicyInTx(tx, input),
+        Schema.decodeUnknownSync(GetEffectivePolicyResponseSchema),
+      ),
+    listHeldWakes: (actor, input) =>
+      checked(
+        actor,
+        (tx) => listHeldWakesInTx(tx, input),
+        Schema.decodeUnknownSync(ListHeldWakesResponseSchema),
+      ),
+    releaseHeldWake: (actor, input) =>
+      run(actor, (tx) => releaseHeldWakeAdminInTx(tx, input)),
+  });
 }

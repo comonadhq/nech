@@ -9,6 +9,8 @@ import {
   authorizeWorkerHandoffExport,
   authorizeWorkerKnowledgeExpiry,
   authorizeWorkerOutbox,
+  authorizeWorkerHeldWake,
+  parseHeldWakeId,
   authorizeWorkerRequest,
   computeSha256Hex,
   createHs256JwtVerifier,
@@ -221,6 +223,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
         knowledgeRequestId: "",
         authMode: "participant-token",
       });
@@ -247,6 +250,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
         knowledgeRequestId: "",
         authMode: "external-contact-token",
       });
@@ -386,6 +390,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
         knowledgeRequestId: "",
         authMode: "supabase-jwt",
       });
@@ -412,6 +417,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -462,6 +468,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: parsedReqId.value,
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -1020,6 +1027,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: verId,
         handoffExportId: "",
+        heldWakeId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -1119,6 +1127,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: expId.value,
+        heldWakeId: "",
         knowledgeRequestId: "",
         authMode: "worker-task",
       });
@@ -1209,6 +1218,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
         knowledgeRequestId: krId.value,
         authMode: "worker-task",
       });
@@ -1266,5 +1276,56 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
       ok: true,
       value: ["memory:read", "memory:write"],
     });
+  });
+});
+
+test("held wake authority binds the looked up workspace and wake alone", async () => {
+  const ws = parseWorkspaceId(WORKSPACE_A);
+  const held = parseHeldWakeId("99999999-9999-4999-8999-999999999999");
+  if (!ws.ok || !held.ok) throw Error("invalid fixture");
+  const lookup = (value?: { workspaceId: string; heldWakeId: string }) =>
+    authorizeWorkerHeldWake(
+      {
+        async lookupHeldWakeForWorker() {
+          return { ok: true, value };
+        },
+      },
+      ws.value,
+      held.value,
+    );
+  const row = { workspaceId: ws.value, heldWakeId: held.value };
+  const result = await lookup(row);
+  if (!result.ok) throw Error(result.error.reason);
+  expect(isVerifiedPrincipal(result.value)).toBe(true);
+  expect(result.value.task).toBe("release-held-wakes");
+  expect(toRlsBinding(result.value)).toEqual({
+    ...row,
+    role: "nech_worker",
+    principalKind: "worker",
+    authMode: "worker-task",
+    participantId: "",
+    userId: "",
+    credentialId: "",
+    connectionId: "",
+    contactId: "",
+    outboxId: "",
+    requestId: "",
+    artefactVersionId: "",
+    handoffExportId: "",
+    knowledgeRequestId: "",
+  });
+  for (const bad of [
+    undefined,
+    { ...row, workspaceId: WORKSPACE_B },
+    { ...row, heldWakeId: OUTBOX_A },
+  ]) {
+    expect(await lookup(bad)).toMatchObject({
+      ok: false,
+      error: { _tag: "Forbidden" },
+    });
+  }
+  expect(await lookup({ ...row, heldWakeId: "broken" })).toMatchObject({
+    ok: false,
+    error: { _tag: "AuthUnavailable" },
   });
 });

@@ -8,6 +8,11 @@ import {
   setContactWebhookContract,
   deleteContactWebhookContract,
   setContactDomainContract,
+  setPolicyContract,
+  listPoliciesContract,
+  getEffectivePolicyContract,
+  listHeldWakesContract,
+  releaseHeldWakeContract,
   createInvitationContract,
   listInvitationsContract,
   revokeInvitationContract,
@@ -1673,7 +1678,114 @@ export function createAppRouter() {
         ),
     }),
 
+    policies: t.router({
+      set: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "POST", path: "/v1/policies", status: 200 },
+          description: "Replace one policy layer at its expected version",
+          contract: {
+            inputJsonSchema: setPolicyContract.inputJsonSchema,
+            outputJsonSchema: setPolicyContract.outputJsonSchema,
+          },
+        })
+        .input(setPolicyContract.inputStandardSchema)
+        .output(setPolicyContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetPolicy(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      list: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/policies", status: 200 },
+          description: "List visible policy layers",
+          contract: {
+            inputJsonSchema: listPoliciesContract.inputJsonSchema,
+            outputJsonSchema: listPoliciesContract.outputJsonSchema,
+          },
+        })
+        .input(listPoliciesContract.inputStandardSchema)
+        .output(listPoliciesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListPolicies(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      getEffective: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/policies/effective", status: 200 },
+          scope: "messages:read",
+          mcp: {
+            name: "policies_get_effective",
+            description:
+              "Get your effective wake and workflow rules for a conversation",
+          },
+          contract: {
+            inputJsonSchema: getEffectivePolicyContract.inputJsonSchema,
+            outputJsonSchema: getEffectivePolicyContract.outputJsonSchema,
+          },
+        })
+        .input(getEffectivePolicyContract.inputStandardSchema)
+        .output(getEffectivePolicyContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runGetEffectivePolicy(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
     deliveries: t.router({
+      listHeld: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "GET", path: "/v1/deliveries/held", status: 200 },
+          description: "List held wakes in the workspace",
+          contract: {
+            inputJsonSchema: listHeldWakesContract.inputJsonSchema,
+            outputJsonSchema: listHeldWakesContract.outputJsonSchema,
+          },
+        })
+        .input(listHeldWakesContract.inputStandardSchema)
+        .output(listHeldWakesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListHeldWakes(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      releaseHeld: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: {
+            method: "POST",
+            path: "/v1/deliveries/release-held",
+            status: 200,
+          },
+          description:
+            "Release the latest eligible held wake for one connection and conversation",
+          contract: {
+            inputJsonSchema: releaseHeldWakeContract.inputJsonSchema,
+            outputJsonSchema: releaseHeldWakeContract.outputJsonSchema,
+          },
+        })
+        .input(releaseHeldWakeContract.inputStandardSchema)
+        .output(releaseHeldWakeContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runReleaseHeldWake(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
       list: authorizedProcedure
         .meta({
           access: "workspace-admin",

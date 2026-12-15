@@ -1514,8 +1514,10 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
         "ok" in res.value &&
         !res.value.ok
       ) {
-        expect(res.value.error.reason).not.toContain("40P01");
-        expect(res.value.error.reason).not.toContain("deadlock");
+        const { error } = res.value;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        expect(error.reason).not.toContain("40P01");
+        expect(error.reason).not.toContain("deadlock");
       }
     }
 

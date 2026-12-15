@@ -1,3 +1,4 @@
+import type { PolicyBudgetExceeded } from "./governance";
 import {
   computeSha256Hex,
   parseArtefactId,
@@ -212,6 +213,7 @@ export type HandoffOperationFailure =
   | MemoryVersionConflict
   | HandoffUnavailable
   | HandoffExportUnavailable
+  | PolicyBudgetExceeded
   | IdempotencyConflict
   | Conflict
   | StorageUnavailable

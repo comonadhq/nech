@@ -1,3 +1,4 @@
+import type { PolicyBudgetExceeded } from "@nech/domain";
 import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import {
   computeSha256Hex,
@@ -89,6 +90,7 @@ export type HandoffMutationTxFailure =
   | MemoryUnavailable
   | MemoryVersionConflict
   | HandoffUnavailable
+  | PolicyBudgetExceeded
   | IdempotencyConflict
   | Conflict
   | StorageUnavailable;

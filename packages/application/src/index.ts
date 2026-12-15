@@ -289,3 +289,19 @@ export {
 } from "./memory";
 
 export * from "./agent-connect";
+export {
+  type GovernanceFailure,
+  type ReleaseResult,
+  GovernanceStore,
+  setPolicy,
+  listPolicies,
+  listHeldWakes,
+  releaseHeldWake,
+  getEffectivePolicy,
+  HELD_WAKE_SWEEP_PAGE_SIZE,
+  HELD_WAKE_SWEEP_BUDGET_MS,
+  type HeldWakeTarget,
+  type HeldWakeSweepOptions,
+  releaseDueHeldWakes,
+  type HeldWakeSweepResult,
+} from "./governance";

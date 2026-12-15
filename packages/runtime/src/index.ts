@@ -3,6 +3,11 @@ export {
   type MakeInternalAiLayerOptions,
 } from "./ai-adapter";
 export {
+  setPolicyContract,
+  listPoliciesContract,
+  getEffectivePolicyContract,
+  listHeldWakesContract,
+  releaseHeldWakeContract,
   createInvitationContract,
   listInvitationsContract,
   revokeInvitationContract,
@@ -468,3 +473,8 @@ export {
   makeDomainVerificationLayer,
   makeDomainVerificationFake,
 } from "./domain-verification";
+export {
+  createHeldWakeReleaseRuntime,
+  type HeldWakeReleaseProcessRuntime,
+  type CreateHeldWakeReleaseRuntimeOptions,
+} from "./worker";

@@ -1,4 +1,20 @@
 import {
+  SetPolicyInputSchema,
+  SetPolicyResponseSchema,
+  ListPoliciesInputSchema,
+  ListPoliciesResponseSchema,
+  GetEffectivePolicyInputSchema,
+  GetEffectivePolicyResponseSchema,
+  ListHeldWakesInputSchema,
+  ListHeldWakesResponseSchema,
+  ReleaseHeldWakeInputSchema,
+  ReleaseHeldWakeResponseSchema,
+  HeldWakeSchema,
+  PolicyRulesSchema,
+  PolicyTargetSchema,
+  PolicyLayerRulesSchema,
+} from "@nech/domain";
+import {
   sendMessage,
   type ParticipantInvocation,
   type UnitOfWork,
@@ -991,7 +1007,42 @@ export const setConnectLimitsContract = createContractBridge(
   ConnectLimitsSchema,
   { input: "SetConnectLimitsInput", output: "SetConnectLimitsResponse" },
 );
-const connectContracts = [
+export const setPolicyContract = createContractBridge(
+  "policies.set",
+  SetPolicyInputSchema,
+  SetPolicyResponseSchema,
+  { input: "SetPolicyInput", output: "SetPolicyResponse" },
+);
+export const listPoliciesContract = createContractBridge(
+  "policies.list",
+  ListPoliciesInputSchema,
+  ListPoliciesResponseSchema,
+  { input: "ListPoliciesInput", output: "ListPoliciesResponse" },
+);
+export const getEffectivePolicyContract = createContractBridge(
+  "policies.getEffective",
+  GetEffectivePolicyInputSchema,
+  GetEffectivePolicyResponseSchema,
+  { input: "GetEffectivePolicyInput", output: "GetEffectivePolicyResponse" },
+);
+export const listHeldWakesContract = createContractBridge(
+  "deliveries.listHeld",
+  ListHeldWakesInputSchema,
+  ListHeldWakesResponseSchema,
+  { input: "ListHeldWakesInput", output: "ListHeldWakesResponse" },
+);
+export const releaseHeldWakeContract = createContractBridge(
+  "deliveries.releaseHeld",
+  ReleaseHeldWakeInputSchema,
+  ReleaseHeldWakeResponseSchema,
+  { input: "ReleaseHeldWakeInput", output: "ReleaseHeldWakeResponse" },
+);
+const namedContracts = [
+  ["SetPolicy", setPolicyContract],
+  ["ListPolicies", listPoliciesContract],
+  ["GetEffectivePolicy", getEffectivePolicyContract],
+  ["ListHeldWakes", listHeldWakesContract],
+  ["ReleaseHeldWake", releaseHeldWakeContract],
   ["CreateInvitation", createInvitationContract],
   ["ListInvitations", listInvitationsContract],
   ["RevokeInvitation", revokeInvitationContract],
@@ -4404,6 +4455,9 @@ function renderJsonSchemaType(
     }
     case "object": {
       if (!isRecord(schema.properties)) {
+        const extra = schema.additionalProperties;
+        if (isRecord(extra))
+          return `Readonly<Record<string, ${renderJsonSchemaType(extra, indent, defs)}>>`;
         return "Readonly<Record<string, unknown>>";
       }
       const requiredSet = new Set(
@@ -4603,7 +4657,23 @@ export function renderContractsGeneratedSource(): string {
   );
 
   const declarations: readonly string[] = [
-    ...connectContracts.flatMap(([name, contract]) => [
+    renderNamedInterface(
+      "HeldWakeDto",
+      toPublishedJsonSchema(HeldWakeSchema, "HeldWake"),
+    ),
+    renderNamedInterface(
+      "PolicyRulesDto",
+      toPublishedJsonSchema(PolicyRulesSchema, "PolicyRules"),
+    ),
+    renderNamedInterface(
+      "PolicyTargetDto",
+      toPublishedJsonSchema(PolicyTargetSchema, "PolicyTarget"),
+    ),
+    renderNamedInterface(
+      "PolicyLayerRulesDto",
+      toPublishedJsonSchema(PolicyLayerRulesSchema, "PolicyLayerRules"),
+    ),
+    ...namedContracts.flatMap(([name, contract]) => [
       renderNamedInterface(name + "InputDto", contract.inputJsonSchema),
       renderNamedInterface(name + "ResponseDto", contract.outputJsonSchema),
     ]),
@@ -5721,6 +5791,7 @@ export function renderContractsGeneratedSource(): string {
     '  "MEMORY_VERSION_CONFLICT",',
     '  "HUMAN_CONFIRMATION_REQUIRED",',
     '  "PAYLOAD_TOO_LARGE",',
+    '  "POLICY_BUDGET_EXCEEDED",',
     '  "CONFLICT",',
     '  "INVALID_TRANSITION",',
     '  "REQUEST_EXPIRED",',

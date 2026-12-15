@@ -1,3 +1,4 @@
+import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseArtefactId,
   parseArtefactVersionId,
@@ -480,7 +481,9 @@ export interface CompleteHandoffExportResult {
   readonly artefactVersionId: ArtefactVersionId | null;
 }
 
-export type HandoffDbFailure =
+export type HandoffMutationDbFailure =
+  HandoffQueryDbFailure | PolicyBudgetDbFailure;
+export type HandoffQueryDbFailure =
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
@@ -894,7 +897,7 @@ export async function createHandoffInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: CreateHandoffInputRecord,
-): Promise<Result<CreatedHandoffRecord, HandoffDbFailure>> {
+): Promise<Result<CreatedHandoffRecord, HandoffMutationDbFailure>> {
   if (!principal.scopes.includes("handoffs:write")) {
     return {
       ok: false,
@@ -976,9 +979,11 @@ export async function createHandoffInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `create_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapPolicyBudgetError(error) ??
+        storageFailure(
+          `create_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -1219,7 +1224,7 @@ export async function createHandoff(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: CreateHandoffInputRecord,
-): Promise<Result<CreatedHandoffRecord, HandoffDbFailure>> {
+): Promise<Result<CreatedHandoffRecord, HandoffMutationDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     createHandoffInTx(tx, principal, input),
   );
@@ -1229,7 +1234,7 @@ export async function listHandoffsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   query: ListHandoffsQueryRecord,
-): Promise<Result<ListHandoffsResultRecord, HandoffDbFailure>> {
+): Promise<Result<ListHandoffsResultRecord, HandoffQueryDbFailure>> {
   if (!principal.scopes.includes("handoffs:read")) {
     return {
       ok: false,
@@ -1357,7 +1362,7 @@ export async function listHandoffs(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   query: ListHandoffsQueryRecord,
-): Promise<Result<ListHandoffsResultRecord, HandoffDbFailure>> {
+): Promise<Result<ListHandoffsResultRecord, HandoffQueryDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listHandoffsInTx(tx, principal, query),
   );
@@ -1367,7 +1372,7 @@ export async function getHandoffInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   handoffId: HandoffId,
-): Promise<Result<GetHandoffResultRecord, HandoffDbFailure>> {
+): Promise<Result<GetHandoffResultRecord, HandoffQueryDbFailure>> {
   if (!principal.scopes.includes("handoffs:read")) {
     return {
       ok: false,
@@ -1928,7 +1933,7 @@ export async function getHandoff(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   handoffId: HandoffId,
-): Promise<Result<GetHandoffResultRecord, HandoffDbFailure>> {
+): Promise<Result<GetHandoffResultRecord, HandoffQueryDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     getHandoffInTx(tx, principal, handoffId),
   );
@@ -1938,7 +1943,7 @@ export async function transitionHandoffInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: TransitionHandoffInputRecord,
-): Promise<Result<TransitionedHandoffRecord, HandoffDbFailure>> {
+): Promise<Result<TransitionedHandoffRecord, HandoffMutationDbFailure>> {
   if (!principal.scopes.includes("handoffs:write")) {
     return {
       ok: false,
@@ -1975,9 +1980,11 @@ export async function transitionHandoffInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `transition_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapPolicyBudgetError(error) ??
+        storageFailure(
+          `transition_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -2127,7 +2134,7 @@ export async function transitionHandoff(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: TransitionHandoffInputRecord,
-): Promise<Result<TransitionedHandoffRecord, HandoffDbFailure>> {
+): Promise<Result<TransitionedHandoffRecord, HandoffMutationDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     transitionHandoffInTx(tx, principal, input),
   );
@@ -2137,7 +2144,7 @@ export async function adminCancelHandoffInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: AdminCancelHandoffInputRecord,
-): Promise<Result<TransitionedHandoffRecord, HandoffDbFailure>> {
+): Promise<Result<TransitionedHandoffRecord, HandoffMutationDbFailure>> {
   if (principal.kind !== "human") {
     return {
       ok: false,
@@ -2177,9 +2184,11 @@ export async function adminCancelHandoffInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `admin_cancel_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapPolicyBudgetError(error) ??
+        storageFailure(
+          `admin_cancel_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -2296,7 +2305,7 @@ export async function adminCancelHandoff(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: AdminCancelHandoffInputRecord,
-): Promise<Result<TransitionedHandoffRecord, HandoffDbFailure>> {
+): Promise<Result<TransitionedHandoffRecord, HandoffMutationDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     adminCancelHandoffInTx(tx, principal, input),
   );
@@ -2306,7 +2315,7 @@ export async function requestHandoffExportInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: RequestHandoffExportInputRecord,
-): Promise<Result<RequestedHandoffExportRecord, HandoffDbFailure>> {
+): Promise<Result<RequestedHandoffExportRecord, HandoffMutationDbFailure>> {
   if (!principal.scopes.includes("handoffs:read")) {
     return {
       ok: false,
@@ -2345,9 +2354,11 @@ export async function requestHandoffExportInTx(
   } catch (error) {
     return {
       ok: false,
-      error: storageFailure(
-        `request_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
+      error:
+        mapPolicyBudgetError(error) ??
+        storageFailure(
+          `request_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
     };
   }
 
@@ -2463,7 +2474,7 @@ export async function requestHandoffExport(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   input: RequestHandoffExportInputRecord,
-): Promise<Result<RequestedHandoffExportRecord, HandoffDbFailure>> {
+): Promise<Result<RequestedHandoffExportRecord, HandoffMutationDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     requestHandoffExportInTx(tx, principal, input),
   );
@@ -2474,7 +2485,7 @@ export async function getHandoffExportInTx(
   principal: ParticipantPrincipal,
   handoffId: HandoffId,
   exportId: HandoffExportId,
-): Promise<Result<HandoffExportRecord, HandoffDbFailure>> {
+): Promise<Result<HandoffExportRecord, HandoffQueryDbFailure>> {
   if (!principal.scopes.includes("handoffs:read")) {
     return {
       ok: false,
@@ -2551,7 +2562,7 @@ export async function getHandoffExport(
   principal: ParticipantPrincipal,
   handoffId: HandoffId,
   exportId: HandoffExportId,
-): Promise<Result<HandoffExportRecord, HandoffDbFailure>> {
+): Promise<Result<HandoffExportRecord, HandoffQueryDbFailure>> {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     getHandoffExportInTx(tx, principal, handoffId, exportId),
   );

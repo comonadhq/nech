@@ -1746,12 +1746,32 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
           ...concurrentCreates,
         ]);
 
-      if (!cancelRes.ok) recordIfDeadlock(cancelRes.error.reason);
-      if (!respondRes.ok) recordIfDeadlock(respondRes.error.reason);
-      if (!sweepRes.ok) recordIfDeadlock(sweepRes.error.reason);
-      if (!leaveRes.ok) recordIfDeadlock(leaveRes.error.reason);
+      if (!cancelRes.ok) {
+        const { error } = cancelRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
+      if (!respondRes.ok) {
+        const { error } = respondRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
+      if (!sweepRes.ok) {
+        const { error } = sweepRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
+      if (!leaveRes.ok) {
+        const { error } = leaveRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
       for (const bg of bgCreates) {
-        if (!bg.ok) recordIfDeadlock(bg.error.reason);
+        if (!bg.ok) {
+          const { error } = bg;
+          expect(error._tag).not.toBe("PolicyBudgetExceeded");
+          recordIfDeadlock(error.reason);
+        }
       }
 
       const cancelSucceeded =

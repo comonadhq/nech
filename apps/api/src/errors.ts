@@ -306,6 +306,13 @@ export function mapDomainFailureToApiError(
         httpStatus: 413,
         trpcCode: "PAYLOAD_TOO_LARGE",
       };
+    case "PolicyBudgetExceeded":
+      return {
+        code: "POLICY_BUDGET_EXCEEDED",
+        message: error.reason,
+        httpStatus: 409,
+        trpcCode: "CONFLICT",
+      };
     case "Conflict":
       return {
         code: "CONFLICT",

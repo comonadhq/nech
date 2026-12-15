@@ -7349,6 +7349,58 @@ export async function runDoorParitySuite(
     restPath: "/v1/participants/me",
     toolName: "whoami",
   };
+  const effectivePolicyRoute = {
+    procedurePath: "policies.getEffective",
+    restPath: "/v1/policies/effective",
+    toolName: "policies_get_effective",
+  };
+  const policyInput = { conversationId: fixture.conversationId };
+  const effective = await callQueryDoors(
+    app,
+    effectivePolicyRoute,
+    agentHeaders,
+    policyInput,
+  );
+  const { trpc, rest, mcp } = effective.outcomes;
+  rawTexts.push(trpc.rawText, rest.rawText, mcp.rawText);
+  const samePolicy =
+    trpc.ok &&
+    rest.ok &&
+    mcp.ok &&
+    isUniformSuccessTransport(effective.transport) &&
+    isRecord(rest.body) &&
+    isRecord(rest.body.rules) &&
+    rest.body.rules.maxHopDepth === 3 &&
+    JSON.stringify(trpc.body) === JSON.stringify(rest.body) &&
+    JSON.stringify(rest.body) === JSON.stringify(mcp.body);
+  cases.push({
+    name: "b19-effective-policy",
+    matched: samePolicy,
+    outcomes: effective.outcomes,
+    detail: samePolicy
+      ? "all doors returned the same policy"
+      : "effective policies differ",
+  });
+  if (fixture.sendOnlyToken !== undefined) {
+    const denied = await callQueryDoors(
+      app,
+      effectivePolicyRoute,
+      buildAuthHeaders(fixture.sendOnlyToken, fixture.workspaceId),
+      policyInput,
+    );
+    rawTexts.push(
+      denied.outcomes.trpc.rawText,
+      denied.outcomes.rest.rawText,
+      denied.outcomes.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "b19-policy-missing-read-scope",
+        "FORBIDDEN",
+        denied.outcomes,
+      ),
+    );
+  }
   const messagesListRoute: QueryDoorRoute = {
     procedurePath: "messages.list",
     restPath: "/v1/messages",

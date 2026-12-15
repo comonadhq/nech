@@ -1,3 +1,4 @@
+import type { PolicyBudgetExceeded } from "./governance";
 import {
   parseArtefactVersionId,
   parseConversationId,
@@ -436,6 +437,8 @@ export const SendMessageInputSchema = Schema.Struct({
     }),
   ),
   blocks: LiveBlocksSchema,
+  causationId: Schema.optionalKey(UuidStringSchema),
+  correlationId: Schema.optionalKey(UuidStringSchema),
   threadRootMessageId: Schema.optionalKey(UuidStringSchema),
   broadcastToChannel: Schema.optionalKey(Schema.Boolean),
   mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
@@ -759,6 +762,7 @@ export class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{
 }> {}
 
 export type AppendFailure =
+  | PolicyBudgetExceeded
   | InvalidInput
   | Forbidden
   | ConversationUnavailable
@@ -906,6 +910,8 @@ export interface SendMessage {
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
   readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly causationId?: MessageId | undefined;
+  readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
@@ -1132,15 +1138,19 @@ export function parseSendMessageCommand(
   if (firstBlock === undefined) {
     issues.push("blocks must contain at least one text block");
   }
-  let parsedRoot: MessageId | undefined;
-  if (input.threadRootMessageId !== undefined) {
-    const checked = parseMessageId(input.threadRootMessageId);
-    if (!checked.ok) {
-      issues.push("invalid threadRootMessageId");
-    } else {
-      parsedRoot = checked.value;
-    }
+  function reference(
+    field: "threadRootMessageId" | "causationId" | "correlationId",
+  ) {
+    const raw = input[field];
+    if (raw === undefined) return undefined;
+    const parsed = parseMessageId(raw);
+    if (parsed.ok) return parsed.value;
+    issues.push(`invalid ${field}`);
+    return undefined;
   }
+  const parsedRoot = reference("threadRootMessageId");
+  const causationId = reference("causationId");
+  const correlationId = reference("correlationId");
   if (input.broadcastToChannel === true && parsedRoot === undefined) {
     issues.push(
       "broadcastToChannel is only valid when replying to a threadRootMessageId",
@@ -1175,6 +1185,8 @@ export function parseSendMessageCommand(
     conversationId: parsedConversation.value,
     idempotencyKey: parsedKey.value,
     blocks: [firstBlock, ...restBlocks],
+    ...(causationId === undefined ? {} : { causationId }),
+    ...(correlationId === undefined ? {} : { correlationId }),
     ...(parsedRoot !== undefined ? { threadRootMessageId: parsedRoot } : {}),
     ...(input.broadcastToChannel !== undefined
       ? { broadcastToChannel: input.broadcastToChannel }

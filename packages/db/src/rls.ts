@@ -89,6 +89,7 @@ export interface IdleConnectionProbe {
     readonly requestId: string | null;
     readonly artefactVersionId: string | null;
     readonly handoffExportId: string | null;
+    readonly heldWakeId: string | null;
     readonly knowledgeRequestId: string | null;
     readonly authMode: string | null;
   }>;
@@ -262,7 +263,8 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.request_id', ${binding.requestId}, true),
           set_config('nech.artefact_version_id', ${binding.artefactVersionId}, true),
           set_config('nech.handoff_export_id', ${binding.handoffExportId}, true),
-          set_config('nech.knowledge_request_id', ${binding.knowledgeRequestId}, true),
+          set_config('nech.held_wake_id', ${binding.heldWakeId}, true),
+        set_config('nech.knowledge_request_id', ${binding.knowledgeRequestId}, true),
           set_config('nech.auth_mode', ${binding.authMode}, true)`,
       );
 
@@ -332,6 +334,7 @@ export async function inspectIdleConnection(
         nullif(current_setting('nech.request_id', true), '') as request_id,
         nullif(current_setting('nech.artefact_version_id', true), '') as artefact_version_id,
         nullif(current_setting('nech.handoff_export_id', true), '') as handoff_export_id,
+        nullif(current_setting('nech.held_wake_id', true), '') as held_wake_id,
         nullif(current_setting('nech.knowledge_request_id', true), '') as knowledge_request_id,
         nullif(current_setting('nech.auth_mode', true), '') as auth_mode`;
     const first = rows[0];
@@ -386,6 +389,7 @@ export async function inspectIdleConnection(
           requestId: readNullableString(first.request_id),
           artefactVersionId: readNullableString(first.artefact_version_id),
           handoffExportId: readNullableString(first.handoff_export_id),
+          heldWakeId: readNullableString(first.held_wake_id),
           knowledgeRequestId: readNullableString(first.knowledge_request_id),
           authMode: readNullableString(first.auth_mode),
         },
@@ -477,6 +481,7 @@ export async function bindWorkspace(
                   row.workspaceId === principal.workspaceId,
               );
               break;
+            case "release-held-wakes":
             case "sweep-expired-requests":
             case "scan-artefact-version":
             case "export-handoff-zip":
