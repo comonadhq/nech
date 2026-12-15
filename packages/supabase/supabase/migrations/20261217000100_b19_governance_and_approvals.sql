@@ -3368,7 +3368,7 @@ begin
   if p_artefact_version_id is not null then
     select ar.id into art from public.artefacts ar join public.artefact_versions v on v.workspace_id = ar.workspace_id and v.artefact_id = ar.id
       where ar.workspace_id = w and ar.conversation_id = conv and v.id = p_artefact_version_id and ar.revoked_at is null
-        and (ar.restricted_to_participant_id is null or ar.restricted_to_participant_id = actor)
+        and ar.restricted_to_participant_id is null
         and private.has_scope('artefacts:read') and private.is_artefact_visible_to_principal(w,conv,ar.id) for share of ar;
     if not found then outcome := 'approval_unavailable'; return next; return; end if;
     perform 1 from public.artefact_versions v where v.workspace_id = w and v.conversation_id = conv and v.id = p_artefact_version_id

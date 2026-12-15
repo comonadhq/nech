@@ -392,3 +392,69 @@ test("[control:b19-approval-mcp-excluded] MCP lists and calls five scope-gated t
       status: "cancelled",
     });
   }));
+
+test("approval requests reject artefacts restricted to the requester and accept shared artefacts", () =>
+  withConnect(async (f) => {
+    const requester = randomUUID();
+    const connection = randomUUID();
+    const token = generateParticipantToken();
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,display_name) values(${requester},${f.ws},'agent','member','Restricted Requester')`;
+    await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values(${f.ws},${f.channel},${requester},'member')`;
+    await f.admin`insert into public.connections(id,workspace_id,participant_id,transport,provider) values(${connection},${f.ws},${requester},'mcp','chatgpt')`;
+    await f.admin`insert into private.credentials(id,workspace_id,participant_id,connection_id,principal_kind,token_hash,scopes)
+      values(${randomUUID()},${f.ws},${requester},${connection},'machine',${token.tokenHash},array['artefacts:read','approvals:read','approvals:write'])`;
+
+    const sha = "a".repeat(64);
+    const seedArtefact = async (restrictedTo: string | null) => {
+      const artefactId = randomUUID();
+      const versionId = randomUUID();
+      await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number,restricted_to_participant_id)
+        values(${artefactId},${f.ws},${f.channel},${requester},'Evidence',1,${restrictedTo})`;
+      await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scanned_at,idempotency_key,payload_hash)
+        values(${versionId},${f.ws},${f.channel},${artefactId},1,${requester},'proof.md','text/markdown','text/markdown',128,${sha},'artefacts',${[f.ws, artefactId, versionId].join("/")},'clean',now(),${randomUUID()},${"b".repeat(64)})`;
+      return versionId;
+    };
+
+    const restrictedVersionId = await seedArtefact(requester);
+    const sharedVersionId = await seedArtefact(null);
+
+    expect(
+      await post(
+        f,
+        "",
+        token.rawToken,
+        {
+          ...requestInput(f),
+          artefactVersionId: restrictedVersionId,
+          artefactSha256: sha,
+        },
+        404,
+      ),
+    ).toMatchObject({ error: { code: "APPROVAL_UNAVAILABLE" } });
+    expect(
+      (
+        await f.admin<
+          { n: number }[]
+        >`select count(*)::int n from public.approvals where workspace_id=${f.ws}`
+      )[0]?.n,
+    ).toBe(0);
+
+    const allowed = await post(
+      f,
+      "",
+      token.rawToken,
+      {
+        ...requestInput(f),
+        artefactVersionId: sharedVersionId,
+        artefactSha256: sha,
+      },
+      201,
+    );
+    expect(
+      await post(f, "/decide", f.human, {
+        approvalId: field(allowed, "approvalId"),
+        decision: "approve",
+        idempotencyKey: randomUUID(),
+      }),
+    ).toMatchObject({ status: "approved" });
+  }));
