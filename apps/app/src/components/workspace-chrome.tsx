@@ -1266,7 +1266,8 @@ export async function sendWorkspaceWrite<T>(
       for (const [name, value] of Object.entries(body)) {
         if (value !== undefined) query.set(name, value);
       }
-      response = await fetch(path + (query.size ? "?" + query : ""), {
+      const search = query.toString();
+      response = await fetch(path + (search ? "?" + search : ""), {
         method: "DELETE",
       });
     } else {

@@ -332,6 +332,51 @@ test("[control:b18-workspace-write-delete] send only defined query parameters, p
   }
 });
 
+test("delete workspace writes keep query parameters when URLSearchParams.prototype.size is absent", async () => {
+  const originalFetch = globalThis.fetch;
+  const sizeDescriptor = Object.getOwnPropertyDescriptor(
+    URLSearchParams.prototype,
+    "size",
+  );
+  const calls: unknown[] = [];
+  const tracker = createWorkspaceWriteState();
+  try {
+    Reflect.deleteProperty(URLSearchParams.prototype, "size");
+    globalThis.fetch = Object.assign(
+      async (path: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        calls.push([String(path), init]);
+        return Response.json({ status: "revoked" });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    await sendWorkspaceWrite(
+      tracker,
+      () => {},
+      "/contacts",
+      { contactId: contact.id, reason: undefined },
+      (raw) => raw,
+      "delete",
+    );
+    await sendWorkspaceWrite(
+      tracker,
+      () => {},
+      "/contacts",
+      { contactId: undefined },
+      (raw) => raw,
+      "delete",
+    );
+    expect(calls).toEqual([
+      ["/contacts?contactId=" + contact.id, { method: "DELETE" }],
+      ["/contacts", { method: "DELETE" }],
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (sizeDescriptor) {
+      Object.defineProperty(URLSearchParams.prototype, "size", sizeDescriptor);
+    }
+  }
+});
+
 test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict admin writes and keep secrets private", async () => {
   const origin = getCanonicalWebOrigin();
   const auth = spyOn(authServer, "getAccessToken").mockResolvedValue({
