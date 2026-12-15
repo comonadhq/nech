@@ -227,8 +227,8 @@ describe("PR CI workflow security and pin invariants", () => {
     const m6 = milestones.find((text) => text.startsWith("M6 ")) ?? "";
     expect(m5).toMatch(/^State\. exited$/m);
     expect(m5).not.toMatch(/^Blocks\.|B16\.md/m);
-    expect(m6).toMatch(/^- B17 .*Brief\. B17\.md\.$/m);
-    expect(m6).toMatch(/^- B18 .*Brief\. stub\.$/m);
+    expect(m6).toMatch(/^- B17 .*Brief\. done\.$/m);
+    expect(m6).toMatch(/^- B18 .*Brief\. B18\.md\.$/m);
 
     const plan = read(planPath);
     const criteria = [...plan.matchAll(/\[criterion:(B17-[A-Z0-9-]+)\]/g)]

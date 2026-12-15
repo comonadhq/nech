@@ -135,6 +135,21 @@ A check that the domain an External Contact declares publishes its contact id an
 _Avoid_: Organisation proof, DNS proof
 _Code_: `contacts.domain_status`
 
+**MCP Session**:
+A stateful MCP connection that one principal opens with `initialize` on `/mcp` and that ends on DELETE, revocation, contact credential expiry, or idle time.
+_Avoid_: MCP connection, socket session
+_Code_: `Mcp-Session-Id`
+
+**Resource Subscription**:
+A request on one MCP Session to get a URI-only update pointer each time one readable Nech resource changes.
+_Avoid_: Event subscription, watch
+_Code_: `resources/subscribe`
+
+**Connect Page**:
+The web page at `/connect/{token}` that shows an Invitation manifest to a person and redeems the Invitation only on an explicit POST.
+_Avoid_: Invite page, join page
+_Code_: `apps/app/src/app/connect/[token]/page.tsx`
+
 **Approval**:
 A bound human decision over an exact action, parameters, and artefact hash that prevents replay and stale execution.
 _Avoid_: Manual sign-off, action confirm
