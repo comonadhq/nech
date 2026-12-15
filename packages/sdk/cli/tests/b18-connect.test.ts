@@ -641,3 +641,60 @@ test("Connect keeps its key on 429 and 5xx and removes the record on final error
     }
   }
 });
+
+test("Connect URL with ambient NECH_API_URL and --idempotency-key reads the manifest instead of leaking the token", async () => {
+  const ambient = "https://ambient.example.test";
+  const fromEnv = fixture();
+  const envResult = await fromEnv.run(
+    [...redeem, "--idempotency-key", key],
+    { ...source, NECH_API_URL: ambient },
+    async (_, init) =>
+      init.method === "GET"
+        ? Response.json(manifest)
+        : Response.json(created, { status: 201 }),
+  );
+  expect(envResult.exit).toBe(0);
+  expect(fromEnv.calls.map((req) => [req.method, req.url])).toEqual([
+    ["GET", link],
+    ["POST", redeemUrl],
+  ]);
+
+  const fromStdin = fixture();
+  const stdinResult = await fromStdin.run(
+    [...redeem, "--url-stdin", "--idempotency-key", key],
+    { NECH_API_URL: ambient },
+    async (_, init) =>
+      init.method === "GET"
+        ? Response.json(manifest)
+        : Response.json(created, { status: 201 }),
+    link + "\n",
+  );
+  expect(stdinResult.exit).toBe(0);
+  expect(fromStdin.calls.map((req) => [req.method, req.url])).toEqual([
+    ["GET", link],
+    ["POST", redeemUrl],
+  ]);
+
+  const bareToken = fixture();
+  const bareResult = await bareToken.run(
+    [...redeem, "--idempotency-key", key],
+    { NECH_INVITATION_TOKEN: invitation, NECH_API_URL: ambient },
+    async () => Response.json(created, { status: 201 }),
+  );
+  expect(bareResult.exit).toBe(0);
+  expect(bareToken.calls.map((req) => [req.method, req.url])).toEqual([
+    ["POST", ambient + "/v1/connect/" + invitation + "/redeem"],
+  ]);
+
+  const override = "https://override.example.test";
+  const explicit = fixture();
+  const explicitResult = await explicit.run(
+    [...redeem, "--api-url", override, "--idempotency-key", key],
+    { ...source, NECH_API_URL: ambient },
+    async () => Response.json(created, { status: 201 }),
+  );
+  expect(explicitResult.exit).toBe(0);
+  expect(explicit.calls.map((req) => [req.method, req.url])).toEqual([
+    ["POST", override + "/v1/connect/" + invitation + "/redeem"],
+  ]);
+});

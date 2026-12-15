@@ -269,9 +269,11 @@ async function prepareReplay(
     usage("Pass --display-name and --external-identifier.");
   const idempotencyKey = fields.idempotencyKey ?? crypto.randomUUID();
   const body = { idempotencyKey, ...fields };
+  const directApi =
+    flags.has("api-url") ||
+    (invitation.url === undefined && env.NECH_API_URL !== undefined);
   const redeemUrl =
-    fields.idempotencyKey &&
-    (flags.has("api-url") || env.NECH_API_URL !== undefined)
+    fields.idempotencyKey && directApi
       ? apiOrigin(flags, env) + "/v1/connect/{token}/redeem"
       : (await readManifest(invitation, flags, env, session)).redeemUrl;
   const bytes = JSON.stringify({
