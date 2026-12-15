@@ -414,6 +414,20 @@ export function createMcpSessionManager(
     }, coalesceMs).unref();
   }
 
+  function requeue(session: Session, pending: Pending, paused: boolean) {
+    for (const [uri, frames] of pending) {
+      if (!session.state.subscriptions.has(uri)) continue;
+      if (paused) {
+        session.pending.set(uri, []);
+        continue;
+      }
+      const newer = session.pending.get(uri);
+      if (newer === undefined || frames.length === 0)
+        session.pending.set(uri, frames);
+      else if (newer.length) session.pending.set(uri, frames.concat(newer));
+    }
+  }
+
   async function flushSessionNotifications(session: Session) {
     if (session.flushing || session.closed) return;
     session.flushing = true;
@@ -429,20 +443,16 @@ export function createMcpSessionManager(
         if (checked === "superseded") continue;
         if (checked === "failure") {
           deferred = true;
-          for (const [uri, frames] of pending) {
-            if (!session.state.subscriptions.has(uri)) continue;
-            const newer = session.pending.get(uri);
-            if (newer === undefined || frames.length === 0)
-              session.pending.set(uri, frames);
-            else if (newer.length)
-              session.pending.set(uri, frames.concat(newer));
-          }
+          requeue(session, pending, false);
           return;
         }
-        if (checked === "inactive") return;
+        if (checked === "inactive") {
+          if (!session.closed && session.stale) requeue(session, pending, true);
+          return;
+        }
         const { access, epoch } = checked;
         for (const [uri, ref] of targets.refs) {
-          if (epoch !== session.authEpoch) break;
+          if (epoch !== session.authEpoch || !active(session)) break;
           if (
             readable(
               ref,
@@ -450,17 +460,21 @@ export function createMcpSessionManager(
               access,
               session.principal.kind === "external-contact",
             ) &&
-            canSend(session, uri)
+            session.state.subscriptions.has(uri)
           ) {
+            if (!active(session)) break;
             await session.endpoint.server.sendResourceUpdated({ uri });
           }
           pending.delete(uri);
         }
-        if (epoch === session.authEpoch || pending.size === 0) return;
+        if (epoch === session.authEpoch || pending.size === 0) break;
       }
+      if (!session.closed && session.stale && pending.size)
+        requeue(session, pending, true);
     } finally {
       session.flushing = false;
-      if (!deferred && session.pending.size) schedule(session);
+      if (!deferred && !session.stale && session.pending.size)
+        schedule(session);
     }
   }
 
@@ -488,21 +502,24 @@ export function createMcpSessionManager(
           else void closeSession(session);
           continue;
         }
-        if (
-          frame.kind === "other" ||
-          !session.state.subscriptions.size ||
-          !active(session)
-        )
+        if (frame.kind === "other" || !session.state.subscriptions.size)
           continue;
+        const isActive = active(session);
+        if (session.closed) continue;
         for (const uri of matchResourceUris(
           frame,
           session.state.subscriptions,
           principal.participantId,
         )) {
+          if (!isActive) {
+            session.pending.set(uri, []);
+            continue;
+          }
           const frames = session.pending.get(uri);
           if (!frames) session.pending.set(uri, [frame]);
           else if (frames.length) frames.push(frame);
         }
+        if (!isActive) continue;
         if (
           frame.kind === "membership" &&
           frame.participantId === principal.participantId
@@ -599,7 +616,12 @@ export function createMcpSessionManager(
     if (!session || session.key !== binding(input.principal))
       return sessionNotFound();
     const { request } = input;
-    if (request.method === "POST") return post(session, input);
+    if (request.method === "POST") {
+      const response = await post(session, input);
+      if (!session.closed && session.pending.size && active(session))
+        void flushSessionNotifications(session);
+      return response;
+    }
     if (request.method === "DELETE")
       return session.transport.handleRequest(request);
     if (session.getInFlight)
@@ -615,7 +637,10 @@ export function createMcpSessionManager(
       const response = await session.transport.handleRequest(
         new Request(request, { headers }),
       );
-      return trackStream(session, request, response);
+      const tracked = trackStream(session, request, response);
+      if (response.ok && session.pending.size && active(session))
+        void flushSessionNotifications(session);
+      return tracked;
     } finally {
       session.getInFlight = false;
     }
