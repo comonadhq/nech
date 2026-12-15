@@ -498,3 +498,38 @@ test("contact batches cannot start a stream before the rate decision", () =>
       expect(await res.text()).toContain("INVALID_INPUT");
     }
   }));
+
+test("legacy scopes remain readable and allow block and revoke without expanding invitation grants", () =>
+  withConnect(async (f) => {
+    const c = await f.join();
+    const scopes = ["messages:read", "memory:read"];
+    await f.admin`update public.contacts set scopes=${scopes}::text[] where id=${c.id}`;
+    const invitation = await f.request("/v1/invitations", f.human, "POST", {
+      conversationId: f.channel,
+      scopes,
+    });
+    expect(invitation.status).toBe(400);
+    const list = await f.request("/v1/contacts");
+    const self = await f.request("/v1/contact", c.token);
+    const block = await f.request("/v1/contacts/block", f.human, "POST", {
+      contactId: c.id,
+    });
+    const revoke = await f.request(
+      "/v1/contacts?contactId=" + c.id,
+      f.human,
+      "DELETE",
+    );
+    expect([list.status, self.status, block.status, revoke.status]).toEqual([
+      200, 200, 200, 200,
+    ]);
+    const summary = { id: c.id, scopes };
+    expect(await list.json()).toMatchObject({ contacts: [summary] });
+    expect(await self.json()).toMatchObject(summary);
+    expect(await block.json()).toMatchObject({
+      contact: { ...summary, status: "blocked" },
+    });
+    expect(await revoke.json()).toMatchObject({
+      contact: { ...summary, status: "revoked" },
+    });
+    expect((await f.request("/v1/contact", c.token)).status).toBe(401);
+  }));

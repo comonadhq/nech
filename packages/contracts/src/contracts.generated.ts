@@ -62,7 +62,7 @@ export interface ListContactsResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   })[];
 }
@@ -82,7 +82,7 @@ export interface ApproveContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -103,7 +103,7 @@ export interface BlockContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -123,7 +123,7 @@ export interface UnblockContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -144,7 +144,7 @@ export interface RevokeContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -182,7 +182,7 @@ export interface GetContactSelfResponseDto {
   readonly historyMode: "none" | "selected" | "authorised";
   readonly id: string;
   readonly participantId: string;
-  readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
   readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   readonly webhook: {
     readonly connectionId: string;
@@ -227,7 +227,7 @@ export interface SetContactDomainResponseDto {
   readonly historyMode: "none" | "selected" | "authorised";
   readonly id: string;
   readonly participantId: string;
-  readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
   readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   readonly webhook: {
     readonly connectionId: string;

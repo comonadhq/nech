@@ -1,5 +1,6 @@
 import type { ContactId, Result } from "@nech/auth";
 import { Exit, Schema } from "effect";
+import { ParticipantScopeSchema } from "./connections";
 import { parseDestinationUrl } from "./egress";
 import { IsoUtcTimestampSchema, UuidStringSchema } from "./messaging";
 
@@ -351,7 +352,7 @@ export const ContactSummarySchema = Schema.Struct({
   displayName: Schema.String,
   status: ContactStatusSchema,
   conversationId: Schema.NullOr(UuidStringSchema),
-  scopes: Schema.Array(ContactScopeSchema),
+  scopes: Schema.Array(ParticipantScopeSchema),
   historyMode: HistoryModeSchema,
   domain: Schema.NullOr(Schema.String),
   domainStatus: DomainStatusSchema,

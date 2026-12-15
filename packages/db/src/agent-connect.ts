@@ -420,14 +420,21 @@ function parseContact(row: unknown) {
 }
 const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct.scopes) as scopes,
  ct.created_at,ct.status,ct.domain,ct.domain_status,p.handle,p.display_name`;
-export async function listContactsInTx(tx: RlsTx) {
-  const rows =
-    await tx.execute(sql`select ${contactColumns},coalesce(cm.history_mode,i.history_mode,'authorised') as history_mode
+const managedContacts = sql`select ${contactColumns},coalesce(cm.history_mode,i.history_mode,'authorised') as history_mode
  from public.contacts ct join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
  left join public.invitations i on i.workspace_id=ct.workspace_id and i.id=ct.invitation_id
  left join public.conversation_members cm on cm.workspace_id=ct.workspace_id and cm.participant_id=ct.participant_id and cm.conversation_id=ct.conversation_id
  where private.current_principal_kind()='human' and (private.is_workspace_admin() or private.can_manage_channel(ct.workspace_id,ct.conversation_id))
- order by ct.created_at desc,ct.id`);
+`;
+export async function getContactByIdInTx(tx: RlsTx, id: ContactId) {
+  const [row] = await tx.execute(sql`${managedContacts} and ct.id=${id}::uuid`);
+  const contact = parseContact(row);
+  return contact ? ({ ok: true, value: contact } as const) : malformed();
+}
+export async function listContactsInTx(tx: RlsTx) {
+  const rows = await tx.execute(
+    sql`${managedContacts} order by ct.created_at desc,ct.id`,
+  );
   const contacts = [];
   for (const row of rows) {
     const contact = parseContact(row);

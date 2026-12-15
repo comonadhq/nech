@@ -79,6 +79,7 @@ import {
   createInvitationInTx,
   listInvitationsInTx,
   revokeInvitationInTx,
+  getContactByIdInTx,
   listContactsInTx,
   approveContactInTx,
   blockContactInTx,
@@ -3341,14 +3342,14 @@ export function makeAgentConnectStoreLayer(
       ),
     } as const;
   };
+  const decodeContact = Schema.decodeUnknownSync(ContactSummarySchema);
   const contacts = async (tx: RlsTx) => {
     const result = await listContactsInTx(tx);
     if (!result.ok) return result;
-    const decode = Schema.decodeUnknownSync(ContactSummarySchema);
     return {
       ok: true,
       value: result.value.map((c) =>
-        decode({ ...c, createdAt: c.createdAt.toISOString() }),
+        decodeContact({ ...c, createdAt: c.createdAt.toISOString() }),
       ),
     } as const;
   };
@@ -3426,18 +3427,16 @@ export function makeAgentConnectStoreLayer(
         };
         const result = await change();
         if (!result.ok) return result;
-        const listed = await contacts(tx);
-        if (!listed.ok) return listed;
-        const contact = listed.value.find((c) => c.id === id);
-        if (!contact)
-          return {
-            ok: false,
-            error: {
-              _tag: "StorageUnavailable",
-              reason: "updated contact unavailable",
-            },
-          };
-        return { ok: true, value: contact };
+        const updated = await getContactByIdInTx(tx, id);
+        if (!updated.ok) return updated;
+        const contact = updated.value;
+        return {
+          ok: true,
+          value: decodeContact({
+            ...contact,
+            createdAt: contact.createdAt.toISOString(),
+          }),
+        };
       }),
     rotate: (actor, id, hash, hint) =>
       run(actor, (tx) => rotateContactCredentialInTx(tx, id, hash, hint)),
