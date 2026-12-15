@@ -1,6 +1,6 @@
 begin;
 
-select plan(632);
+select plan(633);
 
 select is(
   (
@@ -339,6 +339,11 @@ select is((select p.proacl::text from pg_proc p
      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
   '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
   'only the tenant and the owner execute lock_active_guest_contact');
+select is((select p.proacl::text from pg_proc p
+   where p.oid = 'private.contact_history_mode(uuid,uuid)'::regprocedure
+     and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
+  '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
+  'only the tenant and the owner execute contact_history_mode');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
   'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace

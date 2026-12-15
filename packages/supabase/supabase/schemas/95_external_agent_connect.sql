@@ -350,6 +350,20 @@ begin
   end if;
 end $$;
 
+create or replace function private.contact_history_mode(p_workspace_id uuid, p_contact_id uuid)
+returns text language sql volatile security definer set search_path = '' as $$
+  select coalesce(cm.history_mode, i.history_mode, 'none')
+    from public.contacts ct
+    left join public.conversation_members cm on cm.workspace_id = ct.workspace_id
+      and cm.conversation_id = ct.conversation_id and cm.participant_id = ct.participant_id
+    left join public.invitations i on i.workspace_id = ct.workspace_id and i.id = ct.invitation_id
+   where ct.workspace_id = p_workspace_id and ct.id = p_contact_id
+     and private.is_active_principal()
+     and ((private.current_principal_kind() = 'human'
+           and (private.is_workspace_admin() or private.can_manage_channel(ct.workspace_id, ct.conversation_id)))
+       or (private.current_principal_kind() = 'external-contact' and private.current_contact_id() = ct.id))
+$$;
+
 create or replace function private.lock_guest_window_head(p_workspace_id uuid, p_conversation_id uuid)
 returns bigint language plpgsql volatile security definer set search_path = '' as $$
 declare v_head bigint;
@@ -12805,6 +12819,10 @@ grant execute on function private.is_message_visible_to_principal(uuid, uuid, uu
 alter function private.lock_active_guest_contact(uuid, uuid) owner to nech_connect_writer;
 revoke all on function private.lock_active_guest_contact(uuid, uuid) from public, anon, authenticated;
 grant execute on function private.lock_active_guest_contact(uuid, uuid) to nech_tenant;
+
+alter function private.contact_history_mode(uuid, uuid) owner to nech_connect_writer;
+revoke all on function private.contact_history_mode(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.contact_history_mode(uuid, uuid) to nech_tenant;
 
 alter function private.lock_guest_window_head(uuid, uuid) owner to nech_message_writer;
 revoke all on function private.lock_guest_window_head(uuid, uuid) from public, anon, authenticated;

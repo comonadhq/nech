@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { generateExternalContactToken } from "@nech/auth";
 import { API_ERROR_CODES } from "@nech/contracts";
+import { signHumanTestJwt } from "../../../packages/db/tests/test-env";
 import {
   createAppRouter,
   listProjectedDoors,
@@ -532,4 +533,30 @@ test("legacy scopes remain readable and allow block and revoke without expanding
       contact: { ...summary, status: "revoked" },
     });
     expect((await f.request("/v1/contact", c.token)).status).toBe(401);
+  }));
+
+test("an admin outside a private channel reads the same history mode as its manager and contact", () =>
+  withConnect(async (f) => {
+    const user = randomUUID(),
+      admin = signHumanTestJwt(user);
+    await f.admin`insert into public.participants(workspace_id,kind,role,user_id,display_name) values (${f.ws},'human','admin',${user},'Administrator')`;
+    const limited = await f.join({ historyMode: "none" }),
+      full = await f.join({ historyMode: "authorised" });
+    for (const token of [f.human, admin]) {
+      const list = await f.request("/v1/contacts", token);
+      expect(list.status).toBe(200);
+      expect(record(await list.json()).contacts).toMatchObject([
+        { id: full.id, historyMode: "authorised" },
+        { id: limited.id, historyMode: "none" },
+      ]);
+    }
+    expect(
+      await (await f.request("/v1/contact", limited.token)).json(),
+    ).toMatchObject({ id: limited.id, historyMode: "none" });
+    const blocked = await f.request("/v1/contacts/block", admin, "POST", {
+      contactId: limited.id,
+    });
+    expect(await blocked.json()).toMatchObject({
+      contact: { id: limited.id, status: "blocked", historyMode: "none" },
+    });
   }));

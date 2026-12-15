@@ -419,11 +419,10 @@ function parseContact(row: unknown) {
   };
 }
 const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct.scopes) as scopes,
- ct.created_at,ct.status,ct.domain,ct.domain_status,p.handle,p.display_name`;
-const managedContacts = sql`select ${contactColumns},coalesce(cm.history_mode,i.history_mode,'authorised') as history_mode
+ ct.created_at,ct.status,ct.domain,ct.domain_status,p.handle,p.display_name,
+ private.contact_history_mode(ct.workspace_id,ct.id) as history_mode`;
+const managedContacts = sql`select ${contactColumns}
  from public.contacts ct join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
- left join public.invitations i on i.workspace_id=ct.workspace_id and i.id=ct.invitation_id
- left join public.conversation_members cm on cm.workspace_id=ct.workspace_id and cm.participant_id=ct.participant_id and cm.conversation_id=ct.conversation_id
  where private.current_principal_kind()='human' and (private.is_workspace_admin() or private.can_manage_channel(ct.workspace_id,ct.conversation_id))
 `;
 export async function getContactByIdInTx(tx: RlsTx, id: ContactId) {
@@ -445,10 +444,9 @@ export async function listContactsInTx(tx: RlsTx) {
 }
 export async function getContactSelfInTx(tx: RlsTx) {
   const [row] =
-    await tx.execute(sql`select ${contactColumns},ct.domain_challenge,coalesce(cm.history_mode,'authorised') as history_mode,
+    await tx.execute(sql`select ${contactColumns},ct.domain_challenge,
  private.current_credential_expires_at() as expires_at from public.contacts ct
  join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
- left join public.conversation_members cm on cm.workspace_id=ct.workspace_id and cm.participant_id=ct.participant_id and cm.conversation_id=ct.conversation_id
  where ct.id=private.current_contact_id() and private.current_principal_kind()='external-contact'`);
   if (row === undefined)
     return { ok: false, error: failure("forbidden") } as const;

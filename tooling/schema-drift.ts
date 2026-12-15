@@ -2276,7 +2276,10 @@ async function checkLiveDatabase(
     const liveFnMap = new Map(
       liveFnRows.map((fn) => [fn.signature.toLowerCase(), fn]),
     );
-    for (const signature of ["private.lock_active_guest_contact(uuid, uuid)"]) {
+    for (const signature of [
+      "private.lock_active_guest_contact(uuid, uuid)",
+      "private.contact_history_mode(uuid, uuid)",
+    ]) {
       const helper = liveFnMap.get(signature);
       const roles = liveFnExecBySig.get(signature);
       if (
