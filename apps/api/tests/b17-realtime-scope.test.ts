@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { verifyRealtimeAccess, type RealtimeObjectIds } from "@nech/db";
+import {
+  createRealtimeListener,
+  verifyRealtimeAccess,
+  type RealtimeObjectIds,
+} from "@nech/db";
+import { RUNTIME_URL } from "../../../packages/db/tests/test-env";
 import {
   withConnect,
   field,
@@ -335,3 +340,48 @@ for (const change of ["unblock", "revoke", "expiry"]) {
     },
   );
 }
+
+test("live triggers notify status-only contact changes and include the message sequence on edits and deletes", () =>
+  withConnect(async (f) => {
+    const c = await f.join({ requireApproval: true }),
+      message = await post(f);
+    const events: Record<string, unknown>[] = [];
+    const marker = Promise.withResolvers<void>();
+    const listener = await createRealtimeListener({
+      connectionString: RUNTIME_URL,
+      onNotification(raw) {
+        const event = record(JSON.parse(raw));
+        if (event.w !== f.ws) return;
+        events.push(event);
+        if (event.t === "message.created") marker.resolve();
+      },
+    });
+    if (!listener.ok) throw new Error(listener.error.reason);
+    try {
+      const changed =
+        await f.admin`update public.contacts set status='active' where id=${c.id} and status='pending_approval' returning id`;
+      expect(changed.map((row) => row.id)).toEqual([c.id]);
+      const target = { conversationId: f.channel, messageId: message.m };
+      const edit = await f.request("/v1/messages", f.human, "PATCH", {
+        ...target,
+        blocks: [{ type: "text", text: "Revised" }],
+      });
+      expect(edit.status).toBe(200);
+      const remove = await f.request(
+        "/v1/messages?" + new URLSearchParams(target),
+        f.human,
+        "DELETE",
+      );
+      expect(remove.status).toBe(200);
+      const last = await post(f);
+      await marker.promise;
+      expect(events).toEqual([
+        { t: "auth.contact", w: f.ws, p: c.participant, k: c.id },
+        { t: "message.updated", w: f.ws, c: f.channel, ...message },
+        { t: "message.deleted", w: f.ws, c: f.channel, ...message },
+        { t: "message.created", w: f.ws, c: f.channel, ...last },
+      ]);
+    } finally {
+      await listener.value.close();
+    }
+  }));
