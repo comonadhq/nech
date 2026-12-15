@@ -1,0 +1,1655 @@
+{
+  "version": 1,
+  "change": "b19-s1",
+  "base": "88d1bfe2e2c67f1e190f78dca992df8e750b9309",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B19-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/**",
+      "obligation": "B19-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B19-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B19-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B19-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "B19-SCHEMA-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B19-SCHEMA-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B19-POLICY-LATTICE-01"
+    },
+    {
+      "path": "packages/auth/**",
+      "obligation": "B19-APPROVAL-SCOPES-01"
+    },
+    {
+      "path": "apps/app/**",
+      "obligation": "B19-APPROVAL-SCOPES-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B19-POLICY-DOORS-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B19-POLICY-DOORS-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B19-POLICY-DOORS-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B19-POLICY-DOORS-01"
+    },
+    {
+      "path": "apps/worker/**",
+      "obligation": "B19-HELD-RELEASE-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B19-SCHEMA-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/governance.ts",
+      "symbol": "PolicyRules"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Mention",
+      "Delivery",
+      "Request",
+      "Handoff",
+      "Artefact",
+      "Knowledge Request",
+      "External Contact",
+      "History Window",
+      "Pointer Wake",
+      "Approval",
+      "Policy",
+      "Wake Mode",
+      "Hop Depth",
+      "Workflow Budget",
+      "Held Wake"
+    ],
+    "invariants": [
+      {
+        "name": "A refused send leaves the message log unchanged",
+        "modelRef": "RefusedKeepsLog"
+      },
+      {
+        "name": "Each workflow budget counter equals the count of accepted automatic messages in that workflow",
+        "modelRef": "BudgetRowMatches"
+      },
+      {
+        "name": "Every human message resets Hop Depth to 0 and starts its own workflow key",
+        "modelRef": "HumanResets"
+      },
+      {
+        "name": "Every message names a cause that precedes it in the log",
+        "modelRef": "CausesPrecede"
+      },
+      {
+        "name": "Each burst bucket matches the accepted root messages since the last window reset",
+        "modelRef": "BurstRowMatches"
+      },
+      {
+        "name": "Work-start automatic messages increment Hop Depth while correlated transitions keep parent depth",
+        "modelRef": "HopIsChainDepth"
+      },
+      {
+        "name": "Every automatic message with a cause inherits the workflow key of its parent",
+        "modelRef": "WorkflowKeyInherited"
+      },
+      {
+        "name": "A lower policy layer never widens the limit of any layer above it",
+        "modelRef": "LowerNeverWidens"
+      },
+      {
+        "name": "The effective policy equals the meet of all resolved layers and invents no limit",
+        "modelRef": "EffectiveIsMeet"
+      },
+      {
+        "name": "Every accepted automatic work-start message stays within its effective Hop Depth cap",
+        "modelRef": "HopWithinCap"
+      },
+      {
+        "name": "Every accepted automatic message stays within its effective Workflow Budget cap",
+        "modelRef": "WorkflowWithinCap"
+      },
+      {
+        "name": "Every accepted automatic message without a cause stays within its effective burst cap",
+        "modelRef": "BurstWithinCap"
+      },
+      {
+        "name": "Each connection and conversation holds at most one Held Wake row",
+        "modelRef": "OneHeldRow"
+      },
+      {
+        "name": "A revoked connection holds no wake and emits no further wake",
+        "modelRef": "SilentAfterRevoke"
+      },
+      {
+        "name": "A held row exists only while pending eligible messages wait for release",
+        "modelRef": "HeldOnlyWhenNeeded"
+      },
+      {
+        "name": "Each held row tracks the latest held sequence and exact coalesced message count",
+        "modelRef": "HeldTracksLatest"
+      },
+      {
+        "name": "An agent never wakes for its own message",
+        "modelRef": "SelfSuppressed"
+      },
+      {
+        "name": "Only targeted messages wake under mentions_and_requests and no message wakes under manual",
+        "modelRef": "EligibleOnly"
+      },
+      {
+        "name": "No direct wake fires while a connection is paused or out of wake tokens",
+        "modelRef": "NoWakeWhileGated"
+      },
+      {
+        "name": "No new message bypasses an existing Held Wake row",
+        "modelRef": "NoBypassWhileHeld"
+      },
+      {
+        "name": "Every gated eligible message enters the pending held set",
+        "modelRef": "GatedEntersPending"
+      },
+      {
+        "name": "Neither worker nor admin releases a Held Wake while wake mode is manual",
+        "modelRef": "NoReleaseInManual"
+      },
+      {
+        "name": "Neither worker nor admin releases an untargeted Held Wake under mentions_and_requests",
+        "modelRef": "ReleaseMatchesTarget"
+      },
+      {
+        "name": "Each release emits at most one Pointer Wake",
+        "modelRef": "ReleaseSendsOne"
+      },
+      {
+        "name": "Released wakes are unique and never duplicated across admin and worker releases",
+        "modelRef": "WakesUnique"
+      },
+      {
+        "name": "Every release emits the latest held sequence for its bound held generation",
+        "modelRef": "ReleaseBindsPending"
+      },
+      {
+        "name": "No eligible unrevoked message is lost across holds, wakes, and wake mode changes",
+        "modelRef": "NoLostEligible"
+      },
+      {
+        "name": "An Approval request requires a clean, unrevoked bound artefact",
+        "modelRef": "RequestNeedsClean"
+      },
+      {
+        "name": "Only the required human approver records a decision",
+        "modelRef": "HumanApproverOnly"
+      },
+      {
+        "name": "Recorded Approval decisions stay immutable",
+        "modelRef": "DecisionsImmutable"
+      },
+      {
+        "name": "Only open Approvals accept new decisions",
+        "modelRef": "DecideOnlyOpen"
+      },
+      {
+        "name": "No decision succeeds after Approval expiry",
+        "modelRef": "NoLateDecision"
+      },
+      {
+        "name": "Every terminal Approval status stays final",
+        "modelRef": "TerminalIsFinal"
+      },
+      {
+        "name": "Each Approval passes consume at most once and every retry fails closed",
+        "modelRef": "SingleUse"
+      },
+      {
+        "name": "Every consumed Approval was approved by its required human",
+        "modelRef": "ConsumedWasApproved"
+      },
+      {
+        "name": "No expired, revoked, closed, tightened, or rebound Approval passes consume",
+        "modelRef": "NoStaleConsume"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D8"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b19-s1-links.json",
+      "criteria": [
+        "B19-SCHEMA-01",
+        "B19-LOCK-ORDER-01",
+        "B19-WAKE-MODE-01",
+        "B19-APPROVAL-SCOPES-01",
+        "B19-COMPAT-01",
+        "B19-POLICY-LATTICE-01",
+        "B19-POLICY-DOORS-01",
+        "B19-HOP-DEPTH-01",
+        "B19-WORKFLOW-BUDGET-01",
+        "B19-BURST-01",
+        "B19-HELD-WAKE-01",
+        "B19-HELD-RELEASE-01",
+        "B19-APPROVAL-REQUEST-01",
+        "B19-APPROVAL-DECIDE-01",
+        "B19-APPROVAL-STALE-01",
+        "B19-APPROVAL-EXPIRY-01",
+        "B19-REALTIME-01",
+        "B19-M7-ACCEPTANCE-01",
+        "B19-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "JsonValue",
+        "link": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "JsonValue"
+        }
+      },
+      {
+        "name": "CanonicalJsonText",
+        "link": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "CanonicalJsonText"
+        }
+      },
+      {
+        "name": "Sha256Hex",
+        "link": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "Sha256Hex"
+        }
+      },
+      {
+        "name": "PolicyLayer[]",
+        "link": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "PolicyLayer"
+        }
+      },
+      {
+        "name": "PolicyRules[]",
+        "link": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "PolicyRules"
+        }
+      },
+      {
+        "name": "PolicyRules",
+        "link": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "PolicyRules"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "canonicalJson",
+        "link": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "canonicalJson"
+        },
+        "effects": [],
+        "from": "JsonValue",
+        "to": "CanonicalJsonText"
+      },
+      {
+        "name": "sha256Hex",
+        "link": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "sha256Hex"
+        },
+        "effects": [],
+        "from": "CanonicalJsonText",
+        "to": "Sha256Hex"
+      },
+      {
+        "name": "resolvePolicyLayers",
+        "link": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "resolvePolicyLayers"
+        },
+        "effects": [],
+        "from": "PolicyLayer[]",
+        "to": "PolicyRules[]"
+      },
+      {
+        "name": "meetPolicies",
+        "link": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "meetPolicies"
+        },
+        "effects": [],
+        "from": "PolicyRules[]",
+        "to": "PolicyRules"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["sha256Hex", "canonicalJson"],
+        "op": "o"
+      },
+      {
+        "arrows": ["meetPolicies", "resolvePolicyLayers"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b19-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b19-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b19-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b19-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "Layer resolution, SQL lock ordering, and SQL outcome codes live inside dedicated governance and approval modules rather than callers.",
+    "callersKnow": [
+      "Lower Policy layers only tighten effective limits, and default channel Wake Mode is mentions_and_requests.",
+      "Automatic work-start messages stop at Hop Depth 3 or burst cap 30, and all automatic workflow messages stop at Workflow Budget 20 with 409 POLICY_BUDGET_EXCEEDED.",
+      "Held wakes coalesce per connection and conversation and release one frozen 8-key Pointer Wake for the latest held message.",
+      "Only the named human decides Approvals outside /mcp, and consume succeeds at most once with every retry returning 409 APPROVAL_STALE."
+    ],
+    "deletionTest": "Deleting meetPolicies or classifyConsume duplicates lattice reduction and staleness validation across every HTTP, MCP, and worker handler.",
+    "alternatives": [
+      {
+        "name": "held delivery status",
+        "rejectedBecause": "changes deliveries_status_check and breaks existing admin delivery readers"
+      },
+      {
+        "name": "override where last layer wins",
+        "rejectedBecause": "allows lower channel or request layers to widen workspace limits"
+      },
+      {
+        "name": "three separate TLA+ modules",
+        "rejectedBecause": "splits one ChangeProof verification run into three separate configs"
+      },
+      {
+        "name": "agent-decidable approvals",
+        "rejectedBecause": "violates R25 Q4 human-only approval authority"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "setPolicyInTx"
+        },
+        "modelAction": "SetPolicy"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "setPolicyInTx"
+        },
+        "modelAction": "Toggle"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "setPolicyInTx"
+        },
+        "modelAction": "Tighten"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "setPolicyInTx"
+        },
+        "modelAction": "SetWake"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "Begin"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "Commit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "HumanPost"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "transitionRequestInTx"
+        },
+        "modelAction": "Transit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/handoffs.ts",
+          "symbol": "transitionHandoffInTx"
+        },
+        "modelAction": "Transit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/knowledge.ts",
+          "symbol": "answerKnowledgeRequestInTx"
+        },
+        "modelAction": "Transit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/knowledge.ts",
+          "symbol": "cancelKnowledgeRequestInTx"
+        },
+        "modelAction": "Transit"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "decideSend"
+        },
+        "modelAction": "Commit"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "meetPolicies"
+        },
+        "modelAction": "Commit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/delivery.ts",
+          "symbol": "expandOutboxInTx"
+        },
+        "modelAction": "Post"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/governance.ts",
+          "symbol": "decideWake"
+        },
+        "modelAction": "Post"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "releaseHeldWakeInTx"
+        },
+        "modelAction": "ReleaseRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "releaseHeldWakeInTx"
+        },
+        "modelAction": "ReleaseCommit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "releaseHeldWakeAdminInTx"
+        },
+        "modelAction": "AdminRelease"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/approvals.ts",
+          "symbol": "requestApprovalInTx"
+        },
+        "modelAction": "Request"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/approvals.ts",
+          "symbol": "decideApprovalInTx"
+        },
+        "modelAction": "Decide"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/approvals.ts",
+          "symbol": "cancelApprovalInTx"
+        },
+        "modelAction": "Cancel"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/approvals.ts",
+          "symbol": "consumeApprovalInTx"
+        },
+        "modelAction": "ConsumeRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/approvals.ts",
+          "symbol": "consumeApprovalInTx"
+        },
+        "modelAction": "ConsumeCommit"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "classifyConsume"
+        },
+        "modelAction": "ConsumeRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/approvals.ts",
+          "symbol": "expireApprovalInTx"
+        },
+        "modelAction": "Sweep"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "nextApprovalState"
+        },
+        "modelAction": "Decide"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "nextApprovalState"
+        },
+        "modelAction": "Cancel"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/approvals.ts",
+          "symbol": "nextApprovalState"
+        },
+        "modelAction": "Sweep"
+      }
+    ],
+    "omitted": [
+      "Window represents the 1-minute burst bucket window rollover",
+      "Refill represents wake token refill over time",
+      "Revoke represents connection revocation in the environment",
+      "Tick represents wall-clock passage across expires_at while unlocked",
+      "RevokeArtefact represents artefact revocation in the environment",
+      "CloseLinked represents closing a linked Request or Handoff in the environment",
+      "Arm enables one reachability witness probe per negative run",
+      "Idle prevents finite-bound deadlock once bounds are saturated"
+    ]
+  },
+  "model": {
+    "module": "formal/B19GovernanceApprovals.tla",
+    "config": "formal/B19GovernanceApprovals.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Init selects budget (MaxMsg = 3, agents x and y, Caps = 1..2, BurstCap = 1), held (MaxSeq = 4, MaxTok = 1, 3 wake modes), or approval (8 statuses, 2 consumers, one clock step)."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "RefusedKeepsLog",
+      "BudgetRowMatches",
+      "HumanResets",
+      "CausesPrecede",
+      "BurstRowMatches",
+      "HopIsChainDepth",
+      "WorkflowKeyInherited",
+      "LowerNeverWidens",
+      "EffectiveIsMeet",
+      "HopWithinCap",
+      "WorkflowWithinCap",
+      "BurstWithinCap",
+      "OneHeldRow",
+      "SilentAfterRevoke",
+      "HeldOnlyWhenNeeded",
+      "HeldTracksLatest",
+      "SelfSuppressed",
+      "EligibleOnly",
+      "NoWakeWhileGated",
+      "NoBypassWhileHeld",
+      "GatedEntersPending",
+      "NoReleaseInManual",
+      "ReleaseMatchesTarget",
+      "ReleaseSendsOne",
+      "WakesUnique",
+      "ReleaseBindsPending",
+      "NoLostEligible",
+      "RequestNeedsClean",
+      "HumanApproverOnly",
+      "DecisionsImmutable",
+      "DecideOnlyOpen",
+      "NoLateDecision",
+      "TerminalIsFinal",
+      "SingleUse",
+      "ConsumedWasApproved",
+      "NoStaleConsume",
+      "WitnessHopRefused",
+      "WitnessBudgetRefused",
+      "WitnessBurstRefused",
+      "WitnessTightened",
+      "WitnessConcurrent",
+      "WitnessCoalesced",
+      "WitnessReleased",
+      "WitnessAdminReleased",
+      "WitnessRevokedHeld",
+      "WitnessSkipped",
+      "WitnessConsumed",
+      "WitnessStaleRevoked",
+      "WitnessStaleTightened",
+      "WitnessStaleTerminal",
+      "WitnessLazyExpired",
+      "WitnessSwept",
+      "WitnessClarified",
+      "WitnessForeignRefused",
+      "WitnessTransitionRefused",
+      "WitnessManualHeld",
+      "WitnessReplayRefused",
+      "WitnessMentionsHeld"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "/\\ msgs' = IF ok THEN Append(msgs, <<a, p, hop, corr, TRUE>>) ELSE msgs",
+      "replacement": "/\\ msgs' = Append(msgs, <<a, p, hop, corr, TRUE>>)",
+      "defect": "N01: a send that a cap refused still appends its message",
+      "expect": {
+        "kind": "invariant",
+        "name": "RefusedKeepsLog"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "/\\ wfc' = IF ok THEN [wfc EXCEPT ![corr] = @ + 1] ELSE wfc",
+      "replacement": "/\\ wfc' = wfc",
+      "defect": "N02: an accepted automatic message does not charge its workflow budget row",
+      "expect": {
+        "kind": "invariant",
+        "name": "BudgetRowMatches"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "HumanPost",
+      "original": "Len(msgs) + 1, TRUE>>",
+      "replacement": "IF p = 0 THEN Len(msgs) + 1 ELSE msgs[p][4], TRUE>>",
+      "defect": "N03: a human reply joins the workflow of its parent, so the human does not reset the budget",
+      "expect": {
+        "kind": "invariant",
+        "name": "HumanResets"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "HumanPost",
+      "original": "<<\"h\", p, 0,",
+      "replacement": "<<\"h\", p, IF p = 0 THEN 0 ELSE msgs[p][3],",
+      "defect": "N04: a human reply keeps the hop depth of its parent",
+      "expect": {
+        "kind": "invariant",
+        "name": "HumanResets"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "Append(msgs, <<a, p, hop, corr, TRUE>>) ELSE msgs",
+      "replacement": "Append(msgs, <<a, IF p = 0 THEN Len(msgs) + 1 ELSE p, hop, corr, TRUE>>) ELSE msgs",
+      "defect": "N05: a root message records itself as its own causation message",
+      "expect": {
+        "kind": "invariant",
+        "name": "CausesPrecede"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "hop  == IF p = 0 THEN 1 ELSE msgs[p][3] + 1",
+      "replacement": "hop  == IF p = 0 THEN 1 ELSE msgs[p][3]",
+      "defect": "N06: an automatic reply does not add one hop to the depth of its causation message",
+      "expect": {
+        "kind": "invariant",
+        "name": "HopIsChainDepth"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "corr == IF p = 0 THEN Len(msgs) + 1 ELSE msgs[p][4]",
+      "replacement": "corr == Len(msgs) + 1",
+      "defect": "N07: an automatic reply starts a new workflow key, so it escapes the workflow budget",
+      "expect": {
+        "kind": "invariant",
+        "name": "WorkflowKeyInherited"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "effH == Min({pol[l].h : l \\in Layers})",
+      "replacement": "effH == pol[\"pt\"].h",
+      "defect": "N08: the participant layer replaces the hop depth of the layers above it",
+      "expect": {
+        "kind": "invariant",
+        "name": "LowerNeverWidens"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "effW == Min({pol[l].w : l \\in Layers})",
+      "replacement": "effW == Max({pol[l].w : l \\in Layers})",
+      "defect": "N09: the workflow budget takes the loosest layer",
+      "expect": {
+        "kind": "invariant",
+        "name": "LowerNeverWidens"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "effH == Min({pol[l].h : l \\in Layers})",
+      "replacement": "effH == 1",
+      "defect": "N10: the hop depth ignores every layer and uses a fixed strict value",
+      "expect": {
+        "kind": "invariant",
+        "name": "EffectiveIsMeet"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "okH  == hop <= effH",
+      "replacement": "okH  == TRUE",
+      "defect": "N11: the send skips the hop depth check",
+      "expect": {
+        "kind": "invariant",
+        "name": "HopWithinCap"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "okH  == hop <= effH",
+      "replacement": "okH  == hop <= effH + 1",
+      "defect": "N12: the hop depth check admits one hop too many",
+      "expect": {
+        "kind": "invariant",
+        "name": "HopWithinCap"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "cnt  == IF p = 0 THEN 0 ELSE wfc[corr]",
+      "replacement": "cnt  == ph[a][2]",
+      "defect": "N13: the budget check uses the count it read before the row lock, so two concurrent sends pass together",
+      "expect": {
+        "kind": "invariant",
+        "name": "WorkflowWithinCap"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "okW  == cnt + 1 <= effW",
+      "replacement": "okW  == cnt <= effW",
+      "defect": "N14: the workflow budget admits one message too many",
+      "expect": {
+        "kind": "invariant",
+        "name": "WorkflowWithinCap"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "okB  == p # 0 \\/ burst[a] < BurstCap",
+      "replacement": "okB  == p # 0 \\/ burst[a] <= BurstCap",
+      "defect": "N15: the burst cap for a message with no causationId admits one message too many",
+      "expect": {
+        "kind": "invariant",
+        "name": "BurstWithinCap"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "ELSE {<<n, h[2] + 1, h[3]>> : h \\in held}",
+      "replacement": "ELSE held \\cup {<<n, 1, gen + 1>>}",
+      "defect": "N16: a second held wake row is inserted for the same connection and conversation",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneHeldRow"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Revoke",
+      "original": "/\\ revoked' = TRUE /\\ held' = {}",
+      "replacement": "/\\ revoked' = TRUE /\\ held' = held",
+      "defect": "N17: revocation keeps the held wake of the connection",
+      "expect": {
+        "kind": "invariant",
+        "name": "SilentAfterRevoke"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "IF ~eligible \\/ revoked THEN \"none\"",
+      "replacement": "IF ~eligible THEN \"none\"",
+      "defect": "N18: a revoked connection still gets a wake or a held wake",
+      "expect": {
+        "kind": "invariant",
+        "name": "SilentAfterRevoke"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ReleaseCommit",
+      "original": "/\\ held' = IF go THEN {} ELSE held",
+      "replacement": "/\\ held' = held",
+      "defect": "N19: a release sends the wake but keeps the held row",
+      "expect": {
+        "kind": "invariant",
+        "name": "HeldOnlyWhenNeeded"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "ELSE {<<n, h[2] + 1, h[3]>> : h \\in held}",
+      "replacement": "ELSE {<<h[1], h[2] + 1, h[3]>> : h \\in held}",
+      "defect": "N20: the coalesced row keeps the first held sequence, not the latest",
+      "expect": {
+        "kind": "invariant",
+        "name": "HeldTracksLatest"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "ELSE {<<n, h[2] + 1, h[3]>> : h \\in held}",
+      "replacement": "ELSE {<<n, h[2], h[3]>> : h \\in held}",
+      "defect": "N21: the coalesced row does not count the new held message",
+      "expect": {
+        "kind": "invariant",
+        "name": "HeldTracksLatest"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "eligible == ~s /\\ (",
+      "replacement": "eligible == (",
+      "defect": "N22: the message of an agent wakes its own connection",
+      "expect": {
+        "kind": "invariant",
+        "name": "SelfSuppressed"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "(wmode = \"mentions\" /\\ t)",
+      "replacement": "(wmode = \"mentions\")",
+      "defect": "N23: mentions_and_requests wakes an agent for a message that does not target it",
+      "expect": {
+        "kind": "invariant",
+        "name": "EligibleOnly"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "wmode = \"all\" \\/",
+      "replacement": "wmode # \"mentions\" \\/",
+      "defect": "N24: manual mode still wakes the agent",
+      "expect": {
+        "kind": "invariant",
+        "name": "EligibleOnly"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "gate     == paused \\/ tok = 0",
+      "replacement": "gate     == tok = 0",
+      "defect": "N25: a paused policy does not hold the wake",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoWakeWhileGated"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ReleaseCommit",
+      "original": "go  == row # {} /\\ ~revoked /\\ ~paused /\\ tok > 0 /\\ wmode # \"manual\" /\\ (wmode = \"all\" \\/ cur[1] \\in targ)",
+      "replacement": "go  == row # {} /\\ ~revoked /\\ tok > 0 /\\ wmode # \"manual\" /\\ (wmode = \"all\" \\/ cur[1] \\in targ)",
+      "defect": "N26: the automatic release ignores a pause",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoWakeWhileGated"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "ELSE IF gate \\/ held # {} THEN \"hold\"",
+      "replacement": "ELSE IF gate THEN \"hold\"",
+      "defect": "N27: a new message wakes the connection directly while an older wake is still held",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoBypassWhileHeld"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "AdminRelease",
+      "original": "/\\ wakes' = Append(wakes, cur[1])",
+      "replacement": "/\\ wakes' = Append(Append(wakes, cur[1]), cur[1])",
+      "defect": "N28: an admin release sends the wake twice",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReleaseSendsOne"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ReleaseCommit",
+      "original": "cur == CHOOSE h \\in row : TRUE",
+      "replacement": "cur == rel",
+      "defect": "N29: the release sends the sequence it read before the row lock, so it does not send the latest held message",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReleaseBindsPending"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Request",
+      "original": "/\\ ast' = IF artOk THEN \"pending\" ELSE \"none\"",
+      "replacement": "/\\ ast' = \"pending\"",
+      "defect": "N30: a request binds an artefact version that is revoked, quarantined, or not clean",
+      "expect": {
+        "kind": "invariant",
+        "name": "RequestNeedsClean"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Decide",
+      "original": "ok  == who = \"rh\" /\\ ~late",
+      "replacement": "ok  == who # \"ag\" /\\ ~late",
+      "defect": "N31: a human who is not the required approver records a decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "HumanApproverOnly"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Decide",
+      "original": "ok  == who = \"rh\" /\\ ~late",
+      "replacement": "ok  == who \\in {\"rh\", \"ag\"} /\\ ~late",
+      "defect": "N32: an agent records a decision through a projected MCP door",
+      "expect": {
+        "kind": "invariant",
+        "name": "HumanApproverOnly"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Decide",
+      "original": "/\\ decs' = IF ok THEN Append(decs, <<who, k>>) ELSE decs",
+      "replacement": "/\\ decs' = IF ok THEN <<<<who, k>>>> ELSE decs",
+      "defect": "N33: a new decision overwrites the decision log",
+      "expect": {
+        "kind": "invariant",
+        "name": "DecisionsImmutable"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Decide",
+      "original": "/\\ ast \\in Open /\\ lock = {}",
+      "replacement": "/\\ ast \\in Live /\\ lock = {}",
+      "defect": "N34: a decision replaces an approval that is already approved",
+      "expect": {
+        "kind": "invariant",
+        "name": "DecideOnlyOpen"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Sweep",
+      "original": "/\\ late /\\ ast \\in Live /\\ lock = {}",
+      "replacement": "/\\ late /\\ ast # \"none\" /\\ lock = {}",
+      "defect": "N35: the expiry sweep rewrites a consumed or declined approval",
+      "expect": {
+        "kind": "invariant",
+        "name": "TerminalIsFinal"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Cancel",
+      "original": "/\\ ast \\in Open /\\ lock = {}",
+      "replacement": "/\\ ast # \"none\" /\\ lock = {}",
+      "defect": "N36: the requester cancels an approval that is already consumed",
+      "expect": {
+        "kind": "invariant",
+        "name": "TerminalIsFinal"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ConsumeRead",
+      "original": "/\\ cph[k] = NoT /\\ lock = {} /\\ ast # \"none\"",
+      "replacement": "/\\ cph[k] = NoT /\\ ast # \"none\"",
+      "defect": "N37: consume reads the approval without the row lock, so two consumers both pass",
+      "expect": {
+        "kind": "invariant",
+        "name": "SingleUse"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ConsumeRead",
+      "original": "<<ast = \"approved\" /\\ ~late",
+      "replacement": "<<ast \\in Live /\\ ~late",
+      "defect": "N38: consume accepts an approval that no human approved",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConsumedWasApproved"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "RevokeArtefact",
+      "original": "/\\ artOk /\\ lock = {}",
+      "replacement": "/\\ artOk",
+      "defect": "N39: artefact revocation does not wait for the share lock of a consume",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Tighten",
+      "original": "/\\ ~blocked /\\ lock = {}",
+      "replacement": "/\\ ~blocked",
+      "defect": "N40: a policy edit that blocks the action does not wait for the share lock of a consume",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "CloseLinked",
+      "original": "/\\ reqOpen /\\ lock = {}",
+      "replacement": "/\\ reqOpen",
+      "defect": "N41: the linked request or handoff reaches a terminal state during a consume",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ConsumeRead",
+      "original": "~late /\\ artOk /\\ reqOpen",
+      "replacement": "~late /\\ reqOpen",
+      "defect": "N42: consume skips the artefact revocation, quarantine, and hash check",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ConsumeRead",
+      "original": "~blocked /\\ bound, bound>>",
+      "replacement": "~blocked, bound>>",
+      "defect": "N43: consume accepts a different action, parameter hash, or artefact version",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ConsumeRead",
+      "original": "\"approved\" /\\ ~late /\\ artOk",
+      "replacement": "\"approved\" /\\ artOk",
+      "defect": "N44: consume accepts an approval after its expiresAt",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ConsumeRead",
+      "original": "reqOpen /\\ ~blocked /\\ bound",
+      "replacement": "reqOpen /\\ bound",
+      "defect": "N45: consume ignores a stricter effective policy",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "effH == Min({pol[l].h : l \\in Layers})",
+      "replacement": "effH == Min({pol[l].h : l \\in Layers \\ {\"ws\"}})",
+      "defect": "N46: the hop depth meet skips the workspace layer",
+      "expect": {
+        "kind": "invariant",
+        "name": "LowerNeverWidens"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Transit",
+      "original": "/\\ wfc' = IF ok THEN [wfc EXCEPT ![corr] = @ + 1] ELSE wfc",
+      "replacement": "/\\ wfc' = wfc",
+      "defect": "N47: an accepted transition message does not charge its workflow budget row",
+      "expect": {
+        "kind": "invariant",
+        "name": "BudgetRowMatches"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Transit",
+      "original": "ok   == wfc[corr] + 1 <= effW",
+      "replacement": "ok   == TRUE",
+      "defect": "N48: a transition message skips the workflow budget check",
+      "expect": {
+        "kind": "invariant",
+        "name": "WorkflowWithinCap"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Transit",
+      "original": "hop  == msgs[p][3]",
+      "replacement": "hop  == msgs[p][3] + 1",
+      "defect": "N49: a transition message spends one hop",
+      "expect": {
+        "kind": "invariant",
+        "name": "HopIsChainDepth"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Commit",
+      "original": "/\\ burst' = IF ok /\\ p = 0 THEN",
+      "replacement": "/\\ burst' = IF ok /\\ p = 0 /\\ burst[a] > 0 THEN",
+      "defect": "N50: the burst bucket charges only a sender that already has a charge, so a first root costs nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "BurstRowMatches"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ReleaseCommit",
+      "original": "row == {h \\in held : h[3] = rel[3]}",
+      "replacement": "row == IF held = {} THEN {rel} ELSE {h \\in held : h[3] = rel[3]}",
+      "defect": "N51: the worker sends its old pointer after an admin release deleted the row, so one pointer goes out twice",
+      "expect": {
+        "kind": "invariant",
+        "name": "WakesUnique"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Post",
+      "original": "IF ~eligible \\/ revoked THEN \"none\"",
+      "replacement": "IF ~eligible \\/ revoked \\/ paused THEN \"none\"",
+      "defect": "N52: a paused policy drops an eligible message before the hold records it",
+      "expect": {
+        "kind": "invariant",
+        "name": "GatedEntersPending"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ReleaseCommit",
+      "original": "/\\ tok > 0 /\\ wmode # \"manual\" /\\ (wmode = \"all\" \\/ cur[1] \\in targ)",
+      "replacement": "/\\ tok > 0 /\\ (wmode = \"all\" \\/ cur[1] \\in targ)",
+      "defect": "N53: the worker releases a held wake after the wake mode changes to manual",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoReleaseInManual"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "AdminRelease",
+      "original": "/\\ held # {} /\\ ~revoked /\\ wmode # \"manual\"",
+      "replacement": "/\\ held # {} /\\ ~revoked",
+      "defect": "N54: an admin release overrides the manual wake mode",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoReleaseInManual"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "SetWake",
+      "original": "/\\ UNCHANGED <<paused, tok, revoked, seq, gen, held, pend,",
+      "replacement": "/\\ held' = (IF m = \"manual\" THEN {} ELSE held) /\\ pend' = (IF m = \"manual\" THEN {} ELSE pend) /\\ UNCHANGED <<paused, tok, revoked, seq, gen,",
+      "defect": "N55: a change to manual mode deletes the held wake, so an eligible message never reaches the agent",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoLostEligible"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ConsumeRead",
+      "original": "<<ast = \"approved\" /\\ ~late",
+      "replacement": "<<ast \\in {\"approved\", \"consumed\"} /\\ ~late",
+      "defect": "N56: a retry with the same idempotency key passes consume again",
+      "expect": {
+        "kind": "invariant",
+        "name": "SingleUse"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Tick",
+      "original": "/\\ ~late /\\ ast # \"none\" /\\ lock = {}",
+      "replacement": "/\\ ~late /\\ ast # \"none\"",
+      "defect": "N57: consume reads the clock before its last lock, so the expiry passes before the commit",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStaleConsume"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Decide",
+      "original": "ok  == who = \"rh\" /\\ ~late /\\ (k # \"clarify\" \\/ ast = \"pending\")",
+      "replacement": "ok  == who = \"rh\" /\\ (k # \"clarify\" \\/ ast = \"pending\")",
+      "defect": "N58: a human approves or decides after expiresAt has passed",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoLateDecision"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ReleaseCommit",
+      "original": "row == {h \\in held : h[3] = rel[3]}",
+      "replacement": "row == held",
+      "defect": "N59: a stale worker ignores its bound generation and releases a newer held row",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReleaseBindsPending"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "ReleaseCommit",
+      "original": "/\\ (wmode = \"all\" \\/ cur[1] \\in targ)",
+      "replacement": "/\\ TRUE",
+      "defect": "N60: the worker releases an untargeted held message after wake mode tightens to mentions_and_requests",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReleaseMatchesTarget"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "AdminRelease",
+      "original": "IN /\\ (wmode = \"all\" \\/ cur[1] \\in targ)",
+      "replacement": "IN /\\ TRUE",
+      "defect": "N61: an admin release wakes an untargeted held message after wake mode tightens to mentions_and_requests",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReleaseMatchesTarget"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"hopRefused\"}",
+      "defect": "W01: a send with too many hops gets the hop depth refusal",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessHopRefused"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"budgetRefused\"}",
+      "defect": "W02: a reply that passes the hop depth gets the workflow budget refusal",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessBudgetRefused"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"burstRefused\"}",
+      "defect": "W03: a message with no causationId gets the burst refusal",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessBurstRefused"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"tightened\"}",
+      "defect": "W04: a lower layer tightens the hop depth of an accepted send",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTightened"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"concurrent\"}",
+      "defect": "W05: two agents have a send in flight at the same time",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessConcurrent"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"coalesced\"}",
+      "defect": "W06: one held row counts two held messages",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCoalesced"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"released\"}",
+      "defect": "W07: the worker releases a held wake",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReleased"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"adminReleased\"}",
+      "defect": "W08: an admin releases a held wake",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAdminReleased"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"revokedHeld\"}",
+      "defect": "W09: a connection with a held wake is revoked",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRevokedHeld"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"skipped\"}",
+      "defect": "W10: mentions_and_requests skips a message that does not target the agent",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSkipped"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"consumed\"}",
+      "defect": "W11: an approved approval is consumed",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessConsumed"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleRevoked\"}",
+      "defect": "W12: consume of an approved approval fails after artefact revocation",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleRevoked"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleTightened\"}",
+      "defect": "W13: consume of an approved approval fails after a stricter policy",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleTightened"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleTerminal\"}",
+      "defect": "W14: consume of an approved approval fails after the linked object closes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleTerminal"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"lazyExpired\"}",
+      "defect": "W15: consume expires an approval lazily",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLazyExpired"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"swept\"}",
+      "defect": "W16: the worker sweep expires an approved approval",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSwept"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"clarified\"}",
+      "defect": "W17: a clarification request is followed by an approval",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessClarified"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"foreignRefused\"}",
+      "defect": "W18: a decision from an actor that is not the required approver is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessForeignRefused"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"transitionRefused\"}",
+      "defect": "W19: a correlated transition message gets the workflow budget refusal",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTransitionRefused"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"manualHeld\"}",
+      "defect": "W20: the wake mode changes to manual while a held wake exists",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessManualHeld"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"replayRefused\"}",
+      "defect": "W21: a second consume of a consumed approval is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReplayRefused"
+      }
+    },
+    {
+      "file": "formal/B19GovernanceApprovals.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"mentionsHeld\"}",
+      "defect": "W22: wake mode tightens from all_messages to mentions_and_requests while an untargeted hold exists",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMentionsHeld"
+      }
+    }
+  ],
+  "limits": [
+    "The model checks one conversation, one connection, and one Approval per mode. Isolation between workspaces stays with RLS and test:rls.",
+    "Two messages can expand in either order, so a direct wake for an older message can follow a release for a newer one. Lock 9195 keeps one held row per pair, and no message is lost.",
+    "Decisions and consumes evaluate expiry with clock_timestamp() after acquiring their last required lock. Tick models expiry while unlocked, and N57 and N58 prove post-lock expiry enforcement.",
+    "The model does not check meet laws over all concrete rule values. Control b19-policy-lattice verifies 2,000 seeded triples and b19-policy-parity verifies 200 SQL resolutions.",
+    "Liveness is not claimed (properties is empty). The release and expiry sweeps run each minute and are verified by b19-held-release and b19-approval-sweep."
+  ]
+}

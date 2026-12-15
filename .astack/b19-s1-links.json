@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B19.md"],
+  "tests": [
+    "packages/db/tests/b19-governance-sql.test.ts",
+    "packages/db/tests/b19-lock-order.test.ts",
+    "packages/db/tests/b19-approvals-sql.test.ts",
+    "packages/domain/tests/b19-governance.test.ts",
+    "packages/db/tests/b19-policy-parity.test.ts",
+    "apps/api/tests/b19-policies.test.ts",
+    "apps/worker/tests/b19-held-wakes.test.ts",
+    "apps/api/tests/b19-approvals.test.ts",
+    "packages/domain/tests/b19-approvals.test.ts",
+    "packages/db/tests/b19-approvals-db.test.ts",
+    "apps/worker/tests/b19-approval-sweep.test.ts",
+    "packages/db/tests/b19-realtime.test.ts",
+    "apps/api/tests/b19-realtime.test.ts",
+    "apps/app/tests/b19-realtime-compat.test.ts",
+    "apps/api/tests/b19-m7-acceptance.test.ts",
+    "tests/gates.test.ts",
+    "tests/b19-category.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B19-SCHEMA-01",
+      "controls": ["b19-schema-counts", "b19-migration-copy"]
+    },
+    {
+      "criterion": "B19-LOCK-ORDER-01",
+      "controls": ["b19-lock-order"]
+    },
+    {
+      "criterion": "B19-WAKE-MODE-01",
+      "controls": ["b19-wake-mode-sql"]
+    },
+    {
+      "criterion": "B19-APPROVAL-SCOPES-01",
+      "controls": ["b19-scope-lists", "b19-approval-sql"]
+    },
+    {
+      "criterion": "B19-COMPAT-01",
+      "controls": ["b19-delivery-compat"]
+    },
+    {
+      "criterion": "B19-POLICY-LATTICE-01",
+      "controls": ["b19-policy-lattice", "b19-policy-parity", "b19-wake-target"]
+    },
+    {
+      "criterion": "B19-POLICY-DOORS-01",
+      "controls": ["b19-policy-doors"]
+    },
+    {
+      "criterion": "B19-HOP-DEPTH-01",
+      "controls": ["b19-hop-depth"]
+    },
+    {
+      "criterion": "B19-WORKFLOW-BUDGET-01",
+      "controls": ["b19-budget-race"]
+    },
+    {
+      "criterion": "B19-BURST-01",
+      "controls": ["b19-burst"]
+    },
+    {
+      "criterion": "B19-HELD-WAKE-01",
+      "controls": ["b19-held-wake"]
+    },
+    {
+      "criterion": "B19-HELD-RELEASE-01",
+      "controls": ["b19-held-release", "b19-held-admin"]
+    },
+    {
+      "criterion": "B19-APPROVAL-REQUEST-01",
+      "controls": ["b19-approval-request", "b19-canonical-json"]
+    },
+    {
+      "criterion": "B19-APPROVAL-DECIDE-01",
+      "controls": [
+        "b19-approval-human",
+        "b19-approval-matrix",
+        "b19-approval-mcp-excluded"
+      ]
+    },
+    {
+      "criterion": "B19-APPROVAL-STALE-01",
+      "controls": ["b19-approval-stale", "b19-consume-race"]
+    },
+    {
+      "criterion": "B19-APPROVAL-EXPIRY-01",
+      "controls": ["b19-approval-sweep"]
+    },
+    {
+      "criterion": "B19-REALTIME-01",
+      "controls": [
+        "b19-realtime-parse",
+        "b19-realtime-gate",
+        "b19-web-skips-frames"
+      ]
+    },
+    {
+      "criterion": "B19-M7-ACCEPTANCE-01",
+      "controls": ["b19-m7-acceptance"]
+    },
+    {
+      "criterion": "B19-PROOF-EXECUTION-01",
+      "controls": [
+        "b19-proof-execution",
+        "b19-category-id-left",
+        "b19-category-id-right",
+        "b19-category-assoc"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}
