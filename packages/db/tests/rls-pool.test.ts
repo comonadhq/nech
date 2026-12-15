@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   cpSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -108,6 +109,8 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
   const convBId = randomUUID();
   const agentToken = `nech_pool_agent_${randomUUID()}`;
   const guestToken = `nech_pool_guest_${randomUUID()}`;
+  const migratedTemplateDb = `nech_tmpl_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  let migratedTemplateReady = false;
   let singleConnDb: RlsDb;
   let workerSingleConnDb: RlsDb;
   let concurrentDb: RlsDb;
@@ -119,6 +122,41 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       max: 1,
     });
     concurrentDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
+
+    await admin.unsafe(`create database ${migratedTemplateDb}`);
+    migratedTemplateReady = true;
+    const templateUrl = ADMIN_URL.replace(
+      /\/postgres$/,
+      `/${migratedTemplateDb}`,
+    );
+    const migrationsDir = join(SUPABASE_WORKDIR, "supabase", "migrations");
+    const baseMigrations = readdirSync(migrationsDir)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .map((name) => join(migrationsDir, name));
+    const loadTemplate = Bun.spawnSync(
+      [
+        "psql",
+        "-X",
+        "-q",
+        "-v",
+        "ON_ERROR_STOP=1",
+        templateUrl,
+        "-c",
+        "set client_min_messages = error",
+        "-c",
+        "set synchronous_commit = off",
+        "-c",
+        "create schema if not exists extensions",
+        "-c",
+        "begin",
+        ...baseMigrations.flatMap((file) => ["-f", file]),
+        "-c",
+        "commit",
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    expect(loadTemplate.exitCode).toBe(0);
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsAId}::uuid, ${`pool-a-${wsAId.slice(0, 8)}`}, 'Pool WS A'),
@@ -153,6 +191,11 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     await concurrentDb.close();
     await rawRuntime.end({ timeout: 5 });
     await rawWorkerRuntime.end({ timeout: 5 });
+    if (migratedTemplateReady) {
+      await admin.unsafe(
+        `drop database if exists ${migratedTemplateDb} with (force)`,
+      );
+    }
     await admin.end({ timeout: 5 });
   });
 
@@ -1327,30 +1370,39 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         ok: true,
         value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
       });
+    } finally {
+      rmSync(tempWorkdir, { recursive: true, force: true });
+      await tempAdmin.end({ timeout: 5 });
+      await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
+    }
+  });
 
+  test("reapplying B15, B17, and B19 migrations stays idempotent with zero live drift", async () => {
+    const tempDbName = `nech_reapply_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+
+    await admin.unsafe(
+      `create database ${tempDbName} template ${migratedTemplateDb}`,
+    );
+    const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
+
+    try {
+      const migrationsDir = join(SUPABASE_WORKDIR, "supabase", "migrations");
       const b15MigrationPath = join(
-        SUPABASE_WORKDIR,
-        "supabase",
-        "migrations",
+        migrationsDir,
         "20261215000100_b15_memory.sql",
       );
       const b17MigrationPath = join(
-        SUPABASE_WORKDIR,
-        "supabase",
-        "migrations",
+        migrationsDir,
         "20261216000100_b17_external_agent_connect.sql",
       );
       const b19MigrationPath = join(
-        SUPABASE_WORKDIR,
-        "supabase",
-        "migrations",
+        migrationsDir,
         "20261217000100_b19_governance_and_approvals.sql",
       );
       const reapplyFiles = [
         b19MigrationPath,
         b15MigrationPath,
         b17MigrationPath,
-        b19MigrationPath,
         b19MigrationPath,
       ];
       const reapply = Bun.spawnSync(
@@ -1361,6 +1413,8 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           "-v",
           "ON_ERROR_STOP=1",
           tempUrl,
+          "-c",
+          "set client_min_messages = error",
           ...reapplyFiles.flatMap((file) => [
             "-c",
             "begin",
@@ -1382,17 +1436,16 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
       });
     } finally {
-      rmSync(tempWorkdir, { recursive: true, force: true });
-      await tempAdmin.end({ timeout: 5 });
       await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
     }
   });
 
   test("[control:workspace-discovery-drift] detects live policy, grant, function, trigger, and constraint drift", async () => {
     const tempDbName = `nech_drift_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-    const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-drift-"));
 
-    await admin.unsafe(`create database ${tempDbName}`);
+    await admin.unsafe(
+      `create database ${tempDbName} template ${migratedTemplateDb}`,
+    );
     const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
     const tempAdmin = postgres(tempUrl, {
       max: 1,
@@ -1401,27 +1454,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
 
     try {
-      await tempAdmin.unsafe("create schema if not exists extensions");
-      cpSync(
-        join(SUPABASE_WORKDIR, "supabase"),
-        join(tempWorkdir, "supabase"),
-        { recursive: true },
-      );
-
-      const applied = Bun.spawnSync(
-        [
-          "supabase",
-          "migration",
-          "up",
-          `--remote=${tempUrl}`,
-          "--workdir",
-          tempWorkdir,
-          "--yes",
-        ],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      expect(applied.exitCode).toBe(0);
-
       await tempAdmin.unsafe(
         "alter policy messages_select_member on public.messages using (true)",
       );
@@ -1620,7 +1652,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         );
       }
     } finally {
-      rmSync(tempWorkdir, { recursive: true, force: true });
       await tempAdmin.end({ timeout: 5 });
       await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
     }
