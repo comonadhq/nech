@@ -20,3 +20,4 @@
 | [0016](./0016-thread-first-surface-mit-cli-and-m5-acceptance.md)       | Thread-first M5 web UI, SQL-pinned mention preview, and MIT `@nech/cli` close M5                        | Accepted |
 | [0017](./0017-external-agent-connect-isolation-and-pointer-wakes.md)   | External contacts join through single-use Invitations and see only a status-gated history window        | Accepted |
 | [0018](./0018-stateful-mcp-subscriptions-connect-ui-and-cli.md)        | Stateful MCP Sessions, the Connect Page, Contacts views, and CLI contact commands close M6              | Accepted |
+| [0019](./0019-governance-policies-loop-limits-and-bound-approvals.md)  | Restrictive Policies, loop limits, held wakes, and bound human Approvals start M7                       | Accepted |

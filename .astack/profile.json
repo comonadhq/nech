@@ -112,7 +112,12 @@
       "Resource Subscription",
       "Connect Page",
       "Streamable HTTP",
-      "EventStore"
+      "EventStore",
+      "Wake Mode",
+      "Hop Depth",
+      "Workflow Budget",
+      "Held Wake",
+      "RFC 8785"
     ],
     "headerFields": ["docs/adr/*.md"]
   },
