@@ -10716,7 +10716,7 @@ begin
             and cm.participant_id = d.recipient_participant_id
             and cm.revoked_at is null
           and (v_conn.contact_id is null or private.contact_can_receive_wake(
-            v_workspace_id, v_row.conversation_id, cm.participant_id, v_row.message_id))
+            v_workspace_id, oe.conversation_id, cm.participant_id, oe.message_id))
        )
   ) into v_has_more;
 

@@ -454,3 +454,57 @@ test("internal connections load full messages by default and opt into pointer de
       await worker.close();
     }
   }));
+
+test("a concurrent redrive that loses its only candidate still reports the remaining dead letter", () =>
+  fixture(async (f) => {
+    const c = await f.joinContact(),
+      h = hook();
+    must(await f.run((tx) => setContactWebhookInTx(tx, h), c.principal));
+    async function deadLetter() {
+      const posted = await f.post();
+      const lease = await claim(f, posted.outbox);
+      expect(lease.outcome).toBe("claimed");
+      await f.admin`update public.deliveries set status='dead_letter',lease_expires_at=null,dead_letter_reason='HTTP_4XX',updated_at=clock_timestamp() where id=${lease.delivery_id}`;
+      return lease.delivery_id;
+    }
+    const firstId = await deadLetter(),
+      secondId = await deadLetter();
+    const redrive = () =>
+      f.tenant(async (tx) =>
+        first(
+          await tx`select outcome,redriven,has_more from private.redrive_deliveries_in_tx(null,${h.connectionId},1)`,
+        ),
+      );
+    let concurrent: ReturnType<typeof redrive> | undefined;
+    await f.tenant(async (tx) => {
+      const winner = first(
+        await tx`select outcome,redriven,has_more,pg_backend_pid() as pid from private.redrive_deliveries_in_tx(null,${h.connectionId},1)`,
+      );
+      expect(winner).toMatchObject({
+        outcome: "ok",
+        redriven: [{ deliveryId: firstId }],
+        has_more: true,
+      });
+      concurrent = redrive();
+      const deadline = performance.now() + 2000;
+      while (performance.now() < deadline) {
+        if (
+          first(
+            await f.admin`select exists(select 1 from pg_stat_activity where ${winner.pid}::integer=any(pg_blocking_pids(pid)) and query like '%redrive_deliveries_in_tx%') as blocked`,
+          ).blocked
+        )
+          return;
+      }
+      throw new Error("second batch did not wait for the first redrive");
+    });
+    expect(await concurrent).toEqual({
+      outcome: "ok",
+      redriven: [],
+      has_more: true,
+    });
+    expect(await redrive()).toMatchObject({
+      outcome: "ok",
+      redriven: [{ deliveryId: secondId }],
+      has_more: false,
+    });
+  }));
