@@ -90,6 +90,27 @@ async function* frames(
   }
 }
 
+async function errorBody(response: Response): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const bytes = new Uint8Array(16_384);
+  let length = 0;
+  try {
+    while (length < bytes.length) {
+      const part = await reader.read();
+      if (part.done) break;
+      const chunk = part.value.subarray(0, bytes.length - length);
+      bytes.set(chunk, length);
+      length += chunk.length;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
+  } catch {
+    return null;
+  } finally {
+    await reader.cancel();
+  }
+}
+
 export async function watchEvents(
   session: CliSession,
   options: { readonly conversationId: string | null; readonly once: boolean },
@@ -113,7 +134,10 @@ export async function watchEvents(
         if (retry !== null) wait = Math.min(60000, Math.max(1000, retry));
         await res.body?.cancel();
       } else if (!res.ok) {
-        const failure = parseCliFailure({ status: res.status, body: null });
+        const failure = parseCliFailure({
+          status: res.status,
+          body: await errorBody(res),
+        });
         return reportFailure(session.io, session.json, failure);
       } else {
         if (res.body) {

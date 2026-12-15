@@ -58,6 +58,18 @@ export type CliFailure = {
     }
   | { readonly kind: "secret"; readonly field: "idempotencyKey" | "body" }
 );
+export class CommandFailure extends Error {
+  constructor(readonly failure: CliFailure) {
+    super(failure.kind);
+  }
+}
+export function usage(message: string): never {
+  throw new CommandFailure({ kind: "usage", message });
+}
+export function unwrap<T>(result: Result<T, CliFailure>): T {
+  if (!result.ok) throw new CommandFailure(result.error);
+  return result.value;
+}
 export interface WireApiError {
   readonly code: string;
   readonly message: string;
@@ -187,7 +199,7 @@ function failureInfo(failure: CliFailure): WireApiError {
 }
 export function diagnostic(text: string) {
   return text.replace(
-    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc)_[A-Za-z0-9_-]+/gi,
+    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/gi,
     "[REDACTED]",
   );
 }
@@ -255,7 +267,7 @@ export function findActiveSecret(
       ? "body"
       : null;
 }
-function hash(text: string) {
+export function hash(text: string) {
   return createHash("sha256").update(text).digest("hex");
 }
 function replayPath(session: CliSession) {
@@ -318,8 +330,9 @@ function unlinkIfPresent(filePath: string): void {
     if (!isObject(error) || error.code !== "ENOENT") throw error;
   }
 }
-async function locked<T>(
-  path: ReplayPath,
+type LockPath = ReplayPath | Pick<ReplayPath, "replayFile">;
+export async function locked<T>(
+  path: LockPath,
   action: () => Promise<Result<T, CliFailure>>,
 ): Promise<Result<T, CliFailure>> {
   const lock = path.replayFile + ".lock";
@@ -333,7 +346,16 @@ async function locked<T>(
         unlinkIfPresent(lock);
         continue;
       }
-      if (attempt === 20) return replayFailure(path, "pending");
+      if (attempt === 20)
+        return "identity" in path
+          ? replayFailure(path, "pending")
+          : {
+              ok: false,
+              error: {
+                kind: "usage",
+                message: "Another command is using this Invitation.",
+              },
+            };
       await delay(20 + Math.floor(Math.random() * 6));
       continue;
     }
@@ -391,32 +413,39 @@ async function createRecord(
           error: { kind: "interrupted", idempotencyKey: null },
         };
       }
-      let fd: number;
-      try {
-        fd = openSync(path.replayFile, "wx", 0o600);
-      } catch (error) {
-        if (isObject(error) && error.code === "EEXIST")
-          return replayFailure(path, "pending");
-        throw error;
-      }
-      try {
-        try {
-          writeFileSync(fd, bytes);
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
-      } catch (error) {
-        unlinkSync(path.replayFile);
-        throw error;
-      }
+      if (!writeReplayFile(path.replayFile, bytes))
+        return replayFailure(path, "pending");
       return { ok: true, value: { path, bytes } };
     });
   } catch {
     throw new ReplayIOError("Cannot write the replay record");
   }
 }
-async function removeOwn(record: ReceiptFile, session: CliSession) {
+export function writeReplayFile(file: string, bytes: string) {
+  let fd: number;
+  try {
+    fd = openSync(file, "wx", 0o600);
+  } catch (error) {
+    if (isObject(error) && error.code === "EEXIST") return false;
+    throw error;
+  }
+  try {
+    try {
+      writeFileSync(fd, bytes);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    unlinkSync(file);
+    throw error;
+  }
+  return true;
+}
+export async function removeOwn(
+  record: { readonly path: LockPath; readonly bytes: string },
+  session: Pick<CliSession, "io" | "beforeUnlink">,
+) {
   const { path, bytes } = record;
   try {
     const result = await locked(path, async () => {
@@ -533,6 +562,11 @@ async function request(
   record?: ReceiptFile,
   hadAmbiguousAttempt = false,
 ): Promise<Result<unknown, CliFailure>> {
+  if (body !== undefined && (op.method === "GET" || op.method === "DELETE"))
+    return {
+      ok: false,
+      error: { kind: "usage", message: op.method + " takes no request body." },
+    };
   const { signal } = session;
   const idempotencyKey = record?.path.identity.idempotencyKey ?? null;
   let attempts = 0;
@@ -602,14 +636,14 @@ async function request(
         kind: "network",
         message: "Network request failed.",
         attempts,
-        ambiguous: op.method === "POST",
+        ambiguous: op.method !== "GET",
         idempotencyKey,
       };
       outcome = { kind: "network-error" };
     }
     const decision = planRetry(op, outcome, attempts);
     if (decision.kind === "stop") {
-      if (op.method === "POST" && !record && exitCodeFor(failure) === 6)
+      if (op.method !== "GET" && !record && exitCodeFor(failure) === 6)
         return unresolved({
           kind: "network",
           attempts,
@@ -666,7 +700,7 @@ export async function sendWithRetry(
     created?.value,
   );
 }
-export function getJson(
+function queryJson(
   op: CliOperation,
   query: Readonly<Record<string, string | readonly string[]>>,
   session: CliSession,
@@ -679,3 +713,4 @@ export function getJson(
     );
   return request(op, session, url);
 }
+export { queryJson as getJson, queryJson as deleteJson };

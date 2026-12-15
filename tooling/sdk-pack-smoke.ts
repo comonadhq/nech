@@ -11,10 +11,15 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isRecord } from "@nech/runtime";
-import { CLI_OPERATIONS } from "../packages/sdk/cli/src/operations";
-import { scanSdkDistAst } from "./check-imports";
+import { scanSdkDistAst, scanSdkMitBoundaryAst } from "./check-imports";
 
 const root = resolve(import.meta.dir, "..");
+const violations = scanSdkMitBoundaryAst(root);
+if (violations.length) {
+  console.error(violations.join("\n"));
+  process.exit(1);
+}
+const { CLI_OPERATIONS } = await import("../packages/sdk/cli/src/operations");
 const cli = join(root, "packages/sdk/cli");
 const node = Bun.which(process.env.NECH_NODE22_BIN ?? "node");
 const version = node ? Bun.spawnSync([node, "--version"]) : null;

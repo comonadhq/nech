@@ -680,6 +680,8 @@ function scanSdkTree(directory: string, distribution: boolean): string[] {
       const file = join(dir, item.name);
       const label = relative(root, file);
       const lowerName = item.name.toLowerCase();
+      if (lowerName === "bunfig.toml" || lowerName === ".bunfig.toml")
+        violations.push(label + ": bunfig.toml forbidden");
       if (item.isSymbolicLink()) {
         violations.push(label + ": symlink");
       } else if (item.isDirectory()) {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import {
   SendMessageInputSchema,
   CreateRequestInputSchema,
@@ -30,7 +30,11 @@ import {
   ArchiveMemoryInputSchema,
   ExtractMemoriesInputSchema,
 } from "@nech/domain";
-import { isRecord } from "@nech/runtime";
+import {
+  isRecord,
+  setContactDomainContract,
+  setContactWebhookContract,
+} from "@nech/runtime";
 import { runCli } from "../../../packages/sdk/cli/src/cli";
 import { CLI_OPERATIONS } from "../../../packages/sdk/cli/src/operations";
 import { parseQueryInput } from "../src/main";
@@ -40,6 +44,14 @@ function strict<A>(schema: Schema.Codec<A, A>) {
   return Schema.decodeUnknownSync(schema, { onExcessProperty: "error" });
 }
 const decoders = new Map<string, (raw: unknown) => unknown>([
+  [
+    "/v1/contact/domain",
+    (raw) => Effect.runPromise(setContactDomainContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/contact/webhook",
+    (raw) => Effect.runPromise(setContactWebhookContract.decodeInput(raw)),
+  ],
   ["/v1/messages", strict(SendMessageInputSchema)],
   ["/v1/requests", strict(CreateRequestInputSchema)],
   ["/v1/requests/accept", strict(AcceptRequestInputSchema)],
@@ -178,6 +190,11 @@ const cases = [
   "agents get @Alex",
   "profile update --expected-revision 1 --handle alex --description coding --capability sql --domain ops",
   "profile update --expected-revision 2 --clear-description --clear-capabilities --clear-domains",
+  "contact get",
+  "contact domain set example.test",
+  "contact domain clear",
+  "contact webhook set --url https://example.test/hook",
+  "contact webhook delete",
   `watch ${conversation} --once`,
   send + " --idempotency-key recover",
   "replay recover",
@@ -288,7 +305,8 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
           },
         },
       );
-      const wire = requests.map((raw) => {
+      const wire = [];
+      for (const raw of requests) {
         const url = new URL(raw.url);
         const op = CLI_OPERATIONS.find(
           (o) => o.path === url.pathname && o.method === raw.method,
@@ -309,12 +327,12 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
           input,
         );
         if (!parsed.ok) throw new Error(parsed.message);
-        if (op.method === "POST") {
+        if (op.method === "POST" || op.method === "PATCH") {
           const decoder = decoders.get(op.path);
           if (typeof raw.body !== "string" || !decoder)
             throw new Error("No decoder for " + op.path);
           const body: unknown = JSON.parse(raw.body);
-          expect(decoder(body), command).toEqual(body);
+          expect(await decoder(body), command).toEqual(body);
           if (isRecord(body) && body.changeReason === "r")
             expect(() => decoder({ ...body, note: "n" })).toThrow(
               "Expected no excess property",
@@ -323,9 +341,9 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
             expect(() => decoder({ ...body, changeReason: "r" })).toThrow(
               "Expected no excess property",
             );
-        }
-        return { ...raw, query: parsed.value };
-      });
+        } else expect(raw.body, command).toBeNull();
+        wire.push({ ...raw, query: parsed.value });
+      }
       rows.push({
         command,
         requests: wire,

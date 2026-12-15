@@ -1,6 +1,6 @@
 export interface CliOperation {
   readonly id: string;
-  readonly method: "GET" | "POST";
+  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
   readonly path: `/v1/${string}`;
   readonly scopes: readonly string[];
   readonly inputFields: readonly string[];
@@ -399,6 +399,10 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
       "knowledgeDomains",
     ],
   ),
+  door("contact.me", "GET", "/v1/contact", [], []),
+  door("contact.setDomain", "PATCH", "/v1/contact/domain", [], ["domain"]),
+  door("contact.setWebhook", "POST", "/v1/contact/webhook", [], ["url"]),
+  door("contact.deleteWebhook", "DELETE", "/v1/contact/webhook", [], []),
   door(
     "realtime.events",
     "GET",
