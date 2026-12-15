@@ -3323,6 +3323,7 @@ declare
   payload text;
   ttl integer;
   ceiling integer;
+  blocked text[];
   t timestamptz;
   art uuid;
   request_expiry timestamptz;
@@ -3380,8 +3381,9 @@ begin
       and h.closed_at is null and private.has_scope('handoffs:read') and private.is_handoff_visible_to_principal(w,conv,h.id) for share;
     if not found then outcome := 'approval_unavailable'; return next; return; end if;
   end if;
-  select r.max_approval_ttl_seconds into strict ceiling from private.resolve_effective_policy(w,conv,actor,
+  select r.max_approval_ttl_seconds, r.blocked_actions into strict ceiling, blocked from private.resolve_effective_policy(w,conv,actor,
     private.collect_chain_request_ids(w,conv,null,p_request_id,null)) r;
+  if p_action = any(blocked) then outcome := 'forbidden'; return next; return; end if;
   ttl := coalesce(p_expires_in_seconds,least(86400,ceiling));
   if ttl > ceiling then outcome := 'invalid_input'; return next; return; end if;
   t := clock_timestamp();

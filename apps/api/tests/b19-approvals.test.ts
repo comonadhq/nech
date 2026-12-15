@@ -458,3 +458,46 @@ test("approval requests reject artefacts restricted to the requester and accept 
       }),
     ).toMatchObject({ status: "approved" });
   }));
+
+test("approval requests reject policy-blocked actions with forbidden after visibility checks", () =>
+  withConnect(async (f) => {
+    const requester = await agent(f);
+    await body(
+      await f.request("/v1/policies", f.human, "POST", {
+        target: { scope: "workspace" },
+        rules: { blockedActions: ["publish"] },
+        expectedVersion: 0,
+      }),
+    );
+
+    expect(await post(f, "", requester, requestInput(f), 403)).toMatchObject({
+      error: { code: "FORBIDDEN" },
+    });
+    expect(
+      (
+        await f.admin<
+          { n: number }[]
+        >`select count(*)::int n from public.approvals where workspace_id=${f.ws}`
+      )[0]?.n,
+    ).toBe(0);
+
+    expect(
+      await post(
+        f,
+        "",
+        requester,
+        { ...requestInput(f), conversationId: randomUUID() },
+        404,
+      ),
+    ).toMatchObject({ error: { code: "APPROVAL_UNAVAILABLE" } });
+
+    expect(
+      await post(
+        f,
+        "",
+        requester,
+        { ...requestInput(f), action: "deploy" },
+        201,
+      ),
+    ).toMatchObject({ status: "pending" });
+  }));
