@@ -1188,11 +1188,14 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
   });
 
-  test("[control:migration-resume-converges] [control:b15-drift-pins] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
+  test("[control:migration-resume-converges] rolls back failed Supabase CLI migration and converges cleanly on resume", async () => {
     const tempDbName = `nech_resume_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-resume-"));
 
     await admin.unsafe(`create database ${tempDbName}`);
+    await admin.unsafe(
+      `alter database ${tempDbName} set synchronous_commit = off`,
+    );
     const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
     const tempAdmin = postgres(tempUrl, {
       max: 1,
@@ -1362,14 +1365,6 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           expect(row.worker_member).toBe(false);
         }
       }
-
-      const converged = await checkSchemaDrift({
-        liveConnectionString: tempUrl,
-      });
-      expect(converged).toEqual({
-        ok: true,
-        value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
-      });
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });
       await tempAdmin.end({ timeout: 5 });
@@ -1377,7 +1372,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     }
   });
 
-  test("reapplying B15, B17, and B19 migrations stays idempotent with zero live drift", async () => {
+  test("[control:b15-drift-pins] fresh migrations and B15, B17, and B19 reapplications converge with zero live drift", async () => {
     const tempDbName = `nech_reapply_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
     await admin.unsafe(
@@ -1386,6 +1381,13 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
 
     try {
+      const converged = await checkSchemaDrift({
+        liveConnectionString: tempUrl,
+      });
+      expect(converged).toEqual({
+        ok: true,
+        value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
+      });
       const migrationsDir = join(SUPABASE_WORKDIR, "supabase", "migrations");
       const b15MigrationPath = join(
         migrationsDir,
