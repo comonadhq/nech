@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { authenticateHumanJwt } from "@nech/auth";
+import { createTestHumanJwtVerifier, signHumanTestJwt } from "./test-env";
 import {
   EMPTY_REALTIME_OBJECT_IDS,
+  createPgCredentialLookupStore,
+  leaveConversationInTx,
+  withRlsTransaction,
   listConversationMessages,
   listThreadMessages,
   listMessageRevisions,
@@ -19,7 +24,18 @@ import {
 } from "./b17-schema-counts.test";
 
 async function history(f: Fixture) {
-  const hidden = await f.post(),
+  const user = randomUUID();
+  await f.admin`insert into public.participants(workspace_id,kind,role,user_id,display_name) values (${f.ws},'human','member',${user},'Bea')`;
+  const bea = must(
+    await authenticateHumanJwt(
+      createTestHumanJwtVerifier(),
+      createPgCredentialLookupStore(f.db),
+      signHumanTestJwt(user),
+      f.ws,
+    ),
+  );
+  await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${f.ws},${f.conv},${bea.participantId},'member')`;
+  const hidden = await f.post(null, f.conv, [], bea),
     selected = await f.post();
   const none = await f.joinContact();
   const some = await f.joinContact({
@@ -27,7 +43,7 @@ async function history(f: Fixture) {
     selectedRootMessageIds: [selected.id],
   });
   const all = await f.joinContact({ historyMode: "authorised" });
-  const hiddenReply = await f.post(hidden.id),
+  const hiddenReply = await f.post(hidden.id, f.conv, [], bea),
     selectedReply = await f.post(selected.id),
     fresh = await f.post();
   for (const msg of [hidden, selected, fresh]) {
@@ -37,13 +53,22 @@ async function history(f: Fixture) {
           first(
             await tx`select outcome from private.edit_message_in_tx(${f.conv},${msg.id},'[{"type":"text","text":"history changed"}]',true,array[${none.participantId}::uuid],0)`,
           ).outcome,
+        msg === hidden ? bea : f.human,
       ),
     ).toBe("ok");
   }
+  expect(
+    must(
+      await withRlsTransaction(f.db, bea, (tx) =>
+        leaveConversationInTx(tx, bea, f.conv),
+      ),
+    ),
+  ).toEqual({ conversationId: f.conv, left: true });
   const roots = [hidden, selected, fresh];
   const messages = [hidden, selected, hiddenReply, selectedReply, fresh];
   return {
     messages,
+    hidden,
     roots,
     cases: [
       {
@@ -72,7 +97,33 @@ test("[control:b17-window-messages] roots control replies, sender profiles, revi
   fixture(async (f) => {
     const data = await history(f);
     const messageIds = data.messages.map((m) => m.id);
+    const departed =
+      await f.admin`select distinct p.handle from public.participants p
+      join public.conversation_members cm on cm.workspace_id=p.workspace_id and cm.participant_id=p.id
+      join public.messages m on m.workspace_id=cm.workspace_id and m.conversation_id=cm.conversation_id and m.sender_participant_id=p.id
+      where cm.conversation_id=${f.conv} and cm.removal_reason='voluntary_leave'`;
+    expect(departed.map((row) => row.handle)).toEqual(["bea"]);
     for (const { actor, roots, visible } of data.cases) {
+      const direct = await f.tenant(
+        async (tx) => ({
+          handles: (
+            await tx`select handle from public.participants where handle in ('ada','bea') order by handle`
+          ).map((row) => row.handle),
+          revisions: (
+            await tx`select message_id from public.message_revisions where conversation_id=${f.conv} order by message_id`
+          ).map((row) => row.message_id),
+          mentions: (
+            await tx`select message_id from public.message_mentions where conversation_id=${f.conv} order by message_id`
+          ).map((row) => row.message_id),
+        }),
+        actor,
+      );
+      const rootIds = roots.map((root) => root.id).sort();
+      expect(direct).toEqual({
+        handles: rootIds.includes(data.hidden.id) ? ["ada", "bea"] : ["ada"],
+        revisions: rootIds,
+        mentions: rootIds,
+      });
       const feed = must(
         await listConversationMessages(f.db, actor, {
           conversationId: f.conv,
@@ -104,8 +155,8 @@ test("[control:b17-window-messages] roots control replies, sender profiles, revi
         const { root: row, replies } = must(thread);
         expect(must(revisions).revisions).toHaveLength(1);
         expect(row).toMatchObject({
-          senderDisplayName: "Ada",
-          senderHandle: "ada",
+          senderDisplayName: root.id === data.hidden.id ? "Bea" : "Ada",
+          senderHandle: root.id === data.hidden.id ? "bea" : "ada",
           revisionCount: 1,
           mentions: [{ source: "explicit" }],
         });
