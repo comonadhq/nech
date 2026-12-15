@@ -102,7 +102,12 @@
       "Memory Version",
       "Memory Conflict",
       "Governance Authority",
-      "AI Usage Event"
+      "AI Usage Event",
+      "Contact Approval",
+      "History Window",
+      "Pointer Wake",
+      "Domain Verification",
+      "GCRA"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

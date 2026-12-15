@@ -11,6 +11,7 @@ import {
   hashBearerToken,
   parseConversationId,
   parseIdempotencyKey,
+  parseMessageId,
   parseParticipantId,
   parseWorkspaceId,
   type ConversationId,
@@ -167,14 +168,14 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         (${generalBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Other')
     `;
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-        (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member'),
-        (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner'),
-        (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner')
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+        (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member', 'authorised', 0),
+        (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+        (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner', 'authorised', 0)
     `;
 
     const aliceAuth = await authenticateHumanJwt(
@@ -328,6 +329,57 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       expect(parseRealtimeNotification(raw).ok).toBe(false);
     }
   });
+
+  test.each(["message.updated", "message.deleted"] as const)(
+    "parseRealtimeNotification reads %s frames with and without an optional sequence",
+    (kind) => {
+      const messageId = must(parseMessageId(randomUUID()));
+      const rootId = must(parseMessageId(randomUUID()));
+      expect(
+        parseRealtimeNotification(
+          JSON.stringify({ t: kind, w: wsAId, c: generalAId, m: messageId }),
+        ),
+      ).toEqual({
+        ok: true,
+        value: { t: kind, w: wsAId, c: generalAId, m: messageId },
+      });
+      expect(
+        parseRealtimeNotification(
+          JSON.stringify({
+            t: kind,
+            w: wsAId,
+            c: generalAId,
+            m: messageId,
+            r: rootId,
+            s: "42",
+          }),
+        ),
+      ).toEqual({
+        ok: true,
+        value: {
+          t: kind,
+          w: wsAId,
+          c: generalAId,
+          m: messageId,
+          r: rootId,
+          s: "42",
+        },
+      });
+      for (const s of [0, "0", "9223372036854775808", "-1", "x"]) {
+        expect(
+          parseRealtimeNotification(
+            JSON.stringify({
+              t: kind,
+              w: wsAId,
+              c: generalAId,
+              m: messageId,
+              s,
+            }),
+          ).ok,
+        ).toBe(false);
+      }
+    },
+  );
 
   test("[control:realtime-ticket-lifecycle] enforces atomic single-use consume under concurrency, expiry, cleanup, and post-issue revocation", async () => {
     const generated = generateStreamTicket();

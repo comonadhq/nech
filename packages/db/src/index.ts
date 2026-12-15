@@ -197,6 +197,8 @@ export {
   REALTIME_CHANNEL,
   validateRealtimeDirectUrl,
   verifyRealtimeAccess,
+  EMPTY_REALTIME_OBJECT_IDS,
+  type RealtimeObjectIds,
   type IssuedStreamTicket,
   type IssueStreamTicketInput,
   type RealtimeDirectUrlInput,
@@ -233,6 +235,8 @@ export {
   rotateCredential,
   rotateCredentialInTx,
   setConnectionSecret,
+  setConnectionPayloadModeInTx,
+  type SetConnectionPayloadModeInput,
   setConnectionSecretInTx,
   updateConnectionDestination,
   updateConnectionDestinationInTx,
@@ -297,6 +301,9 @@ export {
   type DeliveryCompletionTerminalCode,
   type DeliveryFailureCode,
   type DeliveryPayloadRecord,
+  type LoadedDeliveryPayload,
+  type PointerDeliveryPayloadRecord,
+  type InactiveDeliveryTarget,
   type DeliveryStatus,
   type DeliverySummary,
   type DeliveryTerminalCode,
@@ -663,3 +670,4 @@ export {
   type SearchMemoriesDbResult,
   type TransitionMemoryDbInput,
 } from "./memory";
+export * from "./agent-connect";

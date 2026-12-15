@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createHash, randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { randomUUID } from "node:crypto";
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
@@ -28,18 +26,13 @@ import {
   type ConversationMessageRecord,
   type RlsDb,
 } from "@nech/db";
-import { is } from "drizzle-orm";
-import { PgTable } from "drizzle-orm/pg-core";
 import postgres from "postgres";
-import * as drizzleSchema from "../src/schema/workspaces";
 import {
   ADMIN_URL,
   createTestHumanJwtVerifier,
-  REPO_ROOT,
   RUNTIME_URL,
   signHumanTestJwt,
 } from "./test-env";
-import supabasePins from "./fixtures/b16-supabase-pins.json";
 
 function must<T>(
   result:
@@ -50,21 +43,6 @@ function must<T>(
   return result.value;
 }
 
-function listSupabaseFiles(dir: string): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name.startsWith(".")) {
-        continue;
-      }
-      files.push(...listSupabaseFiles(join(dir, entry.name)));
-    } else if (entry.isFile()) {
-      files.push(join(dir, entry.name));
-    }
-  }
-  return files;
-}
-
 function rootInvariantHolds(message: ConversationMessageRecord): boolean {
   if (message.threadRootMessageId !== null) {
     return message.replyCount === 0 && message.latestReply === null;
@@ -72,7 +50,7 @@ function rootInvariantHolds(message: ConversationMessageRecord): boolean {
   return (message.latestReply === null) === (message.replyCount === 0);
 }
 
-describe("B16 shell projection, discovery boundary, and zero migrations", () => {
+describe("B16 shell projection and discovery boundary", () => {
   const admin = postgres(ADMIN_URL, {
     max: 4,
     prepare: false,
@@ -438,49 +416,6 @@ describe("B16 shell projection, discovery boundary, and zero migrations", () => 
       error: { _tag: "Forbidden", reason: "missing knowledge:read scope" },
     });
     expect(agent.scopes).toContain("knowledge:read");
-  });
-
-  test("[control:b16-zero-migration] every Supabase file keeps its pinned hash and the live database keeps 40 FORCE RLS tables, 31 Drizzle tables, 18 roles, and 14 migrations", async () => {
-    const supabaseRoot = join(REPO_ROOT, "packages", "supabase");
-    const actual: Record<string, string> = {};
-    for (const file of listSupabaseFiles(supabaseRoot).sort()) {
-      actual[relative(REPO_ROOT, file)] = createHash("sha256")
-        .update(readFileSync(file))
-        .digest("hex");
-    }
-    expect(actual).toEqual(supabasePins);
-    expect(
-      Object.keys(actual).filter((path) =>
-        path.startsWith("packages/supabase/supabase/migrations/"),
-      ),
-    ).toHaveLength(14);
-
-    const drizzleTables = Object.values(drizzleSchema).filter((value) =>
-      is(value, PgTable),
-    );
-    expect(drizzleTables).toHaveLength(31);
-
-    const [counts] = await admin<
-      {
-        force_rls: number;
-        public_force_rls: number;
-        roles: number;
-        migrations: number;
-      }[]
-    >`select
-        (select count(*)::int from pg_catalog.pg_class c
-           where c.relkind in ('r', 'p') and c.relforcerowsecurity) as force_rls,
-        (select count(*)::int from pg_catalog.pg_class c
-           join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-           where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relforcerowsecurity) as public_force_rls,
-        (select count(*)::int from pg_catalog.pg_roles where rolname like 'nech\\_%') as roles,
-        (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
-    expect(counts).toEqual({
-      force_rls: 40,
-      public_force_rls: 31,
-      roles: 18,
-      migrations: 14,
-    });
   });
 
   test("rejects incomplete hydration when a credential expires before reply-count, preview, or mentions reads", async () => {

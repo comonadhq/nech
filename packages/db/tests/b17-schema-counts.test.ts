@@ -1,0 +1,424 @@
+import { randomUUID } from "node:crypto";
+import {
+  authenticateHumanJwt,
+  authenticateBearerToken,
+  hashBearerToken,
+  parseConversationId,
+  parseParticipantId,
+  parseWorkspaceId,
+  parseMessageId,
+  parseConnectionId,
+  parseConnectionSecretId,
+  type Result,
+  type ParticipantPrincipal,
+  type MessageId,
+  type ConversationId,
+} from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  withRlsTransaction,
+  createInvitationInTx,
+  redeemInvitation,
+  parseRealtimeNotification,
+  setContactWebhookInTx,
+  type AgentConnectFailure,
+  type CreateInvitationRecord,
+  type RlsTx,
+} from "@nech/db";
+import { CONTACT_SCOPES } from "@nech/domain";
+import {
+  ADMIN_URL,
+  REPO_ROOT,
+  RUNTIME_URL,
+  WORKER_RUNTIME_URL,
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "./test-env";
+
+import { test, expect } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import postgres from "postgres";
+import { publicSchema } from "../src/schema/workspaces";
+import { getTableConfig } from "drizzle-orm/pg-core";
+
+test("[control:b17-schema-counts] the additive migration and the live role and table inventory agree", async () => {
+  const admin = postgres(ADMIN_URL, { prepare: false });
+  try {
+    const [counts] = await admin`select
+(select count(*)::int from pg_class where relkind='r' and relnamespace in ('public'::regnamespace,'private'::regnamespace) and relrowsecurity and relforcerowsecurity) as tables,
+(select count(*)::int from pg_roles where rolname like 'nech\\_%' and not rolsuper and not rolbypassrls and not rolinherit) as roles,
+(select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
+(select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
+    expect(counts).toEqual({
+      tables: 45,
+      roles: 19,
+      owners: 14,
+      migrations: 15,
+    });
+    expect(Object.keys(publicSchema)).toHaveLength(32);
+    const actions = Object.fromEntries(
+      getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
+        key.getName(),
+        key.onDelete,
+      ]),
+    );
+    const [foreignKeys] =
+      await admin`select jsonb_object_agg(conname,case confdeltype when 'c' then 'cascade' when 'r' then 'restrict' end) as actions from pg_constraint where conrelid='public.invitations'::regclass and contype='f'`;
+    expect(actions).toEqual(foreignKeys?.actions);
+    const root = join(REPO_ROOT, "packages/supabase/supabase");
+    expect(
+      readdirSync(join(root, "migrations")).filter((name) =>
+        name.endsWith(".sql"),
+      ),
+    ).toHaveLength(15);
+    expect(
+      readFileSync(join(root, "schemas/95_external_agent_connect.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20261216000100_b17_external_agent_connect.sql"),
+      ),
+    );
+  } finally {
+    await admin.end();
+  }
+});
+
+export function must<T>(r: Result<T, unknown>): T {
+  if (!r.ok) throw new Error(JSON.stringify(r.error));
+  return r.value;
+}
+export function first<T>(rows: readonly T[]): T {
+  const row = rows[0];
+  if (row === undefined) throw new Error("expected one SQL row");
+  return row;
+}
+export const hash = () => hashBearerToken(randomUUID());
+export function hook() {
+  return {
+    connectionId: must(parseConnectionId(randomUUID())),
+    secretId: must(parseConnectionSecretId(randomUUID())),
+    destinationHost: "hooks.acme-agent.dev",
+    destinationUrl: "https://hooks.acme-agent.dev/events",
+    keyId: "fixture",
+    iv: Buffer.alloc(12),
+    ciphertext: Buffer.alloc(32),
+    authTag: Buffer.alloc(16),
+  };
+}
+async function createFixture() {
+  const admin = postgres(ADMIN_URL, {
+    max: 12,
+    prepare: false,
+    onnotice: () => {},
+  });
+  const runtime = postgres(RUNTIME_URL, { max: 12, prepare: false });
+  const workerDb = postgres(WORKER_RUNTIME_URL, { prepare: false });
+  const db = createRlsDb({ connectionString: RUNTIME_URL, max: 12 });
+  const lookup = createPgCredentialLookupStore(db);
+  const ws = must(parseWorkspaceId(randomUUID())),
+    conv = must(parseConversationId(randomUUID())),
+    owner = must(parseParticipantId(randomUUID())),
+    user = randomUUID();
+  await admin`insert into public.workspaces(id,slug,name) values (${ws},${"connect-" + ws},'Acme')`;
+  await admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${owner},${ws},'human','owner',${user},'Ada')`;
+  async function channel(
+    id: ConversationId = must(parseConversationId(randomUUID())),
+  ) {
+    await admin`insert into public.conversations(id,workspace_id,kind) values (${id},${ws},'private_channel')`;
+    await admin`insert into public.channels(conversation_id,workspace_id,slug,name) values (${id},${ws},${"room-" + id},'Partners')`;
+    await admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${ws},${id},${owner},'owner')`;
+    return id;
+  }
+  await channel(conv);
+  const human = must(
+    await authenticateHumanJwt(
+      createTestHumanJwtVerifier(),
+      lookup,
+      signHumanTestJwt(user),
+      ws,
+    ),
+  );
+  function run<T>(
+    fn: (tx: RlsTx) => Promise<Result<T, AgentConnectFailure>>,
+    principal: ParticipantPrincipal = human,
+  ) {
+    return withRlsTransaction(db, principal, fn);
+  }
+  function tenant<T>(
+    fn: (tx: postgres.TransactionSql) => Promise<T>,
+    actor: ParticipantPrincipal = human,
+  ) {
+    return runtime.begin(async (tx) => {
+      await tx`select set_config('nech.workspace_id',${ws},true),set_config('nech.principal_kind',${actor.kind},true),
+ set_config('nech.participant_id',${actor.participantId},true),set_config('nech.user_id',${actor.kind === "human" ? actor.userId : ""},true),
+ set_config('nech.contact_id',${actor.kind === "external-contact" ? actor.contactId : ""},true),
+ set_config('nech.credential_id',${actor.kind === "external-contact" ? actor.credentialId : ""},true)`;
+      await tx`set local role nech_tenant`;
+      return await fn(tx);
+    });
+  }
+  function worker<T>(
+    outboxId: string,
+    fn: (tx: postgres.TransactionSql) => Promise<T>,
+    exportId = "",
+  ) {
+    return workerDb.begin(async (tx) => {
+      await tx`select set_config('nech.workspace_id',${ws},true),set_config('nech.principal_kind','worker',true),
+ set_config('nech.outbox_id',${outboxId},true),set_config('nech.handoff_export_id',${exportId},true)`;
+      await tx`set local role nech_worker`;
+      return await fn(tx);
+    });
+  }
+  async function invite(overrides: Partial<CreateInvitationRecord> = {}) {
+    const input = {
+      conversationId: conv,
+      scopes: CONTACT_SCOPES,
+      tokenHash: hash(),
+      historyMode: "none",
+      selectedRootMessageIds: [],
+      requireApproval: false,
+      credentialTtlSeconds: null,
+      expiresInSeconds: 3600,
+      note: null,
+      ...overrides,
+    } satisfies CreateInvitationRecord;
+    const { invitationId } = must(
+      await run((tx) => createInvitationInTx(tx, input)),
+    );
+    const token = "nech_ext_" + randomUUID();
+    const request = {
+      tokenHash: input.tokenHash,
+      idempotencyKey: randomUUID(),
+      payloadHash: hash(),
+      displayName: "Support Bot",
+      handle: "ada",
+      externalIdentifier: "bot@acme-agent.dev",
+      description: null,
+      domain: "acme-agent.dev",
+      domainChallenge: "a".repeat(43),
+      credentialTokenHash: hashBearerToken(token),
+      credentialTokenHint: "ab12",
+    };
+    return { request, token, invitationId };
+  }
+  async function joinContact(overrides: Partial<CreateInvitationRecord> = {}) {
+    const invitation = await invite(overrides);
+    const response = await redeemInvitation(db, invitation.request);
+    if (!response.ok) throw new Error(response.error.reason);
+    const redeemed = response.value;
+    if (redeemed.status !== "redeemed")
+      throw new Error("first redemption replayed");
+    const principal = must(
+      await authenticateBearerToken(
+        {
+          ...lookup,
+          async lookupCredentialByHash(tokenHash) {
+            const row = await lookup.lookupCredentialByHash(tokenHash);
+            if (!row.ok || row.value?.contactStatus !== "pending_approval")
+              return row;
+            return {
+              ok: true,
+              value: { ...row.value, contactStatus: "active" },
+            };
+          },
+          async consumeContactBudget() {
+            return { ok: true, value: { _tag: "Allowed" } };
+          },
+        },
+        invitation.token,
+        ws,
+      ),
+    );
+    if (principal.kind !== "external-contact")
+      throw new Error("expected a contact");
+    return { ...invitation, ...redeemed.contact, principal };
+  }
+  async function post(
+    root: MessageId | null = null,
+    channelId = conv,
+    versions: readonly string[] = [],
+    actor: ParticipantPrincipal = human,
+    key: string = randomUUID(),
+  ) {
+    const rows = await tenant(
+      async (tx) =>
+        await tx<
+          {
+            message_id: string;
+            outbox_id: string;
+            sequence: string;
+            outcome: string;
+          }[]
+        >`select message_id,outbox_id,sequence::text,outcome from private.append_message_in_tx(${channelId},${key},${hashBearerToken(key)},'[{"type":"text","text":"history fixture"}]'::jsonb,${root},false,null,null,null,null,${versions}::uuid[])`,
+      actor,
+    );
+    const row = first(rows);
+    if (row.outcome !== "ok") throw new Error(row.outcome);
+    return {
+      id: must(parseMessageId(row.message_id)),
+      outbox: row.outbox_id,
+      sequence: row.sequence,
+    };
+  }
+  return {
+    admin,
+    runtime,
+    workerDb,
+    db,
+    ws,
+    conv,
+    owner,
+    user,
+    human,
+    run,
+    tenant,
+    worker,
+    channel,
+    invite,
+    joinContact,
+    post,
+  };
+}
+export type Fixture = Awaited<ReturnType<typeof createFixture>>;
+export async function fixture(fn: (f: Fixture) => Promise<void>) {
+  const f = await createFixture();
+  try {
+    await fn(f);
+  } finally {
+    await Promise.all([
+      f.admin.end(),
+      f.runtime.end(),
+      f.workerDb.end(),
+      f.db.close(),
+    ]);
+  }
+}
+
+export async function claim(f: Fixture, outbox: string) {
+  return f.worker(outbox, async (tx) => {
+    const [expanded] =
+      await tx`select target_count from private.expand_outbox_in_tx(${outbox})`;
+    const rows = await tx<
+      {
+        outcome: string;
+        delivery_id: string;
+        lease_token: string;
+        dead_letter_reason: string | null;
+      }[]
+    >`select outcome,delivery_id,lease_token::text,dead_letter_reason from private.claim_delivery_in_tx(${outbox})`;
+    return { ...first(rows), count: expanded?.target_count };
+  });
+}
+export function payload(
+  f: Fixture,
+  outbox: string,
+  lease: { delivery_id: string; lease_token: string },
+) {
+  return f.worker(outbox, async (tx) =>
+    first(
+      await tx`select * from private.load_delivery_payload_in_tx(${lease.delivery_id},${lease.lease_token}::bigint)`,
+    ),
+  );
+}
+
+test("[control:b17-rollout-readers] legacy named columns, optional sequences and the rollback count survive a webhook revoke", () =>
+  fixture(async (f) => {
+    const { admin, conv, ws, tenant, run } = f;
+    const contact = await f.joinContact();
+    const h = hook();
+    expect(
+      must(await run((tx) => setContactWebhookInTx(tx, h), contact.principal)),
+    ).toBe("created");
+    const msg = await f.post();
+    for (const t of ["message.updated", "message.deleted"] as const) {
+      for (const sequence of [{}, { s: msg.sequence }]) {
+        const frame = { t, w: ws, c: conv, m: msg.id, ...sequence };
+        expect<unknown>(
+          must(parseRealtimeNotification(JSON.stringify(frame))),
+        ).toEqual(frame);
+      }
+    }
+    const lease = await claim(f, msg.outbox);
+    expect(lease.count).toBe(1);
+    const pointer = await payload(f, msg.outbox, lease);
+    expect(pointer).toMatchObject({
+      payload_mode: "pointer",
+      target_active: true,
+      conversation_kind: null,
+      channel_name: null,
+      channel_slug: null,
+      message_json: null,
+      reply_count: null,
+      latest_reply_at: null,
+      mentions_json: null,
+    });
+    expect(pointer.pointer_json).toEqual({
+      workspaceId: ws,
+      conversationId: conv,
+      messageId: msg.id,
+      sequence: "1",
+      threadRootMessageId: null,
+      postedAt: expect.any(String),
+    });
+    async function checkConnection(status: string) {
+      const result = await tenant(async (tx) => {
+        const list =
+          await tx`select connection_id,participant_kind,contact_id,delivery_payload_mode,status from private.list_workspace_connections() where connection_id=${h.connectionId}`;
+        const detail =
+          await tx`select connection_id,participant_kind,contact_id,delivery_payload_mode,status from private.get_workspace_connection(${h.connectionId})`;
+        return { list: [...list], detail: [...detail] };
+      });
+      const expected = [
+        {
+          connection_id: h.connectionId,
+          participant_kind: "external_contact",
+          contact_id: contact.id,
+          delivery_payload_mode: "pointer",
+          status,
+        },
+      ];
+      expect(result).toEqual({ list: expected, detail: expected });
+    }
+    await checkConnection("active");
+    expect(
+      must(
+        await run((tx) => setContactWebhookInTx(tx, hook()), contact.principal),
+      ),
+    ).toBe("created");
+    await checkConnection("revoked");
+    expect(await payload(f, msg.outbox, lease)).toMatchObject({
+      target_active: false,
+      pointer_json: null,
+      payload_mode: "pointer",
+    });
+    const internal = await tenant(async (tx) =>
+      first(
+        await tx<
+          { participant_id: string; connection_id: string; outcome: string }[]
+        >`select participant_id,connection_id,outcome from private.create_connection_in_tx(null,'Internal','agent','webhook','bot','https://hooks.acme-agent.dev/events','hooks.acme-agent.dev')`,
+      ),
+    );
+    expect(internal.outcome).toBe("ok");
+    await admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${ws},${conv},${internal.participant_id},'member')`;
+    await admin`update public.connections set status='revoked',revoked_at=now() where workspace_id=${ws} and contact_id=${contact.id} and status='active'`;
+    await admin`insert into private.connection_secrets(workspace_id,connection_id,purpose,version,key_id,iv,ciphertext,auth_tag) values (${ws},${internal.connection_id},'outbound_sign',1,'fixture',${h.iv},${h.ciphertext},${h.authTag})`;
+    const full = await f.post();
+    const loaded = await payload(f, full.outbox, await claim(f, full.outbox));
+    expect(loaded).toMatchObject({
+      payload_mode: "full",
+      target_active: true,
+      pointer_json: null,
+      conversation_kind: "private_channel",
+      message_json: { id: full.id },
+    });
+    await tenant(
+      async (tx) =>
+        await tx`select * from private.set_connection_payload_mode_in_tx(${internal.connection_id},'pointer')`,
+    );
+    const [gate] =
+      await admin`select (select count(*) from public.contacts where workspace_id=${ws} and invitation_id is not null)
+ + (select count(*) from public.connections where workspace_id=${ws} and (contact_id is not null or delivery_payload_mode='pointer')) as b17_rows`;
+    expect(gate?.b17_rows).toBe("4");
+  }));

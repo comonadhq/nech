@@ -6,11 +6,16 @@ import type {
 } from "@nech/auth";
 import {
   assembleConversationMessages,
+  type PointerDeliveryPayloadRecord,
   type DeliveryPayloadRecord,
   type OutboundSignEnvelopeRecord,
 } from "@nech/db";
 import {
   MessageAppendedWebhookSchema,
+  encodePointerBody,
+  toPointerDeliveryRecord,
+  toPointerWakeWebhookPayload,
+  type PointerWakeBody,
   toMessageAppendedWebhookPayload,
   type DeliveryAttemptOutcome,
 } from "@nech/domain";
@@ -73,6 +78,13 @@ export interface OutboundWebhookSenderAdapter {
     request: SignedWebhookSendRequest,
   ) => Effect.Effect<DeliveryAttemptOutcome>;
 }
+
+export const buildPointerWakeWebhookBody = (
+  payload: PointerDeliveryPayloadRecord,
+): PointerWakeBody =>
+  encodePointerBody(
+    toPointerWakeWebhookPayload(toPointerDeliveryRecord(payload.pointer)),
+  );
 
 export function buildDeliveryWebhookBody(
   workspaceId: WorkspaceId,

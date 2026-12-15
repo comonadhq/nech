@@ -547,6 +547,47 @@ export function createPgCredentialLookupStore(
   rlsDb: RlsDb,
 ): CredentialLookupStore {
   return {
+    async consumeContactBudget(workspaceId, contactId, bucket, now) {
+      const internal = rlsHandles.get(rlsDb);
+      if (internal === undefined)
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "unrecognized database handle",
+          },
+        };
+      try {
+        const [row] = await internal.client.begin(async (tx) => {
+          await tx`set local role nech_runtime`;
+          await tx`set local statement_timeout = '5s'`;
+          await tx`set local lock_timeout = '2s'`;
+          return tx`select allowed,retry_after_ms from private.consume_contact_rate(${workspaceId}::uuid,${contactId}::uuid,${bucket},${now.toISOString()}::timestamptz)`;
+        });
+        if (row?.allowed === true)
+          return { ok: true, value: { _tag: "Allowed" } };
+        if (row?.allowed === false) {
+          const retryAfterMs = Number(row.retry_after_ms);
+          if (Number.isSafeInteger(retryAfterMs) && retryAfterMs >= 0)
+            return { ok: true, value: { _tag: "Denied", retryAfterMs } };
+        }
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "invalid contact budget decision",
+          },
+        };
+      } catch {
+        return {
+          ok: false,
+          error: {
+            _tag: "AuthUnavailable",
+            reason: "contact budget unavailable",
+          },
+        };
+      }
+    },
     async lookupCredentialByHash(
       tokenHash: string,
     ): Promise<Result<CredentialLookupRow | undefined, AuthFailure>> {
@@ -568,11 +609,12 @@ export function createPgCredentialLookupStore(
             participant_id,
             connection_id,
             contact_id,
+            to_jsonb(credential) ->> 'contact_status' as contact_status,
             principal_kind,
             scopes,
             revoked_at,
             expires_at
-          from private.lookup_credential(${tokenHash})`,
+          from private.lookup_credential(${tokenHash}) as credential`,
         );
         const first = rows[0];
         if (first === undefined) return { ok: true, value: undefined };
@@ -590,6 +632,7 @@ export function createPgCredentialLookupStore(
         const participantId = first.participant_id;
         const connectionId = first.connection_id;
         const contactId = first.contact_id;
+        const contactStatus = first.contact_status;
         const principalKind = first.principal_kind;
         const scopes = parseStringArray(first.scopes);
         if (
@@ -598,6 +641,10 @@ export function createPgCredentialLookupStore(
           typeof participantId !== "string" ||
           (connectionId !== null && typeof connectionId !== "string") ||
           (contactId !== null && typeof contactId !== "string") ||
+          (contactStatus !== null &&
+            contactStatus !== "active" &&
+            contactStatus !== "pending_approval" &&
+            contactStatus !== "blocked") ||
           (principalKind !== "machine" &&
             principalKind !== "external-contact") ||
           scopes === undefined
@@ -629,6 +676,7 @@ export function createPgCredentialLookupStore(
             participantId,
             connectionId,
             contactId,
+            contactStatus,
             principalKind,
             scopes,
             revokedAt: revokedAt.value,

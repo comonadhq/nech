@@ -1,3 +1,4 @@
+import { ContactBudget } from "../src";
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
@@ -239,6 +240,9 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
       const rawToken = `nech_pat_${randomUUID().replaceAll("-", "")}`;
       const expectedHash = hashBearerToken(rawToken);
       const store: CredentialLookupStore = {
+        async consumeContactBudget() {
+          return { ok: true, value: { _tag: "Allowed" } };
+        },
         async lookupCredentialByHash(tokenHash) {
           if (tokenHash !== expectedHash) return { ok: true, value: undefined };
           return {
@@ -250,6 +254,7 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
               connectionId,
               contactId: null,
               principalKind: "machine",
+              contactStatus: null,
               scopes: [...scopes],
               revokedAt: null,
               expiresAt: null,
@@ -291,7 +296,13 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
         );
       },
     });
-    const serviceLayer = RequestServiceLive.pipe(Layer.provide(uowLayer));
+    const serviceLayer = Layer.merge(
+      Layer.succeed(ContactBudget, {
+        now: () => new Date(0),
+        consume: () => Effect.die(new Error("unexpected contact charge")),
+      }),
+      RequestServiceLive.pipe(Layer.provide(uowLayer)),
+    );
 
     const writer = await makePrincipal(["requests:write"]);
     const selfExit = await Effect.runPromiseExit(

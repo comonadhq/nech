@@ -1,3 +1,4 @@
+import { chargeContactMessage } from "./agent-connect";
 import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
 import { Forbidden } from "@nech/domain";
 import type {
@@ -226,6 +227,7 @@ export function sendMessage(
   return Effect.gen(function* () {
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
+    yield* chargeContactMessage(principal);
     if (
       command.artefactVersionIds !== undefined &&
       command.artefactVersionIds.length > 0 &&

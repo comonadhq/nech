@@ -601,10 +601,13 @@ describe("Milestone M5 B14 end-to-end API acceptance: profiles, inline @mentions
         claimed.value.delivery.deliveryId,
         claimed.value.delivery.leaseToken,
       );
-      expect(loaded.ok && loaded.value !== null).toBe(true);
-      if (!loaded.ok || loaded.value === null) return;
+      expect(loaded.ok && loaded.value?.mode === "full").toBe(true);
+      if (!loaded.ok || loaded.value?.mode !== "full") return;
 
-      const built = buildDeliveryWebhookBody(wsBrand.value, loaded.value);
+      const built = buildDeliveryWebhookBody(
+        wsBrand.value,
+        loaded.value.record,
+      );
       expect(built.ok).toBe(true);
       if (!built.ok) return;
 

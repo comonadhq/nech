@@ -319,6 +319,7 @@ export interface ExternalContactPrincipal extends ParticipantAuthority {
   readonly kind: "external-contact";
   readonly contactId: ContactId;
   readonly credentialId: CredentialId;
+  readonly credentialExpiresAt: Date | null;
 }
 
 export interface DeliveryWorkerPrincipal extends VerifiedWorkspace {
@@ -363,12 +364,28 @@ export type ParticipantPrincipal =
 
 export type Principal = ParticipantPrincipal | WorkerPrincipal;
 
+export type ContactLookupStatus = "pending_approval" | "active" | "blocked";
+export type ContactBudgetBucket = "request" | "message";
+export type ContactBudgetDecision =
+  | { readonly _tag: "Allowed" }
+  | { readonly _tag: "Denied"; readonly retryAfterMs: number };
 export type AuthFailure =
+  | {
+      readonly _tag: "ContactInactive";
+      readonly reason?: never;
+      readonly status: Exclude<ContactLookupStatus, "active">;
+    }
+  | {
+      readonly _tag: "RateLimited";
+      readonly reason?: never;
+      readonly retryAfterMs: number;
+    }
   | { readonly _tag: "Unauthenticated"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "AuthUnavailable"; readonly reason: string };
 
 export interface CredentialLookupRow {
+  readonly contactStatus: ContactLookupStatus | null;
   readonly credentialId: string;
   readonly workspaceId: string;
   readonly participantId: string;
@@ -514,6 +531,12 @@ export interface AuthenticatedWebhookCandidate {
 }
 
 export interface CredentialLookupStore {
+  consumeContactBudget(
+    workspaceId: WorkspaceId,
+    contactId: ContactId,
+    bucket: ContactBudgetBucket,
+    now: Date,
+  ): Promise<Result<ContactBudgetDecision, AuthFailure>>;
   lookupCredentialByHash(
     tokenHash: string,
   ): Promise<Result<CredentialLookupRow | undefined, AuthFailure>>;
@@ -712,6 +735,10 @@ export function isVerifiedPrincipal(value: Principal): boolean {
 export const STREAM_TICKET_PREFIX = "nech_rt_";
 const STREAM_TICKET_PATTERN = /^nech_rt_[A-Za-z0-9_-]{32,128}$/;
 
+export const EXTERNAL_CONTACT_TOKEN_PREFIX = "nech_ext_";
+export const EXTERNAL_CONTACT_TOKEN_PATTERN = /^nech_ext_[A-Za-z0-9_-]{43}$/;
+export const INVITATION_TOKEN_PREFIX = "nech_inv_";
+export const INVITATION_TOKEN_PATTERN = /^nech_inv_[A-Za-z0-9_-]{43}$/;
 export const PARTICIPANT_TOKEN_PREFIX = "nech_pat_";
 const PARTICIPANT_TOKEN_PATTERN = /^nech_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -745,10 +772,23 @@ export interface GeneratedParticipantToken {
   readonly tokenHint: string;
 }
 
+export type GeneratedToken = GeneratedParticipantToken;
+export function generateInvitationToken(): GeneratedToken {
+  return generateToken(INVITATION_TOKEN_PREFIX, INVITATION_TOKEN_PATTERN);
+}
+export function generateExternalContactToken(): GeneratedToken {
+  return generateToken(
+    EXTERNAL_CONTACT_TOKEN_PREFIX,
+    EXTERNAL_CONTACT_TOKEN_PATTERN,
+  );
+}
 export function generateParticipantToken(): GeneratedParticipantToken {
-  const rawToken = `${PARTICIPANT_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
-  if (!PARTICIPANT_TOKEN_PATTERN.test(rawToken)) {
-    throw new Error("generated participant token failed format check");
+  return generateToken(PARTICIPANT_TOKEN_PREFIX, PARTICIPANT_TOKEN_PATTERN);
+}
+function generateToken(prefix: string, pattern: RegExp): GeneratedToken {
+  const rawToken = prefix + randomBytes(32).toString("base64url");
+  if (!pattern.test(rawToken)) {
+    throw new Error("generated token failed format check");
   }
   return {
     rawToken,
@@ -892,22 +932,26 @@ export async function authenticateBearerToken(
       },
     };
   }
+  const missing = {
+    ok: false,
+    error: { _tag: "Unauthenticated", reason: "credential not found" },
+  } as const;
+  if (trimmed.startsWith(INVITATION_TOKEN_PREFIX)) return missing;
   const lookup = await store.lookupCredentialByHash(hashBearerToken(trimmed));
   if (!lookup.ok) return lookup;
   const row = lookup.value;
-  if (row === undefined) {
-    return {
-      ok: false,
-      error: { _tag: "Unauthenticated", reason: "credential not found" },
-    };
-  }
+  if (row === undefined) return missing;
+  const contact = row.principalKind === "external-contact";
   if (row.revokedAt !== null) {
+    if (contact) return missing;
     return {
       ok: false,
       error: { _tag: "Forbidden", reason: "credential revoked" },
     };
   }
-  if (row.expiresAt !== null && row.expiresAt.getTime() <= now().getTime()) {
+  const instant = now();
+  if (row.expiresAt !== null && row.expiresAt.getTime() <= instant.getTime()) {
+    if (contact) return missing;
     return {
       ok: false,
       error: { _tag: "Unauthenticated", reason: "credential expired" },
@@ -929,6 +973,7 @@ export async function authenticateBearerToken(
     };
   }
   if (parsedWorkspace.value !== expectedWorkspaceId) {
+    if (contact) return missing;
     return {
       ok: false,
       error: { _tag: "Forbidden", reason: "credential workspace mismatch" },
@@ -984,11 +1029,49 @@ export async function authenticateBearerToken(
           error: { _tag: "AuthUnavailable", reason: parsedContact.error },
         };
       }
+      const charge = await store.consumeContactBudget(
+        parsedWorkspace.value,
+        parsedContact.value,
+        "request",
+        instant,
+      );
+      if (!charge.ok) return charge;
+      if (charge.value._tag === "Denied")
+        return {
+          ok: false,
+          error: {
+            _tag: "RateLimited",
+            retryAfterMs: charge.value.retryAfterMs,
+          },
+        };
+      switch (row.contactStatus) {
+        case "pending_approval":
+        case "blocked":
+          return {
+            ok: false,
+            error: { _tag: "ContactInactive", status: row.contactStatus },
+          };
+        case null:
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "missing contact status",
+            },
+          };
+        case "active":
+          break;
+        default: {
+          const unhandled: never = row.contactStatus;
+          return unhandled;
+        }
+      }
       return {
         ok: true,
         value: sealPrincipal({
           [verifiedAuthority]: true as const,
           kind: "external-contact" as const,
+          credentialExpiresAt: row.expiresAt,
           workspaceId: parsedWorkspace.value,
           participantId: parsedParticipant.value,
           contactId: parsedContact.value,

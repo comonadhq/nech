@@ -62,6 +62,7 @@ export type RealtimeNotification =
       readonly c: ConversationId;
       readonly m: MessageId;
       readonly r?: MessageId;
+      readonly s?: string;
     }
   | {
       readonly t: "message.deleted";
@@ -69,6 +70,7 @@ export type RealtimeNotification =
       readonly c: ConversationId;
       readonly m: MessageId;
       readonly r?: MessageId;
+      readonly s?: string;
     }
   | {
       readonly t: "membership.changed";
@@ -181,7 +183,23 @@ export type RealtimeTicketFailure =
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
   | StorageFailure;
 
+export interface RealtimeObjectIds {
+  readonly messageIds: readonly MessageId[];
+  readonly requestIds: readonly RequestId[];
+  readonly artefactIds: readonly ArtefactId[];
+  readonly handoffIds: readonly HandoffId[];
+  readonly knowledgeRequestIds: readonly KnowledgeRequestId[];
+}
+export const EMPTY_REALTIME_OBJECT_IDS: RealtimeObjectIds = {
+  messageIds: [],
+  requestIds: [],
+  artefactIds: [],
+  handoffIds: [],
+  knowledgeRequestIds: [],
+};
+
 export interface VerifiedRealtimeAccess {
+  readonly visible: RealtimeObjectIds;
   readonly active: boolean;
   readonly allowed: ReadonlySet<ConversationId>;
   readonly credentialExpiresAt: Date | null;
@@ -311,7 +329,7 @@ export function parseRealtimeNotification(
     }
     case "message.updated":
     case "message.deleted": {
-      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "m", "r"]))) {
+      if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "m", "r", "s"]))) {
         return { ok: false, error: `unexpected fields on ${kind} event` };
       }
       const w = readStringField(parsed, "w");
@@ -319,6 +337,13 @@ export function parseRealtimeNotification(
       const m = readStringField(parsed, "m");
       if (w === undefined || c === undefined || m === undefined) {
         return { ok: false, error: `invalid fields on ${kind} event` };
+      }
+      const s = readStringField(parsed, "s");
+      if (
+        parsed.s !== undefined &&
+        (s === undefined || !isValidPositiveSequence(s))
+      ) {
+        return { ok: false, error: `invalid sequence on ${kind} event` };
       }
       const parsedW = parseWorkspaceId(w);
       const parsedC = parseConversationId(c);
@@ -346,6 +371,7 @@ export function parseRealtimeNotification(
           c: parsedC.value,
           m: parsedM.value,
           ...(parsedRoot !== undefined ? { r: parsedRoot } : {}),
+          ...(s !== undefined ? { s } : {}),
         },
       };
     }
@@ -923,10 +949,44 @@ export async function consumeStreamTicket(
   return authenticateStreamTicket(store, rawToken, workspaceId, now);
 }
 
+async function filterVisibleIdsInTx(
+  tx: RlsTx,
+  ids: RealtimeObjectIds,
+): Promise<RealtimeObjectIds> {
+  if (Object.values(ids).every((list: readonly string[]) => list.length === 0))
+    return EMPTY_REALTIME_OBJECT_IDS;
+  const rows = await tx.execute(sql`
+    select 'message' as kind,id from public.messages where id=any(${"{" + ids.messageIds.join(",") + "}"}::uuid[])
+    union all select 'request',id from public.requests where id=any(${"{" + ids.requestIds.join(",") + "}"}::uuid[])
+    union all select 'artefact',id from public.artefacts where id=any(${"{" + ids.artefactIds.join(",") + "}"}::uuid[])
+    union all select 'handoff',id from public.handoffs where id=any(${"{" + ids.handoffIds.join(",") + "}"}::uuid[])
+    union all select 'knowledge',id from public.knowledge_requests where id=any(${"{" + ids.knowledgeRequestIds.join(",") + "}"}::uuid[])
+  `);
+  const visible = new Set<string>();
+  for (const row of rows) {
+    if (
+      isRecord(row) &&
+      typeof row.kind === "string" &&
+      typeof row.id === "string"
+    )
+      visible.add(row.kind + ":" + row.id);
+  }
+  return {
+    messageIds: ids.messageIds.filter((id) => visible.has("message:" + id)),
+    requestIds: ids.requestIds.filter((id) => visible.has("request:" + id)),
+    artefactIds: ids.artefactIds.filter((id) => visible.has("artefact:" + id)),
+    handoffIds: ids.handoffIds.filter((id) => visible.has("handoff:" + id)),
+    knowledgeRequestIds: ids.knowledgeRequestIds.filter((id) =>
+      visible.has("knowledge:" + id),
+    ),
+  };
+}
+
 export async function verifyRealtimeAccess(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   conversationIds: readonly ConversationId[],
+  objectIds: RealtimeObjectIds = EMPTY_REALTIME_OBJECT_IDS,
 ): Promise<Result<VerifiedRealtimeAccess, StorageFailure>> {
   const uniqueIds = [...new Set(conversationIds)];
   return withRlsTransaction<VerifiedRealtimeAccess, StorageFailure>(
@@ -940,7 +1000,7 @@ export async function verifyRealtimeAccess(
         private.has_scope('requests:read') as can_read_requests,
         private.has_scope('artefacts:read') as can_read_artefacts,
         private.has_scope('handoffs:read') as can_read_handoffs,
-        (private.current_principal_kind() is distinct from 'external-contact' and private.has_scope('knowledge:read')) as can_read_knowledge,
+        private.has_scope('knowledge:read') as can_read_knowledge,
         (private.current_principal_kind() is distinct from 'external-contact' and private.has_scope('memory:read')) as can_read_memory,
         private.current_credential_expires_at() as credential_expires_at`,
       );
@@ -954,6 +1014,7 @@ export async function verifyRealtimeAccess(
           ok: true,
           value: {
             active: false,
+            visible: EMPTY_REALTIME_OBJECT_IDS,
             allowed: new Set<ConversationId>(),
             credentialExpiresAt: null,
             canReadRequests: false,
@@ -967,9 +1028,7 @@ export async function verifyRealtimeAccess(
       const canReadRequests = status.can_read_requests === true;
       const canReadArtefacts = status.can_read_artefacts === true;
       const canReadHandoffs = status.can_read_handoffs === true;
-      const canReadKnowledge =
-        principal.kind !== "external-contact" &&
-        status.can_read_knowledge === true;
+      const canReadKnowledge = status.can_read_knowledge === true;
       const canReadMemory =
         principal.kind !== "external-contact" &&
         status.can_read_memory === true;
@@ -983,11 +1042,16 @@ export async function verifyRealtimeAccess(
           },
         };
       }
+      const visible =
+        principal.kind === "external-contact"
+          ? await filterVisibleIdsInTx(tx, objectIds)
+          : objectIds;
       if (uniqueIds.length === 0) {
         return {
           ok: true,
           value: {
             active: true,
+            visible,
             allowed: new Set<ConversationId>(),
             credentialExpiresAt: parsedExpiry.value,
             canReadRequests,
@@ -1021,6 +1085,7 @@ export async function verifyRealtimeAccess(
         ok: true,
         value: {
           active: true,
+          visible,
           allowed,
           credentialExpiresAt: parsedExpiry.value,
           canReadRequests,

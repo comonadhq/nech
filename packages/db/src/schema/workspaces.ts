@@ -95,12 +95,70 @@ export const participants = pgTable(
   ],
 );
 
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").defaultRandom().notNull().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    createdByParticipantId: uuid("created_by_participant_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    scopes: text("scopes").array().notNull(),
+    historyMode: text("history_mode").default("none").notNull(),
+    selectedRootMessageIds: uuid("selected_root_message_ids")
+      .array()
+      .default([])
+      .notNull(),
+    requireApproval: boolean("require_approval").default(true).notNull(),
+    credentialTtlSeconds: integer("credential_ttl_seconds"),
+    note: text("note"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedByParticipantId: uuid("revoked_by_participant_id"),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+    redeemIdempotencyKey: text("redeem_idempotency_key"),
+    redeemPayloadHash: text("redeem_payload_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("invitations_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("invitations_token_hash_key").on(table.tokenHash),
+    foreignKey({
+      name: "invitations_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "invitations_creator_fkey",
+      columns: [table.workspaceId, table.createdByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "invitations_revoker_fkey",
+      columns: [table.workspaceId, table.revokedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    index("invitations_workspace_live_idx")
+      .on(table.workspaceId, table.expiresAt)
+      .where(sql`redeemed_at is null and revoked_at is null`),
+  ],
+);
+
 export const connections = pgTable(
   "connections",
   {
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     participantId: uuid("participant_id").notNull(),
+    contactId: uuid("contact_id"),
+    deliveryPayloadMode: text("delivery_payload_mode")
+      .default("full")
+      .notNull(),
     transport: text("transport").notNull(),
     provider: text("provider").notNull(),
     status: text("status").default("active").notNull(),
@@ -117,6 +175,18 @@ export const connections = pgTable(
       .notNull(),
   },
   (table) => [
+    foreignKey({
+      name: "connections_contact_fkey",
+      columns: [table.workspaceId, table.contactId, table.participantId],
+      foreignColumns: [
+        contacts.workspaceId,
+        contacts.id,
+        contacts.participantId,
+      ],
+    }).onDelete("cascade"),
+    uniqueIndex("connections_contact_webhook_active_key")
+      .on(table.workspaceId, table.contactId)
+      .where(sql`contact_id is not null and status = 'active'`),
     unique("connections_workspace_id_id_key").on(table.workspaceId, table.id),
     foreignKey({
       name: "connections_workspace_participant_fkey",
@@ -142,6 +212,27 @@ export const contacts = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     participantId: uuid("participant_id").notNull(),
+    status: text("status").default("active").notNull(),
+    invitationId: uuid("invitation_id"),
+    conversationId: uuid("conversation_id"),
+    description: text("description"),
+    domain: text("domain"),
+    domainStatus: text("domain_status").default("unverified").notNull(),
+    domainChallenge: text("domain_challenge"),
+    domainEpoch: integer("domain_epoch").default(0).notNull(),
+    domainAttempt: integer("domain_attempt").default(0).notNull(),
+    domainAttemptStartedAt: timestamp("domain_attempt_started_at", {
+      withTimezone: true,
+    }),
+    domainCheckedAt: timestamp("domain_checked_at", { withTimezone: true }),
+    domainVerifiedAt: timestamp("domain_verified_at", { withTimezone: true }),
+    createdByParticipantId: uuid("created_by_participant_id"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvedByParticipantId: uuid("approved_by_participant_id"),
+    blockedAt: timestamp("blocked_at", { withTimezone: true }),
+    blockedByParticipantId: uuid("blocked_by_participant_id"),
+    revokedByParticipantId: uuid("revoked_by_participant_id"),
+    revokeReason: text("revoke_reason"),
     externalIdentifier: text("external_identifier").notNull(),
     scopes: text("scopes").array().default([]).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -153,6 +244,46 @@ export const contacts = pgTable(
       .notNull(),
   },
   (table) => [
+    unique("contacts_workspace_invitation_key").on(
+      table.workspaceId,
+      table.invitationId,
+    ),
+    unique("contacts_workspace_id_participant_key").on(
+      table.workspaceId,
+      table.id,
+      table.participantId,
+    ),
+    index("contacts_workspace_status_idx").on(table.workspaceId, table.status),
+    foreignKey({
+      name: "contacts_invitation_fkey",
+      columns: [table.workspaceId, table.invitationId],
+      foreignColumns: [invitations.workspaceId, invitations.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "contacts_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "contacts_creator_fkey",
+      columns: [table.workspaceId, table.createdByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "contacts_approver_fkey",
+      columns: [table.workspaceId, table.approvedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "contacts_blocker_fkey",
+      columns: [table.workspaceId, table.blockedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "contacts_revoker_fkey",
+      columns: [table.workspaceId, table.revokedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
     unique("contacts_workspace_id_id_key").on(table.workspaceId, table.id),
     unique("contacts_workspace_participant_key").on(
       table.workspaceId,
@@ -241,6 +372,12 @@ export const conversationMembers = pgTable(
     participantId: uuid("participant_id").notNull(),
     role: text("role").default("member").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    historyMode: text("history_mode")
+      .default(sql`null`)
+      .notNull(),
+    historyFloorSequence: bigint("history_floor_sequence", { mode: "bigint" })
+      .default(sql`null`)
+      .notNull(),
     removalReason: text("removal_reason"),
     lastReadSequence: bigint("last_read_sequence", { mode: "bigint" })
       .default(0n)
@@ -1991,6 +2128,7 @@ export const handoffMemories = pgTable(
 );
 
 export const publicSchema = {
+  invitations,
   workspaces,
   participants,
   connections,
@@ -2027,6 +2165,7 @@ export const publicSchema = {
 export type Workspace = typeof workspaces.$inferSelect;
 export type Participant = typeof participants.$inferSelect;
 export type Connection = typeof connections.$inferSelect;
+export type InvitationRow = typeof invitations.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
 export type Channel = typeof channels.$inferSelect;

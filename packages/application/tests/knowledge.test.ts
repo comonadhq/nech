@@ -1,3 +1,4 @@
+import { ContactBudget, RateLimited } from "../src";
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
@@ -53,6 +54,9 @@ async function makeMachinePrincipal(
   const rawToken = `nech_pat_${randomUUID().replaceAll("-", "")}`;
   const expectedHash = hashBearerToken(rawToken);
   const store: CredentialLookupStore = {
+    async consumeContactBudget() {
+      return { ok: true, value: { _tag: "Allowed" } };
+    },
     async lookupCredentialByHash(tokenHash) {
       if (tokenHash !== expectedHash) return { ok: true, value: undefined };
       return {
@@ -64,6 +68,7 @@ async function makeMachinePrincipal(
           connectionId,
           contactId: null,
           principalKind: "machine",
+          contactStatus: null,
           scopes: [...scopes],
           revokedAt: null,
           expiresAt: null,
@@ -106,6 +111,9 @@ async function makeContactPrincipal(
   const rawToken = `nech_pat_${randomUUID().replaceAll("-", "")}`;
   const expectedHash = hashBearerToken(rawToken);
   const store: CredentialLookupStore = {
+    async consumeContactBudget() {
+      return { ok: true, value: { _tag: "Allowed" } };
+    },
     async lookupCredentialByHash(tokenHash) {
       if (tokenHash !== expectedHash) return { ok: true, value: undefined };
       return {
@@ -117,6 +125,7 @@ async function makeContactPrincipal(
           connectionId: null,
           contactId,
           principalKind: "external-contact",
+          contactStatus: "active",
           scopes: [...scopes],
           revokedAt: null,
           expiresAt: null,
@@ -150,7 +159,7 @@ async function makeContactPrincipal(
 }
 
 describe("B14 application ParticipantProfileService, KnowledgeService, and sweepExpiredKnowledgeRequests", () => {
-  test("[control:b14-app-guards] enforces scopes, blocks external contacts from directory discovery and knowledge doors, forbids machine self-handle edits, and unwraps post-commit Rejected outcomes", async () => {
+  test("[control:b14-app-guards] enforces scopes, blocks contact discovery and charges scoped contact posts, forbids machine self-handle edits, and unwraps post-commit Rejected outcomes", async () => {
     let profileTxCalls = 0;
     const profileUow = Layer.succeed(ParticipantProfileUnitOfWork, {
       transaction: () => {
@@ -367,6 +376,14 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
       ),
     );
 
+    const charges: unknown[] = [];
+    const budget = Layer.succeed(ContactBudget, {
+      now: () => new Date(0),
+      consume: (principal, bucket, now) => {
+        charges.push([principal.participantId, bucket, now]);
+        return Effect.fail(new RateLimited({ retryAfterMs: 2000 }));
+      },
+    });
     const contactAskExit = await Effect.runPromiseExit(
       Effect.gen(function* () {
         const svc = yield* KnowledgeService;
@@ -387,6 +404,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
         Effect.provide(
           Layer.mergeAll(
             knowledgeLayer,
+            budget,
             Layer.succeed(ParticipantInvocation, {
               currentPrincipal: Effect.succeed(contact),
             }),
@@ -395,14 +413,12 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
       ),
     );
     expect(knowledgeTxCommitted).toBe(0);
-    expect(Exit.isFailure(contactAskExit)).toBe(true);
-    if (Exit.isFailure(contactAskExit)) {
-      const fail = Cause.findFail(contactAskExit.cause);
-      expect(fail._tag === "Success" && fail.success.error._tag).toBe(
-        "Forbidden",
-      );
-    }
-
+    expect(charges).toEqual([[contact.participantId, "message", new Date(0)]]);
+    if (!Exit.isFailure(contactAskExit))
+      throw new Error("budget denial ignored");
+    expect(Cause.findFail(contactAskExit.cause)).toMatchObject({
+      success: { error: { _tag: "RateLimited", retryAfterMs: 2000 } },
+    });
     const answerRejectedExit = await Effect.runPromiseExit(
       Effect.gen(function* () {
         const svc = yield* KnowledgeService;
@@ -421,6 +437,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
         Effect.provide(
           Layer.mergeAll(
             knowledgeLayer,
+            budget,
             Layer.succeed(ParticipantInvocation, {
               currentPrincipal: Effect.succeed(machine),
             }),

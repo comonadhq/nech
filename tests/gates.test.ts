@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { parseSync } from "oxc-parser";
 import {
   formatLine,
   parseLegs,
@@ -202,341 +204,340 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] [control:b16-proof-execution] B16 spec-links matrix and ChangeProof reference existing files, all 24 plan criteria, 35 invariants, 45 negatives, 15 regression exemptions, and real exported symbols while B15 brief is retired", () => {
-    const linksPath = join(REPO_ROOT, ".astack", "b16-s1-links.json");
-    const proofPath = join(REPO_ROOT, ".astack", "proof", "b16-s1.json");
-    const planPath = join(
-      REPO_ROOT,
-      "docs",
-      "plans",
-      "nech-release-one",
-      "B16.md",
-    );
-    expect(existsSync(linksPath)).toBe(true);
-    expect(existsSync(proofPath)).toBe(true);
-    expect(existsSync(planPath)).toBe(true);
-    for (const retired of [
-      join(REPO_ROOT, "docs", "plans", "nech-release-one", "B15.md"),
-      join(REPO_ROOT, ".astack", "proof", "b15-s1.json"),
-      join(REPO_ROOT, ".astack", "b15-s1-links.json"),
-      join(REPO_ROOT, "docs", "plans", "nech-release-one", "B14.md"),
-      join(REPO_ROOT, ".astack", "proof", "b14-s1.json"),
-      join(REPO_ROOT, ".astack", "b14-s1-links.json"),
-    ]) {
-      expect(existsSync(retired)).toBe(false);
+  test("[control:spec-trace-valid] [control:b17-proof-execution] B17 spec-links matrix and ChangeProof reference existing files, all 21 plan criteria, 42 invariants, 60 negatives, and real exported symbols while B16 brief is retired", () => {
+    const programme = "docs/plans/nech-release-one";
+    const planPath = `${programme}/B17.md`;
+    const linksPath = ".astack/b17-s1-links.json";
+    const proofPath = ".astack/proof/b17-s1.json";
+    for (const path of [planPath, linksPath, proofPath]) {
+      expect(existsSync(join(REPO_ROOT, path))).toBe(true);
+    }
+    for (const block of [14, 15, 16]) {
+      for (const path of [
+        `${programme}/B${block}.md`,
+        `.astack/proof/b${block}-s1.json`,
+        `.astack/b${block}-s1-links.json`,
+      ]) {
+        expect(existsSync(join(REPO_ROOT, path))).toBe(false);
+      }
     }
 
-    const planText = readFileSync(planPath, "utf8");
-    const planCriteria = new Set<string>(
-      [...planText.matchAll(/\[criterion:(B16-[A-Z0-9-]+)\]/g)].map(
-        (m) => m[1] ?? "",
-      ),
-    );
-    expect(planCriteria.size).toBe(24);
+    const milestones = read(`${programme}/index.md`).split(/^### /m);
+    const m5 = milestones.find((text) => text.startsWith("M5 ")) ?? "";
+    const m6 = milestones.find((text) => text.startsWith("M6 ")) ?? "";
+    expect(m5).toMatch(/^State\. exited$/m);
+    expect(m5).not.toMatch(/^Blocks\.|B16\.md/m);
+    expect(m6).toMatch(/^- B17 .*Brief\. B17\.md\.$/m);
+    expect(m6).toMatch(/^- B18 .*Brief\. stub\.$/m);
 
-    const linksRaw: unknown = JSON.parse(readFileSync(linksPath, "utf8"));
-    const proofRaw: unknown = JSON.parse(readFileSync(proofPath, "utf8"));
+    const plan = read(planPath);
+    const criteria = [...plan.matchAll(/\[criterion:(B17-[A-Z0-9-]+)\]/g)]
+      .map((match) => textValue(match[1]))
+      .sort();
+    expect(criteria).toHaveLength(21);
+    expect(new Set(criteria).size).toBe(criteria.length);
+
+    const matrix = record(JSON.parse(read(linksPath)));
+    expect(matrix.version).toBe(1);
+    expect(matrix.specs).toEqual([planPath]);
+    const links = rows(matrix.links);
+    expect(links.map((link) => textValue(link.criterion)).sort()).toEqual(
+      criteria,
+    );
+    const linked = links.flatMap((link) => strings(link.controls));
+    expect(linked).toHaveLength(62);
+    expect(new Set(linked).size).toBe(linked.length);
+    expect(linked).toContain("b16-delivery-golden");
+
+    const files = strings(matrix.tests);
+    expect(files).toHaveLength(25);
+    expect(new Set(files).size).toBe(files.length);
+    const hosts = new Map<string, string>();
+    for (const file of files) {
+      const ids = [...read(file).matchAll(/\[(?:control):([^\]\n]*)\]/g)].map(
+        (match) => textValue(match[1]),
+      );
+      expect(ids.some((id) => linked.includes(id))).toBe(true);
+      for (const id of ids) {
+        if (hosts.has(id))
+          throw new Error(`Duplicate control ${id} in ${file}`);
+        hosts.set(id, file);
+      }
+    }
+
+    const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
+      (match) => textValue(match[1]),
+    );
+    expect(props).toEqual([
+      "b17-redeem-atomic",
+      "b17-lifecycle-sql",
+      "b17-window-messages",
+      "b17-pointer-golden",
+      "b17-domain-fence",
+      "b17-domain-live-loopback",
+    ]);
+    for (const prop of props) expect(linked).toContain(prop);
+
+    const exemptions = rows(matrix.exemptions);
+    expect(exemptions).toHaveLength(71);
+    const exempt = exemptions.map((entry) => {
+      const id = textValue(entry.control);
+      expect(entry.kind).toBe("regression");
+      expect(textValue(entry.reason)).toContain(textValue(hosts.get(id)));
+      return id;
+    });
+    expect(exempt.sort()).toEqual([
+      "b06-sql-rls",
+      "b07-sql-rls",
+      "b07-ticket-writer-sql",
+      "b08-connection-writer-sql",
+      "b08-cursor-auth-sql",
+      "b08-rpc-privileges",
+      "b08-sql-rls",
+      "b09-attempt-immutability",
+      "b09-sql-roles",
+      "b09-worker-scope",
+      "b10-mcp-rotate-guard",
+      "b10-oauth-audience",
+      "b10-oauth-rls-context",
+      "b10-signing-secret-meta",
+      "b10-sql-roles",
+      "b11-audit-null-actor",
+      "b11-request-rls",
+      "b11-request-writer-grants",
+      "b11-sql-roles",
+      "b12-artefact-rls",
+      "b12-artefact-writer-grants",
+      "b12-audit",
+      "b12-immutability",
+      "b12-sql-roles",
+      "b13-audit",
+      "b13-handoff-rls",
+      "b13-handoff-writer-grants",
+      "b13-immutability",
+      "b13-sql-roles",
+      "b14-claim-fencing-sql",
+      "b14-knowledge-disclosure-sql",
+      "b14-knowledge-tenant-isolation",
+      "b14-knowledge-writer-grants",
+      "b14-mention-oracle-sql",
+      "b14-profile-discovery-rls-sql",
+      "b14-sql-roles",
+      "b15-ai-usage-sql",
+      "b15-conditional-auth-locks",
+      "b15-conflicts-sql",
+      "b15-governance-sql",
+      "b15-handoff-memories-sql",
+      "b15-memory-tenant-isolation",
+      "b15-memory-writer-grants",
+      "b15-personal-erasure-sql",
+      "b15-personal-isolation-sql",
+      "b15-sources-redaction",
+      "b15-sql-roles",
+      "b15-structural-governance",
+      "b15-version-cas-sql",
+      "channel-instructions-immutable",
+      "ci-workflow-least-privilege",
+      "external-author-privacy",
+      "external-contact-isolation",
+      "gates-run-all-legs",
+      "inbox-sql-integrity",
+      "mention-sql-integrity",
+      "message-edit-auth-sql",
+      "message-sql-envelope",
+      "pgtap-workspace-isolation",
+      "realtime-payload-bounds-sql",
+      "revision-append-only",
+      "soft-delete-auth-sql",
+      "soft-delete-redaction-sql",
+      "spec-trace-valid",
+      "thread-single-level-sql",
+      "unread-cursor-auth-sql",
+      "unread-cursor-sync-sql",
+      "web-ci-gate",
+      "web-e2e-lifecycle",
+      "workspace-discovery-sql",
+      "workspace-invite-single-use",
+    ]);
+    expect([...hosts.keys()].sort()).toEqual([...linked, ...exempt].sort());
+
+    const proof = record(JSON.parse(read(proofPath)));
+    expect(proof.version).toBe(1);
+    expect(proof.change).toBe("b17-s1");
+    expect(proof.base).toBe("f394533027c99f22e03c23a1c0a852593a4c23c5");
+    const domain = record(proof.domain);
+    expect(domain.context).toBe("Nech");
+    expect(domain.glossary).toBe("CONTEXT.md");
+    expect(domain.aggregate).toEqual({
+      path: "packages/domain/src/agent-connect.ts",
+      symbol: "ContactLifecycle",
+    });
+    const controls = record(domain.controls);
+    expect(controls.matrix).toBe(linksPath);
+    expect(strings(controls.criteria).sort()).toEqual(criteria);
+
+    const model = record(proof.model);
+    expect(model.module).toBe("formal/B17ExternalConnect.tla");
+    expect(model.config).toBe("formal/B17ExternalConnect.cfg");
+    const module = read(textValue(model.module));
+    const config = read(textValue(model.config));
+    expect(createHash("sha256").update(module).digest("hex")).toBe(
+      "032521783325ce4f2a541e3e0198e560d704fa8afdd04780d946fa66d9c26650",
+    );
+    expect(createHash("sha256").update(config).digest("hex")).toBe(
+      "cbe1a63005a4392ad5c0d4b615df51fb1b24eea87d63651be82c4ab295ac0028",
+    );
+    const invariants = strings(model.invariants);
+    expect(invariants).toHaveLength(42);
+    expect(invariants).toEqual(
+      textValue(config.split("INVARIANTS")[1]).trim().split(/\s+/),
+    );
+    const safety = invariants.filter(
+      (id) => id !== "TypeOK" && !id.startsWith("Witness"),
+    );
+    expect(safety).toHaveLength(28);
     expect(
-      typeof linksRaw === "object" &&
-        linksRaw !== null &&
-        "specs" in linksRaw &&
-        Array.isArray(linksRaw.specs) &&
-        "tests" in linksRaw &&
-        Array.isArray(linksRaw.tests) &&
-        "links" in linksRaw &&
-        Array.isArray(linksRaw.links) &&
-        "exemptions" in linksRaw &&
-        Array.isArray(linksRaw.exemptions) &&
-        linksRaw.links.length >= 24,
-    ).toBe(true);
-    if (
-      typeof linksRaw === "object" &&
-      linksRaw !== null &&
-      "specs" in linksRaw &&
-      Array.isArray(linksRaw.specs) &&
-      "tests" in linksRaw &&
-      Array.isArray(linksRaw.tests) &&
-      "links" in linksRaw &&
-      Array.isArray(linksRaw.links) &&
-      "exemptions" in linksRaw &&
-      Array.isArray(linksRaw.exemptions)
-    ) {
-      const testFiles: string[] = [];
-      for (const file of [...linksRaw.specs, ...linksRaw.tests]) {
-        expect(typeof file).toBe("string");
-        if (typeof file === "string") {
-          expect(existsSync(join(REPO_ROOT, file))).toBe(true);
-        }
-      }
-      const perFileText = new Map<string, string>();
-      for (const file of linksRaw.tests) {
-        if (typeof file === "string") {
-          testFiles.push(file);
-          perFileText.set(file, readFileSync(join(REPO_ROOT, file), "utf8"));
-        }
-      }
-      const testCorpus = [...perFileText.values()].join("\n");
-      const linkedCriteria = new Set<string>();
-      const linkedControlIds = new Set<string>();
-      for (const link of linksRaw.links) {
-        if (
-          typeof link === "object" &&
-          link !== null &&
-          "criterion" in link &&
-          typeof link.criterion === "string" &&
-          "controls" in link &&
-          Array.isArray(link.controls)
-        ) {
-          linkedCriteria.add(link.criterion);
-          for (const controlId of link.controls) {
-            expect(typeof controlId).toBe("string");
-            if (typeof controlId === "string") {
-              linkedControlIds.add(controlId);
-              const marker = `[${"control"}:${controlId}]`;
-              expect(testCorpus).toContain(marker);
-              const hosts = testFiles.filter((file) =>
-                (perFileText.get(file) ?? "").includes(marker),
-              );
-              expect(hosts.length).toBe(1);
-            }
+      rows(domain.invariants)
+        .map((inv) => textValue(inv.modelRef))
+        .sort(),
+    ).toEqual(safety.sort());
+
+    const negatives = rows(proof.negative);
+    expect(negatives).toHaveLength(60);
+    const probes: string[] = [];
+    for (const [index, item] of negatives.entries()) {
+      expect(item.file).toBe(model.module);
+      const expected = record(item.expect);
+      expect(expected.kind).toBe("invariant");
+      const name = textValue(expected.name);
+      const probe = item.action === "Arm";
+      if (probe) probes.push(name);
+      else expect(safety).toContain(name);
+      const number = probe ? probes.length : index + 1;
+      const id = (probe ? "W" : "N") + String(number).padStart(2, "0");
+      expect(textValue(item.defect).startsWith(id + ": ")).toBe(true);
+    }
+    expect(probes).toHaveLength(13);
+    expect(negatives.length - probes.length).toBe(47);
+    expect(probes).toEqual(
+      invariants.filter((name) => name.startsWith("Witness")),
+    );
+
+    const category = record(proof.category);
+    expect(category.carrier).toEqual({ kind: "pure" });
+    expect(category.composites).toEqual([
+      {
+        arrows: [
+          "encodePointerBody",
+          "toPointerWakeWebhookPayload",
+          "toPointerDeliveryRecord",
+        ],
+        op: "o",
+      },
+      { arrows: ["matchWellKnown", "parseWellKnownFetch"], op: "o" },
+    ]);
+    const laws = ["id-left", "id-right", "assoc"].map((law) => {
+      const id = `b17-category-${law}`;
+      expect(hosts.get(id)).toBe("tests/b17-category.test.ts");
+      return { law, status: "witnessed", witness: `control:${id}` };
+    });
+    expect(category.laws).toEqual(laws);
+    expect(category.typedWitness).toBe("tests/b17-category.test-d.ts");
+    const typed = read(textValue(category.typedWitness));
+    const objects = rows(category.objects);
+    const arrows = rows(category.arrows);
+    expect(objects).toHaveLength(11);
+    expect(arrows).toHaveLength(7);
+    const names = new Set(objects.map((item) => textValue(item.name)));
+    expect(names.size).toBe(objects.length);
+    expect(new Set(arrows.map((item) => textValue(item.name))).size).toBe(
+      arrows.length,
+    );
+    for (const arrow of arrows) {
+      expect(names.has(textValue(arrow.from))).toBe(true);
+      expect(names.has(textValue(arrow.to))).toBe(true);
+      expect(arrow.effects).toEqual([]);
+      expect(typed).toContain(textValue(arrow.name));
+    }
+    const declarations = new Map<string, Set<string>>();
+    for (const item of [
+      ...objects,
+      ...arrows,
+      { name: "ContactLifecycle", link: domain.aggregate },
+    ]) {
+      const link = record(item.link);
+      const path = textValue(link.path);
+      const symbol = textValue(link.symbol);
+      expect(symbol).toBe(textValue(item.name));
+      if (!declarations.has(path)) {
+        const parsed = parseSync(path, read(path));
+        expect(parsed.errors).toEqual([]);
+        const exported = new Set<string>();
+        for (const node of parsed.program.body) {
+          if (node.type !== "ExportNamedDeclaration") continue;
+          const declaration = node.declaration;
+          if (
+            declaration?.type === "TSInterfaceDeclaration" ||
+            declaration?.type === "TSTypeAliasDeclaration" ||
+            declaration?.type === "FunctionDeclaration"
+          ) {
+            exported.add(textValue(declaration.id?.name));
           }
         }
+        declarations.set(path, exported);
       }
-      for (const criterion of planCriteria) {
-        expect(linkedCriteria.has(criterion)).toBe(true);
-      }
-
-      const planPropIds = [
-        ...planText.matchAll(/check:\s*prop\s+([a-z0-9-]+)/g),
-      ].map((m) => m[1] ?? "");
-      expect(planPropIds).toEqual([
-        "b16-mention-linkify",
-        "b16-latest-request-guard",
-        "b16-cli-retry",
-        "b16-cli-watch",
-        "b16-cli-lease",
-        "b16-cli-redaction",
-      ]);
-      for (const propId of planPropIds) {
-        expect(linkedControlIds.has(propId)).toBe(true);
-        expect(testCorpus).toContain(`[${"control"}:${propId}]`);
-      }
-
-      const sharedHosts = [
-        "tests/gates.test.ts",
-        "tests/import-boundary.test.ts",
-        "tests/licenses.test.ts",
-      ];
-      const sharedCorpus = sharedHosts
-        .map((file) => perFileText.get(file) ?? "")
-        .join("\n");
-      const expectedExemptions = [
-        "b08-egress-guard",
-        "b14-sources-single-reader",
-        "b15-handoff-memories-single-reader",
-        "b15-memory-sources-single-reader",
-        "ci-workflow-least-privilege",
-        "gates-run-all-legs",
-        "import-boundary",
-        "import-boundary-negative",
-        "license-edge-fail-closed",
-        "license-gate-blocks-copyleft",
-        "license-notice-freshness",
-        "license-spdx-expressions",
-        "spec-trace-valid",
-        "web-ci-gate",
-        "web-e2e-lifecycle",
-      ];
-      const actualExemptions: string[] = [];
-      for (const entry of linksRaw.exemptions) {
-        expect(
-          typeof entry === "object" &&
-            entry !== null &&
-            "kind" in entry &&
-            entry.kind === "regression" &&
-            "control" in entry &&
-            typeof entry.control === "string",
-        ).toBe(true);
-        if (
-          typeof entry === "object" &&
-          entry !== null &&
-          "control" in entry &&
-          typeof entry.control === "string"
-        ) {
-          actualExemptions.push(entry.control);
-          expect(sharedCorpus).toContain(`[${"control"}:${entry.control}]`);
-        }
-      }
-      expect([...actualExemptions].sort()).toEqual(expectedExemptions);
+      expect(declarations.get(path)?.has(symbol)).toBe(true);
     }
-
-    const isRecord = (v: unknown): v is Record<string, unknown> =>
-      typeof v === "object" && v !== null && !Array.isArray(v);
-    expect(isRecord(proofRaw)).toBe(true);
-    if (!isRecord(proofRaw)) return;
-
-    expect(proofRaw.change).toBe("b16-s1");
-    expect(isRecord(proofRaw.domain)).toBe(true);
-    expect(isRecord(proofRaw.model)).toBe(true);
-    expect(isRecord(proofRaw.category)).toBe(true);
-    expect(isRecord(proofRaw.abstraction)).toBe(true);
-    expect(Array.isArray(proofRaw.negative)).toBe(true);
-    if (
-      !isRecord(proofRaw.domain) ||
-      !isRecord(proofRaw.model) ||
-      !isRecord(proofRaw.category) ||
-      !isRecord(proofRaw.abstraction) ||
-      !Array.isArray(proofRaw.negative)
-    ) {
-      return;
-    }
-
-    expect(proofRaw.domain.context).toBe("Nech");
-    expect(proofRaw.domain.aggregate).toEqual({
-      path: "packages/contracts/src/mentions.ts",
-      symbol: "InlineMentionScan",
-    });
-    expect(
-      Array.isArray(proofRaw.domain.invariants) &&
-        proofRaw.domain.invariants.length === 16,
-    ).toBe(true);
-    expect(
-      isRecord(proofRaw.domain.controls) &&
-        Array.isArray(proofRaw.domain.controls.criteria) &&
-        proofRaw.domain.controls.criteria.length === 24,
-    ).toBe(true);
-
-    expect(proofRaw.model.module).toBe("formal/B16SurfaceCli.tla");
-    expect(proofRaw.model.config).toBe("formal/B16SurfaceCli.cfg");
-    expect(existsSync(join(REPO_ROOT, "formal", "B16SurfaceCli.tla"))).toBe(
-      true,
-    );
-    expect(existsSync(join(REPO_ROOT, "formal", "B16SurfaceCli.cfg"))).toBe(
-      true,
-    );
-    const modelInvariants = Array.isArray(proofRaw.model.invariants)
-      ? proofRaw.model.invariants.filter(
-          (item): item is string => typeof item === "string",
-        )
-      : [];
-    expect(modelInvariants.length).toBe(35);
-    const modelInvariantSet = new Set(modelInvariants);
-
-    if (Array.isArray(proofRaw.domain.invariants)) {
-      for (const inv of proofRaw.domain.invariants) {
-        expect(
-          isRecord(inv) &&
-            typeof inv.modelRef === "string" &&
-            modelInvariantSet.has(inv.modelRef),
-        ).toBe(true);
-      }
-    }
-
-    expect(proofRaw.negative.length).toBe(45);
-    let witnessCount = 0;
-    let defectCount = 0;
-    for (const item of proofRaw.negative) {
-      expect(
-        isRecord(item) &&
-          isRecord(item.expect) &&
-          typeof item.expect.name === "string" &&
-          modelInvariantSet.has(item.expect.name),
-      ).toBe(true);
-      if (isRecord(item) && typeof item.action === "string") {
-        if (item.action === "Arm") witnessCount += 1;
-        else defectCount += 1;
-      }
-    }
-    expect(defectCount).toBe(35);
-    expect(witnessCount).toBe(10);
-
-    expect(
-      isRecord(proofRaw.category.carrier) &&
-        proofRaw.category.carrier.kind === "pure",
-    ).toBe(true);
-    const composites = Array.isArray(proofRaw.category.composites)
-      ? proofRaw.category.composites
-      : [];
-    expect(composites.length).toBe(2);
-    for (const composite of composites) {
-      expect(isRecord(composite) && composite.op === "o").toBe(true);
-    }
-
-    const categoryTestText = readFileSync(
-      join(REPO_ROOT, "tests", "b16-category.test.ts"),
-      "utf8",
-    );
-    const laws = Array.isArray(proofRaw.category.laws)
-      ? proofRaw.category.laws
-      : [];
-    expect(
-      laws.map((entry) =>
-        isRecord(entry) && typeof entry.law === "string" ? entry.law : "",
+    const relation = rows(record(proof.abstraction).relation);
+    expect(relation).toHaveLength(37);
+    const actions = new Set(
+      [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
+        textValue(match[1]),
       ),
-    ).toEqual(["id-left", "id-right", "assoc"]);
-    for (const entry of laws) {
-      expect(
-        isRecord(entry) &&
-          typeof entry.witness === "string" &&
-          entry.witness.startsWith("control:") &&
-          categoryTestText.includes(`[${entry.witness}]`),
-      ).toBe(true);
-    }
-
-    const typedWitnessPath =
-      typeof proofRaw.category.typedWitness === "string"
-        ? proofRaw.category.typedWitness
-        : "";
-    expect(typedWitnessPath).toBe("tests/b16-category.test-d.ts");
-    const typedWitnessText = readFileSync(
-      join(REPO_ROOT, typedWitnessPath),
-      "utf8",
     );
-
-    const objects = Array.isArray(proofRaw.category.objects)
-      ? proofRaw.category.objects
-      : [];
-    const arrows = Array.isArray(proofRaw.category.arrows)
-      ? proofRaw.category.arrows
-      : [];
-    const relation = Array.isArray(proofRaw.abstraction.relation)
-      ? proofRaw.abstraction.relation
-      : [];
-
-    expect(objects).toHaveLength(7);
-    expect(arrows).toHaveLength(5);
-    expect(relation).toHaveLength(25);
-
-    for (const arrow of arrows) {
-      if (isRecord(arrow) && typeof arrow.name === "string") {
-        expect(typedWitnessText).toContain(arrow.name);
+    for (const row of relation) {
+      const concrete = record(row.concrete);
+      const source = read(textValue(concrete.path));
+      const symbol = textValue(concrete.symbol);
+      expect(symbol).toMatch(/^[A-Za-z_][A-Za-z0-9_]*$/);
+      expect(source).toContain(symbol);
+      if (row.modelAction === "LockWs") {
+        expect(symbol).toBe("pg_advisory_xact_lock");
+        expect(source).toContain(
+          "pg_advisory_xact_lock(9170, hashtext(inv.workspace_id::text))",
+        );
       }
-    }
-
-    const checkSymbolLink = (link: unknown) => {
-      expect(
-        isRecord(link) &&
-          typeof link.path === "string" &&
-          typeof link.symbol === "string",
-      ).toBe(true);
-      if (
-        isRecord(link) &&
-        typeof link.path === "string" &&
-        typeof link.symbol === "string"
-      ) {
-        const fullPath = join(REPO_ROOT, link.path);
-        expect(existsSync(fullPath)).toBe(true);
-        expect(readFileSync(fullPath, "utf8")).toContain(link.symbol);
-      }
-    };
-
-    for (const item of [...objects, ...arrows]) {
-      expect(isRecord(item)).toBe(true);
-      if (isRecord(item)) checkSymbolLink(item.link);
-    }
-    for (const item of relation) {
-      expect(isRecord(item)).toBe(true);
-      if (isRecord(item)) checkSymbolLink(item.concrete);
+      expect(actions.has(textValue(row.modelAction))).toBe(true);
     }
   });
 });
+
+function read(path: string): string {
+  return readFileSync(join(REPO_ROOT, path), "utf8");
+}
+
+function record(value: unknown): Readonly<Record<string, unknown>> {
+  const isRecord = (
+    input: unknown,
+  ): input is Readonly<Record<string, unknown>> =>
+    typeof input === "object" && input !== null && !Array.isArray(input);
+  if (!isRecord(value)) throw new Error("Expected a JSON object");
+  return value;
+}
+
+function textValue(value: unknown): string {
+  if (typeof value !== "string" || value.trim() === "")
+    throw new Error("Expected nonempty text");
+  return value;
+}
+
+function rows(value: unknown) {
+  if (!Array.isArray(value)) throw new Error("Expected a list of records");
+  return value.map(record);
+}
+
+function strings(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0)
+    throw new Error("Expected a nonempty list of strings");
+  return value.map(textValue);
+}

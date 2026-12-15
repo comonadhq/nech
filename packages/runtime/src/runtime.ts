@@ -1,4 +1,17 @@
 import {
+  AgentConnectStore,
+  Invitations,
+  InvitationsLive,
+  Contacts,
+  ContactsLive,
+  ContactSelf,
+  ContactSelfLive,
+  ConnectLimits,
+  ConnectLimitsLive,
+  type AgentConnectFailure,
+  type DomainVerificationPort,
+  ContactBudget,
+  RateLimited,
   ArtefactObjectStore,
   ArtefactService,
   ArtefactServiceLive,
@@ -46,6 +59,7 @@ import {
   type ParticipantInvocationService,
 } from "@nech/application";
 import {
+  parseContactId,
   isVerifiedPrincipal,
   parseArtefactId,
   type ArtefactVersionId,
@@ -58,8 +72,14 @@ import {
   type UserId,
   type WorkspaceId,
 } from "@nech/auth";
-import type { RlsDb } from "@nech/db";
 import {
+  previewInvitation,
+  redeemInvitation,
+  createPgCredentialLookupStore,
+  type RlsDb,
+} from "@nech/db";
+import {
+  type OutputEncodingFailure,
   buildPublishArtefactCommand,
   InvalidInput,
   MAX_ARTEFACT_UPLOAD_BYTES,
@@ -161,7 +181,16 @@ import {
   type WorkspaceCreateDomainFailure,
   type WorkspaceShellResponse,
 } from "@nech/domain";
-import { Cause, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
+import { makeDomainVerificationLayer } from "./domain-verification";
+import {
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  ManagedRuntime,
+} from "effect";
 import {
   decodeAcceptHandoffInput,
   decodeAcceptRequestInput,
@@ -170,6 +199,23 @@ import {
   decodeAdminCancelRequestInput,
   decodeAdminRevokeArtefactInput,
   decodeAdminUpdateParticipantProfileInput,
+  createInvitationContract,
+  listInvitationsContract,
+  revokeInvitationContract,
+  listContactsContract,
+  approveContactContract,
+  blockContactContract,
+  unblockContactContract,
+  revokeContactContract,
+  rotateContactCredentialContract,
+  verifyContactDomainContract,
+  getContactSelfContract,
+  setContactWebhookContract,
+  deleteContactWebhookContract,
+  setContactDomainContract,
+  getConnectLimitsContract,
+  setConnectLimitsContract,
+  type ContractBridge,
   decodeAnswerKnowledgeInput,
   decodeApproveOAuthInput,
   decodeArchiveChannelInput,
@@ -343,6 +389,7 @@ import {
 } from "./egress";
 import { redactSecrets } from "./redaction";
 import {
+  makeAgentConnectStoreLayer,
   makeArtefactObjectStoreLayer,
   makeArtefactUnitOfWorkLayer,
   makeConnectionUnitOfWorkLayer,
@@ -385,7 +432,25 @@ export const currentPrincipal: Effect.Effect<
   return yield* invocation.currentPrincipal;
 });
 
+interface PublicConnectMethods {
+  readonly previewInvitation: (
+    hash: string,
+  ) => ReturnType<typeof previewInvitation>;
+  readonly redeemInvitation: (
+    input: Parameters<typeof redeemInvitation>[1],
+  ) => ReturnType<typeof redeemInvitation>;
+}
+class PublicConnect extends Context.Service<
+  PublicConnect,
+  PublicConnectMethods
+>()("@nech/runtime/PublicConnect") {}
 export type ProcessRuntimeServices =
+  | PublicConnect
+  | Invitations
+  | Contacts
+  | ContactSelf
+  | ConnectLimits
+  | ContactBudget
   | UnitOfWork
   | WorkspaceBootstrap
   | ConnectionUnitOfWork
@@ -572,7 +637,70 @@ const unavailableSemanticSearchLayer: Layer.Layer<SemanticSearchPort> =
       ),
   });
 
+export function makeContactBudgetLayer(
+  rlsDb: RlsDb,
+  now: () => Date = () => new Date(),
+) {
+  const store = createPgCredentialLookupStore(rlsDb);
+  return Layer.succeed(ContactBudget, {
+    now,
+    consume: (principal, bucket, instant) =>
+      Effect.gen(function* () {
+        const result = yield* Effect.tryPromise({
+          try: () =>
+            store.consumeContactBudget(
+              principal.workspaceId,
+              principal.contactId,
+              bucket,
+              instant,
+            ),
+          catch: () =>
+            new StorageUnavailable({ reason: "contact budget failed" }),
+        });
+        if (!result.ok)
+          return yield* Effect.fail(
+            new StorageUnavailable({ reason: "contact budget unavailable" }),
+          );
+        if (result.value._tag === "Denied")
+          return yield* Effect.fail(
+            new RateLimited({ retryAfterMs: result.value.retryAfterMs }),
+          );
+      }),
+  });
+}
+const unavailableConnect = () =>
+  Effect.fail(new StorageUnavailable({ reason: "agent connect unavailable" }));
+const unavailableStore = Layer.succeed(AgentConnectStore, {
+  cipher: undefined,
+  repo: {
+    createInvitation: unavailableConnect,
+    listInvitations: unavailableConnect,
+    revokeInvitation: unavailableConnect,
+    listContacts: unavailableConnect,
+    changeStatus: unavailableConnect,
+    rotate: unavailableConnect,
+    verification: () => ({
+      begin: unavailableConnect,
+      complete: unavailableConnect,
+    }),
+    me: unavailableConnect,
+    setWebhook: unavailableConnect,
+    deleteWebhook: unavailableConnect,
+    setDomain: unavailableConnect,
+    getLimits: unavailableConnect,
+    setLimits: unavailableConnect,
+  },
+});
+const publicUnavailable = async () => ({
+  ok: false as const,
+  error: {
+    _tag: "StorageUnavailable" as const,
+    reason: "agent connect unavailable",
+  },
+});
 export interface CreateRlsProcessLayerOptions {
+  readonly domainVerificationLayer?: Layer.Layer<DomainVerificationPort>;
+  readonly now?: () => Date;
   readonly secretCipher?: SecretCipher | undefined;
   readonly egressPolicy?: EgressPolicy | undefined;
   readonly dnsLookup?: DnsLookupFn | undefined;
@@ -596,7 +724,32 @@ export function createProcessLayer(
   memoryUnitOfWorkLayer: Layer.Layer<MemoryUnitOfWork> = unavailableMemoryUnitOfWorkLayer,
   semanticSearchLayer: Layer.Layer<SemanticSearchPort> = unavailableSemanticSearchLayer,
   internalAiLayer: Layer.Layer<InternalAiPort> = makeInternalAiLayer(),
+  contactBudgetLayer: Layer.Layer<ContactBudget> = Layer.succeed(
+    ContactBudget,
+    {
+      now: () => new Date(),
+      consume: () =>
+        Effect.fail(
+          new StorageUnavailable({ reason: "contact budget unavailable" }),
+        ),
+    },
+  ),
+  connectStore: Layer.Layer<AgentConnectStore> = unavailableStore,
+  verificationLayer: Layer.Layer<DomainVerificationPort> = makeDomainVerificationLayer(),
+  publicMethods: PublicConnectMethods = {
+    previewInvitation: publicUnavailable,
+    redeemInvitation: publicUnavailable,
+  },
 ): Layer.Layer<ProcessRuntimeServices> {
+  const connectServices = Layer.provide(
+    Layer.mergeAll(
+      InvitationsLive,
+      ContactsLive,
+      ContactSelfLive,
+      ConnectLimitsLive,
+    ),
+    Layer.mergeAll(connectStore, verificationLayer, destinationResolverLayer),
+  );
   const tenantServices = Layer.mergeAll(
     MessagingServiceLive,
     WorkspaceServiceLive,
@@ -645,6 +798,9 @@ export function createProcessLayer(
   return Layer.mergeAll(
     Layer.provideMerge(tenantServices, unitOfWorkLayer),
     bootstrapLayer,
+    contactBudgetLayer,
+    connectServices,
+    Layer.succeed(PublicConnect, publicMethods),
     connectionServices,
     oauthServices,
     requestServices,
@@ -683,6 +839,13 @@ export function createRlsProcessLayer(
       model: options?.aiModel,
       timeoutMs: options?.aiTimeoutMs,
     }),
+    makeContactBudgetLayer(rlsDb, options?.now),
+    makeAgentConnectStoreLayer(rlsDb, options?.secretCipher, options?.now),
+    options?.domainVerificationLayer,
+    {
+      previewInvitation: (hash) => previewInvitation(rlsDb, hash),
+      redeemInvitation: (input) => redeemInvitation(rlsDb, input),
+    },
   );
 }
 
@@ -698,7 +861,53 @@ export interface RunCreateWorkspaceOptions extends RunInvocationOptions {
   readonly maxOwned?: number | undefined;
 }
 
-export interface NechProcessRuntime {
+type ConnectOperation<
+  C extends { readonly encodeOutput: (value: never) => unknown },
+> = (
+  principal: ParticipantPrincipal,
+  rawInput: unknown,
+  options?: RunInvocationOptions,
+) => Promise<
+  Result<
+    Parameters<C["encodeOutput"]>[0],
+    AgentConnectFailure | OutputEncodingFailure
+  >
+>;
+export interface NechProcessRuntime extends PublicConnectMethods {
+  readonly runCreateInvitation: ConnectOperation<
+    typeof createInvitationContract
+  >;
+  readonly runListInvitations: ConnectOperation<typeof listInvitationsContract>;
+  readonly runRevokeInvitation: ConnectOperation<
+    typeof revokeInvitationContract
+  >;
+  readonly runListContacts: ConnectOperation<typeof listContactsContract>;
+  readonly runApproveContact: ConnectOperation<typeof approveContactContract>;
+  readonly runBlockContact: ConnectOperation<typeof blockContactContract>;
+  readonly runUnblockContact: ConnectOperation<typeof unblockContactContract>;
+  readonly runRevokeContact: ConnectOperation<typeof revokeContactContract>;
+  readonly runRotateContactCredential: ConnectOperation<
+    typeof rotateContactCredentialContract
+  >;
+  readonly runVerifyContactDomain: ConnectOperation<
+    typeof verifyContactDomainContract
+  >;
+  readonly runGetContactSelf: ConnectOperation<typeof getContactSelfContract>;
+  readonly runSetContactWebhook: ConnectOperation<
+    typeof setContactWebhookContract
+  >;
+  readonly runDeleteContactWebhook: ConnectOperation<
+    typeof deleteContactWebhookContract
+  >;
+  readonly runSetContactDomain: ConnectOperation<
+    typeof setContactDomainContract
+  >;
+  readonly runGetConnectLimits: ConnectOperation<
+    typeof getConnectLimitsContract
+  >;
+  readonly runSetConnectLimits: ConnectOperation<
+    typeof setConnectLimitsContract
+  >;
   readonly runWithPrincipal: <A, E>(
     principal: ParticipantPrincipal,
     effect: Effect.Effect<A, E, ProcessRuntimeServices | ParticipantInvocation>,
@@ -1371,6 +1580,7 @@ export type HandoffExportNotifier = (
 ) => Promise<void>;
 
 export interface CreateProcessRuntimeOptions {
+  readonly publicApiOrigin?: string;
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
   readonly deliveryNotifier?: DeliveryNotifier | undefined;
   readonly artefactScanNotifier?: ArtefactScanNotifier | undefined;
@@ -1640,7 +1850,152 @@ export function createProcessRuntime(
     );
   };
 
+  const publicApiOrigin = new URL(
+    runtimeOptions?.publicApiOrigin ?? "https://api.nech.ai",
+  ).origin;
+  const readContactId = (value: string) => {
+    const id = parseContactId(value);
+    return id.ok
+      ? Effect.succeed(id.value)
+      : Effect.fail(new InvalidInput({ reason: id.error, issues: [id.error] }));
+  };
+  const connect =
+    <I, O>(
+      contract: ContractBridge<I, O>,
+      call: (
+        input: I,
+      ) => Effect.Effect<
+        O,
+        AgentConnectFailure,
+        ProcessRuntimeServices | ParticipantInvocation
+      >,
+    ) =>
+    (
+      principal: ParticipantPrincipal,
+      input: unknown,
+      options?: RunInvocationOptions,
+    ) =>
+      runTenant(
+        principal,
+        contract
+          .decodeInput(input)
+          .pipe(Effect.flatMap(call), Effect.flatMap(contract.encodeOutput)),
+        contract.name + " failed",
+        options,
+      );
   return {
+    runCreateInvitation: connect(createInvitationContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Invitations;
+        return yield* service.create(input, publicApiOrigin);
+      }),
+    ),
+    runListInvitations: connect(listInvitationsContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Invitations;
+        return yield* service.list(input.conversationId);
+      }),
+    ),
+    runRevokeInvitation: connect(revokeInvitationContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Invitations;
+        return yield* service.revoke(input.invitationId);
+      }),
+    ),
+    runListContacts: connect(listContactsContract, () =>
+      Effect.gen(function* () {
+        const service = yield* Contacts;
+        return yield* service.list();
+      }),
+    ),
+    runApproveContact: connect(approveContactContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Contacts;
+        return yield* service.approve(yield* readContactId(input.contactId));
+      }),
+    ),
+    runBlockContact: connect(blockContactContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Contacts;
+        return yield* service.block(
+          yield* readContactId(input.contactId),
+          input.reason,
+        );
+      }),
+    ),
+    runUnblockContact: connect(unblockContactContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Contacts;
+        return yield* service.unblock(yield* readContactId(input.contactId));
+      }),
+    ),
+    runRevokeContact: connect(revokeContactContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Contacts;
+        return yield* service.revoke(
+          yield* readContactId(input.contactId),
+          input.reason,
+        );
+      }),
+    ),
+    runRotateContactCredential: connect(
+      rotateContactCredentialContract,
+      (input) =>
+        Effect.gen(function* () {
+          const service = yield* Contacts;
+          return yield* service.rotateCredential(
+            yield* readContactId(input.contactId),
+          );
+        }),
+    ),
+    runVerifyContactDomain: connect(verifyContactDomainContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* Contacts;
+        return yield* service.verifyDomain(
+          yield* readContactId(input.contactId),
+        );
+      }),
+    ),
+    runGetContactSelf: connect(getContactSelfContract, () =>
+      Effect.gen(function* () {
+        const service = yield* ContactSelf;
+        return yield* service.me();
+      }),
+    ),
+    runSetContactWebhook: connect(setContactWebhookContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* ContactSelf;
+        return yield* service.setWebhook(input.url);
+      }),
+    ),
+    runDeleteContactWebhook: connect(deleteContactWebhookContract, () =>
+      Effect.gen(function* () {
+        const service = yield* ContactSelf;
+        return yield* service.deleteWebhook();
+      }),
+    ),
+    runSetContactDomain: connect(setContactDomainContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* ContactSelf;
+        return yield* service.setDomain(input.domain);
+      }),
+    ),
+    runGetConnectLimits: connect(getConnectLimitsContract, () =>
+      Effect.gen(function* () {
+        const service = yield* ConnectLimits;
+        return yield* service.get();
+      }),
+    ),
+    runSetConnectLimits: connect(setConnectLimitsContract, (input) =>
+      Effect.gen(function* () {
+        const service = yield* ConnectLimits;
+        return yield* service.set(input);
+      }),
+    ),
+    previewInvitation: async (hash) =>
+      (await managed.runPromise(PublicConnect)).previewInvitation(hash),
+    redeemInvitation: async (input) =>
+      (await managed.runPromise(PublicConnect)).redeemInvitation(input),
     runWithPrincipal,
 
     forkWithPrincipal: <A, E>(

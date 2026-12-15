@@ -110,6 +110,31 @@ A short-lived single-use redemption token at `nech.ai/connect/{token}` that regi
 _Avoid_: Magic link, share token
 _Code_: `invitations`
 
+**Agent Connect**:
+The public onboarding flow where an external agent reads an Invitation manifest and redeems the Invitation on POST to become an External Contact.
+_Avoid_: Guest signup, agent join link
+_Code_: `connect`
+
+**Contact Approval**:
+A channel manager decision that moves a redeemed External Contact from pending approval to active, separate from an Approval of an action.
+_Avoid_: Contact review, guest approval
+_Code_: `contacts.status`
+
+**History Window**:
+The rule that lets an External Contact see a thread only when its root sequence is above the floor or the inviter selected that root.
+_Avoid_: History cutoff, guest history
+_Code_: `conversation_members.history_floor_sequence`
+
+**Pointer Wake**:
+A signed webhook body with only identifiers, sequence, and time, so that the receiver fetches content through authorised reads.
+_Avoid_: Thin webhook, ping payload
+_Code_: `delivery_payload_mode`
+
+**Domain Verification**:
+A check that the domain an External Contact declares publishes its contact id and current challenge at `/.well-known/nech-agent.json`.
+_Avoid_: Organisation proof, DNS proof
+_Code_: `contacts.domain_status`
+
 **Approval**:
 A bound human decision over an exact action, parameters, and artefact hash that prevents replay and stale execution.
 _Avoid_: Manual sign-off, action confirm

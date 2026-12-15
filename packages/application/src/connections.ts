@@ -9,6 +9,8 @@ import {
   Forbidden,
   type CanonicalDestinationUrl,
   type Conflict,
+  type ContactWebhookManagedByContact,
+  type SetPayloadModeCommand,
   type ConnectionSummarySnapshot,
   type ConnectionUnavailable,
   type CreateConnectionCommand,
@@ -17,7 +19,7 @@ import {
   type CredentialUnavailable,
   type DeliveryUnavailable,
   type DestinationRejected,
-  type InvalidInput,
+  InvalidInput,
   type IssueCredentialCommand,
   type IssuedCredentialSnapshot,
   type ListConnectionCredentialsCommand,
@@ -47,6 +49,7 @@ import { Context, Effect, Layer } from "effect";
 import { ParticipantInvocation } from "./messaging";
 
 export type ConnectionScopeFailure =
+  | ContactWebhookManagedByContact
   | Forbidden
   | InvalidInput
   | ConnectionUnavailable
@@ -103,8 +106,13 @@ export interface ConnectionAdminScope {
     readonly ConnectionSummarySnapshot[],
     ConnectionScopeFailure
   >;
+  readonly setPayloadMode: (
+    command: SetPayloadModeCommand,
+  ) => Effect.Effect<UpdatedConnectionSnapshot, ConnectionScopeFailure>;
   readonly updateConnection: (
-    command: UpdateConnectionCommand,
+    command: UpdateConnectionCommand & {
+      readonly destination: CanonicalDestinationUrl | null;
+    },
   ) => Effect.Effect<UpdatedConnectionSnapshot, ConnectionScopeFailure>;
   readonly revokeConnection: (
     command: RevokeConnectionCommand,
@@ -160,6 +168,13 @@ export class ConnectionUnitOfWork extends Context.Service<
 >()("@nech/application/ConnectionUnitOfWork") {}
 
 export interface ConnectionServiceShape {
+  readonly setPayloadMode: (
+    command: SetPayloadModeCommand,
+  ) => Effect.Effect<
+    UpdatedConnectionSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
   readonly createConnection: (
     command: CreateConnectionCommand,
   ) => Effect.Effect<
@@ -320,14 +335,36 @@ export const ConnectionServiceLive: Layer.Layer<
           );
         }),
       listConnections: () => runTx((scope) => scope.listConnections()),
+      setPayloadMode: (command) =>
+        runTx((scope) => scope.setPayloadMode(command)),
       updateConnection: (command) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
           yield* requireHumanAdminPrincipal(principal);
-          yield* resolveIfPresent(principal, command.destination);
+          const { connectionId, destination, deliveryPayloadMode } = command;
+          yield* resolveIfPresent(principal, destination ?? null);
           return yield* unitOfWork.transaction(principal, (scope) =>
-            scope.updateConnection(command),
+            Effect.gen(function* () {
+              if (destination !== undefined) {
+                const updated = yield* scope.updateConnection({
+                  connectionId,
+                  destination,
+                });
+                if (deliveryPayloadMode === undefined) return updated;
+              }
+              if (deliveryPayloadMode === undefined)
+                return yield* Effect.fail(
+                  new InvalidInput({
+                    reason: "no connection changes",
+                    issues: ["missing payload mode"],
+                  }),
+                );
+              return yield* scope.setPayloadMode({
+                connectionId,
+                payloadMode: deliveryPayloadMode,
+              });
+            }),
           );
         }),
       revokeConnection: (command) =>

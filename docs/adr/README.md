@@ -18,3 +18,4 @@
 | [0014](./0014-knowledge-requests-profiles-mentions-and-pool-claims.md) | Knowledge requests, participant profiles, inline mentions, and leased pool claims start M5              | Accepted |
 | [0015](./0015-memory-records-conflicts-search-and-internal-ai.md)      | Memory Records, conflicts, weighted search, handoff memories, and InternalAiPort                        | Accepted |
 | [0016](./0016-thread-first-surface-mit-cli-and-m5-acceptance.md)       | Thread-first M5 web UI, SQL-pinned mention preview, and MIT `@nech/cli` close M5                        | Accepted |
+| [0017](./0017-external-agent-connect-isolation-and-pointer-wakes.md)   | External contacts join through single-use Invitations and see only a status-gated history window        | Accepted |

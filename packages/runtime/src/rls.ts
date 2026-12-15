@@ -1,4 +1,8 @@
 import {
+  AgentConnectStore,
+  QuotaExceeded,
+  type AgentConnectRepository,
+  type AgentConnectFailure,
   ArtefactObjectStore,
   ArtefactUnitOfWork,
   ConnectionUnitOfWork,
@@ -65,8 +69,32 @@ import {
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
 } from "@nech/application";
-import type { ParticipantPrincipal, SecretCipher, UserId } from "@nech/auth";
+import type {
+  ParticipantPrincipal,
+  SecretCipher,
+  UserId,
+  Result,
+} from "@nech/auth";
 import {
+  createInvitationInTx,
+  listInvitationsInTx,
+  revokeInvitationInTx,
+  getContactByIdInTx,
+  listContactsInTx,
+  approveContactInTx,
+  blockContactInTx,
+  unblockContactInTx,
+  revokeContactInTx,
+  rotateContactCredentialInTx,
+  beginDomainVerificationInTx,
+  completeDomainVerificationInTx,
+  getContactSelfInTx,
+  setContactDomainInTx,
+  setContactWebhookInTx,
+  deleteContactWebhookInTx,
+  getConnectLimitsInTx,
+  setConnectLimitsInTx,
+  type AgentConnectFailure as DbAgentConnectFailure,
   addConversationMemberInTx,
   adminCancelHandoffInTx,
   adminCancelRequestInTx,
@@ -154,6 +182,8 @@ import {
   transitionRequestInTx,
   updateChannelInTx,
   updateChannelMemberRoleInTx,
+  setConnectionPayloadModeInTx,
+  getWorkspaceConnectionInTx,
   updateConnectionDestinationInTx,
   updateParticipantProfileInTx,
   withRlsTransaction,
@@ -193,6 +223,7 @@ import {
   ClaimCapabilityMissing,
   ClaimLeaseStale,
   Conflict,
+  ContactWebhookManagedByContact,
   ConnectionUnavailable,
   ConversationUnavailable,
   CredentialUnavailable,
@@ -209,6 +240,10 @@ import {
   IdempotencyConflict,
   InvalidInput,
   InvalidTransition,
+  InvitationSummarySchema,
+  ContactSelfSchema,
+  ContactSummarySchema,
+  DestinationRejected,
   InviteUnavailable,
   KnowledgeRequestUnavailable,
   MAX_MEMORY_EXTRACT_TOTAL_CODE_POINTS,
@@ -269,7 +304,7 @@ import {
   type WorkspaceShellLoadFailure,
   type WorkspaceShellSnapshot,
 } from "@nech/domain";
-import { Effect, Exit, Fiber, Layer } from "effect";
+import { Effect, Exit, Fiber, Layer, Schema } from "effect";
 import { redactSecrets } from "./redaction";
 import type {
   ArtefactObjectStoreClient,
@@ -1065,6 +1100,8 @@ function mapConnectionAdminFailure(
   error: DbConnectionAdminFailure | StorageFailure,
 ): ConnectionScopeFailure {
   switch (error._tag) {
+    case "ContactWebhookManagedByContact":
+      return new ContactWebhookManagedByContact({ reason: error.reason });
     case "Forbidden":
       return new Forbidden({ reason: error.reason });
     case "InvalidInput":
@@ -1162,6 +1199,7 @@ function createConnectionAdminScope(
         () =>
           createConnectionInTx(rlsTx, principal, {
             participant: command.participant,
+            deliveryPayloadMode: command.deliveryPayloadMode,
             transport: command.transport,
             provider: command.provider,
             destinationUrl:
@@ -1182,6 +1220,20 @@ function createConnectionAdminScope(
         mapConnectionAdminFailure,
       ),
 
+    setPayloadMode: (command) =>
+      runDbCall(async () => {
+        const changed = await setConnectionPayloadModeInTx(
+          rlsTx,
+          principal,
+          command,
+        );
+        if (!changed.ok) return changed;
+        return getWorkspaceConnectionInTx(
+          rlsTx,
+          principal,
+          command.connectionId,
+        );
+      }, mapConnectionAdminFailure),
     updateConnection: (command) =>
       runDbCall(
         () =>
@@ -3234,4 +3286,187 @@ export function makeSemanticSearchLayer(
   rlsDb: RlsDb,
 ): Layer.Layer<SemanticSearchPort> {
   return Layer.succeed(SemanticSearchPort, makeSemanticSearchService(rlsDb));
+}
+
+function mapConnectFailure(error: DbAgentConnectFailure): AgentConnectFailure {
+  const { reason, _tag } = error;
+  switch (_tag) {
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason });
+    case "Forbidden":
+      return new Forbidden({ reason });
+    case "InvalidInput":
+      return new InvalidInput({ reason, issues: [reason] });
+    case "QuotaExceeded":
+      return new QuotaExceeded({ reason });
+    case "Conflict":
+      return new Conflict({ reason });
+    case "InviteUnavailable":
+      return new InviteUnavailable({ reason });
+    case "NotFound":
+      return new ParticipantUnavailable({ reason });
+    case "DestinationRejected":
+      return new DestinationRejected({
+        reason: "syntax",
+        message: "invalid contact webhook",
+      });
+    default: {
+      const unhandled: never = _tag;
+      return unhandled;
+    }
+  }
+}
+
+export function makeAgentConnectStoreLayer(
+  db: RlsDb,
+  cipher: SecretCipher | undefined,
+  now: () => Date = () => new Date(),
+) {
+  const run = <A>(
+    actor: ParticipantPrincipal,
+    action: (tx: RlsTx) => Promise<Result<A, DbAgentConnectFailure>>,
+  ) =>
+    runDbCall(() => withRlsTransaction(db, actor, action), mapConnectFailure);
+  const invitations = async (tx: RlsTx) => {
+    const result = await listInvitationsInTx(tx, now());
+    if (!result.ok) return result;
+    const decode = Schema.decodeUnknownSync(InvitationSummarySchema);
+    return {
+      ok: true,
+      value: result.value.map((i) =>
+        decode({
+          ...i,
+          createdAt: i.createdAt.toISOString(),
+          expiresAt: i.expiresAt.toISOString(),
+        }),
+      ),
+    } as const;
+  };
+  const decodeContact = Schema.decodeUnknownSync(ContactSummarySchema);
+  const contacts = async (tx: RlsTx) => {
+    const result = await listContactsInTx(tx);
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      value: result.value.map((c) =>
+        decodeContact({ ...c, createdAt: c.createdAt.toISOString() }),
+      ),
+    } as const;
+  };
+  const me = async (tx: RlsTx) => {
+    const result = await getContactSelfInTx(tx);
+    if (!result.ok) return result;
+    const profile = result.value;
+    return {
+      ok: true,
+      value: Schema.decodeUnknownSync(ContactSelfSchema)({
+        ...profile,
+        createdAt: profile.createdAt.toISOString(),
+        credentialExpiresAt: profile.credentialExpiresAt?.toISOString() ?? null,
+      }),
+    } as const;
+  };
+  const repo: AgentConnectRepository = {
+    createInvitation: (actor, input) =>
+      run(actor, async (tx) => {
+        const result = await createInvitationInTx(tx, input);
+        if (!result.ok) return result;
+        const listed = await invitations(tx);
+        if (!listed.ok) return listed;
+        const invitation = listed.value.find(
+          (i) => i.id === result.value.invitationId,
+        );
+        if (!invitation)
+          return {
+            ok: false,
+            error: {
+              _tag: "StorageUnavailable",
+              reason: "created invitation unavailable",
+            },
+          };
+        return { ok: true, value: invitation };
+      }),
+    listInvitations: (actor, conversationId) =>
+      run(actor, invitations).pipe(
+        Effect.map((rows) =>
+          conversationId === undefined
+            ? rows
+            : rows.filter((row) => row.conversationId === conversationId),
+        ),
+      ),
+    revokeInvitation: (actor, id) =>
+      run(actor, async (tx) => {
+        const result = await listInvitationsInTx(tx, now());
+        if (!result.ok) return result;
+        const invitation = result.value.find((i) => i.id === id);
+        if (!invitation)
+          return {
+            ok: false,
+            error: { _tag: "InviteUnavailable", reason: "unavailable" },
+          };
+        return revokeInvitationInTx(tx, invitation.id);
+      }),
+    listContacts: (actor) => run(actor, contacts),
+    changeStatus: (actor, id, command, reason) =>
+      run(actor, async (tx) => {
+        const change = () => {
+          switch (command) {
+            case "approve":
+              return approveContactInTx(tx, id);
+            case "block":
+              return blockContactInTx(tx, id, reason);
+            case "unblock":
+              return unblockContactInTx(tx, id);
+            case "revoke":
+              return revokeContactInTx(tx, id, reason);
+            default: {
+              const unhandled: never = command;
+              return unhandled;
+            }
+          }
+        };
+        const result = await change();
+        if (!result.ok) return result;
+        const updated = await getContactByIdInTx(tx, id);
+        if (!updated.ok) return updated;
+        const contact = updated.value;
+        return {
+          ok: true,
+          value: decodeContact({
+            ...contact,
+            createdAt: contact.createdAt.toISOString(),
+          }),
+        };
+      }),
+    rotate: (actor, id, hash, hint) =>
+      run(actor, (tx) => rotateContactCredentialInTx(tx, id, hash, hint)),
+    verification: (actor) => ({
+      begin: (id) =>
+        run(actor, (tx) => beginDomainVerificationInTx(tx, id, now())),
+      complete: (id, epoch, attempt, result) =>
+        run(actor, (tx) =>
+          completeDomainVerificationInTx(tx, id, epoch, attempt, result, now()),
+        ),
+    }),
+    me: (actor) => run(actor, me),
+    setDomain: (actor, domain, challenge) =>
+      run(actor, async (tx) => {
+        const result = await setContactDomainInTx(tx, domain, challenge);
+        if (!result.ok) return result;
+        return me(tx);
+      }),
+    setWebhook: (actor, input) =>
+      run(actor, (tx) => setContactWebhookInTx(tx, input)),
+    deleteWebhook: (actor) => run(actor, deleteContactWebhookInTx),
+    getLimits: (actor) => run(actor, getConnectLimitsInTx),
+    setLimits: (actor, limits) =>
+      run(actor, (tx) =>
+        setConnectLimitsInTx(
+          tx,
+          limits.maxContacts ?? null,
+          limits.maxPendingInvitations ?? null,
+        ),
+      ),
+  };
+  return Layer.succeed(AgentConnectStore, { repo, cipher });
 }

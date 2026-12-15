@@ -165,7 +165,15 @@ function parseConnectionSummary(
     typeof raw.workspaceId !== "string" ||
     typeof raw.participantId !== "string" ||
     typeof raw.participantDisplayName !== "string" ||
-    (raw.participantKind !== "agent" && raw.participantKind !== "service") ||
+    (raw.participantKind !== "agent" &&
+      raw.participantKind !== "service" &&
+      raw.participantKind !== "external_contact") ||
+    (raw.contactId !== undefined &&
+      raw.contactId !== null &&
+      typeof raw.contactId !== "string") ||
+    (raw.payloadMode !== undefined &&
+      raw.payloadMode !== "pointer" &&
+      raw.payloadMode !== "full") ||
     !isConnectionTransport(raw.transport) ||
     typeof raw.provider !== "string" ||
     (raw.status !== "active" && raw.status !== "revoked") ||
@@ -185,6 +193,8 @@ function parseConnectionSummary(
     participantId: raw.participantId,
     participantDisplayName: raw.participantDisplayName,
     participantKind: raw.participantKind,
+    ...(raw.contactId === undefined ? {} : { contactId: raw.contactId }),
+    ...(raw.payloadMode === undefined ? {} : { payloadMode: raw.payloadMode }),
     transport: raw.transport,
     provider: raw.provider,
     status: raw.status,

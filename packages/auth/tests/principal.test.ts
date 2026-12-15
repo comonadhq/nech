@@ -103,6 +103,9 @@ function createFakeStore(options: {
   readonly tickets?: Map<string, StreamTicketConsumeRow>;
 }): CredentialLookupStore {
   return {
+    async consumeContactBudget() {
+      return { ok: true, value: { _tag: "Allowed" } };
+    },
     async lookupCredentialByHash(tokenHash) {
       return { ok: true, value: options.credentials?.[tokenHash] };
     },
@@ -150,6 +153,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
           connectionId: CONNECTION_A,
           contactId: null,
           principalKind: "machine",
+          contactStatus: null,
           scopes: ["messages:send", "messages:read"],
           revokedAt: null,
           expiresAt: new Date("2026-12-10T00:00:00Z"),
@@ -161,6 +165,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
           connectionId: null,
           contactId: CONTACT_A,
           principalKind: "external-contact",
+          contactStatus: "active",
           scopes: ["messages:send"],
           revokedAt: null,
           expiresAt: null,
@@ -172,6 +177,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
           connectionId: CONNECTION_A,
           contactId: null,
           principalKind: "machine",
+          contactStatus: null,
           scopes: ["messages:send"],
           revokedAt: null,
           expiresAt: new Date("2026-12-01T00:00:00Z"),
@@ -183,6 +189,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
           connectionId: CONNECTION_A,
           contactId: null,
           principalKind: "machine",
+          contactStatus: null,
           scopes: ["messages:send"],
           revokedAt: new Date("2026-12-01T12:00:00Z"),
           expiresAt: null,
@@ -582,6 +589,9 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
     const baseStore = createFakeStore({ tickets: ticketMap });
     const store: CredentialLookupStore = {
       ...baseStore,
+      async consumeContactBudget() {
+        return { ok: true, value: { _tag: "Allowed" } };
+      },
       async lookupCredentialByHash(tokenHash) {
         credentialLookups += 1;
         return baseStore.lookupCredentialByHash(tokenHash);
@@ -660,6 +670,7 @@ describe("opaque verified Principal constructors and lookup contracts", () => {
           connectionId: CONNECTION_A,
           contactId: null,
           principalKind: "machine",
+          contactStatus: null,
           scopes: ["messages:read"],
           revokedAt: null,
           expiresAt,

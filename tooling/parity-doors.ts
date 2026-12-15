@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   createApiApp,
+  createAppRouter,
+  listProjectedDoors,
   createJoseJwtVerifier,
   runDoorParitySuite,
 } from "@nech/api";
@@ -153,18 +155,18 @@ async function main(): Promise<number> {
       (${convAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Main team channel'),
       (${convAPrivateId}::uuid, ${wsAId}::uuid, 'founders', 'Founders', 'Private leadership channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Workspace B general')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member'),
-      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner'),
-      (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAPreB11AgentId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAReadOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partASendOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemWriteOnlyId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAMemTwoScopeId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member', 'authorised', 0)`;
 
     const otherWorkspaceRequestId = randomUUID();
     const otherWorkspaceArtefactId = randomUUID();
@@ -289,15 +291,22 @@ async function main(): Promise<number> {
       );
     }
 
-    if (!report.ok) {
+    const doors = listProjectedDoors(createAppRouter());
+    const toolCount = doors.filter((d) => "mcp" in d.meta).length;
+    if (
+      !report.ok ||
+      doors.length !== 115 ||
+      toolCount !== 83 ||
+      report.cases.length !== 122
+    ) {
       console.error(
-        `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,
+        `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, b17=${String(report.openApiHasB17Paths)}, doors=${doors.length}, tools=${toolCount}, cases=${report.cases.length}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,
       );
       return 1;
     }
 
     console.log(
-      `PASS parity:doors (${report.cases.length} cases across tRPC, REST /v1, and /mcp; OpenAPI 3.1=true; leakedSentinels=0).`,
+      `PASS parity:doors (${doors.length} doors, ${toolCount} MCP tools, ${report.cases.length} cases across tRPC, REST /v1, and /mcp; OpenAPI 3.1=true; leakedSentinels=0).`,
     );
     return 0;
   } finally {

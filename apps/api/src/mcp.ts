@@ -51,6 +51,9 @@ export async function handleStatelessMcpRequest(
       "cache-control": "no-store",
     });
     applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
+    if (ctx.auth.error.retryAfterSeconds !== undefined) {
+      headers.set("Retry-After", String(ctx.auth.error.retryAfterSeconds));
+    }
     if (
       ctx.auth.error.httpStatus === 401 &&
       options?.publicApiOrigin !== undefined
@@ -72,15 +75,26 @@ export async function handleStatelessMcpRequest(
   }
 
   const principal = ctx.auth.principal;
+  const { chargeRequest, ...procedureContext } = ctx;
   const mcpDoors = doors.filter(isMcpDoor);
   const doorsByToolName = new Map<string, McpDoor>();
   for (const door of mcpDoors) {
     doorsByToolName.set(door.meta.mcp.name, door);
   }
-  const visibleDoors = mcpDoors.filter(
-    (door) =>
-      door.meta.access === "self" || holdsDoorScopes(principal, door.meta),
-  );
+  const visibleDoors = mcpDoors.filter(({ meta }) => {
+    switch (meta.access) {
+      case "self":
+        return true;
+      case "contact":
+        return principal.kind === "external-contact";
+      case "participant":
+        return holdsDoorScopes(principal, meta);
+      default: {
+        const unhandled: never = meta;
+        return unhandled;
+      }
+    }
+  });
 
   const server = new Server(
     { name: "nech-api", version: "0.1.0" },
@@ -102,6 +116,7 @@ export async function handleStatelessMcpRequest(
     })),
   }));
 
+  let retryAfterSeconds: number | undefined;
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const door = doorsByToolName.get(request.params.name);
     if (door === undefined) {
@@ -118,7 +133,10 @@ export async function handleStatelessMcpRequest(
     }
 
     try {
-      const output = await door.invoke(ctx, request.params.arguments ?? {});
+      const output = await door.invoke(
+        procedureContext,
+        request.params.arguments ?? {},
+      );
       const structured = isRecord(output) ? { ...output } : { result: output };
       return {
         content: [{ type: "text", text: JSON.stringify(output) }],
@@ -126,6 +144,9 @@ export async function handleStatelessMcpRequest(
       };
     } catch (error) {
       const spec = extractApiErrorSpec(error);
+      if (spec.retryAfterSeconds !== undefined) {
+        retryAfterSeconds = spec.retryAfterSeconds;
+      }
       const errorPayload = { error: toApiErrorDto(spec) };
       return {
         isError: true,
@@ -140,13 +161,43 @@ export async function handleStatelessMcpRequest(
 
   try {
     await server.connect(transport);
+    const dispatch = transport.onmessage;
+    const pending: Promise<void>[] = [];
+    if (chargeRequest && dispatch) {
+      transport.onmessage = (message, extra) => {
+        if (!("method" in message)) return dispatch(message, extra);
+        pending.push(
+          chargeRequest().then(async (denied) => {
+            if (!denied) return dispatch(message, extra);
+            if (denied.retryAfterSeconds !== undefined)
+              retryAfterSeconds = denied.retryAfterSeconds;
+            if ("id" in message) {
+              await transport.send({
+                jsonrpc: "2.0",
+                id: message.id,
+                error: {
+                  code: -32000,
+                  message: denied.message,
+                  data: toApiErrorDto(denied),
+                },
+              });
+            }
+          }),
+        );
+      };
+    }
     const res = await transport.handleRequest(normalizeMcpRequest(rawRequest));
+    await Promise.all(pending);
     const headers = new Headers(res.headers);
     headers.set("cache-control", "no-store");
     applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
+    if (retryAfterSeconds !== undefined) {
+      headers.set("Retry-After", String(retryAfterSeconds));
+    }
     return new Response(res.body, {
-      status: res.status,
-      statusText: res.statusText,
+      status: retryAfterSeconds === undefined ? res.status : 429,
+      statusText:
+        retryAfterSeconds === undefined ? res.statusText : "Too Many Requests",
       headers,
     });
   } finally {

@@ -851,15 +851,6 @@ export async function askKnowledgeInTx(
 ): Promise<
   Result<AskedKnowledgeRecord, KnowledgeMutationFailure | StorageFailure>
 > {
-  if (principal.kind === "external-contact") {
-    return {
-      ok: false,
-      error: {
-        _tag: "Forbidden",
-        reason: "external contacts cannot ask knowledge requests",
-      },
-    };
-  }
   if (!principal.scopes.includes("knowledge:write")) {
     return {
       ok: false,
@@ -1153,15 +1144,6 @@ export async function listKnowledgeRequestsInTx(
     KnowledgeQueryFailure | StorageFailure
   >
 > {
-  if (principal.kind === "external-contact") {
-    return {
-      ok: false,
-      error: {
-        _tag: "Forbidden",
-        reason: "external contacts cannot access knowledge requests",
-      },
-    };
-  }
   if (!principal.scopes.includes("knowledge:read")) {
     return {
       ok: false,
@@ -1448,15 +1430,6 @@ export async function getKnowledgeRequestInTx(
 ): Promise<
   Result<KnowledgeRequestDetailRecord, KnowledgeQueryFailure | StorageFailure>
 > {
-  if (principal.kind === "external-contact") {
-    return {
-      ok: false,
-      error: {
-        _tag: "Forbidden",
-        reason: "external contacts cannot access knowledge requests",
-      },
-    };
-  }
   if (!principal.scopes.includes("knowledge:read")) {
     return {
       ok: false,
@@ -1536,12 +1509,6 @@ export async function answerKnowledgeRequestInTx(
   principal: ParticipantPrincipal,
   input: AnswerKnowledgeInputRecord,
 ): Promise<Result<AnswerKnowledgeTxOutcome, StorageFailure>> {
-  if (principal.kind === "external-contact") {
-    return rejectedAnswer({
-      _tag: "Forbidden",
-      reason: "external contacts cannot answer knowledge requests",
-    });
-  }
   if (!principal.scopes.includes("knowledge:write")) {
     return rejectedAnswer({
       _tag: "Forbidden",
@@ -1770,12 +1737,6 @@ export async function cancelKnowledgeRequestInTx(
   principal: ParticipantPrincipal,
   knowledgeRequestId: KnowledgeRequestId,
 ): Promise<Result<CancelKnowledgeTxOutcome, StorageFailure>> {
-  if (principal.kind === "external-contact") {
-    return rejectedCancel({
-      _tag: "Forbidden",
-      reason: "external contacts cannot cancel knowledge requests",
-    });
-  }
   if (!principal.scopes.includes("knowledge:write")) {
     return rejectedCancel({
       _tag: "Forbidden",

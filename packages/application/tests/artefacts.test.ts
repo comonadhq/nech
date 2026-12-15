@@ -68,6 +68,9 @@ async function makePrincipal(
   const ws = must(parseWorkspaceId(workspaceId));
   const authed = await authenticateBearerToken(
     {
+      async consumeContactBudget() {
+        return { ok: true, value: { _tag: "Allowed" } };
+      },
       async lookupCredentialByHash(hash) {
         if (hash !== hashBearerToken(token)) {
           return { ok: true, value: undefined };
@@ -81,6 +84,7 @@ async function makePrincipal(
             connectionId: randomUUID(),
             contactId: null,
             principalKind: "machine",
+            contactStatus: null,
             scopes,
             revokedAt: null,
             expiresAt: null,
@@ -842,7 +846,9 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
           Effect.flatMap((res) =>
             res.ok
               ? Effect.succeed(res.value)
-              : Effect.fail(new Forbidden({ reason: res.error.reason })),
+              : Effect.fail(
+                  new Forbidden({ reason: res.error.reason ?? res.error._tag }),
+                ),
           ),
         ),
       claimArtefactScan: (principal) =>

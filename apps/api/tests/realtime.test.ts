@@ -331,16 +331,16 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       (${generalAId}::uuid, ${wsAId}::uuid, 'general', 'General', 'Main'),
       (${privateAId}::uuid, ${wsAId}::uuid, 'secret', 'Secret', 'Private'),
       (${generalBId}::uuid, ${wsBId}::uuid, 'general', 'General B', 'Other')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner'),
-      (${wsAId}::uuid, ${dmABId}::uuid, ${alicePartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${dmABId}::uuid, ${bobPartId}::uuid, 'member'),
-      (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${generalAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${bobPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${guestPartId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${readAgentPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${sendOnlyPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${privateAId}::uuid, ${alicePartId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${dmABId}::uuid, ${alicePartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${dmABId}::uuid, ${bobPartId}::uuid, 'member', 'authorised', 0),
+      (${wsBId}::uuid, ${generalBId}::uuid, ${outsiderPartId}::uuid, 'owner', 'authorised', 0)`;
 
     broker = createRealtimeBroker({
       rlsDb,
@@ -1155,7 +1155,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       lookupStore,
       allowedOrigins: [ALLOWED_ORIGIN],
       coalesceMs: 15,
-      verifyAccess: async (db, principal, convIds) => {
+      verifyAccess: async (db, principal, convIds, objectIds) => {
         verifyCalls += 1;
         if (verifyCalls === 1) {
           initialVerifyReached.resolve();
@@ -1167,7 +1167,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
             error: { _tag: "StorageUnavailable", reason: "simulated DB error" },
           };
         }
-        return verifyRealtimeAccess(db, principal, convIds);
+        return verifyRealtimeAccess(db, principal, convIds, objectIds);
       },
     });
     raceBroker.setListenerReadyForTest(true);
@@ -1237,7 +1237,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       rlsDb,
       lookupStore,
       allowedOrigins: [ALLOWED_ORIGIN],
-      verifyAccess: async (db, principal, convIds) => {
+      verifyAccess: async (db, principal, convIds, objectIds) => {
         abortVerifyCalls += 1;
         if (abortVerifyCalls === 1) {
           abortBroker.injectNotification(
@@ -1251,7 +1251,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
           abortRecheckEntered.resolve();
           await abortRecheckGate.promise;
         }
-        return verifyRealtimeAccess(db, principal, convIds);
+        return verifyRealtimeAccess(db, principal, convIds, objectIds);
       },
     });
     abortBroker.setListenerReadyForTest(true);
@@ -1285,7 +1285,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       rlsDb,
       lookupStore,
       allowedOrigins: [ALLOWED_ORIGIN],
-      verifyAccess: async (db, principal, convIds) => {
+      verifyAccess: async (db, principal, convIds, objectIds) => {
         shutdownVerifyCalls += 1;
         if (shutdownVerifyCalls === 1) {
           shutdownBroker.injectNotification(
@@ -1299,7 +1299,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
           shutdownRecheckEntered.resolve();
           await shutdownRecheckGate.promise;
         }
-        return verifyRealtimeAccess(db, principal, convIds);
+        return verifyRealtimeAccess(db, principal, convIds, objectIds);
       },
     });
     shutdownBroker.setListenerReadyForTest(true);
@@ -1331,9 +1331,9 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       allowedOrigins: [ALLOWED_ORIGIN],
       maxStreamLifetimeMs: 100,
       now: () => new Date(fakeNowMs),
-      verifyAccess: async (db, principal, convIds) => {
+      verifyAccess: async (db, principal, convIds, objectIds) => {
         fakeNowMs += 500;
-        return verifyRealtimeAccess(db, principal, convIds);
+        return verifyRealtimeAccess(db, principal, convIds, objectIds);
       },
     });
     expBroker.setListenerReadyForTest(true);
@@ -1381,10 +1381,10 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       (${revCredId}::uuid, ${wsAId}::uuid, ${revPartId}::uuid, ${revConnId}::uuid, null, 'machine', ${hashBearerToken(revToken)}, array['messages:read']::text[], null),
       (${contactCredId}::uuid, ${wsAId}::uuid, ${contactPartId}::uuid, null, ${contactRowId}::uuid, 'external-contact', ${hashBearerToken(contactToken)}, array['messages:read']::text[], null),
       (${expCredId}::uuid, ${wsAId}::uuid, ${expPartId}::uuid, ${expConnId}::uuid, null, 'machine', ${hashBearerToken(expToken)}, array['messages:read']::text[], clock_timestamp() + interval '500 milliseconds')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsAId}::uuid, ${generalAId}::uuid, ${revPartId}::uuid, 'member'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${contactPartId}::uuid, 'guest'),
-      (${wsAId}::uuid, ${generalAId}::uuid, ${expPartId}::uuid, 'member')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsAId}::uuid, ${generalAId}::uuid, ${revPartId}::uuid, 'member', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${contactPartId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${generalAId}::uuid, ${expPartId}::uuid, 'member', 'authorised', 0)`;
 
     const revRes = await app.fetch(
       new Request("http://localhost/v1/realtime/events", {
@@ -1527,10 +1527,15 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       lookupStore,
       allowedOrigins: [ALLOWED_ORIGIN],
       coalesceMs: 1,
-      verifyAccess: async (db, principal, convIds) => {
+      verifyAccess: async (db, principal, convIds, objectIds) => {
         raceVerifyCount += 1;
         const callNo = raceVerifyCount;
-        const result = await verifyRealtimeAccess(db, principal, convIds);
+        const result = await verifyRealtimeAccess(
+          db,
+          principal,
+          convIds,
+          objectIds,
+        );
         if (callNo === 2) {
           flushVerifyEntered.resolve();
           await releaseStaleVerify.promise;
@@ -1606,10 +1611,15 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       lookupStore,
       allowedOrigins: [ALLOWED_ORIGIN],
       coalesceMs: 1,
-      verifyAccess: async (db, principal, convIds) => {
+      verifyAccess: async (db, principal, convIds, objectIds) => {
         memVerifyCount += 1;
         const callNo = memVerifyCount;
-        const result = await verifyRealtimeAccess(db, principal, convIds);
+        const result = await verifyRealtimeAccess(
+          db,
+          principal,
+          convIds,
+          objectIds,
+        );
         if (callNo === 2) {
           memVerifyEntered.resolve();
           await memReleaseVerify.promise;
@@ -2288,7 +2298,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
         allowedOrigins: [ALLOWED_ORIGIN],
         maxConcurrentVerifies: 1,
         coalesceMs: 1,
-        verifyAccess: async (db, principal, convIds) => {
+        verifyAccess: async (db, principal, convIds, objectIds) => {
           semCallCount += 1;
           const callNo = semCallCount;
           semInFlight += 1;
@@ -2296,7 +2306,12 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
             semObservedPeak = semInFlight;
           }
           try {
-            const res = await verifyRealtimeAccess(db, principal, convIds);
+            const res = await verifyRealtimeAccess(
+              db,
+              principal,
+              convIds,
+              objectIds,
+            );
             if (callNo === 4) {
               semFirstEntered.resolve();
               await semGate1.promise;
@@ -2872,9 +2887,14 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
       coalesceMs: 10,
       heartbeatMs: 60_000,
       now: () => new Date(inFlightNowMs),
-      verifyAccess: async (db, principal, convIds) => {
+      verifyAccess: async (db, principal, convIds, objectIds) => {
         verifyCount += 1;
-        const result = await verifyRealtimeAccess(db, principal, convIds);
+        const result = await verifyRealtimeAccess(
+          db,
+          principal,
+          convIds,
+          objectIds,
+        );
         if (verifyCount === 2) {
           inFlightNowMs = inFlightStartMs + 25_000;
         }

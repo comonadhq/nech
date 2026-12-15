@@ -1,3 +1,4 @@
+import { ContactBudget } from "../src";
 import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
@@ -78,6 +79,9 @@ async function makeMachinePrincipal(
   const ws = must(parseWorkspaceId(workspaceId));
   const authed = await authenticateBearerToken(
     {
+      async consumeContactBudget() {
+        return { ok: true, value: { _tag: "Allowed" } };
+      },
       async lookupCredentialByHash(hash) {
         if (hash !== hashBearerToken(token)) {
           return { ok: true, value: undefined };
@@ -91,6 +95,7 @@ async function makeMachinePrincipal(
             connectionId: randomUUID(),
             contactId: null,
             principalKind: "machine",
+            contactStatus: null,
             scopes,
             revokedAt: null,
             expiresAt: null,
@@ -228,7 +233,13 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     };
     const layer = Layer.provideMerge(
       HandoffServiceLive,
-      Layer.succeed(HandoffUnitOfWork, uowService),
+      Layer.merge(
+        Layer.succeed(ContactBudget, {
+          now: () => new Date(0),
+          consume: () => Effect.die(new Error("unexpected contact charge")),
+        }),
+        Layer.succeed(HandoffUnitOfWork, uowService),
+      ),
     );
 
     const createCmd = await Effect.runPromise(

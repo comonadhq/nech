@@ -386,18 +386,18 @@ describe("B15 PostgreSQL Memory Records, conflicts, FTS, erasure, and concurrenc
     `;
 
     await admin`
-      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
       values
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${adminPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${memberPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${agentAPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${agentBPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${mainChannelId}::uuid, ${contactPartId}::uuid, 'guest'),
-        (${wsId}::uuid, ${secondChannelId}::uuid, ${ownerPartId}::uuid, 'owner'),
-        (${wsId}::uuid, ${secondChannelId}::uuid, ${memberPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${secondChannelId}::uuid, ${agentAPartId}::uuid, 'member'),
-        (${wsId}::uuid, ${privateChannelId}::uuid, ${ownerPartId}::uuid, 'owner')
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${adminPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${memberPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${agentBPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${mainChannelId}::uuid, ${contactPartId}::uuid, 'guest', 'authorised', 0),
+        (${wsId}::uuid, ${secondChannelId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+        (${wsId}::uuid, ${secondChannelId}::uuid, ${memberPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${secondChannelId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
+        (${wsId}::uuid, ${privateChannelId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0)
     `;
 
     const lookupStore = createPgCredentialLookupStore(rlsDb);

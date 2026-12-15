@@ -71,6 +71,9 @@ describe("B10 OAuth token generation, S256 PKCE, and MCP bearer authentication",
     };
 
     const store: CredentialLookupStore = {
+      async consumeContactBudget() {
+        return { ok: true, value: { _tag: "Allowed" } };
+      },
       async lookupCredentialByHash() {
         return { ok: true, value: undefined };
       },

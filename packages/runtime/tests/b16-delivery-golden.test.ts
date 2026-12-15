@@ -7,7 +7,7 @@ import {
   parseParticipantId,
   parseWorkspaceId,
 } from "@nech/auth";
-import type { DeliveryPayloadRecord } from "@nech/db";
+import type { DeliveryPayloadRecord, LoadedDeliveryPayload } from "@nech/db";
 import { buildDeliveryWebhookBody } from "../src/delivery-sender";
 
 function must<T>(
@@ -212,5 +212,16 @@ describe("B16 frozen signed webhook bytes", () => {
       rawBody: GOLDEN_FROM_MAIN.delayedRootAfterFirstReply.rawBody,
     });
     expect(replay).toEqual(first);
+  });
+});
+
+test("the full load variant retains the frozen bytes", () => {
+  const build = (loaded: LoadedDeliveryPayload) => {
+    if (loaded.mode !== "full") throw new Error("expected full delivery");
+    return buildDeliveryWebhookBody(workspaceId, loaded.record);
+  };
+  expect(build({ mode: "full", record: PAYLOADS.broadcastReply })).toEqual({
+    ok: true,
+    rawBody: GOLDEN_FROM_MAIN.broadcastReply.rawBody,
   });
 });

@@ -1,0 +1,1544 @@
+{
+  "version": 1,
+  "change": "b17-s1",
+  "base": "f394533027c99f22e03c23a1c0a852593a4c23c5",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B17-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B17-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B17-INVITATION-REDEEM-01"
+    },
+    {
+      "path": "apps/app/**",
+      "obligation": "B17-DOORS-PARITY-01"
+    },
+    {
+      "path": "apps/worker/**",
+      "obligation": "B17-DELIVERY-SCOPE-01"
+    },
+    {
+      "path": "docs/**",
+      "obligation": "B17-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B17-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B17-DOMAIN-VERIFY-01"
+    },
+    {
+      "path": "packages/auth/**",
+      "obligation": "B17-AUTH-STATUS-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B17-DOORS-PARITY-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B17-HISTORY-WINDOW-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B17-POINTER-WAKE-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B17-POINTER-WAKE-01"
+    },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "B17-SCHEMA-COUNTS-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B17-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B17-SCHEMA-COUNTS-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/agent-connect.ts",
+      "symbol": "ContactLifecycle"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "Message Revision",
+      "Delivery",
+      "Request",
+      "Knowledge Request",
+      "Memory Record",
+      "Handoff",
+      "Artefact",
+      "External Contact",
+      "Invitation",
+      "Agent Connect",
+      "History Window",
+      "Contact Approval",
+      "Pointer Wake",
+      "Domain Verification"
+    ],
+    "invariants": [
+      {
+        "name": "One Invitation mints at most one contact",
+        "modelRef": "OneContactPerInvitation"
+      },
+      {
+        "name": "One Invitation returns at most one bearer token",
+        "modelRef": "OneTokenPerInvitation"
+      },
+      {
+        "name": "No redemption mints a contact past the cap in force at its read",
+        "modelRef": "CapNeverExceeded"
+      },
+      {
+        "name": "No redemption writes after the Invitation was revoked",
+        "modelRef": "NoRedeemAfterRevoke"
+      },
+      {
+        "name": "No redemption passes a read that saw an expired Invitation",
+        "modelRef": "NoRedeemAfterExpiry"
+      },
+      {
+        "name": "Only the matching idempotency key gets the redemption status",
+        "modelRef": "StatusOnlyToKeyHolder"
+      },
+      {
+        "name": "A matching key always gets the status, never unavailable or a token",
+        "modelRef": "ReplayGetsStatus"
+      },
+      {
+        "name": "A usable Invitation in a full workspace gets quota, not unavailable",
+        "modelRef": "FullCapGetsQuota"
+      },
+      {
+        "name": "An unusable Invitation gets unavailable for another key, also in a full workspace",
+        "modelRef": "ResponsePrecedence"
+      },
+      {
+        "name": "Reads, writes, frames, and exports happen only for an active contact with its current, unexpired token",
+        "modelRef": "NoAccessWhileInactive"
+      },
+      {
+        "name": "A revoked contact stays revoked",
+        "modelRef": "RevokedIsTerminal"
+      },
+      {
+        "name": "A revoked contact has no live credential and no membership",
+        "modelRef": "RevokedHasNoCredential"
+      },
+      {
+        "name": "A contact before activation has no membership row",
+        "modelRef": "PendingNoMembership"
+      },
+      {
+        "name": "Each lifecycle command ends in the status that the transition table specifies",
+        "modelRef": "LifecycleFollowsTable"
+      },
+      {
+        "name": "Each observed message falls inside the granted History Window",
+        "modelRef": "NoHiddenObservation"
+      },
+      {
+        "name": "A hidden id gets the same probe answer as an unknown id",
+        "modelRef": "NoProbeOracle"
+      },
+      {
+        "name": "Inbox rows exist only for visible messages",
+        "modelRef": "InboxOnlyVisible"
+      },
+      {
+        "name": "Every visible message posted after activation has an inbox row",
+        "modelRef": "InboxComplete"
+      },
+      {
+        "name": "Contact deliveries exist only for visible messages",
+        "modelRef": "ExpandOnlyVisible"
+      },
+      {
+        "name": "Every queued contact delivery is a pointer",
+        "modelRef": "PayloadMatchesMode"
+      },
+      {
+        "name": "Every send to a contact webhook is a pointer",
+        "modelRef": "PointerNeverCarriesBody"
+      },
+      {
+        "name": "A contact payload loads only while the contact is active, its credential is live, it is a member, and the message is visible",
+        "modelRef": "LoadOnlyWhileActive"
+      },
+      {
+        "name": "Internal deliveries keep the mode of their connection",
+        "modelRef": "InternalKeepsMode"
+      },
+      {
+        "name": "A verified domain belongs to the organisation of the contact",
+        "modelRef": "VerifiedImpliesOwnership"
+      },
+      {
+        "name": "The current challenge of the contact was published at its current domain",
+        "modelRef": "VerifiedImpliesPublished"
+      },
+      {
+        "name": "A completion of an old epoch or a superseded attempt changes nothing",
+        "modelRef": "StaleCompletionKeepsState"
+      },
+      {
+        "name": "The status is pending exactly when the current attempt is open",
+        "modelRef": "PendingIffCurrentAttempt"
+      },
+      {
+        "name": "A completion of the current attempt gives verified exactly when the publication matches",
+        "modelRef": "LatestMatchSucceeds"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D8"
+      },
+      {
+        "file": "docs/adr/0005-credential-lookup-and-revoke-write-locking.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0007-api-sse-realtime-and-scoped-stream-tickets.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0008-encrypted-connection-secrets-and-pinned-egress.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0008-encrypted-connection-secrets-and-pinned-egress.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0011-request-state-machine-and-correlated-messages.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0013-portable-handoffs-zip-exports-and-m4-ui.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0014-knowledge-requests-profiles-mentions-and-pool-claims.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0016-thread-first-surface-mit-cli-and-m5-acceptance.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0016-thread-first-surface-mit-cli-and-m5-acceptance.md",
+        "decision": "D2"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b17-s1-links.json",
+      "criteria": [
+        "B17-SCHEMA-COUNTS-01",
+        "B17-RLS-TIGHTEN-01",
+        "B17-DISCOVERABLE-FIX-01",
+        "B17-QUOTA-01",
+        "B17-CONTACT-LIFECYCLE-01",
+        "B17-HISTORY-WINDOW-01",
+        "B17-LINKED-SCOPE-01",
+        "B17-KNOWLEDGE-GRANT-01",
+        "B17-DELIVERY-SCOPE-01",
+        "B17-DOMAIN-VERIFY-01",
+        "B17-POINTER-WAKE-01",
+        "B17-INVITATION-REDEEM-01",
+        "B17-CONNECT-MANIFEST-01",
+        "B17-AUTH-STATUS-01",
+        "B17-RATE-LIMIT-01",
+        "B17-REALTIME-SCOPE-01",
+        "B17-DOORS-PARITY-01",
+        "B17-APPROVAL-GATE-01",
+        "B17-SECRET-REDACTION-01",
+        "B17-M6-ACCEPTANCE-01",
+        "B17-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "PointerWakeRow",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "PointerWakeRow"
+        }
+      },
+      {
+        "name": "PointerDeliveryRecord",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "PointerDeliveryRecord"
+        }
+      },
+      {
+        "name": "PointerWakeWebhook",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "PointerWakeWebhook"
+        }
+      },
+      {
+        "name": "PointerWakeBody",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "PointerWakeBody"
+        }
+      },
+      {
+        "name": "WellKnownFetchInput",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "WellKnownFetchInput"
+        }
+      },
+      {
+        "name": "WellKnownCandidate",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "WellKnownCandidate"
+        }
+      },
+      {
+        "name": "DomainCheck",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "DomainCheck"
+        }
+      },
+      {
+        "name": "ContactTransitionInput",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "ContactTransitionInput"
+        }
+      },
+      {
+        "name": "ContactTransitionResult",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "ContactTransitionResult"
+        }
+      },
+      {
+        "name": "GcraInput",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "GcraInput"
+        }
+      },
+      {
+        "name": "GcraDecision",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "GcraDecision"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "toPointerDeliveryRecord",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "toPointerDeliveryRecord"
+        },
+        "effects": [],
+        "from": "PointerWakeRow",
+        "to": "PointerDeliveryRecord"
+      },
+      {
+        "name": "toPointerWakeWebhookPayload",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "toPointerWakeWebhookPayload"
+        },
+        "effects": [],
+        "from": "PointerDeliveryRecord",
+        "to": "PointerWakeWebhook"
+      },
+      {
+        "name": "encodePointerBody",
+        "link": {
+          "path": "packages/domain/src/delivery.ts",
+          "symbol": "encodePointerBody"
+        },
+        "effects": [],
+        "from": "PointerWakeWebhook",
+        "to": "PointerWakeBody"
+      },
+      {
+        "name": "parseWellKnownFetch",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "parseWellKnownFetch"
+        },
+        "effects": [],
+        "from": "WellKnownFetchInput",
+        "to": "WellKnownCandidate"
+      },
+      {
+        "name": "matchWellKnown",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "matchWellKnown"
+        },
+        "effects": [],
+        "from": "WellKnownCandidate",
+        "to": "DomainCheck"
+      },
+      {
+        "name": "decideContactTransition",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "decideContactTransition"
+        },
+        "effects": [],
+        "from": "ContactTransitionInput",
+        "to": "ContactTransitionResult"
+      },
+      {
+        "name": "gcraDecide",
+        "link": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "gcraDecide"
+        },
+        "effects": [],
+        "from": "GcraInput",
+        "to": "GcraDecision"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": [
+          "encodePointerBody",
+          "toPointerWakeWebhookPayload",
+          "toPointerDeliveryRecord"
+        ],
+        "op": "o"
+      },
+      {
+        "arrows": ["matchWellKnown", "parseWellKnownFetch"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`, and encoded pointer bodies are equal byte for byte.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b17-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b17-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b17-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b17-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "The window rule, the anchor rules, the lifecycle gate, and the pointer projection live in SQL helpers and pure functions. No door or adapter repeats them.",
+    "callersKnow": [
+      "An Invitation sets historyMode to none, selected, or authorised. The History Window follows thread roots.",
+      "Authentication returns 401 for invalid credentials before it returns 403 for a pending or blocked contact. A depleted budget returns 429.",
+      "Contact webhooks require payloadMode pointer. Internal connections support full and pointer."
+    ],
+    "deletionTest": "Deleting `private.is_message_in_member_window` spreads its rule into every policy and function of Section 7.6 that calls it. Deleting `DomainVerificationPort` puts egress in the application layer, which `check-imports` forbids.",
+    "alternatives": [
+      {
+        "name": "TS-only filters",
+        "rejectedBecause": "MCP, REST, tRPC, search, and SSE each need the filter"
+      },
+      {
+        "name": "message-granular floor",
+        "rejectedBecause": "A new reply would disclose a thread whose root predates activation"
+      },
+      {
+        "name": "separate webhook pipeline",
+        "rejectedBecause": "It would duplicate delivery leases, destination checks, signatures, and retries"
+      },
+      {
+        "name": "definer window trigger",
+        "rejectedBecause": "current_user is always the owner, so it cannot tell activation from a tenant insert"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "redeem_invitation_in_tx"
+        },
+        "modelAction": "LockRow"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "pg_advisory_xact_lock"
+        },
+        "modelAction": "LockWs"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "connect_limits"
+        },
+        "modelAction": "ReadInv"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "redeem_idempotency_key"
+        },
+        "modelAction": "WriteInv"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/connect.ts",
+          "symbol": "mountConnectRoutes"
+        },
+        "modelAction": "RetryRedeem"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "revoke_invitation_in_tx"
+        },
+        "modelAction": "RevokeInv"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "invitations_expiry_check"
+        },
+        "modelAction": "ExpireInv"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "require_approval"
+        },
+        "modelAction": "Redeem"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "activate_contact_membership_in_tx"
+        },
+        "modelAction": "Activate"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "approve_contact_in_tx"
+        },
+        "modelAction": "Approve"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "block_contact_in_tx"
+        },
+        "modelAction": "Block"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "unblock_contact_in_tx"
+        },
+        "modelAction": "Unblock"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "revoke_contact_in_tx"
+        },
+        "modelAction": "Revoke"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "rotate_contact_credential_in_tx"
+        },
+        "modelAction": "Rotate"
+      },
+      {
+        "concrete": {
+          "path": "packages/auth/src/principal.ts",
+          "symbol": "credentialExpiresAt"
+        },
+        "modelAction": "Expire"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "append_message_in_tx"
+        },
+        "modelAction": "Post"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "append_message_core_with_refs_in_tx"
+        },
+        "modelAction": "SPost"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "messages_select_member"
+        },
+        "modelAction": "ReadFeed"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "is_message_live"
+        },
+        "modelAction": "ReadLive"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "shares_conversation_with"
+        },
+        "modelAction": "ReadProfile"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "is_request_visible_to_principal"
+        },
+        "modelAction": "ReadLinked"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "filterVisibleIdsInTx"
+        },
+        "modelAction": "ReadFrame"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "load_handoff_export_context_in_tx"
+        },
+        "modelAction": "ReadExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "inbox_items_select_recipient"
+        },
+        "modelAction": "ReadInbox"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "invalid_thread_root"
+        },
+        "modelAction": "Probe"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "is_active_principal"
+        },
+        "modelAction": "LRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "lock_active_contact"
+        },
+        "modelAction": "LWrite"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/realtime.ts",
+          "symbol": "verifyRealtimeAccess"
+        },
+        "modelAction": "LFrame"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "requester_access_lost"
+        },
+        "modelAction": "LExport"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "expand_outbox_in_tx"
+        },
+        "modelAction": "WExpand"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "claim_delivery_in_tx"
+        },
+        "modelAction": "WClaim"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "load_delivery_payload_in_tx"
+        },
+        "modelAction": "WClaim"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/delivery-sender.ts",
+          "symbol": "buildPointerWakeWebhookBody"
+        },
+        "modelAction": "WSend"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "set_contact_domain_in_tx"
+        },
+        "modelAction": "DSetDomain"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "begin_domain_verification_in_tx"
+        },
+        "modelAction": "DBegin"
+      },
+      {
+        "concrete": {
+          "path": "packages/supabase/supabase/schemas/95_external_agent_connect.sql",
+          "symbol": "complete_domain_verification_in_tx"
+        },
+        "modelAction": "DComplete"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/agent-connect.ts",
+          "symbol": "matchWellKnown"
+        },
+        "modelAction": "DComplete"
+      }
+    ],
+    "omitted": [
+      "DPublish represents the domain owner who publishes the file",
+      "Arm enables one reachability probe per negative run",
+      "Rate limits and the limits door",
+      "The guest window trigger and lock order",
+      "The SQL grant matrix",
+      "Realtime concurrency",
+      "The HTML manifest page"
+    ]
+  },
+  "model": {
+    "module": "formal/B17ExternalConnect.tla",
+    "config": "formal/B17ExternalConnect.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Init selects redeem, scope, life, wake, or domain with two redeemers, two Invitations, two tries per redeemer, cap 1 or 2, three messages, three history modes, two tokens, two connections, two contacts, two domains, two epochs, and two attempts per contact."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OneContactPerInvitation",
+      "OneTokenPerInvitation",
+      "CapNeverExceeded",
+      "NoRedeemAfterRevoke",
+      "NoRedeemAfterExpiry",
+      "StatusOnlyToKeyHolder",
+      "ReplayGetsStatus",
+      "FullCapGetsQuota",
+      "ResponsePrecedence",
+      "NoAccessWhileInactive",
+      "RevokedIsTerminal",
+      "RevokedHasNoCredential",
+      "PendingNoMembership",
+      "LifecycleFollowsTable",
+      "NoHiddenObservation",
+      "NoProbeOracle",
+      "InboxOnlyVisible",
+      "InboxComplete",
+      "ExpandOnlyVisible",
+      "PayloadMatchesMode",
+      "PointerNeverCarriesBody",
+      "LoadOnlyWhileActive",
+      "InternalKeepsMode",
+      "VerifiedImpliesOwnership",
+      "VerifiedImpliesPublished",
+      "StaleCompletionKeepsState",
+      "PendingIffCurrentAttempt",
+      "LatestMatchSucceeds",
+      "WitnessRedeemed",
+      "WitnessReplayed",
+      "WitnessQuota",
+      "WitnessApproved",
+      "WitnessHiddenReply",
+      "WitnessSelected",
+      "WitnessRotated",
+      "WitnessUnblocked",
+      "WitnessPointer",
+      "WitnessDeadLetter",
+      "WitnessVerified",
+      "WitnessStale",
+      "WitnessTakeover"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "LockWs",
+      "original": "/\\ wsLock = None",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: redeem skips the workspace advisory lock, so two invitations redeem past the contact cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "CapNeverExceeded"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadInv",
+      "original": "invState[tgt[r]] = \"live\" /\\ redeemer[tgt[r]] = None /\\ ~invExp[tgt[r]],",
+      "replacement": "invState[tgt[r]] = \"live\" /\\ ~invExp[tgt[r]],",
+      "defect": "N02: redeem ignores redeemed_at, so a second redeemer mints a second contact for one invitation",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneContactPerInvitation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadInv",
+      "original": "invState[tgt[r]] = \"live\" /\\ redeemer[tgt[r]] = None /\\ ~invExp[tgt[r]],",
+      "replacement": "invState[tgt[r]] = \"live\" /\\ redeemer[tgt[r]] = None,",
+      "defect": "N03: redeem ignores expires_at",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoRedeemAfterExpiry"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadInv",
+      "original": "redeemer[tgt[r]] # None /\\ invKey[tgt[r]] = KeyOf[r]>>]",
+      "replacement": "redeemer[tgt[r]] # None>>]",
+      "defect": "N04: a replay with another idempotency key gets the redemption status",
+      "expect": {
+        "kind": "invariant",
+        "name": "StatusOnlyToKeyHolder"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WriteInv",
+      "original": "k == IF snap[r][4] THEN \"status\"",
+      "replacement": "k == IF snap[r][4] THEN \"token\"",
+      "defect": "N05: a matching idempotency key replays a fresh bearer token",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneTokenPerInvitation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "RevokeInv",
+      "original": "/\\ rowLock[i] = None",
+      "replacement": "/\\ TRUE",
+      "defect": "N06: invitation revoke does not wait for the row lock of an open redemption",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoRedeemAfterRevoke"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadInv",
+      "original": "Cardinality(minted) < capv,",
+      "replacement": "Cardinality(minted) <= capv,",
+      "defect": "N07: the cap check admits one contact too many",
+      "expect": {
+        "kind": "invariant",
+        "name": "CapNeverExceeded"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Unblock",
+      "original": "/\\ cstatus = \"blocked\"",
+      "replacement": "/\\ cstatus \\in {\"blocked\", \"revoked\"}",
+      "defect": "N08: unblock reactivates a revoked contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "RevokedIsTerminal"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "LRead",
+      "original": "cstatus = \"active\" /\\ cur = t",
+      "replacement": "cur = t",
+      "defect": "N09: the RLS gate admits a pending or blocked contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAccessWhileInactive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "LRead",
+      "original": "cur = t /\\ ~credExp",
+      "replacement": "cur # None /\\ ~credExp",
+      "defect": "N10: a rotated-out token still authenticates",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAccessWhileInactive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "LRead",
+      "original": "cur = t /\\ ~credExp /\\ lastAccess'",
+      "replacement": "cur = t /\\ lastAccess'",
+      "defect": "N11: an expired contact credential still authenticates",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAccessWhileInactive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "LWrite",
+      "original": "cstatus = \"active\" /\\ cur = t",
+      "replacement": "cur = t",
+      "defect": "N12: lock_active_contact admits a pending or blocked writer",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAccessWhileInactive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "LFrame",
+      "original": "cstatus = \"active\" /\\ cur = t",
+      "replacement": "cur = t",
+      "defect": "N13: the realtime flush recheck ignores contact status",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAccessWhileInactive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "LExport",
+      "original": "cstatus = \"active\" /\\ cur = t",
+      "replacement": "cur = t",
+      "defect": "N14: the worker export loader ignores contact status",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAccessWhileInactive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Revoke",
+      "original": "cur' = None",
+      "replacement": "cur' = cur",
+      "defect": "N15: contact revoke leaves its bearer credential live",
+      "expect": {
+        "kind": "invariant",
+        "name": "RevokedHasNoCredential"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Redeem",
+      "original": "/\\ IF needApproval THEN UNCHANGED <<member, floor, activated>> ELSE Activate",
+      "replacement": "/\\ Activate",
+      "defect": "N16: a pending contact gets a membership row at redemption",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingNoMembership"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Approve",
+      "original": "/\\ Activate",
+      "replacement": "/\\ member' = TRUE /\\ floor' = floor /\\ activated' = TRUE",
+      "defect": "N17: approval activates without the history floor snapshot",
+      "expect": {
+        "kind": "invariant",
+        "name": "InboxOnlyVisible"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Activate",
+      "original": "/\\ floor' = IF hmode = \"authorised\" THEN 0 ELSE head",
+      "replacement": "/\\ floor' = 0",
+      "defect": "N18: activation sets floor 0 for none and selected",
+      "expect": {
+        "kind": "invariant",
+        "name": "InboxOnlyVisible"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadFeed",
+      "original": "SActive /\\ Win(s) /\\ ",
+      "replacement": "SActive /\\ (s > floor \\/ s \\in sel) /\\ ",
+      "defect": "N19: messages_select_member compares the reply sequence, not the thread root sequence",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenObservation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadFeed",
+      "original": "SActive /\\ Win(s) /\\ ",
+      "replacement": "SActive /\\ ",
+      "defect": "N20: messages_select_member omits the window",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenObservation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadLive",
+      "original": "SActive /\\ Win(s) /\\ ",
+      "replacement": "SActive /\\ ",
+      "defect": "N21: is_message_live (revisions, mentions) omits the window",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenObservation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadProfile",
+      "original": "SActive /\\ Win(s) /\\ ",
+      "replacement": "SActive /\\ ",
+      "defect": "N22: shares_conversation_with shows senders of hidden messages",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenObservation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadLinked",
+      "original": "SActive /\\ Win(s) /\\ ",
+      "replacement": "SActive /\\ ",
+      "defect": "N23: request, artefact, handoff, or knowledge RLS ignores the anchor window",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenObservation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadFrame",
+      "original": "SActive /\\ Win(s) /\\ ",
+      "replacement": "SActive /\\ ",
+      "defect": "N24: the realtime batch filter sends frames of hidden messages",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenObservation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "ReadExport",
+      "original": "SActive /\\ Win(s) /\\ ",
+      "replacement": "SActive /\\ ",
+      "defect": "N25: the worker handoff export renders hidden messages",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenObservation"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "SPost",
+      "original": "SActive /\\ ((IF r = 0 THEN head + 1 ELSE r) > floor \\/ r \\in sel)",
+      "replacement": "SActive",
+      "defect": "N26: inbox fan-out writes rows for replies in hidden threads",
+      "expect": {
+        "kind": "invariant",
+        "name": "InboxOnlyVisible"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Probe",
+      "original": "ELSE IF ~Win(x) THEN \"invalid\"",
+      "replacement": "ELSE IF FALSE THEN \"invalid\"",
+      "defect": "N27: append_message_in_tx reveals nested or live status of a hidden thread root",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoProbeOracle"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WExpand",
+      "original": "(IF WTarget /\\ Win(s) THEN",
+      "replacement": "(IF WTarget THEN",
+      "defect": "N28: expand_outbox_in_tx wakes a contact for a hidden message",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpandOnlyVisible"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WClaim",
+      "original": "LET p == IF d[1] = \"cc\" THEN \"pointer\" ELSE ciMode",
+      "replacement": "LET p == ciMode",
+      "defect": "N29: load_delivery_payload_in_tx ignores delivery_payload_mode for a contact webhook",
+      "expect": {
+        "kind": "invariant",
+        "name": "PayloadMatchesMode"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WClaim",
+      "original": "IN IF d[1] = \"ci\" \\/ (WTarget /\\ Win(d[2]))",
+      "replacement": "IN IF d[1] = \"ci\" \\/ Win(d[2])",
+      "defect": "N30: claim and load do not recheck contact status, credential, and membership",
+      "expect": {
+        "kind": "invariant",
+        "name": "LoadOnlyWhileActive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WSend",
+      "original": "lastSent' = <<q[1], q[3]>>",
+      "replacement": "lastSent' = <<q[1], IF q[1] = \"cc\" THEN \"full\" ELSE q[3]>>",
+      "defect": "N31: the sender builds the full body for a contact webhook regardless of the loaded payload mode",
+      "expect": {
+        "kind": "invariant",
+        "name": "PointerNeverCarriesBody"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DComplete",
+      "original": "LET live == j[1] = att[c] /\\ j[2] = ep[c]",
+      "replacement": "LET live == j[1] = att[c]",
+      "defect": "N32: domain verification completion has no epoch fence",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleCompletionKeepsState"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DComplete",
+      "original": "IF x = c /\\ live",
+      "replacement": "IF dom[x] = j[3] /\\ live",
+      "defect": "N33: completion updates every contact that claims the same domain",
+      "expect": {
+        "kind": "invariant",
+        "name": "VerifiedImpliesOwnership"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DComplete",
+      "original": "m    == <<c, j[2]>> \\in files[j[3]]",
+      "replacement": "m    == \\E x \\in Cts : <<x, j[2]>> \\in files[j[3]]",
+      "defect": "N34: the well-known match ignores contactId",
+      "expect": {
+        "kind": "invariant",
+        "name": "VerifiedImpliesOwnership"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DComplete",
+      "original": "m    == <<c, j[2]>> \\in files[j[3]]",
+      "replacement": "m    == \\E k \\in Epochs : <<c, k>> \\in files[j[3]]",
+      "defect": "N35: the well-known match ignores the current challenge",
+      "expect": {
+        "kind": "invariant",
+        "name": "VerifiedImpliesPublished"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DSetDomain",
+      "original": "/\\ vst' = [vst EXCEPT ![\"c2\"] = \"unverified\"]",
+      "replacement": "/\\ vst' = vst",
+      "defect": "N36: a domain change keeps the verification state of the old domain",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingIffCurrentAttempt"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WriteInv",
+      "original": "k == IF snap[r][4] THEN \"status\"",
+      "replacement": "k == IF snap[r][4] THEN \"unavailable\"",
+      "defect": "N37: a matching idempotency key replay gets unavailable instead of its status",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayGetsStatus"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WriteInv",
+      "original": "ELSE IF ~snap[r][3] THEN \"quota\"",
+      "replacement": "ELSE IF ~snap[r][3] THEN \"unavailable\"",
+      "defect": "N38: a full workspace answers unavailable instead of quota",
+      "expect": {
+        "kind": "invariant",
+        "name": "FullCapGetsQuota"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DComplete",
+      "original": "ELSE vst[x]]",
+      "replacement": "ELSE IF x = c /\\ ~m THEN \"failed\" ELSE vst[x]]",
+      "defect": "N39: a stale negative completion sets failed on the current claim",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleCompletionKeepsState"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DComplete",
+      "original": "LET live == j[1] = att[c] /\\ j[2] = ep[c]",
+      "replacement": "LET live == j[2] = ep[c]",
+      "defect": "N40: completion has no attempt fence, so a superseded attempt settles the takeover",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleCompletionKeepsState"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DBegin",
+      "original": "/\\ vst' = [vst EXCEPT ![c] = \"pending\"]",
+      "replacement": "/\\ vst' = vst",
+      "defect": "N41: begin keeps the old state and domain_verified_at",
+      "expect": {
+        "kind": "invariant",
+        "name": "PendingIffCurrentAttempt"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WClaim",
+      "original": "LET p == IF d[1] = \"cc\" THEN \"pointer\" ELSE ciMode",
+      "replacement": "LET p == \"pointer\"",
+      "defect": "N42: an internal full connection loads a pointer payload",
+      "expect": {
+        "kind": "invariant",
+        "name": "InternalKeepsMode"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "SPost",
+      "original": "> floor \\/ r \\in sel)",
+      "replacement": "> floor)",
+      "defect": "N43: inbox fan-out omits replies to selected roots",
+      "expect": {
+        "kind": "invariant",
+        "name": "InboxComplete"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Unblock",
+      "original": "/\\ cstatus' = \"active\"",
+      "replacement": "/\\ cstatus' = \"blocked\"",
+      "defect": "N44: unblock leaves the contact blocked",
+      "expect": {
+        "kind": "invariant",
+        "name": "LifecycleFollowsTable"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WClaim",
+      "original": "(WTarget /\\ Win(d[2]))",
+      "replacement": "(cstatus = \"active\" /\\ cur # None /\\ member /\\ Win(d[2]))",
+      "defect": "N45: claim and load ignore credential expiry",
+      "expect": {
+        "kind": "invariant",
+        "name": "LoadOnlyWhileActive"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "WriteInv",
+      "original": "ELSE IF ~snap[r][1] THEN \"unavailable\"",
+      "replacement": "ELSE IF ~snap[r][1] /\\ snap[r][3] THEN \"unavailable\"",
+      "defect": "N46: an unavailable invitation in a full workspace answers quota instead of unavailable",
+      "expect": {
+        "kind": "invariant",
+        "name": "ResponsePrecedence"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "DComplete",
+      "original": "THEN (IF m THEN \"verified\" ELSE \"failed\")",
+      "replacement": "THEN (IF m /\\ j[1] = 1 THEN \"verified\" ELSE \"failed\")",
+      "defect": "N47: a matching publication on the current second attempt settles as failed",
+      "expect": {
+        "kind": "invariant",
+        "name": "LatestMatchSucceeds"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"redeemed\"}",
+      "defect": "W01: a redemption mints a contact and one bearer token",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRedeemed"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"replayed\"}",
+      "defect": "W02: a matching idempotency key gets a status reply",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReplayed"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"quota\"}",
+      "defect": "W03: the workspace contact cap refuses a redemption",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessQuota"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"approved\"}",
+      "defect": "W04: an approved contact reads its first message",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessApproved"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"hiddenreply\"}",
+      "defect": "W05: a reply after activation lands in a hidden thread",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessHiddenReply"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"selected\"}",
+      "defect": "W06: a selected thread below the floor is readable",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSelected"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"rotated\"}",
+      "defect": "W07: a channel manager rotates the contact credential",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRotated"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"unblocked\"}",
+      "defect": "W08: an admin unblocks a blocked contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessUnblocked"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"pointer\"}",
+      "defect": "W09: a pointer wake reaches the contact webhook",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessPointer"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"deadletter\"}",
+      "defect": "W10: a claim dead-letters a wake for an inactive contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDeadLetter"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"verified\"}",
+      "defect": "W11: a domain verification succeeds",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessVerified"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"stale\"}",
+      "defect": "W12: a completion of an earlier domain epoch changes nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStale"
+      }
+    },
+    {
+      "file": "formal/B17ExternalConnect.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"takeover\"}",
+      "defect": "W13: a superseded attempt of the same epoch completes after a takeover",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTakeover"
+      }
+    }
+  ],
+  "limits": [
+    "The model checks finite claims: 2 redeemers, 2 Invitations, a cap of 1 or 2, 3 messages, 2 tokens, 2 contacts, 2 domains, 2 epochs, and 2 attempts. The DB controls cover larger counts (8 concurrent redeemers, 2,000 seeded GCRA steps).",
+    "`ReadInv` reads the expiry once, after `LockRow` and `LockWs`. SQL reads `v_now` once, after the row lock and lock `9170` (Section 7.10, step 5). So an Invitation that expires during the wait for the lock gets `unavailable` in both, and a redemption that passed its read can commit after the clock passes `expires_at` in both.",
+    "`WSend` runs after the claim transaction commits. Authorization is decided at claim and load (`LoadOnlyWhileActive`). A pointer that a load returned before a block or revoke may finish its send, once for each such delivery. It carries no content. Every later claim, load, redrive, and fetch is refused. The model states this as `PointerNeverCarriesBody` and `LoadOnlyWhileActive`, not as \"no send after revoke\".",
+    "`last_sequence` stays visible to members, so a contact can count hidden messages. A visible row can hold the opaque id of a hidden object. The model claims no secrecy for counts or ids, and `b17-window-probes` checks that every probe of such an id gets the unknown-id answer.",
+    "Member rows and Channel Instruction versions of the bound conversation stay readable. They are conversation metadata inside the grant.",
+    "`NoAccessWhileInactive`, `PayloadMatchesMode`, `PointerNeverCarriesBody`, `LifecycleFollowsTable`, `StaleCompletionKeepsState`, `ResponsePrecedence`, and `LatestMatchSucceeds` read records that their own actions write. They show that each guard is necessary, and the DB and API controls show that the code has the guard.",
+    "`Probe` models the reply probe. Edit, delete, request create, lease renewal, artefact preflight and publish, and handoff create use the same visibility check first, and `b17-window-probes` tests each one.",
+    "The SQL takes the Invitation row lock and lock `9170` before its one read, as `LockRow` and `LockWs` come before `ReadInv`. The model lets expiry fire at any step, also while a redeemer waits for `LockWs`.",
+    "`capv` stays fixed in each run. A lower cap is tested, not modeled: `b17-limits-change` lowers both caps below the counts during concurrent admissions.",
+    "`LifecycleFollowsTable` checks each command through `TargetOf`, and the enabling conditions of `Redeem`, `Approve`, `Block`, `Unblock`, and `Revoke` give the sources of `T1` to `T8`. `b17-transition-table` and `b17-lifecycle-sql` check the 22 refused pairs.",
+    "A same-key replay with another body gets `unavailable`, the answer for an unknown token. The model folds it into the key mismatch, and `b17-redeem-replay` tests it.",
+    "Authorization rules (channel managers, workspace admins, the stored issuer) are not concurrency rules. pgTAP and `b17-redeem-issuer` check them.",
+    "Rate limits, the limits door, the guest window trigger, the lock order, the grant matrix, and realtime concurrency are tested, not modeled: `b17-rate-sql`, `b17-gcra-prop`, `b17-limits-change`, `b17-guest-window-trigger`, `b17-lock-order`, `b17-sql-grant-matrix`, and `b17-realtime-concurrency`.",
+    "`DBegin` may run at any time, so it covers a first begin and a takeover after 30 s. The 10 s throttle and the 30 s age are clock rules that `b17-domain-attempt` tests.",
+    "`DPublish` trusts that only the owner of a domain can publish its file. HTTPS with certificate checks (`rejectUnauthorized: true`, `packages/runtime/src/egress.ts`) is the code side of that assumption.",
+    "Liveness is not claimed (`properties` is empty)."
+  ]
+}

@@ -161,12 +161,12 @@ describe("apps/api B14 doors, HTTP error mappings, array queries, MCP admin excl
       (${convId}::uuid, ${wsId}::uuid, 'public_channel')`;
     await admin`insert into public.channels (conversation_id, workspace_id, slug, name, purpose) values
       (${convId}::uuid, ${wsId}::uuid, 'general', 'General', 'B14 API channel')`;
-    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
-      (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner'),
-      (${wsId}::uuid, ${convId}::uuid, ${memberPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${convId}::uuid, ${agentAPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${convId}::uuid, ${agentBPartId}::uuid, 'member'),
-      (${wsId}::uuid, ${convId}::uuid, ${contactPartId}::uuid, 'guest')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${memberPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${agentBPartId}::uuid, 'member', 'authorised', 0),
+      (${wsId}::uuid, ${convId}::uuid, ${contactPartId}::uuid, 'guest', 'authorised', 0)`;
 
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 8 });
     const lookupStore = createPgCredentialLookupStore(runtimeDb);
@@ -512,7 +512,7 @@ describe("apps/api B14 doors, HTTP error mappings, array queries, MCP admin excl
     ).toBe("KNOWLEDGE_REQUEST_EXPIRED");
   });
 
-  test("[control:b14-realtime] streams knowledge_request.updated to internal members, blocks external contacts even with DB scope, and stops after live knowledge:read revocation while messages keep flowing", async () => {
+  test("[control:b14-realtime] streams knowledge_request.updated to internal members, includes contacts with knowledge:read, and stops after live knowledge:read revocation while messages keep flowing", async () => {
     const ownerTicketRes = await app.fetch(
       new Request("http://localhost/v1/realtime/tickets", {
         method: "POST",
@@ -624,7 +624,7 @@ describe("apps/api B14 doors, HTTP error mappings, array queries, MCP admin excl
         ),
         readSseEventsUntil(
           contactReader,
-          (ev) => ev.some((e) => e.event === "message.created"),
+          (ev) => ev.some((e) => e.event === "knowledge_request.updated"),
           1_200,
         ),
       ]);
@@ -646,8 +646,13 @@ describe("apps/api B14 doors, HTTP error mappings, array queries, MCP admin excl
         ),
       ).toBe(true);
       expect(
-        contactEv1.some((e) => e.event === "knowledge_request.updated"),
-      ).toBe(false);
+        contactEv1.some(
+          (e) =>
+            e.event === "knowledge_request.updated" &&
+            isRecord(e.data) &&
+            e.data.knowledgeRequestId === krId,
+        ),
+      ).toBe(true);
 
       await admin`
         update private.credentials
@@ -733,8 +738,13 @@ describe("apps/api B14 doors, HTTP error mappings, array queries, MCP admin excl
         agentEv2.some((e) => e.event === "knowledge_request.updated"),
       ).toBe(false);
       expect(
-        contactEv2.some((e) => e.event === "knowledge_request.updated"),
-      ).toBe(false);
+        contactEv2.some(
+          (e) =>
+            e.event === "knowledge_request.updated" &&
+            isRecord(e.data) &&
+            e.data.knowledgeRequestId === krId,
+        ),
+      ).toBe(true);
     } finally {
       acOwner.abort();
       acAgent.abort();

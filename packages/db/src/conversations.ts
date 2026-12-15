@@ -1113,6 +1113,21 @@ export async function addConversationMemberInTx(
   const locked = await lockCallerPrincipal(tx, principal);
   if (!locked.ok) return locked;
 
+  try {
+    await tx.execute(sql`select private.lock_active_guest_contact(workspace_id, participant_id)
+      from public.contacts
+      where workspace_id = ${principal.workspaceId}::uuid and participant_id = ${input.participantId}::uuid`);
+  } catch (error) {
+    if (readPgErrorCode(error) !== "42501") throw error;
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "guest membership needs an active contact",
+      },
+    };
+  }
+
   const targetLock = await tx.execute(
     sql`select private.lock_target_participant(${principal.workspaceId}::uuid, ${input.participantId}::uuid) as active`,
   );
@@ -1237,6 +1252,7 @@ export async function addConversationMemberInTx(
   const existingMember = await tx
     .select({
       participantId: conversationMembers.participantId,
+      role: conversationMembers.role,
       revokedAt: conversationMembers.revokedAt,
     })
     .from(conversationMembers)
@@ -1259,6 +1275,15 @@ export async function addConversationMemberInTx(
         role: assignedRole,
       });
     } else if (existingRow.revokedAt !== null) {
+      if (existingRow.role === "guest" || target.kind === "external_contact") {
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason: "removed guest memberships cannot be reactivated",
+          },
+        };
+      }
       await tx
         .update(conversationMembers)
         .set({

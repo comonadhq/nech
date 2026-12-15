@@ -1553,28 +1553,25 @@ export async function getHandoffInTx(
     };
   }
 
-  const activeSourceConversations = new Set<string>();
-  const uniqueSourceConvIds = [
-    ...new Set(itemRows.map((i) => i.sourceConversationId)),
-  ];
-  if (uniqueSourceConvIds.length > 0) {
-    const literal = `{${uniqueSourceConvIds.join(",")}}`;
-    const memberRows = await tx.execute(sql`
-      select cid::text as conversation_id
-      from pg_catalog.unnest(${literal}::uuid[]) as cid
-      where private.is_conversation_member(${principal.workspaceId}::uuid, cid)
+  const visibleItems = new Set<string>();
+  if (itemRows.length > 0) {
+    const itemIds = `{${itemRows.map((item) => item.id).join(",")}}`;
+    const rows = await tx.execute(sql`
+      select i.id from public.handoff_items i
+       where i.workspace_id = ${principal.workspaceId}::uuid and i.id = any(${itemIds}::uuid[])
+         and case when i.item_kind = 'message' then
+           private.is_message_visible_to_principal(i.workspace_id,i.source_conversation_id,i.message_id)
+         else private.is_artefact_visible_to_principal(i.workspace_id,i.source_conversation_id,i.artefact_id) end
     `);
-    for (const row of memberRows) {
-      if (isRecord(row) && typeof row.conversation_id === "string") {
-        activeSourceConversations.add(row.conversation_id);
-      }
+    for (const row of rows) {
+      if (isRecord(row) && typeof row.id === "string") visibleItems.add(row.id);
     }
   }
 
   const authorizedMessageIds: string[] = [];
   const authorizedArtefactVersionIds: string[] = [];
   for (const item of itemRows) {
-    if (!activeSourceConversations.has(item.sourceConversationId)) {
+    if (!visibleItems.has(item.id)) {
       continue;
     }
     if (
@@ -1720,15 +1717,9 @@ export async function getHandoffInTx(
         error: storageFailure("corrupt handoff item kind"),
       };
     }
-    const isActiveSourceMember = activeSourceConversations.has(
-      item.sourceConversationId,
-    );
+    const isVisible = visibleItems.has(item.id);
     if (item.itemKind === "message") {
-      if (
-        !isActiveSourceMember ||
-        !canReadMessages ||
-        item.messageId === null
-      ) {
+      if (!isVisible || !canReadMessages || item.messageId === null) {
         resolvedItems.push({
           itemId: item.id,
           position: item.position,
@@ -1779,7 +1770,7 @@ export async function getHandoffInTx(
       });
     } else {
       if (
-        !isActiveSourceMember ||
+        !isVisible ||
         !canReadArtefacts ||
         item.artefactId === null ||
         item.artefactVersionId === null
