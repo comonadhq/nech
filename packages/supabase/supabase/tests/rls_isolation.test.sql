@@ -13,7 +13,7 @@ select is(
       and c.relforcerowsecurity = true
   ),
   45,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] [control:b17-sql-roles] all 45 tables enable and force RLS'
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 45 tables enable and force RLS'
 );
 
 select is(
@@ -335,55 +335,55 @@ select is((select count(*)::integer from pg_proc p
      and p.proacl::text = format('{%s=X/%s,%s=X/%s}',e.owner_name,e.owner_name,e.grantee,e.owner_name)),5,
   '[control:b17-recreated-function-acl] the five recreated functions keep exact owners and execute grants');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
-  '[control:b17-recreated-function-acl] runtime cannot execute the defaulted connection RPC');
+  'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace
   and exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
     where acl.grantee = 0 and acl.privilege_type = 'EXECUTE')),0,
-  '[control:b17-sql-grant-matrix] no private function grants public execute');
+  'no private function grants public execute');
 
 select set_config('nech.workspace_id','10000000-0000-4000-8000-000000000001',true);
 set local role nech_connect_writer;
 select is(private.current_workspace_id(),'10000000-0000-4000-8000-000000000001'::uuid,
-  '[control:b17-sql-grant-matrix] connect writer reads claims');
+  'connect writer reads claims');
 select is((select count(*)::integer from (select id from public.participants
   where id = '20000000-0000-4000-8000-000000000001' for share) p),1,
-  '[control:b17-sql-grant-matrix] issuer participant locks for share');
+  'issuer participant locks for share');
 select is((select count(*)::integer from (select id from public.conversations
   where id = '70000000-0000-4000-8000-000000000001' for no key update) c),1,
-  '[control:b17-sql-grant-matrix] activation locks the conversation head');
+  'activation locks the conversation head');
 select is((select count(*)::integer from (select participant_id from public.conversation_members
   where participant_id = '20000000-0000-4000-8000-000000000001'
     and conversation_id = '70000000-0000-4000-8000-000000000001' for share) cm),1,
-  '[control:b17-sql-grant-matrix] issuer membership locks for share');
+  'issuer membership locks for share');
 select is(private.is_workspace_admin() or private.can_manage_channel(private.current_workspace_id(),
   '70000000-0000-4000-8000-000000000001'),false,
-  '[control:b17-sql-grant-matrix] a workspace claim alone gives no management rights');
+  'a workspace claim alone gives no management rights');
 select throws_ok($$select * from public.connections$$,'42501',null,
-  '[control:b17-sql-grant-matrix] the connect writer cannot read connections');
+  'the connect writer cannot read connections');
 select throws_ok($$update private.workspace_connect_limits set ceiling_contacts = 30$$,'42501',null,
-  '[control:b17-sql-grant-matrix] the connect writer cannot change the billing ceiling');
+  'the connect writer cannot change the billing ceiling');
 select throws_ok($$select slug from public.workspaces$$,'42501',null,
-  '[control:b17-sql-grant-matrix] the connect writer cannot read workspace slugs');
+  'the connect writer cannot read workspace slugs');
 select throws_ok($$select blocks from public.messages$$,'42501',null,
   '[control:b17-sql-grant-matrix] pointer projection cannot read message bodies');
 select throws_ok($$select 1 from public.channels for share$$,'42501',null,
-  '[control:b17-sql-grant-matrix] connect writer cannot lock channels');
+  'connect writer cannot lock channels');
 select throws_ok($$select * from private.connection_secrets$$,'42501',null,
-  '[control:b17-sql-grant-matrix] connect writer cannot read secrets');
+  'connect writer cannot read secrets');
 reset role;
 set local role nech_connection_writer;
 select is(private.current_contact_id(),null::uuid,
-  '[control:b17-sql-grant-matrix] the connection writer can check its missing contact claim');
+  'the connection writer can check its missing contact claim');
 reset role;
 set local role nech_delivery_writer;
 select throws_ok($$select * from public.contacts$$,'42501',null,
-  '[control:b17-sql-grant-matrix] delivery writer has no direct contact access');
+  'delivery writer has no direct contact access');
 select is((select ptr->>'sequence' from private.load_pointer_wake_in_tx(private.current_workspace_id(),
   '70000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001') ptr),'1',
-  '[control:b17-sql-grant-matrix] delivery writer gets the pointer sequence');
+  'delivery writer gets the pointer sequence');
 select is((select count(*)::integer from private.load_pointer_wake_in_tx(private.current_workspace_id(),
   '70000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000001')),0,
-  '[control:b17-sql-grant-matrix] a mismatched conversation gets no pointer');
+  'a mismatched conversation gets no pointer');
 reset role;
 
 select set_config('nech.principal_kind','human',true);
@@ -391,36 +391,36 @@ select set_config('nech.user_id','30000000-0000-4000-8000-000000000001',true);
 select set_config('nech.participant_id','20000000-0000-4000-8000-000000000001',true);
 set local role nech_tenant;
 select throws_ok($$select token_hash from public.invitations$$,'42501',null,
-  '[control:b17-sql-grant-matrix] managers cannot read invitation hashes');
+  'managers cannot read invitation hashes');
 select throws_ok($$select redeem_idempotency_key from public.invitations$$,'42501',null,
-  '[control:b17-sql-grant-matrix] managers cannot read redemption keys');
+  'managers cannot read redemption keys');
 select throws_ok($$select redeem_payload_hash from public.invitations$$,'42501',null,
-  '[control:b17-sql-grant-matrix] managers cannot read redemption hashes');
+  'managers cannot read redemption hashes');
 select throws_ok($$select destination_url from public.connections$$,'42501',null,
-  '[control:b17-sql-grant-matrix] tenants cannot read webhook destinations');
+  'tenants cannot read webhook destinations');
 select is((select outcome from private.create_invitation_in_tx('70000000-0000-4000-8000-000000000001',
   repeat('a',64),array['messages:read'],'none','{}',false,null,3600,null)),'created',
-  '[control:b17-sql-grant-matrix] manager creates a guest grant');
+  'manager creates a guest grant');
 select is((select outcome from private.create_invitation_in_tx('70000000-0000-4000-8000-000000000001',
   repeat('b',64),array['messages:read'],'selected',array['80000000-0000-4000-8000-000000000001']::uuid[],false,null,3600,null)),'created',
-  '[control:b17-sql-window] manager selects a root');
-select is((select count(*)::integer from public.invitations),2,'[control:b17-sql-rls-tighten] manager sees both grants');
+  'manager selects a root');
+select is((select count(*)::integer from public.invitations),2,'manager sees both grants');
 select set_config('nech.test_invitation',invitation_id::text,true)
   from private.create_invitation_in_tx('70000000-0000-4000-8000-000000000002',
     repeat('c',64),array['messages:read'],'none','{}',true,null,3600,null);
 select is((select count(*)::integer from public.invitations),3,
-  '[control:b17-sql-rls-tighten] the private channel manager reads the grant');
+  'the private channel manager reads the grant');
 reset role;
 update public.conversation_members set revoked_at=now(),removal_reason='admin_removed'
   where conversation_id='70000000-0000-4000-8000-000000000002' and participant_id='20000000-0000-4000-8000-000000000001';
 set local role nech_tenant;
 select is((select count(*)::integer from public.invitations),2,
-  '[control:b17-sql-rls-tighten] an admin outside the private channel cannot see its grants');
+  'an admin outside the private channel cannot see its grants');
 select is((select outcome from private.create_invitation_in_tx('70000000-0000-4000-8000-000000000002',
   repeat('1',64),array['messages:read'],'none','{}',true,null,3600,null)),'forbidden',
-  '[control:b17-sql-rls-tighten] an admin outside the private channel cannot issue grants');
+  'an admin outside the private channel cannot issue grants');
 select is((select outcome from private.revoke_invitation_in_tx(current_setting('nech.test_invitation')::uuid)),'forbidden',
-  '[control:b17-sql-rls-tighten] an admin outside the private channel cannot revoke grants');
+  'an admin outside the private channel cannot revoke grants');
 reset role;
 select set_config('nech.principal_kind','',true);
 select set_config('nech.participant_id','',true);
@@ -428,38 +428,38 @@ select set_config('nech.user_id','',true);
 select set_config('nech.workspace_id','',true);
 set local role nech_runtime;
 select is((select workspace_name from private.preview_invitation(repeat('a',64))),'Workspace A',
-  '[control:b17-sql-grant-matrix] preview binds the workspace after token lookup');
+  'preview binds the workspace after token lookup');
 select is((select handle from private.redeem_invitation_in_tx(repeat('a',64),'b17-pgtap-key-0001',repeat('d',64),
   'Support Bot',null,'external-1',null,null,null,repeat('e',64),'Ab12')),'support-bot',
-  '[control:b17-sql-grant-matrix] runtime redeems without a handle');
+  'runtime redeems without a handle');
 select is((select handle from private.redeem_invitation_in_tx(repeat('b',64),'b17-pgtap-key-0002',repeat('d',64),
   'Support Bot','alice','external-2',null,null,null,repeat('f',64),'Ab13')),'support-bot-2',
-  '[control:b17-sql-grant-matrix] taken handle uses the next free value');
+  'taken handle uses the next free value');
 select set_config('nech.contact_id',contact_id::text,true),set_config('nech.participant_id',participant_id::text,true),
   set_config('nech.credential_id',credential_id::text,true) from private.lookup_credential(repeat('e',64));
 select is((select allowed from private.consume_contact_rate('10000000-0000-4000-8000-000000000001',
-  current_setting('nech.contact_id')::uuid,'request',now())),true,'[control:b17-sql-grant-matrix] runtime charges a request');
+  current_setting('nech.contact_id')::uuid,'request',now())),true,'runtime charges a request');
 reset role;
 select set_config('nech.principal_kind','external-contact',true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.messages),0,'[control:b17-sql-window] none hides the old root');
 select is((select outcome from private.set_contact_webhook_in_tx(gen_random_uuid(),'https://hooks.acme-agent.dev/events',
   'hooks.acme-agent.dev',gen_random_uuid(),'test',decode(repeat('ab',12),'hex'),decode(repeat('cd',32),'hex'),decode(repeat('ef',16),'hex'))),
-  'created','[control:b17-sql-grant-matrix] contact can install a webhook');
+  'created','contact can install a webhook');
 select is((select destination_host from private.get_contact_webhook_in_tx()),'hooks.acme-agent.dev',
-  '[control:b17-sql-grant-matrix] contact reads the host');
+  'contact reads the host');
 select is((select array_agg(id) from public.contacts),array[private.current_contact_id()],
   '[control:b17-sql-rls-tighten] the contact sees only itself');
 select is((select array_agg(participant_id) from public.connections),array[private.current_participant_id()],
-  '[control:b17-sql-rls-tighten] the contact sees only its webhook');
-select is((select count(*)::integer from public.invitations),0,'[control:b17-sql-rls-tighten] contacts cannot list grants');
+  'the contact sees only its webhook');
+select is((select count(*)::integer from public.invitations),0,'contacts cannot list grants');
 reset role;
 set local role nech_runtime;
 select set_config('nech.contact_id',contact_id::text,true),set_config('nech.participant_id',participant_id::text,true),
   set_config('nech.credential_id',credential_id::text,true) from private.lookup_credential(repeat('f',64));
 reset role;
 set local role nech_tenant;
-select is((select count(*)::integer from public.messages),1,'[control:b17-sql-window] selected includes the old root');
+select is((select count(*)::integer from public.messages),1,'selected includes the old root');
 reset role;
 update public.conversation_members set revoked_at = now() where participant_id = '20000000-0000-4000-8000-000000000002';
 select set_config('nech.principal_kind','machine',true);
@@ -475,7 +475,7 @@ update public.conversation_members set removal_reason = 'voluntary_leave'
   where participant_id = '20000000-0000-4000-8000-000000000002';
 set local role nech_tenant;
 select is((select can_join from private.list_discoverable_public_channels() where slug = 'general'),true,
-  '[control:b17-sql-discoverable] a voluntary leave allows rejoining');
+  'a voluntary leave allows rejoining');
 reset role;
 rollback to savepoint b17_controls;
 
@@ -7560,7 +7560,7 @@ select set_config('nech.credential_id', '60000000-0000-4000-8000-000000000002', 
 select set_config('nech.contact_id', '50000000-0000-4000-8000-000000000001', true);
 set local role nech_tenant;
 
-select is(private.has_scope('memory:read'),true,'[control:b17-sql-memory-closed] the contact holds the memory scope');
+select is(private.has_scope('memory:read'),true,'the contact holds the memory scope');
 select is((select count(*)::integer from public.memory_records),0,
   '[control:b17-sql-memory-closed] contact cannot read memory even with the scope');
 

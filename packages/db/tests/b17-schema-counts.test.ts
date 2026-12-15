@@ -43,7 +43,7 @@ import postgres from "postgres";
 import { publicSchema } from "../src/schema/workspaces";
 import { getTableConfig } from "drizzle-orm/pg-core";
 
-test("[control:b17-schema-counts] [control:b16-zero-migration] the additive migration and the live role and table inventory agree", async () => {
+test("[control:b17-schema-counts] the additive migration and the live role and table inventory agree", async () => {
   const admin = postgres(ADMIN_URL, { prepare: false });
   try {
     const [counts] = await admin`select

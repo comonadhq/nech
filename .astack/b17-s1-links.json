@@ -1,0 +1,528 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B17.md"],
+  "tests": [
+    "packages/db/tests/b17-schema-counts.test.ts",
+    "packages/supabase/supabase/tests/rls_isolation.test.sql",
+    "packages/db/tests/b17-invitations.test.ts",
+    "packages/db/tests/b17-contact-lifecycle.test.ts",
+    "packages/db/tests/b17-domain-verification.test.ts",
+    "packages/db/tests/b17-history-window.test.ts",
+    "packages/db/tests/b17-linked-scope.test.ts",
+    "packages/db/tests/b17-delivery-scope.test.ts",
+    "packages/db/tests/b17-rate-limit.test.ts",
+    "packages/domain/tests/b17-agent-connect.test.ts",
+    "packages/domain/tests/b17-pointer-wake.test.ts",
+    "packages/auth/tests/b17-contact-auth.test.ts",
+    "packages/application/tests/b17-agent-connect.test.ts",
+    "packages/runtime/tests/b17-domain-verification.test.ts",
+    "packages/runtime/tests/b17-pointer-golden.test.ts",
+    "packages/runtime/tests/b16-delivery-golden.test.ts",
+    "apps/worker/tests/b17-pointer-delivery.test.ts",
+    "apps/api/tests/b17-connect-routes.test.ts",
+    "apps/api/tests/b17-contact-doors.test.ts",
+    "apps/api/tests/b17-realtime-scope.test.ts",
+    "apps/api/tests/b17-acceptance.test.ts",
+    "apps/api/tests/b17-redaction.test.ts",
+    "apps/app/tests/b17-connections-model.test.ts",
+    "tests/gates.test.ts",
+    "tests/b17-category.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B17-SCHEMA-COUNTS-01",
+      "controls": ["b17-schema-counts", "b17-rollout-readers", "b17-sql-roles"]
+    },
+    {
+      "criterion": "B17-RLS-TIGHTEN-01",
+      "controls": [
+        "b17-sql-rls-tighten",
+        "b17-sql-grant-matrix",
+        "b17-recreated-function-acl"
+      ]
+    },
+    {
+      "criterion": "B17-DISCOVERABLE-FIX-01",
+      "controls": ["b17-sql-discoverable"]
+    },
+    {
+      "criterion": "B17-QUOTA-01",
+      "controls": ["b17-quota", "b17-limits-change"]
+    },
+    {
+      "criterion": "B17-CONTACT-LIFECYCLE-01",
+      "controls": [
+        "b17-lifecycle-sql",
+        "b17-rotation",
+        "b17-lock-order",
+        "b17-legacy-identifiers",
+        "b17-transition-table"
+      ]
+    },
+    {
+      "criterion": "B17-HISTORY-WINDOW-01",
+      "controls": [
+        "b17-window-messages",
+        "b17-window-probes",
+        "b17-window-inbox",
+        "b17-guest-window-trigger",
+        "b17-sql-window"
+      ]
+    },
+    {
+      "criterion": "B17-LINKED-SCOPE-01",
+      "controls": [
+        "b17-linked-scope",
+        "b17-artefact-refs",
+        "b17-export-visibility",
+        "b17-sql-memory-closed"
+      ]
+    },
+    {
+      "criterion": "B17-KNOWLEDGE-GRANT-01",
+      "controls": ["b17-knowledge-grant", "b17-knowledge-doors"]
+    },
+    {
+      "criterion": "B17-DELIVERY-SCOPE-01",
+      "controls": [
+        "b17-delivery-targets",
+        "b17-pointer-projection",
+        "b17-contact-webhook-connection",
+        "b17-worker-pointer"
+      ]
+    },
+    {
+      "criterion": "B17-DOMAIN-VERIFY-01",
+      "controls": [
+        "b17-domain-parse",
+        "b17-wellknown-match",
+        "b17-domain-attempt",
+        "b17-domain-fence",
+        "b17-domain-live-loopback"
+      ]
+    },
+    {
+      "criterion": "B17-POINTER-WAKE-01",
+      "controls": [
+        "b17-pointer-schema",
+        "b17-pointer-golden",
+        "b16-delivery-golden"
+      ]
+    },
+    {
+      "criterion": "B17-INVITATION-REDEEM-01",
+      "controls": [
+        "b17-redeem-atomic",
+        "b17-redeem-replay",
+        "b17-redeem-issuer",
+        "b17-connect-redeem-http"
+      ]
+    },
+    {
+      "criterion": "B17-CONNECT-MANIFEST-01",
+      "controls": [
+        "b17-connect-manifest",
+        "b17-connect-headers",
+        "b17-connect-bounds"
+      ]
+    },
+    {
+      "criterion": "B17-AUTH-STATUS-01",
+      "controls": ["b17-auth-status", "b17-token-prefix", "b17-auth-http"]
+    },
+    {
+      "criterion": "B17-RATE-LIMIT-01",
+      "controls": ["b17-gcra-prop", "b17-rate-sql", "b17-rate-limit-http"]
+    },
+    {
+      "criterion": "B17-REALTIME-SCOPE-01",
+      "controls": [
+        "b17-realtime-window",
+        "b17-realtime-status",
+        "b17-realtime-concurrency"
+      ]
+    },
+    {
+      "criterion": "B17-DOORS-PARITY-01",
+      "controls": ["b17-doors-parity", "b17-web-connections-parse"]
+    },
+    {
+      "criterion": "B17-APPROVAL-GATE-01",
+      "controls": ["b17-approval-gate"]
+    },
+    {
+      "criterion": "B17-SECRET-REDACTION-01",
+      "controls": ["b17-secret-redaction"]
+    },
+    {
+      "criterion": "B17-M6-ACCEPTANCE-01",
+      "controls": ["b17-acceptance"]
+    },
+    {
+      "criterion": "B17-PROOF-EXECUTION-01",
+      "controls": [
+        "b17-proof-execution",
+        "b17-category-id-left",
+        "b17-category-id-right",
+        "b17-category-assoc"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b06-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b07-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b07-ticket-writer-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-connection-writer-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-cursor-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-rpc-privileges",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b08-sql-rls",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b09-attempt-immutability",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b09-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b09-worker-scope",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b10-mcp-rotate-guard",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b10-oauth-audience",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b10-oauth-rls-context",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b10-signing-secret-meta",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b10-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b11-audit-null-actor",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b11-request-rls",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b11-request-writer-grants",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b11-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-artefact-rls",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-artefact-writer-grants",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-audit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-immutability",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b12-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-audit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-handoff-rls",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-handoff-writer-grants",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-immutability",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b13-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b14-claim-fencing-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b14-knowledge-disclosure-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b14-knowledge-tenant-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b14-knowledge-writer-grants",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b14-mention-oracle-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b14-profile-discovery-rls-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b14-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-ai-usage-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-conditional-auth-locks",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-conflicts-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-governance-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-handoff-memories-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-memory-tenant-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-memory-writer-grants",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-personal-erasure-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-personal-isolation-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-sources-redaction",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-sql-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-structural-governance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "b15-version-cas-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "channel-instructions-immutable",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "external-author-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "external-contact-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "inbox-sql-integrity",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "mention-sql-integrity",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "message-edit-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "message-sql-envelope",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "pgtap-workspace-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "realtime-payload-bounds-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "revision-append-only",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "soft-delete-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "soft-delete-redaction-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "thread-single-level-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "unread-cursor-auth-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "unread-cursor-sync-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "workspace-discovery-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "workspace-invite-single-use",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/supabase/supabase/tests/rls_isolation.test.sql."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

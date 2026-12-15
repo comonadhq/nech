@@ -114,7 +114,7 @@ test("[control:b17-domain-fence] begin and complete bracket one fetch, with no s
   }
 });
 
-test("[control:b17-domain-fence] failed begin, domain edits and another contact cannot verify the claim", async () => {
+test("failed begin, domain edits and another contact cannot verify the claim", async () => {
   const parsed = parseContactId("11111111-1111-4111-8111-111111111111");
   if (!parsed.ok) throw new Error(parsed.error);
   const domain = "acme-agent.dev";
@@ -194,7 +194,7 @@ test("[control:b17-domain-fence] failed begin, domain edits and another contact 
   }
 });
 
-test("[control:b17-domain-fence] interruption during the fetch leaves the attempt pending", async () => {
+test("interruption during the fetch leaves the attempt pending", async () => {
   const parsed = parseContactId("11111111-1111-4111-8111-111111111111");
   if (!parsed.ok) throw new Error(parsed.error);
   const started = Promise.withResolvers<void>();

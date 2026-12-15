@@ -33,7 +33,7 @@ import {
   payload,
 } from "./b17-schema-counts.test";
 
-test("[control:b17-delivery-targets] admins need a destination and only the contact can replace or remove it", () =>
+test("admins need a destination and only the contact can replace or remove it", () =>
   fixture(async (f) => {
     const c = await f.joinContact();
     const h = hook();
@@ -382,7 +382,7 @@ test("[control:b17-contact-webhook-connection] connection adapters keep contact 
     }
   }));
 
-test("[control:b17-pointer-projection] internal connections load full messages by default and opt into pointer delivery", () =>
+test("internal connections load full messages by default and opt into pointer delivery", () =>
   fixture(async (f) => {
     const h = hook();
     const internal = must(

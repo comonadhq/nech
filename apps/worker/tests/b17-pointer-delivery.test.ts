@@ -97,7 +97,7 @@ for (const loss of ["unrelated", "revoked"] as const) {
   );
 }
 
-test("[control:b17-worker-pointer] two loaded pointers finish signed sends after a block while later loads, claims, redrive and authentication stop", () =>
+test("two loaded pointers finish signed sends after a block while later loads, claims, redrive and authentication stop", () =>
   fixture(async (f) => {
     const c = await f.joinContact();
     const h = hook();
