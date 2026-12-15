@@ -1,0 +1,434 @@
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:https";
+import { createSecretCipher } from "@nech/auth";
+import {
+  createConnection,
+  createRlsDb,
+  inspectIdleConnection,
+  listDueOutboxForWorker,
+  setConnectionSecret,
+} from "@nech/db";
+import { signOutboundWebhook } from "@nech/protocols";
+import {
+  createHeldWakeReleaseRuntime,
+  createWorkerRuntime,
+  deliverToStoredDestination,
+  type DeliveryEnqueueNotification,
+} from "@nech/runtime";
+import {
+  first,
+  fixture,
+  must,
+  type Fixture,
+} from "../../../packages/db/tests/b17-schema-counts.test";
+import { expect, test } from "bun:test";
+import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
+import {
+  createConfiguredHeldWakeReleaseRuntime,
+  releaseHeldWakesTask,
+  HELD_WAKE_TASK_MAX_DURATION_SECONDS,
+} from "../src/governance";
+test("the minute task boots with only a worker database and obeys the deadline", async () => {
+  expect(releaseHeldWakesTask.id).toBe("release-held-wakes");
+  expect(HELD_WAKE_TASK_MAX_DURATION_SECONDS).toBe(60);
+  let time = 0;
+  const configured = createConfiguredHeldWakeReleaseRuntime(
+    { WORKER_DATABASE_URL: WORKER_RUNTIME_URL },
+    { nowMs: () => (time += 45000) },
+  );
+  try {
+    expect(await configured.runtime.runHeldWakeRelease()).toEqual({
+      ok: true,
+      value: {
+        scanned: 0,
+        stoppedBy: "deadline",
+        released: 0,
+        dropped: 0,
+        held: 0,
+        busy: 0,
+        missing: 0,
+        failed: 0,
+      },
+    });
+  } finally {
+    await configured.close();
+  }
+});
+
+async function setup(f: Fixture) {
+  const cipher = createSecretCipher({
+    activeKeyId: "worker",
+    keys: new Map([["worker", randomBytes(32)]]),
+  });
+  const connections = [];
+  for (const deliveryPayloadMode of ["full", "pointer"] as const) {
+    const created = must(
+      await createConnection(f.db, f.human, {
+        participant: {
+          mode: "create",
+          participantKind: "agent",
+          displayName: deliveryPayloadMode + " receiver",
+        },
+        transport: "webhook",
+        provider: "chatgpt",
+        destinationHost: "hooks.acme-agent.dev",
+        destinationUrl: "https://hooks.acme-agent.dev/events",
+        deliveryPayloadMode,
+      }),
+    );
+    await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values(${f.ws},${f.conv},${created.participantId},'member')`;
+    must(
+      await setConnectionSecret(f.db, f.human, cipher, {
+        connectionId: created.connectionId,
+        purpose: "outbound_sign",
+      }),
+    );
+    connections.push(created.connectionId);
+  }
+  let version = 0;
+  async function set(rules: object) {
+    const result = await f.tenant(async (tx) =>
+      first(
+        await tx`select outcome,version from private.set_policy_in_tx('channel',${f.conv},null,null,${version},${JSON.stringify({ wakeMode: "all_messages", ...rules })}::text::jsonb)`,
+      ),
+    );
+    expect(result).toEqual({ outcome: "ok", version: ++version });
+  }
+  async function expand(outbox: string, count: number) {
+    const row = await f.worker(outbox, async (tx) =>
+      first(
+        await tx`select outcome,target_count from private.expand_outbox_in_tx(${outbox})`,
+      ),
+    );
+    expect(row).toEqual({ outcome: "expanded", target_count: count });
+  }
+  async function post(count = 0) {
+    const posted = await f.post();
+    await expand(posted.outbox, count);
+    return posted;
+  }
+  const held = async () =>
+    Array.from(
+      await f.admin`select connection_id,latest_message_id,latest_sequence::text,hold_reason,held_count from private.held_wakes where workspace_id=${f.ws} order by connection_id`,
+    );
+  const worker = createRlsDb({ connectionString: WORKER_RUNTIME_URL, max: 1 });
+  const jobs: DeliveryEnqueueNotification[] = [];
+  const runtime = createHeldWakeReleaseRuntime(worker, {
+    pageSize: 2,
+    deliveryNotifier: async (job) => {
+      if (job.workspaceId === f.ws) jobs.push(job);
+    },
+  });
+  const sweep = async () => {
+    jobs.length = 0;
+    const result = must(await runtime.runHeldWakeRelease());
+    expect(result.stoppedBy).toBe("drained");
+    expect(result.failed).toBe(0);
+    return jobs;
+  };
+  const refill = async () => {
+    await f.admin`update private.policy_buckets set tat=now()-interval '1 minute' where workspace_id=${f.ws} and bucket='wake'`;
+    await f.admin`update private.held_wakes set release_after=now()-interval '1 second' where workspace_id=${f.ws} and release_after is not null`;
+  };
+  const revoke = async () => {
+    await f.admin`update public.connections set status='revoked',revoked_at=now() where workspace_id=${f.ws}`;
+  };
+  return {
+    cipher,
+    worker,
+    connections: connections.sort(),
+    post,
+    expand,
+    set,
+    held,
+    refill,
+    sweep,
+    revoke,
+    close: async () => {
+      await runtime.dispose();
+      await worker.close();
+    },
+  };
+}
+
+test("[control:b19-held-wake] each connection coalesces out of order, rechecks targeting, and drops revoked rows", () =>
+  fixture(async (f) => {
+    const s = await setup(f);
+    try {
+      await s.set({ paused: true });
+      const older = await f.post(),
+        newer = await f.post();
+      await s.expand(newer.outbox, 0);
+      await s.expand(older.outbox, 0);
+      const expected = s.connections.map((connection_id) => ({
+        connection_id,
+        latest_message_id: newer.id,
+        latest_sequence: newer.sequence,
+        hold_reason: "paused",
+        held_count: 2,
+      }));
+      expect(await s.held()).toEqual(expected);
+      for (const wakeMode of ["manual", "mentions_and_requests"]) {
+        await s.set({ wakeMode });
+        await s.post();
+        expect(await s.sweep()).toEqual([]);
+        expect(await s.held()).toEqual(expected);
+      }
+      const now = new Date();
+      const minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+      await s.set({
+        quietWindow: {
+          startMinute: (minute + 1430) % 1440,
+          endMinute: (minute + 10) % 1440,
+        },
+      });
+      expect(await s.sweep()).toEqual([]);
+      expect(await s.held()).toEqual(
+        expected.map((row) => ({ ...row, hold_reason: "quiet" })),
+      );
+      await s.set({ wakeRatePerMinute: 1 });
+      await f.admin`insert into private.policy_buckets(workspace_id,bucket,subject_id,conversation_key,tat) select workspace_id,'wake',id,'00000000-0000-0000-0000-000000000000',now()+interval '1 minute' from public.connections where workspace_id=${f.ws}`;
+      await f.admin`update private.held_wakes set release_after=null where workspace_id=${f.ws}`;
+      expect(await s.sweep()).toEqual([]);
+      expect(await s.held()).toEqual(
+        expected.map((row) => ({ ...row, hold_reason: "rate" })),
+      );
+      await s.revoke();
+      await s.refill();
+      expect(await s.sweep()).toEqual([]);
+      expect(await s.held()).toEqual([]);
+      expect(
+        first(
+          await f.admin`select count(*)::int n from public.deliveries where workspace_id=${f.ws}`,
+        ),
+      ).toEqual({ n: 0 });
+    } finally {
+      await s.close();
+    }
+  }));
+
+async function receiver() {
+  const pem = Bun.spawnSync(
+    [
+      "openssl",
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost",
+      "-keyout",
+      "/dev/stdout",
+      "-out",
+      "/dev/stdout",
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  if (pem.exitCode !== 0) throw Error(pem.stderr.toString());
+  const text = pem.stdout.toString();
+  const cert = text.slice(text.indexOf("-----BEGIN CERTIFICATE"));
+  const bodies: unknown[] = [];
+  const server = createServer({ key: text, cert }, (req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+      res.writeHead(200);
+      res.end();
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw Error("no receiver port");
+  return {
+    cert,
+    bodies,
+    url: "https://localhost:" + addr.port + "/events",
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test("[control:b19-held-release] 300 seeded actions preserve the latest held message and deliver one frozen pointer per connection", () =>
+  fixture(async (f) => {
+    const sink = await receiver();
+    const s = await setup(f);
+    const delivery = createWorkerRuntime(s.worker, {
+      cipher: s.cipher,
+      sign: signOutboundWebhook,
+      deliver: (_url, req, options) =>
+        deliverToStoredDestination(sink.url, req, {
+          ...options,
+          ca: sink.cert,
+          allowLoopback: true,
+          lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+        }),
+    });
+    try {
+      let seed = 1919;
+      const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed >>> 28;
+      };
+      let latest: Awaited<ReturnType<typeof s.post>> | undefined;
+      let count = 0,
+        releases = 0;
+      let mode: "paused" | "manual" | "targeted" | "resume" = "paused";
+      const verify = async () => {
+        const rows = await s.held();
+        if (latest === undefined) {
+          expect(rows).toEqual([]);
+          return;
+        }
+        expect(rows).toEqual(
+          s.connections.map((connection_id) => ({
+            connection_id,
+            latest_message_id: latest?.id,
+            latest_sequence: latest?.sequence,
+            hold_reason: "paused",
+            held_count: count,
+          })),
+        );
+      };
+      const initial = [
+        "pause",
+        "post",
+        "targeted",
+        "sweep",
+        "manual",
+        "post",
+        "sweep",
+        "refill",
+        "resume",
+        "sweep",
+      ] as const;
+      const actions = [
+        "pause",
+        "pause",
+        "post",
+        "post",
+        "post",
+        "targeted",
+        "manual",
+        "refill",
+        "resume",
+        "resume",
+        "sweep",
+        "sweep",
+        "sweep",
+        "post",
+        "pause",
+        "resume",
+      ] as const;
+      for (let step = 0; step < 300; step++) {
+        const action =
+          step < initial.length
+            ? initial[step]
+            : step === 298
+              ? "resume"
+              : step === 299
+                ? "sweep"
+                : actions[random()];
+        if (action === undefined) throw Error("invalid action");
+        switch (action) {
+          case "pause":
+            mode = "paused";
+            await s.set({ paused: true });
+            break;
+          case "targeted":
+            mode = "targeted";
+            await s.set({ wakeMode: "mentions_and_requests" });
+            break;
+          case "manual":
+            mode = "manual";
+            await s.set({ wakeMode: "manual" });
+            break;
+          case "resume":
+            mode = "resume";
+            await s.set({});
+            break;
+          case "refill":
+            await s.refill();
+            break;
+          case "post": {
+            const direct = mode === "resume" && latest === undefined;
+            const posted = await s.post(direct ? 2 : 0);
+            if (!direct && (mode === "paused" || mode === "resume")) {
+              latest = posted;
+              count++;
+            }
+            break;
+          }
+          case "sweep": {
+            const jobs = await s.sweep();
+            if (mode !== "resume" || latest === undefined) {
+              expect(jobs).toHaveLength(0);
+              break;
+            }
+            expect(jobs).toHaveLength(2);
+            const connections: string[] = [];
+            for (const job of jobs) {
+              expect(job.idempotencyKey).toBe("outbox:" + job.outboxId);
+              const row = first(
+                await f.admin<
+                  {
+                    connection_id: string;
+                    delivery_id: string;
+                    posted_at: Date;
+                  }[]
+                >`select d.connection_id,d.id delivery_id,m.posted_at from public.deliveries d join public.messages m on m.id=d.message_id where d.outbox_id=${job.outboxId} and d.next_attempt_at<=now()`,
+              );
+              connections.push(row.connection_id);
+              await f.admin`update public.deliveries set next_attempt_at='2000-01-01' where outbox_id=${job.outboxId}`;
+              expect(
+                must(await listDueOutboxForWorker(s.worker, 500)),
+              ).toContainEqual({ workspaceId: f.ws, outboxId: job.outboxId });
+              const result = must(
+                await delivery.runDeliveryJob({
+                  workspaceId: f.ws,
+                  outboxId: job.outboxId,
+                }),
+              );
+              expect(result.sent).toBe(1);
+              expect(sink.bodies.shift()).toEqual({
+                event: "message.appended",
+                workspaceId: f.ws,
+                conversationId: f.conv,
+                deliveryId: row.delivery_id,
+                messageId: latest.id,
+                sequence: latest.sequence,
+                threadRootMessageId: null,
+                postedAt: row.posted_at.toISOString(),
+              });
+            }
+            expect(connections.sort()).toEqual(s.connections);
+            releases++;
+            latest = undefined;
+            count = 0;
+            break;
+          }
+          default: {
+            const unhandled: never = action;
+            return unhandled;
+          }
+        }
+        await verify();
+      }
+      expect(releases).toBeGreaterThan(1);
+      expect(sink.bodies).toEqual([]);
+      const idle = must(await inspectIdleConnection(s.worker));
+      expect(Object.keys(idle.claims)).toHaveLength(14);
+      expect(Object.values(idle.claims)).toEqual(Array(14).fill(null));
+    } finally {
+      await delivery.dispose();
+      await s.close();
+      await sink.close();
+    }
+  }));
