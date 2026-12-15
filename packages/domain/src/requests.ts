@@ -1,3 +1,4 @@
+import type { PolicyBudgetExceeded } from "./governance";
 import {
   parseConversationId,
   parseIdempotencyKey,
@@ -681,6 +682,7 @@ export type RequestOperationFailure =
   | RequestExpired
   | ClaimLeaseStale
   | ClaimCapabilityMissing
+  | PolicyBudgetExceeded
   | IdempotencyConflict
   | Conflict
   | OutputEncodingFailure

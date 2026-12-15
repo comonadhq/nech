@@ -1,3 +1,4 @@
+import type { PolicyBudgetExceeded } from "./governance";
 import {
   parseConversationId,
   parseIdempotencyKey,
@@ -304,6 +305,7 @@ export type KnowledgeOperationFailure =
   | KnowledgeRequestUnavailable
   | KnowledgeRequestExpired
   | InvalidTransition
+  | PolicyBudgetExceeded
   | IdempotencyConflict
   | Conflict
   | OutputEncodingFailure

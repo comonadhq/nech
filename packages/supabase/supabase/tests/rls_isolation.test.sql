@@ -1,6 +1,6 @@
 begin;
 
-select plan(633);
+select plan(734);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  45,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 45 tables enable and force RLS'
+  51,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 51 tables enable and force RLS'
 );
 
 select is(
@@ -32,13 +32,13 @@ select is(
   (
     select count(*)::integer
     from pg_roles
-    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer')
+    where rolname in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer')
       and rolsuper = false
       and rolbypassrls = false
       and rolinherit = false
   ),
-  19,
-  'all 19 restricted roles lack superuser, bypassrls, and inherit'
+  20,
+  'all 20 restricted roles lack superuser, bypassrls, and inherit'
 );
 
 select is(
@@ -136,7 +136,7 @@ select is(
     select count(*)::integer
     from pg_tables
     where schemaname in ('public', 'private')
-      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer')
+      and tableowner in ('nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer')
   ),
   0,
   'restricted roles own zero tables'
@@ -149,7 +149,7 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private'
       and p.prosecdef = true
-      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer')
+      and pg_get_userbyid(p.proowner) not in ('nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_ticket_writer', 'nech_connection_writer', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer')
   ),
   0,
   'every private SECURITY DEFINER function is owned by an allowed nech writer/helper role'
@@ -194,7 +194,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'public'
       and table_name = 'audit_events'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_delivery_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer')
   ),
   0,
   'ordinary and runtime roles hold zero privileges on audit_events'
@@ -337,8 +337,8 @@ select is((select count(*)::integer from pg_proc p
 select is((select p.proacl::text from pg_proc p
    where p.oid = 'private.lock_active_guest_contact(uuid,uuid)'::regprocedure
      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
-  '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
-  'only the tenant and the owner execute lock_active_guest_contact');
+  '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer,nech_governance_writer=X/nech_connect_writer}',
+  'only the tenant, governance writer and owner execute lock_active_guest_contact');
 select is((select p.proacl::text from pg_proc p
    where p.oid = 'private.contact_history_mode(uuid,uuid)'::regprocedure
      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
@@ -1800,7 +1800,7 @@ select is(
     from information_schema.role_table_grants
     where table_schema = 'private'
       and table_name = 'stream_tickets'
-      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer')
+      and grantee in ('anon', 'authenticated', 'nech_runtime', 'nech_worker_runtime', 'nech_tenant', 'nech_worker', 'nech_audit_reader', 'nech_auth_helper', 'nech_audit_writer', 'nech_bootstrap_writer', 'nech_message_writer', 'nech_oauth_writer', 'nech_request_writer', 'nech_artefact_writer', 'nech_handoff_writer', 'nech_knowledge_writer', 'nech_memory_writer', 'nech_connect_writer', 'nech_governance_writer')
   ),
   0,
   '[control:b07-ticket-writer-sql] only nech_ticket_writer holds privileges on private.stream_tickets'
@@ -2313,6 +2313,7 @@ select is(
         ('public', 'outbox_events'),
         ('public', 'deliveries'),
         ('private', 'delivery_attempts'),
+        ('private', 'held_wakes'),
         ('public', 'connections'),
         ('public', 'participants'),
         ('public', 'conversation_members'),
@@ -2323,7 +2324,7 @@ select is(
       )
   ),
   0,
-  'nech_delivery_writer holds zero privileges outside its 10 scoped tables'
+  'nech_delivery_writer holds zero privileges outside its 11 scoped tables'
 );
 
 select is(
@@ -3684,17 +3685,17 @@ select is(
   (
     select
       outcome = 'ok'
-      and cardinality(scopes) = 14
+      and cardinality(scopes) = 16
     from private.register_oauth_client(
-      'pgTAP 10-Scope Client',
+      'pgTAP 16-Scope Client',
       array['http://127.0.0.1:8787/cb10'],
       array['authorization_code', 'refresh_token'],
       array['code'],
-      array['messages:send', 'messages:read', 'channels:write', 'conversations:write', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write']
+      array['messages:send', 'messages:read', 'channels:write', 'conversations:write', 'requests:read', 'requests:write', 'artefacts:read', 'artefacts:write', 'handoffs:read', 'handoffs:write', 'knowledge:read', 'knowledge:write', 'memory:read', 'memory:write', 'approvals:read', 'approvals:write']
     )
   ),
   true,
-  'private.participant_scopes() exposes all 14 M4+M5 scopes and allows 14-scope OAuth client registration'
+  'private.participant_scopes() allows 16-scope OAuth client registration'
 );
 reset role;
 
@@ -3774,7 +3775,7 @@ select throws_ok(
   $$insert into private.oauth_authorization_codes (code_hash, client_id, workspace_id, connection_id, approved_by_participant_id, redirect_uri, resource, code_challenge, scopes, expires_at)
     values (
       repeat('b', 64),
-      (select id from private.oauth_clients where client_name = 'pgTAP 10-Scope Client' limit 1),
+      (select id from private.oauth_clients where client_name = 'pgTAP 16-Scope Client' limit 1),
       '10000000-0000-4000-8000-000000000001',
       '40000000-0000-4000-8000-000000000001',
       '20000000-0000-4000-8000-000000000001',
@@ -3794,7 +3795,7 @@ select throws_ok(
     values (
       repeat('c', 64),
       gen_random_uuid(),
-      (select id from private.oauth_clients where client_name = 'pgTAP 10-Scope Client' limit 1),
+      (select id from private.oauth_clients where client_name = 'pgTAP 16-Scope Client' limit 1),
       '10000000-0000-4000-8000-000000000001',
       '40000000-0000-4000-8000-000000000001',
       '60000000-0000-4000-8000-000000000001',
@@ -7800,6 +7801,179 @@ select is(
   9,
   'all 4 B15 write/lock RPCs are volatile and all 5 read-only RPCs/helpers are stable'
 );
+
+reset role;
+grant usage on schema extensions to nech_governance_writer;
+select is((select count(distinct proowner)::integer from pg_proc where pronamespace = 'private'::regnamespace and prosecdef),15,
+  'exactly 15 roles own private definer functions');
+select ok((select not rolcanlogin and not rolcreatedb and not rolcreaterole
+  and not pg_has_role('nech_runtime',oid,'member') and not pg_has_role('nech_worker_runtime',oid,'member')
+  from pg_roles where rolname='nech_governance_writer'),'governance writer has no login, creation rights or runtime membership');
+select is(has_any_column_privilege('nech_governance_writer','private.credentials','SELECT, INSERT, UPDATE, REFERENCES'),false,
+  'the governance writer cannot read or change credential columns');
+select is(has_function_privilege('nech_tenant','private.enforce_send_policy(uuid,uuid,uuid,uuid,text,uuid,uuid,uuid,timestamptz)','execute'),false,
+  'tenants cannot charge a workflow directly');
+select is(has_function_privilege('nech_worker','private.decide_approval_in_tx(uuid,text,text,text)','execute'),false,
+  'workers cannot decide approvals');
+
+select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = expected.definer
+    and p.proconfig = array['search_path=""']
+    and p.proacl::text = (select array_agg(format('%s=X/%s',r,expected.owner_name))::text from unnest(expected.roles) r),
+    'exact owner, execution rights and search path for ' || expected.signature::text)
+  from (values
+    ('private.current_approval_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_governance_writer}'::text[]),
+    ('private.current_held_wake_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_delivery_writer}'::text[]),
+    ('private.guard_message_update()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
+    ('private.participant_scopes()'::regprocedure, 'postgres', false, '{postgres,nech_oauth_writer,nech_connection_writer,nech_request_writer,nech_governance_writer}'::text[]),
+    ('private.contact_scopes()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_audit_writer,nech_bootstrap_writer,nech_message_writer,nech_ticket_writer,nech_connection_writer,nech_delivery_writer,nech_oauth_writer,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_memory_writer,nech_connect_writer,nech_governance_writer}'::text[]),
+    ('private.create_invitation_in_tx(uuid, text, text[], text, uuid[], boolean, integer, integer, text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_tenant}'::text[]),
+    ('private.guard_approval_update()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
+    ('private.approval_decisions_prevent_mutation()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
+    ('private.record_governance_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
+    ('private.notify_realtime_governance_row()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
+    ('private.is_approval_in_member_window(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_connect_writer,nech_tenant}'::text[]),
+    ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.principal_can_read_message_approval(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_message_writer,nech_request_writer}'::text[]),
+    ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer}'::text[]),
+    ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
+    ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer}'::text[]),
+    ('private.is_message_visible_to_principal(uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_auth_helper,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
+    ('private.contact_can_receive_wake(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_delivery_writer,nech_governance_writer}'::text[]),
+    ('private.collect_chain_request_ids(uuid, uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer}'::text[]),
+    ('private.resolve_effective_policy(uuid, uuid, uuid, uuid[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer}'::text[]),
+    ('private.in_quiet_window(integer, integer, timestamptz)'::regprocedure, 'nech_governance_writer', false, '{nech_governance_writer,nech_delivery_writer}'::text[]),
+    ('private.message_wakes_participant(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_delivery_writer}'::text[]),
+    ('private.consume_policy_bucket(uuid, text, uuid, uuid, integer, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer}'::text[]),
+    ('private.enforce_send_policy(uuid, uuid, uuid, uuid, text, uuid, uuid, uuid, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
+    ('private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
+    ('private.append_message_core_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer}'::text[]),
+    ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.create_request_in_tx(uuid, uuid, text, text, jsonb, boolean, integer, uuid, uuid, text, boolean, text[])'::regprocedure, 'nech_request_writer', true, '{nech_request_writer,nech_tenant}'::text[]),
+    ('private.lock_governance_principal(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer}'::text[]),
+    ('private.set_policy_in_tx(text, uuid, uuid, uuid, integer, jsonb)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.list_policies_in_tx(text, uuid, uuid, integer)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.get_effective_policy_in_tx(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.wake_gate(uuid, uuid, boolean, jsonb, integer, timestamptz)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer}'::text[]),
+    ('private.expand_outbox_in_tx(uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker}'::text[]),
+    ('private.load_delivery_payload_in_tx(uuid, bigint)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker}'::text[]),
+    ('private.release_held_wake(uuid, boolean)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer}'::text[]),
+    ('private.release_held_wake_in_tx(uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker}'::text[]),
+    ('private.release_held_wake_admin_in_tx(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_tenant}'::text[]),
+    ('private.list_held_wakes_in_tx(uuid, uuid, integer)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_tenant}'::text[]),
+    ('private.request_approval_in_tx(uuid, uuid, text, jsonb, text, text, text, text, uuid, text, uuid, uuid, integer)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.decide_approval_in_tx(uuid, text, text, text)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.consume_approval_in_tx(uuid, text, text, uuid, text, text)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.cancel_approval_in_tx(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.expire_approval_in_tx(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_worker}'::text[]),
+    ('private.list_due_approvals_for_worker(timestamptz, uuid, integer)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_worker_runtime}'::text[]),
+    ('private.lookup_approval_for_worker(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_worker_runtime}'::text[]),
+    ('private.list_due_held_wakes_for_worker(timestamptz, uuid, integer)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[]),
+    ('private.lookup_held_wake_for_worker(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[])
+  ) expected(signature,owner_name,definer,roles) join pg_proc p on p.oid = expected.signature;
+
+select ok(c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid),
+  'forced row security on ' || c.oid::regclass::text)
+  from pg_class c where c.oid in ('public.policies'::regclass,'public.approvals'::regclass,'public.approval_decisions'::regclass,
+    'private.held_wakes'::regclass,'private.workflow_budgets'::regclass,'private.policy_buckets'::regclass);
+
+select set_config('nech.workspace_id','10000000-0000-4000-8000-000000000001',true);
+select set_config('nech.participant_id','20000000-0000-4000-8000-000000000001',true);
+select set_config('nech.principal_kind','human',true);
+select set_config('nech.user_id','30000000-0000-4000-8000-000000000001',true);
+select set_config('nech.credential_id','',true);
+select set_config('nech.connection_id','',true);
+select set_config('nech.contact_id','',true);
+
+set local role nech_governance_writer;
+select is((select count(*)::integer from (select workspace_id from public.conversations limit 1 for share) locked),1,
+  'the governance writer can lock a conversations row');
+select throws_ok($$update public.conversations set updated_at=now()$$,'42501',null,'the governance writer cannot update conversations');
+select is((select count(*)::integer from (select workspace_id from public.conversation_members limit 1 for share) locked),1,
+  'the governance writer can lock a conversation_members row');
+select throws_ok($$update public.conversation_members set updated_at=now()$$,'42501',null,'the governance writer cannot update conversation_members');
+select is((select count(*)::integer from (select workspace_id from public.requests limit 1 for share) locked),1,
+  'the governance writer can lock a requests row');
+select throws_ok($$update public.requests set updated_at=now()$$,'42501',null,'the governance writer cannot update requests');
+select is((select count(*)::integer from (select workspace_id from public.artefacts limit 1 for share) locked),1,
+  'the governance writer can lock a artefacts row');
+select throws_ok($$update public.artefacts set updated_at=now()$$,'42501',null,'the governance writer cannot update artefacts');
+select is((select count(*)::integer from (select workspace_id from public.artefact_versions limit 1 for share) locked),1,
+  'the governance writer can lock a artefact_versions row');
+select throws_ok($$update public.artefact_versions set updated_at=now()$$,'42501',null,'the governance writer cannot update artefact_versions');
+select is((select count(*)::integer from (select workspace_id from public.handoffs limit 1 for share) locked),1,
+  'the governance writer can lock a handoffs row');
+select throws_ok($$update public.handoffs set updated_at=now()$$,'42501',null,'the governance writer cannot update handoffs');
+select is((select count(*)::integer from (select workspace_id from public.participants limit 1 for share) locked),1,
+  'the governance writer can lock a participants row');
+select throws_ok($$update public.participants set updated_at=now()$$,'42501',null,'the governance writer cannot update participants');
+select is((select count(*)::integer from (select workspace_id from public.connections limit 1 for share) locked),1,
+  'the governance writer can lock a connections row');
+select throws_ok($$update public.connections set updated_at=now()$$,'42501',null,'the governance writer cannot update connections');
+select is((select count(*)::integer from (select workspace_id from public.contacts limit 1 for share) locked),1,
+  'the governance writer can lock a contacts row');
+select throws_ok($$update public.contacts set updated_at=now()$$,'42501',null,'the governance writer cannot update contacts');
+reset role;
+set local role nech_delivery_writer;
+select is((select count(*)::integer from (select id from public.connections limit 1 for share) locked),1,'delivery can lock connections');
+select throws_ok($$update public.connections set updated_at=now()$$,'42501',null,'delivery cannot update connections');
+reset role;
+
+set local role nech_tenant;
+select throws_ok($$select * from private.held_wakes$$,'42501',null,'tenants cannot read held wakes');
+select throws_ok($$select * from private.workflow_budgets$$,'42501',null,'tenants cannot read budgets');
+select throws_ok($$select * from private.policy_buckets$$,'42501',null,'tenants cannot read buckets');
+select is((select outcome from private.set_policy_in_tx('workspace',null,null,null,0,'{"maxHopDepth":2}')),'ok','the owner sets a policy');
+select is((select outcome from private.request_approval_in_tx('70000000-0000-4000-8000-00000000b151',
+  '20000000-0000-4000-8000-00000000b151','publish','{}',repeat('a',64),'Review','Publish','b19-approval')),'ok','Alice requests approval');
+select set_config('nech.participant_id','20000000-0000-4000-8000-00000000b151',true);
+select set_config('nech.user_id','30000000-0000-4000-8000-00000000b151',true);
+select is((select outcome from private.decide_approval_in_tx((select id from public.approvals),'approve',null,'b19-decision')),
+  'ok','the required human decides');
+select is((select count(*)::integer from public.policies),1,'members read their workspace policy');
+select is((select count(*)::integer from public.approvals),1,'members read their approval');
+select is((select count(*)::integer from public.approval_decisions),1,'members read their decision');
+select set_config('nech.workspace_id','10000000-0000-4000-8000-000000000002',true);
+select set_config('nech.participant_id','20000000-0000-4000-8000-000000000004',true);
+select set_config('nech.user_id','30000000-0000-4000-8000-000000000002',true);
+select is((select count(*)::integer from public.policies),0,'Bob cannot read another workspace policy');
+select is((select count(*)::integer from public.approvals),0,'Bob cannot read another workspace approval');
+select is((select count(*)::integer from public.approval_decisions),0,'Bob cannot read another workspace decision');
+reset role;
+select throws_ok($$update public.approval_decisions set note='forged'$$,'42501',null,'decisions reject changes');
+select throws_ok($$delete from public.approval_decisions$$,'42501',null,'decisions reject deletes');
+select throws_ok($$update public.approvals set action='forged'$$,'42501',null,'approval binding is immutable');
+
+insert into private.workflow_budgets(workspace_id,correlation_key,automatic_count)
+  values('10000000-0000-4000-8000-000000000001','90000000-0000-4000-8000-00000000b190',1);
+insert into private.policy_buckets(workspace_id,bucket,subject_id,conversation_key,tat)
+  values('10000000-0000-4000-8000-000000000001','burst','90000000-0000-4000-8000-00000000b190',
+    '70000000-0000-4000-8000-00000000b151',now());
+insert into private.held_wakes(id,workspace_id,connection_id,conversation_id,latest_message_id,latest_sequence,
+    held_count,hold_reason,first_held_at,last_held_at)
+  select '90000000-0000-4000-8000-00000000b190',m.workspace_id,c.id,m.conversation_id,m.id,m.sequence,1,'paused',now(),now()
+    from public.messages m join public.connections c on c.workspace_id=m.workspace_id
+   where m.workspace_id='10000000-0000-4000-8000-000000000001' and m.kind='approval_request' limit 1;
+
+set local role nech_governance_writer;
+select is((select count(*)::int from private.workflow_budgets where correlation_key='90000000-0000-4000-8000-00000000b190'),0,
+  'a writer cannot read a budget in another workspace');
+select is((select count(*)::int from private.policy_buckets where subject_id='90000000-0000-4000-8000-00000000b190'),0,
+  'a writer cannot read a bucket in another workspace');
+reset role;
+set local role nech_delivery_writer;
+select is((select count(*)::int from private.held_wakes where id='90000000-0000-4000-8000-00000000b190'),0,
+  'a writer cannot read a held wake in another workspace');
+select set_config('nech.workspace_id','10000000-0000-4000-8000-000000000001',true);
+select is((select count(*)::int from private.held_wakes where id='90000000-0000-4000-8000-00000000b190'),1,
+  'a writer can read a held wake in its workspace');
+reset role;
+set local role nech_governance_writer;
+select is((select count(*)::int from private.workflow_budgets where correlation_key='90000000-0000-4000-8000-00000000b190'),1,
+  'a writer can read a budget in its workspace');
+select is((select count(*)::int from private.policy_buckets where subject_id='90000000-0000-4000-8000-00000000b190'),1,
+  'a writer can read a bucket in its workspace');
+reset role;
 
 select * from finish();
 

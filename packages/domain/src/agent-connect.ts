@@ -15,6 +15,8 @@ export const CONTACT_SCOPES = [
   "handoffs:write",
   "knowledge:read",
   "knowledge:write",
+  "approvals:read",
+  "approvals:write",
 ] as const;
 export const ContactScopeSchema = Schema.Literals([...CONTACT_SCOPES]);
 export const HistoryModeSchema = Schema.Literals([

@@ -1,3 +1,22 @@
+import type { DeliveryNotifier } from "./runtime";
+import {
+  releaseDueHeldWakes,
+  sweepExpiredApprovals,
+  type ApprovalSweepResult,
+  type HeldWakeSweepResult,
+} from "@nech/application";
+import {
+  authorizeWorkerApprovalExpiry,
+  authorizeWorkerHeldWake,
+} from "@nech/auth";
+import {
+  createPgApprovalLookupStore,
+  createPgHeldWakeLookupStore,
+  expireApprovalInTx,
+  listDueApprovals,
+  listDueHeldWakes,
+  releaseHeldWakeInTx,
+} from "@nech/db";
 import {
   ArtefactObjectStore,
   ArtefactScanEnvironment,
@@ -1603,6 +1622,202 @@ export function createKnowledgeSweepRuntime(
         error: new StorageUnavailable({
           reason: "knowledge expiry sweep failed unexpectedly",
         }),
+      };
+    },
+    dispose: () => managed.dispose(),
+  };
+}
+
+export interface CreateHeldWakeReleaseRuntimeOptions {
+  readonly deliveryNotifier: DeliveryNotifier;
+  readonly nowMs?: (() => number) | undefined;
+  readonly pageSize?: number | undefined;
+  readonly budgetMs?: number | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
+}
+export interface HeldWakeReleaseProcessRuntime {
+  readonly runHeldWakeRelease: () => Promise<
+    Result<HeldWakeSweepResult, StorageUnavailable>
+  >;
+  readonly dispose: () => Promise<void>;
+}
+export function createHeldWakeReleaseRuntime(
+  workerDb: RlsDb,
+  options: CreateHeldWakeReleaseRuntimeOptions,
+): HeldWakeReleaseProcessRuntime {
+  const lookup = createPgHeldWakeLookupStore(workerDb);
+  const managed = ManagedRuntime.make(Layer.empty);
+  const unavailable = (error: unknown) =>
+    new StorageUnavailable({
+      reason: redactSecrets(
+        error instanceof Error ? error.message : String(error),
+      ),
+    });
+  const program = releaseDueHeldWakes({
+    nowMs: options.nowMs ?? Date.now,
+    pageSize: options.pageSize,
+    budgetMs: options.budgetMs,
+    onWarning: (message) =>
+      (options.onWarning ?? console.warn)(redactSecrets(message)),
+    listPage: (cursor) =>
+      Effect.tryPromise({
+        try: () => listDueHeldWakes(workerDb, cursor),
+        catch: unavailable,
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      ),
+    authorize: (target) =>
+      Effect.tryPromise({
+        try: () =>
+          authorizeWorkerHeldWake(lookup, target.workspaceId, target.id),
+        catch: unavailable,
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapWorkerAuthFailure(result.error)),
+        ),
+      ),
+    release: (actor) =>
+      Effect.tryPromise({
+        try: () =>
+          withRlsTransaction(workerDb, actor, (tx) =>
+            releaseHeldWakeInTx(tx, actor.heldWakeId),
+          ),
+        catch: unavailable,
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(
+                new StorageUnavailable({
+                  reason: redactSecrets(result.error.reason),
+                }),
+              ),
+        ),
+      ),
+    enqueue: (workspaceId, outboxId) =>
+      Effect.tryPromise({
+        try: () =>
+          options.deliveryNotifier({
+            workspaceId,
+            outboxId,
+            idempotencyKey: `outbox:${outboxId}`,
+          }),
+        catch: () =>
+          new StorageUnavailable({
+            reason: `delivery notification deferred to outbox sweep for ${outboxId}`,
+          }),
+      }),
+  });
+  return {
+    runHeldWakeRelease: async () => {
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) return { ok: true, value: exit.value };
+      const failure = Cause.findFail(exit.cause);
+      return {
+        ok: false,
+        error:
+          failure._tag === "Success"
+            ? failure.success.error
+            : new StorageUnavailable({
+                reason: "held wake release failed unexpectedly",
+              }),
+      };
+    },
+    dispose: () => managed.dispose(),
+  };
+}
+
+export interface CreateApprovalSweepRuntimeOptions {
+  readonly nowMs?: (() => number) | undefined;
+  readonly pageSize?: number | undefined;
+  readonly budgetMs?: number | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
+}
+export interface ApprovalSweepProcessRuntime {
+  readonly runApprovalSweep: () => Promise<
+    Result<ApprovalSweepResult, StorageUnavailable>
+  >;
+  readonly dispose: () => Promise<void>;
+}
+export function createApprovalSweepRuntime(
+  workerDb: RlsDb,
+  options: CreateApprovalSweepRuntimeOptions = {},
+): ApprovalSweepProcessRuntime {
+  const lookup = createPgApprovalLookupStore(workerDb);
+  const managed = ManagedRuntime.make(Layer.empty);
+  const unavailable = (error: unknown) =>
+    new StorageUnavailable({
+      reason: redactSecrets(
+        error instanceof Error ? error.message : String(error),
+      ),
+    });
+  const program = sweepExpiredApprovals({
+    nowMs: options.nowMs ?? Date.now,
+    pageSize: options.pageSize,
+    budgetMs: options.budgetMs,
+    onWarning: (message) =>
+      (options.onWarning ?? console.warn)(redactSecrets(message)),
+    listPage: (cursor) =>
+      Effect.tryPromise({
+        try: () => listDueApprovals(workerDb, cursor),
+        catch: unavailable,
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapStorageFailure(result.error)),
+        ),
+      ),
+    authorize: (target) =>
+      Effect.tryPromise({
+        try: () =>
+          authorizeWorkerApprovalExpiry(lookup, target.workspaceId, target.id),
+        catch: unavailable,
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(mapWorkerAuthFailure(result.error)),
+        ),
+      ),
+    expire: (actor) =>
+      Effect.tryPromise({
+        try: () =>
+          withRlsTransaction(workerDb, actor, (tx) =>
+            expireApprovalInTx(tx, actor.approvalId),
+          ),
+        catch: unavailable,
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(
+                new StorageUnavailable({
+                  reason: redactSecrets(result.error.reason),
+                }),
+              ),
+        ),
+      ),
+  });
+  return {
+    runApprovalSweep: async () => {
+      const exit = await managed.runPromiseExit(program);
+      if (Exit.isSuccess(exit)) return { ok: true, value: exit.value };
+      const failure = Cause.findFail(exit.cause);
+      return {
+        ok: false,
+        error:
+          failure._tag === "Success"
+            ? failure.success.error
+            : new StorageUnavailable({
+                reason: "approval expiry sweep failed unexpectedly",
+              }),
       };
     },
     dispose: () => managed.dispose(),

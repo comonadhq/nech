@@ -99,6 +99,9 @@ const SCOPE_DESCRIPTIONS: Readonly<Record<ParticipantScopeDto, string>> = {
   "knowledge:write":
     "Update your participant profile and ask, answer, or cancel knowledge requests",
   "memory:read": "Read scoped workspace memories",
+  "approvals:read": "Read approval requests and human decisions",
+  "approvals:write":
+    "Request, cancel, and consume approvals for specific actions",
   "memory:write": "Create and update scoped workspace memories",
 };
 

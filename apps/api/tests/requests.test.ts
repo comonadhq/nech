@@ -182,6 +182,8 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       (${convMainId}::uuid, ${wsAId}::uuid, 'general', 'General'),
       (${convPrivateId}::uuid, ${wsAId}::uuid, 'secret-ops', 'Secret Ops'),
       (${convOtherId}::uuid, ${wsBId}::uuid, 'general', 'Other General')`;
+    await admin`insert into public.policies (workspace_id, scope, conversation_id, updated_by_participant_id, wake_mode)
+    values (${wsAId}, 'channel', ${convMainId}, ${ownerPartId}, 'all_messages')`;
 
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsAId}::uuid, ${convMainId}::uuid, ${ownerPartId}::uuid, 'owner'),

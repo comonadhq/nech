@@ -225,6 +225,7 @@ export interface RealtimeBroker {
 
 type RequiredRealtimeScope =
   | "messages:read"
+  | "approvals:read"
   | "requests:read"
   | "artefacts:read"
   | "handoffs:read"
@@ -241,6 +242,10 @@ function notificationIds(event: RealtimeNotification): RealtimeObjectIds {
         ...empty,
         messageIds: event.r === undefined ? [event.m] : [event.m, event.r],
       };
+    case "approval.updated":
+      return { ...empty, approvalIds: [event.v] };
+    case "policy.updated":
+      return event.s === "r" ? { ...empty, requestIds: [event.q] } : empty;
     case "request.updated":
       return { ...empty, requestIds: [event.q] };
     case "artefact.updated":
@@ -270,6 +275,7 @@ function notificationIds(event: RealtimeNotification): RealtimeObjectIds {
 function unionIds(groups: readonly RealtimeObjectIds[]): RealtimeObjectIds {
   return {
     messageIds: [...new Set(groups.flatMap((ids) => ids.messageIds))],
+    approvalIds: [...new Set(groups.flatMap((ids) => ids.approvalIds))],
     requestIds: [...new Set(groups.flatMap((ids) => ids.requestIds))],
     artefactIds: [...new Set(groups.flatMap((ids) => ids.artefactIds))],
     handoffIds: [...new Set(groups.flatMap((ids) => ids.handoffIds))],
@@ -420,8 +426,23 @@ export function matchesAuthNotification(
         (event.p === principal.participantId ||
           (principal.kind !== "human" && principal.credentialId === event.k))
       );
-    default:
+    case "approval.updated":
+    case "policy.updated":
+    case "message.created":
+    case "message.updated":
+    case "message.deleted":
+    case "membership.changed":
+    case "conversation.updated":
+    case "channel.updated":
+    case "read_cursor.updated":
+    case "request.updated":
+    case "artefact.updated":
+    case "handoff.updated":
+    case "knowledge_request.updated":
+    case "memory.updated":
       return false;
+    default:
+      return event satisfies never;
   }
 }
 
@@ -752,12 +773,16 @@ export function createRealtimeBroker(
       const contact = sub.principal.kind === "external-contact";
       const fresh = batch.map((evt) => ({
         evt,
-        objectIds: contact ? notificationIds(evt) : EMPTY_REALTIME_OBJECT_IDS,
+        objectIds:
+          contact || evt.t === "approval.updated"
+            ? notificationIds(evt)
+            : EMPTY_REALTIME_OBJECT_IDS,
       }));
-      const objectIds = contact
-        ? unionIds(
-            [...fresh, ...sub.outboundQueue].map((item) => item.objectIds),
-          )
+      const groups = [...fresh, ...sub.outboundQueue].map(
+        (item) => item.objectIds,
+      );
+      const objectIds = groups.some((ids) => ids !== EMPTY_REALTIME_OBJECT_IDS)
+        ? unionIds(groups)
         : EMPTY_REALTIME_OBJECT_IDS;
       const verified = await verifySemaphore.run(() =>
         verifyFn(config.rlsDb, sub.principal, [...convSet], objectIds),
@@ -809,6 +834,8 @@ export function createRealtimeBroker(
           return verified.value.active;
         }
         switch (scope) {
+          case "approvals:read":
+            return verified.value.canReadApprovals;
           case "requests:read":
             return verified.value.canReadRequests;
           case "artefacts:read":
@@ -831,8 +858,9 @@ export function createRealtimeBroker(
 
       const { visible } = verified.value;
       const canSee = (ids: RealtimeObjectIds) =>
-        !contact ||
-        (ids.messageIds.every((id) => visible.messageIds.includes(id)) &&
+        ids === EMPTY_REALTIME_OBJECT_IDS ||
+        (ids.approvalIds.every((id) => visible.approvalIds.includes(id)) &&
+          ids.messageIds.every((id) => visible.messageIds.includes(id)) &&
           ids.requestIds.every((id) => visible.requestIds.includes(id)) &&
           ids.artefactIds.every((id) => visible.artefactIds.includes(id)) &&
           ids.handoffIds.every((id) => visible.handoffIds.includes(id)) &&
@@ -936,6 +964,66 @@ export function createRealtimeBroker(
                 evt.c,
                 "messages:read",
               );
+            }
+            break;
+          case "approval.updated":
+            if (
+              hasLiveScope("approvals:read") &&
+              verified.value.allowed.has(evt.c)
+            ) {
+              collectFrame(
+                formatSseFrame(evt.t, {
+                  workspaceId: evt.w,
+                  conversationId: evt.c,
+                  approvalId: evt.v,
+                }),
+                evt.c,
+                "approvals:read",
+              );
+            }
+            break;
+          case "policy.updated":
+            switch (evt.s) {
+              case "w":
+                collectFrame(
+                  formatSseFrame(evt.t, {
+                    workspaceId: evt.w,
+                    scope: "workspace",
+                  }),
+                  null,
+                  "messages:read",
+                );
+                break;
+              case "p":
+                collectFrame(
+                  formatSseFrame(evt.t, {
+                    workspaceId: evt.w,
+                    scope: "participant",
+                    participantId: evt.p,
+                  }),
+                  null,
+                  "messages:read",
+                );
+                break;
+              case "c":
+              case "r": {
+                const scope =
+                  contact && evt.s === "r" ? "requests:read" : "messages:read";
+                if (hasLiveScope(scope) && verified.value.allowed.has(evt.c)) {
+                  collectFrame(
+                    formatSseFrame(evt.t, {
+                      workspaceId: evt.w,
+                      scope: "conversation",
+                      conversationId: evt.c,
+                    }),
+                    evt.c,
+                    scope,
+                  );
+                }
+                break;
+              }
+              default:
+                return evt satisfies never;
             }
             break;
           case "request.updated":
@@ -1214,6 +1302,13 @@ export function createRealtimeBroker(
       if (
         sub.scopedConversationId !== null &&
         (!("c" in event) || sub.scopedConversationId !== event.c)
+      ) {
+        continue;
+      }
+      if (
+        event.t === "policy.updated" &&
+        ((event.s === "w" && sub.principal.kind === "external-contact") ||
+          (event.s === "p" && event.p !== sub.participantId))
       ) {
         continue;
       }

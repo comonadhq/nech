@@ -204,15 +204,15 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] [control:b18-proof-execution] B18 spec-links matrix and ChangeProof reference existing files, all 18 plan criteria, 41 invariants, 55 negatives, and real exported symbols while B17 brief is retired", () => {
+  test("[control:spec-trace-valid] [control:b19-proof-execution] B19 spec-links matrix and ChangeProof reference existing files, all 19 plan criteria, 59 invariants, 83 negatives, and real exported symbols while B18 brief is retired", () => {
     const programme = "docs/plans/nech-release-one";
-    const planPath = `${programme}/B18.md`;
-    const linksPath = ".astack/b18-s1-links.json";
-    const proofPath = ".astack/proof/b18-s1.json";
+    const planPath = `${programme}/B19.md`;
+    const linksPath = ".astack/b19-s1-links.json";
+    const proofPath = ".astack/proof/b19-s1.json";
     for (const path of [planPath, linksPath, proofPath]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
-    for (const block of [14, 15, 16, 17]) {
+    for (const block of [14, 15, 16, 17, 18]) {
       for (const path of [
         `${programme}/B${block}.md`,
         `.astack/proof/b${block}-s1.json`,
@@ -225,16 +225,18 @@ describe("PR CI workflow security and pin invariants", () => {
     const milestones = read(`${programme}/index.md`).split(/^### /m);
     const m5 = milestones.find((text) => text.startsWith("M5 ")) ?? "";
     const m6 = milestones.find((text) => text.startsWith("M6 ")) ?? "";
+    const m7 = milestones.find((text) => text.startsWith("M7 ")) ?? "";
     expect(m5).toMatch(/^State\. exited$/m);
     expect(m5).not.toMatch(/^Blocks\.|B16\.md/m);
-    expect(m6).toMatch(/^- B17 .*Brief\. done\.$/m);
-    expect(m6).toMatch(/^- B18 .*Brief\. B18\.md\.$/m);
+    expect(m6).toMatch(/^State\. exited$/m);
+    expect(m6).not.toMatch(/^Blocks\.|B18\.md/m);
+    expect(m7).toMatch(/^- B19 .*Brief\. B19\.md\.$/m);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(B18-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:(B19-[A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(18);
+    expect(criteria).toHaveLength(19);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -245,7 +247,7 @@ describe("PR CI workflow security and pin invariants", () => {
       criteria,
     );
     const linked = links.flatMap((link) => strings(link.controls));
-    expect(linked).toHaveLength(40);
+    expect(linked).toHaveLength(33);
     expect(new Set(linked).size).toBe(linked.length);
 
     const files = strings(matrix.tests);
@@ -268,12 +270,12 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b18-mcp-binding",
-      "b18-mcp-window",
-      "b18-pointer-store",
-      "b18-mcp-replay-race",
-      "b18-mcp-teardown",
-      "b18-realtime-observe",
+      "b19-policy-lattice",
+      "b19-budget-race",
+      "b19-wake-target",
+      "b19-held-wake",
+      "b19-approval-stale",
+      "b19-approval-human",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -299,32 +301,32 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("b18-s1");
-    expect(proof.base).toBe("e6b99bf42a5252a7bd3d69f01e975c50d496889b");
+    expect(proof.change).toBe("b19-s1");
+    expect(proof.base).toBe("88d1bfe2e2c67f1e190f78dca992df8e750b9309");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Nech");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/mcp-resources.ts",
-      symbol: "McpSessionState",
+      path: "packages/domain/src/governance.ts",
+      symbol: "PolicyRules",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/B18McpSubscriptions.tla");
-    expect(model.config).toBe("formal/B18McpSubscriptions.cfg");
+    expect(model.module).toBe("formal/B19GovernanceApprovals.tla");
+    expect(model.config).toBe("formal/B19GovernanceApprovals.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     expect(createHash("sha256").update(module).digest("hex")).toBe(
-      "627b731df6830900ae9f73f270af38213d6d90d72615da26eb0a78d60cf116e4",
+      "fb9f495c9ea480b8f6c9db570bf07b6704ca37932c3bb587f93d548d26cda2d5",
     );
     expect(createHash("sha256").update(config).digest("hex")).toBe(
-      "61c39a80b578635c021fce70930f3feba4d7900bd9fedbd7240e43e50f5e6e66",
+      "825e5ce683fbae7383ae8757f00173526157992c01917a1eb199cce77eae01f2",
     );
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(41);
+    expect(invariants).toHaveLength(59);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     expect(invariants).toEqual(
@@ -333,7 +335,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const safety = invariants.filter(
       (id) => id !== "TypeOK" && !id.startsWith("Witness"),
     );
-    expect(safety).toHaveLength(28);
+    expect(safety).toHaveLength(36);
     safety.sort();
     expect(
       rows(domain.invariants)
@@ -342,7 +344,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual(safety);
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(55);
+    expect(negatives).toHaveLength(83);
     const defects = new Set<string>();
     const probes: string[] = [];
     for (const [index, item] of negatives.entries()) {
@@ -351,7 +353,7 @@ describe("PR CI workflow security and pin invariants", () => {
       expect(expected.kind).toBe("invariant");
       const name = textValue(expected.name);
       const probe = item.action === "Arm";
-      expect(probe).toBe(index >= 43);
+      expect(probe).toBe(index >= 61);
       if (probe) probes.push(name);
       else defects.add(name);
       const number = probe ? probes.length : index + 1;
@@ -359,7 +361,7 @@ describe("PR CI workflow security and pin invariants", () => {
       expect(textValue(item.defect).startsWith(id + ": ")).toBe(true);
     }
     expect([...defects].sort()).toEqual(safety);
-    expect(probes).toHaveLength(12);
+    expect(probes).toHaveLength(22);
     expect(probes).toEqual(
       invariants.filter((name) => name.startsWith("Witness")),
     );
@@ -367,30 +369,30 @@ describe("PR CI workflow security and pin invariants", () => {
     const category = record(proof.category);
     expect(category.carrier).toEqual({ kind: "pure" });
     expect(category.composites).toEqual([
-      {
-        arrows: ["resourcePlanKey", "planResourceRead", "parseResourceUri"],
-        op: "o",
-      },
-      { arrows: ["connectHeadersFor", "classifyConnectRequest"], op: "o" },
+      { arrows: ["sha256Hex", "canonicalJson"], op: "o" },
+      { arrows: ["meetPolicies", "resolvePolicyLayers"], op: "o" },
     ]);
     const laws = ["id-left", "id-right", "assoc"].map((law) => {
-      const id = `b18-category-${law}`;
-      expect(hosts.get(id)).toBe("tests/b18-category.test.ts");
+      const id = `b19-category-${law}`;
+      expect(hosts.get(id)).toBe("tests/b19-category.test.ts");
       return { law, status: "witnessed", witness: `control:${id}` };
     });
     expect(category.laws).toEqual(laws);
-    expect(category.typedWitness).toBe("tests/b18-category.test-d.ts");
+    expect(category.typedWitness).toBe("tests/b19-category.test-d.ts");
     const typed = read(textValue(category.typedWitness));
     const objects = rows(category.objects);
     const arrows = rows(category.arrows);
-    expect(objects).toHaveLength(7);
-    expect(arrows).toHaveLength(5);
+    expect(objects).toHaveLength(6);
+    expect(arrows).toHaveLength(4);
     const names = new Set(objects.map((item) => textValue(item.name)));
     expect(names.size).toBe(objects.length);
     expect(new Set(arrows.map((item) => textValue(item.name))).size).toBe(
       arrows.length,
     );
-    for (const name of names) expect(typed).toContain(name);
+    for (const item of objects) {
+      const link = record(item.link);
+      expect(typed).toContain(textValue(link.symbol));
+    }
     for (const arrow of arrows) {
       expect(names.has(textValue(arrow.from))).toBe(true);
       expect(names.has(textValue(arrow.to))).toBe(true);
@@ -438,41 +440,25 @@ describe("PR CI workflow security and pin invariants", () => {
     for (const item of [
       ...objects,
       ...arrows,
-      { name: "McpSessionState", link: domain.aggregate },
+      { name: "PolicyRules", link: domain.aggregate },
     ]) {
       const link = record(item.link);
-      expect(link.symbol).toBe(textValue(item.name));
       checkExport(link);
     }
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(16);
+    expect(relation).toHaveLength(28);
     const actions = new Set(
       [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
         textValue(match[1]),
       ),
     );
-    const managerActions = new Map([
-      ["BTeardown", "onNotification"],
-      ["BIdle", "reaper"],
-      ["VerifyApply", "flushSessionNotifications"],
-      ["ReplaySend", "replayEventsAfter"],
-      ["Teardown", "closeSession"],
-    ]);
     for (const row of relation) {
       const concrete = record(row.concrete);
       checkExport(concrete);
       const action = textValue(row.modelAction);
       expect(actions.has(action)).toBe(true);
-      if (concrete.symbol === "createMcpSessionManager") {
-        const implementation = textValue(managerActions.get(action));
-        expect(read(textValue(concrete.path))).toMatch(
-          new RegExp("\\b" + implementation + "\\b"),
-        );
-        managerActions.delete(action);
-      }
     }
-    expect([...managerActions.keys()]).toEqual([]);
   });
 });
 

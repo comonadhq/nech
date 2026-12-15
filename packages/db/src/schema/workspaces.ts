@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  smallint,
   jsonb,
   pgTable,
   primaryKey,
@@ -436,6 +437,10 @@ export const messages = pgTable(
     causationId: uuid("causation_id"),
     handoffId: uuid("handoff_id"),
     knowledgeRequestId: uuid("knowledge_request_id"),
+    hopDepth: smallint("hop_depth").default(0).notNull(),
+    workflowKey: uuid("workflow_key"),
+    approvalId: uuid("approval_id"),
+    policyRequestId: uuid("policy_request_id"),
   },
   (table): PgTableExtraConfigValue[] => [
     unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -455,6 +460,26 @@ export const messages = pgTable(
       table.senderParticipantId,
       table.idempotencyKey,
     ),
+    uniqueIndex("messages_approval_origin_key")
+      .on(table.workspaceId, table.approvalId)
+      .where(sql`kind = 'approval_request'`),
+    index("messages_workspace_workflow_key_idx")
+      .on(table.workspaceId, table.workflowKey)
+      .where(sql`workflow_key is not null`),
+    foreignKey({
+      name: "messages_approval_fkey",
+      columns: [table.workspaceId, table.conversationId, table.approvalId],
+      foreignColumns: [
+        approvals.workspaceId,
+        approvals.conversationId,
+        approvals.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "messages_policy_request_fkey",
+      columns: [table.workspaceId, table.policyRequestId],
+      foreignColumns: [requests.workspaceId, requests.id],
+    }).onDelete("no action"),
     uniqueIndex("messages_request_origin_key")
       .on(table.workspaceId, table.requestId)
       .where(sql`kind = 'request'`),
@@ -573,6 +598,7 @@ export const outboxEvents = pgTable(
     conversationId: uuid("conversation_id").notNull(),
     messageId: uuid("message_id").notNull(),
     eventType: text("event_type").notNull(),
+    payloadModeOverride: text("payload_mode_override"),
     status: text("status").default("pending").notNull(),
     attempts: integer("attempts").default(0).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -2127,7 +2153,220 @@ export const handoffMemories = pgTable(
   ],
 );
 
+export const policies = pgTable(
+  "policies",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    scope: text("scope").notNull(),
+    conversationId: uuid("conversation_id"),
+    participantId: uuid("participant_id"),
+    requestId: uuid("request_id"),
+    version: integer("version").default(1).notNull(),
+    wakeMode: text("wake_mode"),
+    maxHopDepth: smallint("max_hop_depth"),
+    maxWorkflowMessages: smallint("max_workflow_messages"),
+    burstPerMinute: smallint("burst_per_minute"),
+    wakeRatePerMinute: smallint("wake_rate_per_minute"),
+    quietStartMinute: smallint("quiet_start_minute"),
+    quietEndMinute: smallint("quiet_end_minute"),
+    paused: boolean("paused").default(false).notNull(),
+    blockedActions: text("blocked_actions").array().default([]).notNull(),
+    approvalRequiredActions: text("approval_required_actions")
+      .array()
+      .default([])
+      .notNull(),
+    maxApprovalTtlSeconds: integer("max_approval_ttl_seconds"),
+    updatedByParticipantId: uuid("updated_by_participant_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "policies_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "policies_channel_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [channels.workspaceId, channels.conversationId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "policies_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "policies_request_fkey",
+      columns: [table.workspaceId, table.requestId],
+      foreignColumns: [requests.workspaceId, requests.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "policies_updated_by_fkey",
+      columns: [table.workspaceId, table.updatedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    uniqueIndex("policies_workspace_key")
+      .on(table.workspaceId)
+      .where(sql`scope = 'workspace'`),
+    uniqueIndex("policies_channel_key")
+      .on(table.workspaceId, table.conversationId)
+      .where(sql`scope = 'channel'`),
+    uniqueIndex("policies_participant_key")
+      .on(table.workspaceId, table.participantId)
+      .where(sql`scope = 'participant'`),
+    uniqueIndex("policies_request_key")
+      .on(table.workspaceId, table.requestId)
+      .where(sql`scope = 'request'`),
+  ],
+);
+
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    requesterParticipantId: uuid("requester_participant_id").notNull(),
+    requiredApproverParticipantId: uuid(
+      "required_approver_participant_id",
+    ).notNull(),
+    action: text("action").notNull(),
+    parameters: jsonb("parameters").notNull(),
+    parametersSha256: text("parameters_sha256").notNull(),
+    artefactVersionId: uuid("artefact_version_id"),
+    artefactSha256: text("artefact_sha256"),
+    requestId: uuid("request_id"),
+    handoffId: uuid("handoff_id"),
+    reason: text("reason").notNull(),
+    consequences: text("consequences").notNull(),
+    status: text("status").default("pending").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    terminalAt: timestamp("terminal_at", { withTimezone: true }),
+    createIdempotencyKey: text("create_idempotency_key").notNull(),
+    createPayloadHash: text("create_payload_hash").notNull(),
+    consumeIdempotencyKey: text("consume_idempotency_key"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("approvals_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("approvals_workspace_conversation_id_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.id,
+    ),
+    unique("approvals_create_key").on(
+      table.workspaceId,
+      table.conversationId,
+      table.requesterParticipantId,
+      table.createIdempotencyKey,
+    ),
+    foreignKey({
+      name: "approvals_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "approvals_requester_fkey",
+      columns: [table.workspaceId, table.requesterParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "approvals_approver_fkey",
+      columns: [table.workspaceId, table.requiredApproverParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "approvals_version_fkey",
+      columns: [table.workspaceId, table.artefactVersionId],
+      foreignColumns: [artefactVersions.workspaceId, artefactVersions.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "approvals_request_fkey",
+      columns: [table.workspaceId, table.conversationId, table.requestId],
+      foreignColumns: [
+        requests.workspaceId,
+        requests.conversationId,
+        requests.id,
+      ],
+    }).onDelete("no action"),
+    foreignKey({
+      name: "approvals_handoff_fkey",
+      columns: [table.workspaceId, table.conversationId, table.handoffId],
+      foreignColumns: [
+        handoffs.workspaceId,
+        handoffs.conversationId,
+        handoffs.id,
+      ],
+    }).onDelete("no action"),
+    index("approvals_due_idx")
+      .on(table.expiresAt, table.id)
+      .where(sql`status in ('pending','clarification_requested','approved')`),
+  ],
+);
+
+export const approvalDecisions = pgTable(
+  "approval_decisions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    approvalId: uuid("approval_id").notNull(),
+    seq: integer("seq").notNull(),
+    decision: text("decision").notNull(),
+    decidedByParticipantId: uuid("decided_by_participant_id").notNull(),
+    note: text("note"),
+    messageId: uuid("message_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("approval_decisions_seq_key").on(
+      table.workspaceId,
+      table.approvalId,
+      table.seq,
+    ),
+    unique("approval_decisions_idempotency_key").on(
+      table.workspaceId,
+      table.approvalId,
+      table.idempotencyKey,
+    ),
+    foreignKey({
+      name: "approval_decisions_approval_fkey",
+      columns: [table.workspaceId, table.approvalId],
+      foreignColumns: [approvals.workspaceId, approvals.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "approval_decisions_message_fkey",
+      columns: [table.workspaceId, table.messageId],
+      foreignColumns: [messages.workspaceId, messages.id],
+    }).onDelete("no action"),
+    foreignKey({
+      name: "approval_decisions_decider_fkey",
+      columns: [table.workspaceId, table.decidedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+  ],
+);
+
 export const publicSchema = {
+  policies,
+  approvals,
+  approvalDecisions,
   invitations,
   workspaces,
   participants,
@@ -2162,6 +2401,9 @@ export const publicSchema = {
   handoffMemories,
 } as const;
 
+export type PolicyRow = typeof policies.$inferSelect;
+export type ApprovalRow = typeof approvals.$inferSelect;
+export type ApprovalDecisionRow = typeof approvalDecisions.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type Participant = typeof participants.$inferSelect;
 export type Connection = typeof connections.$inferSelect;

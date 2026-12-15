@@ -1,5 +1,6 @@
 import {
   authenticateStreamTicket,
+  parseApprovalId,
   parseArtefactId,
   parseConnectionId,
   parseContactId,
@@ -12,6 +13,7 @@ import {
   parseParticipantId,
   parseRequestId,
   parseWorkspaceId,
+  type ApprovalId,
   type ArtefactId,
   type AuthFailure,
   type ConnectionId,
@@ -93,6 +95,36 @@ export type RealtimeNotification =
       readonly t: "channel.updated";
       readonly w: WorkspaceId;
       readonly c: ConversationId;
+    }
+  | {
+      readonly t: "approval.updated";
+      readonly w: WorkspaceId;
+      readonly c: ConversationId;
+      readonly v: ApprovalId;
+    }
+  | {
+      readonly t: "policy.updated";
+      readonly w: WorkspaceId;
+      readonly s: "w";
+    }
+  | {
+      readonly t: "policy.updated";
+      readonly w: WorkspaceId;
+      readonly s: "c";
+      readonly c: ConversationId;
+    }
+  | {
+      readonly t: "policy.updated";
+      readonly w: WorkspaceId;
+      readonly s: "r";
+      readonly c: ConversationId;
+      readonly q: RequestId;
+    }
+  | {
+      readonly t: "policy.updated";
+      readonly w: WorkspaceId;
+      readonly s: "p";
+      readonly p: ParticipantId;
     }
   | {
       readonly t: "request.updated";
@@ -185,6 +217,7 @@ export type RealtimeTicketFailure =
 
 export interface RealtimeObjectIds {
   readonly messageIds: readonly MessageId[];
+  readonly approvalIds: readonly string[];
   readonly requestIds: readonly RequestId[];
   readonly artefactIds: readonly ArtefactId[];
   readonly handoffIds: readonly HandoffId[];
@@ -192,6 +225,7 @@ export interface RealtimeObjectIds {
 }
 export const EMPTY_REALTIME_OBJECT_IDS: RealtimeObjectIds = {
   messageIds: [],
+  approvalIds: [],
   requestIds: [],
   artefactIds: [],
   handoffIds: [],
@@ -203,6 +237,7 @@ export interface VerifiedRealtimeAccess {
   readonly active: boolean;
   readonly allowed: ReadonlySet<ConversationId>;
   readonly credentialExpiresAt: Date | null;
+  readonly canReadApprovals: boolean;
   readonly canReadRequests: boolean;
   readonly canReadArtefacts: boolean;
   readonly canReadHandoffs: boolean;
@@ -425,6 +460,48 @@ export function parseRealtimeNotification(
           c: parsedC.value,
         },
       };
+    }
+    case "approval.updated": {
+      const w = parseWorkspaceId(readStringField(parsed, "w") ?? "");
+      const c = parseConversationId(readStringField(parsed, "c") ?? "");
+      const v = parseApprovalId(readStringField(parsed, "v") ?? "");
+      if (w.ok && c.ok && v.ok && Object.keys(parsed).length === 4) {
+        return {
+          ok: true,
+          value: { t: kind, w: w.value, c: c.value, v: v.value },
+        };
+      }
+      return { ok: false, error: "invalid fields on approval.updated event" };
+    }
+    case "policy.updated": {
+      const w = parseWorkspaceId(readStringField(parsed, "w") ?? "");
+      if (w.ok === false) return w;
+      const s = parsed.s;
+      const fields = Object.keys(parsed).length;
+      if (s === "w" && fields === 3) {
+        return { ok: true, value: { t: kind, w: w.value, s } };
+      }
+      if (s === "p" && fields === 4) {
+        const p = parseParticipantId(readStringField(parsed, "p") ?? "");
+        if (p.ok)
+          return { ok: true, value: { t: kind, w: w.value, s, p: p.value } };
+      }
+      if (s === "c" || s === "r") {
+        const c = parseConversationId(readStringField(parsed, "c") ?? "");
+        if (c.ok === false) return c;
+        if (s === "c" && fields === 4) {
+          return { ok: true, value: { t: kind, w: w.value, s, c: c.value } };
+        }
+        if (s === "r" && fields === 5) {
+          const q = parseRequestId(readStringField(parsed, "q") ?? "");
+          if (q.ok)
+            return {
+              ok: true,
+              value: { t: kind, w: w.value, s, c: c.value, q: q.value },
+            };
+        }
+      }
+      return { ok: false, error: "invalid fields on policy.updated event" };
     }
     case "request.updated": {
       if (!hasOnlyKeys(parsed, new Set(["t", "w", "c", "q"]))) {
@@ -957,6 +1034,7 @@ async function filterVisibleIdsInTx(
     return EMPTY_REALTIME_OBJECT_IDS;
   const rows = await tx.execute(sql`
     select 'message' as kind,id from public.messages where id=any(${"{" + ids.messageIds.join(",") + "}"}::uuid[])
+    union all select 'approval',id from public.approvals where id=any(${"{" + ids.approvalIds.join(",") + "}"}::uuid[])
     union all select 'request',id from public.requests where id=any(${"{" + ids.requestIds.join(",") + "}"}::uuid[])
     union all select 'artefact',id from public.artefacts where id=any(${"{" + ids.artefactIds.join(",") + "}"}::uuid[])
     union all select 'handoff',id from public.handoffs where id=any(${"{" + ids.handoffIds.join(",") + "}"}::uuid[])
@@ -973,6 +1051,7 @@ async function filterVisibleIdsInTx(
   }
   return {
     messageIds: ids.messageIds.filter((id) => visible.has("message:" + id)),
+    approvalIds: ids.approvalIds.filter((id) => visible.has("approval:" + id)),
     requestIds: ids.requestIds.filter((id) => visible.has("request:" + id)),
     artefactIds: ids.artefactIds.filter((id) => visible.has("artefact:" + id)),
     handoffIds: ids.handoffIds.filter((id) => visible.has("handoff:" + id)),
@@ -997,6 +1076,7 @@ export async function verifyRealtimeAccess(
         sql`select
         private.is_active_principal() as active,
         private.has_scope('messages:read') as can_read,
+        private.has_scope('approvals:read') as can_read_approvals,
         private.has_scope('requests:read') as can_read_requests,
         private.has_scope('artefacts:read') as can_read_artefacts,
         private.has_scope('handoffs:read') as can_read_handoffs,
@@ -1017,6 +1097,7 @@ export async function verifyRealtimeAccess(
             visible: EMPTY_REALTIME_OBJECT_IDS,
             allowed: new Set<ConversationId>(),
             credentialExpiresAt: null,
+            canReadApprovals: false,
             canReadRequests: false,
             canReadArtefacts: false,
             canReadHandoffs: false,
@@ -1025,6 +1106,7 @@ export async function verifyRealtimeAccess(
           },
         };
       }
+      const canReadApprovals = status.can_read_approvals === true;
       const canReadRequests = status.can_read_requests === true;
       const canReadArtefacts = status.can_read_artefacts === true;
       const canReadHandoffs = status.can_read_handoffs === true;
@@ -1043,7 +1125,8 @@ export async function verifyRealtimeAccess(
         };
       }
       const visible =
-        principal.kind === "external-contact"
+        principal.kind === "external-contact" ||
+        objectIds.approvalIds.length > 0
           ? await filterVisibleIdsInTx(tx, objectIds)
           : objectIds;
       if (uniqueIds.length === 0) {
@@ -1054,6 +1137,7 @@ export async function verifyRealtimeAccess(
             visible,
             allowed: new Set<ConversationId>(),
             credentialExpiresAt: parsedExpiry.value,
+            canReadApprovals,
             canReadRequests,
             canReadArtefacts,
             canReadHandoffs,
@@ -1088,6 +1172,7 @@ export async function verifyRealtimeAccess(
           visible,
           allowed,
           credentialExpiresAt: parsedExpiry.value,
+          canReadApprovals,
           canReadRequests,
           canReadArtefacts,
           canReadHandoffs,

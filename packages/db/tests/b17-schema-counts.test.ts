@@ -52,12 +52,12 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 45,
-      roles: 19,
-      owners: 14,
-      migrations: 15,
+      tables: 51,
+      roles: 20,
+      owners: 15,
+      migrations: 16,
     });
-    expect(Object.keys(publicSchema)).toHaveLength(32);
+    expect(Object.keys(publicSchema)).toHaveLength(35);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
         key.getName(),
@@ -69,10 +69,20 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
     expect(actions).toEqual(foreignKeys?.actions);
     const root = join(REPO_ROOT, "packages/supabase/supabase");
     expect(
+      readFileSync(join(root, "schemas/96_governance_and_approvals.sql")),
+    ).toEqual(
+      readFileSync(
+        join(
+          root,
+          "migrations/20261217000100_b19_governance_and_approvals.sql",
+        ),
+      ),
+    );
+    expect(
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(15);
+    ).toHaveLength(16);
     expect(
       readFileSync(join(root, "schemas/95_external_agent_connect.sql")),
     ).toEqual(
@@ -276,6 +286,10 @@ async function createFixture() {
     tenant,
     worker,
     channel,
+    async enableAllMessages(channelId = conv) {
+      await admin`insert into public.policies (workspace_id, scope, conversation_id, updated_by_participant_id, wake_mode)
+    values (${ws}, 'channel', ${channelId}, ${owner}, 'all_messages')`;
+    },
     invite,
     joinContact,
     post,
@@ -325,6 +339,7 @@ export function payload(
 
 test("[control:b17-rollout-readers] legacy named columns, optional sequences and the rollback count survive a webhook revoke", () =>
   fixture(async (f) => {
+    await f.enableAllMessages();
     const { admin, conv, ws, tenant, run } = f;
     const contact = await f.joinContact();
     const h = hook();

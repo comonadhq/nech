@@ -1,3 +1,4 @@
+import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
 import {
   parseConversationId,
@@ -74,7 +75,9 @@ export type MessageKind =
   | "event"
   | "handoff"
   | "knowledge_request"
-  | "knowledge_response";
+  | "knowledge_response"
+  | "approval_request"
+  | "approval_response";
 
 export type StoredKnowledgeAction = "ask" | "answer" | "cancel";
 
@@ -282,6 +285,8 @@ export interface MessageToAppend {
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
   readonly blocks: readonly TextBlock[];
+  readonly causationId?: MessageId | undefined;
+  readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
@@ -303,6 +308,7 @@ export interface PostedMessage {
 }
 
 export type AppendFailure =
+  | PolicyBudgetDbFailure
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
@@ -449,6 +455,8 @@ export type DeliveryLoadFailure =
   | { readonly _tag: "OutboxUnavailable"; readonly reason: string };
 
 export interface MessagePayloadHashOptions {
+  readonly causationId?: MessageId | undefined;
+  readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
@@ -492,6 +500,24 @@ export function hashMessagePayload(
     options?.artefactVersionIds,
   );
 
+  const causationId = options?.causationId?.toLowerCase() ?? null;
+  const correlationId = options?.correlationId?.toLowerCase() ?? null;
+  if (causationId !== null || correlationId !== null) {
+    return createHash("sha256")
+      .update(
+        JSON.stringify({
+          v: 4,
+          blocks: canonicalBlocks,
+          threadRootMessageId: rootId,
+          broadcastToChannel: broadcast,
+          mentionParticipantIds: mentions,
+          artefactVersionIds: artefactVersions,
+          causationId,
+          correlationId,
+        }),
+      )
+      .digest("hex");
+  }
   if (
     rootId === null &&
     !broadcast &&
@@ -547,7 +573,9 @@ function isMessageKind(value: unknown): value is MessageKind {
     value === "event" ||
     value === "handoff" ||
     value === "knowledge_request" ||
-    value === "knowledge_response"
+    value === "knowledge_response" ||
+    value === "approval_request" ||
+    value === "approval_response"
   );
 }
 
@@ -859,6 +887,7 @@ export interface RawStoredMessageRow {
   readonly requestId: string | null;
   readonly handoffId?: string | null | undefined;
   readonly knowledgeRequestId?: string | null | undefined;
+  readonly approvalId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -1063,8 +1092,7 @@ export function assembleConversationMessages(
         row.requestId !== null ||
         (row.handoffId ?? null) !== null ||
         (row.knowledgeRequestId ?? null) !== null ||
-        row.correlationId !== null ||
-        row.causationId !== null
+        (row.approvalId ?? null) !== null
       ) {
         return {
           ok: false,
@@ -1561,6 +1589,8 @@ export async function appendMessageInTx(
   }
 
   const payloadHash = hashMessagePayload(input.blocks, {
+    causationId: input.causationId,
+    correlationId: input.correlationId,
     threadRootMessageId: input.threadRootMessageId,
     broadcastToChannel,
     mentionParticipantIds: normalizedMentions,
@@ -1576,35 +1606,10 @@ export async function appendMessageInTx(
       ? toPgUuidArrayLiteral(normalizedArtefactVersions)
       : null;
 
-  const rows =
-    artefactVersionLiteral === null
-      ? await tx.execute(
-          sql`select
-        outcome,
-        message_id,
-        sequence::text as sequence,
-        posted_at,
-        outbox_id,
-        inbox_count,
-        replayed,
-        thread_root_message_id,
-        broadcast_to_channel,
-        mention_participant_ids
-      from private.append_message_in_tx(
-        ${input.conversationId}::uuid,
-        ${input.idempotencyKey}::text,
-        ${payloadHash}::text,
-        ${blocksJson}::jsonb,
-        ${input.threadRootMessageId ?? null}::uuid,
-        ${broadcastToChannel}::boolean,
-        ${mentionLiteral}::uuid[],
-        ${input.webhookEvent?.provider ?? null}::text,
-        ${input.webhookEvent?.connectionId ?? null}::uuid,
-        ${input.webhookEvent?.eventId ?? null}::text
-      )`,
-        )
-      : await tx.execute(
-          sql`select
+  let rows;
+  try {
+    rows = await tx.execute(
+      sql`select
         outcome,
         message_id,
         sequence::text as sequence,
@@ -1626,9 +1631,16 @@ export async function appendMessageInTx(
         ${input.webhookEvent?.provider ?? null}::text,
         ${input.webhookEvent?.connectionId ?? null}::uuid,
         ${input.webhookEvent?.eventId ?? null}::text,
-        ${artefactVersionLiteral}::uuid[]
+        ${artefactVersionLiteral}::uuid[],
+        ${input.causationId ?? null}::uuid,
+        ${input.correlationId ?? null}::uuid
       )`,
-        );
+    );
+  } catch (error) {
+    const failure = mapPolicyBudgetError(error);
+    if (failure === undefined) throw error;
+    return { ok: false, error: failure };
+  }
 
   const row = rows[0];
   if (!isRecord(row) || typeof row.outcome !== "string") {
@@ -1710,6 +1722,15 @@ export async function appendMessageInTx(
             input.webhookEvent !== undefined
               ? "duplicate webhook event rejected"
               : "idempotency key reused with different payload",
+        },
+      };
+    case "invalid_causation_message":
+    case "invalid_correlation_message":
+      return {
+        ok: false,
+        error: {
+          _tag: "MessageUnavailable",
+          reason: "referenced message not found",
         },
       };
     case "invalid_thread_root":

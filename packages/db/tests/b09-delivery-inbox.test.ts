@@ -135,6 +135,11 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
     return auth.value;
   }
 
+  async function enableAllMessages(channel: ConversationId) {
+    await admin`insert into public.policies (workspace_id, scope, conversation_id, updated_by_participant_id, wake_mode)
+    values (${wsId}, 'channel', ${channel}, ${ownerPartId}, 'all_messages')`;
+  }
+
   async function seedAgentConnection(options: {
     readonly displayName: string;
     readonly transport: "mcp" | "webhook" | "rest" | "a2a";
@@ -311,6 +316,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
     await admin`
       insert into public.channels (conversation_id, workspace_id, slug, name)
       values (${fanoutConvId}::uuid, ${wsId}::uuid, 'fanout', 'Fanout')`;
+    await enableAllMessages(fanoutConvId);
     await admin`
       insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
       values (${wsId}::uuid, ${fanoutConvId}::uuid, ${ownerPartId}::uuid, 'owner')`;
@@ -530,6 +536,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
     await admin`
       insert into public.channels (conversation_id, workspace_id, slug, name)
       values (${convId}::uuid, ${wsId}::uuid, 'fence-room', 'Fence Room')`;
+    await enableAllMessages(convId);
     await admin`
       insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
       values (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner')`;
@@ -909,6 +916,8 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       insert into public.channels (conversation_id, workspace_id, slug, name) values
         (${convA}::uuid, ${wsId}::uuid, 'redrive-a', 'Redrive A'),
         (${convB}::uuid, ${wsId}::uuid, 'redrive-b', 'Redrive B')`;
+    await enableAllMessages(convA);
+    await enableAllMessages(convB);
     await admin`
       insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
         (${wsId}::uuid, ${convA}::uuid, ${ownerPartId}::uuid, 'owner'),
@@ -1215,6 +1224,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
     await admin`
       insert into public.channels (conversation_id, workspace_id, slug, name)
       values (${convId}::uuid, ${wsId}::uuid, 'lock-room', 'Lock Room')`;
+    await enableAllMessages(convId);
     await admin`
       insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
       values (${wsId}::uuid, ${convId}::uuid, ${ownerPartId}::uuid, 'owner')`;
@@ -1672,6 +1682,16 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         ),
       );
 
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(
+            migrationsDir,
+            "20261217000100_b19_governance_and_approvals.sql",
+          ),
+          "utf8",
+        ),
+      );
+
       const backfilledHandles = await tempAdmin<{ readonly handle: string }[]>`
         select handle
         from public.participants
@@ -1726,7 +1746,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 45, drizzleTables: 32, liveChecked: true },
+        value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });

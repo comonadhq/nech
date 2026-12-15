@@ -262,7 +262,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     const scopeRows = await admin<{ readonly scopes: string[] }[]>`
       select private.participant_scopes() as scopes`;
     expect(scopeRows[0]?.scopes).toEqual([...PARTICIPANT_SCOPES]);
-    expect(scopeRows[0]?.scopes).toHaveLength(14);
+    expect(scopeRows[0]?.scopes).toHaveLength(16);
 
     const checkRows = await admin<{ readonly def: string }[]>`
       select pg_get_constraintdef(c.oid) as def
@@ -1514,8 +1514,10 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
         "ok" in res.value &&
         !res.value.ok
       ) {
-        expect(res.value.error.reason).not.toContain("40P01");
-        expect(res.value.error.reason).not.toContain("deadlock");
+        const { error } = res.value;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        expect(error.reason).not.toContain("40P01");
+        expect(error.reason).not.toContain("deadlock");
       }
     }
 

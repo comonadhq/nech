@@ -7,6 +7,9 @@ import type {
   HandoffExportWorkerPrincipal,
   HandoffId,
   ParticipantPrincipal,
+  ApprovalExpiryWorkerPrincipal,
+  HeldWakeWorkerPrincipal,
+  KnowledgeExpiryWorkerPrincipal,
   RequestSweepWorkerPrincipal,
   Result,
   WorkerPrincipal,
@@ -44,7 +47,8 @@ import {
   type CreatedHandoffRecord,
   type CreateHandoffInputRecord,
   type GetHandoffResultRecord,
-  type HandoffDbFailure,
+  type HandoffMutationDbFailure,
+  type HandoffQueryDbFailure,
   type HandoffExportRecord,
   type ListHandoffsQueryRecord,
   type ListHandoffsResultRecord,
@@ -152,7 +156,9 @@ export type DbCreateHandoffWitness = AssertAssignable<
     rlsDb: RlsDb,
     principal: ParticipantPrincipal,
     input: CreateHandoffInputRecord,
-  ) => Promise<Result<CreatedHandoffRecord, HandoffDbFailure | StorageFailure>>,
+  ) => Promise<
+    Result<CreatedHandoffRecord, HandoffMutationDbFailure | StorageFailure>
+  >,
   typeof createHandoff
 >;
 
@@ -162,7 +168,7 @@ export type DbListHandoffsWitness = AssertAssignable<
     principal: ParticipantPrincipal,
     query: ListHandoffsQueryRecord,
   ) => Promise<
-    Result<ListHandoffsResultRecord, HandoffDbFailure | StorageFailure>
+    Result<ListHandoffsResultRecord, HandoffQueryDbFailure | StorageFailure>
   >,
   typeof listHandoffs
 >;
@@ -173,7 +179,7 @@ export type DbGetHandoffWitness = AssertAssignable<
     principal: ParticipantPrincipal,
     handoffId: HandoffId,
   ) => Promise<
-    Result<GetHandoffResultRecord, HandoffDbFailure | StorageFailure>
+    Result<GetHandoffResultRecord, HandoffQueryDbFailure | StorageFailure>
   >,
   typeof getHandoff
 >;
@@ -184,7 +190,7 @@ export type DbTransitionHandoffWitness = AssertAssignable<
     principal: ParticipantPrincipal,
     input: TransitionHandoffInputRecord,
   ) => Promise<
-    Result<TransitionedHandoffRecord, HandoffDbFailure | StorageFailure>
+    Result<TransitionedHandoffRecord, HandoffMutationDbFailure | StorageFailure>
   >,
   typeof transitionHandoff
 >;
@@ -195,7 +201,7 @@ export type DbAdminCancelHandoffWitness = AssertAssignable<
     principal: ParticipantPrincipal,
     input: AdminCancelHandoffInputRecord,
   ) => Promise<
-    Result<TransitionedHandoffRecord, HandoffDbFailure | StorageFailure>
+    Result<TransitionedHandoffRecord, HandoffMutationDbFailure | StorageFailure>
   >,
   typeof adminCancelHandoff
 >;
@@ -206,7 +212,10 @@ export type DbRequestHandoffExportWitness = AssertAssignable<
     principal: ParticipantPrincipal,
     input: RequestHandoffExportInputRecord,
   ) => Promise<
-    Result<RequestedHandoffExportRecord, HandoffDbFailure | StorageFailure>
+    Result<
+      RequestedHandoffExportRecord,
+      HandoffMutationDbFailure | StorageFailure
+    >
   >,
   typeof requestHandoffExport
 >;
@@ -217,7 +226,9 @@ export type DbGetHandoffExportWitness = AssertAssignable<
     principal: ParticipantPrincipal,
     handoffId: HandoffId,
     exportId: HandoffExportId,
-  ) => Promise<Result<HandoffExportRecord, HandoffDbFailure | StorageFailure>>,
+  ) => Promise<
+    Result<HandoffExportRecord, HandoffQueryDbFailure | StorageFailure>
+  >,
   typeof getHandoffExport
 >;
 
@@ -279,8 +290,11 @@ export const workerPrincipalDiscriminatesExportFromScan: AssertNotAssignable<
   HandoffExportWorkerPrincipal
 > = true;
 
-export type WorkerPrincipalCoversAllFourTasks = AssertAssignable<
+export type WorkerPrincipalCoversAllSevenTasks = AssertAssignable<
   WorkerPrincipal,
+  | ApprovalExpiryWorkerPrincipal
+  | HeldWakeWorkerPrincipal
+  | KnowledgeExpiryWorkerPrincipal
   | DeliveryWorkerPrincipal
   | RequestSweepWorkerPrincipal
   | ArtefactScanWorkerPrincipal

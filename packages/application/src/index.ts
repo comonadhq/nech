@@ -289,3 +289,37 @@ export {
 } from "./memory";
 
 export * from "./agent-connect";
+export {
+  type GovernanceFailure,
+  type ReleaseResult,
+  GovernanceStore,
+  setPolicy,
+  listPolicies,
+  listHeldWakes,
+  releaseHeldWake,
+  getEffectivePolicy,
+  HELD_WAKE_SWEEP_PAGE_SIZE,
+  HELD_WAKE_SWEEP_BUDGET_MS,
+  type HeldWakeTarget,
+  type HeldWakeSweepOptions,
+  releaseDueHeldWakes,
+  type HeldWakeSweepResult,
+} from "./governance";
+export {
+  APPROVAL_SWEEP_BUDGET_MS,
+  APPROVAL_SWEEP_PAGE_SIZE,
+  type ApprovalFailure,
+  type ApprovalMessage,
+  type ApprovalSweepOptions,
+  type ApprovalSweepOutcome,
+  type ApprovalSweepResult,
+  type ApprovalTarget,
+  ApprovalStore,
+  requestApproval,
+  decideApproval,
+  consumeApproval,
+  cancelApproval,
+  getApproval,
+  listApprovals,
+  sweepExpiredApprovals,
+} from "./approvals";

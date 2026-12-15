@@ -37,6 +37,7 @@ for (const loss of ["unrelated", "revoked"] as const) {
       " target at load completes once without sending",
     () =>
       fixture(async (f) => {
+        await f.enableAllMessages();
         const c = await f.joinContact();
         const h = hook();
         must(await f.run((tx) => setContactWebhookInTx(tx, h), c.principal));
@@ -99,6 +100,7 @@ for (const loss of ["unrelated", "revoked"] as const) {
 
 test("two loaded pointers finish signed sends after a block while later loads, claims, redrive and authentication stop", () =>
   fixture(async (f) => {
+    await f.enableAllMessages();
     const c = await f.joinContact();
     const h = hook();
     const key = randomBytes(32);

@@ -177,6 +177,8 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         (${privateChannelId}::uuid, ${wsId}::uuid, 'b11-private', 'B11 Private'),
         (${archivedChannelId}::uuid, ${wsId}::uuid, 'b11-archived', 'B11 Archived'),
         (${otherWsChannelId}::uuid, ${wsOtherId}::uuid, 'b11-other', 'B11 Other')`;
+    await admin`insert into public.policies (workspace_id, scope, conversation_id, updated_by_participant_id, wake_mode)
+    values (${wsId}, 'channel', ${mainChannelId}, ${ownerPartId}, 'all_messages')`;
 
     await admin`
       insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
@@ -266,6 +268,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
   test("[control:b11-request-matrix] SQL private.request_next_status matches TS nextRequestState across all 7,560 combinations and SQL scopes match PARTICIPANT_SCOPES", async () => {
     const scopeRows = await admin<{ readonly scopes: readonly string[] }[]>`
       select private.participant_scopes() as scopes`;
+    expect(scopeRows[0]?.scopes).toHaveLength(16);
     expect(scopeRows[0]?.scopes).toEqual([...PARTICIPANT_SCOPES]);
 
     const awaitingCases: readonly (RequestAwaiting | null)[] = [
@@ -1743,12 +1746,32 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
           ...concurrentCreates,
         ]);
 
-      if (!cancelRes.ok) recordIfDeadlock(cancelRes.error.reason);
-      if (!respondRes.ok) recordIfDeadlock(respondRes.error.reason);
-      if (!sweepRes.ok) recordIfDeadlock(sweepRes.error.reason);
-      if (!leaveRes.ok) recordIfDeadlock(leaveRes.error.reason);
+      if (!cancelRes.ok) {
+        const { error } = cancelRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
+      if (!respondRes.ok) {
+        const { error } = respondRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
+      if (!sweepRes.ok) {
+        const { error } = sweepRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
+      if (!leaveRes.ok) {
+        const { error } = leaveRes;
+        expect(error._tag).not.toBe("PolicyBudgetExceeded");
+        recordIfDeadlock(error.reason);
+      }
       for (const bg of bgCreates) {
-        if (!bg.ok) recordIfDeadlock(bg.error.reason);
+        if (!bg.ok) {
+          const { error } = bg;
+          expect(error._tag).not.toBe("PolicyBudgetExceeded");
+          recordIfDeadlock(error.reason);
+        }
       }
 
       const cancelSucceeded =

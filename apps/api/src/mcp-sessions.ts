@@ -163,6 +163,8 @@ function matchFrame(event: RealtimeNotification): MatchFrame {
       };
     case "conversation.updated":
       return { kind: "conversation", conversationId: event.c };
+    case "approval.updated":
+    case "policy.updated":
     case "channel.updated":
     case "request.updated":
     case "artefact.updated":

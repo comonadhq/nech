@@ -365,6 +365,8 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
     await admin`
       insert into public.channels (conversation_id, workspace_id, slug, name)
       values (${liveConvId}::uuid, ${wsAId}::uuid, 'live-tls', 'Live TLS')`;
+    await admin`insert into public.policies (workspace_id, scope, conversation_id, updated_by_participant_id, wake_mode)
+    values (${wsAId}, 'channel', ${liveConvId}, ${ownerPartId}, 'all_messages')`;
     await admin`
       insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
       values (${wsAId}::uuid, ${liveConvId}::uuid, ${ownerPartId}::uuid, 'owner')`;

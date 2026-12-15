@@ -1,3 +1,4 @@
+import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseArtefactId,
   parseArtefactVersionId,
@@ -237,6 +238,7 @@ export interface CancelledKnowledgeRecord {
 }
 
 export type KnowledgeMutationFailure =
+  | PolicyBudgetDbFailure
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "ConversationUnavailable"; readonly reason: string }
@@ -892,7 +894,10 @@ export async function askKnowledgeInTx(
         )`,
     );
   } catch (error) {
-    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+    return {
+      ok: false,
+      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+    };
   }
 
   const [row] = Array.from(rows);
@@ -1508,7 +1513,9 @@ export async function answerKnowledgeRequestInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: AnswerKnowledgeInputRecord,
-): Promise<Result<AnswerKnowledgeTxOutcome, StorageFailure>> {
+): Promise<
+  Result<AnswerKnowledgeTxOutcome, StorageFailure | PolicyBudgetDbFailure>
+> {
   if (!principal.scopes.includes("knowledge:write")) {
     return rejectedAnswer({
       _tag: "Forbidden",
@@ -1550,7 +1557,10 @@ export async function answerKnowledgeRequestInTx(
         )`,
     );
   } catch (error) {
-    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+    return {
+      ok: false,
+      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+    };
   }
 
   const [row] = Array.from(rows);
@@ -1736,7 +1746,9 @@ export async function cancelKnowledgeRequestInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   knowledgeRequestId: KnowledgeRequestId,
-): Promise<Result<CancelKnowledgeTxOutcome, StorageFailure>> {
+): Promise<
+  Result<CancelKnowledgeTxOutcome, StorageFailure | PolicyBudgetDbFailure>
+> {
   if (!principal.scopes.includes("knowledge:write")) {
     return rejectedCancel({
       _tag: "Forbidden",
@@ -1761,7 +1773,10 @@ export async function cancelKnowledgeRequestInTx(
         from private.cancel_knowledge_request_in_tx(${knowledgeRequestId}::uuid)`,
     );
   } catch (error) {
-    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+    return {
+      ok: false,
+      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+    };
   }
 
   const [row] = Array.from(rows);

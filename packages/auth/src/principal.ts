@@ -40,6 +40,8 @@ export type WorkspaceInviteId = Id<"WorkspaceInvite">;
 export type ChannelInstructionId = Id<"ChannelInstruction">;
 export type OAuthClientId = Id<"OAuthClient">;
 export type OAuthFamilyId = Id<"OAuthFamily">;
+export type ApprovalId = Id<"Approval">;
+export type HeldWakeId = Id<"HeldWake">;
 export type RequestId = Id<"Request">;
 export type RequestResponseId = Id<"RequestResponse">;
 export type RequestTransitionId = Id<"RequestTransition">;
@@ -70,6 +72,8 @@ export const PARTICIPANT_SCOPES = [
   "knowledge:write",
   "memory:read",
   "memory:write",
+  "approvals:read",
+  "approvals:write",
 ] as const;
 export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
 
@@ -163,6 +167,13 @@ export function parseOAuthClientId(raw: string): Result<OAuthClientId, string> {
 
 export function parseOAuthFamilyId(raw: string): Result<OAuthFamilyId, string> {
   return parseUuid(raw, "OAuthFamily");
+}
+
+export function parseApprovalId(raw: string): Result<ApprovalId, string> {
+  return parseUuid(raw, "Approval");
+}
+export function parseHeldWakeId(raw: string): Result<HeldWakeId, string> {
+  return parseUuid(raw, "HeldWake");
 }
 
 export function parseRequestId(raw: string): Result<RequestId, string> {
@@ -328,6 +339,17 @@ export interface DeliveryWorkerPrincipal extends VerifiedWorkspace {
   readonly outboxId: OutboxId;
 }
 
+export interface ApprovalExpiryWorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "sweep-expired-approvals";
+  readonly approvalId: ApprovalId;
+}
+export interface HeldWakeWorkerPrincipal extends VerifiedWorkspace {
+  readonly kind: "worker";
+  readonly task: "release-held-wakes";
+  readonly heldWakeId: HeldWakeId;
+}
+
 export interface RequestSweepWorkerPrincipal extends VerifiedWorkspace {
   readonly kind: "worker";
   readonly task: "sweep-expired-requests";
@@ -354,6 +376,8 @@ export interface KnowledgeExpiryWorkerPrincipal extends VerifiedWorkspace {
 
 export type WorkerPrincipal =
   | DeliveryWorkerPrincipal
+  | ApprovalExpiryWorkerPrincipal
+  | HeldWakeWorkerPrincipal
   | RequestSweepWorkerPrincipal
   | ArtefactScanWorkerPrincipal
   | HandoffExportWorkerPrincipal
@@ -434,6 +458,29 @@ export interface HumanWorkspaceMembership {
 export interface WorkerOutboxLookupRow {
   readonly workspaceId: string;
   readonly outboxId: string;
+}
+
+export interface WorkerApprovalLookupRow {
+  readonly workspaceId: string;
+  readonly approvalId: string;
+}
+
+export interface ApprovalLookupStore {
+  lookupApprovalForWorker(
+    workspaceId: WorkspaceId,
+    approvalId: ApprovalId,
+  ): Promise<Result<WorkerApprovalLookupRow | undefined, AuthFailure>>;
+}
+export interface WorkerHeldWakeLookupRow {
+  readonly workspaceId: string;
+  readonly heldWakeId: string;
+}
+
+export interface HeldWakeLookupStore {
+  lookupHeldWakeForWorker(
+    workspaceId: WorkspaceId,
+    heldWakeId: HeldWakeId,
+  ): Promise<Result<WorkerHeldWakeLookupRow | undefined, AuthFailure>>;
 }
 
 export interface WorkerRequestLookupRow {
@@ -1302,6 +1349,97 @@ export async function authorizeWorkerOutbox(
   };
 }
 
+export async function authorizeWorkerApprovalExpiry(
+  store: ApprovalLookupStore,
+  workspaceId: WorkspaceId,
+  approvalId: ApprovalId,
+): Promise<Result<ApprovalExpiryWorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupApprovalForWorker(workspaceId, approvalId);
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "approval row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedApproval = parseApprovalId(row.approvalId);
+  if (!parsedWorkspace.ok || !parsedApproval.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "invalid approval lookup row",
+      },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedApproval.value !== approvalId
+  ) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "approval workspace mismatch" },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "sweep-expired-approvals" as const,
+      approvalId: parsedApproval.value,
+    }),
+  };
+}
+export async function authorizeWorkerHeldWake(
+  store: HeldWakeLookupStore,
+  workspaceId: WorkspaceId,
+  heldWakeId: HeldWakeId,
+): Promise<Result<HeldWakeWorkerPrincipal, AuthFailure>> {
+  const lookup = await store.lookupHeldWakeForWorker(workspaceId, heldWakeId);
+  if (!lookup.ok) return lookup;
+  const row = lookup.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "held wake row not found" },
+    };
+  }
+  const parsedWorkspace = parseWorkspaceId(row.workspaceId);
+  const parsedHeldWake = parseHeldWakeId(row.heldWakeId);
+  if (!parsedWorkspace.ok || !parsedHeldWake.ok) {
+    return {
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "invalid held wake lookup row",
+      },
+    };
+  }
+  if (
+    parsedWorkspace.value !== workspaceId ||
+    parsedHeldWake.value !== heldWakeId
+  ) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "held wake workspace mismatch" },
+    };
+  }
+  return {
+    ok: true,
+    value: sealPrincipal({
+      [verifiedAuthority]: true as const,
+      kind: "worker" as const,
+      workspaceId: parsedWorkspace.value,
+      task: "release-held-wakes" as const,
+      heldWakeId: parsedHeldWake.value,
+    }),
+  };
+}
+
 export async function authorizeWorkerRequest(
   store: RequestSweepLookupStore,
   workspaceId: WorkspaceId,
@@ -1598,6 +1736,8 @@ export interface RlsBinding {
   readonly requestId: string;
   readonly artefactVersionId: string;
   readonly handoffExportId: string;
+  readonly heldWakeId: string;
+  readonly approvalId: string;
   readonly knowledgeRequestId: string;
   readonly authMode: string;
 }
@@ -1618,6 +1758,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "supabase-jwt",
       };
@@ -1635,6 +1777,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "participant-token",
       };
@@ -1652,6 +1796,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
         requestId: "",
         artefactVersionId: "",
         handoffExportId: "",
+        heldWakeId: "",
+        approvalId: "",
         knowledgeRequestId: "",
         authMode: "external-contact-token",
       };
@@ -1671,6 +1817,46 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: "",
             artefactVersionId: "",
             handoffExportId: "",
+            heldWakeId: "",
+            approvalId: "",
+            knowledgeRequestId: "",
+            authMode: "worker-task",
+          };
+        case "release-held-wakes":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: "",
+            requestId: "",
+            artefactVersionId: "",
+            handoffExportId: "",
+            heldWakeId: principal.heldWakeId,
+            approvalId: "",
+            knowledgeRequestId: "",
+            authMode: "worker-task",
+          };
+        case "sweep-expired-approvals":
+          return {
+            role: "nech_worker",
+            workspaceId: principal.workspaceId,
+            principalKind: "worker",
+            participantId: "",
+            userId: "",
+            credentialId: "",
+            connectionId: "",
+            contactId: "",
+            outboxId: "",
+            requestId: "",
+            artefactVersionId: "",
+            handoffExportId: "",
+            heldWakeId: "",
+            approvalId: principal.approvalId,
             knowledgeRequestId: "",
             authMode: "worker-task",
           };
@@ -1688,6 +1874,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: principal.requestId,
             artefactVersionId: "",
             handoffExportId: "",
+            heldWakeId: "",
+            approvalId: "",
             knowledgeRequestId: "",
             authMode: "worker-task",
           };
@@ -1705,6 +1893,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: "",
             artefactVersionId: principal.artefactVersionId,
             handoffExportId: "",
+            heldWakeId: "",
+            approvalId: "",
             knowledgeRequestId: "",
             authMode: "worker-task",
           };
@@ -1722,6 +1912,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: "",
             artefactVersionId: "",
             handoffExportId: principal.handoffExportId,
+            heldWakeId: "",
+            approvalId: "",
             knowledgeRequestId: "",
             authMode: "worker-task",
           };
@@ -1739,6 +1931,8 @@ export function toRlsBinding(principal: Principal): RlsBinding {
             requestId: "",
             artefactVersionId: "",
             handoffExportId: "",
+            heldWakeId: "",
+            approvalId: "",
             knowledgeRequestId: principal.knowledgeRequestId,
             authMode: "worker-task",
           };

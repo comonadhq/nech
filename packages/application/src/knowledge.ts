@@ -1,3 +1,4 @@
+import type { PolicyBudgetExceeded } from "@nech/domain";
 import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import type {
   KnowledgeExpiryWorkerPrincipal,
@@ -41,6 +42,7 @@ export type KnowledgeMutationTxFailure =
   | ConversationUnavailable
   | KnowledgeRequestUnavailable
   | InvalidTransition
+  | PolicyBudgetExceeded
   | IdempotencyConflict
   | Conflict
   | StorageUnavailable;
@@ -90,10 +92,10 @@ export interface KnowledgeRepository {
   ) => Effect.Effect<KnowledgeRequestDetailSnapshot, KnowledgeQueryTxFailure>;
   readonly answerKnowledge: (
     command: AnswerKnowledgeCommand,
-  ) => Effect.Effect<AnswerKnowledgeOutcome, StorageUnavailable>;
+  ) => Effect.Effect<AnswerKnowledgeOutcome, KnowledgeMutationTxFailure>;
   readonly cancelKnowledgeRequest: (
     command: CancelKnowledgeRequestCommand,
-  ) => Effect.Effect<CancelKnowledgeOutcome, StorageUnavailable>;
+  ) => Effect.Effect<CancelKnowledgeOutcome, KnowledgeMutationTxFailure>;
 }
 
 export interface KnowledgeUnitOfWorkService {

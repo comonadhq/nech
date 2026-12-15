@@ -28,6 +28,7 @@ export interface DoorParityFixture {
   readonly revokedHumanJwt?: string | undefined;
   readonly revokedAgentToken?: string | undefined;
   readonly preB11AgentToken?: string | undefined;
+  readonly approvalApproverId: string;
   readonly requestAssigneeParticipantId?: string | undefined;
   readonly otherWorkspaceRequestId?: string | undefined;
   readonly otherWorkspaceArtefactId?: string | undefined;
@@ -1399,6 +1400,172 @@ async function connectParity(
   );
   if (!revoked.ok) throw new Error("parity revoke failed");
   await authCase("revoked", token, fixture.workspaceId, "UNAUTHENTICATED");
+  return cases;
+}
+
+async function approvalParity(
+  app: Hono,
+  fixture: DoorParityFixture,
+  rawTexts: string[],
+): Promise<DoorCaseResult[]> {
+  const cases: DoorCaseResult[] = [];
+  const agent = buildAuthHeaders(fixture.agentToken, fixture.workspaceId);
+  const human = buildAuthHeaders(fixture.humanJwt, fixture.workspaceId);
+  const denied = buildAuthHeaders(fixture.readOnlyToken, fixture.workspaceId);
+  const conversationId = fixture.conversationId;
+  const binding = { action: "publish", parameters: { report: "weekly" } };
+  const request = () => ({
+    ...binding,
+    conversationId,
+    requiredApproverParticipantId: fixture.approvalApproverId,
+    idempotencyKey: randomUUID(),
+    reason: "Review report",
+    consequences: "Publish report",
+  });
+  const base = "/v1/approvals";
+  const transports = ["trpc", "rest", "mcp"] as const;
+  async function call(
+    action: "request" | "get" | "list" | "consume" | "cancel",
+    headers: Readonly<Record<string, string>>,
+    input: (door: DoorName) => Readonly<Record<string, unknown>>,
+  ) {
+    const query = action === "get" || action === "list";
+    const path =
+      action === "list" || action === "request" ? base : base + "/" + action;
+    const outcomes = {
+      trpc: await callGenericTrpcDoor(
+        app,
+        query ? "query" : "mutation",
+        "approvals." + action,
+        headers,
+        input("trpc"),
+      ),
+      rest: await callGenericRestDoor(
+        app,
+        query ? "GET" : "POST",
+        path,
+        headers,
+        input("rest"),
+      ),
+      mcp: await callGenericMcpDoor(
+        app,
+        "approvals_" + action,
+        headers,
+        input("mcp"),
+      ),
+    };
+    for (const door of transports) rawTexts.push(outcomes[door].rawText);
+    return outcomes;
+  }
+  type Outcomes = Awaited<ReturnType<typeof call>>;
+  function success(
+    action: string,
+    outcomes: Outcomes,
+    check: (body: Record<string, unknown>, door: DoorName) => boolean,
+  ) {
+    const matched = transports.every((door) => {
+      const result = outcomes[door];
+      return result.ok && isRecord(result.body) && check(result.body, door);
+    });
+    cases.push({
+      name: "b19-approvals-" + action,
+      matched,
+      outcomes,
+      detail: matched
+        ? "all doors returned the expected approval"
+        : "approval mismatch",
+    });
+  }
+  function id(result: DoorNormalizedOutcome<unknown>) {
+    if (
+      result.ok &&
+      isRecord(result.body) &&
+      typeof result.body.approvalId === "string"
+    )
+      return result.body.approvalId;
+    throw Error("cannot prepare approval parity case");
+  }
+  const created = await call("request", agent, request);
+  const ids = transports.map((door) => id(created[door]));
+  const first = id(created.rest);
+  success(
+    "request",
+    created,
+    (body) =>
+      body.status === "pending" &&
+      body.replayed === false &&
+      typeof body.messageId === "string" &&
+      typeof body.expiresAt === "string" &&
+      typeof body.parametersSha256 === "string" &&
+      created.rest.ok &&
+      isRecord(created.rest.body) &&
+      body.parametersSha256 === created.rest.body.parametersSha256 &&
+      new Set(ids).size === 3,
+  );
+  const get = () => ({ approvalId: first });
+  const list = () => ({ conversationId, status: "pending" });
+  const detail = await call("get", agent, get);
+  success(
+    "get",
+    detail,
+    (body) =>
+      body.approvalId === first &&
+      sameJsonValue(body.parameters, binding.parameters) &&
+      detail.rest.ok &&
+      sameJsonValue(body, detail.rest.body),
+  );
+  const page = await call("list", agent, list);
+  success(
+    "list",
+    page,
+    (body) =>
+      Array.isArray(body.items) &&
+      sameJsonValue(
+        body.items.map((item) => (isRecord(item) ? item.approvalId : null)),
+        [...ids].sort(),
+      ) &&
+      page.rest.ok &&
+      sameJsonValue(body, page.rest.body),
+  );
+  const consume = (door: DoorName) => ({
+    ...binding,
+    approvalId: id(created[door]),
+    idempotencyKey: randomUUID(),
+  });
+  const pending = await call("request", agent, request);
+  const cancel = (door: DoorName) => ({ approvalId: id(pending[door]) });
+  for (const [action, input] of [
+    ["request", request],
+    ["get", get],
+    ["list", list],
+    ["consume", consume],
+    ["cancel", cancel],
+  ] as const) {
+    cases.push(
+      checkErrorParity(
+        "b19-approvals-" + action + "-missing-scope",
+        "FORBIDDEN",
+        await call(action, denied, input),
+      ),
+    );
+  }
+  for (const approvalId of ids) {
+    const decision = await callGenericRestDoor(
+      app,
+      "POST",
+      base + "/decide",
+      human,
+      { approvalId, decision: "approve", idempotencyKey: randomUUID() },
+    );
+    rawTexts.push(decision.rawText);
+    if (decision.ok === false) throw Error("approval parity decision failed");
+  }
+  success("consume", await call("consume", agent, consume), (body, door) =>
+    sameJsonValue(body, { approvalId: id(created[door]), status: "consumed" }),
+  );
+  success("cancel", await call("cancel", agent, cancel), (body, door) =>
+    sameJsonValue(body, { ...cancel(door), status: "cancelled" }),
+  );
   return cases;
 }
 
@@ -7349,6 +7516,58 @@ export async function runDoorParitySuite(
     restPath: "/v1/participants/me",
     toolName: "whoami",
   };
+  const effectivePolicyRoute = {
+    procedurePath: "policies.getEffective",
+    restPath: "/v1/policies/effective",
+    toolName: "policies_get_effective",
+  };
+  const policyInput = { conversationId: fixture.conversationId };
+  const effective = await callQueryDoors(
+    app,
+    effectivePolicyRoute,
+    agentHeaders,
+    policyInput,
+  );
+  const { trpc, rest, mcp } = effective.outcomes;
+  rawTexts.push(trpc.rawText, rest.rawText, mcp.rawText);
+  const samePolicy =
+    trpc.ok &&
+    rest.ok &&
+    mcp.ok &&
+    isUniformSuccessTransport(effective.transport) &&
+    isRecord(rest.body) &&
+    isRecord(rest.body.rules) &&
+    rest.body.rules.maxHopDepth === 3 &&
+    JSON.stringify(trpc.body) === JSON.stringify(rest.body) &&
+    JSON.stringify(rest.body) === JSON.stringify(mcp.body);
+  cases.push({
+    name: "b19-effective-policy",
+    matched: samePolicy,
+    outcomes: effective.outcomes,
+    detail: samePolicy
+      ? "all doors returned the same policy"
+      : "effective policies differ",
+  });
+  if (fixture.sendOnlyToken !== undefined) {
+    const denied = await callQueryDoors(
+      app,
+      effectivePolicyRoute,
+      buildAuthHeaders(fixture.sendOnlyToken, fixture.workspaceId),
+      policyInput,
+    );
+    rawTexts.push(
+      denied.outcomes.trpc.rawText,
+      denied.outcomes.rest.rawText,
+      denied.outcomes.mcp.rawText,
+    );
+    cases.push(
+      checkErrorParity(
+        "b19-policy-missing-read-scope",
+        "FORBIDDEN",
+        denied.outcomes,
+      ),
+    );
+  }
   const messagesListRoute: QueryDoorRoute = {
     procedurePath: "messages.list",
     restPath: "/v1/messages",
@@ -7386,6 +7605,8 @@ export async function runDoorParitySuite(
         "knowledge:write",
         "memory:read",
         "memory:write",
+        "approvals:read",
+        "approvals:write",
       ],
       expectsExpiry: false,
     },
@@ -7659,6 +7880,7 @@ export async function runDoorParitySuite(
   });
 
   const openApiHasB17Paths = hasConnectPaths(openApiPaths);
+  cases.push(...(await approvalParity(app, fixture, rawTexts)));
   cases.push(...(await connectParity(app, fixture, rawTexts, allSentinels)));
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =

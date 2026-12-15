@@ -41,6 +41,7 @@ const RESTRICTED_ROLES = [
   "nech_knowledge_writer",
   "nech_memory_writer",
   "nech_connect_writer",
+  "nech_governance_writer",
 ] as const;
 
 const LOGIN_RESTRICTED_ROLES = new Set<string>([
@@ -66,6 +67,7 @@ const POLICY_CHECKED_ROLES = new Set<string>([
   "nech_knowledge_writer",
   "nech_memory_writer",
   "nech_connect_writer",
+  "nech_governance_writer",
 ]);
 
 const AUDITED_ROLES = [
@@ -91,6 +93,7 @@ const AUDITED_ROLES = [
   "nech_knowledge_writer",
   "nech_memory_writer",
   "nech_connect_writer",
+  "nech_governance_writer",
 ] as const;
 
 const AUDITED_ROLE_SET = new Set<string>(AUDITED_ROLES);
@@ -2280,17 +2283,20 @@ async function checkLiveDatabase(
       "private.lock_active_guest_contact(uuid, uuid)",
       "private.contact_history_mode(uuid, uuid)",
     ]) {
+      const governanceLock =
+        signature === "private.lock_active_guest_contact(uuid, uuid)";
       const helper = liveFnMap.get(signature);
       const roles = liveFnExecBySig.get(signature);
       if (
         helper?.owner !== "nech_connect_writer" ||
         !helper.security_definer ||
-        roles?.size !== 2 ||
+        roles?.size !== (governanceLock ? 3 : 2) ||
+        roles.has("nech_governance_writer") !== governanceLock ||
         !roles.has("nech_tenant") ||
         !roles.has(helper.owner)
       ) {
         errors.push(
-          `expected tenant-only access to ${signature} under nech_connect_writer`,
+          `unexpected execution grants or owner for ${signature} under nech_connect_writer`,
         );
       }
     }
@@ -2330,7 +2336,8 @@ async function checkLiveDatabase(
         live.owner !== "nech_handoff_writer" &&
         live.owner !== "nech_knowledge_writer" &&
         live.owner !== "nech_memory_writer" &&
-        live.owner !== "nech_connect_writer"
+        live.owner !== "nech_connect_writer" &&
+        live.owner !== "nech_governance_writer"
       ) {
         errors.push(
           `live SECURITY DEFINER function ${sig} has forbidden owner ${live.owner}`,
@@ -2467,6 +2474,7 @@ async function checkLiveDatabase(
           ('nech_runtime', 'nech_knowledge_writer'),
           ('nech_runtime', 'nech_memory_writer'),
           ('nech_runtime', 'nech_connect_writer'),
+          ('nech_runtime', 'nech_governance_writer'),
           ('nech_worker_runtime', 'nech_tenant'),
           ('nech_worker_runtime', 'nech_audit_reader'),
           ('nech_worker_runtime', 'nech_auth_helper'),
@@ -2482,7 +2490,8 @@ async function checkLiveDatabase(
           ('nech_worker_runtime', 'nech_handoff_writer'),
           ('nech_worker_runtime', 'nech_knowledge_writer'),
           ('nech_worker_runtime', 'nech_memory_writer'),
-          ('nech_worker_runtime', 'nech_connect_writer')
+          ('nech_worker_runtime', 'nech_connect_writer'),
+          ('nech_worker_runtime', 'nech_governance_writer')
       ) as checks(login_role, target_role)`;
     for (const membership of forbiddenMemberships) {
       if (membership.is_member) {

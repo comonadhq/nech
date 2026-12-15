@@ -238,8 +238,13 @@ export function sendMessage(
       );
     }
     const unitOfWork = yield* UnitOfWork;
+    const { causationId, correlationId, ...message } = command;
     return yield* unitOfWork.transaction(principal, (tx) =>
-      tx.appendMessage(command),
+      tx.appendMessage({
+        ...message,
+        ...(causationId === undefined ? {} : { causationId }),
+        ...(correlationId === undefined ? {} : { correlationId }),
+      }),
     );
   });
 }

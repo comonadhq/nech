@@ -41,8 +41,9 @@ test("[control:b17-secret-redaction] twelve probes keep invitation and bearer to
       },
       async (
         { request, post, queueDelivery, origin },
-        { admin, ws, human, channel },
+        { admin, ws, human, channel, enableAllMessages },
       ) => {
+        await enableAllMessages();
         const issued = await json(
           await request("/v1/invitations", human, "POST", {
             conversationId: channel,

@@ -1,3 +1,4 @@
+import type { PolicyBudgetExceeded } from "@nech/domain";
 import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import type {
   ParticipantPrincipal,
@@ -51,6 +52,7 @@ export type RequestMutationTxFailure =
   | InvalidTransition
   | ClaimLeaseStale
   | ClaimCapabilityMissing
+  | PolicyBudgetExceeded
   | IdempotencyConflict
   | Conflict
   | StorageUnavailable;

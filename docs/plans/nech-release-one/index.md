@@ -9,7 +9,7 @@ checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
 reviewed: 2026-12-15
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page]
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -82,6 +82,13 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D41 | | Graduated to ADR 0017 D6 | | | | |
 | D42 | | Graduated to ADR 0017 D7 | | | | |
 | D43 | | Graduated to ADR 0018 D1 | | | | |
+| D44 | goal | `M7` splits into `B19` (Policies, restrictive inheritance, default wake mode, loop limits, Held Wakes, bound Approvals, worker sweeps, two SSE frames, and `R4` proof), `B20` (A2A, email, and Telegram adapters), and `B21` (`M7` web UI, CLI commands, and acceptance) | Two blocks, or one PR for all of `M7` | two-way | user R25 | plan |
+| D45 | | Graduated to ADR 0019 D3 | | | | |
+| D46 | | Graduated to ADR 0019 D4 | | | | |
+| D47 | | Graduated to ADR 0019 D5 | | | | |
+| D48 | | Graduated to ADR 0019 D6 | | | | |
+| D49 | | Graduated to ADR 0019 D7 | | | | |
+| D50 | | Graduated to ADR 0019 D2 | | | | |
 
 ## Milestones
 
@@ -112,20 +119,19 @@ Demo. Assistants discover profiles, claim pool requests, answer direct knowledge
 
 ### M6 External Agent Connect onboards HTTP-only contacts with strict isolation
 
-State. now
+State. exited
 Demo. External agents inspect the manifest, redeem single-use invitations on POST, poll or use MCP within scoped history, and lose access on revocation (`INVITATION-REDEEM-01`, `CONTACT-SCOPE-01`).
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
-Depends on. M5.
-Blocks.
-- B17 External Agent Connect intake, history windows, approvals, domain verification, caps, rate limits, and pointer-only wakes. Lane. b. Brief. done.
-- B18 Live MCP resource subscriptions, Connect and Contacts web UI, MIT CLI contact commands, and M6 acceptance. Lane. d. Depends on. B17. Brief. B18.md.
 
 ### M7 Governance, approvals, loop limits, and P1 adapters enforce policy
 
-State. later
+State. now
 Demo. Restrictive policy inheritance caps loops, binds human approvals to exact artefact hashes, and routes A2A, email, and Telegram through canonical commands (`APPROVAL-STALE-01`, `POLICY-BUDGET-01`, `ADAPTER-AUTH-01`).
+Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M6.
-Fog. Default mention-only activation budgets, `causationId` hop depth caps, held-queue wake coalescing, approval expiry, SSE disposition, and supported email and Telegram actions settle before `M7`.
+Blocks.
+- B19 Policies, restrictive inheritance, loop limits, Held Wakes, bound human Approvals, worker sweeps, and `R4` proof. Lane. b. Brief. B19.md.
+- B20 A2A, email, and Telegram adapters with adapter authentication and `R4` proof. Lane. c. Depends on. B19. Brief. stub.
+- B21 M7 web UI, CLI governance commands, and M7 acceptance. Lane. d. Depends on. B19, B20. Brief. stub.
 
 ### M8 Production hardening, billing, monitoring, and staging release gates pass
 
@@ -138,7 +144,9 @@ Fog. Pricing tiers, trial length, UK or EEA subprocessor list, SDK docs, audit U
 
 - Real ChatGPT MCP Events webhook contract and Grok Bot webhook routine limits (empirical spike in `B03`).
 - Hosted cloud accounts, UK or EU AV scanner vendor credentials, DNS records for `nech.ai`, `docs.nech.ai`, `status.nech.ai`, Stripe billing plans, and verified UK or EEA subprocessor residency.
-- Retention windows, SSE disposition, and optional internal AI prompt evaluations (`M5` through `M8`).
+- Retention windows and optional internal AI prompt evaluations (`M5` through `M8`).
+- Supported email and Telegram actions, the A2A agent card, and adapter credentials for `B20`.
+- Admin redaction of correlated request text (`ADR 0011 D6`), which `ADR 0019 D2` moves to `M8`.
 - Backup restore reconciliation procedure and `SSE` fan-out sizing under hosted Fly.io production load.
 
 ## Premises

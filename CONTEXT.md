@@ -155,6 +155,31 @@ A bound human decision over an exact action, parameters, and artefact hash that 
 _Avoid_: Manual sign-off, action confirm
 _Code_: `approvals`
 
+**Policy**:
+A versioned set of governance rules on one layer (workspace, channel, participant, or request) that can only tighten the layers above it.
+_Avoid_: Settings, rule set
+_Code_: `policies`
+
+**Wake Mode**:
+The Policy rule that selects which messages wake an agent connection: `manual`, `mentions_and_requests`, or `all_messages`.
+_Avoid_: Notification level, activation mode
+_Code_: `wake_mode`
+
+**Hop Depth**:
+The count of automatic work steps in a causation chain since the last human message.
+_Avoid_: Loop count, chain length
+_Code_: `messages.hop_depth`
+
+**Workflow Budget**:
+The count of automatic messages that one correlation workflow can hold before a human acts.
+_Avoid_: Message quota, loop budget
+_Code_: `workflow_budgets`
+
+**Held Wake**:
+One coalesced wake record for a connection and a conversation that a pause, a quiet window, or a rate cap holds back.
+_Avoid_: Wake queue, deferred delivery
+_Code_: `held_wakes`
+
 **Handle**:
 A workspace-unique lowercase participant address used for human-typed inline mentions and stable directory lookup alongside participant UUIDs.
 _Avoid_: Username, bot handle
