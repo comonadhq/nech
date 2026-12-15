@@ -414,17 +414,52 @@ export function createMcpSessionManager(
     }, coalesceMs).unref();
   }
 
-  function requeue(session: Session, pending: Pending, paused: boolean) {
+  function queueFrame(
+    target: Pending,
+    uri: string,
+    frame: MatchFrame,
+    contact: boolean,
+  ) {
+    if (frame.kind === "other") return;
+    const compact: MatchFrame =
+      contact || frame.kind === "read_cursor"
+        ? frame
+        : { kind: "conversation", conversationId: frame.conversationId };
+    const existing = target.get(uri);
+    if (existing === undefined) {
+      target.set(uri, [compact]);
+      return;
+    }
+    if (existing.length === 0) return;
+    if (!contact) {
+      if (compact.kind === "read_cursor") {
+        target.set(uri, [compact]);
+        return;
+      }
+      if (
+        !existing.some(
+          (item) =>
+            item.kind === "read_cursor" ||
+            (item.kind !== "other" &&
+              item.conversationId === compact.conversationId),
+        )
+      )
+        existing.push(compact);
+      return;
+    }
+    existing.push(compact);
+  }
+
+  function requeue(session: Session, pending: Pending) {
+    const contact = session.principal.kind === "external-contact";
     for (const [uri, frames] of pending) {
       if (!session.state.subscriptions.has(uri)) continue;
-      if (paused) {
+      if (frames.length === 0) {
         session.pending.set(uri, []);
         continue;
       }
-      const newer = session.pending.get(uri);
-      if (newer === undefined || frames.length === 0)
-        session.pending.set(uri, frames);
-      else if (newer.length) session.pending.set(uri, frames.concat(newer));
+      for (const frame of frames)
+        queueFrame(session.pending, uri, frame, contact);
     }
   }
 
@@ -443,11 +478,11 @@ export function createMcpSessionManager(
         if (checked === "superseded") continue;
         if (checked === "failure") {
           deferred = true;
-          requeue(session, pending, false);
+          requeue(session, pending);
           return;
         }
         if (checked === "inactive") {
-          if (!session.closed && session.stale) requeue(session, pending, true);
+          if (!session.closed && session.stale) requeue(session, pending);
           return;
         }
         const { access, epoch } = checked;
@@ -470,7 +505,7 @@ export function createMcpSessionManager(
         if (epoch === session.authEpoch || pending.size === 0) break;
       }
       if (!session.closed && session.stale && pending.size)
-        requeue(session, pending, true);
+        requeue(session, pending);
     } finally {
       session.flushing = false;
       if (!deferred && !session.stale && session.pending.size)
@@ -506,19 +541,13 @@ export function createMcpSessionManager(
           continue;
         const isActive = active(session);
         if (session.closed) continue;
+        const contact = principal.kind === "external-contact";
         for (const uri of matchResourceUris(
           frame,
           session.state.subscriptions,
           principal.participantId,
-        )) {
-          if (!isActive) {
-            session.pending.set(uri, []);
-            continue;
-          }
-          const frames = session.pending.get(uri);
-          if (!frames) session.pending.set(uri, [frame]);
-          else if (frames.length) frames.push(frame);
-        }
+        ))
+          queueFrame(session.pending, uri, frame, contact);
         if (!isActive) continue;
         if (
           frame.kind === "membership" &&

@@ -1228,3 +1228,120 @@ test("a paused human or machine session delivers changes made during the pause o
     await pointer(mReplayed, 1, inbox);
     await mReplayed.cancel();
   }));
+
+test("a paused human or machine session drops hidden conversation and removed channel events on resume", () =>
+  withMcp(async (f) => {
+    const [owner] =
+      await f.admin`select user_id from public.participants where id=${f.owner}`;
+    const user = field(owner, "user_id");
+    const hiddenConv = randomUUID();
+    const hiddenFrames = [
+      { t: "conversation.updated", c: hiddenConv },
+      { t: "message.created", c: hiddenConv, m: randomUUID(), r: null },
+    ];
+
+    const hJwt = signHumanTestJwt(user, 60);
+    const hid = await f.open(hJwt);
+    await f.subscribe(hid, [inbox], hJwt);
+    const hReader = stream(await f.get(hid, undefined, hJwt));
+    f.clock.ms += 61_000;
+    for (const frame of hiddenFrames) f.notify(frame);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const hChecked = f.sent();
+    expect((await f.post(hid, rpc("ping"))).status).toBe(200);
+    await hChecked;
+    await f.burst({ t: "read_cursor.updated", p: f.owner });
+    await pointer(hReader, 1, inbox);
+    await hReader.cancel();
+    const hReplay = stream(await f.get(hid, "0"));
+    await pointer(hReplay, 1, inbox);
+    await hReplay.cancel();
+
+    const machine = await oauth(f);
+    const mid = await f.open(machine.token);
+    await f.subscribe(mid, [inbox], machine.token);
+    const mReader = stream(await f.get(mid, undefined, machine.token));
+    const refreshed = await machine.refresh();
+    const mPaused = f.sent();
+    await f.admin`update private.credentials set revoked_at=clock_timestamp() where id=${machine.credential}`;
+    f.inject({
+      t: "auth.credential",
+      w: f.ws,
+      p: machine.participant,
+      k: machine.credential,
+    });
+    await mPaused;
+    for (const frame of hiddenFrames) f.notify(frame);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const mChecked = f.sent();
+    expect((await f.post(mid, rpc("ping"), refreshed)).status).toBe(200);
+    await mChecked;
+    await f.burst({ t: "read_cursor.updated", p: machine.participant });
+    await pointer(mReader, 1, inbox);
+    await mReader.cancel();
+    const mReplay = stream(await f.get(mid, "0", refreshed));
+    await pointer(mReplay, 1, inbox);
+    await mReplay.cancel();
+
+    const midFlushJwt = signHumanTestJwt(user, 120);
+    const fid = await f.open(midFlushJwt);
+    await f.subscribe(fid, [inbox], midFlushJwt);
+    const fReader = stream(await f.get(fid, undefined, midFlushJwt));
+    const hold = pause();
+    const realVerify = f.hooks.verify;
+    f.hooks.verify = async (...args) => {
+      const result = await realVerify(...args);
+      await hold.wait();
+      return result;
+    };
+    try {
+      f.notify(hiddenFrames[0]);
+      await hold.entered;
+      f.clock.ms += 61_000;
+      f.hooks.verify = realVerify;
+      hold.release();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    } finally {
+      f.hooks.verify = realVerify;
+      hold.release();
+    }
+    const fChecked = f.sent();
+    expect((await f.post(fid, rpc("ping"))).status).toBe(200);
+    await fChecked;
+    await f.burst({ t: "read_cursor.updated", p: f.owner });
+    await pointer(fReader, 1, inbox);
+    await fReader.cancel();
+    const fReplay = stream(await f.get(fid, "0"));
+    await pointer(fReplay, 1, inbox);
+    await fReplay.cancel();
+
+    const mixedJwt = signHumanTestJwt(user, 180);
+    const xid = await f.open(mixedJwt);
+    await f.subscribe(xid, [inbox], mixedJwt);
+    const xReader = stream(await f.get(xid, undefined, mixedJwt));
+    f.clock.ms += 61_000;
+    f.notify(hiddenFrames[0]);
+    f.notify();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect((await f.post(xid, rpc("ping"))).status).toBe(200);
+    await pointer(xReader, 1, inbox);
+    await xReader.cancel();
+
+    const remJwt = signHumanTestJwt(user, 240);
+    const rid = await f.open(remJwt);
+    await f.subscribe(rid, [f.feed, inbox], remJwt);
+    const rReader = stream(await f.get(rid, undefined, remJwt));
+    f.clock.ms += 61_000;
+    await f.admin`update public.conversation_members set revoked_at=clock_timestamp() where conversation_id=${f.channel} and participant_id=${f.owner}`;
+    f.notify({ t: "membership.changed", c: f.channel, p: f.owner });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const rChecked = f.sent();
+    expect((await f.post(rid, rpc("ping"))).status).toBe(200);
+    await rChecked;
+    await f.burst({ t: "read_cursor.updated", p: f.owner });
+    await pointer(rReader, 1, inbox);
+    await rReader.cancel();
+    const rReplay = stream(await f.get(rid, "0"));
+    await pointer(rReplay, 1, inbox);
+    await rReplay.cancel();
+  }));
