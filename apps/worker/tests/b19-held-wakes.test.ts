@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createSecretCipher } from "@nech/auth";
 import {
   createConnection,
@@ -208,32 +211,43 @@ test("[control:b19-held-wake] each connection coalesces out of order, rechecks t
   }));
 
 async function receiver() {
-  const pem = Bun.spawnSync(
-    [
-      "openssl",
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "1",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost",
-      "-keyout",
-      "/dev/stdout",
-      "-out",
-      "/dev/stdout",
-    ],
-    { stdout: "pipe", stderr: "pipe" },
-  );
-  if (pem.exitCode !== 0) throw Error(pem.stderr.toString());
-  const text = pem.stdout.toString();
-  const cert = text.slice(text.indexOf("-----BEGIN CERTIFICATE"));
+  const dir = mkdtempSync(join(tmpdir(), "nech-b19-tls-"));
+  const keyPath = join(dir, "key.pem");
+  const certPath = join(dir, "cert.pem");
+  let key: string;
+  let cert: string;
+  try {
+    const pem = Bun.spawnSync(
+      [
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:prime256v1",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=localhost",
+        "-addext",
+        "subjectAltName=DNS:localhost",
+        "-keyout",
+        keyPath,
+        "-out",
+        certPath,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    if (pem.exitCode !== 0) throw Error(pem.stderr.toString());
+    key = readFileSync(keyPath, "utf8");
+    cert = readFileSync(certPath, "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   const bodies: unknown[] = [];
-  const server = createServer({ key: text, cert }, (req, res) => {
+  const server = createServer({ key, cert }, (req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", () => {
