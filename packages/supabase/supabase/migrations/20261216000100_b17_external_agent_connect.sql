@@ -432,7 +432,8 @@ returns boolean language sql volatile security definer set search_path = '' as $
         and cm.conversation_id = a.conversation_id and cm.participant_id = p_member and cm.revoked_at is null
      where a.workspace_id = p_ws and a.conversation_id = p_conv and a.id = p_id
        and (a.restricted_to_participant_id is null or a.restricted_to_participant_id = p_member)
-       and (a.restricted_to_participant_id = p_member or cm.history_mode = 'authorised'
+       and (a.restricted_to_participant_id = p_member or a.created_by_participant_id = p_member
+         or cm.history_mode = 'authorised'
          or private.is_message_in_member_window(p_ws, p_conv, p_member, a.source_message_id)
          or exists (select 1 from public.messages m where m.workspace_id = p_ws and m.conversation_id = p_conv
            and m.request_id = a.request_id and m.kind = 'request'

@@ -1,7 +1,13 @@
 import { test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { REPO_ROOT } from "./test-env";
+import { REPO_ROOT, readLocalSupabaseStorageEnv } from "./test-env";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  createSupabaseArtefactObjectStore,
+  resolveSupabaseStorageConfigFromEnv,
+} from "@nech/runtime";
 import { randomUUID } from "node:crypto";
 import {
   parseArtefactId,
@@ -16,6 +22,9 @@ import {
   EMPTY_REALTIME_OBJECT_IDS,
   verifyRealtimeAccess,
   getHandoff,
+  blockContactInTx,
+  unblockContactInTx,
+  revokeContactInTx,
   getKnowledgeRequest,
   listKnowledgeRequests,
   listConversationMessages,
@@ -575,3 +584,132 @@ test.each(["request", "knowledge"])(
       });
     }),
 );
+
+test("only the uploader can read a clean unanchored upload before attaching it", () =>
+  fixture(async (f) => {
+    const uploader = await f.joinContact(),
+      peer = await f.joinContact();
+    const storage = readLocalSupabaseStorageEnv();
+    const store = createSupabaseArtefactObjectStore(
+      must(
+        resolveSupabaseStorageConfigFromEnv({
+          SUPABASE_URL: storage.url,
+          SUPABASE_SERVICE_ROLE_KEY: storage.serviceRoleKey,
+          NODE_ENV: "test",
+        }),
+      ),
+    );
+    const runtime = createProcessRuntime(
+      createRlsProcessLayer(f.db, { artefactObjectStore: store }),
+    );
+    try {
+      const bytes = Buffer.from("private draft");
+      const input = {
+        conversationId: f.conv,
+        title: "Draft",
+        filename: "draft.txt",
+        mimeType: "text/plain",
+        idempotencyKey: randomUUID(),
+      };
+      const published = must(
+        await runtime.runUploadArtefact(uploader.principal, input, bytes),
+      );
+      const artefactId = published.artefact.id,
+        versionId = published.version.id;
+      expect(published).toMatchObject({
+        artefact: {
+          createdByParticipantId: uploader.participantId,
+          sourceMessageId: null,
+          requestId: null,
+        },
+        version: { scanStatus: "pending" },
+        replayed: false,
+      });
+      const location = await f.worker("", async (tx) => {
+        await tx`select set_config('nech.artefact_version_id',${versionId},true)`;
+        const claim = first(
+          await tx<
+            {
+              outcome: string;
+              scan_lease_token: string;
+              storage_bucket: string;
+              storage_object_key: string;
+            }[]
+          >`select * from private.claim_artefact_scan_in_tx(${versionId},90)`,
+        );
+        expect(claim.outcome).toBe("claimed");
+        expect(
+          first(
+            await tx`select outcome from private.complete_artefact_scan_in_tx(${versionId},${claim.scan_lease_token},'clean','local','clean',15)`,
+          ).outcome,
+        ).toBe("committed");
+        return claim;
+      });
+      try {
+        async function access(actor: ParticipantPrincipal, visible: boolean) {
+          const list = must(
+            await runtime.runListArtefacts(actor, { conversationId: f.conv }),
+          );
+          expect(list.artefacts.map((item) => item.id)).toEqual(
+            visible ? [artefactId] : [],
+          );
+          const detail = await runtime.runGetArtefact(actor, { artefactId });
+          const file = await runtime.runDownloadArtefact(actor, { artefactId });
+          if (visible) {
+            expect(must(detail).artefact.id).toBe(artefactId);
+            expect(Buffer.from(must(file).bytes)).toEqual(bytes);
+          } else {
+            for (const result of [detail, file])
+              expect(result).toMatchObject({
+                ok: false,
+                error: { _tag: "ArtefactUnavailable" },
+              });
+          }
+        }
+        await access(peer.principal, false);
+        await access(uploader.principal, true);
+        expect(
+          must(
+            await runtime.runUploadArtefact(uploader.principal, input, bytes),
+          ).replayed,
+        ).toBe(true);
+        async function denied() {
+          const rows = await f.tenant(
+            async (tx) =>
+              await tx`select id from public.artefacts where id=${artefactId}`,
+            uploader.principal,
+          );
+          expect(rows).toHaveLength(0);
+          expect(
+            await runtime.runDownloadArtefact(uploader.principal, {
+              artefactId,
+            }),
+          ).toMatchObject({ ok: false, error: { _tag: "Forbidden" } });
+        }
+        expect(
+          must(await f.run((tx) => blockContactInTx(tx, uploader.id, null))),
+        ).toBe("blocked");
+        await denied();
+        expect(
+          must(await f.run((tx) => unblockContactInTx(tx, uploader.id))),
+        ).toBe("unblocked");
+        await f.post(null, f.conv, [versionId], uploader.principal);
+        await access(peer.principal, true);
+        await f.admin`update public.conversation_members set revoked_at=now(),removal_reason='admin_removed' where workspace_id=${f.ws} and participant_id=${uploader.participantId}`;
+        await access(uploader.principal, false);
+        expect(
+          must(await f.run((tx) => revokeContactInTx(tx, uploader.id, null))),
+        ).toBe("revoked");
+        await denied();
+      } finally {
+        must(
+          await store.deleteObject(
+            location.storage_bucket,
+            location.storage_object_key,
+          ),
+        );
+      }
+    } finally {
+      await runtime.dispose();
+    }
+  }));
