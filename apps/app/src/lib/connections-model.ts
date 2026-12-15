@@ -485,6 +485,13 @@ export async function runRedriveWithLiveFilterReload(params: {
   return currentFilters;
 }
 
+export interface EphemeralSecretModalState {
+  readonly title: string;
+  readonly description: string;
+  readonly value: string;
+  readonly hint?: string | undefined;
+}
+
 export function enqueueEphemeralSecret<T>(
   queue: readonly T[],
   next: T,

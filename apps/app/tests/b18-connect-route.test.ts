@@ -1,0 +1,374 @@
+import {
+  parseConnectPageManifest,
+  parseRedemption,
+} from "../src/lib/contacts-model";
+import { GET, HEAD } from "../src/app/api/connect/[token]/manifest/route";
+import { POST } from "../src/app/api/connect/[token]/redeem/route";
+import {
+  createConnectManifestReader,
+  getConnectManifest,
+} from "../src/lib/api-client";
+import { expect, test } from "bun:test";
+import { INVITATION_TOKEN_PATTERN } from "@nech/auth";
+import { NextRequest } from "next/server";
+import { proxy } from "../src/proxy";
+import {
+  classifyConnectRequest,
+  clientKeyOf,
+  createClientLimiter,
+  CONNECT_TOKEN_HEADER,
+  CONNECT_TOKEN_PATTERN,
+} from "../src/lib/connect-route";
+import { getCanonicalWebOrigin } from "../src/lib/origin";
+
+const origin = getCanonicalWebOrigin();
+const token = "nech_inv_" + "a".repeat(43);
+const path = "/connect/" + token;
+const other = "nech_inv_" + "b".repeat(43);
+function checkHeaders(response: Response) {
+  for (const [name, value] of Object.entries({
+    "Cache-Control": "no-store, private, max-age=0",
+    Pragma: "no-cache",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+  }))
+    expect(response.headers.get(name)).toBe(value);
+}
+
+test("[control:b18-connect-negotiation] classify 40 requests and keep the token out of rewrite targets", async () => {
+  expect(CONNECT_TOKEN_PATTERN.source).toBe(INVITATION_TOKEN_PATTERN.source);
+  const cases = [
+    [path, null, "page"],
+    [path, "*/*", "page"],
+    [path, "application/*", "page"],
+    [path, "application/json;q=0", "manifest"],
+    [path, "text/html, Application/JSON ; q=0.5", "manifest"],
+    ["/connect/_", "application/json", "passthrough"],
+    ["/connect", null, "not_found"],
+    [path + "/nested", "application/json", "not_found"],
+    [path.slice(0, -1), null, "not_found"],
+    [path.slice(0, -1) + "!", "text/html", "not_found"],
+  ] as const;
+  for (const method of ["GET", "HEAD", "POST", "DELETE"]) {
+    for (const [pathname, accept, expected] of cases) {
+      const kind =
+        pathname === path && method !== "GET" && method !== "HEAD"
+          ? "method_not_allowed"
+          : expected;
+      expect(classifyConnectRequest({ method, pathname, accept })).toEqual(
+        kind === "page" || kind === "manifest" ? { kind, token } : { kind },
+      );
+      const response = await proxy(
+        new NextRequest(origin + pathname, {
+          method,
+          headers: {
+            [CONNECT_TOKEN_HEADER]: other,
+            ...(accept === null ? {} : { accept }),
+          },
+        }),
+      );
+      checkHeaders(response);
+      const rewrite = response.headers.get("x-middleware-rewrite");
+      if (kind === "page" || kind === "manifest") {
+        expect(rewrite).toBe(
+          origin + (kind === "page" ? "/connect/_" : "/api/connect/_/manifest"),
+        );
+        expect(
+          response.headers.get("x-middleware-request-" + CONNECT_TOKEN_HEADER),
+        ).toBe(token);
+      } else {
+        expect(rewrite).toBeNull();
+        expect(response.status).toBe(
+          kind === "not_found"
+            ? 404
+            : kind === "method_not_allowed"
+              ? 405
+              : 200,
+        );
+        if (kind === "method_not_allowed")
+          expect(response.headers.get("allow")).toBe("GET, HEAD");
+        if (kind === "not_found")
+          expect(await response.json()).toEqual({
+            error: {
+              code: "INVITE_UNAVAILABLE",
+              message: "invitation is unavailable",
+            },
+          });
+      }
+    }
+  }
+});
+
+const context = (token: string) => ({ params: Promise.resolve({ token }) });
+function manifestRequest(ip: string, method = "GET") {
+  return new NextRequest(origin + "/api/connect/_/manifest", {
+    method,
+    headers: { "x-real-ip": ip, [CONNECT_TOKEN_HEADER]: other },
+  });
+}
+function redeemRequest(
+  ip: string,
+  body = "{}",
+  headers: Record<string, string> = {},
+) {
+  return new NextRequest(origin + "/api/connect/" + token + "/redeem", {
+    method: "POST",
+    headers: {
+      origin,
+      "x-real-ip": ip,
+      [CONNECT_TOKEN_HEADER]: other,
+      ...headers,
+    },
+    body,
+  });
+}
+test("[control:b18-connect-headers] both BFFs send all six privacy headers on local errors", async () => {
+  const read = await GET(manifestRequest("invalid"), context("bad"));
+  const write = await POST(redeemRequest("invalid"), context("_"));
+  expect([read.status, write.status]).toEqual([404, 404]);
+  checkHeaders(read);
+  checkHeaders(write);
+  expect(read.headers.get("vary")).toBe("Accept");
+});
+
+async function withPublicApi(
+  statuses: readonly number[],
+  run: (calls: unknown[]) => Promise<void>,
+) {
+  const original = globalThis.fetch;
+  const calls: unknown[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const status = statuses[calls.length] ?? 200;
+      const headers = new Headers(init?.headers);
+      calls.push([
+        new URL(String(input)).pathname,
+        init?.method,
+        init?.body,
+        headers.get("authorization"),
+        headers.get("x-nech-workspace-id"),
+        init?.cache,
+        init?.redirect,
+      ]);
+      if (status === 0) throw new TypeError("offline");
+      return Response.json(
+        { answer: status, extra: { preserved: true } },
+        { status, headers: status === 429 ? { "Retry-After": "17" } : {} },
+      );
+    },
+    { preconnect: original.preconnect },
+  );
+  try {
+    await run(calls);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+async function checkRelay(response: Response, status: number) {
+  checkHeaders(response);
+  expect(response.status).toBe(status);
+  expect(response.headers.get("Retry-After")).toBe(
+    status === 429 ? "17" : null,
+  );
+  expect(await response.json()).toEqual({
+    answer: status,
+    extra: { preserved: true },
+  });
+}
+
+test("[control:b18-connect-manifest-bff] relay only valid reads and limit page and manifest calls separately", async () => {
+  const preview = {
+    workspace: { name: "Acme" },
+    conversation: { kind: "public_channel", name: "Research" },
+    inviter: { displayName: "Alex", handle: "alex" },
+    grant: { historyMode: "none", scopes: ["messages:read"] },
+    requiresApproval: true,
+    expiresAt: "2026-12-15T11:00:00Z",
+  } as const;
+  const redeem = "https://api.example/v1/connect/{token}/redeem";
+  const manifest = {
+    ...preview,
+    agentConnect: 1,
+    endpoints: { redeem },
+    token,
+  };
+  expect(parseConnectPageManifest(manifest, origin)).toEqual({
+    ...preview,
+    redeem,
+    webOrigin: origin,
+  });
+  expect(
+    parseConnectPageManifest(
+      { ...manifest, endpoints: { redeem: redeem.replace("{token}", token) } },
+      origin,
+    ),
+  ).toBeUndefined();
+  await withPublicApi([0], async (calls) => {
+    expect(await getConnectManifest(token)).toEqual({
+      status: 503,
+      retryAfter: null,
+      body: {
+        error: {
+          code: "STORAGE_UNAVAILABLE",
+          message: "Connect service temporarily unavailable",
+        },
+      },
+    });
+    expect(calls).toHaveLength(1);
+  });
+  const bounded = createClientLimiter({
+    maxRequests: 1,
+    maxEntries: 2,
+    windowMs: 60000,
+    now: () => 0,
+  });
+  expect(["first", "second", "third", "second", "first"].map(bounded)).toEqual([
+    0, 0, 0, 60, 0,
+  ]);
+  const statuses = [200, 404, 429];
+  await withPublicApi(statuses, async (calls) => {
+    expect((await GET(manifestRequest("read"), context("bad"))).status).toBe(
+      404,
+    );
+    expect((await GET(new NextRequest(origin), context("_"))).status).toBe(404);
+    expect(calls).toHaveLength(0);
+    for (let i = 0; i < 20; i++) {
+      const response = await GET(
+        manifestRequest("read"),
+        context(i === 0 ? "_" : token),
+      );
+      expect(response.headers.get("vary")).toBe("Accept");
+      await checkRelay(response, statuses[i] ?? 200);
+      expect(calls[i]).toEqual([
+        "/v1/connect/" + (i === 0 ? other : token) + "/manifest",
+        "GET",
+        undefined,
+        null,
+        null,
+        "no-store",
+        "manual",
+      ]);
+    }
+    const denied = await GET(manifestRequest("read"), context(token));
+    expect(denied.status).toBe(429);
+    expect(denied.headers.get("retry-after")).toBe("60");
+    expect(calls).toHaveLength(20);
+    const head = await HEAD(manifestRequest("second", "HEAD"), context(token));
+    expect([head.status, await head.text()]).toEqual([200, ""]);
+    checkHeaders(head);
+    let time = 0;
+    const limiter = createClientLimiter({
+      maxRequests: 20,
+      maxEntries: 2,
+      windowMs: 60000,
+      now: () => time,
+    });
+    const page = createConnectManifestReader({
+      limiter,
+      fetchManifest: getConnectManifest,
+    });
+    for (let i = 0; i < 20; i++)
+      expect((await page(token, "read")).status).toBe(200);
+    time = 2000;
+    expect(await page(token, "read")).toEqual({
+      status: 429,
+      retryAfter: "58",
+      body: {
+        error: { code: "RATE_LIMITED", message: "too many Connect requests" },
+      },
+    });
+    expect(calls).toHaveLength(41);
+    time = 60000;
+    expect((await page(token, "read")).status).toBe(200);
+    expect(calls).toHaveLength(42);
+  });
+  const forwarded = new Headers({ "x-forwarded-for": "first, last" });
+  expect(clientKeyOf(forwarded)).toBe("first");
+  forwarded.set("x-real-ip", "direct");
+  expect(clientKeyOf(forwarded)).toBe("direct");
+  expect(clientKeyOf(new Headers())).toBe("unknown");
+});
+
+test("[control:b18-connect-redeem-bff] refuse cross-origin, malformed, oversized and excess writes before the API", async () => {
+  const replay = {
+    status: "already_redeemed",
+    contactStatus: "pending_approval",
+  } as const;
+  expect(
+    parseRedemption({ ...replay, credential: { token: "unused" } }),
+  ).toEqual(replay);
+  expect(
+    parseRedemption({ status: "redeemed", credential: { token: "unused" } }),
+  ).toBeUndefined();
+  const receipt = {
+    status: "redeemed",
+    contact: {
+      conversationId: "channel",
+      id: "agent",
+      workspaceId: "workspace",
+      participantId: "participant",
+      handle: "bot",
+      historyMode: "none",
+      scopes: ["messages:read"],
+      status: "pending_approval",
+    },
+    credential: { token: "once", expiresAt: null },
+    domainVerification: {
+      status: "unverified",
+      domain: "bot.example",
+      challenge: "challenge",
+      wellKnownUrl: "https://bot.example/.well-known/nech-agent.json",
+    },
+  } as const;
+  expect(parseRedemption(receipt)).toEqual(receipt);
+  expect(parseRedemption({ ...receipt, domainVerification: null })).toEqual({
+    ...receipt,
+    domainVerification: null,
+  });
+  const statuses = [201, 200, 404, 409, 429];
+  await withPublicApi(statuses, async (calls) => {
+    for (const [req, segment, status] of [
+      [
+        redeemRequest("bad", "{}", { origin: "https://other.example" }),
+        "_",
+        403,
+      ],
+      [redeemRequest("bad"), "_", 404],
+      [redeemRequest("bad"), "invalid", 404],
+      [redeemRequest("bad", "{}", { "content-length": "16385" }), token, 413],
+      [
+        redeemRequest("bad", JSON.stringify({ x: "x".repeat(16377) })),
+        token,
+        413,
+      ],
+      [redeemRequest("bad", "[]"), token, 400],
+      [redeemRequest("bad", "{"), token, 400],
+    ] as const) {
+      const response = await POST(req, context(segment));
+      expect(response.status).toBe(status);
+      checkHeaders(response);
+    }
+    expect(calls).toHaveLength(0);
+    const data = JSON.stringify({ x: "x".repeat(16376) });
+    for (const status of statuses)
+      await checkRelay(
+        await POST(redeemRequest("good", data), context(token)),
+        status,
+      );
+    const denied = await POST(redeemRequest("good"), context(token));
+    expect(denied.status).toBe(429);
+    expect(denied.headers.get("retry-after")).toBe("60");
+    expect(calls).toHaveLength(5);
+    expect(calls[0]).toEqual([
+      "/v1/connect/" + token + "/redeem",
+      "POST",
+      data,
+      null,
+      null,
+      "no-store",
+      "manual",
+    ]);
+  });
+});

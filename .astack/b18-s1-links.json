@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/nech-release-one/B18.md"],
+  "tests": [
+    "packages/domain/tests/b18-mcp-resources.test.ts",
+    "apps/api/tests/b18-mcp-sessions.test.ts",
+    "apps/api/tests/b18-mcp-resources.test.ts",
+    "apps/api/tests/b18-mcp-replay.test.ts",
+    "apps/api/tests/b18-realtime-observe.test.ts",
+    "packages/runtime/tests/b18-connect-origin.test.ts",
+    "apps/api/tests/b18-connect-origin.test.ts",
+    "apps/app/tests/b18-connect-route.test.ts",
+    "apps/app/tests/b18-contacts-web.test.ts",
+    "packages/sdk/cli/tests/b18-connect.test.ts",
+    "tests/b18-sdk-guards.test.ts",
+    "apps/api/tests/b18-m6-acceptance.test.ts",
+    "apps/api/tests/b18-cli-acceptance.test.ts",
+    "apps/app/e2e/b18-connect.spec.ts",
+    "apps/app/e2e/b18-contacts.spec.ts",
+    "tests/gates.test.ts",
+    "tests/b18-category.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "B18-MCP-SESSION-01",
+      "controls": ["b18-mcp-routing", "b18-mcp-binding", "b18-mcp-http-surface"]
+    },
+    {
+      "criterion": "B18-MCP-RESOURCES-01",
+      "controls": ["b18-resource-uri", "b18-mcp-read"]
+    },
+    {
+      "criterion": "B18-MCP-SUBSCRIBE-01",
+      "controls": ["b18-mcp-subscribe"]
+    },
+    {
+      "criterion": "B18-MCP-NOTIFY-01",
+      "controls": ["b18-mcp-notify", "b18-mcp-window"]
+    },
+    {
+      "criterion": "B18-MCP-REPLAY-01",
+      "controls": ["b18-pointer-store", "b18-mcp-replay", "b18-mcp-replay-race"]
+    },
+    {
+      "criterion": "B18-MCP-TEARDOWN-01",
+      "controls": ["b18-mcp-teardown", "b18-mcp-caps"]
+    },
+    {
+      "criterion": "B18-REALTIME-HOOK-01",
+      "controls": ["b18-realtime-observe"]
+    },
+    {
+      "criterion": "B18-CONNECT-ORIGIN-01",
+      "controls": ["b18-runtime-connect-origin", "b18-api-connect-origin"]
+    },
+    {
+      "criterion": "B18-CONNECT-PAGE-01",
+      "controls": [
+        "b18-connect-negotiation",
+        "b18-connect-headers",
+        "b18-connect-manifest-bff"
+      ]
+    },
+    {
+      "criterion": "B18-CONNECT-REDEEM-WEB-01",
+      "controls": ["b18-connect-redeem-bff"]
+    },
+    {
+      "criterion": "B18-CONTACTS-UI-01",
+      "controls": [
+        "b18-contacts-bff",
+        "b18-contacts-gating",
+        "b18-workspace-write-delete",
+        "b18-refresh-intents"
+      ]
+    },
+    {
+      "criterion": "B18-INVITE-DIALOG-01",
+      "controls": ["b18-invite-dialog-model"]
+    },
+    {
+      "criterion": "B18-CLI-CONNECT-01",
+      "controls": ["b18-cli-connect"]
+    },
+    {
+      "criterion": "B18-CLI-CONTACT-01",
+      "controls": ["b18-cli-contact", "b18-cli-patch-delete"]
+    },
+    {
+      "criterion": "B18-CLI-HARDENING-01",
+      "controls": [
+        "b18-cli-redaction",
+        "b18-cli-sse-errors",
+        "b18-cli-auth-ext",
+        "b18-sdk-build-guards"
+      ]
+    },
+    {
+      "criterion": "B18-M6-ACCEPTANCE-01",
+      "controls": ["b18-m6-acceptance", "b18-cli-acceptance"]
+    },
+    {
+      "criterion": "B18-E2E-01",
+      "controls": ["b18-e2e-connect", "b18-e2e-contacts"]
+    },
+    {
+      "criterion": "B18-PROOF-EXECUTION-01",
+      "controls": [
+        "b18-proof-execution",
+        "b18-category-id-left",
+        "b18-category-id-right",
+        "b18-category-assoc"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

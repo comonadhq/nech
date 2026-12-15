@@ -1,3 +1,10 @@
+import {
+  classifyConnectRequest,
+  connectHeadersFor,
+  CONNECT_TOKEN_HEADER,
+  CONNECT_PLACEHOLDER,
+  INVITATION_UNAVAILABLE,
+} from "./lib/connect-route";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   buildClearPendingOAuthCookieOptions,
@@ -87,6 +94,48 @@ function buildLoginRedirect(
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
+  if (pathname === "/connect" || pathname.startsWith("/connect/")) {
+    const route = classifyConnectRequest({
+      method: request.method,
+      pathname,
+      accept: request.headers.get("accept"),
+    });
+    const headers = connectHeadersFor(route);
+    switch (route.kind) {
+      case "page":
+      case "manifest": {
+        const forwarded = new Headers(request.headers);
+        forwarded.set(CONNECT_TOKEN_HEADER, route.token);
+        const destination =
+          route.kind === "page"
+            ? "/connect/" + CONNECT_PLACEHOLDER
+            : "/api/connect/" + CONNECT_PLACEHOLDER + "/manifest";
+        return NextResponse.rewrite(new URL(destination, request.url), {
+          headers,
+          request: { headers: forwarded },
+        });
+      }
+      case "passthrough":
+        return NextResponse.next({ headers });
+      case "not_found":
+        return NextResponse.json(INVITATION_UNAVAILABLE, {
+          status: 404,
+          headers,
+        });
+      case "method_not_allowed":
+        return NextResponse.json(
+          {
+            error: {
+              code: "METHOD_NOT_ALLOWED",
+              message: "method not allowed",
+            },
+          },
+          { status: 405, headers },
+        );
+    }
+    const unreachable: never = route;
+    return unreachable;
+  }
   const protectedPage = isProtectedPagePath(pathname);
   const protectedApi = isProtectedApiPath(pathname);
   const pendingCookies: CookieToSet[] = [];
@@ -204,6 +253,7 @@ export const config = {
     "/onboarding",
     "/onboarding/:path*",
     "/invite/:path*",
+    "/connect/:path*",
     "/oauth/:path*",
     "/w",
     "/w/:path*",

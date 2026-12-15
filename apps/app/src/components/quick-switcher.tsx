@@ -5,6 +5,7 @@ import {
   BookOpen,
   Brain,
   Users,
+  UserPlus,
   ClipboardCheck,
   FileArchive,
   Package,
@@ -37,6 +38,7 @@ import {
   type WebSearchMessageHit,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
+import { canOpenContactsView } from "../lib/contacts-model";
 import { SearchDialog } from "./search-dialog";
 export function workspaceViews(view: WorkspaceShellView) {
   const views = [
@@ -47,6 +49,8 @@ export function workspaceViews(view: WorkspaceShellView) {
     { name: "Artefacts", icon: FileArchive },
     { name: "Handoffs", icon: Package },
   ];
+  if (canOpenContactsView(view))
+    views.push({ name: "Contacts", icon: UserPlus });
   if (view.viewer.canManageWorkspace)
     views.push({ name: "Connections", icon: Plug });
   return views.map((item) => ({

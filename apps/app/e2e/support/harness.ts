@@ -1,3 +1,8 @@
+import { CONNECT_TOKEN_PATTERN } from "../../src/lib/connect-route";
+import {
+  parseCreatedInvitation,
+  parseRedemption,
+} from "../../src/lib/contacts-model";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 const SUPABASE_URL =
@@ -99,6 +104,26 @@ export async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
+export async function redeemInvitation(url: string, displayName: string) {
+  const token = new URL(url).pathname.split("/")[2];
+  if (token === undefined || CONNECT_TOKEN_PATTERN.test(token) === false)
+    throw new Error("Invalid invitation link");
+  expect(url === webOrigin + "/connect/" + token).toBe(true);
+  const response = await fetch(apiOrigin + "/v1/connect/" + token + "/redeem", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      displayName,
+      externalIdentifier: randomUUID(),
+      idempotencyKey: randomUUID(),
+    }),
+  });
+  expect(response.status).toBe(201);
+  const receipt = parseRedemption(await response.json());
+  if (receipt?.status !== "redeemed") throw new Error("Expected a new contact");
+  return receipt.contact;
+}
+
 async function createWorkspace(
   sql: ReturnType<typeof postgres>,
   users: string[],
@@ -165,6 +190,21 @@ async function createWorkspace(
   await sql`insert into public.channels(conversation_id,workspace_id,slug,name) values (${general},${id},'general','General'),(${vault},${id},'vault','Vault')`;
   await sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values
  (${id},${general},${alice.id},'owner'), (${id},${general},${bob.id},'member'), (${id},${general},${bot},'member'), (${id},${vault},${alice.id},'owner')`;
+  const base = "/api/workspaces/" + slug + "/";
+  async function invite(page: Page, requireApproval: boolean) {
+    const response = await page.request.post(webOrigin + base + "invitations", {
+      headers: { origin: webOrigin },
+      data: { conversationId: general, requireApproval, historyMode: "none" },
+    });
+    expect(response.status()).toBe(201);
+    const invitation = parseCreatedInvitation(await response.json());
+    if (invitation === undefined) throw new Error("Invalid invitation");
+    expect(CONNECT_TOKEN_PATTERN.test(invitation.token)).toBe(true);
+    expect(invitation.url === webOrigin + "/connect/" + invitation.token).toBe(
+      true,
+    );
+    return invitation;
+  }
   return {
     id,
     slug,
@@ -175,7 +215,8 @@ async function createWorkspace(
     bob,
     sql,
     url: webOrigin + "/w/" + slug + "/",
-    base: "/api/workspaces/" + slug + "/",
+    base,
+    invite,
   };
 }
 export const test = base.extend<{

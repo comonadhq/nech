@@ -1247,6 +1247,8 @@ test("[control:b16-plan-refresh] exact refresh targets include open details and 
     "memory",
     "memory-detail",
     "agents",
+    "contacts",
+    "invitations",
     "thread",
     "revisions",
   ] as const;

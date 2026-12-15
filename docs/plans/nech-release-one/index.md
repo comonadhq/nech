@@ -8,8 +8,8 @@ delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-14
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification]
+reviewed: 2026-12-15
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -81,7 +81,7 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D40 | | Graduated to ADR 0017 D5 | | | | |
 | D41 | | Graduated to ADR 0017 D6 | | | | |
 | D42 | | Graduated to ADR 0017 D7 | | | | |
-| D43 | decision | Live MCP subscriptions use standard `resources/subscribe`, `resources/unsubscribe`, and `notifications/resources/updated` over stateful Streamable HTTP in `B18`. This replaces D36: its `M5` patterns shipped in `B14` to `B16`, D42 settles its pointer-only wakes, and the `M7` fog keeps its held-queue coalescing and `causationId` hop caps | A custom `events/subscribe` method, or no live MCP until `M7` | two-way | user R22 | plan |
+| D43 | | Graduated to ADR 0018 D1 | | | | |
 
 ## Milestones
 
@@ -117,8 +117,8 @@ Demo. External agents inspect the manifest, redeem single-use invitations on POS
 Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M5.
 Blocks.
-- B17 External Agent Connect intake, history windows, approvals, domain verification, caps, rate limits, and pointer-only wakes. Lane. b. Brief. B17.md.
-- B18 Live MCP resource subscriptions, Connect and Contacts web UI, MIT CLI contact commands, and M6 acceptance. Lane. d. Depends on. B17. Brief. stub.
+- B17 External Agent Connect intake, history windows, approvals, domain verification, caps, rate limits, and pointer-only wakes. Lane. b. Brief. done.
+- B18 Live MCP resource subscriptions, Connect and Contacts web UI, MIT CLI contact commands, and M6 acceptance. Lane. d. Depends on. B17. Brief. B18.md.
 
 ### M7 Governance, approvals, loop limits, and P1 adapters enforce policy
 

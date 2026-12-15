@@ -107,7 +107,12 @@
       "History Window",
       "Pointer Wake",
       "Domain Verification",
-      "GCRA"
+      "GCRA",
+      "MCP Session",
+      "Resource Subscription",
+      "Connect Page",
+      "Streamable HTTP",
+      "EventStore"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

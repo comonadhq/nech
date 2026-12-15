@@ -1,4 +1,10 @@
-import { chmodSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
 import {
   basename,
   dirname,
@@ -9,6 +15,17 @@ import {
   sep,
 } from "node:path";
 import { parseSync } from "oxc-parser";
+
+for (const name of ["src", "scripts"]) {
+  const path = join(process.cwd(), name);
+  if (lstatSync(path).isSymbolicLink())
+    throw new Error("MIT boundary violation: symlink " + path);
+}
+for (const name of ["bunfig.toml", ".bunfig.toml"]) {
+  const path = join(process.cwd(), name);
+  if (lstatSync(path, { throwIfNoEntry: false }))
+    throw new Error("MIT boundary violation: bunfig.toml " + path);
+}
 
 const packageRoot = realpathSync(resolve(import.meta.dir, ".."));
 const srcRoot = realpathSync(join(packageRoot, "src"));

@@ -43,7 +43,8 @@ test("[control:b16-cli-openapi] every operation conforms to the door, including 
     expect(route.operationId).toBe(op.id);
     const fields = new Set<string>();
     const required = new Set<string>();
-    if (op.method === "POST") {
+    if (op.method === "DELETE") expect(route.requestBody).toBeUndefined();
+    if (op.method === "POST" || op.method === "PATCH") {
       const branches = variants(jsonSchema(route.requestBody));
       for (const branch of branches) {
         for (const k of Object.keys(object(branch.properties))) fields.add(k);

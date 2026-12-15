@@ -10,6 +10,8 @@ const lists = [
   "memory",
   "memory-detail",
   "agents",
+  "contacts",
+  "invitations",
 ] as const;
 export type RefreshIntent =
   (typeof lists)[number] | "thread" | "revisions" | "router";
@@ -128,6 +130,8 @@ function bindingForIntent(
     case "knowledge":
     case "memory":
     case "agents":
+    case "contacts":
+    case "invitations":
     case "router":
       return { kind: "unscoped" };
   }

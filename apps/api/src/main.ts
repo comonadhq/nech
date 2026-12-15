@@ -54,13 +54,24 @@ import {
   mapDomainFailureToApiError,
   toApiErrorDto,
 } from "./errors";
-import { handleStatelessMcpRequest } from "./mcp";
 import {
-  applyPublicOAuthCorsHeaders,
+  applyMcpCorsHeaders,
+  handleStatelessMcpRequest,
+  initializesSession,
+  MCP_METHODS,
+  prepareMcpRequest,
+  runRequestTransport,
+} from "./mcp";
+import {
+  createMcpSessionManager,
+  sessionNotFound,
+  type McpSessionManager,
+} from "./mcp-sessions";
+import {
   DEFAULT_WEB_ORIGIN,
-  handlePublicOAuthCorsPreflight,
   mountOAuthRoutes,
   parseApiOriginConfig,
+  resolvePublicConnectOrigin,
   type OAuthRegisterRateLimitConfig,
 } from "./oauth";
 import { buildOpenApiDocument } from "./openapi";
@@ -121,6 +132,7 @@ export interface ApiAppDeps {
   readonly webhookReplayStore?: WebhookReplayStore;
   readonly workspaceCreateRateLimit?: WorkspaceCreateRateLimitConfig;
   readonly maxOwnedWorkspaces?: number;
+  readonly mcpSessions?: McpSessionManager;
   readonly realtimeBroker?: RealtimeBroker;
   readonly realtimeAllowedOrigins?: readonly string[];
   readonly publicApiOrigin?: string | undefined;
@@ -817,40 +829,55 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     });
   }
 
-  app.options("/mcp", () => handlePublicOAuthCorsPreflight("POST, OPTIONS"));
-  app.on(["GET", "DELETE", "HEAD"], "/mcp", (c) => {
-    const headers = new Headers({
-      allow: "POST, OPTIONS",
-      "cache-control": "no-store",
-    });
-    applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");
-    if (c.req.method === "HEAD") {
-      return new Response(null, { status: 405, headers });
-    }
-    headers.set("content-type", "application/json; charset=utf-8");
-    return new Response(
-      JSON.stringify({
-        error: {
-          code: "METHOD_NOT_ALLOWED",
-          message: "MCP endpoint accepts POST only",
-        },
-      }),
-      { status: 405, headers },
-    );
+  app.use("/mcp", async (c, next) => {
+    await next();
+    applyMcpCorsHeaders(c.res.headers);
   });
-
-  app.post("/mcp", async (c) => {
+  app.options("/mcp", () => new Response(null, { status: 204 }));
+  app.on(["GET", "DELETE", "POST"], "/mcp", async (c) => {
+    const request = c.req.raw;
+    if (c.req.method === "HEAD")
+      return new Response(null, {
+        status: 405,
+        headers: { allow: MCP_METHODS },
+      });
+    const id = request.headers.get("mcp-session-id");
+    if (!id && c.req.method !== "POST")
+      return Response.json(
+        {
+          error: {
+            code: "METHOD_NOT_ALLOWED",
+            message: "MCP GET and DELETE need an Mcp-Session-Id",
+          },
+        },
+        { status: 405, headers: { allow: MCP_METHODS } },
+      );
     const ctx = await resolveApiContext(
-      c.req.raw,
+      request,
       deps,
       canonicalMcpResource,
       authenticateMcpHttpRequest,
     );
-    return handleStatelessMcpRequest(c.req.raw, ctx, doors, {
+    const options = {
       publicApiOrigin,
       presentedBearer:
-        parseBearerHeader(c.req.raw.headers.get("authorization")) !== undefined,
-    });
+        parseBearerHeader(request.headers.get("authorization")) !== undefined,
+    };
+    const manager = deps.mcpSessions;
+    if (!manager && c.req.method === "POST")
+      return handleStatelessMcpRequest(request, ctx, doors, options);
+    const lookup =
+      id && manager && ctx.auth.authenticated
+        ? manager.authorizeSessionRequest(id, ctx.auth)
+        : undefined;
+    if (lookup && !lookup.ok) return sessionNotFound();
+    const input = await prepareMcpRequest(request, ctx, options);
+    if (input instanceof Response) return input;
+    if (!manager) return sessionNotFound();
+    if (lookup) return manager.handleSessionRequest(lookup.session, input);
+    return initializesSession(input.parsedBody)
+      ? manager.openSession(input)
+      : runRequestTransport(input, { doors });
   });
 
   const webhookDeps = {
@@ -896,7 +923,8 @@ export function createBunApiFetchHandler(app: Hono) {
   ): Response | Promise<Response> => {
     if (request.method === "GET") {
       try {
-        if (new URL(request.url).pathname === "/v1/realtime/events") {
+        const path = new URL(request.url).pathname;
+        if (path === "/v1/realtime/events" || path === "/mcp") {
           server.timeout(request, 0);
         }
       } catch {
@@ -914,6 +942,7 @@ export interface ApiServerHandle {
   readonly app: Hono;
   readonly port: number;
   readonly realtimeBroker: RealtimeBroker;
+  readonly mcpSessions: McpSessionManager;
   readonly startRealtime: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
@@ -1055,6 +1084,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     }),
     {
       publicApiOrigin: originConfig.publicApiOrigin,
+      publicConnectOrigin: resolvePublicConnectOrigin(env, originConfig),
       destinationPolicy: {
         allowLoopback: egressPolicyResult.value.allowLoopback,
       },
@@ -1106,7 +1136,15 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     directDatabaseUrl: directUrlResult.value,
     allowedOrigins: allowedOriginsResult.value,
   });
+  const router = createAppRouter();
+  const mcpSessions = createMcpSessionManager({
+    broker: realtimeBroker,
+    handlers: { doors: listProjectedDoors(router) },
+    now: () => new Date(),
+  });
   const app = createApiApp({
+    router,
+    mcpSessions,
     runtime,
     lookupStore,
     jwtVerifier,
@@ -1122,6 +1160,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     app,
     port,
     realtimeBroker,
+    mcpSessions,
     startRealtime: async () => {
       const started = await realtimeBroker.start();
       if (!started.ok) {
@@ -1129,6 +1168,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
       }
     },
     close: async () => {
+      await mcpSessions.shutdown();
       await realtimeBroker.shutdown();
       await runtime.dispose();
       await rlsDb.close();
@@ -1148,6 +1188,7 @@ if (import.meta.main) {
     if (stopping) return;
     stopping = true;
     const stopGraceful = server.stop(false);
+    await handle.mcpSessions.shutdown();
     await handle.realtimeBroker.shutdown();
     await Promise.race([stopGraceful, Bun.sleep(2000)]);
     await server.stop(true);

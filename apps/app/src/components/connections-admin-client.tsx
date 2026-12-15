@@ -44,8 +44,6 @@ import {
   TabsTab,
 } from "@nech/ui";
 import {
-  Check,
-  Copy,
   KeyRound,
   Link2,
   Plus,
@@ -59,8 +57,6 @@ import * as React from "react";
 import {
   ALL_PARTICIPANT_SCOPES,
   areDeliveryFiltersEqual,
-  dismissCurrentEphemeralSecret,
-  enqueueEphemeralSecret,
   isSelectedConnectionCurrent,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
@@ -73,14 +69,8 @@ import {
   type DeliveryStatusFilter,
   type ParticipantScopeDto,
 } from "../lib/connections-model";
+import { useCopyOnce } from "./copy-once-dialog";
 import { isRecord, readApiError } from "../lib/shared";
-
-interface EphemeralSecretModalState {
-  readonly title: string;
-  readonly description: string;
-  readonly value: string;
-  readonly hint?: string | undefined;
-}
 
 interface ConnectionsAdminClientProps {
   readonly workspaceSlug: string;
@@ -233,19 +223,10 @@ export function ConnectionsAdminClient({
   } | null>(null);
   const [busySecretId, setBusySecretId] = React.useState<string | null>(null);
 
-  const [ephemeralSecretQueue, setEphemeralSecretQueue] = React.useState<
-    readonly EphemeralSecretModalState[]
-  >([]);
-  const ephemeralSecret = ephemeralSecretQueue[0] ?? null;
-  const currentSecretValueRef = React.useRef<string | null>(null);
-  currentSecretValueRef.current = ephemeralSecret?.value ?? null;
+  const { enqueue: enqueueEphemeralSecretItem, dialog: copyOnceDialog } =
+    useCopyOnce();
   const [secretMintPending, setSecretMintPending] = React.useState(false);
   const secretMintPendingRef = React.useRef(false);
-  const [copyFeedback, setCopyFeedback] = React.useState<{
-    readonly tone: "success" | "danger";
-    readonly message: string;
-  } | null>(null);
-
   const [deliveryStatusFilter, setDeliveryStatusFilter] =
     React.useState<DeliveryStatusFilter>("dead_letter");
   const [deliveryConnectionFilter, setDeliveryConnectionFilter] =
@@ -287,22 +268,6 @@ export function ConnectionsAdminClient({
   const deliveriesRequestSeqRef = React.useRef(0);
   const deliveriesAbortRef = React.useRef<AbortController | null>(null);
 
-  const enqueueEphemeralSecretItem = React.useCallback(
-    (item: EphemeralSecretModalState): void => {
-      setEphemeralSecretQueue((prev) => enqueueEphemeralSecret(prev, item));
-    },
-    [],
-  );
-
-  const dismissCurrentSecret = React.useCallback((): void => {
-    setEphemeralSecretQueue((prev) => dismissCurrentEphemeralSecret(prev));
-    setCopyFeedback(null);
-  }, []);
-
-  React.useEffect(() => {
-    setCopyFeedback(null);
-  }, [ephemeralSecret]);
-
   const isSecretMintBusy =
     secretMintPending ||
     issuingConnectionId !== null ||
@@ -314,7 +279,6 @@ export function ConnectionsAdminClient({
       connectionsListAbortRef.current?.abort();
       detailAbortRef.current?.abort();
       deliveriesAbortRef.current?.abort();
-      setEphemeralSecretQueue([]);
     };
   }, []);
 
@@ -1270,35 +1234,6 @@ export function ConnectionsAdminClient({
       }
     } finally {
       setBusySecretId(null);
-    }
-  }
-
-  async function handleCopyEphemeralSecret(): Promise<void> {
-    if (ephemeralSecret === null) return;
-    const secretValue = ephemeralSecret.value;
-    try {
-      if (
-        typeof navigator === "undefined" ||
-        navigator.clipboard === undefined ||
-        typeof navigator.clipboard.writeText !== "function"
-      ) {
-        throw new Error("clipboard unavailable");
-      }
-      await navigator.clipboard.writeText(secretValue);
-      if (currentSecretValueRef.current === secretValue) {
-        setCopyFeedback({
-          tone: "success",
-          message: "Copied to clipboard.",
-        });
-      }
-    } catch {
-      if (currentSecretValueRef.current === secretValue) {
-        setCopyFeedback({
-          tone: "danger",
-          message:
-            "Clipboard copy failed. Copy the secret manually before closing this dialog.",
-        });
-      }
     }
   }
 
@@ -2357,77 +2292,7 @@ export function ConnectionsAdminClient({
         </Tabs>
       </main>
 
-      <Dialog
-        open={ephemeralSecret !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            dismissCurrentSecret();
-          }
-        }}
-      >
-        <DialogBackdrop />
-        <DialogContent data-testid="copy-once-secret-dialog">
-          <DialogTitle>{ephemeralSecret?.title ?? "Secret"}</DialogTitle>
-          <DialogDescription>
-            {ephemeralSecret?.description ?? ""}
-          </DialogDescription>
-          {ephemeralSecret !== null ? (
-            <div className="mt-4 space-y-3">
-              {ephemeralSecretQueue.length > 1 ? (
-                <p className="text-xs font-medium text-ink-muted">
-                  1 of {ephemeralSecretQueue.length} secrets ready to copy
-                </p>
-              ) : null}
-              <div className="rounded-lg border border-edge bg-surface-subtle p-3">
-                <p
-                  data-testid="copy-once-secret-value"
-                  className="break-all font-mono text-xs text-ink"
-                >
-                  {ephemeralSecret.value}
-                </p>
-                {ephemeralSecret.hint !== undefined ? (
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {ephemeralSecret.hint}
-                  </p>
-                ) : null}
-              </div>
-
-              {copyFeedback !== null ? (
-                <Alert
-                  tone={copyFeedback.tone}
-                  data-testid="copy-secret-feedback"
-                >
-                  <AlertDescription>{copyFeedback.message}</AlertDescription>
-                </Alert>
-              ) : null}
-
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={() => void handleCopyEphemeralSecret()}
-                >
-                  {copyFeedback?.tone === "success" ? (
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  <span>Copy secret</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={dismissCurrentSecret}
-                >
-                  <span>Done</span>
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      {copyOnceDialog}
 
       <Dialog
         open={revokeConnDialogOpen}

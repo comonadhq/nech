@@ -1075,7 +1075,9 @@ export function createWorkspaceReadController<T>(options: {
 export function useWorkspaceRead<T>(
   path: string | null,
   parse: (raw: unknown) => T | undefined,
+  initial?: T,
 ) {
+  const hasInitial = initial !== undefined;
   const parseRef = React.useRef(parse);
   parseRef.current = parse;
   const [state, setState] = React.useState<WorkspaceReadState<T>>({
@@ -1100,12 +1102,12 @@ export function useWorkspaceRead<T>(
       controller.cancel();
       return;
     }
-    void controller.load();
+    if (!hasInitial) void controller.load();
     return () => controller.cancel();
-  }, [controller, path]);
+  }, [controller, path, hasInitial]);
   const current = synced.result?.path === path ? synced.result : null;
   return {
-    data: current?.data ?? null,
+    data: current === null ? (initial ?? null) : current.data,
     error: current?.error ?? "",
     status: current?.status,
     reload: controller.load,
@@ -1191,7 +1193,7 @@ export function useWorkspaceList<T>(
     loading,
   };
 }
-export type WorkspaceWriteMode = "key" | "plain" | "patch";
+export type WorkspaceWriteMode = "key" | "plain" | "patch" | "delete";
 
 export interface WorkspaceWriteState {
   readonly begin: (
@@ -1234,58 +1236,83 @@ export function createWorkspaceWriteState(): WorkspaceWriteState {
   };
 }
 
-export function useWorkspaceWrite() {
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const state = React.useRef<WorkspaceWriteState | null>(null);
-  if (state.current === null) state.current = createWorkspaceWriteState();
-  const saving = React.useRef(false);
-  async function send<T>(
-    path: string,
-    body: object,
-    parse: (raw: unknown) => T | undefined,
-    mode: WorkspaceWriteMode = "key",
-    key?: string,
-  ) {
-    if (saving.current) return;
-    saving.current = true;
-    setBusy(true);
-    setError("");
-    const tracker = state.current;
-    if (tracker === null) {
-      saving.current = false;
-      setBusy(false);
-      return;
-    }
-    const submission = tracker.begin(path, body, mode, key);
-    try {
-      const response = await fetch(path, {
+type WorkspaceWriteArgs<T> =
+  | [
+      body: object,
+      parse: (raw: unknown) => T | undefined,
+      mode?: Exclude<WorkspaceWriteMode, "delete">,
+      key?: string,
+    ]
+  | [
+      query: Readonly<Record<string, string | undefined>>,
+      parse: (raw: unknown) => T | undefined,
+      mode: "delete",
+      key?: never,
+    ];
+
+export async function sendWorkspaceWrite<T>(
+  tracker: WorkspaceWriteState,
+  setError: (message: string) => void,
+  path: string,
+  ...args: WorkspaceWriteArgs<T>
+) {
+  const [body, parse, requestedMode, key] = args;
+  const mode = requestedMode ?? "key";
+  const submission = tracker.begin(path, body, mode, key);
+  try {
+    let response: Response;
+    if (requestedMode === "delete") {
+      const query = new URLSearchParams();
+      for (const [name, value] of Object.entries(body)) {
+        if (value !== undefined) query.set(name, value);
+      }
+      const search = query.toString();
+      response = await fetch(path + (search ? "?" + search : ""), {
+        method: "DELETE",
+      });
+    } else {
+      response = await fetch(path, {
         method: mode === "patch" ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
           submission ? { ...body, idempotencyKey: submission.key } : body,
         ),
       });
-      const raw = await readJsonSafe(response);
-      if (response.status === 401) window.location.assign("/login");
-      if (!response.ok) {
-        tracker.finish(mode, response.status, false);
-        const failure = readApiErrorDto(raw);
-        setError(failure?.message ?? "Unable to save changes.");
-        return { ok: false, status: response.status, failure } as const;
-      }
-      const data = parse(raw);
-      if (data === undefined) {
-        tracker.finish(mode, null, false);
-        setError("Invalid workspace receipt.");
-        return;
-      }
-      tracker.finish(mode, response.status, true);
-      return { ok: true, data } as const;
-    } catch {
+    }
+    const raw = await readJsonSafe(response);
+    if (response.status === 401) window.location.assign("/login");
+    if (!response.ok) {
+      tracker.finish(mode, response.status, false);
+      const failure = readApiErrorDto(raw);
+      setError(failure?.message ?? "Unable to save changes.");
+      return { ok: false, status: response.status, failure } as const;
+    }
+    const data = parse(raw);
+    if (data === undefined) {
       tracker.finish(mode, null, false);
-      setError("Network error. Check your connection and try again.");
+      setError("Invalid workspace receipt.");
       return;
+    }
+    tracker.finish(mode, response.status, true);
+    return { ok: true, data } as const;
+  } catch {
+    tracker.finish(mode, null, false);
+    setError("Network error. Check your connection and try again.");
+    return;
+  }
+}
+export function useWorkspaceWrite() {
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [tracker] = React.useState(createWorkspaceWriteState);
+  const saving = React.useRef(false);
+  async function send<T>(path: string, ...args: WorkspaceWriteArgs<T>) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      return await sendWorkspaceWrite<T>(tracker, setError, path, ...args);
     } finally {
       saving.current = false;
       setBusy(false);

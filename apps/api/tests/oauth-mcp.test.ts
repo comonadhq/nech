@@ -982,7 +982,7 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
         new Request(`${PUBLIC_API_ORIGIN}/mcp`, { method }),
       );
       expect(mRes.status).toBe(405);
-      expect(mRes.headers.get("allow")).toBe("POST, OPTIONS");
+      expect(mRes.headers.get("allow")).toBe("GET, POST, DELETE, OPTIONS");
       expect(mRes.headers.get("access-control-allow-origin")).toBe("*");
       if (method === "HEAD") {
         expect(await mRes.text()).toBe("");

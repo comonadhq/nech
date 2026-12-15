@@ -1,0 +1,1248 @@
+{
+  "version": 1,
+  "change": "b18-s1",
+  "base": "e6b99bf42a5252a7bd3d69f01e975c50d496889b",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B18-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/**",
+      "obligation": "B18-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B18-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B18-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B18-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B18-MCP-RESOURCES-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B18-MCP-SESSION-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B18-CONNECT-ORIGIN-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B18-CONNECT-ORIGIN-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B18-CONTACTS-UI-01"
+    },
+    {
+      "path": "apps/app/**",
+      "obligation": "B18-CONTACTS-UI-01"
+    },
+    {
+      "path": "packages/sdk/**",
+      "obligation": "B18-CLI-HARDENING-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B18-CLI-HARDENING-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/mcp-resources.ts",
+      "symbol": "McpSessionState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "External Contact",
+      "Invitation",
+      "Agent Connect",
+      "History Window",
+      "Contact Approval",
+      "Domain Verification",
+      "MCP Session",
+      "Resource Subscription",
+      "Connect Page"
+    ],
+    "invariants": [
+      {
+        "name": "Only an active principal opens a session",
+        "modelRef": "InitAuthenticated"
+      },
+      {
+        "name": "The session binds the principal that opened it, as Initialize recorded it",
+        "modelRef": "OwnerIsOpener"
+      },
+      {
+        "name": "A principal whose credential is no longer active gets 401 before any session lookup",
+        "modelRef": "AuthFirst"
+      },
+      {
+        "name": "An active principal that is not the owner gets 404 for a live session",
+        "modelRef": "ForeignGets404"
+      },
+      {
+        "name": "A closed session gets 404, also for its owner",
+        "modelRef": "ClosedGets404"
+      },
+      {
+        "name": "A second GET on a session with an open stream gets 409",
+        "modelRef": "OneStream"
+      },
+      {
+        "name": "The active owner of a live session gets ok for every request that is not a second GET",
+        "modelRef": "OwnerServed"
+      },
+      {
+        "name": "A successful DELETE closes the session",
+        "modelRef": "DeleteEnds"
+      },
+      {
+        "name": "A closed session has no open stream",
+        "modelRef": "ClosedHasNoStream"
+      },
+      {
+        "name": "Only the owner ends a session with DELETE",
+        "modelRef": "OnlyOwnerDeletes"
+      },
+      {
+        "name": "A request that gets 401, 403, 404, or 409 leaves the session and its stream as they were",
+        "modelRef": "RejectedKeepsState"
+      },
+      {
+        "name": "The server closes a session only when its owner is inactive or it has no stream",
+        "modelRef": "ServerCloseJustified"
+      },
+      {
+        "name": "The subscription set holds only resources that exist for the principal",
+        "modelRef": "NoHiddenSubscription"
+      },
+      {
+        "name": "A resource that the principal cannot read gets notfound, whether it is hidden or missing",
+        "modelRef": "SubscribeNoOracle"
+      },
+      {
+        "name": "An ok answer means that the URI is in the subscription set",
+        "modelRef": "SubscribeHonest"
+      },
+      {
+        "name": "A second subscribe to a readable URI that is already subscribed gets ok, also at the cap",
+        "modelRef": "SubscribeIdempotent"
+      },
+      {
+        "name": "A subscribe to a readable URI gets ok when the set is below the cap",
+        "modelRef": "SubscribeBelowCap"
+      },
+      {
+        "name": "A session holds at most the cap of subscriptions",
+        "modelRef": "SubsWithinCap"
+      },
+      {
+        "name": "The store holds no message body",
+        "modelRef": "PointerOnlyStore"
+      },
+      {
+        "name": "A live pointer was readable at its check, its URI is still subscribed, and its session is open",
+        "modelRef": "LiveOnlyAuthorized"
+      },
+      {
+        "name": "A replayed pointer passes a fresh access check at replay time, for a subscribed URI and an open session",
+        "modelRef": "ReplayOnlyAuthorized"
+      },
+      {
+        "name": "Each sent id is above the client cursor and above every id already sent on this connection",
+        "modelRef": "NoDuplicateOrReorder"
+      },
+      {
+        "name": "The wire holds ids in increasing order, each id on the wire was recorded as sent, and a down stream holds nothing",
+        "modelRef": "StreamMatchesRecord"
+      },
+      {
+        "name": "Each replay step moves the cursor forward",
+        "modelRef": "ReplayAdvances"
+      },
+      {
+        "name": "A closed session holds no subscription, no pending URI, no stored pointer, and no stream",
+        "modelRef": "TeardownClears"
+      },
+      {
+        "name": "The store holds one pointer for each subscribed URI and nothing else",
+        "modelRef": "RingBounded"
+      },
+      {
+        "name": "After a reconnect, every readable change after the cursor was delivered on this connection or is still on its way",
+        "modelRef": "ReconnectCovers"
+      },
+      {
+        "name": "On an open stream with no check in flight, no readable subscribed URI still owes a change",
+        "modelRef": "NoMissedChange"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+        "decision": "D8"
+      },
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0007-api-sse-realtime-and-scoped-stream-tickets.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0010-mcp-oauth-pkce-and-admin-connections-ui.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0016-thread-first-surface-mit-cli-and-m5-acceptance.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+        "decision": "D4"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b18-s1-links.json",
+      "criteria": [
+        "B18-MCP-SESSION-01",
+        "B18-MCP-RESOURCES-01",
+        "B18-MCP-SUBSCRIBE-01",
+        "B18-MCP-NOTIFY-01",
+        "B18-MCP-REPLAY-01",
+        "B18-MCP-TEARDOWN-01",
+        "B18-REALTIME-HOOK-01",
+        "B18-CONNECT-ORIGIN-01",
+        "B18-CONNECT-PAGE-01",
+        "B18-CONNECT-REDEEM-WEB-01",
+        "B18-CONTACTS-UI-01",
+        "B18-INVITE-DIALOG-01",
+        "B18-CLI-CONNECT-01",
+        "B18-CLI-CONTACT-01",
+        "B18-CLI-HARDENING-01",
+        "B18-M6-ACCEPTANCE-01",
+        "B18-E2E-01",
+        "B18-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "ResourceUriText",
+        "link": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "ResourceUriText"
+        }
+      },
+      {
+        "name": "ResourceRefResult",
+        "link": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "ResourceRefResult"
+        }
+      },
+      {
+        "name": "ResourceReadPlan",
+        "link": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "ResourceReadPlan"
+        }
+      },
+      {
+        "name": "ResourcePlanKey",
+        "link": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "ResourcePlanKey"
+        }
+      },
+      {
+        "name": "ConnectRequestShape",
+        "link": {
+          "path": "apps/app/src/lib/connect-route.ts",
+          "symbol": "ConnectRequestShape"
+        }
+      },
+      {
+        "name": "ConnectRoute",
+        "link": {
+          "path": "apps/app/src/lib/connect-route.ts",
+          "symbol": "ConnectRoute"
+        }
+      },
+      {
+        "name": "ConnectHeaderSet",
+        "link": {
+          "path": "apps/app/src/lib/connect-route.ts",
+          "symbol": "ConnectHeaderSet"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "parseResourceUri",
+        "link": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "parseResourceUri"
+        },
+        "effects": [],
+        "from": "ResourceUriText",
+        "to": "ResourceRefResult"
+      },
+      {
+        "name": "planResourceRead",
+        "link": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "planResourceRead"
+        },
+        "effects": [],
+        "from": "ResourceRefResult",
+        "to": "ResourceReadPlan"
+      },
+      {
+        "name": "resourcePlanKey",
+        "link": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "resourcePlanKey"
+        },
+        "effects": [],
+        "from": "ResourceReadPlan",
+        "to": "ResourcePlanKey"
+      },
+      {
+        "name": "classifyConnectRequest",
+        "link": {
+          "path": "apps/app/src/lib/connect-route.ts",
+          "symbol": "classifyConnectRequest"
+        },
+        "effects": [],
+        "from": "ConnectRequestShape",
+        "to": "ConnectRoute"
+      },
+      {
+        "name": "connectHeadersFor",
+        "link": {
+          "path": "apps/app/src/lib/connect-route.ts",
+          "symbol": "connectHeadersFor"
+        },
+        "effects": [],
+        "from": "ConnectRoute",
+        "to": "ConnectHeaderSet"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["resourcePlanKey", "planResourceRead", "parseResourceUri"],
+        "op": "o"
+      },
+      {
+        "arrows": ["connectHeadersFor", "classifyConnectRequest"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b18-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b18-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b18-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b18-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "The URI grammar, the one-pointer store, the replay order, and the Connect request classes live in pure functions. The session manager, the handlers, the proxy, and the route handlers call them and repeat none of them.",
+    "callersKnow": [
+      "nech://inbox accepts afterCursor and unreadOnly, nech://conversations/{conversationId}/messages accepts beforeSequence, and nech://conversations/{conversationId}/threads/{rootMessageId} accepts afterSequence. All three accept limit.",
+      "After authentication, a missing, closed, or foreign session gets the same 404.",
+      "Last-Event-ID resumes delivery after the cursor with one pointer for each URI."
+    ],
+    "deletionTest": "Deleting `coalescePointer` puts the one-pointer rule into the event store, the replay loop, and the unsubscribe handler. Deleting `classifyConnectRequest` puts the Accept rule into the proxy and two route handlers.",
+    "alternatives": [
+      {
+        "name": "bounded ring with gap resync",
+        "rejectedBecause": "TLC found a resync burst that evicts pointers during a replay and loops"
+      },
+      {
+        "name": "page reads params.token",
+        "rejectedBecause": "Next.js writes the segment value into the HTML and the RSC payload"
+      },
+      {
+        "name": "second LISTEN connection",
+        "rejectedBecause": "ADR 0007 keeps one connection for each instance"
+      },
+      {
+        "name": "stateful-only /mcp",
+        "rejectedBecause": "122 parity cases post tools/call with no session"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "openSession"
+        },
+        "modelAction": "Initialize"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "authorizeSessionRequest"
+        },
+        "modelAction": "Req"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "createMcpSessionManager"
+        },
+        "modelAction": "BTeardown"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "createMcpSessionManager"
+        },
+        "modelAction": "BIdle"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "decideSubscribe"
+        },
+        "modelAction": "Subscribe"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "removeSubscription"
+        },
+        "modelAction": "Unsubscribe"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/realtime.ts",
+          "symbol": "observe"
+        },
+        "modelAction": "Change"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "matchResourceUris"
+        },
+        "modelAction": "Change"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/realtime.ts",
+          "symbol": "verifyAccess"
+        },
+        "modelAction": "VerifyRead"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "createMcpSessionManager"
+        },
+        "modelAction": "VerifyApply"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "coalescePointer"
+        },
+        "modelAction": "VerifyApply"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "handleSessionRequest"
+        },
+        "modelAction": "ReplayStart"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/mcp-resources.ts",
+          "symbol": "planReplay"
+        },
+        "modelAction": "ReplayRead"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "createMcpSessionManager"
+        },
+        "modelAction": "ReplaySend"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "STANDALONE_STREAM_ID"
+        },
+        "modelAction": "ReplayEnd"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "createMcpSessionManager"
+        },
+        "modelAction": "Teardown"
+      }
+    ],
+    "omitted": [
+      "BRevoke represents revocation of a principal by the environment",
+      "BDrop represents a stream that the network drops",
+      "Revoke represents revocation of the subscribing principal",
+      "Leave represents loss of conversation membership",
+      "Recv represents the client reading the stream",
+      "Disconnect represents network loss during replay or live delivery",
+      "Arm enables one reachability probe per negative run",
+      "The Connect Page",
+      "The Contacts views",
+      "The CLI"
+    ]
+  },
+  "model": {
+    "module": "formal/B18McpSubscriptions.tla",
+    "config": "formal/B18McpSubscriptions.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Init selects bind (one session slot, two principals, three methods and one revocation per principal), live (five resources, three subscribable, MaxSubs = 2) or resume (two subscribed URIs, MaxConn = 2), with MaxEv = 3 changes, one membership loss and one revocation in live and resume."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "InitAuthenticated",
+      "OwnerIsOpener",
+      "AuthFirst",
+      "ForeignGets404",
+      "ClosedGets404",
+      "OneStream",
+      "OwnerServed",
+      "DeleteEnds",
+      "ClosedHasNoStream",
+      "OnlyOwnerDeletes",
+      "RejectedKeepsState",
+      "ServerCloseJustified",
+      "NoHiddenSubscription",
+      "SubscribeNoOracle",
+      "SubscribeHonest",
+      "SubscribeIdempotent",
+      "SubscribeBelowCap",
+      "SubsWithinCap",
+      "PointerOnlyStore",
+      "LiveOnlyAuthorized",
+      "ReplayOnlyAuthorized",
+      "NoDuplicateOrReorder",
+      "StreamMatchesRecord",
+      "ReplayAdvances",
+      "TeardownClears",
+      "RingBounded",
+      "ReconnectCovers",
+      "NoMissedChange",
+      "WitnessForeign",
+      "WitnessConflict",
+      "WitnessDeleted",
+      "WitnessReopened",
+      "WitnessLive",
+      "WitnessCapped",
+      "WitnessHidden",
+      "WitnessTeardown",
+      "WitnessCoalesced",
+      "WitnessReplayed",
+      "WitnessDropped",
+      "WitnessResumed"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Initialize",
+      "original": "/\\ sst = \"none\" /\\ act[p]",
+      "replacement": "/\\ sst = \"none\"",
+      "defect": "N01: initialize opens a session for a principal that failed authentication",
+      "expect": {
+        "kind": "invariant",
+        "name": "InitAuthenticated"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "IF ~act[p] THEN \"401\"",
+      "replacement": "IF FALSE THEN \"401\"",
+      "defect": "N02: the session lookup runs before bearer authentication, so a revoked owner keeps its session",
+      "expect": {
+        "kind": "invariant",
+        "name": "AuthFirst"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "sst # \"active\" \\/ sown # p",
+      "replacement": "sst # \"active\"",
+      "defect": "N03: the session lookup ignores the principal binding, so a foreign principal uses the session",
+      "expect": {
+        "kind": "invariant",
+        "name": "ForeignGets404"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "ELSE IF sst # \"active\" \\/ sown # p THEN \"404\"",
+      "replacement": "ELSE IF sst # \"active\" THEN \"404\" ELSE IF sown # p THEN \"403\"",
+      "defect": "N04: a foreign Mcp-Session-Id gets 403, so the answer reveals that the session exists",
+      "expect": {
+        "kind": "invariant",
+        "name": "ForeignGets404"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "sst # \"active\" \\/ sown # p",
+      "replacement": "sown # p",
+      "defect": "N05: a closed session keeps serving its owner",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClosedGets404"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "k = \"get\" /\\ gs THEN \"409\"",
+      "replacement": "FALSE THEN \"409\"",
+      "defect": "N06: a second standalone GET stream opens on one session",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneStream"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "k = \"get\" /\\ gs THEN \"409\"",
+      "replacement": "gs THEN \"409\"",
+      "defect": "N07: POST and DELETE get 409 while the GET stream is open",
+      "expect": {
+        "kind": "invariant",
+        "name": "OwnerServed"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "/\\ sst' = IF ends THEN \"closed\" ELSE sst",
+      "replacement": "/\\ sst' = sst",
+      "defect": "N08: DELETE answers 200 but the session stays active",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeleteEnds"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "BTeardown",
+      "original": "/\\ gs' = FALSE",
+      "replacement": "/\\ gs' = gs",
+      "defect": "N09: revocation teardown closes the session but leaves its GET stream open",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClosedHasNoStream"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "BIdle",
+      "original": "/\\ sst = \"active\" /\\ ~gs",
+      "replacement": "/\\ sst = \"active\"",
+      "defect": "N10: the idle reaper closes a session that still has an open GET stream",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClosedHasNoStream"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "ends == k = \"delete\" /\\ ans = \"ok\"",
+      "replacement": "ends == k = \"delete\" /\\ ans # \"401\"",
+      "defect": "N11: a DELETE from a foreign principal ends the session of the owner",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyOwnerDeletes"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "BTeardown",
+      "original": "~act[sown]",
+      "replacement": "~act[\"a\"]",
+      "defect": "N12: revocation teardown checks a fixed principal, so it closes a session whose owner is active and has a stream",
+      "expect": {
+        "kind": "invariant",
+        "name": "ServerCloseJustified"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Subscribe",
+      "original": "IF ~CheckAccess(r) THEN \"notfound\"",
+      "replacement": "IF r = \"missing\" THEN \"notfound\"",
+      "defect": "N13: resources/subscribe checks only that the resource exists, so a hidden thread is subscribed",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenSubscription"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Subscribe",
+      "original": "IF ~CheckAccess(r) THEN \"notfound\"",
+      "replacement": "IF r = \"missing\" THEN \"notfound\" ELSE IF ~CheckAccess(r) THEN \"forbidden\"",
+      "defect": "N14: a hidden resource gets a different error than a missing one",
+      "expect": {
+        "kind": "invariant",
+        "name": "SubscribeNoOracle"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Subscribe",
+      "original": "/\\ subs' = IF ans = \"ok\" THEN subs \\cup {r} ELSE subs",
+      "replacement": "/\\ subs' = subs",
+      "defect": "N15: resources/subscribe answers ok but stores no subscription",
+      "expect": {
+        "kind": "invariant",
+        "name": "SubscribeHonest"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Subscribe",
+      "original": "ELSE IF r \\in subs THEN \"ok\"",
+      "replacement": "ELSE IF FALSE THEN \"ok\"",
+      "defect": "N16: a repeated subscribe at the cap gets the cap error",
+      "expect": {
+        "kind": "invariant",
+        "name": "SubscribeIdempotent"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Subscribe",
+      "original": "Cardinality(subs) >= MaxSubs",
+      "replacement": "Cardinality(subs) > MaxSubs",
+      "defect": "N17: the subscription cap admits one subscription too many",
+      "expect": {
+        "kind": "invariant",
+        "name": "SubsWithinCap"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyApply",
+      "original": "ent == <<nid, r, FALSE>>",
+      "replacement": "ent == <<nid, r, TRUE>>",
+      "defect": "N18: the event store keeps the message body, not only the resource pointer",
+      "expect": {
+        "kind": "invariant",
+        "name": "PointerOnlyStore"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyApply",
+      "original": "vin[2] /\\ r \\in subs",
+      "replacement": "TRUE /\\ r \\in subs",
+      "defect": "N19: the live path sends a notification that the access check refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "LiveOnlyAuthorized"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyRead",
+      "original": "<<r, CheckAccess(r),",
+      "replacement": "<<r, act[\"a\"],",
+      "defect": "N20: the access check reads only the credential and skips the membership",
+      "expect": {
+        "kind": "invariant",
+        "name": "LiveOnlyAuthorized"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyRead",
+      "original": "<<r, CheckAccess(r),",
+      "replacement": "<<r, CheckAccess(\"inbox\"),",
+      "defect": "N21: the access check reads the visibility of another resource",
+      "expect": {
+        "kind": "invariant",
+        "name": "LiveOnlyAuthorized"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplaySend",
+      "original": "LET ok == rsnap[3] /\\ rsnap[2] \\in subs",
+      "replacement": "LET ok == rsnap[2] \\in subs",
+      "defect": "N22: Last-Event-ID replay sends stored pointers without a new access check",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayOnlyAuthorized"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplaySend",
+      "original": "LET ok == rsnap[3] /\\ rsnap[2] \\in subs",
+      "replacement": "LET ok == rsnap[3]",
+      "defect": "N23: replay sends a pointer for a resource that was unsubscribed during its access check",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayOnlyAuthorized"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplaySend",
+      "original": "/\\ wire' = IF ok THEN Append(wire, rsnap[1]) ELSE wire",
+      "replacement": "/\\ wire' = Append(wire, rsnap[1])",
+      "defect": "N24: replay drops a refused pointer from its count but still writes it",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayOnlyAuthorized"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyApply",
+      "original": "out == ok /\\ st = \"open\"",
+      "replacement": "out == ok /\\ st # \"down\"",
+      "defect": "N25: the live path writes to the stream while a replay is still running",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoDuplicateOrReorder"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplayStart",
+      "original": "/\\ rL' = cli /\\ rcur' = cli",
+      "replacement": "/\\ rL' = cli /\\ rcur' = 0",
+      "defect": "N26: replay ignores Last-Event-ID and sends events that the client already has",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoDuplicateOrReorder"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyApply",
+      "original": "/\\ wire' = IF out THEN Append(wire, nid) ELSE wire",
+      "replacement": "/\\ wire' = wire",
+      "defect": "N27: the live path records a pointer as sent but never writes it to the stream",
+      "expect": {
+        "kind": "invariant",
+        "name": "StreamMatchesRecord"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplayStart",
+      "original": "act[\"a\"] /\\ st = \"down\"",
+      "replacement": "act[\"a\"] /\\ st # \"replay\"",
+      "defect": "N28: a resume starts while the old stream is still open and keeps its unsent bytes",
+      "expect": {
+        "kind": "invariant",
+        "name": "StreamMatchesRecord"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Teardown",
+      "original": "/\\ st' = \"down\" /\\ wire' = <<>>",
+      "replacement": "/\\ st' = \"down\" /\\ wire' = wire",
+      "defect": "N29: session teardown leaves bytes queued on the closed stream",
+      "expect": {
+        "kind": "invariant",
+        "name": "StreamMatchesRecord"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplaySend",
+      "original": "/\\ rcur' = rsnap[1]",
+      "replacement": "/\\ rcur' = IF ok THEN rsnap[1] ELSE rcur",
+      "defect": "N30: replay does not move its cursor past a refused pointer, so it reads that pointer again",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayAdvances"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Teardown",
+      "original": "/\\ ring' = <<>>",
+      "replacement": "/\\ ring' = ring",
+      "defect": "N31: session teardown keeps the event store",
+      "expect": {
+        "kind": "invariant",
+        "name": "TeardownClears"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Teardown",
+      "original": "/\\ subs' = {} /\\ vq' = {}",
+      "replacement": "/\\ subs' = subs /\\ vq' = {}",
+      "defect": "N32: session teardown keeps the subscriptions",
+      "expect": {
+        "kind": "invariant",
+        "name": "TeardownClears"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyApply",
+      "original": "vin[2] /\\ r \\in subs",
+      "replacement": "vin[2]",
+      "defect": "N33: the store keeps a pointer for a resource that was unsubscribed during the check",
+      "expect": {
+        "kind": "invariant",
+        "name": "RingBounded"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyApply",
+      "original": "Append(SelectSeq(ring, LAMBDA x : x[2] # r), ent)",
+      "replacement": "Append(ring, ent)",
+      "defect": "N34: the event store appends a pointer without dropping the older pointer of the same URI",
+      "expect": {
+        "kind": "invariant",
+        "name": "RingBounded"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Unsubscribe",
+      "original": "/\\ ring' = SelectSeq(ring, LAMBDA x : x[2] # r)",
+      "replacement": "/\\ ring' = ring",
+      "defect": "N35: resources/unsubscribe keeps the stored pointer of the resource",
+      "expect": {
+        "kind": "invariant",
+        "name": "RingBounded"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplayEnd",
+      "original": "/\\ ~\\E e \\in RingSet : e[1] > rcur",
+      "replacement": "/\\ TRUE",
+      "defect": "N36: replay returns before it reads the pointers that were stored while it ran",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReconnectCovers"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplayRead",
+      "original": "/\\ \\A y \\in RingSet : y[1] > rcur => e[1] <= y[1]",
+      "replacement": "/\\ TRUE",
+      "defect": "N37: replay sends a newer pointer first and skips the older one",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReconnectCovers"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "ReplayStart",
+      "original": "/\\ st' = \"replay\"",
+      "replacement": "/\\ st' = (IF cli = 0 THEN \"open\" ELSE \"replay\")",
+      "defect": "N38: a GET with no Last-Event-ID opens live and never sends the pointers stored before it",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReconnectCovers"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Change",
+      "original": "THEN vq \\cup {r} ELSE vq",
+      "replacement": "THEN vq \\cup {\"inbox\"} ELSE vq",
+      "defect": "N39: the dispatcher queues the wrong URI for a changed resource",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoMissedChange"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "VerifyRead",
+      "original": "/\\ vq' = vq \\ {r}",
+      "replacement": "/\\ vq' = {}",
+      "defect": "N40: the access check takes one queued URI and drops the others",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoMissedChange"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Initialize",
+      "original": "sown' = p",
+      "replacement": "sown' = \"a\"",
+      "defect": "N41: initialize binds every session to principal a, not to the principal that opened it",
+      "expect": {
+        "kind": "invariant",
+        "name": "OwnerIsOpener"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Subscribe",
+      "original": "Cardinality(subs) >= MaxSubs",
+      "replacement": "Cardinality(subs) + 1 >= MaxSubs",
+      "defect": "N42: the subscription cap refuses a readable subscription one place below the cap",
+      "expect": {
+        "kind": "invariant",
+        "name": "SubscribeBelowCap"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Req",
+      "original": "ELSE IF ends THEN FALSE ELSE gs",
+      "replacement": "ELSE IF ends \\/ ans = \"404\" THEN FALSE ELSE gs",
+      "defect": "N43: a 404 for a foreign principal ends the GET stream of the owner",
+      "expect": {
+        "kind": "invariant",
+        "name": "RejectedKeepsState"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"foreign\"}",
+      "defect": "W01: a foreign principal gets 404 for a live session",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessForeign"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"conflict\"}",
+      "defect": "W02: a second GET stream on one session gets 409",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessConflict"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"deleted\"}",
+      "defect": "W03: the owner ends its session with DELETE",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDeleted"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"reopened\"}",
+      "defect": "W04: a GET opens a new stream after the earlier stream dropped",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReopened"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"live\"}",
+      "defect": "W05: a live notifications/resources/updated reaches the open stream",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessLive"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"capped\"}",
+      "defect": "W06: the subscription cap refuses a subscription",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCapped"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"hidden\"}",
+      "defect": "W07: a subscription to a hidden resource gets the not-found answer",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessHidden"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"teardown\"}",
+      "defect": "W08: revocation ends a session that has an open stream",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTeardown"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"coalesced\"}",
+      "defect": "W09: a new pointer replaces the older pointer of the same URI",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCoalesced"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"replayed\"}",
+      "defect": "W10: a reconnect with Last-Event-ID replays a stored pointer",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReplayed"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"dropped\"}",
+      "defect": "W11: replay drops a stored pointer after the membership ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDropped"
+      }
+    },
+    {
+      "file": "formal/B18McpSubscriptions.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"resumed\"}",
+      "defect": "W12: a replay that sent a pointer ends and the stream goes live",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessResumed"
+      }
+    }
+  ],
+  "limits": [
+    "The model checks finite claims: 3 changes, 2 subscriptions in the live mode, 2 subscribed URIs in the resume mode, 2 stream connections, 2 principals, and one session for each mode. The domain control `b18-pointer-store` covers 2,000 seeded store steps, and `b18-mcp-replay-race` covers 50 timed runs.",
+    "The access check reads the database at one instant (`VerifyRead`) and the send happens later (`VerifyApply`). A pointer that passed its check before a revoke commits can still be written once. It holds only a URI that the client subscribed to. The model states this as `LiveOnlyAuthorized` (the record of the check), not as \"no send after revoke\". Every later check, replay, and request is refused.",
+    "`Teardown` runs on the auth event, after the revoke commit. Between the two, `ReplayOnlyAuthorized` and the per-request authentication (`AuthFirst`) refuse every read. `TeardownClears` checks the state after the teardown.",
+    "The SDK duplicate skip (`replayedEventIds`) and the order of the SDK continuation after `replayEventsAfter` are assumptions, not model steps. The model treats a live store and write as one step. `b18-mcp-replay-race` and the runtime probe of Section 10.8 check the real SDK.",
+    "The client reads the wire (`Recv`) only in the resume mode. In the live mode the wire only grows, which `MaxEv` bounds. On Revision 2, this cut the state space from 493,982 to 369,705 distinct states with no loss of a claim, because the live mode has no cursor to read, and the server close record added 158 states (369,863). Revision 3 then added the opener, below-cap, and refusal records (`OwnerIsOpener`, `SubscribeBelowCap`, `RejectedKeepsState`), so the final model has 391,202 distinct states (Section 10.3).",
+    "The model has one subscribing principal and one session in the live and resume modes. Binding across principals is in the bind mode. `b18-mcp-binding` tests binding with real credentials, also the OAuth refresh of one connection.",
+    "The stale state of machine and human sessions (F5) is not modeled. A stale session sends nothing, which is weaker than an active one. `b18-mcp-teardown` tests it.",
+    "Matching of frames to URIs (`matchResourceUris`) is abstracted to one change for one URI. `b18-mcp-notify` and `b18-mcp-window` test the matching table and the History Window.",
+    "Caps for each principal and each instance, idle time as a clock rule, the heartbeat, clamped timers, and the listener reconnect resync are tested, not modeled: `b18-mcp-caps`, `b18-mcp-teardown`, and `b18-realtime-observe`.",
+    "The auth epoch, the send guard, the reservations of `openSession`, the request transports of F22, and the 24-hour age limit are tested, not modeled: `b18-mcp-teardown`, `b18-mcp-caps`, and `b18-mcp-routing`. The bind mode has one session slot, so a concurrent open is outside its bounds.",
+    "The Connect Page, the Contacts views, and the CLI are tested, not modeled. Zero tokens in the HTML and the RSC payload is a property of bytes, which `b18-e2e-connect` checks with a positive control. `B17ExternalConnect.tla` already proves one token for each Invitation.",
+    "Liveness is not claimed (`properties` is empty). Section 10.8 lists the 9 mutants that only a liveness claim would kill."
+  ]
+}

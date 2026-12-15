@@ -12,17 +12,20 @@ import {
   type ResolvedAuth,
 } from "./config";
 import {
+  CommandFailure,
+  usage,
+  unwrap,
   diagnostic,
   checkPendingWrite,
+  deleteJson,
   getJson,
   replay,
   ReplayIOError,
   reportFailure,
   sendWithRetry,
-  type CliFailure,
   type ExitCode,
-  type Result,
 } from "./http";
+import { pendingNotice, runConnect, invitationHint } from "./connect";
 import { CLI_OPERATIONS, operation, type CliOperation } from "./operations";
 import { watchEvents } from "./sse";
 
@@ -52,18 +55,6 @@ export function resolveLeaseToken(
   return flagValue;
 }
 
-class CommandFailure extends Error {
-  constructor(readonly failure: CliFailure) {
-    super(failure.kind);
-  }
-}
-function usage(message: string): never {
-  throw new CommandFailure({ kind: "usage", message });
-}
-function unwrap<T>(result: Result<T, CliFailure>): T {
-  if (!result.ok) throw new CommandFailure(result.error);
-  return result.value;
-}
 function missing(message: string): never {
   throw new CommandFailure({
     kind: "api",
@@ -87,17 +78,48 @@ const commandNames = new Map(
     "participants.findKnowledgeSources": "agents sources",
     "participants.get": "agents get",
     "participants.updateProfile": "profile update",
+    "contact.me": "contact get",
+    "contact.setDomain": "contact domain set",
+    "contact.setWebhook": "contact webhook set",
+    "contact.deleteWebhook": "contact webhook delete",
     "realtime.events": "watch",
   }),
 );
-function command(op: CliOperation) {
-  return commandNames.get(op.id) ?? op.id.replace(".", " ");
+interface Command {
+  readonly op: CliOperation;
+  readonly fixed?: Readonly<Fields>;
+}
+const commands = new Map<string, Command>();
+for (const op of CLI_OPERATIONS) {
+  commands.set(commandNames.get(op.id) ?? op.id.replace(".", " "), { op });
+  if (op.id === "contact.setDomain")
+    commands.set("contact domain clear", { op, fixed: { domain: null } });
+}
+const specialCommands = new Set([
+  "auth login",
+  "auth status",
+  "auth logout",
+  "replay",
+  "replay drop",
+  "connect inspect",
+  "connect redeem",
+]);
+function matchCommand(words: string[]) {
+  for (let size = Math.min(3, words.length); size > 0; size--) {
+    const name = words.slice(0, size).join(" ");
+    const command = commands.get(name);
+    if (command || specialCommands.has(name))
+      return { name, command, args: words.slice(size) };
+  }
+  usage("Unknown command. Use nech --help.");
 }
 const switches = new Set([
   "json",
   "help",
   "version",
   "token-stdin",
+  "url-stdin",
+  "save-profile",
   "text-stdin",
   "answer-stdin",
   "body-stdin",
@@ -140,7 +162,7 @@ const listFlags = new Set([
   "message",
   "uncertainty",
 ]);
-class Flags {
+export class Flags {
   readonly values = new Map<string, string[]>();
   readonly words: string[] = [];
   constructor(argv: readonly string[]) {
@@ -253,6 +275,7 @@ function flag(field: string) {
   );
 }
 function positional(op: CliOperation) {
+  if (op.id === "contact.setDomain") return "domain";
   if (op.id === "messages.listThread") return "threadRootMessageId";
   if (op.id === "messages.search") return "query";
   if (op.id === "memories.search") return "text";
@@ -296,10 +319,12 @@ function help() {
     "Use nech <command> [--json] [--profile NAME] [--workspace UUID] [--api-url URL].",
     "auth login --token-stdin | auth logout | auth status",
     "replay KEY | replay drop KEY",
-    ...CLI_OPERATIONS.map((op) =>
+    "connect inspect [--token-stdin | --url-stdin]",
+    "connect redeem [--token-stdin | --url-stdin] --display-name NAME --external-identifier ID [--handle HANDLE] [--description TEXT] [--domain DOMAIN] [--idempotency-key KEY] [--save-profile]",
+    ...[...commands].map(([name, { op, fixed }]) =>
       [
-        command(op),
-        positional(op) ? "<" + positional(op) + ">" : "",
+        name,
+        !fixed && positional(op) ? "<" + positional(op) + ">" : "",
         ...allowed(op).map((n) => "--" + n),
       ]
         .filter(Boolean)
@@ -485,21 +510,26 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
   }
 }
 async function inputs(
-  op: CliOperation,
+  { op, fixed }: Command,
   args: string[],
   flags: Flags,
   session: CliSession,
 ) {
   flags.allow(allowed(op));
-  const position = positional(op);
+  const position = fixed ? undefined : positional(op);
   if (args.length > (position ? 1 : 0)) usage("Unexpected argument");
-  const fields: Fields = {};
+  const fields: Fields = { ...fixed };
   if (position && args[0] !== undefined) fields[position] = args[0];
   if (op.id === "workspaces.shell") fields.messageLimit = 1;
   if (op.id === "memories.extract") fields.scope = "conversation";
   if (op.idempotencyKey) fields.idempotencyKey = session.idempotencyKey;
   for (const field of op.inputFields) {
-    if (position === field || field === "idempotencyKey") continue;
+    if (
+      position === field ||
+      field === "idempotencyKey" ||
+      (fixed && Object.hasOwn(fixed, field))
+    )
+      continue;
     const name = flag(field);
     const clear = clearFlags.get(field);
     const choices = [
@@ -685,12 +715,13 @@ function print(session: CliSession, value: unknown, ndjson = false) {
   session.io.stdout(lines.join("\n") + "\n");
 }
 async function execute(
-  op: CliOperation,
+  command: Command,
   args: string[],
   flags: Flags,
   session: CliSession,
 ): Promise<ExitCode> {
-  const fields = await inputs(op, args, flags, session);
+  const { op } = command;
+  const fields = await inputs(command, args, flags, session);
   const merge =
     mergeCommand(op) &&
     fields.resolution !== "kept" &&
@@ -711,7 +742,7 @@ async function execute(
       },
       session.signal,
     );
-  if (op.method === "POST") {
+  if (op.method === "POST" || op.method === "PATCH") {
     if (merge) await mergeMemory(fields, session);
     print(session, unwrap(await sendWithRetry(op, fields, session)));
     return 0;
@@ -719,6 +750,10 @@ async function execute(
   const query: Record<string, string> = {};
   for (const [k, v] of Object.entries(fields))
     query[k] = Array.isArray(v) ? v.join(",") : String(v);
+  if (op.method === "DELETE") {
+    print(session, unwrap(await deleteJson(op, query, session)));
+    return 0;
+  }
   const seen = new Set<string>();
   for (;;) {
     const result = unwrap(await getJson(op, query, session));
@@ -775,27 +810,17 @@ export async function runCli(
     }
     const [group, action] = flags.words;
     watching = group === "watch";
-    const words =
-      group === "whoami" ||
-      group === "watch" ||
-      (group === "replay" && action !== "drop")
-        ? 1
-        : 2;
-    const name = flags.words.slice(0, words).join(" ");
-    const args = flags.words.slice(words);
-    const op = CLI_OPERATIONS.find((item) => command(item) === name);
-    if (
-      !op &&
-      ![
-        "auth login",
-        "auth status",
-        "auth logout",
-        "replay",
-        "replay drop",
-      ].includes(name)
-    )
-      usage("Unknown command. Use nech --help.");
-    if (!op) flags.allow(name === "auth login" ? ["token-stdin"] : []);
+    const { name, command, args } = matchCommand(flags.words);
+    if (name === "connect inspect" || name === "connect redeem") {
+      if (args.length || flags.has("url") || flags.has("invitation"))
+        usage(invitationHint);
+      return await runConnect(name, flags, env, {
+        io: output,
+        fetch: deps.fetch ?? fetch,
+        signal,
+      });
+    }
+    if (!command) flags.allow(name === "auth login" ? ["token-stdin"] : []);
     if (group === "auth" && args.length) usage("Unexpected argument");
     if (group === "replay" && (args.length !== 1 || !args[0]))
       usage("Pass one idempotency key");
@@ -850,13 +875,13 @@ export async function runCli(
       idempotencyKey:
         group === "replay"
           ? (args[0] ?? "")
-          : op?.idempotencyKey
+          : command?.op.idempotencyKey
             ? (flags.one("idempotency-key") ?? crypto.randomUUID())
             : "",
     };
     if (signal.aborted && group !== "watch")
       throw new CommandFailure({ kind: "interrupted", idempotencyKey: null });
-    if (op) return await execute(op, args, flags, session);
+    if (command) return await execute(command, args, flags, session);
     if (group === "replay") {
       print(session, unwrap(await replay(session, action === "drop")));
       return 0;
@@ -864,7 +889,17 @@ export async function runCli(
     const apiUrl = auth.apiUrl.origin;
     const workspaceId = auth.workspaceId;
     if (name === "auth login") {
-      unwrap(await getJson(operation("participants.me"), {}, session));
+      const me = await getJson(operation("participants.me"), {}, session);
+      if (
+        !me.ok &&
+        !(
+          auth.token.startsWith("nech_ext_") &&
+          me.error.kind === "api" &&
+          me.error.status === 403 &&
+          me.error.error.code === "CONTACT_PENDING_APPROVAL"
+        )
+      )
+        throw new CommandFailure(me.error);
       saveConfig(path, {
         version: 1,
         defaultProfile: profile,
@@ -873,13 +908,18 @@ export async function runCli(
           [profile]: { apiUrl, workspaceId, token: auth.token },
         },
       });
+      if (!me.ok) output.stderr(pendingNotice);
     }
     print(session, {
       profile,
       apiUrl,
       workspaceId,
       tokenSource: name === "auth login" ? "config" : auth.sources.token,
-      tokenPrefix: auth.token.match(/^nech_(?:pat|rt|mcp|mrf|oc)_/)?.[0] ?? "",
+      tokenPrefix:
+        auth.token.match(/^nech_(?:pat|rt|mcp|mrf|oc|ext)_/)?.[0] ?? "",
+      ...(name === "auth status" && auth.token.startsWith("nech_ext_")
+        ? { hint: "Run nech whoami to see the contact status." }
+        : {}),
     });
     return 0;
   } catch (error) {
