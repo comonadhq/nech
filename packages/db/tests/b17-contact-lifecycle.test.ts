@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { parseContactId, type ContactId } from "@nech/auth";
 import {
+  addConversationMemberInTx,
+  withRlsTransaction,
   approveContactInTx,
   blockContactInTx,
   listContactsInTx,
@@ -272,3 +274,62 @@ test("[control:b17-legacy-identifiers] an empty and a 201 character legacy ident
       expect(await move(f, id, "revoke")).toBe("revoked");
     }
   }));
+
+test.each(["join", "revoke"])(
+  "guest membership ends after concurrent revocation with %s first",
+  (firstAction) =>
+    fixture(async (f) => {
+      const c = await f.joinContact(),
+        channel = await f.channel();
+      const join = async () => {
+        const result = await withRlsTransaction(f.db, f.human, (tx) =>
+          addConversationMemberInTx(tx, f.human, {
+            conversationId: channel,
+            participantId: c.participantId,
+          }),
+        );
+        return result.ok ? "joined" : result.error._tag;
+      };
+      const revoke = () => move(f, c.id, "revoke");
+      let other: Promise<string> | undefined;
+      let blocked = false;
+      await f.tenant(async (tx) => {
+        const { pid } = first(
+          await tx<{ pid: number }[]>`select pg_backend_pid() as pid`,
+        );
+        if (firstAction === "join") {
+          await tx`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${f.ws},${channel},${c.participantId},'guest')`;
+        } else {
+          expect(
+            first(
+              await tx`select outcome from private.revoke_contact_in_tx(${c.id},'finished')`,
+            ).outcome,
+          ).toBe("revoked");
+        }
+        let finished = false;
+        other = (firstAction === "join" ? revoke() : join()).finally(() => {
+          finished = true;
+        });
+        const deadline = performance.now() + 2000;
+        while (!finished && !blocked && performance.now() < deadline) {
+          blocked =
+            first(
+              await f.admin`select exists(select 1 from pg_stat_activity where ${pid}::int=any(pg_blocking_pids(pid))) as waiting`,
+            ).waiting === true;
+        }
+        if (blocked && firstAction === "revoke") {
+          await tx`select id from public.conversations where id=${channel} for no key update nowait`;
+        }
+      });
+      const outcome = await other;
+      const [state] =
+        await f.admin`select ct.status,count(*)::int as memberships,count(*) filter(where cm.revoked_at is null)::int as active from public.contacts ct join public.conversation_members cm using (workspace_id,participant_id) where ct.id=${c.id} group by ct.status`;
+      expect(state).toEqual({
+        status: "revoked",
+        memberships: firstAction === "join" ? 2 : 1,
+        active: 0,
+      });
+      expect(blocked).toBe(true);
+      expect(outcome).toBe(firstAction === "join" ? "revoked" : "Forbidden");
+    }),
+);

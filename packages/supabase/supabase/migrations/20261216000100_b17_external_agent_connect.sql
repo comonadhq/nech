@@ -337,6 +337,19 @@ returns boolean language sql volatile security definer set search_path = '' as $
                                                  private.current_participant_id(), p_message_id));
 $$;
 
+create or replace function private.lock_active_guest_contact(p_workspace_id uuid, p_participant_id uuid)
+returns void language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform 1 from public.contacts ct
+   where ct.workspace_id = p_workspace_id and ct.participant_id = p_participant_id
+     and ct.status = 'active' and ct.revoked_at is null
+     and private.current_principal_kind() in ('human', 'machine') and private.is_active_principal()
+   for share;
+  if not found then
+    raise exception 'guest membership needs an active contact' using errcode = '42501';
+  end if;
+end $$;
+
 create or replace function private.lock_guest_window_head(p_workspace_id uuid, p_conversation_id uuid)
 returns bigint language plpgsql volatile security definer set search_path = '' as $$
 declare v_head bigint;
@@ -361,6 +374,7 @@ begin
     end if;
     return new;
   end if;
+  perform private.lock_active_guest_contact(new.workspace_id, new.participant_id);
   new.history_mode := 'none';
   new.history_floor_sequence := private.lock_guest_window_head(new.workspace_id, new.conversation_id);
   return new;
@@ -12787,6 +12801,10 @@ grant execute on function private.is_message_in_member_window(uuid, uuid, uuid, 
 alter function private.is_message_visible_to_principal(uuid, uuid, uuid) owner to nech_message_writer;
 revoke all on function private.is_message_visible_to_principal(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function private.is_message_visible_to_principal(uuid, uuid, uuid) to nech_tenant, nech_auth_helper, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer;
+
+alter function private.lock_active_guest_contact(uuid, uuid) owner to nech_connect_writer;
+revoke all on function private.lock_active_guest_contact(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.lock_active_guest_contact(uuid, uuid) to nech_tenant;
 
 alter function private.lock_guest_window_head(uuid, uuid) owner to nech_message_writer;
 revoke all on function private.lock_guest_window_head(uuid, uuid) from public, anon, authenticated;

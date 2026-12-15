@@ -2276,6 +2276,21 @@ async function checkLiveDatabase(
     const liveFnMap = new Map(
       liveFnRows.map((fn) => [fn.signature.toLowerCase(), fn]),
     );
+    for (const signature of ["private.lock_active_guest_contact(uuid, uuid)"]) {
+      const helper = liveFnMap.get(signature);
+      const roles = liveFnExecBySig.get(signature);
+      if (
+        helper?.owner !== "nech_connect_writer" ||
+        !helper.security_definer ||
+        roles?.size !== 2 ||
+        !roles.has("nech_tenant") ||
+        !roles.has(helper.owner)
+      ) {
+        errors.push(
+          `expected tenant-only access to ${signature} under nech_connect_writer`,
+        );
+      }
+    }
     for (const liveSig of liveFnMap.keys()) {
       if (!expectedFunctionSpecs.has(liveSig)) {
         errors.push(`unexpected live function ${liveSig}`);
