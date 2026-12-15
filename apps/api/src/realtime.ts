@@ -21,6 +21,7 @@ import {
   type RlsDb,
   type StorageFailure,
   type RealtimeObjectIds,
+  type VerifiedRealtimeAccess,
   EMPTY_REALTIME_OBJECT_IDS,
 } from "@nech/db";
 import { mapAuthFailureToApiError, toApiErrorDto } from "./errors";
@@ -200,7 +201,18 @@ export interface RealtimeBrokerConfig {
   readonly now?: (() => Date) | undefined;
 }
 
+export interface RealtimeObserver {
+  readonly onNotification: (event: RealtimeNotification) => void;
+  readonly onListen?: (info: { readonly reconnect: boolean }) => void;
+  readonly onClose?: () => void;
+}
 export interface RealtimeBroker {
+  readonly observe: (observer: RealtimeObserver) => () => void;
+  readonly verifyAccess: (
+    principal: ParticipantPrincipal,
+    conversationIds: readonly ConversationId[],
+    objectIds: RealtimeObjectIds,
+  ) => Promise<Result<VerifiedRealtimeAccess, StorageFailure>>;
   readonly start: () => Promise<Result<void, StorageFailure>>;
   readonly shutdown: () => Promise<void>;
   readonly isListenerReady: () => boolean;
@@ -378,35 +390,35 @@ function parseStreamQueryConversationId(
   return { ok: true, value: parsed.value };
 }
 
-function isAuthNotificationForStream(
-  sub: StreamSubscription,
+export function matchesAuthNotification(
+  principal: ParticipantPrincipal,
   event: RealtimeNotification,
 ): boolean {
   switch (event.t) {
     case "revoke_all":
       return true;
     case "auth.participant":
-      return event.w === sub.workspaceId && event.p === sub.participantId;
+      return (
+        event.w === principal.workspaceId && event.p === principal.participantId
+      );
     case "auth.connection":
       return (
-        event.w === sub.workspaceId &&
-        (event.p === sub.participantId ||
-          (sub.principal.kind === "machine" &&
-            sub.principal.connectionId === event.k))
+        event.w === principal.workspaceId &&
+        (event.p === principal.participantId ||
+          (principal.kind === "machine" && principal.connectionId === event.k))
       );
     case "auth.contact":
       return (
-        event.w === sub.workspaceId &&
-        (event.p === sub.participantId ||
-          (sub.principal.kind === "external-contact" &&
-            sub.principal.contactId === event.k))
+        event.w === principal.workspaceId &&
+        (event.p === principal.participantId ||
+          (principal.kind === "external-contact" &&
+            principal.contactId === event.k))
       );
     case "auth.credential":
       return (
-        event.w === sub.workspaceId &&
-        (event.p === sub.participantId ||
-          (sub.principal.kind !== "human" &&
-            sub.principal.credentialId === event.k))
+        event.w === principal.workspaceId &&
+        (event.p === principal.participantId ||
+          (principal.kind !== "human" && principal.credentialId === event.k))
       );
     default:
       return false;
@@ -432,6 +444,7 @@ export function createRealtimeBroker(
     config.maxStreamLifetimeMs ?? DEFAULT_MAX_STREAM_LIFETIME_MS;
   const maxConcurrentVerifies =
     config.maxConcurrentVerifies ?? DEFAULT_MAX_CONCURRENT_VERIFIES;
+  const observers = new Set<RealtimeObserver>();
   const verifyFn = config.verifyAccess ?? verifyRealtimeAccess;
   const nowFn = config.now ?? (() => new Date());
 
@@ -1139,6 +1152,7 @@ export function createRealtimeBroker(
       return;
     }
     const event = parsed.value;
+    for (const observer of observers) observer.onNotification(event);
     if (event.t === "revoke_all") {
       for (const sub of activeStreams.values()) {
         sub.pendingAuthCheck = true;
@@ -1157,7 +1171,7 @@ export function createRealtimeBroker(
       event.t === "auth.credential"
     ) {
       for (const sub of wsSubs) {
-        if (isAuthNotificationForStream(sub, event)) {
+        if (matchesAuthNotification(sub.principal, event)) {
           sub.pendingAuthCheck = true;
           triggerImmediateFlush(sub);
         }
@@ -1724,6 +1738,16 @@ export function createRealtimeBroker(
   };
 
   return {
+    observe(observer) {
+      observers.add(observer);
+      return () => {
+        observers.delete(observer);
+      };
+    },
+    verifyAccess: (principal, conversationIds, objectIds) =>
+      verifySemaphore.run(() =>
+        verifyFn(config.rlsDb, principal, conversationIds, objectIds),
+      ),
     async start(): Promise<Result<void, StorageFailure>> {
       if (shuttingDown) {
         return {
@@ -1763,9 +1787,11 @@ export function createRealtimeBroker(
               triggerImmediateFlush(sub);
             }
           }
+          for (const observer of observers) observer.onListen?.({ reconnect });
         },
         onClose: () => {
           listenerReady = false;
+          for (const observer of observers) observer.onClose?.();
         },
       });
       if (!started.ok) {

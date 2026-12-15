@@ -1586,3 +1586,11 @@ export {
   type MemoryConflictVerdict,
 } from "./ai-prompts";
 export * from "./agent-connect";
+export {
+  parseConversationId,
+  parseMessageId,
+  type ConversationId,
+  type MessageId,
+  type ParticipantId,
+} from "@nech/auth";
+export * from "./mcp-resources";
