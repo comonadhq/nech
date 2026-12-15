@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { parseContactId, type ContactId } from "@nech/auth";
+import { parseContactId, parseParticipantId, type ContactId } from "@nech/auth";
 import {
   addConversationMemberInTx,
+  removeConversationMemberInTx,
   withRlsTransaction,
   approveContactInTx,
   blockContactInTx,
@@ -333,3 +334,56 @@ test.each(["join", "revoke"])(
       expect(outcome).toBe(firstAction === "join" ? "revoked" : "Forbidden");
     }),
 );
+
+test("re-adding a removed guest returns Conflict while an internal member rejoins", () =>
+  fixture(async (f) => {
+    const c = await f.joinContact({ historyMode: "authorised" });
+    const peerId = must(parseParticipantId(randomUUID()));
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${peerId},${f.ws},'human','member',${randomUUID()},'Peer')`;
+    const addedPeer = await withRlsTransaction(f.db, f.human, (tx) =>
+      addConversationMemberInTx(tx, f.human, {
+        conversationId: f.conv,
+        participantId: peerId,
+      }),
+    );
+    expect(addedPeer.ok).toBe(true);
+    for (const participantId of [c.participantId, peerId]) {
+      const removed = await withRlsTransaction(f.db, f.human, (tx) =>
+        removeConversationMemberInTx(tx, f.human, {
+          conversationId: f.conv,
+          participantId,
+        }),
+      );
+      expect(removed.ok).toBe(true);
+    }
+    const readdedGuest = await withRlsTransaction(f.db, f.human, (tx) =>
+      addConversationMemberInTx(tx, f.human, {
+        conversationId: f.conv,
+        participantId: c.participantId,
+      }),
+    );
+    expect(readdedGuest).toEqual({
+      ok: false,
+      error: {
+        _tag: "Conflict",
+        reason: "removed guest memberships cannot be reactivated",
+      },
+    });
+    const [guestRow] = await f.admin<
+      {
+        revoked_at: Date | null;
+        history_mode: string;
+        history_floor_sequence: string;
+      }[]
+    >`select revoked_at,history_mode,history_floor_sequence::text from public.conversation_members where workspace_id=${f.ws} and conversation_id=${f.conv} and participant_id=${c.participantId}`;
+    expect(guestRow?.revoked_at).not.toBeNull();
+    expect(guestRow?.history_mode).toBe("authorised");
+    expect(guestRow?.history_floor_sequence).toBe("0");
+    const readdedPeer = await withRlsTransaction(f.db, f.human, (tx) =>
+      addConversationMemberInTx(tx, f.human, {
+        conversationId: f.conv,
+        participantId: peerId,
+      }),
+    );
+    expect(readdedPeer.ok).toBe(true);
+  }));

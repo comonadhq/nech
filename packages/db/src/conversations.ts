@@ -1252,6 +1252,7 @@ export async function addConversationMemberInTx(
   const existingMember = await tx
     .select({
       participantId: conversationMembers.participantId,
+      role: conversationMembers.role,
       revokedAt: conversationMembers.revokedAt,
     })
     .from(conversationMembers)
@@ -1274,6 +1275,15 @@ export async function addConversationMemberInTx(
         role: assignedRole,
       });
     } else if (existingRow.revokedAt !== null) {
+      if (existingRow.role === "guest" || target.kind === "external_contact") {
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason: "removed guest memberships cannot be reactivated",
+          },
+        };
+      }
       await tx
         .update(conversationMembers)
         .set({

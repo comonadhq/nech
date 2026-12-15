@@ -560,3 +560,77 @@ test("an admin outside a private channel reads the same history mode as its mana
       contact: { id: limited.id, status: "blocked", historyMode: "none" },
     });
   }));
+
+test("re-adding a removed contact returns 409 Conflict across REST, tRPC, and MCP while an internal member rejoins", () =>
+  withConnect(async (f) => {
+    const c = await f.join();
+    const peerId = randomUUID();
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${peerId},${f.ws},'human','member',${randomUUID()},'Peer')`;
+    const addPeer = await f.request("/v1/channel-members", f.human, "POST", {
+      conversationId: f.channel,
+      participantId: peerId,
+    });
+    expect(addPeer.status).toBe(200);
+    for (const participantId of [c.participant, peerId]) {
+      const removed = await f.request(
+        `/v1/channel-members?conversationId=${f.channel}&participantId=${participantId}`,
+        f.human,
+        "DELETE",
+      );
+      expect(removed.status).toBe(200);
+    }
+    const payload = {
+      conversationId: f.channel,
+      participantId: c.participant,
+    };
+    const restRes = await f.request(
+      "/v1/channel-members",
+      f.human,
+      "POST",
+      payload,
+    );
+    expect(restRes.status).toBe(409);
+    expect(await restRes.json()).toMatchObject({ error: { code: "CONFLICT" } });
+    for (const procedure of ["channels.addMember", "conversations.addMember"]) {
+      const trpcRes = await f.request(
+        `/trpc/${procedure}`,
+        f.human,
+        "POST",
+        payload,
+      );
+      expect(trpcRes.status).toBe(409);
+      expect(await trpcRes.json()).toMatchObject({
+        error: { data: { apiError: { code: "CONFLICT" }, httpStatus: 409 } },
+      });
+    }
+    const mcpRes = await f.request(
+      "/mcp",
+      f.human,
+      "POST",
+      tool("channels_add_member", payload),
+    );
+    expect(mcpRes.status).toBe(200);
+    expect(await mcpRes.json()).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              error: {
+                code: "CONFLICT",
+                message: "removed guest memberships cannot be reactivated",
+              },
+            }),
+          },
+        ],
+      },
+    });
+    const rejoinPeer = await f.request("/v1/channel-members", f.human, "POST", {
+      conversationId: f.channel,
+      participantId: peerId,
+    });
+    expect(rejoinPeer.status).toBe(200);
+  }));
