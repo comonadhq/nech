@@ -79,6 +79,8 @@ export const CONTACT_SCOPE_OPTIONS = [
   "handoffs:write",
   "knowledge:read",
   "knowledge:write",
+  "approvals:read",
+  "approvals:write",
 ] as const satisfies readonly NonNullable<
   CreateInvitationInputDto["scopes"]
 >[number][];

@@ -411,6 +411,7 @@ test("[control:b17-acceptance] an HTTP agent follows the manifest, reads signed 
       { domainVerificationLayer: makeDomainVerificationLayer({ loopback }) },
       async (api, f) => {
         const { origin, request } = api;
+        await f.enableAllMessages();
         const manager = f.human;
         const adminUser = randomUUID();
         const admin = signHumanTestJwt(adminUser);

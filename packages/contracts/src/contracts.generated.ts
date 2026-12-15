@@ -5,7 +5,7 @@ export interface CreateInvitationInputDto {
   readonly historyMode?: "none" | "selected" | "authorised";
   readonly note?: string;
   readonly requireApproval?: boolean;
-  readonly scopes?: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+  readonly scopes?: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
   readonly selectedRootMessageIds?: readonly (string)[];
 }
 
@@ -17,7 +17,7 @@ export interface CreateInvitationResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly requireApproval: boolean;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
     readonly status: "live" | "redeemed" | "revoked" | "expired";
   };
   readonly token: string;
@@ -36,7 +36,7 @@ export interface ListInvitationsResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly requireApproval: boolean;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
     readonly status: "live" | "redeemed" | "revoked" | "expired";
   })[];
 }
@@ -62,7 +62,7 @@ export interface ListContactsResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   })[];
 }
@@ -82,7 +82,7 @@ export interface ApproveContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -103,7 +103,7 @@ export interface BlockContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -123,7 +123,7 @@ export interface UnblockContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -144,7 +144,7 @@ export interface RevokeContactResponseDto {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   };
 }
@@ -182,7 +182,7 @@ export interface GetContactSelfResponseDto {
   readonly historyMode: "none" | "selected" | "authorised";
   readonly id: string;
   readonly participantId: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
   readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   readonly webhook: {
     readonly connectionId: string;
@@ -227,7 +227,7 @@ export interface SetContactDomainResponseDto {
   readonly historyMode: "none" | "selected" | "authorised";
   readonly id: string;
   readonly participantId: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
   readonly status: "pending_approval" | "active" | "blocked" | "revoked";
   readonly webhook: {
     readonly connectionId: string;
@@ -277,7 +277,7 @@ export interface InvitationManifestDto {
   readonly expiresAt: string;
   readonly grant: {
     readonly historyMode: "none" | "selected" | "authorised";
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
   };
   readonly inviter: {
     readonly displayName: string;
@@ -310,7 +310,7 @@ export type RedeemInvitationResponseDto = {
     readonly historyMode: "none" | "selected" | "authorised";
     readonly id: string;
     readonly participantId: string;
-    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write")[];
+    readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "approvals:read" | "approvals:write")[];
     readonly status: "pending_approval" | "active" | "blocked" | "revoked";
     readonly workspaceId: string;
   };
@@ -341,7 +341,7 @@ export interface PointerWakeWebhookDto {
   readonly workspaceId: string;
 }
 
-export type ParticipantScopeDto = "messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write";
+export type ParticipantScopeDto = "messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write";
 
 export interface TextBlockDto {
   readonly text: string;
@@ -411,7 +411,7 @@ export type StoredBlockDto = {
   readonly type: "knowledge_ref";
 };
 
-export type MessageKindDto = "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+export type MessageKindDto = "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
 
 export interface MessageMentionDto {
   readonly displayName: string;
@@ -495,7 +495,7 @@ export type ConversationMessageDto = {
   readonly editedAt: string | null;
   readonly handoffId: string | null;
   readonly id: string;
-  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
   readonly knowledgeRequestId: string | null;
   readonly latestReply: {
     readonly messageId: string;
@@ -758,7 +758,7 @@ export interface ListThreadMessagesResponseDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
     readonly latestReply: {
       readonly messageId: string;
@@ -884,7 +884,7 @@ export interface ListThreadMessagesResponseDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
     readonly latestReply: {
       readonly messageId: string;
@@ -1020,7 +1020,7 @@ export interface ListMessagesResponseDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
     readonly latestReply: {
       readonly messageId: string;
@@ -1348,7 +1348,7 @@ export interface SearchMessageHitDto {
   readonly correlationId: string | null;
   readonly editedAt: string | null;
   readonly handoffId: string | null;
-  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
   readonly knowledgeRequestId: string | null;
   readonly mentions: readonly ({
     readonly displayName: string;
@@ -1441,7 +1441,7 @@ export interface SearchMessagesResponseDto {
     readonly correlationId: string | null;
     readonly editedAt: string | null;
     readonly handoffId: string | null;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
     readonly mentions: readonly ({
       readonly displayName: string;
@@ -1938,7 +1938,7 @@ export type WorkspaceShellMessageDto = {
   readonly editedAt: string | null;
   readonly handoffId: string | null;
   readonly id: string;
-  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+  readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
   readonly knowledgeRequestId: string | null;
   readonly latestReply: {
     readonly messageId: string;
@@ -2186,7 +2186,7 @@ export interface WorkspaceShellResponseDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
     readonly latestReply: {
       readonly messageId: string;
@@ -2368,7 +2368,7 @@ export interface RevokeConnectionResponseDto {
 export interface IssueCredentialInputDto {
   readonly connectionId: string;
   readonly expiresAt?: string | null;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[]];
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[]];
 }
 
 export interface IssueCredentialResponseDto {
@@ -2378,7 +2378,7 @@ export interface IssueCredentialResponseDto {
   readonly expiresAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }
@@ -2397,7 +2397,7 @@ export interface CredentialSummaryDto {
   readonly revokedAt: string | null;
   readonly rotatedAt: string | null;
   readonly rotatedFromCredentialId: string | null;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
   readonly tokenHint: string | null;
   readonly tokenPrefix: string | null;
   readonly workspaceId: string;
@@ -2414,7 +2414,7 @@ export interface ListConnectionCredentialsResponseDto {
     readonly revokedAt: string | null;
     readonly rotatedAt: string | null;
     readonly rotatedFromCredentialId: string | null;
-    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+    readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
     readonly tokenHint: string | null;
     readonly tokenPrefix: string | null;
     readonly workspaceId: string;
@@ -2435,7 +2435,7 @@ export interface RotateCredentialResponseDto {
   readonly oldRevokedAt: string | null;
   readonly participantId: string;
   readonly rawToken: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
   readonly tokenHint: string;
   readonly tokenPrefix: string;
 }
@@ -2514,7 +2514,7 @@ export interface ApproveOAuthInputDto {
   readonly codeChallengeMethod: "S256";
   readonly redirectUri: string;
   readonly resource?: string;
-  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[]];
+  readonly scopes: readonly ["messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write", ...("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[]];
   readonly state?: string;
   readonly target: {
     readonly connectionId: string;
@@ -2536,7 +2536,7 @@ export interface ApproveOAuthResponseDto {
   readonly connectionId: string;
   readonly expiresAt: string;
   readonly redirectTo: string;
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
 }
 
 export interface InboxPollInputDto {
@@ -2616,7 +2616,7 @@ export interface InboxItemDto {
     readonly editedAt: string | null;
     readonly handoffId: string | null;
     readonly id: string;
-    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+    readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
     readonly latestReply: {
       readonly messageId: string;
@@ -2752,7 +2752,7 @@ export interface InboxPollResponseDto {
       readonly editedAt: string | null;
       readonly handoffId: string | null;
       readonly id: string;
-      readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response";
+      readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
       readonly knowledgeRequestId: string | null;
       readonly latestReply: {
         readonly messageId: string;
@@ -4435,7 +4435,7 @@ export interface GetSelfProfileResponseDto {
     readonly role: "owner" | "admin" | "member" | "contact";
   };
   readonly principalKind: "human" | "machine" | "external-contact";
-  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write")[];
   readonly workspaceId: string;
 }
 
@@ -7190,7 +7190,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "event",
                   "handoff",
                   "knowledge_request",
-                  "knowledge_response"
+                  "knowledge_response",
+                  "approval_request",
+                  "approval_response"
                 ],
                 "type": "string"
               },

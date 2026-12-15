@@ -207,6 +207,8 @@ export const MESSAGE_KIND_VALUES = [
   "handoff",
   "knowledge_request",
   "knowledge_response",
+  "approval_request",
+  "approval_response",
 ] as const;
 export const MessageKindSchema = Schema.Literals([...MESSAGE_KIND_VALUES]);
 export type MessageKind = (typeof MESSAGE_KIND_VALUES)[number];

@@ -103,6 +103,7 @@ for (const loss of [
 ] as const) {
   test(`[control:b17-delivery-targets] ${loss} stops expansion, claim, load and both redrive modes`, () =>
     fixture(async (f) => {
+      await f.enableAllMessages();
       const hidden = await f.post();
       const c = await f.joinContact();
       const h = hook();
@@ -192,6 +193,7 @@ for (const loss of [
 
 test("[control:b17-pointer-projection] contact pointers decode as typed rows and inactive loads expose only ids", () =>
   fixture(async (f) => {
+    await f.enableAllMessages();
     const c = await f.joinContact();
     const h = hook();
     must(await f.run((tx) => setContactWebhookInTx(tx, h), c.principal));
@@ -384,6 +386,7 @@ test("[control:b17-contact-webhook-connection] connection adapters keep contact 
 
 test("internal connections load full messages by default and opt into pointer delivery", () =>
   fixture(async (f) => {
+    await f.enableAllMessages();
     const h = hook();
     const internal = must(
       await createConnection(f.db, f.human, {
@@ -457,6 +460,7 @@ test("internal connections load full messages by default and opt into pointer de
 
 test("a concurrent redrive that loses its only candidate still reports the remaining dead letter", () =>
   fixture(async (f) => {
+    await f.enableAllMessages();
     const c = await f.joinContact(),
       h = hook();
     must(await f.run((tx) => setContactWebhookInTx(tx, h), c.principal));

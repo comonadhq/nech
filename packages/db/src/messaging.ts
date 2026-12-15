@@ -74,7 +74,9 @@ export type MessageKind =
   | "event"
   | "handoff"
   | "knowledge_request"
-  | "knowledge_response";
+  | "knowledge_response"
+  | "approval_request"
+  | "approval_response";
 
 export type StoredKnowledgeAction = "ask" | "answer" | "cancel";
 
@@ -547,7 +549,9 @@ function isMessageKind(value: unknown): value is MessageKind {
     value === "event" ||
     value === "handoff" ||
     value === "knowledge_request" ||
-    value === "knowledge_response"
+    value === "knowledge_response" ||
+    value === "approval_request" ||
+    value === "approval_response"
   );
 }
 
@@ -859,6 +863,7 @@ export interface RawStoredMessageRow {
   readonly requestId: string | null;
   readonly handoffId?: string | null | undefined;
   readonly knowledgeRequestId?: string | null | undefined;
+  readonly approvalId?: string | null | undefined;
   readonly correlationId: string | null;
   readonly causationId: string | null;
   readonly postedAt: Date;
@@ -1063,8 +1068,7 @@ export function assembleConversationMessages(
         row.requestId !== null ||
         (row.handoffId ?? null) !== null ||
         (row.knowledgeRequestId ?? null) !== null ||
-        row.correlationId !== null ||
-        row.causationId !== null
+        (row.approvalId ?? null) !== null
       ) {
         return {
           ok: false,

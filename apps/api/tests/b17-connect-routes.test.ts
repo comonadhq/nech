@@ -132,6 +132,10 @@ async function createFixture(
     invite,
     join,
     realtimeBroker,
+    async enableAllMessages() {
+      await admin`insert into public.policies (workspace_id, scope, conversation_id, updated_by_participant_id, wake_mode)
+    values (${ws}, 'channel', ${channel}, ${owner}, 'all_messages')`;
+    },
     async close() {
       await realtimeBroker.shutdown();
       await runtime.dispose();

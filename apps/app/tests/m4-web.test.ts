@@ -929,7 +929,7 @@ describe("apps/app B13 M4 web return-urls, realtime frames, models, attachments,
     expect([...ALL_PARTICIPANT_SCOPES].sort()).toEqual(
       [...PARTICIPANT_SCOPES].sort(),
     );
-    expect(ALL_PARTICIPANT_SCOPES).toHaveLength(14);
+    expect(ALL_PARTICIPANT_SCOPES).toHaveLength(16);
 
     const parsedPoolList = parseListRequestsResponse({
       requests: [

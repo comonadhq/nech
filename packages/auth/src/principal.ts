@@ -70,6 +70,8 @@ export const PARTICIPANT_SCOPES = [
   "knowledge:write",
   "memory:read",
   "memory:write",
+  "approvals:read",
+  "approvals:write",
 ] as const;
 export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
 

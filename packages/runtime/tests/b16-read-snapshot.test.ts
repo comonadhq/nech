@@ -305,6 +305,8 @@ describe("B16 one REPEATABLE READ READ ONLY snapshot per message read door", () 
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsId}::uuid, ${channelId}::uuid, ${writerId}::uuid, 'owner'),
       (${wsId}::uuid, ${channelId}::uuid, ${readerId}::uuid, 'member')`;
+    await admin`insert into public.policies (workspace_id, scope, burst_per_minute, updated_by_participant_id)
+      values (${wsId}::uuid, 'workspace', 60, ${writerId}::uuid)`;
 
     const writerAuth = await authenticateBearerToken(lookup, writerToken, wsId);
     const readerAuth = await authenticateBearerToken(lookup, readerToken, wsId);

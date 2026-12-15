@@ -407,6 +407,7 @@ describe("M3 full acceptance proof (OUTBOX-RECOVERY-01, INBOX-CURSOR-01, CREDENT
         headers: adminHeadersA,
         body: JSON.stringify({
           conversationId: convAId,
+          mentionParticipantIds: [webhookPartId],
           idempotencyKey: `m3-outbox-1-${randomUUID()}`,
           blocks: [{ type: "text", text: "Hello webhook via outbox recovery" }],
         }),
@@ -509,6 +510,7 @@ describe("M3 full acceptance proof (OUTBOX-RECOVERY-01, INBOX-CURSOR-01, CREDENT
         headers: adminHeadersA,
         body: JSON.stringify({
           conversationId: convAId,
+          mentionParticipantIds: [webhookPartId],
           idempotencyKey: `m3-dlq-${randomUUID()}`,
           blocks: [{ type: "text", text: "Trigger permanent dead-letter" }],
         }),

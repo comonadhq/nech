@@ -245,7 +245,7 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
     );
     expect(String(parsedListSecrets.connectionId)).toBe(connId);
 
-    const allFourteenScopeString = [
+    const allSixteenScopeString = [
       "messages:send",
       "messages:read",
       "channels:write",
@@ -260,15 +260,17 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
       "knowledge:write",
       "memory:read",
       "memory:write",
+      "approvals:read",
+      "approvals:write",
     ].join(" ");
-    expect(allFourteenScopeString.length).toBe(207);
-    expect(allFourteenScopeString.length).toBeLessThanOrEqual(256);
-    const parsedAllFourteen = parseOAuthScopeString(allFourteenScopeString);
-    expect(parsedAllFourteen.ok).toBe(true);
-    if (parsedAllFourteen.ok) {
-      expect(parsedAllFourteen.value.length).toBe(14);
+    expect(allSixteenScopeString.length).toBe(238);
+    expect(allSixteenScopeString.length).toBeLessThanOrEqual(256);
+    const parsedAllSixteen = parseOAuthScopeString(allSixteenScopeString);
+    expect(parsedAllSixteen.ok).toBe(true);
+    if (parsedAllSixteen.ok) {
+      expect(parsedAllSixteen.value.length).toBe(16);
     }
-    const parsedFourteenApprove = await Effect.runPromise(
+    const parsedSixteenApprove = await Effect.runPromise(
       parseApproveOAuthCommand({
         clientId: randomUUID(),
         redirectUri: "http://127.0.0.1:8787/callback",
@@ -289,6 +291,8 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
           "knowledge:write",
           "memory:read",
           "memory:write",
+          "approvals:read",
+          "approvals:write",
         ],
         target: {
           mode: "existing",
@@ -296,6 +300,6 @@ describe("B10 pure OAuth 2.1 domain rules", () => {
         },
       }),
     );
-    expect(parsedFourteenApprove.scopes.length).toBe(14);
+    expect(parsedSixteenApprove.scopes.length).toBe(16);
   });
 });

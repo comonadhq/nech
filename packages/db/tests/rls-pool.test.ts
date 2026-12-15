@@ -1255,6 +1255,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "20261214000100",
         "20261215000100",
         "20261216000100",
+        "20261217000100",
       ]);
 
       const roleAudit = await tempAdmin<
@@ -1294,10 +1295,11 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           'nech_handoff_writer',
           'nech_knowledge_writer',
           'nech_memory_writer',
-          'nech_connect_writer'
+          'nech_connect_writer',
+          'nech_governance_writer'
         )
         order by rolname asc`;
-      expect(roleAudit.length).toBe(19);
+      expect(roleAudit.length).toBe(20);
       for (const row of roleAudit) {
         expect(row.rolinherit).toBe(false);
         expect(row.rolbypassrls).toBe(false);
@@ -1321,7 +1323,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(converged).toEqual({
         ok: true,
-        value: { sqlTables: 45, drizzleTables: 32, liveChecked: true },
+        value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
       });
 
       const b15MigrationPath = join(
@@ -1336,16 +1338,35 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         "migrations",
         "20261216000100_b17_external_agent_connect.sql",
       );
+      const b19MigrationPath = join(
+        SUPABASE_WORKDIR,
+        "supabase",
+        "migrations",
+        "20261217000100_b19_governance_and_approvals.sql",
+      );
+      const reapplyFiles = [
+        b19MigrationPath,
+        b15MigrationPath,
+        b17MigrationPath,
+        b19MigrationPath,
+        b19MigrationPath,
+      ];
       const reapply = Bun.spawnSync(
         [
           "psql",
+          "-X",
+          "-q",
           "-v",
           "ON_ERROR_STOP=1",
           tempUrl,
-          "-f",
-          b15MigrationPath,
-          "-f",
-          b17MigrationPath,
+          ...reapplyFiles.flatMap((file) => [
+            "-c",
+            "begin",
+            "-f",
+            file,
+            "-c",
+            "commit",
+          ]),
         ],
         { stdout: "pipe", stderr: "pipe" },
       );
@@ -1356,7 +1377,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(afterReapply).toEqual({
         ok: true,
-        value: { sqlTables: 45, drizzleTables: 32, liveChecked: true },
+        value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
       });
     } finally {
       rmSync(tempWorkdir, { recursive: true, force: true });
