@@ -1,4 +1,30 @@
 import {
+  parseContactResult,
+  parseContacts,
+  parseCreatedInvitation,
+  parseInvitations,
+  parseLimits,
+  parseRevokedInvitation,
+  parseRotation,
+  parseVerification,
+} from "./contacts-model";
+import {
+  CONNECT_RESPONSE_HEADERS,
+  CONNECT_TOKEN_PATTERN,
+  INVITATION_UNAVAILABLE,
+  createClientLimiter,
+  type ClientLimiter,
+} from "./connect-route";
+import {
+  type ApproveContactInputDto,
+  type BlockContactInputDto,
+  type UnblockContactInputDto,
+  type RotateContactCredentialInputDto,
+  type VerifyContactDomainInputDto,
+  type CreateInvitationInputDto,
+  type RevokeContactInputDto,
+  type RevokeInvitationInputDto,
+  type SetConnectLimitsInputDto,
   type ApiErrorDetailsDto,
   type AcceptHandoffInputDto,
   type AcceptRequestInputDto,
@@ -2443,5 +2469,295 @@ export function writeWorkspaceData<T>(
     parse,
     signal,
     malformedMessage: "Invalid workspace response from " + path,
+  });
+}
+
+export interface PublicApiResult {
+  readonly status: number;
+  readonly body: unknown;
+  readonly retryAfter: string | null;
+}
+
+async function callPublicApi({
+  method,
+  path,
+  body,
+  signal,
+}: {
+  readonly method: "GET" | "POST";
+  readonly path: string;
+  readonly body?: unknown;
+  readonly signal?: AbortSignal | undefined;
+}): Promise<PublicApiResult> {
+  try {
+    const response = await fetch(new URL(path, getApiBaseUrl()).href, {
+      method,
+      cache: "no-store",
+      redirect: "manual",
+      headers: {
+        accept: "application/json",
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(signal === undefined ? {} : { signal }),
+    });
+    const data: unknown = await response.json();
+    return {
+      status: response.status,
+      body: data,
+      retryAfter: response.headers.get("Retry-After"),
+    };
+  } catch {
+    return {
+      status: 503,
+      body: {
+        error: {
+          code: "STORAGE_UNAVAILABLE",
+          message: "Connect service temporarily unavailable",
+        },
+      },
+      retryAfter: null,
+    };
+  }
+}
+
+export function getConnectManifest(token: string, signal?: AbortSignal) {
+  return callPublicApi({
+    method: "GET",
+    path: "/v1/connect/" + encodeURIComponent(token) + "/manifest",
+    signal,
+  });
+}
+
+export function redeemConnectInvitation(
+  token: string,
+  body: Readonly<Record<string, unknown>>,
+  signal?: AbortSignal,
+) {
+  return callPublicApi({
+    method: "POST",
+    path: "/v1/connect/" + encodeURIComponent(token) + "/redeem",
+    body,
+    signal,
+  });
+}
+
+export const connectLimiterOptions = {
+  windowMs: 60000,
+  maxEntries: 4096,
+  now: Date.now,
+} as const;
+export function connectRateLimited(seconds: number): PublicApiResult {
+  return {
+    status: 429,
+    body: {
+      error: { code: "RATE_LIMITED", message: "too many Connect requests" },
+    },
+    retryAfter: String(seconds),
+  };
+}
+export function createConnectManifestReader({
+  limiter,
+  fetchManifest,
+}: {
+  readonly limiter: ClientLimiter;
+  readonly fetchManifest: typeof getConnectManifest;
+}) {
+  return async (
+    token: string,
+    clientKey: string,
+    signal?: AbortSignal,
+  ): Promise<PublicApiResult> => {
+    if (!CONNECT_TOKEN_PATTERN.test(token))
+      return { status: 404, body: INVITATION_UNAVAILABLE, retryAfter: null };
+    const retry = limiter(clientKey);
+    return retry > 0 ? connectRateLimited(retry) : fetchManifest(token, signal);
+  };
+}
+export const readConnectManifestForPage = createConnectManifestReader({
+  limiter: createClientLimiter({ ...connectLimiterOptions, maxRequests: 20 }),
+  fetchManifest: getConnectManifest,
+});
+
+export function relayConnectResult(
+  result: PublicApiResult,
+  options?: { readonly manifest: boolean; readonly head: boolean },
+) {
+  const headers = {
+    ...CONNECT_RESPONSE_HEADERS,
+    ...(options?.manifest ? { Vary: "Accept" } : {}),
+    ...(result.retryAfter === null ? {} : { "Retry-After": result.retryAfter }),
+  };
+  const init = { status: result.status, headers };
+  return options?.head
+    ? new Response(null, {
+        ...init,
+        headers: { ...headers, "Content-Type": "application/json" },
+      })
+    : Response.json(result.body, init);
+}
+
+export function listContacts(ctx: WorkspaceCall, signal?: AbortSignal) {
+  return callApi({
+    method: "GET",
+    path: "/v1/contacts",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    parse: parseContacts,
+    malformedMessage: "Invalid contact list.",
+  });
+}
+export function revokeContact(
+  ctx: WorkspaceCall,
+  input: RevokeContactInputDto,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/contacts",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: { contactId: input.contactId, reason: input.reason },
+    parse: parseContactResult,
+    malformedMessage: "Invalid contact.",
+  });
+}
+export function approveContact(
+  ctx: WorkspaceCall,
+  input: ApproveContactInputDto,
+  signal: AbortSignal,
+) {
+  return writeWorkspaceData(
+    ctx,
+    signal,
+    "/v1/contacts/approve",
+    input,
+    parseContactResult,
+  );
+}
+export function blockContact(
+  ctx: WorkspaceCall,
+  input: BlockContactInputDto,
+  signal: AbortSignal,
+) {
+  return writeWorkspaceData(
+    ctx,
+    signal,
+    "/v1/contacts/block",
+    input,
+    parseContactResult,
+  );
+}
+export function unblockContact(
+  ctx: WorkspaceCall,
+  input: UnblockContactInputDto,
+  signal: AbortSignal,
+) {
+  return writeWorkspaceData(
+    ctx,
+    signal,
+    "/v1/contacts/unblock",
+    input,
+    parseContactResult,
+  );
+}
+export function rotateContactCredential(
+  ctx: WorkspaceCall,
+  input: RotateContactCredentialInputDto,
+  signal: AbortSignal,
+) {
+  return writeWorkspaceData(
+    ctx,
+    signal,
+    "/v1/contacts/rotate-credential",
+    input,
+    parseRotation,
+  );
+}
+export function verifyContactDomain(
+  ctx: WorkspaceCall,
+  input: VerifyContactDomainInputDto,
+  signal: AbortSignal,
+) {
+  return writeWorkspaceData(
+    ctx,
+    signal,
+    "/v1/contacts/verify-domain",
+    input,
+    parseVerification,
+  );
+}
+export function listInvitations(
+  ctx: WorkspaceCall,
+  conversationId?: string,
+  signal?: AbortSignal,
+) {
+  return callApi({
+    method: "GET",
+    path: "/v1/invitations",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    query: { conversationId },
+    signal,
+    parse: parseInvitations,
+    malformedMessage: "Invalid invitation list.",
+  });
+}
+export function createInvitation(
+  ctx: WorkspaceCall,
+  input: CreateInvitationInputDto,
+  signal: AbortSignal,
+) {
+  return writeWorkspaceData(
+    ctx,
+    signal,
+    "/v1/invitations",
+    input,
+    parseCreatedInvitation,
+  );
+}
+export function revokeInvitation(
+  ctx: WorkspaceCall,
+  input: RevokeInvitationInputDto,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/invitations",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: { invitationId: input.invitationId },
+    parse: parseRevokedInvitation,
+    malformedMessage: "Invalid invitation status.",
+  });
+}
+export function getConnectLimits(ctx: WorkspaceCall, signal?: AbortSignal) {
+  return callApi({
+    method: "GET",
+    path: "/v1/connect-limits",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    parse: parseLimits,
+    malformedMessage: "Invalid Connect limits.",
+  });
+}
+export function setConnectLimits(
+  ctx: WorkspaceCall,
+  input: SetConnectLimitsInputDto,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "PATCH",
+    path: "/v1/connect-limits",
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: parseLimits,
+    malformedMessage: "Invalid Connect limits.",
   });
 }

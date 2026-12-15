@@ -253,7 +253,7 @@ function invalid(reason: string) {
 
 function invitations(repo: AgentConnectRepository) {
   return {
-    create: (input: CreateInvitationInput, publicApiOrigin: string) =>
+    create: (input: CreateInvitationInput, connectOrigin: string) =>
       Effect.gen(function* () {
         const actor = yield* human;
         const conversation = parseConversationId(input.conversationId);
@@ -288,7 +288,7 @@ function invitations(repo: AgentConnectRepository) {
         return {
           invitation,
           token: token.rawToken,
-          url: new URL("/connect/" + token.rawToken, publicApiOrigin).href,
+          url: new URL("/connect/" + token.rawToken, connectOrigin).href,
         };
       }),
     list: (conversationId?: string) =>

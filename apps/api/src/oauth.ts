@@ -30,6 +30,15 @@ export interface ApiOriginConfig {
   readonly trustProxy: boolean;
 }
 
+export function resolvePublicConnectOrigin(
+  env: Readonly<Record<string, string | undefined>>,
+  config: ApiOriginConfig,
+): string {
+  return env.NECH_WEB_ORIGIN?.trim()
+    ? config.webOrigin
+    : config.publicApiOrigin;
+}
+
 export function parseApiOriginConfig(
   env: Readonly<Record<string, string | undefined>>,
   port: number,

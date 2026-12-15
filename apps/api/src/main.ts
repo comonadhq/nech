@@ -71,6 +71,7 @@ import {
   DEFAULT_WEB_ORIGIN,
   mountOAuthRoutes,
   parseApiOriginConfig,
+  resolvePublicConnectOrigin,
   type OAuthRegisterRateLimitConfig,
 } from "./oauth";
 import { buildOpenApiDocument } from "./openapi";
@@ -1083,6 +1084,7 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     }),
     {
       publicApiOrigin: originConfig.publicApiOrigin,
+      publicConnectOrigin: resolvePublicConnectOrigin(env, originConfig),
       destinationPolicy: {
         allowLoopback: egressPolicyResult.value.allowLoopback,
       },

@@ -1581,6 +1581,7 @@ export type HandoffExportNotifier = (
 
 export interface CreateProcessRuntimeOptions {
   readonly publicApiOrigin?: string;
+  readonly publicConnectOrigin?: string;
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
   readonly deliveryNotifier?: DeliveryNotifier | undefined;
   readonly artefactScanNotifier?: ArtefactScanNotifier | undefined;
@@ -1853,6 +1854,9 @@ export function createProcessRuntime(
   const publicApiOrigin = new URL(
     runtimeOptions?.publicApiOrigin ?? "https://api.nech.ai",
   ).origin;
+  const publicConnectOrigin = new URL(
+    runtimeOptions?.publicConnectOrigin ?? publicApiOrigin,
+  ).origin;
   const readContactId = (value: string) => {
     const id = parseContactId(value);
     return id.ok
@@ -1887,7 +1891,7 @@ export function createProcessRuntime(
     runCreateInvitation: connect(createInvitationContract, (input) =>
       Effect.gen(function* () {
         const service = yield* Invitations;
-        return yield* service.create(input, publicApiOrigin);
+        return yield* service.create(input, publicConnectOrigin);
       }),
     ),
     runListInvitations: connect(listInvitationsContract, (input) =>

@@ -28,6 +28,7 @@ import {
 import { BookOpen, LogOut, Shield, UserMinus, UserPlus } from "lucide-react";
 import * as React from "react";
 import { readApiError } from "../lib/shared";
+import { InviteAgentDialog } from "./invite-agent-dialog";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 
 export function ConversationMembersPanel({
@@ -232,6 +233,13 @@ export function ConversationMembersPanel({
         </Alert>
       ) : null}
 
+      {canManageChannel ? (
+        <InviteAgentDialog
+          key={conversationId}
+          view={view}
+          conversationId={conversationId}
+        />
+      ) : null}
       {canAddMember && addableParticipants.length > 0 ? (
         <Card>
           <CardHeader>
