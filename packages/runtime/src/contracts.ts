@@ -863,7 +863,6 @@ const contactReason = Schema.Struct({
   ),
 });
 const contactResult = Schema.Struct({ contact: ContactSummarySchema });
-const limit = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const createInvitationContract = createContractBridge(
   "invitations.create",
   CreateInvitationInputSchema,
@@ -984,8 +983,10 @@ export const getConnectLimitsContract = createContractBridge(
 export const setConnectLimitsContract = createContractBridge(
   "connectLimits.set",
   Schema.Struct({
-    maxContacts: Schema.optionalKey(limit),
-    maxPendingInvitations: Schema.optionalKey(limit),
+    maxContacts: Schema.optionalKey(ConnectLimitsSchema.fields.maxContacts),
+    maxPendingInvitations: Schema.optionalKey(
+      ConnectLimitsSchema.fields.maxPendingInvitations,
+    ),
   }),
   ConnectLimitsSchema,
   { input: "SetConnectLimitsInput", output: "SetConnectLimitsResponse" },

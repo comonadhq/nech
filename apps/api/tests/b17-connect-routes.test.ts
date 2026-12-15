@@ -479,3 +479,22 @@ test("unmatched Connect methods and paths retain all privacy headers", () =>
       expect(await response.text()).not.toContain(token);
     }
   }));
+
+test.each(["maxContacts", "maxPendingInvitations"])(
+  "connect limits reject %s outside PostgreSQL integer range",
+  (key) =>
+    withConnect(async (f) => {
+      const set = (value: number) =>
+        f.request("/v1/connect-limits", f.human, "PATCH", { [key]: value });
+      for (const value of [3_000_000_000, 2_147_483_648]) {
+        const response = await set(value);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          error: { code: "INVALID_INPUT" },
+        });
+      }
+      const valid = await set(10);
+      expect(valid.status).toBe(200);
+      expect(await valid.json()).toMatchObject({ [key]: 10 });
+    }),
+);

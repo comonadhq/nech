@@ -226,7 +226,10 @@ const GrantScopesSchema = Schema.Array(ContactScopeSchema).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(CONTACT_SCOPES.length),
 );
-const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const CountSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(2_147_483_647),
+);
 export const CreateInvitationInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   scopes: Schema.optionalKey(GrantScopesSchema),
