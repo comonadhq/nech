@@ -8,6 +8,7 @@ import {
   createConnection,
   createRlsDb,
   inspectIdleConnection,
+  listDueHeldWakes,
   listDueOutboxForWorker,
   setConnectionSecret,
 } from "@nech/db";
@@ -206,6 +207,7 @@ test("[control:b19-held-wake] each connection coalesces out of order, rechecks t
         ),
       ).toEqual({ n: 0 });
     } finally {
+      await f.admin`delete from private.held_wakes where workspace_id=${f.ws}`;
       await s.close();
     }
   }));
@@ -444,5 +446,74 @@ test("[control:b19-held-release] 300 seeded actions preserve the latest held mes
       await delivery.dispose();
       await s.close();
       await sink.close();
+    }
+  }));
+
+test("policy edits reevaluate future held wakes immediately without rescanning unchanged rows", () =>
+  fixture(async (f) => {
+    const s = await setup(f);
+    try {
+      const now = new Date();
+      const minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+      await s.set({
+        quietWindow: {
+          startMinute: (minute + 1435) % 1440,
+          endMinute: (minute + 120) % 1440,
+        },
+      });
+      await s.post(0);
+      const readReleaseAfter = async () =>
+        Array.from(
+          await f.admin<
+            { connection_id: string; release_after: Date | null }[]
+          >`select connection_id,release_after from private.held_wakes where workspace_id=${f.ws} order by connection_id`,
+        );
+      const longHold = await readReleaseAfter();
+      expect(longHold).toHaveLength(2);
+      const longTimes = longHold.map(
+        (row) => row.release_after?.getTime() ?? 0,
+      );
+      expect(longTimes.every((ms) => ms > Date.now() + 90 * 60_000)).toBe(true);
+      expect(await s.sweep()).toEqual([]);
+
+      await s.set({
+        quietWindow: {
+          startMinute: (minute + 1435) % 1440,
+          endMinute: (minute + 30) % 1440,
+        },
+      });
+      expect(await s.sweep()).toEqual([]);
+      const shortHold = await readReleaseAfter();
+      expect(shortHold).toHaveLength(2);
+      for (let i = 0; i < shortHold.length; i++) {
+        const beforeMs = longTimes[i] ?? 0;
+        const afterMs = shortHold[i]?.release_after?.getTime() ?? 0;
+        expect(afterMs).toBeGreaterThan(Date.now() + 10 * 60_000);
+        expect(beforeMs - afterMs).toBeGreaterThan(60 * 60_000);
+      }
+
+      const dueAfterSync = must(
+        await listDueHeldWakes(s.worker, { limit: 500 }),
+      ).filter((row) => row.workspaceId === f.ws);
+      expect(dueAfterSync).toEqual([]);
+
+      await s.set({});
+      const coalesced = await s.post(0);
+      const dueAfterRemoval = must(
+        await listDueHeldWakes(s.worker, { limit: 500 }),
+      ).filter((row) => row.workspaceId === f.ws);
+      expect(dueAfterRemoval).toHaveLength(2);
+      const released = await s.sweep();
+      expect(released).toHaveLength(2);
+      expect(await s.held()).toEqual([]);
+      const deliveredMessages = Array.from(
+        await f.admin<
+          { message_id: string }[]
+        >`select distinct message_id from public.deliveries where workspace_id=${f.ws}`,
+      );
+      expect(deliveredMessages).toEqual([{ message_id: coalesced.id }]);
+    } finally {
+      await f.admin`delete from private.held_wakes where workspace_id=${f.ws}`;
+      await s.close();
     }
   }));
