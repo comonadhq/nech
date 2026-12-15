@@ -18,6 +18,9 @@ import {
   getHandoff,
   getKnowledgeRequest,
   listKnowledgeRequests,
+  listConversationMessages,
+  pollInbox,
+  searchMessages,
 } from "@nech/db";
 import { first, fixture, must, type Fixture } from "./b17-schema-counts.test";
 
@@ -448,3 +451,127 @@ test("[control:b17-knowledge-grant] contacts ask, answer and cancel inside their
       ),
     ).toHaveLength(0);
   }));
+
+test.each(["request", "knowledge"])(
+  "deleted roots keep %s changes inside the original window",
+  (kind) =>
+    fixture(async (f) => {
+      const party = await f.joinContact({ historyMode: "authorised" });
+      const root = await f.post();
+      const request = kind === "request";
+      async function create() {
+        const row = await f.tenant(async (tx) =>
+          first(
+            request
+              ? await tx`select outcome,request_id as id from private.create_request_in_tx(${f.conv},${party.participantId},'Windowcheck','Read','{}',false,3600,${root.id},null,${randomUUID()})`
+              : await tx`select outcome,knowledge_request_id as id from private.ask_knowledge_in_tx(${f.conv},${party.participantId},'Question','Purpose','{}'::text[],true,true,'none',3600,${randomUUID()})`,
+          ),
+        );
+        expect(row.outcome).toBe("ok");
+        return row.id;
+      }
+      const id = await create(),
+        second = await create();
+      if (!request) {
+        const origins =
+          await f.admin`update public.messages set thread_root_message_id=${root.id} where workspace_id=${f.ws} and kind='knowledge_request' returning id`;
+        expect(origins).toHaveLength(2);
+      }
+      const restricted = await f.joinContact();
+      const reader = await f.joinContact({ historyMode: "authorised" });
+      expect(
+        first(
+          await f.tenant(
+            async (tx) =>
+              await tx`select outcome from private.delete_message_in_tx(${f.conv},${root.id})`,
+          ),
+        ).outcome,
+      ).toBe("ok");
+      if (request) {
+        for (const action of ["accept", "cancel"]) {
+          expect(
+            first(
+              await f.tenant(
+                async (tx) =>
+                  await tx`select outcome from private.transition_request_in_tx(${id},${action},${randomUUID()},null,null,null,null)`,
+                action === "accept" ? party.principal : f.human,
+              ),
+            ).outcome,
+          ).toBe("ok");
+        }
+        expect(
+          first(
+            await f.tenant(
+              async (tx) =>
+                await tx`select outcome from private.admin_cancel_request_in_tx(${second},'Closed',${randomUUID()})`,
+            ),
+          ).outcome,
+        ).toBe("ok");
+      } else {
+        expect(
+          first(
+            await f.tenant(
+              async (tx) =>
+                await tx`select outcome from private.answer_knowledge_request_in_tx(${id},'answered','Answer',null,'[]','{}',null,${randomUUID()})`,
+              party.principal,
+            ),
+          ).outcome,
+        ).toBe("ok");
+        expect(
+          first(
+            await f.tenant(
+              async (tx) =>
+                await tx`select outcome from private.cancel_knowledge_request_in_tx(${second})`,
+            ),
+          ).outcome,
+        ).toBe("ok");
+      }
+      const changes =
+        await f.admin`select id from public.messages where workspace_id=${f.ws} and thread_root_message_id is null and deleted_at is null order by sequence`;
+      expect(changes).toHaveLength(request ? 3 : 2);
+      const ids = changes.map((change) => change.id).sort();
+      async function read(actor: ParticipantPrincipal) {
+        const feed = must(
+          await listConversationMessages(f.db, actor, {
+            conversationId: f.conv,
+            limit: 20,
+          }),
+        );
+        const inbox = must(
+          await pollInbox(f.db, actor, {
+            afterCursor: 0n,
+            limit: 20,
+            unreadOnly: true,
+          }),
+        );
+        const search = must(
+          await searchMessages(f.db, actor, {
+            query: request ? "Windowcheck" : "knowledge",
+            conversationId: f.conv,
+            limit: 20,
+          }),
+        );
+        return {
+          feed: feed.messages
+            .filter((m) => ids.includes(m.id))
+            .map((m) => m.id)
+            .sort(),
+          inbox: inbox.items.map((i) => i.message.id).sort(),
+          search: search.hits
+            .filter((hit) => ids.includes(hit.messageId))
+            .map((hit) => hit.messageId)
+            .sort(),
+        };
+      }
+      expect(await read(reader.principal)).toEqual({
+        feed: ids,
+        inbox: ids,
+        search: ids,
+      });
+      expect(await read(restricted.principal)).toEqual({
+        feed: [],
+        inbox: [],
+        search: [],
+      });
+    }),
+);

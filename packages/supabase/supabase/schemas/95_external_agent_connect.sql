@@ -303,7 +303,29 @@ returns boolean language sql volatile security definer set search_path = '' as $
        and (r.sequence > cm.history_floor_sequence
             or exists (select 1 from private.contact_history_selections s
                         where s.workspace_id = cm.workspace_id and s.conversation_id = cm.conversation_id
-                          and s.participant_id = cm.participant_id and s.root_message_id = r.id)));
+                          and s.participant_id = cm.participant_id and s.root_message_id = r.id))
+       and (m.request_id is null or m.kind = 'request' or exists (
+             select 1 from public.messages om
+               join public.messages origin_root
+                 on origin_root.workspace_id = om.workspace_id and origin_root.conversation_id = om.conversation_id
+                and origin_root.id = coalesce(om.thread_root_message_id, om.id)
+              where om.workspace_id = m.workspace_id and om.conversation_id = m.conversation_id
+                and om.request_id = m.request_id and om.kind = 'request'
+                and (origin_root.sequence > cm.history_floor_sequence or exists (
+                  select 1 from private.contact_history_selections s
+                   where s.workspace_id = cm.workspace_id and s.conversation_id = cm.conversation_id
+                     and s.participant_id = cm.participant_id and s.root_message_id = origin_root.id))))
+       and (m.kind not in ('knowledge_request', 'knowledge_response') or m.causation_id is null or exists (
+             select 1 from public.messages om
+               join public.messages origin_root
+                 on origin_root.workspace_id = om.workspace_id and origin_root.conversation_id = om.conversation_id
+                and origin_root.id = coalesce(om.thread_root_message_id, om.id)
+              where om.workspace_id = m.workspace_id and om.conversation_id = m.conversation_id
+                and om.id = m.causation_id
+                and (origin_root.sequence > cm.history_floor_sequence or exists (
+                  select 1 from private.contact_history_selections s
+                   where s.workspace_id = cm.workspace_id and s.conversation_id = cm.conversation_id
+                     and s.participant_id = cm.participant_id and s.root_message_id = origin_root.id)))));
 $$;
 
 create or replace function private.is_message_visible_to_principal(
