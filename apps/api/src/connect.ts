@@ -138,6 +138,15 @@ type ConnectDeps = Pick<
 };
 
 export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
+  for (const prefix of ["/connect/*", "/v1/connect/*"]) {
+    app.use(prefix, async (c, next) => {
+      await next();
+      c.header("Cache-Control", "no-store");
+      c.header("Pragma", "no-cache");
+      c.header("Referrer-Policy", "no-referrer");
+      c.header("X-Robots-Tag", "noindex");
+    });
+  }
   const origin = deps.publicApiOrigin;
   const readLimit = createBoundedSlidingWindowLimiter(
     deps.connectManifestRateLimit ?? { maxRequests: 60, windowMs: 60000 },
@@ -149,10 +158,6 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
     c: Context,
     respond: (tokenHash: string) => Promise<Response>,
   ) {
-    c.header("Cache-Control", "no-store");
-    c.header("Pragma", "no-cache");
-    c.header("Referrer-Policy", "no-referrer");
-    c.header("X-Robots-Tag", "noindex");
     const limit = c.req.method === "POST" ? redeemLimit : readLimit;
     const retry = limit(
       resolveClientIp(c, deps.trustProxy === true),

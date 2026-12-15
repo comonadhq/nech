@@ -461,3 +461,21 @@ test("contact and invitation commands reject NUL before writes", () =>
     }
     expect((await f.request("/v1/contact", c.token)).status).toBe(200);
   }));
+
+test("unmatched Connect methods and paths retain all privacy headers", () =>
+  withConnect(async (f) => {
+    const { token, path } = await f.invite();
+    for (const [method, route] of [
+      ["GET", path],
+      ["HEAD", path],
+      ["OPTIONS", path],
+      ["PATCH", "/v1/connect/" + token + "/manifest"],
+      ["DELETE", "/connect/" + token],
+      ["POST", "/connect/" + token],
+      ["GET", "/connect/" + token + "/unknown"],
+    ] as const) {
+      const response = await f.request(route, f.human, method);
+      checkHeaders(response, 404);
+      expect(await response.text()).not.toContain(token);
+    }
+  }));
