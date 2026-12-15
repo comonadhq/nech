@@ -226,9 +226,7 @@ test("[control:b19-wake-mode-sql] default targeting, manual, coalescing and both
       ${cursor},
       '00000000-0000-0000-0000-000000000000',500) where held_wake_id=${held.id}`,
       );
-    expect(await due()).toEqual([
-      { workspace_id: f.ws, held_wake_id: held.id },
-    ]);
+    expect(await due()).toEqual([]);
     const release = () =>
       f.worker("", async (tx) => {
         await tx`select set_config('nech.held_wake_id',${held.id},true)`;
@@ -241,7 +239,11 @@ test("[control:b19-wake-mode-sql] default targeting, manual, coalescing and both
       [2, "mentions_and_requests"],
     ] as const) {
       await channelPolicy(f, version, mode);
+      expect(await due()).toEqual([
+        { workspace_id: f.ws, held_wake_id: held.id },
+      ]);
       expect(await release()).toEqual({ outcome: "held", outbox_id: null });
+      expect(await due()).toEqual([]);
       expect(
         await f.tenant(async (tx) =>
           first(
@@ -251,6 +253,9 @@ test("[control:b19-wake-mode-sql] default targeting, manual, coalescing and both
       ).toEqual({ outcome: "held", outbox_id: null });
     }
     await channelPolicy(f, 3, "all_messages");
+    expect(await due()).toEqual([
+      { workspace_id: f.ws, held_wake_id: held.id },
+    ]);
     const released = await release();
     expect(released.outcome).toBe("released");
     const lease = await claim(f, released.outbox_id);

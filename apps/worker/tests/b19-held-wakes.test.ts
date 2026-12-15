@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
@@ -65,6 +65,7 @@ async function setup(f: Fixture) {
     keys: new Map([["worker", randomBytes(32)]]),
   });
   const connections = [];
+  const participants: string[] = [];
   for (const deliveryPayloadMode of ["full", "pointer"] as const) {
     const created = must(
       await createConnection(f.db, f.human, {
@@ -88,6 +89,7 @@ async function setup(f: Fixture) {
       }),
     );
     connections.push(created.connectionId);
+    participants.push(created.participantId);
   }
   let version = 0;
   async function set(rules: object) {
@@ -141,6 +143,7 @@ async function setup(f: Fixture) {
     cipher,
     worker,
     connections: connections.sort(),
+    participants,
     post,
     expand,
     set,
@@ -512,6 +515,71 @@ test("policy edits reevaluate future held wakes immediately without rescanning u
         >`select distinct message_id from public.deliveries where workspace_id=${f.ws}`,
       );
       expect(deliveredMessages).toEqual([{ message_id: coalesced.id }]);
+    } finally {
+      await f.admin`delete from private.held_wakes where workspace_id=${f.ws}`;
+      await s.close();
+    }
+  }));
+
+test("paused and target-mismatch holds stay out of sweeps until policy changes or a waking message arrives", () =>
+  fixture(async (f) => {
+    const s = await setup(f);
+    try {
+      const dueForWs = async () =>
+        must(await listDueHeldWakes(s.worker, { limit: 500 })).filter(
+          (row) => row.workspaceId === f.ws,
+        );
+
+      await s.set({ paused: true });
+      await s.post(0);
+      expect(await s.held()).toHaveLength(2);
+      expect(await dueForWs()).toEqual([]);
+      expect(await s.sweep()).toEqual([]);
+      expect(await dueForWs()).toEqual([]);
+
+      await f.tenant(async (tx) =>
+        first(
+          await tx`select outcome from private.set_policy_in_tx('workspace',null,null,null,0,'{"paused":true}'::jsonb)`,
+        ),
+      );
+      expect(await dueForWs()).toHaveLength(2);
+      expect(await s.sweep()).toEqual([]);
+      expect(await dueForWs()).toEqual([]);
+
+      await f.admin`delete from public.policies where workspace_id=${f.ws} and scope='workspace'`;
+      await s.set({});
+      expect(await dueForWs()).toHaveLength(2);
+      expect(await s.sweep()).toHaveLength(2);
+      expect(await s.held()).toEqual([]);
+
+      await s.set({ paused: true });
+      await s.post(0);
+      await s.set({ wakeMode: "mentions_and_requests" });
+      expect(await dueForWs()).toHaveLength(2);
+      expect(await s.sweep()).toEqual([]);
+      expect(await dueForWs()).toEqual([]);
+
+      const targetParticipant = s.participants[0];
+      if (targetParticipant === undefined) throw Error("missing participant");
+      const mentioned = await f.tenant(async (tx) =>
+        first(
+          await tx<
+            { outcome: string; message_id: string; outbox_id: string }[]
+          >`
+            select outcome,message_id,outbox_id
+              from private.append_message_in_tx(
+                ${f.conv},${randomUUID()},${"c".repeat(64)},
+                '[{"type":"text","text":"Ping"}]'::jsonb,
+                null,false,${[targetParticipant]}::uuid[],null,null,null,array[]::uuid[]
+              )`,
+        ),
+      );
+      expect(mentioned.outcome).toBe("ok");
+      await s.expand(mentioned.outbox_id, 0);
+      expect(await dueForWs()).toHaveLength(1);
+      expect(await s.sweep()).toHaveLength(1);
+      expect(await dueForWs()).toEqual([]);
+      expect(await s.held()).toHaveLength(1);
     } finally {
       await f.admin`delete from private.held_wakes where workspace_id=${f.ws}`;
       await s.close();

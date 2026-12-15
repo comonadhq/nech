@@ -146,14 +146,14 @@ create table if not exists private.held_wakes (
   first_held_at timestamptz not null,
   last_held_at timestamptz not null,
   release_after timestamptz,
-  policy_version_sum bigint not null default 0,
+  policy_fingerprint text not null default '',
   primary key (workspace_id, connection_id, conversation_id),
   foreign key (workspace_id, connection_id) references public.connections (workspace_id, id) on delete cascade,
   foreign key (workspace_id, conversation_id) references public.conversations (workspace_id, id) on delete cascade,
   foreign key (workspace_id, conversation_id, latest_message_id) references public.messages (workspace_id, conversation_id, id) on delete cascade
 );
 
-alter table private.held_wakes add column if not exists policy_version_sum bigint not null default 0;
+alter table private.held_wakes add column if not exists policy_fingerprint text not null default '';
 create index if not exists held_wakes_due_idx on private.held_wakes (release_after, id);
 
 create table if not exists private.policy_buckets (
@@ -446,7 +446,7 @@ drop policy if exists policies_update_governance_writer on public.policies;
 create policy policies_update_governance_writer on public.policies for update to nech_governance_writer
   using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
 
-grant select (workspace_id, scope, conversation_id, version) on table public.policies to nech_delivery_writer;
+grant select (id, workspace_id, scope, conversation_id, version) on table public.policies to nech_delivery_writer;
 drop policy if exists policies_select_delivery_writer on public.policies;
 create policy policies_select_delivery_writer on public.policies for select to nech_delivery_writer
   using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
@@ -2850,7 +2850,7 @@ declare
   msg record;
   request_ids uuid[];
   lock_key integer;
-  seen_policy_version_sum bigint;
+  seen_policy_fingerprint text;
 begin
   if private.current_principal_kind() is distinct from 'worker'
      or v_workspace_id is null
@@ -2931,7 +2931,10 @@ begin
   end loop;
   request_ids := private.collect_chain_request_ids(v_workspace_id,v_outbox.conversation_id,
     msg.causation_id,msg.request_id,msg.policy_request_id);
-  select coalesce(sum(p.version), 0)::bigint into seen_policy_version_sum
+  select encode(sha256(convert_to(coalesce(
+    string_agg(p.id::text || ':' || p.version::text, ',' order by p.id),
+    ''), 'UTF8')), 'hex')
+    into seen_policy_fingerprint
     from public.policies p
    where p.workspace_id = v_workspace_id
      and (p.scope in ('workspace','participant','request')
@@ -2948,15 +2951,16 @@ begin
     v_now := clock_timestamp();
     update private.held_wakes h set held_count = h.held_count + 1, last_held_at = v_now,
       latest_sequence = greatest(h.latest_sequence,msg.sequence),
-      latest_message_id = case when msg.sequence > h.latest_sequence then v_outbox.message_id else h.latest_message_id end
+      latest_message_id = case when msg.sequence > h.latest_sequence then v_outbox.message_id else h.latest_message_id end,
+      release_after = case when h.release_after is null and not rules.paused then v_now else h.release_after end
       where h.workspace_id = v_workspace_id and h.connection_id = target.id and h.conversation_id = v_outbox.conversation_id;
     if found then continue; end if;
     select * into strict gate from private.wake_gate(v_workspace_id,target.id,rules.paused,rules.quiet_windows,rules.wake_rate_per_minute,v_now);
     if gate.hold_reason is not null then
       insert into private.held_wakes(workspace_id,connection_id,conversation_id,latest_message_id,latest_sequence,
-        held_count,hold_reason,first_held_at,last_held_at,release_after,policy_version_sum)
+        held_count,hold_reason,first_held_at,last_held_at,release_after,policy_fingerprint)
       values(v_workspace_id,target.id,v_outbox.conversation_id,v_outbox.message_id,msg.sequence,
-        1,gate.hold_reason,v_now,v_now,gate.release_after,seen_policy_version_sum);
+        1,gate.hold_reason,v_now,v_now,gate.release_after,seen_policy_fingerprint);
     else
       insert into public.deliveries(workspace_id,outbox_id,message_id,recipient_participant_id,connection_id,
         next_attempt_at,expires_at,created_at,updated_at)
@@ -3221,7 +3225,7 @@ declare
   rules record;
   gate record;
   t timestamptz;
-  seen_policy_version_sum bigint;
+  seen_policy_fingerprint text;
 begin
   select c.id,c.participant_id,c.contact_id,c.status,c.revoked_at,c.destination_url into conn
     from public.connections c join private.held_wakes wh on wh.workspace_id = c.workspace_id and wh.connection_id = c.id
@@ -3243,7 +3247,10 @@ begin
     delete from private.held_wakes where id = h.id;
     outcome := 'dropped'; return next; return;
   end if;
-  select coalesce(sum(p.version), 0)::bigint into seen_policy_version_sum
+  select encode(sha256(convert_to(coalesce(
+    string_agg(p.id::text || ':' || p.version::text, ',' order by p.id),
+    ''), 'UTF8')), 'hex')
+    into seen_policy_fingerprint
     from public.policies p
    where p.workspace_id = w
      and (p.scope in ('workspace','participant','request')
@@ -3254,7 +3261,7 @@ begin
   if rules.wake_mode = 'manual' or (rules.wake_mode = 'mentions_and_requests'
     and not private.message_wakes_participant(w,h.conversation_id,h.latest_message_id,conn.participant_id)) then
     if not p_admin then
-      update private.held_wakes set release_after = null, policy_version_sum = seen_policy_version_sum where id = h.id;
+      update private.held_wakes set release_after = null, policy_fingerprint = seen_policy_fingerprint where id = h.id;
     end if;
     outcome := 'held'; return next; return;
   end if;
@@ -3262,7 +3269,7 @@ begin
   if not p_admin then
     select * into strict gate from private.wake_gate(w,conn.id,rules.paused,rules.quiet_windows,rules.wake_rate_per_minute,t);
     if gate.hold_reason is not null then
-      update private.held_wakes set release_after = gate.release_after, hold_reason = gate.hold_reason, policy_version_sum = seen_policy_version_sum where id = h.id;
+      update private.held_wakes set release_after = gate.release_after, hold_reason = gate.hold_reason, policy_fingerprint = seen_policy_fingerprint where id = h.id;
       outcome := 'held'; return next; return;
     end if;
   end if;
@@ -3611,18 +3618,19 @@ begin
   end if;
   return query with due as (
     select h.workspace_id, h.id as held_wake_id,
-      case when coalesce((
-        select sum(p.version) from public.policies p
+      case when encode(sha256(convert_to(coalesce((
+        select string_agg(p.id::text || ':' || p.version::text, ',' order by p.id)
+          from public.policies p
          where p.workspace_id = h.workspace_id
            and (p.scope in ('workspace','participant','request')
              or (p.scope = 'channel' and p.conversation_id = h.conversation_id))
-      ), 0)::bigint <> h.policy_version_sum
+      ), ''), 'UTF8')), 'hex') <> h.policy_fingerprint
       then least(coalesce(h.release_after, h.first_held_at), h.first_held_at)
-      else coalesce(h.release_after, h.first_held_at) end as due_at
+      else h.release_after end as due_at
       from private.held_wakes h
   )
   select d.workspace_id, d.held_wake_id, d.due_at from due d
-   where d.due_at <= t
+   where d.due_at is not null and d.due_at <= t
      and (p_after_at is null or (d.due_at, d.held_wake_id) > (p_after_at, p_after_id))
    order by d.due_at, d.held_wake_id limit p_limit;
 end $$;
