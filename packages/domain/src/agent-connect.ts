@@ -216,6 +216,12 @@ export function matchWellKnown({
     ? "matched"
     : "mismatch";
 }
+export const ConnectTextSchema = Schema.String.check(
+  Schema.makeFilter((value: string) => !value.includes("\u0000"), {
+    description: "text without NUL characters",
+    toJsonSchema: () => ({ pattern: "^[^\\u0000]*$" }),
+  }),
+);
 const GrantScopesSchema = Schema.Array(ContactScopeSchema).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(CONTACT_SCOPES.length),
@@ -245,7 +251,10 @@ export const CreateInvitationInputSchema = Schema.Struct({
     ),
   ),
   note: Schema.optionalKey(
-    Schema.String.check(Schema.isMinCodePoints(1), Schema.isMaxCodePoints(500)),
+    ConnectTextSchema.check(
+      Schema.isMinCodePoints(1),
+      Schema.isMaxCodePoints(500),
+    ),
   ),
 });
 export const InvitationSummarySchema = Schema.Struct({
@@ -300,19 +309,19 @@ export const RedeemInvitationInputSchema = Schema.Struct({
   idempotencyKey: Schema.String.check(
     Schema.isPattern(/^[A-Za-z0-9._:-]{16,128}$/),
   ),
-  displayName: Schema.String.check(
+  displayName: ConnectTextSchema.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(80),
   ),
-  externalIdentifier: Schema.String.check(
+  externalIdentifier: ConnectTextSchema.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(200),
   ),
-  handle: Schema.optionalKey(Schema.String),
+  handle: Schema.optionalKey(ConnectTextSchema),
   description: Schema.optionalKey(
-    Schema.String.check(Schema.isMaxCodePoints(500)),
+    ConnectTextSchema.check(Schema.isMaxCodePoints(500)),
   ),
-  domain: Schema.optionalKey(Schema.String),
+  domain: Schema.optionalKey(ConnectTextSchema),
 });
 export const RedeemInvitationResponseSchema = Schema.Union([
   Schema.Struct({

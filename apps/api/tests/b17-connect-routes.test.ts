@@ -408,3 +408,56 @@ test("[control:b17-connect-bounds] exact UTF-8 byte, IP and sliding window cutof
     checkHeaders(await post(json), 200);
     await unavailable(await app.request(preview));
   }));
+
+test.each([
+  "displayName",
+  "externalIdentifier",
+  "handle",
+  "description",
+  "domain",
+])("redemption rejects NUL in %s before storage", (key) =>
+  withConnect(async (f) => {
+    const { path } = await f.invite();
+    const original = redeemBody();
+    const invalid = await f.request(path, f.human, "POST", {
+      ...original,
+      [key]: key === "externalIdentifier" ? "ext\u0000id" : "Bad\u0000Name",
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      error: { code: "INVALID_INPUT" },
+    });
+    expect((await f.request(path, f.human, "POST", original)).status).toBe(201);
+  }),
+);
+test("contact and invitation commands reject NUL before writes", () =>
+  withConnect(async (f) => {
+    const c = await f.join(),
+      bad = "a\u0000b";
+    const responses = [
+      await f.request("/v1/invitations", f.human, "POST", {
+        conversationId: f.channel,
+        note: bad,
+      }),
+      await f.request("/v1/contact/domain", c.token, "PATCH", { domain: bad }),
+      await f.request("/v1/contact/webhook", c.token, "POST", {
+        url: "https://acme-agent.dev/" + bad,
+      }),
+      await f.request("/v1/contacts/block", f.human, "POST", {
+        contactId: c.id,
+        reason: bad,
+      }),
+      await f.request(
+        "/v1/contacts?contactId=" + c.id + "&reason=" + encodeURIComponent(bad),
+        f.human,
+        "DELETE",
+      ),
+    ];
+    for (const res of responses) {
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: { code: "INVALID_INPUT" },
+      });
+    }
+    expect((await f.request("/v1/contact", c.token)).status).toBe(200);
+  }));

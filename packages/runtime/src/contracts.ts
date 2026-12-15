@@ -10,6 +10,7 @@ import {
   ContactSelfSchema,
   ContactSummarySchema,
   ConnectLimitsSchema,
+  ConnectTextSchema,
   UuidStringSchema,
   IsoUtcTimestampSchema,
   InvitationManifestSchema,
@@ -858,7 +859,7 @@ const contactIdInput = Schema.Struct({ contactId: UuidStringSchema });
 const contactReason = Schema.Struct({
   ...contactIdInput.fields,
   reason: Schema.optionalKey(
-    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(240)),
+    ConnectTextSchema.check(Schema.isMinLength(1), Schema.isMaxLength(240)),
   ),
 });
 const contactResult = Schema.Struct({ contact: ContactSummarySchema });
@@ -944,7 +945,10 @@ export const getContactSelfContract = createContractBridge(
 export const setContactWebhookContract = createContractBridge(
   "contact.setWebhook",
   Schema.Struct({
-    url: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
+    url: ConnectTextSchema.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(2048),
+    ),
   }),
   Schema.Struct({
     webhook: Schema.Struct({
@@ -967,7 +971,7 @@ export const deleteContactWebhookContract = createContractBridge(
 );
 export const setContactDomainContract = createContractBridge(
   "contact.setDomain",
-  Schema.Struct({ domain: Schema.NullOr(Schema.String) }),
+  Schema.Struct({ domain: Schema.NullOr(ConnectTextSchema) }),
   ContactSelfSchema,
   { input: "SetContactDomainInput", output: "SetContactDomainResponse" },
 );
