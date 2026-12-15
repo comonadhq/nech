@@ -75,6 +75,7 @@ export async function handleStatelessMcpRequest(
   }
 
   const principal = ctx.auth.principal;
+  const { chargeRequest, ...procedureContext } = ctx;
   const mcpDoors = doors.filter(isMcpDoor);
   const doorsByToolName = new Map<string, McpDoor>();
   for (const door of mcpDoors) {
@@ -132,7 +133,10 @@ export async function handleStatelessMcpRequest(
     }
 
     try {
-      const output = await door.invoke(ctx, request.params.arguments ?? {});
+      const output = await door.invoke(
+        procedureContext,
+        request.params.arguments ?? {},
+      );
       const structured = isRecord(output) ? { ...output } : { result: output };
       return {
         content: [{ type: "text", text: JSON.stringify(output) }],
@@ -157,7 +161,33 @@ export async function handleStatelessMcpRequest(
 
   try {
     await server.connect(transport);
+    const dispatch = transport.onmessage;
+    const pending: Promise<void>[] = [];
+    if (chargeRequest && dispatch) {
+      transport.onmessage = (message, extra) => {
+        if (!("method" in message)) return dispatch(message, extra);
+        pending.push(
+          chargeRequest().then(async (denied) => {
+            if (!denied) return dispatch(message, extra);
+            if (denied.retryAfterSeconds !== undefined)
+              retryAfterSeconds = denied.retryAfterSeconds;
+            if ("id" in message) {
+              await transport.send({
+                jsonrpc: "2.0",
+                id: message.id,
+                error: {
+                  code: -32000,
+                  message: denied.message,
+                  data: toApiErrorDto(denied),
+                },
+              });
+            }
+          }),
+        );
+      };
+    }
     const res = await transport.handleRequest(normalizeMcpRequest(rawRequest));
+    await Promise.all(pending);
     const headers = new Headers(res.headers);
     headers.set("cache-control", "no-store");
     applyPublicOAuthCorsHeaders(headers, "POST, OPTIONS");

@@ -250,6 +250,8 @@ export type ApiAuthState =
     };
 
 export interface ApiContext {
+  readonly chargeRequest?:
+    (() => Promise<ApiErrorSpec | undefined>) | undefined;
   readonly runtime: NechProcessRuntime;
   readonly auth: ApiAuthState;
   readonly signal?: AbortSignal | undefined;
@@ -337,7 +339,9 @@ function assertAuthorized(
   return ctx.auth.principal;
 }
 
-const authorizedProcedure = t.procedure.use(({ ctx, meta, next }) => {
+const authorizedProcedure = t.procedure.use(async ({ ctx, meta, next }) => {
+  const denied = await ctx.chargeRequest?.();
+  if (denied) throw toTrpcError(denied);
   const principal = assertAuthorized(ctx, meta);
   return next({
     ctx: {

@@ -388,3 +388,113 @@ test("[control:b17-doors-parity] every contact tool requires a contact and DELET
       (await f.request("/v1/contact/webhook", token, "DELETE")).status,
     ).toBe(200);
   }));
+
+test.each([
+  "participants.me",
+  "messages.edit",
+  "get_contact",
+  "tools/list",
+  "ping",
+])("the contact request budget stops %s at call 61 in one batch", (method) =>
+  withConnect(async (f) => {
+    const { token, id } = await f.join();
+    const count = 61;
+    const trpc = method === "participants.me" || method === "messages.edit";
+    const calls = Array.from({ length: count }, (_, i) => i + 1);
+    let response: Response;
+    if (trpc) {
+      const path = "/trpc/" + calls.map(() => method).join(",") + "?batch=1";
+      if (method === "messages.edit") {
+        const posted = await f.request("/v1/messages", token, "POST", {
+          conversationId: f.channel,
+          idempotencyKey: randomUUID(),
+          blocks: [{ type: "text", text: "Original" }],
+        });
+        expect(posted.status).toBe(201);
+        const messageId = field(await posted.json(), "id");
+        f.clock.ms += 1000;
+        response = await f.request(
+          path,
+          token,
+          "POST",
+          Object.fromEntries(
+            calls.map((n) => [
+              n - 1,
+              {
+                conversationId: f.channel,
+                messageId,
+                blocks: [{ type: "text", text: "Edit " + n }],
+              },
+            ]),
+          ),
+        );
+      } else {
+        const input = Object.fromEntries(calls.map((n) => [n - 1, {}]));
+        response = await f.request(
+          path + "&input=" + encodeURIComponent(JSON.stringify(input)),
+          token,
+        );
+      }
+    } else {
+      response = await f.request(
+        "/mcp",
+        token,
+        "POST",
+        calls.map((n) =>
+          method === "get_contact"
+            ? { ...tool(method), id: n }
+            : { jsonrpc: "2.0", id: n, method, params: {} },
+        ),
+      );
+    }
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("1");
+    const items: unknown = await response.json();
+    if (!Array.isArray(items)) throw new Error("expected batch response");
+    expect(items).toHaveLength(count);
+    for (const [i, item] of items.slice(0, 60).entries()) {
+      expect(record(item).result).toEqual(expect.any(Object));
+      if (!trpc) expect(record(item).id).toBe(i + 1);
+      if (method === "get_contact")
+        expect(record(record(item).result).isError).toBeUndefined();
+    }
+    expect(items[60]).toMatchObject({
+      error: {
+        data: trpc
+          ? { apiError: { code: "RATE_LIMITED" }, httpStatus: 429 }
+          : { code: "RATE_LIMITED" },
+      },
+    });
+    if (!trpc) expect(record(items[60]).id).toBe(61);
+    expect([
+      ...(await f.admin`select tat from private.contact_rate_limits where contact_id=${id} and bucket='request'`),
+    ]).toEqual([{ tat: new Date(f.clock.ms + 60000) }]);
+    if (method === "messages.edit") {
+      expect([
+        ...(await f.admin`select revision_count from public.messages where workspace_id=${f.ws}`),
+      ]).toEqual([{ revision_count: 60 }]);
+    }
+  }),
+);
+test("contact batches cannot start a stream before the rate decision", () =>
+  withConnect(async (f) => {
+    const { token } = await f.join();
+    for (const [header, value] of [
+      ["trpc-batch-mode", "stream"],
+      ["trpc-accept", "application/jsonl"],
+      ["accept", "application/jsonl"],
+    ] as const) {
+      const res = await f.app.request(
+        "/trpc/participants.me,participants.me?batch=1&input=%7B%220%22%3A%7B%7D%2C%221%22%3A%7B%7D%7D",
+        {
+          headers: {
+            authorization: "Bearer " + token,
+            "x-nech-workspace-id": f.ws,
+            [header]: value,
+          },
+        },
+      );
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain("INVALID_INPUT");
+    }
+  }));
