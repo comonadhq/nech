@@ -1489,6 +1489,46 @@ export async function listChannelFeedInTx(
   };
 }
 
+export async function listCorrelatedMessagesInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: ListConversationMessagesQuery,
+  correlationId: string,
+) {
+  const readable = await assertConversationReadableInTx(
+    tx,
+    principal,
+    query.conversationId,
+  );
+  if (readable.ok === false) return readable;
+  const rows = await tx
+    .select(hydratedMessageColumns)
+    .from(messages)
+    .leftJoin(participants, senderJoin)
+    .where(
+      and(
+        eq(messages.workspaceId, principal.workspaceId),
+        eq(messages.conversationId, query.conversationId),
+        eq(messages.correlationId, correlationId),
+      ),
+    )
+    .orderBy(desc(messages.sequence))
+    .limit(query.limit);
+  const hydrated = await hydrateConversationMessagesInTx(
+    tx,
+    principal.workspaceId,
+    rows.reverse(),
+  );
+  if (hydrated.ok === false) return hydrated;
+  return {
+    ok: true,
+    value: {
+      messages: hydrated.value,
+      hasMore: false,
+      nextBeforeSequence: null,
+    },
+  } as const;
+}
 export async function listConversationMessagesInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,

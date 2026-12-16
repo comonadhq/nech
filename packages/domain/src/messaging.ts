@@ -893,6 +893,7 @@ export type ConversationMessageSnapshot =
   LiveConversationMessageSnapshot | DeletedConversationMessageSnapshot;
 
 export interface ListMessagesQuery {
+  readonly correlationId?: string | undefined;
   readonly _tag: "ListMessagesQuery";
   readonly conversationId: ConversationId;
   readonly beforeSequence?: bigint | undefined;

@@ -173,6 +173,7 @@ import {
   listChannelInstructionsInTx,
   listConnectionCredentialsInTx,
   listConversationMessagesInTx,
+  listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
   listDeliveriesInTx,
   listHandoffsInTx,
@@ -592,13 +593,20 @@ function createMessageReadScope(
     > =>
       runDbCall(
         () =>
-          listConversationMessagesInTx(rlsTx, principal, {
-            conversationId: query.conversationId,
-            limit: query.limit,
-            ...(query.beforeSequence !== undefined
-              ? { beforeSequence: query.beforeSequence }
-              : {}),
-          }),
+          query.correlationId !== undefined
+            ? listCorrelatedMessagesInTx(
+                rlsTx,
+                principal,
+                query,
+                query.correlationId,
+              )
+            : listConversationMessagesInTx(rlsTx, principal, {
+                conversationId: query.conversationId,
+                limit: query.limit,
+                ...(query.beforeSequence !== undefined
+                  ? { beforeSequence: query.beforeSequence }
+                  : {}),
+              }),
         mapMessageQueryFailure,
       ),
 

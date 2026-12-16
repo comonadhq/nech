@@ -157,29 +157,27 @@ export function mountA2aRoutes(
         const length = Math.min(rpc.historyLength, MAX_FEED_PAGE_LIMIT);
         if (length === 0 || !principal.scopes.includes("messages:read"))
           return success({ ...task(request), history: [] });
-        const feed = await runtime.runListMessages(principal, {
+        const feed = await runtime.runListCorrelatedMessages(principal, {
+          correlationId: request.correlationId,
           conversationId: request.conversationId,
-          limit: MAX_FEED_PAGE_LIMIT,
+          limit: length,
         });
         if (!feed.ok) return failure(feed.error, "taskNotFound");
-        const history = feed.value.messages
-          .filter((m) => m.correlationId === request.correlationId)
-          .slice(-length)
-          .map((m) => ({
-            kind: "message",
-            role:
-              m.senderParticipantId === request.requesterParticipantId
-                ? "user"
-                : "agent",
-            messageId: m.id,
-            taskId: request.id,
-            contextId: request.conversationId,
-            parts: m.blocks.map((block) =>
-              block.type === "text"
-                ? { kind: "text", text: block.text }
-                : { kind: "data", data: block },
-            ),
-          }));
+        const history = feed.value.messages.map((m) => ({
+          kind: "message",
+          role:
+            m.senderParticipantId === request.requesterParticipantId
+              ? "user"
+              : "agent",
+          messageId: m.id,
+          taskId: request.id,
+          contextId: request.conversationId,
+          parts: m.blocks.map((block) =>
+            block.type === "text"
+              ? { kind: "text", text: block.text }
+              : { kind: "data", data: block },
+          ),
+        }));
         return success({ ...task(request), history });
       }
       case "message/send": {

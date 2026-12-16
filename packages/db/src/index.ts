@@ -42,6 +42,7 @@ export {
   listChannelFeedInTx,
   listConversationMessages,
   listConversationMessagesInTx,
+  listCorrelatedMessagesInTx,
   listMessageRevisions,
   listMessageRevisionsInTx,
   listThreadMessages,

@@ -211,6 +211,19 @@ test("[control:b20-a2a-rpc] task state, history, cancellation and isolation foll
           parts: [{ kind: "text", text: "More context" }],
         }),
       ).toMatchObject({ id });
+      for (let i = 0; i < 106; i++) await f.post();
+      const history = await rpc("tasks/get", { id, historyLength: 100 });
+      const expected =
+        await f.admin`select id from public.messages where conversation_id=${f.conv} and correlation_id=(select correlation_id from public.requests where id=${id}) order by sequence`;
+      if (!isRecord(history) || !Array.isArray(history.history))
+        throw Error("Missing history");
+      expect(
+        history.history.map((m: unknown) => (isRecord(m) ? m.messageId : null)),
+      ).toEqual(expected.map((row) => row.id));
+      expect(JSON.stringify(history)).toContain("Which release?");
+      expect(history.history).toContainEqual(
+        expect.objectContaining({ role: "agent" }),
+      );
       expect(await rpc("tasks/get", { id, historyLength: 1 })).toMatchObject({
         history: [
           { taskId: id, parts: [{ kind: "text", text: "More context" }] },

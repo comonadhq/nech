@@ -1104,6 +1104,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<ListMessagesResponse, MessageOperationFailure>>;
+  readonly runListCorrelatedMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: { conversationId: string; correlationId: string; limit: number },
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListMessagesResponse, MessageOperationFailure>>;
   readonly runListThreadMessages: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -2491,6 +2496,30 @@ export function createProcessRuntime(
           Effect.gen(function* () {
             const messaging = yield* MessagingService;
             return yield* messaging.list(query);
+          }),
+        ),
+        Effect.flatMap(encodeListMessages),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message listing interrupted or failed",
+        options,
+      );
+    },
+
+    runListCorrelatedMessages: (principal, rawInput, options) => {
+      const program = decodeListMessagesInput({
+        conversationId: rawInput.conversationId,
+        limit: rawInput.limit,
+      }).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.list({
+              ...query,
+              correlationId: rawInput.correlationId,
+            });
           }),
         ),
         Effect.flatMap(encodeListMessages),
