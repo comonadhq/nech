@@ -411,6 +411,7 @@ export function makeWorkerUnitOfWorkService(
                       destinationUrl: loaded.record.destinationUrl,
                       targetActive: loaded.record.targetActive,
                       envelopes: loaded.record.envelopes,
+                      transport: loaded.record.transport,
                       rawBody: encodeDeliveryBody(
                         loaded.record.transport,
                         loaded.record,

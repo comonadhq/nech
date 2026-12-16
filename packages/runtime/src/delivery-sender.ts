@@ -70,6 +70,7 @@ export interface SignedWebhookSendRequest {
   readonly deliveryId: DeliveryId;
   readonly destinationUrl: string;
   readonly envelopes: readonly OutboundSignEnvelopeRecord[];
+  readonly transport?: ConnectionTransport | undefined;
   readonly rawBody: string;
   readonly timeoutMs?: number | undefined;
   readonly deadlineMs?: number | undefined;
@@ -171,6 +172,26 @@ function mapEgressFailureToOutcome(
   }
 }
 
+function a2aStatus({ status, body }: PinnedHttpResponse) {
+  if (status < 200 || status >= 300) return status;
+  let value: unknown;
+  try {
+    value = JSON.parse(body.toString());
+  } catch {
+    return 422;
+  }
+  if (typeof value !== "object" || value === null) return 422;
+  if ("error" in value) {
+    const error = value.error;
+    return typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === -32603
+      ? 503
+      : 422;
+  }
+  return "result" in value ? status : 422;
+}
 export function sendSignedWebhook(
   deps: OutboundWebhookSenderDeps,
   request: SignedWebhookSendRequest,
@@ -317,7 +338,8 @@ export function sendSignedWebhook(
     ).pipe(
       Effect.map((response): DeliveryAttemptOutcome => ({
         _tag: "HttpResponse",
-        status: response.status,
+        status:
+          request.transport === "a2a" ? a2aStatus(response) : response.status,
       })),
       Effect.catch((error) => Effect.succeed(mapEgressFailureToOutcome(error))),
     );

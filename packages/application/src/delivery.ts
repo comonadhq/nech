@@ -11,6 +11,7 @@ import {
   type EnqueueAdapterDelivery,
 } from "./adapters";
 import {
+  type ConnectionTransport,
   classifyAttemptOutcome,
   computeRetryDelayMs,
   DELIVERY_CLAIM_CUTOFF_MS,
@@ -62,6 +63,7 @@ export type ClaimedDeliveryWork =
       readonly destinationUrl: string | null;
       readonly targetActive: boolean;
       readonly envelopes: readonly DeliveryEnvelopeSnapshot[];
+      readonly transport?: ConnectionTransport | undefined;
       readonly rawBody: string;
     }
   | { readonly kind: "dead_lettered"; readonly deliveryId: DeliveryId }
@@ -124,6 +126,7 @@ export interface OutboundWebhookSendInput {
   readonly deliveryId: DeliveryId;
   readonly destinationUrl: string;
   readonly envelopes: readonly DeliveryEnvelopeSnapshot[];
+  readonly transport?: ConnectionTransport | undefined;
   readonly rawBody: string;
   readonly timeoutMs?: number | undefined;
   readonly deadlineMs?: number | undefined;
@@ -340,6 +343,7 @@ export function executeDeliveryJob(
                     deliveryId: claimed.deliveryId,
                     destinationUrl: claimed.destinationUrl,
                     envelopes: claimed.envelopes,
+                    transport: claimed.transport,
                     rawBody: claimed.rawBody,
                     timeoutMs: remainingSendMs,
                     deadlineMs: sendDeadlineMs,
