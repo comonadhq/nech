@@ -102,3 +102,61 @@ ${f.conv},${f.owner},'publish','{}','44136fa355b3678a1146ad16f7e8649e94fb4fc21fe
     ).toBe("ok");
     expect(await commands("adapter")).toEqual(denied);
   }));
+test("Adapter sessions refuse seven restricted operations", () =>
+  fixture(async (f) => {
+    await telegram(f);
+    const message = await f.post();
+    const user = randomUUID(),
+      member = randomUUID();
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${member},${f.ws},'human','member',${user},'Reviewer')`;
+    await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values (${f.ws},${f.conv},${member},'member')`;
+    const hash =
+      "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
+    const request = async (tx: postgres.TransactionSql) =>
+      first(
+        await tx`select outcome,approval_id from private.request_approval_in_tx(${f.conv},${member},'publish','{}',${hash},'Review','Publish',${randomUUID()})`,
+      );
+    const pending = await f.tenant(request),
+      approved = await f.tenant(request);
+    expect([pending.outcome, approved.outcome]).toEqual(["ok", "ok"]);
+    await f.tenant(async (tx) => {
+      await tx`select set_config('nech.user_id',${user},true),set_config('nech.participant_id',${member},true)`;
+      expect(
+        first(
+          await tx`select outcome from private.decide_approval_in_tx(${approved.approval_id},'approve',null,${randomUUID()})`,
+        ).outcome,
+      ).toBe("ok");
+    });
+    await f.tenant(async (tx) => {
+      await tx`select set_config('nech.auth_mode','adapter',true)`;
+      expect([
+        first(
+          await tx`select outcome from private.issue_stream_ticket(encode(sha256(convert_to(${randomUUID()},'UTF8')),'hex'),${f.conv},now()+interval '5 minutes')`,
+        ).outcome,
+        first(
+          await tx`select outcome from private.edit_message_in_tx(${f.conv},${message.id},'[{"type":"text","text":"Edit"}]',false,null,0)`,
+        ).outcome,
+        first(
+          await tx`select outcome from private.delete_message_in_tx(${f.conv},${message.id})`,
+        ).outcome,
+        first(
+          await tx`select outcome from private.mark_conversation_read_in_tx(${f.conv},1)`,
+        ).outcome,
+        (await request(tx)).outcome,
+        first(
+          await tx`select outcome from private.cancel_approval_in_tx(${pending.approval_id})`,
+        ).outcome,
+        first(
+          await tx`select outcome from private.consume_approval_in_tx(${approved.approval_id},'publish',${hash},null,null,${randomUUID()})`,
+        ).outcome,
+      ]).toEqual([
+        "forbidden",
+        "forbidden_scope",
+        "forbidden_scope",
+        "forbidden_scope",
+        "forbidden",
+        "forbidden",
+        "forbidden",
+      ]);
+    });
+  }));

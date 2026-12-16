@@ -7832,7 +7832,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
-    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer}'::text[]),
+    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.list_due_adapter_deliveries_for_worker(integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker_runtime}'::text[]),
     ('private.lookup_adapter_delivery_for_worker(uuid,uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker_runtime}'::text[]),

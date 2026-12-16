@@ -1515,7 +1515,7 @@ revoke create on schema private from nech_adapter_writer, nech_delivery_writer;
 revoke all on function private.current_adapter_delivery_id() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
 grant execute on function private.current_adapter_delivery_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_adapter_writer;
 revoke all on function private.current_auth_mode() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
-grant execute on function private.current_auth_mode() to nech_tenant, nech_worker, nech_auth_helper, nech_adapter_writer;
+grant execute on function private.current_auth_mode() to nech_ticket_writer, nech_message_writer, nech_governance_writer, nech_tenant, nech_worker, nech_auth_helper, nech_adapter_writer;
 revoke all on function private.adapter_binding_is_active(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.adapter_binding_is_active(uuid, uuid) to nech_auth_helper;
 revoke all on function private.set_adapter_in_tx(uuid, text, integer, jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
@@ -1563,3 +1563,1337 @@ grant execute on function private.collect_chain_request_ids(uuid, uuid, uuid, uu
 grant execute on function private.resolve_effective_policy(uuid, uuid, uuid, uuid[]) to nech_adapter_writer;
 grant execute on function private.in_quiet_window(integer, integer, timestamptz) to nech_adapter_writer;
 grant execute on function private.message_wakes_participant(uuid, uuid, uuid, uuid) to nech_adapter_writer;
+
+create or replace function private.issue_stream_ticket(
+  p_token_hash text,
+  p_conversation_id uuid,
+  p_stream_expires_at timestamptz
+)
+returns table (
+  outcome text,
+  expires_at timestamptz,
+  stream_expires_at timestamptz
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_participant_id uuid := private.current_participant_id();
+  v_user_id uuid := private.current_user_id();
+  v_now timestamptz;
+  v_expires_at timestamptz;
+  v_max_stream_expires timestamptz;
+  v_stream_expires_at timestamptz;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    return query select 'forbidden'::text, null::timestamptz, null::timestamptz;
+    return;
+  end if;
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
+    return query select 'invalid_input'::text, null::timestamptz, null::timestamptz;
+    return;
+  end if;
+
+  if private.current_principal_kind() is distinct from 'human'
+     or v_workspace_id is null
+     or v_participant_id is null
+     or v_user_id is null
+     or not private.is_active_principal()
+     or not private.has_scope('messages:read') then
+    return query select 'forbidden'::text, null::timestamptz, null::timestamptz;
+    return;
+  end if;
+
+  if p_conversation_id is not null
+     and not private.is_conversation_member(v_workspace_id, p_conversation_id) then
+    return query select 'conversation_unavailable'::text, null::timestamptz, null::timestamptz;
+    return;
+  end if;
+
+  v_now := pg_catalog.clock_timestamp();
+  v_max_stream_expires := v_now + interval '15 minutes';
+
+  if p_stream_expires_at is null then
+    v_stream_expires_at := v_max_stream_expires;
+  elsif p_stream_expires_at <= v_now then
+    return query select 'expired'::text, null::timestamptz, null::timestamptz;
+    return;
+  else
+    v_stream_expires_at := least(v_max_stream_expires, p_stream_expires_at);
+  end if;
+
+  v_expires_at := least(v_now + interval '60 seconds', v_stream_expires_at);
+
+  delete from private.stream_tickets
+   where token_hash in (
+     select st.token_hash
+       from private.stream_tickets st
+      where st.expires_at < v_now - interval '5 minutes'
+      order by st.expires_at asc, st.token_hash asc
+      limit 100
+      for update skip locked
+   );
+
+  insert into private.stream_tickets (
+    token_hash,
+    workspace_id,
+    participant_id,
+    user_id,
+    conversation_id,
+    created_at,
+    expires_at,
+    stream_expires_at
+  ) values (
+    p_token_hash,
+    v_workspace_id,
+    v_participant_id,
+    v_user_id,
+    p_conversation_id,
+    v_now,
+    v_expires_at,
+    v_stream_expires_at
+  );
+
+  return query select 'ok'::text, v_expires_at, v_stream_expires_at;
+end;
+$$;
+
+create or replace function private.edit_message_in_tx(
+  p_conversation_id uuid,
+  p_message_id uuid,
+  p_blocks jsonb,
+  p_replace_mentions boolean,
+  p_mention_participant_ids uuid[],
+  p_expected_revision integer
+)
+returns table (
+  outcome text,
+  message_id uuid,
+  sequence bigint,
+  revision_count integer,
+  edited_at timestamptz,
+  posted_at timestamptz,
+  thread_root_message_id uuid,
+  broadcast_to_channel boolean,
+  sender_participant_id uuid,
+  blocks jsonb,
+  mention_participant_ids uuid[]
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_caller_id uuid := private.current_participant_id();
+  v_principal_kind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
+  v_contact_id uuid := private.current_contact_id();
+  v_dm_pair_key text;
+  v_dm_peer_id uuid;
+  v_requested_mentions uuid[] := '{}'::uuid[];
+  v_inline_tokens jsonb := '[]'::jsonb;
+  v_inline_candidate_ids uuid[] := '{}'::uuid[];
+  v_existing_all uuid[] := '{}'::uuid[];
+  v_existing_explicit uuid[] := '{}'::uuid[];
+  v_target_explicit uuid[] := '{}'::uuid[];
+  v_added_explicit uuid[] := '{}'::uuid[];
+  v_inline_budget integer := 0;
+  v_target_inline uuid[] := '{}'::uuid[];
+  v_target_all uuid[] := '{}'::uuid[];
+  v_lock_participant_ids uuid[];
+  v_conv record;
+  v_caller_active boolean;
+  v_msg record;
+  v_target_id uuid;
+  v_target_ok boolean;
+  v_tok jsonb;
+  v_tok_idx integer := 0;
+  v_resolved_pid uuid;
+  v_existing_refs jsonb := '[]'::jsonb;
+  v_merged_blocks jsonb;
+  v_next_revision integer;
+  v_next_edited_at timestamptz;
+  v_final_mentions uuid[] := '{}'::uuid[];
+begin
+  if private.current_auth_mode() = 'adapter' then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+  if v_workspace_id is null
+     or v_caller_id is null
+     or v_principal_kind is null
+     or p_conversation_id is null
+     or p_message_id is null
+     or p_replace_mentions is null then
+    return query select 'invalid_input'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if not util.are_valid_client_text_blocks(p_blocks) then
+    return query select 'invalid_blocks'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if p_expected_revision is not null and p_expected_revision < 0 then
+    return query select 'invalid_input'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if p_replace_mentions then
+    if p_mention_participant_ids is not null then
+      if pg_catalog.array_position(p_mention_participant_ids, null::uuid) is not null then
+        return query select 'invalid_mention_target'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+        return;
+      end if;
+      select coalesce(pg_catalog.array_agg(distinct pid order by pid asc), '{}'::uuid[])
+        into v_requested_mentions
+        from pg_catalog.unnest(p_mention_participant_ids) as pid;
+      if coalesce(pg_catalog.array_length(v_requested_mentions, 1), 0) > 50 then
+        return query select 'mention_limit_exceeded'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+        return;
+      end if;
+    end if;
+  end if;
+
+  if v_credential_id is not null then
+    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
+      return query select 'forbidden_credential'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'machine' then
+    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
+      return query select 'forbidden_connection'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'external-contact' then
+    if not exists (
+      select 1
+        from public.contacts ct
+       where ct.workspace_id = v_workspace_id
+         and ct.id = v_contact_id
+         and ct.status = 'active' and ct.revoked_at is null
+    ) then
+      return query select 'forbidden_contact'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if not private.has_scope('messages:send') then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if not exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_workspace_id
+       and p.id = v_caller_id
+       and p.revoked_at is null
+  ) then
+    return query select 'forbidden_participant'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if not exists (
+    select 1
+      from public.conversation_members cm
+     where cm.workspace_id = v_workspace_id
+       and cm.conversation_id = p_conversation_id
+       and cm.participant_id = v_caller_id
+       and cm.revoked_at is null
+  ) then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  select m.sender_participant_id, m.kind, m.deleted_at
+    into v_msg
+    from public.messages m
+   where m.workspace_id = v_workspace_id
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id
+       and (private.current_principal_kind() is distinct from 'external-contact'
+         or private.is_message_visible_to_principal(v_workspace_id, m.conversation_id, m.id));
+
+  if not found then
+    return query select 'message_unavailable'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.sender_participant_id <> v_caller_id then
+    return query select 'forbidden_author'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.kind <> 'message' then
+    return query select 'message_immutable'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.deleted_at is not null then
+    return query select 'message_deleted'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  select coalesce(
+    pg_catalog.jsonb_agg(
+      pg_catalog.jsonb_build_object(
+        'kind', t.token_kind,
+        'handle', t.handle,
+        'participantId', t.participant_id
+      )
+      order by t.ord asc
+    ),
+    '[]'::jsonb
+  )
+    into v_inline_tokens
+    from private.extract_inline_mention_tokens(p_blocks, 50) as t;
+
+  select coalesce(pg_catalog.array_agg(distinct cid order by cid asc), '{}'::uuid[])
+    into v_inline_candidate_ids
+    from (
+      select p.id as cid
+        from pg_catalog.jsonb_array_elements(v_inline_tokens) as tok
+        join public.participants p
+          on p.workspace_id = v_workspace_id
+         and tok->>'kind' = 'handle'
+         and p.handle = tok->>'handle'
+      union
+      select (tok->>'participantId')::uuid as cid
+        from pg_catalog.jsonb_array_elements(v_inline_tokens) as tok
+       where tok->>'kind' = 'id'
+         and tok->>'participantId' is not null
+    ) as cands;
+
+  if v_principal_kind = 'external-contact'
+     or (p_replace_mentions and coalesce(pg_catalog.array_length(v_requested_mentions, 1), 0) > 0)
+     or coalesce(pg_catalog.array_length(v_inline_candidate_ids, 1), 0) > 0 then
+    perform 1
+      from public.contacts ct
+     where ct.workspace_id = v_workspace_id
+       and (
+         (v_principal_kind = 'external-contact' and ct.id = v_contact_id)
+         or ct.participant_id = any(v_requested_mentions || v_inline_candidate_ids)
+       )
+     order by ct.id::text asc
+     for share;
+  end if;
+
+  if v_principal_kind = 'external-contact' then
+    if not private.lock_active_contact(v_workspace_id, v_contact_id) then
+      return query select 'forbidden_contact'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  if not private.has_scope('messages:send') then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  select c.dm_pair_key
+    into v_dm_pair_key
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id = p_conversation_id
+     and c.kind = 'dm';
+
+  if v_dm_pair_key is not null then
+    if pg_catalog.split_part(v_dm_pair_key, ':', 1) = v_caller_id::text then
+      v_dm_peer_id := pg_catalog.split_part(v_dm_pair_key, ':', 2)::uuid;
+    elsif pg_catalog.split_part(v_dm_pair_key, ':', 2) = v_caller_id::text then
+      v_dm_peer_id := pg_catalog.split_part(v_dm_pair_key, ':', 1)::uuid;
+    end if;
+  end if;
+
+  select pg_catalog.array_agg(distinct pid order by pid asc)
+    into v_lock_participant_ids
+    from pg_catalog.unnest(
+      array[v_caller_id]
+      || case when v_dm_peer_id is not null then array[v_dm_peer_id] else '{}'::uuid[] end
+      || v_requested_mentions
+      || v_inline_candidate_ids
+    ) as pid
+   where pid is not null;
+
+  perform 1
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = any(v_lock_participant_ids)
+   order by p.id::text asc
+   for share;
+
+  select exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_workspace_id
+       and p.id = v_caller_id
+       and p.revoked_at is null
+  ) into v_caller_active;
+
+  if not v_caller_active then
+    return query select 'forbidden_participant'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  select c.id, c.kind, c.archived_at, c.dm_pair_key
+    into v_conv
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id = p_conversation_id
+   for share;
+
+  if not found then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  perform 1
+    from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = p_conversation_id
+     and cm.participant_id = any(v_lock_participant_ids)
+   order by cm.participant_id::text asc
+   for share;
+
+  if not exists (
+    select 1
+      from public.conversation_members cm
+     where cm.workspace_id = v_workspace_id
+       and cm.conversation_id = p_conversation_id
+       and cm.participant_id = v_caller_id
+       and cm.revoked_at is null
+  ) then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_conv.archived_at is not null then
+    return query select 'conversation_archived'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_conv.kind = 'dm' then
+    if v_dm_peer_id is null
+       or v_dm_peer_id = v_caller_id
+       or not exists (
+         select 1
+           from public.participants p
+           join public.conversation_members cm
+             on cm.workspace_id = p.workspace_id
+            and cm.participant_id = p.id
+          where p.workspace_id = v_workspace_id
+            and p.id = v_dm_peer_id
+            and p.revoked_at is null
+            and cm.conversation_id = p_conversation_id
+            and cm.revoked_at is null
+       ) then
+      return query select 'dm_peer_revoked'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+      return;
+    end if;
+  end if;
+
+  select
+    m.id,
+    m.sender_participant_id,
+    m.sequence,
+    m.kind,
+    m.blocks,
+    m.revision_count,
+    m.edited_at,
+    m.posted_at,
+    m.deleted_at,
+    m.thread_root_message_id,
+    m.broadcast_to_channel
+    into v_msg
+    from public.messages m
+   where m.workspace_id = v_workspace_id
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id
+       and (private.current_principal_kind() is distinct from 'external-contact'
+         or private.is_message_visible_to_principal(v_workspace_id, m.conversation_id, m.id))
+   for no key update;
+
+  if not found then
+    return query select 'message_unavailable'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.sender_participant_id <> v_caller_id then
+    return query select 'forbidden_author'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.kind <> 'message' then
+    return query select 'message_immutable'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  if v_msg.deleted_at is not null then
+    return query select 'message_deleted'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+    return;
+  end if;
+
+  select coalesce(pg_catalog.array_agg(mm.mentioned_participant_id order by mm.mentioned_participant_id asc), '{}'::uuid[]),
+         coalesce(pg_catalog.array_agg(mm.mentioned_participant_id order by mm.mentioned_participant_id asc) filter (where mm.source = 'explicit'), '{}'::uuid[])
+    into v_existing_all, v_existing_explicit
+    from public.message_mentions mm
+   where mm.workspace_id = v_workspace_id
+     and mm.conversation_id = p_conversation_id
+     and mm.message_id = p_message_id;
+
+  if p_expected_revision is not null and v_msg.revision_count <> p_expected_revision then
+    return query select 'stale_revision'::text, null::uuid, null::bigint, v_msg.revision_count, v_msg.edited_at, v_msg.posted_at, v_msg.thread_root_message_id, v_msg.broadcast_to_channel, v_msg.sender_participant_id, v_msg.blocks, v_existing_all;
+    return;
+  end if;
+
+  select coalesce(pg_catalog.jsonb_agg(elem order by ord), '[]'::jsonb)
+    into v_existing_refs
+    from pg_catalog.jsonb_array_elements(v_msg.blocks) with ordinality as items(elem, ord)
+   where elem->>'type' = 'artefact_ref';
+
+  v_merged_blocks := p_blocks || v_existing_refs;
+
+  if p_replace_mentions or (v_msg.blocks is distinct from v_merged_blocks) then
+    if p_replace_mentions then
+      v_target_explicit := v_requested_mentions;
+    else
+      v_target_explicit := v_existing_explicit;
+    end if;
+
+    select coalesce(pg_catalog.array_agg(pid order by pid::text asc), '{}'::uuid[])
+      into v_added_explicit
+      from pg_catalog.unnest(v_target_explicit) as pid
+     where not (pid = any(v_existing_explicit));
+
+    foreach v_target_id in array v_added_explicit
+    loop
+      select exists (
+        select 1
+          from public.conversation_members cm
+          join public.participants p
+            on p.workspace_id = cm.workspace_id
+           and p.id = cm.participant_id
+         where cm.workspace_id = v_workspace_id
+           and cm.conversation_id = p_conversation_id
+           and cm.participant_id = v_target_id
+           and cm.revoked_at is null
+           and p.revoked_at is null
+           and (
+             p.kind <> 'external_contact'
+             or exists (
+               select 1
+                 from public.contacts ct
+                where ct.workspace_id = p.workspace_id
+                  and ct.participant_id = p.id
+                  and ct.status = 'active' and ct.revoked_at is null
+             )
+           )
+      ) into v_target_ok;
+
+      if not v_target_ok then
+        return query select 'invalid_mention_target'::text, null::uuid, null::bigint, 0, null::timestamptz, null::timestamptz, null::uuid, false, null::uuid, null::jsonb, '{}'::uuid[];
+        return;
+      end if;
+    end loop;
+
+    v_inline_budget := 50 - coalesce(pg_catalog.array_length(v_target_explicit, 1), 0);
+    v_tok_idx := 0;
+    for v_tok in select value from pg_catalog.jsonb_array_elements(v_inline_tokens)
+    loop
+      v_tok_idx := v_tok_idx + 1;
+      if v_tok_idx > v_inline_budget then
+        exit;
+      end if;
+
+      v_resolved_pid := null;
+      if (v_tok->>'kind') = 'handle' then
+        select p.id
+          into v_resolved_pid
+          from public.participants p
+          join public.conversation_members cm
+            on cm.workspace_id = p.workspace_id
+           and cm.participant_id = p.id
+         where p.workspace_id = v_workspace_id
+           and p.handle = v_tok->>'handle'
+           and p.id = any(v_lock_participant_ids)
+           and p.revoked_at is null
+           and cm.conversation_id = p_conversation_id
+           and cm.revoked_at is null
+           and (
+             p.kind <> 'external_contact'
+             or exists (
+               select 1
+                 from public.contacts ct
+                where ct.workspace_id = p.workspace_id
+                  and ct.participant_id = p.id
+                  and ct.status = 'active' and ct.revoked_at is null
+             )
+           );
+      elsif (v_tok->>'kind') = 'id' then
+        select p.id
+          into v_resolved_pid
+          from public.participants p
+          join public.conversation_members cm
+            on cm.workspace_id = p.workspace_id
+           and cm.participant_id = p.id
+         where p.workspace_id = v_workspace_id
+           and p.id = (v_tok->>'participantId')::uuid
+           and p.revoked_at is null
+           and cm.conversation_id = p_conversation_id
+           and cm.revoked_at is null
+           and (
+             p.kind <> 'external_contact'
+             or exists (
+               select 1
+                 from public.contacts ct
+                where ct.workspace_id = p.workspace_id
+                  and ct.participant_id = p.id
+                  and ct.status = 'active' and ct.revoked_at is null
+             )
+           );
+      end if;
+
+      if v_resolved_pid is not null
+         and not (v_resolved_pid = any(v_target_explicit))
+         and not (v_resolved_pid = any(v_target_inline)) then
+        v_target_inline := v_target_inline || v_resolved_pid;
+      end if;
+    end loop;
+
+    select coalesce(pg_catalog.array_agg(distinct pid order by pid asc), '{}'::uuid[])
+      into v_target_all
+      from pg_catalog.unnest(v_target_explicit || v_target_inline) as pid
+     where pid is not null;
+
+    delete from public.message_mentions mm
+     where mm.workspace_id = v_workspace_id
+       and mm.conversation_id = p_conversation_id
+       and mm.message_id = p_message_id
+       and not (mm.mentioned_participant_id = any(v_target_all));
+
+    update public.message_mentions mm
+       set source = 'explicit'
+     where mm.workspace_id = v_workspace_id
+       and mm.conversation_id = p_conversation_id
+       and mm.message_id = p_message_id
+       and mm.mentioned_participant_id = any(v_target_explicit)
+       and mm.source <> 'explicit';
+
+    update public.message_mentions mm
+       set source = 'inline'
+     where mm.workspace_id = v_workspace_id
+       and mm.conversation_id = p_conversation_id
+       and mm.message_id = p_message_id
+       and mm.mentioned_participant_id = any(v_target_inline)
+       and mm.source <> 'inline';
+
+    insert into public.message_mentions (
+      workspace_id,
+      conversation_id,
+      message_id,
+      mentioned_participant_id,
+      source
+    )
+    select
+      v_workspace_id,
+      p_conversation_id,
+      p_message_id,
+      ins.pid,
+      ins.src
+      from (
+        select pid, 'explicit'::text as src
+          from pg_catalog.unnest(v_target_explicit) as pid
+         where not (pid = any(v_existing_all))
+        union all
+        select pid, 'inline'::text as src
+          from pg_catalog.unnest(v_target_inline) as pid
+         where not (pid = any(v_existing_all))
+      ) as ins
+     order by ins.pid::text asc;
+  end if;
+
+  if v_msg.blocks is distinct from v_merged_blocks then
+    v_next_revision := v_msg.revision_count + 1;
+    v_next_edited_at := now();
+
+    update public.messages m
+       set blocks = v_merged_blocks,
+           revision_count = v_next_revision,
+           edited_at = v_next_edited_at
+     where m.workspace_id = v_workspace_id
+       and m.conversation_id = p_conversation_id
+       and m.id = p_message_id;
+  else
+    v_next_revision := v_msg.revision_count;
+    v_next_edited_at := v_msg.edited_at;
+  end if;
+
+  select coalesce(pg_catalog.array_agg(mm.mentioned_participant_id order by mm.mentioned_participant_id asc), '{}'::uuid[])
+    into v_final_mentions
+    from public.message_mentions mm
+   where mm.workspace_id = v_workspace_id
+     and mm.conversation_id = p_conversation_id
+     and mm.message_id = p_message_id;
+
+  return query
+    select
+      'ok'::text,
+      v_msg.id,
+      v_msg.sequence,
+      v_next_revision,
+      v_next_edited_at,
+      v_msg.posted_at,
+      v_msg.thread_root_message_id,
+      v_msg.broadcast_to_channel,
+      v_msg.sender_participant_id,
+      v_merged_blocks,
+      v_final_mentions;
+end;
+$$;
+
+create or replace function private.delete_message_in_tx(
+  p_conversation_id uuid,
+  p_message_id uuid
+)
+returns table (
+  outcome text,
+  message_id uuid,
+  sequence bigint,
+  deleted_at timestamptz,
+  deleted_by_participant_id uuid,
+  already_deleted boolean
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_caller_id uuid := private.current_participant_id();
+  v_principal_kind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
+  v_contact_id uuid := private.current_contact_id();
+  v_dm_pair_key text;
+  v_dm_peer_id uuid;
+  v_lock_participant_ids uuid[];
+  v_conv record;
+  v_caller_active boolean;
+  v_caller_cm_role text;
+  v_msg record;
+  v_can_delete boolean;
+  v_deleted_at timestamptz;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+  if v_workspace_id is null
+     or v_caller_id is null
+     or v_principal_kind is null
+     or p_conversation_id is null
+     or p_message_id is null then
+    return query select 'invalid_input'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_credential_id is not null then
+    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
+      return query select 'forbidden_credential'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'machine' then
+    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
+      return query select 'forbidden_connection'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  elsif v_principal_kind = 'external-contact' then
+    if not private.lock_active_contact(v_workspace_id, v_contact_id) then
+      return query select 'forbidden_contact'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  end if;
+
+  if not private.has_scope('messages:send') then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  select c.dm_pair_key
+    into v_dm_pair_key
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id = p_conversation_id
+     and c.kind = 'dm';
+
+  if v_dm_pair_key is not null then
+    if pg_catalog.split_part(v_dm_pair_key, ':', 1) = v_caller_id::text then
+      v_dm_peer_id := pg_catalog.split_part(v_dm_pair_key, ':', 2)::uuid;
+    elsif pg_catalog.split_part(v_dm_pair_key, ':', 2) = v_caller_id::text then
+      v_dm_peer_id := pg_catalog.split_part(v_dm_pair_key, ':', 1)::uuid;
+    end if;
+  end if;
+
+  select pg_catalog.array_agg(distinct pid order by pid asc)
+    into v_lock_participant_ids
+    from pg_catalog.unnest(
+      array[v_caller_id]
+      || case when v_dm_peer_id is not null then array[v_dm_peer_id] else '{}'::uuid[] end
+    ) as pid
+   where pid is not null;
+
+  perform 1
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = any(v_lock_participant_ids)
+   order by p.id::text asc
+   for share;
+
+  select exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_workspace_id
+       and p.id = v_caller_id
+       and p.revoked_at is null
+  ) into v_caller_active;
+
+  if not v_caller_active then
+    return query select 'forbidden_participant'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  select c.id, c.kind, c.archived_at, c.dm_pair_key
+    into v_conv
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id = p_conversation_id
+   for share;
+
+  if not found then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  perform 1
+    from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = p_conversation_id
+     and cm.participant_id = any(v_lock_participant_ids)
+   order by cm.participant_id::text asc
+   for share;
+
+  select cm.role
+    into v_caller_cm_role
+    from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = p_conversation_id
+     and cm.participant_id = v_caller_id
+     and cm.revoked_at is null;
+
+  if not found then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_conv.archived_at is not null then
+    return query select 'conversation_archived'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_conv.kind = 'dm' then
+    if v_dm_peer_id is null
+       or v_dm_peer_id = v_caller_id
+       or not exists (
+         select 1
+           from public.participants p
+           join public.conversation_members cm
+             on cm.workspace_id = p.workspace_id
+            and cm.participant_id = p.id
+          where p.workspace_id = v_workspace_id
+            and p.id = v_dm_peer_id
+            and p.revoked_at is null
+            and cm.conversation_id = p_conversation_id
+            and cm.revoked_at is null
+       ) then
+      return query select 'dm_peer_revoked'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  end if;
+
+  select
+    m.id,
+    m.sender_participant_id,
+    m.sequence,
+    m.kind,
+    m.deleted_at,
+    m.deleted_by_participant_id
+    into v_msg
+    from public.messages m
+   where m.workspace_id = v_workspace_id
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id
+       and (private.current_principal_kind() is distinct from 'external-contact'
+         or private.is_message_visible_to_principal(v_workspace_id, m.conversation_id, m.id))
+   for no key update;
+
+  if not found then
+    return query select 'message_unavailable'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  v_can_delete :=
+    v_msg.sender_participant_id = v_caller_id
+    or private.is_workspace_admin()
+    or (v_conv.kind in ('public_channel', 'private_channel') and v_caller_cm_role = 'owner');
+
+  if not v_can_delete then
+    return query select 'forbidden_moderator'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_msg.kind <> 'message' then
+    return query select 'message_immutable'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_msg.deleted_at is not null then
+    return query
+      select
+        'ok'::text,
+        v_msg.id,
+        v_msg.sequence,
+        v_msg.deleted_at,
+        v_msg.deleted_by_participant_id,
+        true;
+    return;
+  end if;
+
+  delete from private.message_artefact_refs r
+   where r.workspace_id = v_workspace_id and r.message_id = p_message_id;
+
+  delete from public.message_mentions mm
+   where mm.workspace_id = v_workspace_id
+     and mm.conversation_id = p_conversation_id
+     and mm.message_id = p_message_id;
+
+  v_deleted_at := now();
+  update public.messages m
+     set blocks = '[]'::jsonb,
+         deleted_at = v_deleted_at,
+         deleted_by_participant_id = v_caller_id
+   where m.workspace_id = v_workspace_id
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id;
+
+  return query
+    select
+      'ok'::text,
+      v_msg.id,
+      v_msg.sequence,
+      v_deleted_at,
+      v_caller_id,
+      false;
+end;
+$$;
+
+create or replace function private.mark_conversation_read_in_tx(
+  p_conversation_id uuid,
+  p_target_sequence bigint
+)
+returns table (
+  outcome text,
+  last_read_sequence bigint,
+  unread_count integer,
+  unread_mention_count integer,
+  marked_inbox_count integer
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_caller_id uuid := private.current_participant_id();
+  v_principal_kind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
+  v_contact_id uuid := private.current_contact_id();
+  v_caller_active boolean;
+  v_head_sequence bigint;
+  v_current_cursor bigint;
+  v_effective_target bigint;
+  v_next_cursor bigint;
+  v_marked_count integer := 0;
+  v_unread_count integer := 0;
+  v_unread_mention_count integer := 0;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    return query select 'forbidden_scope'::text, 0::bigint, 0, 0, 0;
+    return;
+  end if;
+  if v_workspace_id is null
+     or v_caller_id is null
+     or v_principal_kind is null
+     or p_conversation_id is null then
+    return query select 'invalid_input'::text, 0::bigint, 0, 0, 0;
+    return;
+  end if;
+
+  if v_credential_id is not null then
+    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
+      return query select 'forbidden_credential'::text, 0::bigint, 0, 0, 0;
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'machine' then
+    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
+      return query select 'forbidden_connection'::text, 0::bigint, 0, 0, 0;
+      return;
+    end if;
+  elsif v_principal_kind = 'external-contact' then
+    if not private.lock_active_contact(v_workspace_id, v_contact_id) then
+      return query select 'forbidden_contact'::text, 0::bigint, 0, 0, 0;
+      return;
+    end if;
+  end if;
+
+  if not private.has_scope('messages:read') then
+    return query select 'forbidden_scope'::text, 0::bigint, 0, 0, 0;
+    return;
+  end if;
+
+  perform 1
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = v_caller_id
+   for share;
+
+  select exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_workspace_id
+       and p.id = v_caller_id
+       and p.revoked_at is null
+  ) into v_caller_active;
+
+  if not v_caller_active then
+    return query select 'forbidden_participant'::text, 0::bigint, 0, 0, 0;
+    return;
+  end if;
+
+  select c.last_sequence
+    into v_head_sequence
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id = p_conversation_id
+   for share;
+
+  if not found then
+    return query select 'conversation_unavailable'::text, 0::bigint, 0, 0, 0;
+    return;
+  end if;
+
+  select cm.last_read_sequence
+    into v_current_cursor
+    from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = p_conversation_id
+     and cm.participant_id = v_caller_id
+     and cm.revoked_at is null
+   for no key update;
+
+  if not found then
+    return query select 'conversation_unavailable'::text, 0::bigint, 0, 0, 0;
+    return;
+  end if;
+
+  if p_target_sequence is null then
+    v_effective_target := v_head_sequence;
+  elsif p_target_sequence < 0 or p_target_sequence > v_head_sequence then
+    return query select 'invalid_sequence'::text, v_current_cursor, 0, 0, 0;
+    return;
+  else
+    v_effective_target := p_target_sequence;
+  end if;
+
+  v_next_cursor := greatest(v_current_cursor, v_effective_target);
+
+  if v_next_cursor > v_current_cursor then
+    update public.conversation_members cm
+       set last_read_sequence = v_next_cursor,
+           updated_at = now()
+     where cm.workspace_id = v_workspace_id
+       and cm.conversation_id = p_conversation_id
+       and cm.participant_id = v_caller_id;
+  end if;
+
+  update public.inbox_items ii
+     set read_at = now()
+    from public.messages m
+   where ii.workspace_id = v_workspace_id
+     and ii.conversation_id = p_conversation_id
+     and ii.recipient_participant_id = v_caller_id
+     and ii.read_at is null
+     and m.workspace_id = ii.workspace_id
+     and m.conversation_id = ii.conversation_id
+     and m.id = ii.message_id
+     and m.sequence <= v_next_cursor;
+
+  get diagnostics v_marked_count = row_count;
+
+  select pg_catalog.count(*)::integer
+    into v_unread_count
+    from public.inbox_items ii
+    join public.messages m
+      on m.workspace_id = ii.workspace_id
+     and m.conversation_id = ii.conversation_id
+     and m.id = ii.message_id
+   where ii.workspace_id = v_workspace_id
+     and ii.conversation_id = p_conversation_id
+     and ii.recipient_participant_id = v_caller_id
+     and ii.read_at is null
+     and m.deleted_at is null;
+
+  select pg_catalog.count(*)::integer
+    into v_unread_mention_count
+    from public.inbox_items ii
+    join public.messages m
+      on m.workspace_id = ii.workspace_id
+     and m.conversation_id = ii.conversation_id
+     and m.id = ii.message_id
+    join public.message_mentions mm
+      on mm.workspace_id = m.workspace_id
+     and mm.conversation_id = m.conversation_id
+     and mm.message_id = m.id
+     and mm.mentioned_participant_id = v_caller_id
+   where ii.workspace_id = v_workspace_id
+     and ii.conversation_id = p_conversation_id
+     and ii.recipient_participant_id = v_caller_id
+     and ii.read_at is null
+     and m.deleted_at is null;
+
+  return query
+    select
+      'ok'::text,
+      v_next_cursor,
+      v_unread_count,
+      v_unread_mention_count,
+      v_marked_count;
+end;
+$$;
+
+create or replace function private.request_approval_in_tx(
+  p_conversation_id uuid, p_required_approver_participant_id uuid, p_action text, p_parameters jsonb,
+  p_parameters_sha256 text, p_reason text, p_consequences text, p_idempotency_key text,
+  p_artefact_version_id uuid default null, p_artefact_sha256 text default null,
+  p_request_id uuid default null, p_handoff_id uuid default null, p_expires_in_seconds integer default null)
+returns table (outcome text, approval_id uuid, status text, expires_at timestamptz, message_id uuid, outbox_id uuid, replayed boolean)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  approver uuid := p_required_approver_participant_id;
+  conv uuid := p_conversation_id;
+  prior public.approvals%rowtype;
+  payload text;
+  ttl integer;
+  ceiling integer;
+  blocked text[];
+  t timestamptz;
+  art uuid;
+  request_expiry timestamptz;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  replayed := false;
+  if not private.lock_governance_principal(approver) or not private.has_scope('approvals:write') then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if p_expires_in_seconds not between 300 and 604800 or p_action is null or p_action !~ '^[a-z][a-z0-9_.:-]{0,63}$'
+     or jsonb_typeof(p_parameters) is distinct from 'object' or octet_length(p_parameters::text) > 32768
+     or p_parameters_sha256 is null or p_parameters_sha256 !~ '^[0-9a-f]{64}$'
+     or char_length(coalesce(p_reason,'')) not between 1 and 2000 or char_length(coalesce(p_consequences,'')) not between 1 and 2000
+     or nullif(p_idempotency_key,'') is null or (p_artefact_version_id is null) <> (p_artefact_sha256 is null)
+     or (p_request_id is not null and p_handoff_id is not null) then
+    outcome := 'invalid_input'; return next; return;
+  end if;
+  perform 1 from public.conversations c where c.workspace_id = w and c.id = conv and c.archived_at is null for no key update;
+  if not found then outcome := 'approval_unavailable'; return next; return; end if;
+  perform 1 from public.conversation_members cm where cm.workspace_id = w and cm.conversation_id = conv
+    and cm.participant_id in (actor,approver) order by cm.participant_id for share;
+  if actor = approver or not private.is_conversation_member(w,conv) or not exists (
+    select 1 from public.participants p join public.conversation_members cm on cm.workspace_id = p.workspace_id and cm.participant_id = p.id
+      where p.workspace_id = w and p.id = approver and p.kind = 'human' and p.revoked_at is null
+        and cm.conversation_id = conv and cm.revoked_at is null) then
+    outcome := 'approval_unavailable'; return next; return;
+  end if;
+  payload := encode(sha256(convert_to(jsonb_build_array(approver,p_action,p_parameters,p_parameters_sha256,p_reason,
+    p_consequences,p_artefact_version_id,p_artefact_sha256,p_request_id,p_handoff_id,p_expires_in_seconds)::text,'UTF8')),'hex');
+  select a.* into prior from public.approvals a where a.workspace_id = w and a.conversation_id = conv
+    and a.requester_participant_id = actor and a.create_idempotency_key = p_idempotency_key;
+  if found then
+    if not private.is_approval_visible_to_principal(w,prior.id) then outcome := 'approval_unavailable'; return next; return; end if;
+    if prior.create_payload_hash <> payload then outcome := 'idempotency_conflict'; return next; return; end if;
+    select m.id into strict message_id from public.messages m where m.workspace_id = w and m.approval_id = prior.id and m.kind = 'approval_request';
+    outcome := 'ok'; approval_id := prior.id; status := prior.status; expires_at := prior.expires_at; replayed := true; return next; return;
+  end if;
+  if p_request_id is not null then
+    select r.expires_at into request_expiry from public.requests r where r.workspace_id = w and r.conversation_id = conv
+      and r.id = p_request_id and r.terminal_at is null and private.has_scope('requests:read')
+      and private.is_request_visible_to_principal(w,conv,r.id) for share;
+    if not found then outcome := 'approval_unavailable'; return next; return; end if;
+  end if;
+  if p_artefact_version_id is not null then
+    select ar.id into art from public.artefacts ar join public.artefact_versions v on v.workspace_id = ar.workspace_id and v.artefact_id = ar.id
+      where ar.workspace_id = w and ar.conversation_id = conv and v.id = p_artefact_version_id and ar.revoked_at is null
+        and ar.restricted_to_participant_id is null
+        and private.has_scope('artefacts:read') and private.is_artefact_visible_to_principal(w,conv,ar.id) for share of ar;
+    if not found then outcome := 'approval_unavailable'; return next; return; end if;
+    perform 1 from public.artefact_versions v where v.workspace_id = w and v.conversation_id = conv and v.id = p_artefact_version_id
+      and v.artefact_id = art and v.revoked_at is null and v.scan_status = 'clean' and v.sha256 = p_artefact_sha256 for share;
+    if not found then outcome := 'approval_unavailable'; return next; return; end if;
+  end if;
+  if p_handoff_id is not null then
+    perform 1 from public.handoffs h where h.workspace_id = w and h.conversation_id = conv and h.id = p_handoff_id
+      and h.closed_at is null and private.has_scope('handoffs:read') and private.is_handoff_visible_to_principal(w,conv,h.id) for share;
+    if not found then outcome := 'approval_unavailable'; return next; return; end if;
+  end if;
+  select r.max_approval_ttl_seconds, r.blocked_actions into strict ceiling, blocked from private.resolve_effective_policy(w,conv,actor,
+    private.collect_chain_request_ids(w,conv,null,p_request_id,null)) r;
+  if p_action = any(blocked) then outcome := 'forbidden'; return next; return; end if;
+  ttl := coalesce(p_expires_in_seconds,least(86400,ceiling));
+  if ttl > ceiling then outcome := 'invalid_input'; return next; return; end if;
+  t := clock_timestamp();
+  if request_expiry <= t then outcome := 'approval_unavailable'; return next; return; end if;
+  expires_at := t + make_interval(secs => ttl);
+  insert into public.approvals(workspace_id,conversation_id,requester_participant_id,required_approver_participant_id,action,
+    parameters,parameters_sha256,artefact_version_id,artefact_sha256,request_id,handoff_id,reason,consequences,expires_at,
+    create_idempotency_key,create_payload_hash,created_at,updated_at)
+  values(w,conv,actor,approver,p_action,p_parameters,p_parameters_sha256,p_artefact_version_id,p_artefact_sha256,
+    p_request_id,p_handoff_id,p_reason,p_consequences,expires_at,p_idempotency_key,payload,t,t) returning id into approval_id;
+  select m.message_id,m.outbox_id into strict message_id,outbox_id from private.append_message_core_with_refs_in_tx(
+    conv,actor,gen_random_uuid(),'approval-request:' || approval_id,payload,
+    jsonb_build_array(jsonb_build_object('type','text','text',p_reason)),
+    'approval_request',null,null,approval_id,null,null,false,array[approver],null,'{}',approval_id,p_request_id) m;
+  outcome := 'ok'; status := 'pending'; return next;
+end $$;
+
+create or replace function private.cancel_approval_in_tx(p_approval_id uuid)
+returns table (outcome text, reason text)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  a public.approvals%rowtype;
+  t timestamptz;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if not private.lock_governance_principal(null) or not private.has_scope('approvals:write') then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  select * into a from public.approvals v where v.workspace_id = w and v.id = p_approval_id for no key update;
+  if not found or not private.is_approval_visible_to_principal(w,a.id) then outcome := 'approval_unavailable'; return next; return; end if;
+  if a.requester_participant_id <> private.current_participant_id() then outcome := 'forbidden'; return next; return; end if;
+  t := clock_timestamp();
+  if a.status not in ('pending','clarification_requested') then
+    outcome := 'approval_stale'; reason := a.status;
+  elsif a.expires_at <= t then
+    update public.approvals set status = 'expired',terminal_at = t,updated_at = t where id = a.id;
+    outcome := 'approval_stale'; reason := 'expired';
+  else
+    update public.approvals set status = 'cancelled',terminal_at = t,updated_at = t where id = a.id;
+    outcome := 'cancelled';
+  end if;
+  return next;
+end $$;
+
+create or replace function private.consume_approval_in_tx(p_approval_id uuid, p_action text, p_parameters_sha256 text,
+  p_artefact_version_id uuid, p_artefact_sha256 text, p_key text)
+returns table (outcome text, reason text)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  a public.approvals%rowtype;
+  t timestamptz;
+  linked_open boolean := true;
+  request_expiry timestamptz;
+  art uuid;
+  clean boolean := true;
+  rules record;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if not private.lock_governance_principal(null) or not private.has_scope('approvals:write') then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  select * into a from public.approvals v where v.workspace_id = w and v.id = p_approval_id for no key update;
+  if not found or not private.is_approval_visible_to_principal(w,a.id) then outcome := 'approval_unavailable'; return next; return; end if;
+  if a.requester_participant_id <> actor then outcome := 'forbidden'; return next; return; end if;
+  perform pg_advisory_xact_lock_shared(9194,hashtext(w::text));
+  if a.request_id is not null then
+    select r.terminal_at is null,r.expires_at into linked_open,request_expiry from public.requests r
+      where r.workspace_id = w and r.id = a.request_id and r.conversation_id = a.conversation_id for share;
+  end if;
+  if a.artefact_version_id is not null then
+    select ar.id into art from public.artefacts ar join public.artefact_versions v on v.workspace_id = ar.workspace_id and v.artefact_id = ar.id
+      where ar.workspace_id = w and ar.conversation_id = a.conversation_id and v.id = a.artefact_version_id
+        and ar.revoked_at is null and (ar.restricted_to_participant_id is null or ar.restricted_to_participant_id = actor) for share of ar;
+    select v.artefact_id = art and v.scan_status = 'clean' and v.sha256 = a.artefact_sha256 and v.revoked_at is null
+      into clean from public.artefact_versions v where v.workspace_id = w and v.conversation_id = a.conversation_id
+        and v.id = a.artefact_version_id for share;
+  end if;
+  if a.handoff_id is not null then
+    select h.closed_at is null into linked_open from public.handoffs h
+      where h.workspace_id = w and h.id = a.handoff_id and h.conversation_id = a.conversation_id for share;
+  end if;
+  t := clock_timestamp();
+  outcome := 'approval_stale';
+  if a.status = 'consumed' then
+    reason := 'consumed';
+  elsif a.status in ('pending','clarification_requested','approved') and a.expires_at <= t then
+    update public.approvals set status = 'expired',terminal_at = t,updated_at = t where id = a.id;
+    reason := 'expired';
+  elsif a.status <> 'approved' then
+    reason := a.status;
+  elsif (a.action,a.parameters_sha256,a.artefact_version_id,a.artefact_sha256)
+    is distinct from (p_action,p_parameters_sha256,p_artefact_version_id,p_artefact_sha256) then
+    reason := 'binding_mismatch';
+  elsif linked_open is not true or request_expiry <= t then
+    reason := 'linked_terminal';
+  elsif clean is not true then
+    reason := 'artefact_stale';
+  elsif nullif(p_key,'') is null then
+    outcome := 'invalid_input';
+  else
+    select r.* into strict rules from public.messages m cross join lateral private.resolve_effective_policy(w,a.conversation_id,actor,
+      private.collect_chain_request_ids(w,a.conversation_id,m.causation_id,a.request_id,m.policy_request_id)) r
+      where m.workspace_id = w and m.approval_id = a.id and m.kind = 'approval_request';
+    if a.action = any(rules.blocked_actions) or rules.max_approval_ttl_seconds < extract(epoch from a.expires_at-a.created_at) then
+      reason := 'policy_stricter';
+    else
+      update public.approvals set status = 'consumed',consumed_at = t,terminal_at = t,updated_at = t,consume_idempotency_key = p_key where id = a.id;
+      outcome := 'consumed';
+    end if;
+  end if;
+  return next;
+end $$;
