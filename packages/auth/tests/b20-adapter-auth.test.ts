@@ -91,6 +91,20 @@ test("[control:b20-adapter-principal] limits sealed authority and separates adap
   } as const;
   const bytes = Buffer.alloc(32, 4);
   const sealed = unwrap(cipher.sealAdapter(bytes, context));
+  const rotating = createSecretCipher({
+    activeKeyId: "k2",
+    keys: new Map([
+      ["k1", Buffer.alloc(32, 1)],
+      ["k2", Buffer.alloc(32, 2)],
+    ]),
+  });
+  const old = unwrap(rotating.sealAdapter(bytes, { ...context, keyId: "k1" }));
+  const fresh = unwrap(rotating.resealAdapter(old, context));
+  expect(fresh.keyId).toBe("k2");
+  expect(unwrap(rotating.openAdapter(fresh, context))).toEqual(bytes);
+  expect(
+    rotating.resealAdapter(old, { ...context, secretId: randomUUID() }).ok,
+  ).toBe(false);
   expect(unwrap(cipher.openAdapter(sealed, context))).toEqual(bytes);
   expect(
     cipher.openAdapter(sealed, { ...context, purpose: "telegram_bot_token" })

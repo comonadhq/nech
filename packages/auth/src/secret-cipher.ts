@@ -94,6 +94,10 @@ export interface SecretCipher {
       readonly keyId?: string;
     },
   ): Result<SecretEnvelope, SecretSealError>;
+  resealAdapter(
+    envelope: SecretEnvelope,
+    context: Omit<AdapterSecretAadContext, "keyId">,
+  ): Result<SecretEnvelope, SecretOpenError | SecretSealError>;
   openAdapter(
     envelope: SecretEnvelope,
     context: Omit<AdapterSecretAadContext, "keyId">,
@@ -390,6 +394,22 @@ export function createSecretCipher(ring: SecretKeyRing): SecretCipher {
     sealAdapter(plaintext, context) {
       const keyId = context.keyId ?? ring.activeKeyId;
       return seal(plaintext, keyId, adapterAad({ ...context, keyId }));
+    },
+    resealAdapter(envelope, context) {
+      const plain = open(
+        envelope,
+        adapterAad({ ...context, keyId: envelope.keyId }),
+      );
+      if (plain.ok === false) return plain;
+      try {
+        return seal(
+          plain.value,
+          ring.activeKeyId,
+          adapterAad({ ...context, keyId: ring.activeKeyId }),
+        );
+      } finally {
+        plain.value.fill(0);
+      }
     },
     openAdapter(envelope, context) {
       return open(envelope, adapterAad({ ...context, keyId: envelope.keyId }));
