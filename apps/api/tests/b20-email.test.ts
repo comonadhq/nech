@@ -150,3 +150,39 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
       await runtime.dispose();
     }
   }));
+
+test("Active unreadable email credentials return 503 and disabled or missing adapters match", () =>
+  fixture(async (f) => {
+    const { app, runtime } = adapterApp(f);
+    try {
+      const { adapterId } = await provision(f, "email", runtime);
+      await f.admin`update private.adapter_credentials set key_id='k1' where adapter_id=${adapterId} and purpose='resend_api_key'`;
+      const post = async (id: string) => {
+        const response = await app.request("/adapters/email/" + id, {
+          method: "POST",
+          body: "{}",
+        });
+        return [
+          response.status,
+          response.headers.get("cache-control"),
+          await response.text(),
+        ];
+      };
+      expect(await post(adapterId)).toEqual([503, "no-store", ""]);
+      const missing = await post(randomUUID());
+      expect(missing).toEqual([
+        404,
+        "no-store",
+        JSON.stringify({
+          error: {
+            code: "ADAPTER_UNAVAILABLE",
+            message: "adapter unavailable",
+          },
+        }),
+      ]);
+      await f.admin`update public.adapters set status='disabled',disabled_at=now() where id=${adapterId}`;
+      expect(await post(adapterId)).toEqual(missing);
+    } finally {
+      await runtime.dispose();
+    }
+  }));

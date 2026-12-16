@@ -49,6 +49,7 @@ export async function openAdapterSecrets(
   const rows = await loadAdapterIntakeConfig(db, adapterId, kind);
   const secrets = new Map<AdapterSecretPurpose, Buffer>();
   let emailReplyDomain: string | null = null;
+  let unreadable = false;
   for (const row of rows) {
     emailReplyDomain = row.emailReplyDomain;
     const workspace = parseWorkspaceId(row.workspaceId);
@@ -60,8 +61,9 @@ export async function openAdapterSecrets(
       secretId: row.secretId,
     });
     if (opened.ok) secrets.set(row.purpose, opened.value);
+    else unreadable = true;
   }
-  return { secrets, emailReplyDomain };
+  return { secrets, emailReplyDomain, unreadable };
 }
 type Decision = "a" | "d" | "c";
 interface AdapterRenderers {

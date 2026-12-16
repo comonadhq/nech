@@ -169,12 +169,9 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
       if (parsed.ok === false || !db || !cipher) return unavailable();
       const id = parsed.value;
       try {
-        const { secrets, emailReplyDomain } = await openAdapterSecrets(
-          db,
-          cipher,
-          id,
-          kind,
-        );
+        const { secrets, emailReplyDomain, unreadable } =
+          await openAdapterSecrets(db, cipher, id, kind);
+        if (unreadable) return c.body(null, 503);
         const key = secrets.get("reply_token_key");
         const token = secrets
           .get(kind === "email" ? "resend_api_key" : "telegram_bot_token")
