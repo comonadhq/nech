@@ -211,6 +211,34 @@ function mapEgressFailure(
     }
   }
 }
+export function renderAdapterApproval(
+  approval: NonNullable<Claim["approval"]>,
+  kind: Claim["kind"],
+) {
+  const heading = [
+    "Action: " + approval.action,
+    "Parameter Hash: " + approval.parameterHash,
+    "Expiry: " + approval.expiresAt,
+    "Consequences: ",
+  ].join("\n");
+  const separator = "\nReason: ";
+  const full = heading + approval.consequences + separator + approval.reason;
+  if (kind === "email" || Array.from(full).length <= 4096) return full;
+  const budget = 4096 - Array.from(heading + separator).length;
+  const consequences = Array.from(approval.consequences),
+    reason = Array.from(approval.reason);
+  const left = Math.min(
+    consequences.length,
+    Math.max(Math.floor(budget / 2), budget - reason.length),
+  );
+  const fit = (points: string[], limit: number) =>
+    points.length <= limit
+      ? points.join("")
+      : points.slice(0, limit - 3).join("") + "...";
+  return (
+    heading + fit(consequences, left) + separator + fit(reason, budget - left)
+  );
+}
 async function deliver(
   options: AdapterWorkerOptions,
   workspaceId: WorkspaceId,
@@ -250,13 +278,7 @@ async function deliver(
   };
   const approval = claim.approval;
   const message = approval
-    ? [
-        "Action: " + approval.action,
-        "Parameter Hash: " + approval.parameterHash,
-        "Expiry: " + approval.expiresAt,
-        "Consequences: " + approval.consequences,
-        "Reason: " + approval.reason,
-      ].join("\n")
+    ? renderAdapterApproval(approval, claim.kind)
     : claim.message;
   let request: ProviderHttpRequest;
   if (claim.kind === "email") {

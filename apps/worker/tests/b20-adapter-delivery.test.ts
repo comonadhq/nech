@@ -20,6 +20,7 @@ import {
 } from "@nech/protocols";
 import {
   adapterProviderResult,
+  renderAdapterApproval,
   createWorkerDb,
   createAdapterDeliveryRuntime,
 } from "@nech/runtime";
@@ -230,11 +231,15 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
           provider_chat_id: kind === "email" ? null : "33",
         });
         const { principal } = await f.joinContact();
-        const approvalJob = async () => {
-          const a = await f.tenant(
-            (tx) => requestApproval(tx, f, randomUUID()),
-            principal,
-          );
+        const approvalJob = async (long = false) => {
+          const a = await f.tenant(async (tx) => {
+            if (!long) return requestApproval(tx, f, randomUUID());
+            const [row] = await tx<
+              { outcome: string; approval_id: string; outbox_id: string }[]
+            >`select outcome,approval_id,outbox_id from private.request_approval_in_tx(${f.conv},${f.owner},'publish','{}',${createHash("sha256").update("{}").digest("hex")},repeat('r',2000),repeat('c',2000),${randomUUID()})`;
+            if (!row) throw Error("Missing long approval");
+            return row;
+          }, principal);
           expect(a.outcome).toBe("ok");
           const actor = must(
             await authorizeWorkerOutbox(
@@ -263,6 +268,28 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
         if (!details) throw Error("Missing approval");
         const body = provider.bodies.at(-1);
 
+        if (kind === "telegram") {
+          const long = await approvalJob(true);
+          provider.reply.body = JSON.stringify({
+            ok: true,
+            result: { message_id: 45 },
+          });
+          expect(await worker.runAdapterDelivery(long.job)).toMatchObject({
+            status: "sent",
+          });
+          const sent: unknown = JSON.parse(provider.bodies.at(-1) ?? "null");
+          if (
+            typeof sent !== "object" ||
+            sent === null ||
+            !("text" in sent) ||
+            typeof sent.text !== "string"
+          )
+            throw Error("Missing Telegram text");
+          expect(Array.from(sent.text)).toHaveLength(4096);
+          expect(sent.text).toMatch(
+            /Consequences: c+\.\.\.\nReason: r+\.\.\.$/,
+          );
+        }
         const expired = await approvalJob();
         await f.admin`update public.approvals set status='expired',terminal_at=now(),updated_at=now() where id=${expired.a.approval_id}`;
         expect(await claimDelivery(f, expired.job.adapterDeliveryId)).toEqual({
@@ -437,4 +464,21 @@ test("Resend concurrent requests preserve HTTP 409 on retry", () => {
     status: 409,
     delay: 15000,
   });
+});
+
+test("Telegram keeps all five approval fields when both descriptions contain 2500 code points", () => {
+  const text = renderAdapterApproval(
+    {
+      action: "publish",
+      parameterHash: "a".repeat(64),
+      expiresAt: "2026-01-01T00:00:00Z",
+      consequences: "🟠".repeat(2500),
+      reason: "r".repeat(2500),
+    },
+    "telegram",
+  );
+  expect(Array.from(text)).toHaveLength(4096);
+  expect(text).toMatch(
+    /^Action: publish\nParameter Hash: a{64}\nExpiry: 2026-01-01T00:00:00Z\nConsequences: 🟠+\.\.\.\nReason: r+\.\.\.$/u,
+  );
 });
