@@ -427,7 +427,7 @@ drop policy if exists channels_select_adapter_writer on public.channels;
 create policy channels_select_adapter_writer on public.channels for select to nech_adapter_writer
   using (workspace_id = private.current_workspace_id());
 
-grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, blocks, kind, request_id, causation_id, thread_root_message_id, deleted_at, approval_id, policy_request_id) on table public.messages to nech_adapter_writer;
+grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, blocks, kind, request_id, causation_id, thread_root_message_id, deleted_at, approval_id, policy_request_id) on table public.messages to nech_adapter_writer;
 drop policy if exists messages_select_adapter_writer on public.messages;
 create policy messages_select_adapter_writer on public.messages for select to nech_adapter_writer
   using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
@@ -1677,6 +1677,36 @@ $$;
 
 grant create on schema private to nech_adapter_writer, nech_delivery_writer;
 
+create or replace function private.has_idempotent_message_in_tx(
+  p_conversation_id uuid,
+  p_idempotency_key text
+)
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select
+    private.current_workspace_id() is not null
+    and private.current_participant_id() is not null
+    and p_conversation_id is not null
+    and p_idempotency_key is not null
+    and pg_catalog.char_length(p_idempotency_key) between 1 and 256
+    and private.is_active_principal()
+    and private.is_conversation_member(private.current_workspace_id(), p_conversation_id)
+    and (private.has_scope('messages:send') or private.has_scope('requests:write'))
+    and exists (
+      select 1
+      from public.messages m
+      where m.workspace_id = private.current_workspace_id()
+        and m.conversation_id = p_conversation_id
+        and m.sender_participant_id = private.current_participant_id()
+        and m.idempotency_key = p_idempotency_key
+        and m.kind = 'message'
+    )
+$$;
+
 alter function private.current_adapter_delivery_id() owner to postgres;
 alter function private.current_auth_mode() owner to postgres;
 alter function private.adapter_binding_is_active(uuid, uuid) owner to nech_adapter_writer;
@@ -1698,6 +1728,7 @@ alter function private.lookup_adapter_delivery_for_worker(uuid, uuid) owner to n
 alter function private.claim_adapter_delivery_in_tx(uuid) owner to nech_adapter_writer;
 alter function private.freeze_adapter_email_payload_in_tx(uuid, bigint, text) owner to nech_adapter_writer;
 alter function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) owner to nech_adapter_writer;
+alter function private.has_idempotent_message_in_tx(uuid, text) owner to nech_adapter_writer;
 alter function private.load_delivery_payload_in_tx(uuid, bigint) owner to nech_delivery_writer;
 
 revoke create on schema private from nech_adapter_writer, nech_delivery_writer;
@@ -1744,6 +1775,8 @@ revoke all on function private.freeze_adapter_email_payload_in_tx(uuid, bigint, 
 grant execute on function private.freeze_adapter_email_payload_in_tx(uuid, bigint, text) to nech_worker;
 revoke all on function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) to nech_worker;
+revoke all on function private.has_idempotent_message_in_tx(uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.has_idempotent_message_in_tx(uuid, text) to nech_tenant;
 revoke all on function private.load_delivery_payload_in_tx(uuid, bigint) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
 grant execute on function private.load_delivery_payload_in_tx(uuid, bigint) to nech_worker;
 
@@ -1753,6 +1786,7 @@ grant execute on function private.current_participant_id() to nech_adapter_write
 grant execute on function private.current_principal_kind() to nech_adapter_writer;
 grant execute on function private.current_outbox_id() to nech_adapter_writer;
 grant execute on function private.is_active_principal() to nech_adapter_writer;
+grant execute on function private.is_conversation_member(uuid, uuid) to nech_adapter_writer;
 grant execute on function private.has_scope(text) to nech_adapter_writer;
 grant execute on function private.is_workspace_admin() to nech_adapter_writer;
 grant execute on function private.collect_chain_request_ids(uuid, uuid, uuid, uuid, uuid) to nech_adapter_writer;

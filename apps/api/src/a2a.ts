@@ -212,10 +212,19 @@ export function mountA2aRoutes(
             message.contextId !== request.conversationId
           )
             return fail("invalidParams");
+          const existingMessage = await runtime.runHasIdempotentMessage(
+            principal,
+            {
+              conversationId: request.conversationId,
+              idempotencyKey,
+            },
+          );
+          if (!existingMessage.ok) return failure(existingMessage.error);
           const hadProvideInput =
             found.value.transitions.some((t) => t.action === "provide_input") ||
             request.transitionCount > found.value.transitions.length;
           if (
+            !existingMessage.value &&
             request.requesterParticipantId === principal.participantId &&
             (request.status === "needs_input" ||
               (hadProvideInput && principal.scopes.includes("requests:write")))

@@ -365,3 +365,130 @@ test("A2A preserves retry information", () =>
       await runtime.dispose();
     }
   }));
+
+test("Retrying an ordinary A2A task message after ask_input replays without resuming the task", () =>
+  fixture(async (f) => {
+    const app = new Hono();
+    const runtime = createProcessRuntime(createRlsProcessLayer(f.db));
+    const lookupStore = createPgCredentialLookupStore(f.db);
+    const jwtVerifier = createTestHumanJwtVerifier();
+    mountA2aRoutes(app, {
+      runtime,
+      lookupStore,
+      jwtVerifier,
+      publicApiOrigin: "https://api.example.org",
+      trustProxy: true,
+    });
+    try {
+      const { principal: assignee, participantId } = await f.joinContact();
+      const post = (body: object) =>
+        app.request("/a2a", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + signHumanTestJwt(f.user),
+            "x-nech-workspace-id": f.ws,
+          },
+          body: JSON.stringify(body),
+        });
+      const rpc = async (method: string, params: object) => {
+        const res = await post({ jsonrpc: "2.0", id: 1, method, params });
+        expect(res.status).toBe(200);
+        const data: unknown = await res.json();
+        if (!isRecord(data)) throw Error("Invalid JSON-RPC payload");
+        return "result" in data ? data.result : data.error;
+      };
+      const send = (message: object) =>
+        rpc("message/send", {
+          message: {
+            kind: "message",
+            role: "user",
+            messageId: randomUUID(),
+            parts: [{ kind: "text", text: "Deploy" }],
+            ...message,
+          },
+        });
+      const created = await send({
+        contextId: f.conv,
+        metadata: { "nech.ai/targetParticipantId": participantId },
+      });
+      if (!isRecord(created) || typeof created.id !== "string")
+        throw Error("Missing created task");
+      const taskId = created.id;
+      must(
+        await runtime.runAcceptRequest(assignee, {
+          requestId: taskId,
+          idempotencyKey: randomUUID(),
+        }),
+      );
+      const ordinary = {
+        taskId,
+        metadata: { "nech.ai/idempotencyKey": randomUUID() },
+        parts: [{ kind: "text", text: "Status ping" }],
+      };
+      expect(await send(ordinary)).toMatchObject({
+        id: taskId,
+        status: { state: "working" },
+      });
+      must(
+        await runtime.runAskRequestInput(assignee, {
+          requestId: taskId,
+          idempotencyKey: randomUUID(),
+          question: "Which environment?",
+        }),
+      );
+      const counts = async () => {
+        const [msg] =
+          await f.admin`select count(*)::int n from public.messages where conversation_id=${f.conv} and correlation_id=(select correlation_id from public.requests where id=${taskId})`;
+        const [outbox] =
+          await f.admin`select count(*)::int n from public.outbox_events where conversation_id=${f.conv}`;
+        const [req] =
+          await f.admin`select status from public.requests where id=${taskId}`;
+        return {
+          messages: Number(msg?.n ?? 0),
+          outbox: Number(outbox?.n ?? 0),
+          status: String(req?.status ?? ""),
+        };
+      };
+      const beforeRetry = await counts();
+      expect(beforeRetry.status).toBe("needs_input");
+      expect(
+        await runtime.runHasIdempotentMessage(assignee, {
+          conversationId: f.conv,
+          idempotencyKey: ordinary.metadata["nech.ai/idempotencyKey"],
+        }),
+      ).toEqual({ ok: true, value: false });
+      expect(
+        await runtime.runHasIdempotentMessage(f.human, {
+          conversationId: f.conv,
+          idempotencyKey: ordinary.metadata["nech.ai/idempotencyKey"],
+        }),
+      ).toEqual({ ok: true, value: true });
+      expect(await send(ordinary)).toMatchObject({
+        id: taskId,
+        status: { state: "input-required" },
+      });
+      expect(await counts()).toEqual(beforeRetry);
+      expect(
+        await send({
+          ...ordinary,
+          parts: [{ kind: "text", text: "Different retry text" }],
+        }),
+      ).toMatchObject({ code: -32602 });
+      expect(await counts()).toEqual(beforeRetry);
+      expect(
+        await send({
+          taskId,
+          metadata: { "nech.ai/idempotencyKey": randomUUID() },
+          parts: [{ kind: "text", text: "Production" }],
+        }),
+      ).toMatchObject({
+        id: taskId,
+        status: { state: "working" },
+      });
+      const afterAnswer = await counts();
+      expect(afterAnswer.status).toBe("accepted");
+      expect(afterAnswer.messages).toBe(beforeRetry.messages + 1);
+    } finally {
+      await runtime.dispose();
+    }
+  }));

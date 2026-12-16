@@ -1398,6 +1398,14 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<string | null, RequestOperationFailure>>;
+  readonly runHasIdempotentMessage: (
+    principal: ParticipantPrincipal,
+    input: {
+      readonly conversationId: string;
+      readonly idempotencyKey: string;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<Result<boolean, Unauthenticated | StorageUnavailable>>;
   readonly runAcceptRequest: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3362,6 +3370,43 @@ export function createProcessRuntime(
         options,
       );
     },
+
+    runHasIdempotentMessage: (principal, input, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const { db } = yield* AdapterStore;
+          if (db === undefined) return false;
+          const result = yield* Effect.tryPromise({
+            try: () =>
+              store.withRlsTransaction<boolean, StorageUnavailable>(
+                db,
+                principal,
+                async (tx) => ({
+                  ok: true,
+                  value: await store.hasIdempotentMessageInTx(
+                    tx,
+                    input.conversationId,
+                    input.idempotencyKey,
+                  ),
+                }),
+              ),
+            catch: () =>
+              new StorageUnavailable({
+                reason: "message replay lookup failed",
+              }),
+          });
+          if (result.ok === false)
+            return yield* Effect.fail(
+              new StorageUnavailable({
+                reason: "message replay lookup failed",
+              }),
+            );
+          return result.value;
+        }),
+        "message replay lookup failed",
+        options,
+      ),
 
     runAcceptRequest: (principal, rawInput, options) =>
       runRequestTransition(

@@ -533,3 +533,13 @@ export async function completeAdapterDeliveryInTx(
     status: row?.status === null ? null : text(row?.status),
   };
 }
+export async function hasIdempotentMessageInTx(
+  tx: RlsTx,
+  conversationId: string,
+  idempotencyKey: string,
+): Promise<boolean> {
+  const [row] = await tx.execute(
+    sql`select private.has_idempotent_message_in_tx(${conversationId}, ${idempotencyKey}) as found`,
+  );
+  return row?.found === true;
+}
