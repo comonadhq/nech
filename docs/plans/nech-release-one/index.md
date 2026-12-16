@@ -9,7 +9,7 @@ checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
 reviewed: 2026-12-16
-terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card]
+terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket]
 ---
 
 # Nech Release 1 delivers provider-independent communication for humans and AI assistants
@@ -95,6 +95,13 @@ Done when. The Release 1 acceptance suite passes against staging with zero cross
 | D54 | | Graduated to ADR 0020 D5 | | | | |
 | D55 | | Graduated to ADR 0020 D6 | | | | |
 | D56 | | Graduated to ADR 0020 D2 | | | | |
+| D57 | | Graduated to ADR 0021 D1 | | | | |
+| D58 | | Graduated to ADR 0021 D2 | | | | |
+| D59 | | Graduated to ADR 0021 D3 | | | | |
+| D60 | | Graduated to ADR 0021 D4 | | | | |
+| D61 | | Graduated to ADR 0021 D5 | | | | |
+| D62 | | Graduated to ADR 0021 D6 | | | | |
+| D63 | | Graduated to ADR 0021 D7 | | | | |
 
 ## Milestones
 
@@ -136,8 +143,8 @@ Proof. `bun run check && bun run test:rls && bun run test:e2e:ui`
 Depends on. M6.
 Blocks.
 - B19 Policies, restrictive inheritance, loop limits, Held Wakes, bound human Approvals, worker sweeps, and `R4` proof. Lane. b. Brief. done.
-- B20 A2A, email, and Telegram adapters with adapter authentication and `R4` proof. Lane. c. Depends on. B19. Brief. B20.md.
-- B21 M7 web UI, CLI governance commands, and M7 acceptance. Lane. d. Depends on. B19, B20. Brief. stub.
+- B20 A2A, email, and Telegram adapters with adapter authentication and `R4` proof. Lane. c. Depends on. B19. Brief. done.
+- B21 M7 web UI, CLI governance commands, and M7 acceptance. Lane. d. Depends on. B19, B20. Brief. B21.md.
 
 ### M8 Production hardening, billing, monitoring, and staging release gates pass
 

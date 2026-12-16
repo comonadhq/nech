@@ -128,7 +128,12 @@
       "Svix",
       "JSON-RPC",
       "DMARC",
-      "RFC 5321"
+      "RFC 5321",
+      "Approval Card",
+      "Effective Policy",
+      "Stream Ticket",
+      "WCAG",
+      "UTC"
     ],
     "headerFields": ["docs/adr/*.md"]
   },
