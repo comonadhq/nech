@@ -194,6 +194,38 @@ test("[control:b20-adapter-doors] JWT owners manage adapters and linked humans c
           settings,
         });
         if (typeof adapterId !== "string") throw Error("adapter missing");
+        if (!trpc) {
+          const set = {
+            adapterId,
+            kind: "email",
+            expectedVersion: 1,
+            settings,
+          };
+          const probes: [string, object][] = [
+            ...["a\0b", "\ud800"].map((displayName): [string, object] => [
+              "adapters",
+              { ...set, settings: { ...settings, displayName } },
+            ]),
+            ["adapters", { ...set, expectedVersion: 2147483648 }],
+            [
+              "adapters/" + adapterId + "/credentials",
+              { purpose: "reply_token_key", secret: "abc" },
+            ],
+            [
+              "me/adapters/" + adapterId + "/email-binding",
+              { email: "ada\0@example.org" },
+            ],
+          ];
+          const outcomes = [];
+          for (const [path, body] of probes) {
+            const res = await request("/v1/" + path, body);
+            outcomes.push([
+              res.status,
+              (await res.text()).includes("INVALID_INPUT"),
+            ]);
+          }
+          expect(outcomes).toEqual(probes.map(() => [400, true]));
+        }
         expect((await call("list", "adapters")).adapters).toBeArray();
         await call(
           "setCredential",

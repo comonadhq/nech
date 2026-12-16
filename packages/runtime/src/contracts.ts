@@ -1084,18 +1084,32 @@ export const listAdaptersContract = createContractBridge(
   Schema.Struct({ adapters: Schema.Array(adapterSummary) }),
   { input: "ListAdaptersInput", output: "ListAdaptersResponse" },
 );
+const adapterText = Schema.String.check(
+  Schema.makeFilter(
+    (value: string) =>
+      value.includes("\0") === false &&
+      /[\uD800-\uDFFF]/u.test(value) === false,
+  ),
+);
+const adapterEmail = adapterText.check(
+  Schema.isMaxLength(254),
+  Schema.isPattern(/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/u),
+);
 export const setAdapterContract = createContractBridge(
   "adapters.set",
   Schema.Struct({
     adapterId: Schema.NullOr(UuidStringSchema),
     kind: Schema.Literals(["email", "telegram"]),
-    expectedVersion: Schema.Int,
+    expectedVersion: Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(0),
+      Schema.isLessThanOrEqualTo(2147483647),
+    ),
     settings: Schema.Struct({
-      displayName: Schema.String,
+      displayName: adapterText,
       status: Schema.optionalKey(Schema.Literals(["active", "disabled"])),
-      emailFrom: Schema.optionalKey(Schema.String),
-      emailReplyDomain: Schema.optionalKey(Schema.String),
-      telegramBotUsername: Schema.optionalKey(Schema.String),
+      emailFrom: Schema.optionalKey(adapterEmail),
+      emailReplyDomain: Schema.optionalKey(adapterText),
+      telegramBotUsername: Schema.optionalKey(adapterText),
     }),
   }),
   Schema.Struct({ adapterId: UuidStringSchema, version: Schema.Int }),
@@ -1112,9 +1126,11 @@ export const setAdapterCredentialContract = createContractBridge(
       "telegram_secret_token",
       "reply_token_key",
     ]),
-    secret: Schema.String.check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(4096),
+    secret: adapterText.check(
+      Schema.makeFilter((value: string) => {
+        const bytes = Buffer.byteLength(value, "utf8");
+        return bytes >= 16 && bytes <= 512;
+      }),
     ),
   }),
   Schema.Struct({ outcome: Schema.String }),
@@ -1149,7 +1165,7 @@ export const listMyAdapterBindingsContract = createContractBridge(
 );
 export const bindMyEmailAdapterContract = createContractBridge(
   "adapters.bindEmail",
-  Schema.Struct({ adapterId: UuidStringSchema, email: Schema.String }),
+  Schema.Struct({ adapterId: UuidStringSchema, email: adapterEmail }),
   Schema.Struct({ bindingId: UuidStringSchema }),
   { input: "BindMyEmailAdapterInput", output: "BindMyEmailAdapterResponse" },
 );
