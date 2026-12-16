@@ -63,8 +63,14 @@ function boundedEventId(eventId: string) {
     ? "sha256:" + createHash("sha256").update(eventId).digest("hex")
     : eventId;
 }
-type IntakeResult = "applied" | "rejected" | "retryable";
+type IntakeResult = "replayed" | "applied" | "rejected" | "retryable";
 function commandFailure(error: { readonly _tag: string }): IntakeResult {
+  if (
+    error._tag === "IdempotencyConflict" &&
+    "replayed" in error &&
+    error.replayed === true
+  )
+    return "replayed";
   return error._tag === "AuthUnavailable" || error._tag === "StorageUnavailable"
     ? "retryable"
     : "rejected";
@@ -108,7 +114,8 @@ async function applyCommand(
       },
       options,
     );
-    return result.ok ? "applied" : commandFailure(result.error);
+    if (!result.ok) return commandFailure(result.error);
+    return result.value.replayed ? "replayed" : "applied";
   }
   if (!command.text) return "rejected";
   const result = await deps.runtime.runPostMessage(
@@ -333,7 +340,9 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
                   command.callbackQueryId,
                   ok === "applied"
                     ? "Decision recorded"
-                    : "Decision unavailable",
+                    : ok === "replayed"
+                      ? "Decision already recorded"
+                      : "Decision unavailable",
                 ),
               },
               config,

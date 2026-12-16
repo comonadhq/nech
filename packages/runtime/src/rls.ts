@@ -3592,7 +3592,9 @@ function mapApprovalFailure(error: ApprovalDbFailure): ApprovalFailure {
     case "InvalidInput":
       return new InvalidInput({ reason, issues: [reason] });
     case "IdempotencyConflict":
-      return new IdempotencyConflict({ reason });
+      return new IdempotencyConflict(
+        "replayed" in error ? { reason, replayed: error.replayed } : { reason },
+      );
     case "InvalidTransition":
       return new InvalidTransition({ reason });
     default: {

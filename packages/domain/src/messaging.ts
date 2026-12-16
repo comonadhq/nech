@@ -743,6 +743,7 @@ export class IdempotencyConflict extends Data.TaggedError(
   "IdempotencyConflict",
 )<{
   readonly reason: string;
+  readonly replayed?: true;
 }> {}
 
 export class Conflict extends Data.TaggedError("Conflict")<{

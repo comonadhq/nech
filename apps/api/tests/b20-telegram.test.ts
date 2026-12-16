@@ -99,12 +99,16 @@ test("[control:b20-link-code] only a live single-use code links private replies 
       expect(provider.bodies.at(-1)).toContain("Decision unavailable");
       expect(await send(callback(34, mac))).toBe(200);
       expect(await status()).toBe("pending");
-      expect(await send(callback(33, mac))).toBe(200);
+      const valid = { ...callback(33, mac), update_id: seq };
+      expect(await send(valid)).toBe(200);
       expect(await status()).toBe("approved");
       expect(
         provider.requests.at(-1)?.path.endsWith("/answerCallbackQuery"),
       ).toBe(true);
       expect(provider.bodies.at(-1)).toContain("Decision recorded");
+      expect(await send(valid)).toBe(200);
+      expect(provider.bodies.at(-1)).toContain("Decision already recorded");
+      expect(await status()).toBe("approved");
       must(
         await runtime.runRevokeAdapterBinding(f.human, { bindingId: binding }),
       );
