@@ -142,6 +142,7 @@ import {
 } from "@nech/domain";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
 import {
+  encodeDeliveryBody,
   buildDeliveryWebhookBody,
   buildPointerWakeWebhookBody,
   makeOutboundWebhookSender,
@@ -392,7 +393,11 @@ export function makeWorkerUnitOfWorkService(
                       destinationUrl: loaded.record.destinationUrl,
                       targetActive: loaded.record.targetActive,
                       envelopes: loaded.record.envelopes,
-                      rawBody,
+                      rawBody: encodeDeliveryBody(
+                        loaded.record.transport,
+                        loaded.record,
+                        rawBody,
+                      ),
                     },
                   };
                 }

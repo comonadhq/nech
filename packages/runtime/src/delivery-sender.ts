@@ -8,9 +8,11 @@ import {
   assembleConversationMessages,
   type PointerDeliveryPayloadRecord,
   type DeliveryPayloadRecord,
+  type ConnectionTransport,
   type OutboundSignEnvelopeRecord,
 } from "@nech/db";
 import {
+  buildOutboundA2aEnvelope,
   MessageAppendedWebhookSchema,
   encodePointerBody,
   toPointerDeliveryRecord,
@@ -328,4 +330,18 @@ export function makeOutboundWebhookSender(
   return {
     send: (request) => sendSignedWebhook(deps, request),
   };
+}
+
+export function encodeDeliveryBody(
+  transport: ConnectionTransport,
+  record: Pick<DeliveryPayloadRecord, "deliveryId" | "conversationId">,
+  frozenBody: string,
+): string {
+  return transport === "a2a"
+    ? buildOutboundA2aEnvelope(
+        record.deliveryId,
+        record.conversationId,
+        frozenBody,
+      )
+    : frozenBody;
 }
