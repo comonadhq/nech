@@ -24,7 +24,7 @@ import {
 } from "../../../packages/db/tests/b17-schema-counts.test";
 import { expect, test } from "bun:test";
 import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
-async function receiver(code?: number) {
+async function receiver(code?: number, reply?: object) {
   const dir = mkdtempSync(join(tmpdir(), "nech-b20-tls-"));
   const keyPath = join(dir, "key.pem");
   const certPath = join(dir, "cert.pem");
@@ -71,7 +71,8 @@ async function receiver(code?: number) {
         JSON.stringify({
           jsonrpc: "2.0",
           id: JSON.parse(Buffer.concat(chunks).toString()).id,
-          ...(code ? { error: { code, message: "bad" } } : { result: {} }),
+          ...(reply ??
+            (code ? { error: { code, message: "bad" } } : { result: {} })),
         }),
       );
     });
@@ -90,7 +91,12 @@ async function receiver(code?: number) {
   };
 }
 
-async function verify(f: Fixture, transport: "a2a" | "webhook", code?: number) {
+async function verify(
+  f: Fixture,
+  transport: "a2a" | "webhook",
+  code?: number,
+  reply?: object,
+) {
   const cipher = createSecretCipher({
     activeKeyId: "worker",
     keys: new Map([["worker", randomBytes(32)]]),
@@ -121,7 +127,7 @@ async function verify(f: Fixture, transport: "a2a" | "webhook", code?: number) {
   }
   await f.enableAllMessages();
   const posted = await f.post();
-  const sink = await receiver(code);
+  const sink = await receiver(code, reply);
   const worker = createRlsDb({ connectionString: WORKER_RUNTIME_URL });
   const expected: string[] = [];
   let now = Date.now();
@@ -177,6 +183,8 @@ async function verify(f: Fixture, transport: "a2a" | "webhook", code?: number) {
       }),
   });
   try {
+    const failed =
+      code !== undefined || (transport === "webhook" && reply !== undefined);
     expect(
       must(
         await delivery.runDeliveryJob({
@@ -184,8 +192,9 @@ async function verify(f: Fixture, transport: "a2a" | "webhook", code?: number) {
           outboxId: posted.outbox,
         }),
       ),
-    ).toMatchObject({ sent: code ? 0 : 2, attempted: 2 });
-    const status = code === -32603 ? "pending" : code ? "dead_letter" : "sent";
+    ).toMatchObject({ sent: failed ? 0 : 2, attempted: 2 });
+    const status =
+      code === -32603 ? "pending" : failed ? "dead_letter" : "sent";
     expect([
       ...(await f.admin`select status from public.deliveries where outbox_id=${posted.outbox}`),
     ]).toEqual([{ status }, { status }]);
@@ -204,6 +213,19 @@ test("[control:b20-frozen-bodies] webhook bytes match the frozen full and pointe
 for (const code of [-32603, -32602])
   test("A2A response " + code, () => fixture((f) => verify(f, "a2a", code)));
 
+for (const size of [75000, 1048577]) {
+  test("A2A accepts a result with " + size + " bytes", () =>
+    fixture((f) =>
+      verify(f, "a2a", undefined, { result: { text: "x".repeat(size) } }),
+    ),
+  );
+}
+test("A2A accepts a null error", () =>
+  fixture((f) => verify(f, "a2a", undefined, { result: {}, error: null })));
+test("Webhooks keep the 64 KiB response limit", () =>
+  fixture((f) =>
+    verify(f, "webhook", undefined, { result: "x".repeat(65537) }),
+  ));
 test("A deleted message permits regular outbox expansion", () =>
   fixture(async (f) => {
     const posted = await f.post();

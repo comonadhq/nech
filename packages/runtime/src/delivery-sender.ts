@@ -24,6 +24,7 @@ import {
 import { Effect, Schema } from "effect";
 import {
   DEFAULT_DNS_TIMEOUT_MS,
+  DEFAULT_MAX_EGRESS_RESPONSE_BYTES,
   DEFAULT_EGRESS_SOCKET_TIMEOUT_MS,
   DEFAULT_EGRESS_TOTAL_TIMEOUT_MS,
   deliverToStoredDestination,
@@ -181,7 +182,7 @@ function a2aStatus({ status, body }: PinnedHttpResponse) {
     return 422;
   }
   if (typeof value !== "object" || value === null) return 422;
-  if ("error" in value) {
+  if ("error" in value && value.error !== null && value.error !== undefined) {
     const error = value.error;
     return typeof error === "object" &&
       error !== null &&
@@ -334,14 +335,33 @@ export function sendSignedWebhook(
     return transport(
       request.destinationUrl,
       httpRequest,
-      effectiveEgressOptions,
+      request.transport === "a2a"
+        ? {
+            ...effectiveEgressOptions,
+            maxResponseBytes: Math.max(
+              effectiveEgressOptions?.maxResponseBytes ??
+                DEFAULT_MAX_EGRESS_RESPONSE_BYTES,
+              1048576,
+            ),
+          }
+        : effectiveEgressOptions,
     ).pipe(
       Effect.map((response): DeliveryAttemptOutcome => ({
         _tag: "HttpResponse",
         status:
           request.transport === "a2a" ? a2aStatus(response) : response.status,
       })),
-      Effect.catch((error) => Effect.succeed(mapEgressFailureToOutcome(error))),
+      Effect.catch((error) =>
+        Effect.succeed<DeliveryAttemptOutcome>(
+          request.transport === "a2a" &&
+            error._tag === "ResponseBodyTooLarge" &&
+            error.status !== undefined &&
+            error.status >= 200 &&
+            error.status < 300
+            ? { _tag: "HttpResponse", status: error.status }
+            : mapEgressFailureToOutcome(error),
+        ),
+      ),
     );
   });
 }

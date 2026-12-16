@@ -94,6 +94,7 @@ export class ResponseBodyTooLarge extends Data.TaggedError(
   "ResponseBodyTooLarge",
 )<{
   readonly maxBytes: number;
+  readonly status?: number | undefined;
 }> {}
 
 export class EgressTimeout extends Data.TaggedError("EgressTimeout")<{
@@ -409,7 +410,10 @@ export function sendPinned(
               req?.destroy();
               finish(
                 Effect.fail(
-                  new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                  new ResponseBodyTooLarge({
+                    maxBytes: maxResponseBytes,
+                    status,
+                  }),
                 ),
               );
               return;
@@ -428,7 +432,10 @@ export function sendPinned(
               req?.destroy();
               finish(
                 Effect.fail(
-                  new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                  new ResponseBodyTooLarge({
+                    maxBytes: maxResponseBytes,
+                    status,
+                  }),
                 ),
               );
               return;
@@ -959,7 +966,10 @@ export function sendConfiguredStorageRequest(
             req?.destroy();
             finish(
               Effect.fail(
-                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                new ResponseBodyTooLarge({
+                  maxBytes: maxResponseBytes,
+                  status,
+                }),
               ),
             );
             return;
@@ -978,7 +988,10 @@ export function sendConfiguredStorageRequest(
             req?.destroy();
             finish(
               Effect.fail(
-                new ResponseBodyTooLarge({ maxBytes: maxResponseBytes }),
+                new ResponseBodyTooLarge({
+                  maxBytes: maxResponseBytes,
+                  status,
+                }),
               ),
             );
             return;
