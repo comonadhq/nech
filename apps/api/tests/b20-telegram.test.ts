@@ -50,7 +50,7 @@ test("[control:b20-link-code] only a live single-use code links private replies 
       await f.admin`update private.adapter_link_codes set created_at=now()-interval '11 minutes',expires_at=now()-interval '1 minute' where adapter_id=${adapterId}`;
       expect(await send(message("/start " + expired))).toBe(200);
       const start = message("/start " + (await code()));
-      expect(await send(start, "invalid")).toBe(401);
+      expect(await send(start, "invalid")).toBe(404);
       const bindings = async () =>
         must(await runtime.runListMyAdapterBindings(f.human, {})).bindings;
       expect(await bindings()).toHaveLength(0);
@@ -88,6 +88,7 @@ test("[control:b20-link-code] only a live single-use code links private replies 
           await f.admin`select status from public.approvals where id=${approval.approval_id}`
         )[0]?.status;
       expect(await send(callback(33, Buffer.alloc(10)))).toBe(200);
+      expect(provider.bodies.at(-1)).toContain("Decision unavailable");
       expect(await send(callback(34, mac))).toBe(200);
       expect(await status()).toBe("pending");
       expect(await send(callback(33, mac))).toBe(200);

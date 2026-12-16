@@ -187,7 +187,7 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
           secret,
           now,
         );
-        if (verified.ok === false) return c.body(null, 401);
+        if (verified.ok === false) return unavailable();
         const event = json(raw);
         if (
           !isRecord(event) ||
@@ -246,7 +246,7 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
           secret,
         )
       )
-        return c.body(null, 401);
+        return unavailable();
       const update = parseTelegramUpdate(json(raw));
       if (update.ok === false || update.value.kind === "ignore") return done();
       const source = update.value;
@@ -270,24 +270,32 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
           );
           break;
         case "callback": {
-          const callback = parseCallbackData(command.data);
-          if (callback.ok === false || !callbackMatches(key, callback.value))
-            break;
-          const target = await lookupAdapterDeliveryByTelegramMessage(
-            db,
-            id,
-            source.chatId,
-            String(source.messageId),
-          );
-          if (!target || target.deliveryId !== callback.value.deliveryId) break;
-          const decision = (
-            { a: "approve", d: "decline", c: "request_clarification" } as const
-          )[callback.value.decision];
-          const ok = await applyCommand(deps, db, id, eventId, sender, target, {
-            kind: "decide",
-            decision,
-            note: "",
-          });
+          const decide = async () => {
+            const callback = parseCallbackData(command.data);
+            if (callback.ok === false || !callbackMatches(key, callback.value))
+              return false;
+            const target = await lookupAdapterDeliveryByTelegramMessage(
+              db,
+              id,
+              source.chatId,
+              String(source.messageId),
+            );
+            if (!target || target.deliveryId !== callback.value.deliveryId)
+              return false;
+            const decision = (
+              {
+                a: "approve",
+                d: "decline",
+                c: "request_clarification",
+              } as const
+            )[callback.value.decision];
+            return await applyCommand(deps, db, id, eventId, sender, target, {
+              kind: "decide",
+              decision,
+              note: "",
+            });
+          };
+          const ok = await decide();
           const answer = await send(
             "https://api.telegram.org",
             {

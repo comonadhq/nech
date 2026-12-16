@@ -411,7 +411,10 @@ export async function runProviderProbes(options?: {
       });
       rawTexts.push(await res.text(), JSON.stringify([...res.headers]));
       adapters[kind] =
-        res.status === (kind === "a2a" ? 401 : 404) &&
+        (kind === "a2a"
+          ? res.status === 401
+          : res.status === 404 &&
+            rawTexts.at(-2)?.includes("ADAPTER_UNAVAILABLE") === true) &&
         res.headers.get("cache-control") === "no-store";
     }
     const preliminaryReport: ProviderProbeReport = {

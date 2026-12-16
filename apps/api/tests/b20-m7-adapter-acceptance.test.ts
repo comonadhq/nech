@@ -58,7 +58,7 @@ test("[control:b20-m7-adapter-acceptance] the same workspace accepts A2A and pro
           "/adapters/" + kind + "/" + adapterId,
           { method: "POST", body: "{}" },
         );
-        expect(intake.status).toBe(401);
+        expect(intake.status).toBe(404);
         const response = await app.request("/v1/adapters", { headers });
         const raw = await response.text();
         expect(raw).toContain(adapterId);

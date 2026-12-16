@@ -357,6 +357,18 @@ export async function limits(f: Fixture, kind: "email" | "telegram") {
     expect(missing.headers.get("cache-control")).toBe("no-store");
     const unknown = await missing.text();
     expect(unknown).toContain("ADAPTER_UNAVAILABLE");
+    const active = await provision(f, kind, runtime);
+    const uniform = async () => {
+      const response = await send(active.adapterId, "{}");
+      expect([
+        response.status,
+        response.headers.get("cache-control"),
+        await response.text(),
+      ]).toEqual([404, "no-store", unknown]);
+    };
+    await uniform();
+    await f.admin`update public.adapters set status='disabled',disabled_at=now() where id=${active.adapterId}`;
+    await uniform();
     for (let i = 2; i < 120; i++)
       expect(await (await send(id, "{}")).text()).toBe(unknown);
     expect((await send(id, "{}")).status).toBe(429);

@@ -64,7 +64,7 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
         expect(response.headers.get("cache-control")).toBe("no-store");
         return response.status;
       };
-      expect(await send(randomUUID(), randomUUID())).toBe(401);
+      expect(await send(randomUUID(), randomUUID())).toBe(404);
       expect(provider.requests).toHaveLength(0);
       provider.reply.status = 500;
       expect(await send()).toBe(503);
