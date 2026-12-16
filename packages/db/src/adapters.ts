@@ -494,7 +494,24 @@ export async function claimAdapterDeliveryInTx(tx: RlsTx, id: string) {
     emailReplyDomain:
       row.email_reply_domain === null ? null : text(row.email_reply_domain),
     envelopes: parseEnvelopes(row.envelopes_json),
+    frozenEmailBody:
+      row.frozen_email_body === null || row.frozen_email_body === undefined
+        ? null
+        : text(row.frozen_email_body),
   } as const;
+}
+export async function freezeAdapterEmailPayloadInTx(
+  tx: RlsTx,
+  id: string,
+  token: number,
+  body: string,
+) {
+  const [row] = await tx.execute(
+    sql`select outcome, frozen_email_body from private.freeze_adapter_email_payload_in_tx(${id},${token},${body})`,
+  );
+  if (row?.outcome !== "ok" || typeof row.frozen_email_body !== "string")
+    return { outcome: text(row?.outcome ?? "stale") } as const;
+  return { outcome: "ok", body: row.frozen_email_body } as const;
 }
 export type AdapterVerdict = { status: number | null } & (
   | { verdict: "sent"; messageId: string; chatId: number | null }

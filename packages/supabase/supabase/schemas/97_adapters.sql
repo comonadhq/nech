@@ -178,6 +178,7 @@ create table if not exists public.adapter_deliveries (
   provider_message_id text,
   provider_chat_id bigint,
   sent_at timestamptz,
+  frozen_email_body text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint adapter_deliveries_workspace_id_id_key unique (workspace_id, id),
@@ -235,6 +236,11 @@ create table if not exists private.adapter_delivery_attempts (
   constraint adapter_delivery_attempts_outcome_check check (outcome in ('sent','retry','dead_letter')),
   constraint adapter_delivery_attempts_http_status_check check (http_status is null or http_status between 100 and 599)
 );
+
+alter table public.adapter_deliveries add column if not exists frozen_email_body text;
+alter table public.adapter_deliveries drop constraint if exists adapter_deliveries_frozen_body_check;
+alter table public.adapter_deliveries add constraint adapter_deliveries_frozen_body_check check (
+  frozen_email_body is null or (status in ('pending','leased') and octet_length(frozen_email_body) between 2 and 524288));
 
 alter table public.adapter_deliveries drop constraint if exists adapter_deliveries_failure_code_check;
 alter table public.adapter_deliveries add constraint adapter_deliveries_failure_code_check check (last_failure_code is null or last_failure_code in (
@@ -320,12 +326,12 @@ create policy adapter_bindings_update_adapter_writer on public.adapter_bindings 
   using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
 
 revoke all on table public.adapter_deliveries from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
-grant select on table public.adapter_deliveries to nech_tenant;
+grant select (id, workspace_id, adapter_id, binding_id, participant_id, conversation_id, message_id, outbox_id, approval_id, purpose, status, attempt, lease_token, lease_expires_at, next_attempt_at, expires_at, last_failure_code, dead_letter_reason, provider_message_id, provider_chat_id, sent_at, created_at, updated_at) on table public.adapter_deliveries to nech_tenant;
 drop policy if exists adapter_deliveries_select_member on public.adapter_deliveries;
 create policy adapter_deliveries_select_member on public.adapter_deliveries for select to nech_tenant
   using (workspace_id = private.current_workspace_id() and private.is_workspace_admin());
 
-grant select on table public.adapter_deliveries to nech_worker;
+grant select (id, workspace_id, adapter_id, binding_id, participant_id, conversation_id, message_id, outbox_id, approval_id, purpose, status, attempt, lease_token, lease_expires_at, next_attempt_at, expires_at, last_failure_code, dead_letter_reason, provider_message_id, provider_chat_id, sent_at, created_at, updated_at) on table public.adapter_deliveries to nech_worker;
 drop policy if exists adapter_deliveries_select_worker on public.adapter_deliveries;
 create policy adapter_deliveries_select_worker on public.adapter_deliveries for select to nech_worker
   using (private.current_principal_kind() = 'worker' and workspace_id = private.current_workspace_id()
@@ -340,7 +346,7 @@ drop policy if exists adapter_deliveries_insert_adapter_writer on public.adapter
 create policy adapter_deliveries_insert_adapter_writer on public.adapter_deliveries for insert to nech_adapter_writer
   with check (workspace_id = private.current_workspace_id());
 
-grant update (status, attempt, lease_token, lease_expires_at, next_attempt_at, last_failure_code, dead_letter_reason, provider_message_id, provider_chat_id, sent_at, updated_at) on table public.adapter_deliveries to nech_adapter_writer;
+grant update (status, attempt, lease_token, lease_expires_at, next_attempt_at, last_failure_code, dead_letter_reason, provider_message_id, provider_chat_id, sent_at, updated_at, frozen_email_body) on table public.adapter_deliveries to nech_adapter_writer;
 drop policy if exists adapter_deliveries_update_adapter_writer on public.adapter_deliveries;
 create policy adapter_deliveries_update_adapter_writer on public.adapter_deliveries for update to nech_adapter_writer
   using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
@@ -1193,7 +1199,7 @@ returns table (outcome text, lease_token bigint, attempt integer, dead_letter_re
   purpose text, email_address text, telegram_chat_id bigint, conversation_id uuid, conversation_kind text, channel_name text,
   message_id uuid, thread_root_message_id uuid, sender_display_name text, message_text text, approval_id uuid,
   approval_action text, approval_reason text, approval_consequences text, approval_parameters_sha256 text, approval_expires_at timestamptz, expires_at timestamptz,
-  email_from text, email_reply_domain text, envelopes_json jsonb)
+  email_from text, email_reply_domain text, envelopes_json jsonb, frozen_email_body text)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   w uuid := private.current_workspace_id();
@@ -1272,7 +1278,7 @@ begin
   v_token := d.lease_token + 1;
   if v_terminal is not null then
     update public.adapter_deliveries ad set status = 'dead_letter', lease_token = v_token, lease_expires_at = null,
-      last_failure_code = v_terminal, dead_letter_reason = v_terminal, updated_at = v_now
+      last_failure_code = v_terminal, dead_letter_reason = v_terminal, frozen_email_body = null, updated_at = v_now
       where ad.workspace_id = w and ad.id = d.id;
     insert into private.adapter_delivery_attempts (workspace_id, adapter_delivery_id, lease_token, outcome, failure_code,
       started_at, finished_at)
@@ -1310,13 +1316,44 @@ begin
       (select string_agg(e->>'text', E'\n' order by o) from jsonb_array_elements(m.blocks) with ordinality as x(e, o)
         where e->>'type' = 'text'),
       d.approval_id, ap.action, ap.reason, ap.consequences, ap.parameters_sha256, ap.expires_at, d.expires_at,
-      v_email_from, v_email_reply_domain, v_envelopes_json
+      v_email_from, v_email_reply_domain, v_envelopes_json, d.frozen_email_body
       from public.messages m
       join public.conversations c on c.workspace_id = m.workspace_id and c.id = m.conversation_id
       left join public.channels ch on ch.workspace_id = c.workspace_id and ch.conversation_id = c.id
       left join public.participants sp on sp.workspace_id = m.workspace_id and sp.id = m.sender_participant_id
       left join public.approvals ap on ap.workspace_id = m.workspace_id and ap.id = d.approval_id
      where m.workspace_id = w and m.conversation_id = d.conversation_id and m.id = d.message_id;
+end $$;
+
+create or replace function private.freeze_adapter_email_payload_in_tx(p_id uuid, p_lease_token bigint, p_body text)
+returns table (outcome text, frozen_email_body text)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  d public.adapter_deliveries%rowtype;
+  v_kind text;
+begin
+  if private.current_principal_kind() is distinct from 'worker' or w is null or p_id is null
+     or p_id is distinct from private.current_adapter_delivery_id()
+     or p_lease_token is null or p_lease_token < 1
+     or p_body is null or octet_length(p_body) not between 2 and 524288 then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  select * into d from public.adapter_deliveries ad where ad.workspace_id = w and ad.id = p_id for update;
+  if not found or d.status <> 'leased' or d.lease_token <> p_lease_token then
+    outcome := 'stale'; return next; return;
+  end if;
+  select a.kind into v_kind from public.adapters a where a.workspace_id = w and a.id = d.adapter_id;
+  if v_kind is distinct from 'email' then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if d.frozen_email_body is null then
+    update public.adapter_deliveries ad
+       set frozen_email_body = p_body, updated_at = clock_timestamp()
+     where ad.workspace_id = w and ad.id = d.id;
+    outcome := 'ok'; frozen_email_body := p_body; return next; return;
+  end if;
+  outcome := 'ok'; frozen_email_body := d.frozen_email_body; return next;
 end $$;
 
 create or replace function private.complete_adapter_delivery_in_tx(p_id uuid, p_lease_token bigint, p_verdict text,
@@ -1376,7 +1413,9 @@ begin
     last_failure_code = v_failure, dead_letter_reason = v_dead,
     provider_message_id = case when v_status = 'sent' then p_provider_message_id end,
     provider_chat_id = case when v_status = 'sent' then p_provider_chat_id end,
-    sent_at = case when v_status = 'sent' then v_now end, updated_at = v_now
+    sent_at = case when v_status = 'sent' then v_now end,
+    frozen_email_body = case when v_status in ('pending','leased') then ad.frozen_email_body end,
+    updated_at = v_now
     where ad.workspace_id = w and ad.id = d.id and ad.lease_token = p_lease_token and ad.status = 'leased';
   insert into private.adapter_delivery_attempts (workspace_id, adapter_delivery_id, lease_token, outcome, failure_code,
     http_status, started_at, finished_at)
@@ -1647,6 +1686,7 @@ alter function private.expand_adapter_outbox_in_tx(uuid) owner to nech_adapter_w
 alter function private.list_due_adapter_deliveries_for_worker(timestamptz, uuid, integer) owner to nech_adapter_writer;
 alter function private.lookup_adapter_delivery_for_worker(uuid, uuid) owner to nech_adapter_writer;
 alter function private.claim_adapter_delivery_in_tx(uuid) owner to nech_adapter_writer;
+alter function private.freeze_adapter_email_payload_in_tx(uuid, bigint, text) owner to nech_adapter_writer;
 alter function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) owner to nech_adapter_writer;
 alter function private.load_delivery_payload_in_tx(uuid, bigint) owner to nech_delivery_writer;
 
@@ -1690,6 +1730,8 @@ revoke all on function private.lookup_adapter_delivery_for_worker(uuid, uuid) fr
 grant execute on function private.lookup_adapter_delivery_for_worker(uuid, uuid) to nech_worker_runtime;
 revoke all on function private.claim_adapter_delivery_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.claim_adapter_delivery_in_tx(uuid) to nech_worker;
+revoke all on function private.freeze_adapter_email_payload_in_tx(uuid, bigint, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.freeze_adapter_email_payload_in_tx(uuid, bigint, text) to nech_worker;
 revoke all on function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) to nech_worker;
 revoke all on function private.load_delivery_payload_in_tx(uuid, bigint) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;

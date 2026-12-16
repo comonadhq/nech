@@ -1,6 +1,6 @@
 begin;
 
-select plan(762);
+select plan(764);
 
 select is(
   (
@@ -7818,6 +7818,8 @@ select is(has_function_privilege('nech_tenant','private.enforce_send_policy(uuid
   'tenants cannot charge a workflow directly');
 select is(has_function_privilege('nech_worker','private.decide_approval_in_tx(uuid,text,text,text)','execute'),false,
   'workers cannot decide approvals');
+select is(has_column_privilege('nech_tenant','public.adapter_deliveries','frozen_email_body','SELECT'),false,
+  'tenants cannot read frozen email payloads on adapter_deliveries');
 
 select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = expected.definer
     and p.proconfig = array['search_path=""']
@@ -7834,6 +7836,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
     ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
+    ('private.freeze_adapter_email_payload_in_tx(uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.list_due_adapter_deliveries_for_worker(timestamptz,uuid,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker_runtime}'::text[]),
     ('private.lookup_adapter_delivery_for_worker(uuid,uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker_runtime}'::text[]),
     ('private.lookup_adapter_intake(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),

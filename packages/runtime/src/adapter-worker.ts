@@ -18,6 +18,7 @@ import {
   claimAdapterDeliveryInTx,
   completeAdapterDeliveryInTx,
   createPgAdapterLookupStore,
+  freezeAdapterEmailPayloadInTx,
   loadAdapterIntakeConfig,
   sweepDueAdapterDeliveriesInTx,
   withRlsTransaction,
@@ -246,7 +247,10 @@ async function deliver(
   workspaceId: WorkspaceId,
   id: string,
   claim: Claim,
-): Promise<AdapterVerdict> {
+  freezeEmail: (
+    body: string,
+  ) => Promise<{ outcome: "ok"; body: string } | { outcome: "stale" }>,
+): Promise<AdapterVerdict | "stale"> {
   const parsedAdapter = parseAdapterId(claim.adapterId);
   if (parsedAdapter.ok === false)
     return { verdict: "terminal", failure: "TARGET_REVOKED", status: null };
@@ -270,9 +274,11 @@ async function deliver(
   }
   const key = secrets.get("reply_token_key");
   const token = secrets.get(requiredTokenPurpose)?.toString();
-  if (unreadable && (key === undefined || !token))
+  const needsReplyKey =
+    claim.kind !== "email" || claim.frozenEmailBody === null;
+  if (unreadable && ((needsReplyKey && key === undefined) || !token))
     return { verdict: "terminal", failure: "SECRET_UNREADABLE", status: null };
-  if (key === undefined || !token)
+  if ((needsReplyKey && key === undefined) || !token)
     return { verdict: "terminal", failure: "MISSING_SECRET", status: null };
   const headers = {
     "Content-Type": "application/json",
@@ -284,14 +290,16 @@ async function deliver(
     : claim.message;
   let request: ProviderHttpRequest;
   if (claim.kind === "email") {
-    if (!claim.emailFrom || !claim.emailReplyDomain || !claim.email)
-      return { verdict: "terminal", failure: "TARGET_REVOKED", status: null };
-
-    request = {
-      method: "POST",
-      path: "/emails",
-      headers: { ...headers, Authorization: "Bearer " + token },
-      body: options.buildResendEmailBody({
+    let body = claim.frozenEmailBody;
+    if (body === null) {
+      if (
+        !claim.emailFrom ||
+        !claim.emailReplyDomain ||
+        !claim.email ||
+        key === undefined
+      )
+        return { verdict: "terminal", failure: "TARGET_REVOKED", status: null };
+      const draftBody = options.buildResendEmailBody({
         from: claim.emailFrom,
         to: claim.email,
         replyTo: options.buildReplyAddress(
@@ -303,10 +311,20 @@ async function deliver(
         text: approval
           ? message + "\nReply with APPROVE, DECLINE or CLARIFY."
           : message,
-      }),
+      });
+      const frozen = await freezeEmail(draftBody);
+      if (frozen.outcome !== "ok") return "stale";
+      body = frozen.body;
+    }
+
+    request = {
+      method: "POST",
+      path: "/emails",
+      headers: { ...headers, Authorization: "Bearer " + token },
+      body,
     };
   } else {
-    if (claim.chatId === null)
+    if (claim.chatId === null || key === undefined)
       return { verdict: "terminal", failure: "TARGET_REVOKED", status: null };
     const button = (d: Decision) =>
       options.buildCallbackData(d, id, options.callbackMac(key, id, d));
@@ -398,7 +416,33 @@ export function createAdapterDeliveryRuntime(
       if (result.ok === false) throw Error("Adapter claim failed");
       const claim = result.value;
       if (claim.kind === "skipped") return claim;
-      const verdict = await deliver(options, workspace.value, id.value, claim);
+      const verdict = await deliver(
+        options,
+        workspace.value,
+        id.value,
+        claim,
+        async (body) => {
+          const frozen = await withRlsTransaction(
+            db,
+            actor.value,
+            async (tx) => ({
+              ok: true,
+              value: await freezeAdapterEmailPayloadInTx(
+                tx,
+                id.value,
+                claim.leaseToken,
+                body,
+              ),
+            }),
+          );
+          if (frozen.ok === false) throw Error("Adapter payload freeze failed");
+          return frozen.value.outcome === "ok" &&
+            typeof frozen.value.body === "string"
+            ? { outcome: "ok", body: frozen.value.body }
+            : { outcome: "stale" };
+        },
+      );
+      if (verdict === "stale") return { outcome: "stale_lease", status: null };
       const completed = await withRlsTransaction(
         db,
         actor.value,

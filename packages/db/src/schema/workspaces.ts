@@ -2494,6 +2494,7 @@ export const adapterDeliveries = pgTable(
     providerMessageId: text("provider_message_id"),
     providerChatId: bigint("provider_chat_id", { mode: "bigint" }),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    frozenEmailBody: text("frozen_email_body"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

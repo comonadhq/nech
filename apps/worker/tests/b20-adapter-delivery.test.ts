@@ -529,3 +529,102 @@ test("Adapter delivery sweep paginates past one hundred due deliveries", () =>
       await db.close();
     }
   }));
+
+test("Email delivery freezes its rendered request before the first attempt so retries stay byte-identical after edits", () =>
+  fixture(async (f) => {
+    const { db, secretCipher, adapterId } = await setup(f, "email");
+    const seen = new Map<string, string>();
+    const payloads: string[] = [];
+    const worker = createAdapterDeliveryRuntime(db, {
+      cipher: secretCipher,
+      buildResendEmailBody,
+      buildSendMessageBody,
+      replyTokenMac,
+      callbackMac,
+      buildReplyAddress,
+      buildCallbackData,
+      enqueue: async () => {},
+      providerSend: async (_origin, request) => {
+        const key = request.headers?.["Idempotency-Key"] ?? "";
+        const body =
+          typeof request.body === "string"
+            ? request.body
+            : (request.body?.toString("utf8") ?? "");
+        payloads.push(body);
+        const prior = seen.get(key);
+        if (prior === undefined) {
+          seen.set(key, body);
+          throw Error("lost response");
+        }
+        if (prior !== body)
+          return {
+            status: 409,
+            headers: {},
+            body: Buffer.from(
+              JSON.stringify({ name: "invalid_idempotent_request" }),
+            ),
+          };
+        return {
+          status: 200,
+          headers: {},
+          body: Buffer.from(JSON.stringify({ id: "em_frozen_1" })),
+        };
+      },
+    });
+    try {
+      const { principal } = await f.joinContact();
+      const message = await f.post(undefined, f.conv, [], principal);
+      const outbox = must(
+        await authorizeWorkerOutbox(
+          createPgCredentialLookupStore(db),
+          f.ws,
+          must(parseOutboxId(message.outbox)),
+        ),
+      );
+      const [id] = must(await expandAdapterOutbox(db, outbox));
+      if (!id) throw Error("Missing email delivery");
+      const job = { workspaceId: f.ws, adapterDeliveryId: id };
+      expect(await worker.runAdapterDelivery(job)).toEqual({
+        outcome: "completed",
+        status: "pending",
+      });
+      expect(
+        (
+          await f.admin<
+            { frozen_email_body: string | null }[]
+          >`select frozen_email_body from public.adapter_deliveries where id=${id}`
+        )[0]?.frozen_email_body,
+      ).toBe(payloads[0]);
+      await expect(
+        f.tenant(
+          (tx) =>
+            tx`select frozen_email_body from public.adapter_deliveries where id=${id}`,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await f.tenant(
+        (tx) =>
+          tx`select outcome from private.edit_message_in_tx(${f.conv},${message.id},'[{"type":"text","text":"Edited body v2"}]',false,null,null)`,
+        principal,
+      );
+      await f.admin`update public.adapters set email_from='updated@example.org',email_reply_domain='updated.example.org' where id=${adapterId}`;
+      await f.admin`update public.adapter_deliveries set next_attempt_at=now() where id=${id}`;
+      expect(await worker.runAdapterDelivery(job)).toEqual({
+        outcome: "completed",
+        status: "sent",
+      });
+      expect(payloads).toHaveLength(2);
+      expect(payloads[1]).toBe(payloads[0]);
+      expect(
+        (
+          await f.admin`select status,provider_message_id,frozen_email_body from public.adapter_deliveries where id=${id}`
+        )[0],
+      ).toEqual({
+        status: "sent",
+        provider_message_id: "em_frozen_1",
+        frozen_email_body: null,
+      });
+    } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
+      await db.close();
+    }
+  }));
