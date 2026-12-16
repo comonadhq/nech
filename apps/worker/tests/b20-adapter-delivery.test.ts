@@ -61,8 +61,13 @@ async function setup(f: Fixture, kind: "email" | "telegram") {
     const { principal } = await f.joinContact();
     await f.enableAllMessages();
     const db = createWorkerDb(WORKER_RUNTIME_URL, 2);
-    const post = async () => {
-      const message = await f.post((await f.post()).id, f.conv, [], principal);
+    const post = async (reply = true) => {
+      const message = await f.post(
+        reply ? (await f.post()).id : undefined,
+        f.conv,
+        [],
+        principal,
+      );
       const actor = must(
         await authorizeWorkerOutbox(
           createPgCredentialLookupStore(db),
@@ -315,14 +320,7 @@ test("Expansion and claim follow adjacent quiet windows and respect a new pause"
       await f.admin`insert into public.policies(workspace_id,scope,participant_id,updated_by_participant_id,quiet_start_minute,quiet_end_minute) values(${f.ws},'workspace',null,${f.owner},${start},${mid}),(${f.ws},'participant',${f.owner},${f.owner},${mid},${end})`;
       const [late] = await (await post()).expand();
       if (!late) throw Error("Missing deferred delivery");
-      const claim = (id: string) =>
-        f.workerDb.begin(async (tx) => {
-          await tx`select set_config('nech.workspace_id',${f.ws},true),set_config('nech.principal_kind','worker',true),set_config('nech.adapter_delivery_id',${id},true)`;
-          await tx`set local role nech_worker`;
-          return (
-            await tx`select outcome,dead_letter_reason from private.claim_adapter_delivery_in_tx(${id})`
-          )[0];
-        });
+      const claim = (id: string) => claimDelivery(f, id);
       const first = await claim(early);
       await f.admin`update public.policies set paused=true where workspace_id=${f.ws} and scope='workspace'`;
       const second = await claim(paused);
@@ -333,6 +331,42 @@ test("Expansion and claim follow adjacent quiet windows and respect a new pause"
         { outcome: "dead_lettered", dead_letter_reason: "TARGET_REVOKED" },
         [1, 2].map(() => ({ status: "pending", attempt: 0, due: minute + 50 })),
       ]);
+    } finally {
+      await db.close();
+    }
+  }));
+
+const claimDelivery = (f: Fixture, id: string) =>
+  f.workerDb.begin(async (tx) => {
+    await tx`select set_config('nech.workspace_id',${f.ws},true),set_config('nech.principal_kind','worker',true),set_config('nech.adapter_delivery_id',${id},true)`;
+    await tx`set local role nech_worker`;
+    return (
+      await tx`select outcome,dead_letter_reason from private.claim_adapter_delivery_in_tx(${id})`
+    )[0];
+  });
+
+test("Adapter expansion and deferred claims follow the effective wake mode", () =>
+  fixture(async (f) => {
+    const { db, post } = await setup(f, "email");
+    try {
+      const mode = (wake: string) =>
+        f.admin`update public.policies set wake_mode=${wake} where workspace_id=${f.ws} and conversation_id=${f.conv}`;
+      await mode("manual");
+      expect(await (await post()).expand()).toEqual([]);
+      await mode("mentions_and_requests");
+      expect(await (await post(false)).expand()).toEqual([]);
+      expect(await (await post()).expand()).toHaveLength(1);
+      await mode("all_messages");
+      const minute = Math.floor(Date.now() / 60000) % 1440;
+      await f.admin`update public.policies set quiet_start_minute=${(minute + 1430) % 1440},quiet_end_minute=${(minute + 30) % 1440} where workspace_id=${f.ws}`;
+      const [id] = await (await post(false)).expand();
+      if (!id) throw Error("Missing deferred channel message");
+      await mode("manual");
+      await f.admin`update public.adapter_deliveries set next_attempt_at=now() where id=${id}`;
+      expect(await claimDelivery(f, id)).toEqual({
+        outcome: "dead_lettered",
+        dead_letter_reason: "TARGET_REVOKED",
+      });
     } finally {
       await db.close();
     }
