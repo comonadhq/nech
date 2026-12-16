@@ -14,6 +14,7 @@ import {
   type HumanWorkspaceMembership,
   type ParticipantPrincipal,
   type Result,
+  verifiedEmailClaims,
   type VerifiedHumanJwtClaims,
   type WorkspaceId,
 } from "@nech/auth";
@@ -146,6 +147,7 @@ export function createJoseJwtVerifier(
           ok: true,
           value: {
             userId: parsedUser.value,
+            ...verifiedEmailClaims(verified.payload),
             expiresAt: new Date(verified.payload.exp * 1000),
           },
         };

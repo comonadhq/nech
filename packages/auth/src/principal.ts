@@ -609,7 +609,20 @@ export interface CredentialLookupStore {
   ): Promise<Result<StreamTicketConsumeRow | undefined, AuthFailure>>;
 }
 
+export function verifiedEmailClaims(
+  payload: Readonly<Record<string, unknown>>,
+) {
+  const metadata = payload.user_metadata;
+  if (
+    typeof payload.email !== "string" ||
+    payload.email_verified === false ||
+    (isRecord(metadata) && metadata.email_verified === false)
+  )
+    return {};
+  return { verifiedEmail: payload.email.trim().toLowerCase() };
+}
 export interface VerifiedHumanJwtClaims {
+  readonly verifiedEmail?: string;
   readonly userId: UserId;
   readonly expiresAt?: Date;
 }
@@ -765,6 +778,7 @@ export function createHs256JwtVerifier(
         ok: true,
         value: {
           userId: parsedUser.value,
+          ...verifiedEmailClaims(payload),
           expiresAt: new Date(payload.exp * 1000),
         },
       };
@@ -894,6 +908,9 @@ export async function authenticateHumanJwt(
       participantId: parsedParticipant.value,
       userId: parsedUser.value,
       scopes: Object.freeze([...PARTICIPANT_SCOPES]),
+      ...(verified.value.verifiedEmail === undefined
+        ? {}
+        : { verifiedEmail: verified.value.verifiedEmail }),
       ...(verified.value.expiresAt !== undefined
         ? { jwtExpiresAt: verified.value.expiresAt }
         : {}),
@@ -2054,6 +2071,7 @@ export async function authorizeWorkerAdapterDelivery(
 }
 
 export interface JwtHumanPrincipal extends HumanPrincipalBase {
+  readonly verifiedEmail?: string;
   readonly authMode: "jwt";
 }
 export interface AdapterHumanPrincipal extends HumanPrincipalBase {

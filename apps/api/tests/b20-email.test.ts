@@ -6,7 +6,7 @@ import {
   signStandardWebhook,
 } from "@nech/protocols";
 import {
-  fixture,
+  emailFixture as fixture,
   must,
 } from "../../../packages/db/tests/b17-schema-counts.test";
 import { requestApproval } from "../../../packages/db/tests/b19-approvals-sql.test";

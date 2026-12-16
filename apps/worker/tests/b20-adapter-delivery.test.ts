@@ -16,7 +16,7 @@ import {
 } from "@nech/protocols";
 import { createWorkerDb, createAdapterDeliveryRuntime } from "@nech/runtime";
 import {
-  fixture,
+  emailFixture as fixture,
   must,
   type Fixture,
 } from "../../../packages/db/tests/b17-schema-counts.test";

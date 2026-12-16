@@ -145,10 +145,12 @@ export function signTestJwt(
 export function signHumanTestJwt(
   userId: string,
   expiresInSeconds: number = 3600,
+  email?: string,
 ): string {
   const nowSec = Math.floor(Date.now() / 1000);
   return signTestJwt({
     sub: userId,
+    email,
     iss: TEST_JWT_ISSUER,
     aud: TEST_JWT_AUDIENCE,
     role: "authenticated",

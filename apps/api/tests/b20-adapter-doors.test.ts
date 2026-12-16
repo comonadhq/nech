@@ -16,7 +16,7 @@ import {
   isRecord,
 } from "@nech/runtime";
 import {
-  fixture,
+  emailFixture as fixture,
   must,
   type Fixture,
 } from "../../../packages/db/tests/b17-schema-counts.test";
@@ -144,7 +144,8 @@ test("[control:b20-adapter-doors] JWT owners manage adapters and linked humans c
       const request = (path: string, body?: object, user = f.user) =>
         app.request(path, {
           headers: {
-            authorization: "Bearer " + signHumanTestJwt(user),
+            authorization:
+              "Bearer " + signHumanTestJwt(user, 3600, "ada@example.org"),
             "X-Nech-Workspace-Id": f.ws,
             "content-type": "application/json",
           },
@@ -434,3 +435,42 @@ export async function limits(f: Fixture, kind: "email" | "telegram") {
     await runtime.dispose();
   }
 }
+
+test("SQL and HTTP require a confirmed account address", () =>
+  fixture(async (f) => {
+    const { app, runtime } = adapterApp(f);
+    try {
+      const { adapterId } = await provision(f, "email", runtime);
+      await f.admin`update auth.users set email_confirmed_at=null where id=${f.user}`;
+      const results = [];
+      for (const email of [
+        "ceo-victim@other-company.test",
+        "ada@example.org",
+      ]) {
+        const sql = await f.tenant(
+          async (tx) =>
+            tx`select outcome from private.bind_adapter_email_in_tx(${adapterId},${email})`,
+        );
+        const response = await app.request(
+          "/v1/me/adapters/" + adapterId + "/email-binding",
+          {
+            method: "POST",
+            headers: {
+              authorization:
+                "Bearer " + signHumanTestJwt(f.user, 3600, "ada@example.org"),
+              "X-Nech-Workspace-Id": f.ws,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ email }),
+          },
+        );
+        results.push([sql[0]?.outcome, response.status]);
+      }
+      expect(results).toEqual([
+        ["forbidden", 403],
+        ["forbidden", 403],
+      ]);
+    } finally {
+      await runtime.dispose();
+    }
+  }));

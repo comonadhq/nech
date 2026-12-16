@@ -7940,7 +7940,10 @@ export async function runDoorParitySuite(
         : !rest.ok &&
           !trpc.ok &&
           rest.code === trpc.code &&
-          rest.code === "ADAPTER_UNAVAILABLE");
+          rest.code ===
+            (name === "adapters.bindEmail"
+              ? "FORBIDDEN"
+              : "ADAPTER_UNAVAILABLE"));
     cases.push({
       name: "b20-" + name,
       matched,

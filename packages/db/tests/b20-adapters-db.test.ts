@@ -5,7 +5,7 @@ import {
   parseAdapterId,
   parseIdempotencyKey,
 } from "@nech/auth";
-import { fixture, must } from "./b17-schema-counts.test";
+import { emailFixture as fixture, must } from "./b17-schema-counts.test";
 import { requestApproval } from "./b19-approvals-sql.test";
 import {
   setAdapter,

@@ -117,7 +117,7 @@ export function hook() {
     authTag: Buffer.alloc(16),
   };
 }
-async function createFixture() {
+async function createFixture(email?: string) {
   const admin = postgres(ADMIN_URL, {
     max: 12,
     prepare: false,
@@ -146,7 +146,7 @@ async function createFixture() {
     await authenticateHumanJwt(
       createTestHumanJwtVerifier(),
       lookup,
-      signHumanTestJwt(user),
+      signHumanTestJwt(user, 3600, email),
       ws,
     ),
   );
@@ -296,11 +296,20 @@ async function createFixture() {
   };
 }
 export type Fixture = Awaited<ReturnType<typeof createFixture>>;
-export async function fixture(fn: (f: Fixture) => Promise<void>) {
-  const f = await createFixture();
+export async function emailFixture(fn: (f: Fixture) => Promise<void>) {
+  return fixture(fn, "ada@example.org");
+}
+export async function fixture(
+  fn: (f: Fixture) => Promise<void>,
+  email?: string,
+) {
+  const f = await createFixture(email);
   try {
+    if (email)
+      await f.admin`insert into auth.users(id,email,email_confirmed_at) values(${f.user},${email},now())`;
     await fn(f);
   } finally {
+    if (email) await f.admin`delete from auth.users where id=${f.user}`;
     await Promise.all([
       f.admin.end(),
       f.runtime.end(),

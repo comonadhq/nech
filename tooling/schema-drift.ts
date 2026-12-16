@@ -2055,12 +2055,32 @@ async function checkLiveDatabase(
         and acl.privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
         and lower(case when acl.grantee = 0 then 'public' else pg_get_userbyid(acl.grantee) end) = any(${auditedRoleList}::text[])`;
 
+    const [accountView] = await client<
+      { required: boolean; secure: boolean; definition: string | null }[]
+    >`
+      select to_regclass('auth.users') is not null as required,
+        c.relkind='v' and c.reloptions @> array['security_barrier=true'] and c.relowner='postgres'::regrole as secure,
+        pg_get_viewdef(c.oid,true) as definition
+      from (select to_regclass('private.confirmed_account_email') as id) v
+      left join pg_class c on c.oid=v.id`;
+    const accountGrant =
+      "private.confirmed_account_email|nech_adapter_writer|select";
+    const accountDefinition =
+      "SELECT lower(btrim(email::text)) AS email FROM auth.users u WHERE id = private.current_user_id() AND deleted_at IS NULL AND email_confirmed_at IS NOT NULL;";
+    const verifiedView =
+      accountView?.required === true &&
+      accountView.secure &&
+      accountView.definition?.trim().replace(/\s+/g, " ") === accountDefinition;
+    if (accountView?.required && !verifiedView)
+      errors.push("Confirmed account email view is missing or has changed");
     const liveTableGrantSet = new Set(
       liveTableGrants.map(
         (grant) =>
           `${grant.table_schema}.${grant.table_name}|${grant.grantee}|${grant.privilege_type.toLowerCase()}`,
       ),
     );
+    if (verifiedView && !liveTableGrantSet.has(accountGrant))
+      errors.push("Missing confirmed account email view grant");
     for (const expectedGrant of expectedGrants.tableGrants) {
       if (!liveTableGrantSet.has(expectedGrant)) {
         const [qualified, role, action] = expectedGrant.split("|");
@@ -2070,7 +2090,10 @@ async function checkLiveDatabase(
       }
     }
     for (const liveGrant of liveTableGrantSet) {
-      if (!expectedGrants.tableGrants.has(liveGrant)) {
+      if (
+        !expectedGrants.tableGrants.has(liveGrant) &&
+        !(verifiedView && liveGrant === accountGrant)
+      ) {
         const [qualified, role, action] = liveGrant.split("|");
         errors.push(
           `unexpected live table grant on ${qualified} for role ${role} action ${action}`,
@@ -2231,6 +2254,7 @@ async function checkLiveDatabase(
     }
 
     for (const actionKey of livePolicyRequiredActions) {
+      if (verifiedView && actionKey === accountGrant) continue;
       if (!livePolicyActions.has(actionKey)) {
         const [qualified, role, action] = actionKey.split("|");
         errors.push(

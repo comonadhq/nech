@@ -155,6 +155,7 @@ export {
   type StreamPrincipal,
   type StreamTicketConsumeRow,
   type UserId,
+  verifiedEmailClaims,
   type VerifiedHumanJwtClaims,
   type WebhookBindingCandidateRow,
   type WebhookBindingLookupStore,

@@ -2239,8 +2239,11 @@ export function createProcessRuntime(
     runBindMyEmailAdapter: adapterOperation(
       bindMyEmailAdapterContract,
       false,
-      (input) => async (tx) =>
-        store.bindMyEmailAdapter(tx, input.adapterId, input.email),
+      (input) => async (tx, actor) =>
+        actor.verifiedEmail !== undefined &&
+        actor.verifiedEmail === input.email.trim().toLowerCase()
+          ? store.bindMyEmailAdapter(tx, input.adapterId, input.email)
+          : { outcome: "forbidden" },
     ),
     runCreateMyAdapterLinkCode: adapterOperation(
       createMyAdapterLinkCodeContract,

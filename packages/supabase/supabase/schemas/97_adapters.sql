@@ -769,12 +769,26 @@ begin
   return 'ok';
 end $$;
 
+do $$ begin
+  if to_regclass('auth.users') is not null then
+    grant usage on schema auth to nech_adapter_writer;
+    grant select (id, email, email_confirmed_at, deleted_at) on table auth.users to nech_adapter_writer;
+    execute 'create or replace view private.confirmed_account_email with (security_barrier = true) as
+      select lower(btrim(u.email)) as email from auth.users u
+      where u.id = private.current_user_id() and u.deleted_at is null and u.email_confirmed_at is not null';
+    revoke all on private.confirmed_account_email from public, anon, authenticated, service_role;
+    grant select on private.confirmed_account_email to nech_adapter_writer;
+  end if;
+end $$;
+grant execute on function private.current_user_id() to nech_adapter_writer;
+
 create or replace function private.bind_adapter_email_in_tx(p_adapter_id uuid, p_email text)
 returns table (outcome text, binding_id uuid)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   w uuid := private.current_workspace_id();
   actor uuid := private.current_participant_id();
+  v_verified boolean;
   v_email text := lower(btrim(p_email));
   prior public.adapter_bindings%rowtype;
   v_now timestamptz := clock_timestamp();
@@ -786,6 +800,11 @@ begin
   if p_adapter_id is null or v_email is null or v_email !~ '^[^@\s<>]{1,64}@[a-z0-9.-]{1,190}$' then
     outcome := 'invalid_input'; return next; return;
   end if;
+  if to_regclass('private.confirmed_account_email') is null then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  execute 'select exists (select 1 from private.confirmed_account_email where email = $1)' into v_verified using v_email;
+  if v_verified is not true then outcome := 'forbidden'; return next; return; end if;
   perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.kind = 'email'
     and a.status = 'active' for share;
   if not found then outcome := 'not_found'; return next; return; end if;

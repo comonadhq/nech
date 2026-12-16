@@ -2,7 +2,7 @@ import { parseAdapterId } from "@nech/auth";
 import { test, expect } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
-  fixture,
+  emailFixture as fixture,
   must,
 } from "../../../packages/db/tests/b17-schema-counts.test";
 import { signHumanTestJwt } from "../../../packages/db/tests/test-env";
@@ -19,7 +19,8 @@ test("[control:b20-m7-adapter-acceptance] the same workspace accepts A2A and pro
     const { app, runtime } = adapterApp(f);
     try {
       const headers = {
-        authorization: "Bearer " + signHumanTestJwt(f.user),
+        authorization:
+          "Bearer " + signHumanTestJwt(f.user, 3600, "ada@example.org"),
         "x-nech-workspace-id": f.ws,
         "content-type": "application/json",
       };
