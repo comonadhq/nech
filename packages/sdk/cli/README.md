@@ -75,3 +75,30 @@ For writes without a key, check the current state before you try again.
 Use `--json` for one response or error. Watch and `messages list --all` print one JSON value per line.
 Exit codes are 0 for success, 1 for internal failure, 2 for invalid input and 3 for denied access.
 Code 4 indicates a missing resource, 5 a conflict, 6 a transport or service failure, and 130 an interrupt.
+
+## Governance and adapters
+
+Use `auth login --token-stdin` with a human session JWT for decisions, policies, and adapter management.
+Log in again when the session expires.
+Each JWT stream connection uses a new ticket in the authorization header.
+
+Supply JSON object files with `--parameters-json`, `--rules-json`, and `--settings-json`.
+Use `--expected-version 0` to create a policy or adapter.
+Supply `--adapter-id` and the current version to change an adapter.
+
+```sh
+nech approvals list
+nech approvals decide "$APPROVAL_ID" --decision approve
+nech policies set --scope channel --conversation-id "$CHANNEL_ID" --rules-json rules.json --expected-version 0
+nech policies effective --conversation "$CHANNEL_ID"
+nech deliveries held
+nech adapters set --kind email --settings-json email.json --expected-version 0
+nech adapters set-credential "$ADAPTER_ID" --purpose reply_token_key --secret-stdin < key.txt
+nech adapters available
+nech adapters mine
+```
+
+Use only one secret source, either `--secret-stdin` or `NECH_ADAPTER_SECRET`.
+Keep the output of `adapters link-code` private.
+Each receipt prints the code and expiration once.
+Only approval requests, decisions, and consumption support replay among these commands.

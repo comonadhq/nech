@@ -32,11 +32,26 @@ import {
 } from "@nech/domain";
 import {
   isRecord,
+  requestApprovalContract,
+  consumeApprovalContract,
+  cancelApprovalContract,
+  decideApprovalContract,
+  setPolicyContract,
+  releaseHeldWakeContract,
+  setAdapterContract,
+  setAdapterCredentialContract,
+  revokeAdapterBindingContract,
+  bindMyEmailAdapterContract,
+  createMyAdapterLinkCodeContract,
+  revokeMyAdapterBindingContract,
   setContactDomainContract,
   setContactWebhookContract,
 } from "@nech/runtime";
 import { runCli } from "../../../packages/sdk/cli/src/cli";
-import { CLI_OPERATIONS } from "../../../packages/sdk/cli/src/operations";
+import {
+  pathFields,
+  CLI_OPERATIONS,
+} from "../../../packages/sdk/cli/src/operations";
 import { parseQueryInput } from "../src/main";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 
@@ -51,6 +66,55 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
   [
     "/v1/contact/webhook",
     (raw) => Effect.runPromise(setContactWebhookContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/approvals",
+    (raw) => Effect.runPromise(requestApprovalContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/approvals/consume",
+    (raw) => Effect.runPromise(consumeApprovalContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/approvals/cancel",
+    (raw) => Effect.runPromise(cancelApprovalContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/approvals/decide",
+    (raw) => Effect.runPromise(decideApprovalContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/policies",
+    (raw) => Effect.runPromise(setPolicyContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/deliveries/release-held",
+    (raw) => Effect.runPromise(releaseHeldWakeContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/adapters",
+    (raw) => Effect.runPromise(setAdapterContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/adapters/{adapterId}/credentials",
+    (raw) => Effect.runPromise(setAdapterCredentialContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/adapter-bindings/{bindingId}/revoke",
+    (raw) => Effect.runPromise(revokeAdapterBindingContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/me/adapters/{adapterId}/email-binding",
+    (raw) => Effect.runPromise(bindMyEmailAdapterContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/me/adapters/{adapterId}/link-code",
+    (raw) =>
+      Effect.runPromise(createMyAdapterLinkCodeContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/me/adapter-bindings/{bindingId}/revoke",
+    (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
   ["/v1/messages", strict(SendMessageInputSchema)],
   ["/v1/requests", strict(CreateRequestInputSchema)],
@@ -104,6 +168,30 @@ function write(args: string) {
   return args + " --idempotency-key cli-test-key";
 }
 const cases = [
+  write(
+    `approvals request ${conversation} --required-approver-participant-id ${second} --action publish --parameters-json FILE --reason review --consequences public`,
+  ),
+  `approvals get ${id}`,
+  "approvals list",
+  write(`approvals consume ${id} --action publish --parameters-json FILE`),
+  `approvals cancel ${id}`,
+  write(`approvals decide ${id} --decision approve`),
+  "policies list",
+  "policies set --scope workspace --rules-json RULES --expected-version 0",
+  `policies effective ${conversation}`,
+  "deliveries held",
+  `deliveries release-held --connection-id ${second} ${conversation}`,
+  "adapters list",
+  "adapters available",
+  "adapters set --kind telegram --expected-version 0 --settings-json SETTINGS",
+  `adapters set-credential ${id} --purpose reply_token_key --secret-stdin`,
+  `adapters bindings ${id}`,
+  `adapters revoke-binding ${id}`,
+  "adapters mine",
+  `adapters bind-email ${id} --email ada@example.org`,
+  `adapters link-code ${id}`,
+  `adapters revoke-mine ${id}`,
+
   "--help",
   "--version",
   `auth login --api-url ${apiUrl} --workspace ${id} --token-stdin --profile local`,
@@ -210,6 +298,13 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
   const HOME = mkdtempSync(join(tmpdir(), "wire-cli-"));
   const file = join(HOME, "input.json");
   writeFileSync(file, '{"value":true}');
+  const rules = join(HOME, "rules.json"),
+    settings = join(HOME, "settings.json");
+  writeFileSync(rules, "{}");
+  writeFileSync(
+    settings,
+    JSON.stringify({ displayName: "Team", telegramBotUsername: "team_bot" }),
+  );
   const covered = new Set<string>();
   const rows: unknown[] = [];
   try {
@@ -222,7 +317,17 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
         authenticated: boolean;
         redirect: RequestRedirect | undefined;
       }[] = [];
-      const args = command.split(" ").map((s) => (s === "FILE" ? file : s));
+      const args = command
+        .split(" ")
+        .map((s) =>
+          s === "FILE"
+            ? file
+            : s === "RULES"
+              ? rules
+              : s === "SETTINGS"
+                ? settings
+                : s,
+        );
       let stdout = "",
         stderr = "";
       const exit = await runCli(
@@ -230,7 +335,11 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
         { HOME, NECH_API_URL: apiUrl, NECH_WORKSPACE_ID: id, NECH_TOKEN: pat },
         {
           stdin: async () =>
-            command.startsWith("auth login") ? pat : "stdin text",
+            command.startsWith("auth login")
+              ? pat
+              : command.includes("--secret-stdin")
+                ? "fixture-only-value"
+                : "stdin text",
           stdout: (s) => {
             stdout += s;
           },
@@ -293,10 +402,16 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
                 { error: { code: "LOST", message: "Lost receipt" } },
                 { status: 500 },
               );
+            if (path.endsWith("/link-code"))
+              return Response.json(
+                { code: "x".repeat(32), expiresAt: time },
+                { status: 201 },
+              );
             const status =
               doors.find(
                 (d) =>
-                  d.meta.rest.path === path && d.meta.rest.method === method,
+                  d.meta.rest.path.replace(/\{\w+\}/g, id) === path &&
+                  d.meta.rest.method === method,
               )?.meta.rest.status ?? 200;
             return Response.json(
               { result: path, replayed: command === "replay recover" },
@@ -309,7 +424,9 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
       for (const raw of requests) {
         const url = new URL(raw.url);
         const op = CLI_OPERATIONS.find(
-          (o) => o.path === url.pathname && o.method === raw.method,
+          (o) =>
+            o.path.replace(/\{\w+\}/g, id) === url.pathname &&
+            o.method === raw.method,
         );
         if (!op) throw new Error("Unexpected request " + url);
         covered.add(op.id);
@@ -332,7 +449,16 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
           if (typeof raw.body !== "string" || !decoder)
             throw new Error("No decoder for " + op.path);
           const body: unknown = JSON.parse(raw.body);
-          expect(await decoder(body), command).toEqual(body);
+          const decodedInput =
+            op.path.includes("{") && isRecord(body)
+              ? {
+                  ...body,
+                  ...Object.fromEntries(
+                    pathFields(op).map((name) => [name, id]),
+                  ),
+                }
+              : body;
+          expect(await decoder(decodedInput), command).toEqual(decodedInput);
           if (isRecord(body) && body.changeReason === "r")
             expect(() => decoder({ ...body, note: "n" })).toThrow(
               "Expected no excess property",
@@ -352,6 +478,7 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
         exit,
       });
     }
+
     expect([...covered].sort()).toEqual(CLI_OPERATIONS.map((o) => o.id).sort());
     expect(
       parseQueryInput(

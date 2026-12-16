@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+  tokenKind,
   configPath,
   isObject,
   isUuid,
@@ -12,6 +13,8 @@ import {
   type ResolvedAuth,
 } from "./config";
 import {
+  type Result,
+  type CliFailure,
   CommandFailure,
   usage,
   unwrap,
@@ -26,15 +29,23 @@ import {
   type ExitCode,
 } from "./http";
 import { pendingNotice, runConnect, invitationHint } from "./connect";
-import { CLI_OPERATIONS, operation, type CliOperation } from "./operations";
+import {
+  pathFields,
+  CLI_OPERATIONS,
+  operation,
+  type CliOperation,
+} from "./operations";
 import { watchEvents } from "./sse";
 
 export interface CliIo {
+  readonly redact?: (text: string) => string;
   readonly stdin: () => Promise<string>;
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
 }
 export interface CliSession {
+  readonly adapterSecret?: string | undefined;
+  readonly secrets?: Set<string>;
   readonly auth: ResolvedAuth;
   readonly json: boolean;
   readonly idempotencyKey: string;
@@ -65,6 +76,17 @@ function missing(message: string): never {
 
 const commandNames = new Map(
   Object.entries({
+    "policies.getEffective": "policies effective",
+    "deliveries.listHeld": "deliveries held",
+    "deliveries.releaseHeld": "deliveries release-held",
+    "adapters.listAvailable": "adapters available",
+    "adapters.setCredential": "adapters set-credential",
+    "adapters.listBindings": "adapters bindings",
+    "adapters.revokeBinding": "adapters revoke-binding",
+    "adapters.listMine": "adapters mine",
+    "adapters.bindEmail": "adapters bind-email",
+    "adapters.createLinkCode": "adapters link-code",
+    "adapters.revokeMine": "adapters revoke-mine",
     "participants.me": "whoami",
     "workspaces.shell": "channels list",
     "messages.listThread": "messages thread",
@@ -114,6 +136,7 @@ function matchCommand(words: string[]) {
   usage("Unknown command. Use nech --help.");
 }
 const switches = new Set([
+  "secret-stdin",
   "json",
   "help",
   "version",
@@ -175,6 +198,10 @@ export class Flags {
       }
       const split = arg.indexOf("=");
       const name = arg.slice(2, split < 0 ? undefined : split);
+      if (name === "secret")
+        usage(
+          "Use --secret-stdin or NECH_ADAPTER_SECRET. Do not pass secrets in argv.",
+        );
       if (name === "token")
         usage("Use nech auth login --token-stdin. Do not pass tokens in argv.");
       if (switches.has(name) && split >= 0)
@@ -221,6 +248,9 @@ const wireFlags = new Map(
     requiredCapabilities: "require-capability",
     expiresInSeconds: "expires-in",
     causationMessageId: "causation",
+    parameters: "parameters-json",
+    rules: "rules-json",
+    settings: "settings-json",
     input: "input-json",
     data: "data-json",
     recipientParticipantId: "to",
@@ -275,14 +305,26 @@ function flag(field: string) {
   );
 }
 function positional(op: CliOperation) {
+  if (
+    op.id === "adapters.set" ||
+    op.id === "policies.getEffective" ||
+    op.id === "approvals.request"
+  )
+    return undefined;
   if (op.id === "contact.setDomain") return "domain";
   if (op.id === "messages.listThread") return "threadRootMessageId";
   if (op.id === "messages.search") return "query";
   if (op.id === "memories.search") return "text";
   return op.inputFields.find((k) =>
-    ["participantId", "memoryId", "knowledgeRequestId", "requestId"].includes(
-      k,
-    ),
+    [
+      "participantId",
+      "memoryId",
+      "knowledgeRequestId",
+      "requestId",
+      "approvalId",
+      "adapterId",
+      "bindingId",
+    ].includes(k),
   );
 }
 function mergeCommand(op: CliOperation) {
@@ -290,9 +332,14 @@ function mergeCommand(op: CliOperation) {
 }
 function allowed(op: CliOperation) {
   const names: string[] = [];
+  if (op.id === "policies.set")
+    names.push("scope", "conversation-id", "participant-id", "request-id");
+  if (op.id === "adapters.setCredential") names.push("secret-stdin");
   for (const field of op.inputFields) {
     if (
       field === positional(op) ||
+      field === "target" ||
+      field === "secret" ||
       field === "messageLimit" ||
       field === "channelSlug"
     )
@@ -397,12 +444,25 @@ function scalar(op: CliOperation, field: string, value: string): unknown {
       return resolveLeaseToken(integer(value, 1, 2147483647));
     case "leaseSeconds":
       return integer(value, 60, 3600);
+    case "parameters":
+    case "rules":
+    case "settings": {
+      const parsed = fileInput(value, true);
+      if (!isObject(parsed)) usage("Expected a JSON object for " + field);
+      return parsed;
+    }
     case "expectedVersion":
+      return integer(
+        value,
+        op.id === "policies.set" || op.id === "adapters.set" ? 0 : 1,
+        op.id === "policies.set" ? 2147483646 : 2147483647,
+      );
     case "beforeVersion":
       return integer(value, 1, 2147483647);
     case "expectedRevision":
       return integer(value, 0, 2147483647);
     case "expiresInSeconds":
+      if (op.id === "approvals.request") return integer(value, 300, 604800);
       return integer(value, 60, op.id === "knowledge.ask" ? 604800 : 2592000);
     case "data":
     case "input":
@@ -451,7 +511,11 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
     )
       continue;
     if (body[field] === undefined || body[field] === "")
-      usage("Missing " + field);
+      usage(
+        pathFields(op).includes(field)
+          ? "Invalid path parameter " + field
+          : "Missing " + field,
+      );
   }
   if (body.broadcastToChannel && !body.threadRootMessageId)
     usage("--broadcast requires --thread");
@@ -509,6 +573,59 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
       usage("Invalid length for " + field);
   }
 }
+export async function readAdapterSecret(
+  flags: Flags,
+  env: Environment,
+  io: CliIo,
+): Promise<Result<string, CliFailure>> {
+  const stdin = flags.has("secret-stdin");
+  const value = env.NECH_ADAPTER_SECRET;
+  if (stdin !== (value !== undefined)) {
+    const secret = stdin ? (await io.stdin()).replace(/\r?\n$/, "") : value;
+    if (secret) return { ok: true, value: secret };
+  }
+  return {
+    ok: false,
+    error: {
+      kind: "usage",
+      message: "Use exactly one of --secret-stdin or NECH_ADAPTER_SECRET.",
+    },
+  };
+}
+function policyTarget(flags: Flags) {
+  const scope = flags.one("scope");
+  if (
+    scope !== "workspace" &&
+    scope !== "channel" &&
+    scope !== "participant" &&
+    scope !== "request"
+  )
+    usage("Invalid policy scope");
+  const ids = ["conversation-id", "participant-id", "request-id"].filter(
+    (name) => flags.has(name),
+  );
+  function id(name: string) {
+    const value = flags.one(name);
+    if (ids.length !== 1 || !value)
+      usage("Expected only --" + name + " for this scope");
+    return value;
+  }
+  switch (scope) {
+    case "workspace":
+      if (ids.length) usage("Workspace scope takes no target ID");
+      return { scope };
+    case "channel":
+      return { scope, conversationId: id("conversation-id") };
+    case "participant":
+      return { scope, participantId: id("participant-id") };
+    case "request":
+      return { scope, requestId: id("request-id") };
+    default: {
+      const unreachable: never = scope;
+      return unreachable;
+    }
+  }
+}
 async function inputs(
   { op, fixed }: Command,
   args: string[],
@@ -519,7 +636,21 @@ async function inputs(
   const position = fixed ? undefined : positional(op);
   if (args.length > (position ? 1 : 0)) usage("Unexpected argument");
   const fields: Fields = { ...fixed };
+  if (op.id === "policies.set") fields.target = policyTarget(flags);
+  if (op.id === "adapters.set") fields.adapterId = null;
   if (position && args[0] !== undefined) fields[position] = args[0];
+  if (op.id === "adapters.setCredential") {
+    if (!fields.adapterId) usage("Invalid path parameter adapterId");
+    const secret = unwrap(
+      await readAdapterSecret(
+        flags,
+        { NECH_ADAPTER_SECRET: session.adapterSecret },
+        session.io,
+      ),
+    );
+    session.secrets?.add(secret);
+    fields.secret = secret;
+  }
   if (op.id === "workspaces.shell") fields.messageLimit = 1;
   if (op.id === "memories.extract") fields.scope = "conversation";
   if (op.idempotencyKey) fields.idempotencyKey = session.idempotencyKey;
@@ -714,7 +845,23 @@ function print(session: CliSession, value: unknown, ndjson = false) {
   );
   session.io.stdout(lines.join("\n") + "\n");
 }
+const linkCodes = new Set<string>();
+export function printLinkCode(
+  io: CliIo,
+  session: CliSession,
+  { code, expiresAt }: { code: string; expiresAt: string },
+  json: boolean,
+): void {
+  linkCodes.add(code);
+  session.secrets?.add(code);
+  io.stdout(
+    (json
+      ? JSON.stringify({ code, expiresAt })
+      : "code: " + code + "\nexpiresAt: " + expiresAt) + "\n",
+  );
+}
 async function execute(
+  rawIo: CliIo,
   command: Command,
   args: string[],
   flags: Flags,
@@ -744,7 +891,28 @@ async function execute(
     );
   if (op.method === "POST" || op.method === "PATCH") {
     if (merge) await mergeMemory(fields, session);
-    print(session, unwrap(await sendWithRetry(op, fields, session)));
+    const result = unwrap(await sendWithRetry(op, fields, session));
+    if (op.id === "adapters.createLinkCode") {
+      const receipt = object(result);
+      if (
+        typeof receipt.code !== "string" ||
+        typeof receipt.expiresAt !== "string" ||
+        !receipt.code ||
+        /[\r\n]/.test(receipt.code + receipt.expiresAt) ||
+        [session.auth.token, session.adapterSecret].some(
+          (value) =>
+            value &&
+            (String(receipt.code) + String(receipt.expiresAt)).includes(value),
+        )
+      )
+        throw Error("Invalid receipt");
+      printLinkCode(
+        rawIo,
+        session,
+        { code: receipt.code, expiresAt: receipt.expiresAt },
+        session.json,
+      );
+    } else print(session, result);
     return 0;
   }
   const query: Record<string, string> = {};
@@ -792,10 +960,18 @@ export async function runCli(
   const json = argv.includes("--json");
   let watching = false;
   let secret = env.NECH_TOKEN;
+  const secrets = new Set(linkCodes);
+  if (env.NECH_ADAPTER_SECRET) secrets.add(env.NECH_ADAPTER_SECRET);
   function redact(text: string) {
+    for (const value of secrets)
+      if (value)
+        text = text
+          .replaceAll(value, "[REDACTED]")
+          .replaceAll(JSON.stringify(value).slice(1, -1), "[REDACTED]");
     return secret ? text.replaceAll(secret, "[REDACTED]") : text;
   }
   const output: CliIo = {
+    redact,
     stdin: io.stdin,
     stdout: (s) => io.stdout(redact(s)),
     stderr: (s) => io.stderr(diagnostic(redact(s))),
@@ -847,8 +1023,7 @@ export async function runCli(
     if (name === "auth login") {
       if (!flags.has("token-stdin")) usage("Use --token-stdin");
       secret = (await io.stdin()).replace(/\r?\n$/, "");
-      if (!secret || !/^[\w-]+$/.test(secret))
-        usage("Pass one nonempty token line.");
+      if (!secret || !tokenKind(secret)) usage("Pass one nonempty token line.");
     }
     const auth = unwrap(
       resolveAuth(
@@ -864,6 +1039,8 @@ export async function runCli(
     secret = auth.token;
     const session: CliSession = {
       auth,
+      adapterSecret: env.NECH_ADAPTER_SECRET,
+      secrets,
       io: output,
       json,
       signal,
@@ -881,7 +1058,7 @@ export async function runCli(
     };
     if (signal.aborted && group !== "watch")
       throw new CommandFailure({ kind: "interrupted", idempotencyKey: null });
-    if (command) return await execute(command, args, flags, session);
+    if (command) return await execute(io, command, args, flags, session);
     if (group === "replay") {
       print(session, unwrap(await replay(session, action === "drop")));
       return 0;
@@ -916,7 +1093,9 @@ export async function runCli(
       workspaceId,
       tokenSource: name === "auth login" ? "config" : auth.sources.token,
       tokenPrefix:
-        auth.token.match(/^nech_(?:pat|rt|mcp|mrf|oc|ext)_/)?.[0] ?? "",
+        tokenKind(auth.token) === "jwt"
+          ? "jwt"
+          : (auth.token.match(/^nech_(?:pat|rt|mcp|mrf|oc|ext)_/)?.[0] ?? ""),
       ...(name === "auth status" && auth.token.startsWith("nech_ext_")
         ? { hint: "Run nech whoami to see the contact status." }
         : {}),

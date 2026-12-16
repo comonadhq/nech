@@ -59,7 +59,7 @@ function failure(
 ) {
   return Response.json({ error: { code, message, details } }, { status });
 }
-function setup() {
+export function setup() {
   const HOME = mkdtempSync(join(tmpdir(), "nech-cli-"));
   roots.push(HOME);
   const dir = join(HOME, ".local/state/nech/replay");

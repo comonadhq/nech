@@ -66,8 +66,35 @@ export function replayDirectory(env: Environment): string {
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+export type TokenKind = "jwt" | "opaque";
+export function tokenKind(value: string): TokenKind | undefined {
+  if (/^[\w-]+$/.test(value)) return "opaque";
+  if (
+    value.length > 8192 ||
+    !/^[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}$/.test(value)
+  )
+    return undefined;
+  const header = value.slice(0, value.indexOf("."));
+  try {
+    const raw = Buffer.from(header, "base64url");
+    if (raw.toString("base64url") !== header) return undefined;
+    const decoded: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(raw),
+    );
+    if (
+      isObject(decoded) &&
+      typeof decoded.alg === "string" &&
+      decoded.alg.trim() &&
+      decoded.alg.trim().toLowerCase() !== "none"
+    )
+      return "jwt";
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 function validToken(value: unknown): value is string {
-  return typeof value === "string" && /^[\w-]+$/.test(value);
+  return typeof value === "string" && tokenKind(value) !== undefined;
 }
 export function isUuid(value: string) {
   return /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value);
