@@ -872,10 +872,25 @@ language sql volatile security definer set search_path = '' as $$
    order by c.purpose
 $$;
 
+create or replace function private.adapter_account_valid(p_user_id uuid, p_kind text, p_email text)
+returns boolean language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  v_valid boolean;
+begin
+  if to_regclass('private.confirmed_account_email') is null then return true; end if;
+  execute 'select exists (select 1 from private.confirmed_account_email where user_id = $1
+    and ($2 = ''telegram'' or ($2 = ''email'' and email_confirmed and email = $3)))'
+    into v_valid using p_user_id, p_kind, p_email;
+  return v_valid;
+end $$;
+revoke all on function private.adapter_account_valid(uuid, text, text) from public, anon, authenticated, service_role;
+grant execute on function private.adapter_account_valid(uuid, text, text) to nech_adapter_writer;
+
 create or replace function private.resolve_adapter_sender(p_adapter_id uuid, p_email text, p_telegram_user_id bigint)
 returns table (workspace_id uuid, binding_id uuid, participant_id uuid, user_id uuid)
-language sql volatile security definer set search_path = '' as $$
-  select b.workspace_id, b.id, p.id, p.user_id
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  return query select b.workspace_id, b.id, p.id, p.user_id
     from public.adapters a
     join public.adapter_bindings b on b.workspace_id = a.workspace_id and b.adapter_id = a.id
     join public.participants p on p.workspace_id = b.workspace_id and p.id = b.participant_id
@@ -884,7 +899,8 @@ language sql volatile security definer set search_path = '' as $$
      and ((a.kind = 'email' and p_telegram_user_id is null and b.email_address = lower(btrim(p_email)))
        or (a.kind = 'telegram' and p_email is null and b.telegram_user_id = p_telegram_user_id))
      and p.kind = 'human' and p.revoked_at is null and p.user_id is not null
-$$;
+     and private.adapter_account_valid(p.user_id, b.kind, b.email_address);
+end $$;
 
 create or replace function private.consume_adapter_link_code(p_adapter_id uuid, p_code_sha256 text, p_telegram_user_id bigint,
   p_telegram_chat_id bigint, p_event_id text)
@@ -973,7 +989,8 @@ begin
   perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.status = 'active' for share;
   if not found then return 'forbidden'; end if;
   perform 1 from public.adapter_bindings b where b.workspace_id = w and b.adapter_id = p_adapter_id and b.participant_id = actor
-    and b.status = 'active' and b.revoked_at is null for share;
+    and b.status = 'active' and b.revoked_at is null
+    and private.adapter_account_valid(private.current_user_id(), b.kind, b.email_address) for share;
   if not found then return 'forbidden'; end if;
   insert into private.adapter_replays (workspace_id, adapter_id, event_id) values (w, p_adapter_id, p_event_id)
     on conflict do nothing;
@@ -1044,6 +1061,7 @@ begin
        and cm.participant_id <> msg.sender_participant_id
        and p.kind = 'human' and p.revoked_at is null
        and b.status = 'active' and b.revoked_at is null and b.notifications_enabled
+       and private.adapter_account_valid(p.user_id, b.kind, b.email_address)
        and a.status = 'active'
      order by b.id
   loop
@@ -1146,7 +1164,8 @@ begin
   if v_kind is null or b.id is null or not b.notifications_enabled or not exists (
       select 1 from public.participants p join public.conversation_members cm on cm.workspace_id = p.workspace_id
         and cm.participant_id = p.id and cm.conversation_id = d.conversation_id
-       where p.workspace_id = w and p.id = d.participant_id and p.revoked_at is null and cm.revoked_at is null) then
+       where p.workspace_id = w and p.id = d.participant_id and p.revoked_at is null and cm.revoked_at is null
+         and private.adapter_account_valid(p.user_id, b.kind, b.email_address)) then
     v_terminal := 'TARGET_REVOKED';
   elsif exists (select 1 from public.messages m where m.workspace_id = w and m.conversation_id = d.conversation_id
       and m.id = d.message_id and m.deleted_at is not null) then

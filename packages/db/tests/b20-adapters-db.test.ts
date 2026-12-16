@@ -58,6 +58,24 @@ test("A duplicate adapter event rolls back both canonical commands", () =>
         })),
       ),
     ).toBe("claimed");
+    const checks = [];
+    for (const state of ["changed", "unconfirmed", "deleted", "banned"]) {
+      await f.admin`update auth.users set email=${state === "changed" ? "new@example.org" : "ada@example.org"}, email_confirmed_at=case when ${state === "unconfirmed"} then null else now() end,deleted_at=case when ${state === "deleted"} then now() end,banned_until=case when ${state === "banned"} then now()+interval '1 hour' end where id=${f.user}`;
+      const resolved = await authenticateAdapterSender(
+        createPgAdapterLookupStore(f.db),
+        setup.adapterId,
+        { kind: "email", email: "ada@example.org" },
+      );
+      const claim = must(
+        await withRlsTransaction(f.db, actor, async (tx) => ({
+          ok: true,
+          value: await claimAdapterReplayInTx(tx, adapterEvent),
+        })),
+      );
+      checks.push([resolved.ok, claim]);
+    }
+    expect(checks).toEqual(Array(4).fill([false, "forbidden"]));
+    await f.admin`update auth.users set banned_until=null where id=${f.user}`;
     const { principal } = await f.joinContact();
     const ask = await f.tenant(
       (tx) => requestApproval(tx, f, randomUUID()),

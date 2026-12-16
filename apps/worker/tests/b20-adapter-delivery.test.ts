@@ -371,3 +371,22 @@ test("Adapter expansion and deferred claims follow the effective wake mode", () 
       await db.close();
     }
   }));
+
+test("An email change stops expansion and cancels a queued notice", () =>
+  fixture(async (f) => {
+    const { db, post } = await setup(f, "email");
+    try {
+      const [id] = await (await post()).expand();
+      if (!id) throw Error("Missing queued notice");
+      await f.admin`update auth.users set email='new@example.org' where id=${f.user}`;
+      expect([
+        (await (await post()).expand()).length,
+        await claimDelivery(f, id),
+      ]).toEqual([
+        0,
+        { outcome: "dead_lettered", dead_letter_reason: "TARGET_REVOKED" },
+      ]);
+    } finally {
+      await db.close();
+    }
+  }));
