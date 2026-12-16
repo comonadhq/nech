@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import {
+  verifiedEmailClaims,
   authenticateBearerToken,
   authenticateHumanJwt,
   authenticateStreamTicket,
@@ -1403,4 +1404,23 @@ test("approval expiry binds only the verified workspace and approval", async () 
     ok: false,
     error: { _tag: "AuthUnavailable" },
   });
+});
+
+test("Only true or absent verification flags allow an email claim", () => {
+  const email = "ada@example.org";
+  for (const flag of ["false", "true", false, null, 1]) {
+    expect(verifiedEmailClaims({ email, email_verified: flag })).toEqual({});
+    expect(
+      verifiedEmailClaims({
+        email,
+        email_verified: true,
+        user_metadata: { email_verified: flag },
+      }),
+    ).toEqual({});
+  }
+  for (const payload of [
+    { email },
+    { email, email_verified: true, user_metadata: { email_verified: true } },
+  ])
+    expect(verifiedEmailClaims(payload)).toEqual({ verifiedEmail: email });
 });

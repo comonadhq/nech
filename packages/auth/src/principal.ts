@@ -615,8 +615,10 @@ export function verifiedEmailClaims(
   const metadata = payload.user_metadata;
   if (
     typeof payload.email !== "string" ||
-    payload.email_verified === false ||
-    (isRecord(metadata) && metadata.email_verified === false)
+    (payload.email_verified !== undefined && payload.email_verified !== true) ||
+    (isRecord(metadata) &&
+      metadata.email_verified !== undefined &&
+      metadata.email_verified !== true)
   )
     return {};
   return { verifiedEmail: payload.email.trim().toLowerCase() };
