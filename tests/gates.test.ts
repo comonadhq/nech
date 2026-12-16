@@ -322,9 +322,13 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(model.config).toBe("formal/B21GovernanceSurface.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
-    expect(createHash("sha256").update(module).digest("hex")).toBe(
+    const moduleSha = createHash("sha256").update(module).digest("hex");
+    expect(moduleSha).toBe(
       "d2e9270893d1a987cf1dd9d63e3de94c42320fcf2df3be285f0dcd0fa6eb9754",
     );
+    expect(
+      read("docs/adr/0021-m7-governance-ui-cli-and-acceptance.md"),
+    ).toContain(moduleSha);
     expect(createHash("sha256").update(config).digest("hex")).toBe(
       "245add9a4862855cddf1ce481cb09ed116ccfe6fa84077442478cb5f54fcc747",
     );

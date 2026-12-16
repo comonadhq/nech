@@ -126,12 +126,12 @@ Laws: left identity, right identity, and associativity, in `tests/b21-category.t
 - The `governance-model.ts` draft functions map to `Author`, `Edit`, `EditRules`, `Save`, `Refresh`, `Reload`, and `Discard`. The CLI policy command maps to `CliSet`.
 - `watchEvents` maps to `Mint` and `Open`, and the single-use ticket test of the API maps to `Leak`.
 - `readAdapterSecret`, `diagnostic`, the link-code printer, and `writeReplayFile` map to `SetCredential`, `Fail`, `LinkCode`, and `Persist`. `interpolatePath` maps to `Path`.
-- `applyHeldWakesPage` and `releaseHeldWake` map to the list actions.
+- `applyHeldWakesPage`, `appendHeldWakesPage`, and `releaseHeldWake` map to the list actions.
 
 #### Verification
 
-- Model: `formal/B21GovernanceSurface.tla` (SHA-256 `b039dd567cacecee454d8a82ef923621cc3d3595d570b9f7cfd84a62ab712b11`) and `formal/B21GovernanceSurface.cfg` (SHA-256 `245add9a4862855cddf1ce481cb09ed116ccfe6fa84077442478cb5f54fcc747`).
-- Receipt: TLC2 2.19 gives 1,336,840 generated states, 233,712 distinct states, depth 18, and 0 states left, twice with identical counts.
+- Model: `formal/B21GovernanceSurface.tla` (SHA-256 `d2e9270893d1a987cf1dd9d63e3de94c42320fcf2df3be285f0dcd0fa6eb9754`) and `formal/B21GovernanceSurface.cfg` (SHA-256 `245add9a4862855cddf1ce481cb09ed116ccfe6fa84077442478cb5f54fcc747`).
+- Receipt: TLC2 2.19 gives 1,339,300 generated states, 233,907 distinct states, depth 18, and 0 states left, twice with identical counts.
 - Proof matrix: `.astack/proof/b21-s1.json` with 70 negative controls, and the links matrix `.astack/b21-s1-links.json` with 22 criteria.
 - Controls: `b21-web-decision-key`, `b21-web-policy-model`, `b21-cli-secret-input`, and `b21-web-bff-governance`.
 
