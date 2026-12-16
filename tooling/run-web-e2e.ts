@@ -1,10 +1,57 @@
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import {
+  createConfiguredApprovalSweepRuntime,
+  createConfiguredHeldWakeReleaseRuntime,
   createConfiguredArtefactScanRuntime,
   createConfiguredHandoffExportRuntime,
 } from "../apps/worker/src";
 
+import { authorizeWorkerOutbox } from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  expandAdapterOutbox,
+  expandOutbox,
+  listDueOutboxForWorker,
+  type DueOutboxTarget,
+} from "@nech/db";
+import { createWorkerDb } from "@nech/runtime";
+export interface E2eSweepStep {
+  readonly name:
+    | "export"
+    | "artefact-scan"
+    | "approval-expiry"
+    | "outbox-expansion"
+    | "held-wake-release";
+  readonly run: () => Promise<unknown>;
+}
+export interface E2eSweepReport {
+  readonly results: readonly {
+    readonly name: E2eSweepStep["name"];
+    readonly ok: boolean;
+  }[];
+}
+export function createE2eSweepTick(steps: readonly E2eSweepStep[]) {
+  let running = false;
+  return async (): Promise<E2eSweepReport> => {
+    const results: E2eSweepReport["results"][number][] = [];
+    if (running) return { results };
+    running = true;
+    try {
+      for (const { name, run } of steps) {
+        try {
+          await run();
+          results.push({ name, ok: true });
+        } catch {
+          results.push({ name, ok: false });
+        }
+      }
+      return { results };
+    } finally {
+      running = false;
+    }
+  };
+}
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const SUPABASE_WORKDIR = join(REPO_ROOT, "packages", "supabase");
 const NEXT_BIN = join(REPO_ROOT, "node_modules", ".bin", "next");
@@ -316,18 +363,52 @@ async function main(): Promise<number> {
     };
     const scanWorker = createConfiguredArtefactScanRuntime(workerEnv);
     const exportWorker = createConfiguredHandoffExportRuntime(workerEnv);
+    const approvalWorker = createConfiguredApprovalSweepRuntime(workerEnv);
+    const workerDb = createWorkerDb(workerDbUrl);
+    const lookup = createPgCredentialLookupStore(workerDb);
+    async function deliveryNotifier({
+      workspaceId,
+      outboxId,
+    }: DueOutboxTarget) {
+      const actor = await authorizeWorkerOutbox(lookup, workspaceId, outboxId);
+      if (!actor.ok) throw Error(actor.error._tag);
+      const adapter = await expandAdapterOutbox(workerDb, actor.value);
+      if (!adapter.ok)
+        throw Error("Adapter expansion failed", { cause: adapter.error });
+      const result = await expandOutbox(workerDb, actor.value, outboxId);
+      if (!result.ok) throw Error(result.error._tag);
+    }
+    const releaseWorker = createConfiguredHeldWakeReleaseRuntime(workerEnv, {
+      deliveryNotifier,
+    });
+    const tick = createE2eSweepTick([
+      { name: "export", run: () => exportWorker.runtime.runExportSweep() },
+      {
+        name: "artefact-scan",
+        run: () => scanWorker.runtime.runArtefactSweep(),
+      },
+      {
+        name: "approval-expiry",
+        run: () => approvalWorker.runtime.runApprovalSweep(),
+      },
+      {
+        name: "outbox-expansion",
+        run: async () => {
+          const due = await listDueOutboxForWorker(workerDb, 50);
+          if (!due.ok) throw Error(due.error._tag);
+          for (const target of due.value) await deliveryNotifier(target);
+        },
+      },
+      {
+        name: "held-wake-release",
+        run: () => releaseWorker.runtime.runHeldWakeRelease(),
+      },
+    ]);
     let workerStopped = false;
-    let sweepInFlight: Promise<void> | null = null;
+    let sweepInFlight: Promise<E2eSweepReport> | null = null;
     const workerTimer = setInterval(() => {
-      if (workerStopped || sweepInFlight !== null) return;
-      sweepInFlight = (async () => {
-        try {
-          await exportWorker.runtime.runExportSweep();
-          await scanWorker.runtime.runArtefactSweep();
-        } catch {
-          return;
-        }
-      })().finally(() => {
+      if (workerStopped) return;
+      sweepInFlight ??= tick().finally(() => {
         sweepInFlight = null;
       });
     }, 250);
@@ -338,6 +419,9 @@ async function main(): Promise<number> {
         await sweepInFlight.catch(() => undefined);
       }
       await Promise.all([
+        workerDb.close().catch(() => undefined),
+        approvalWorker.close().catch(() => undefined),
+        releaseWorker.close().catch(() => undefined),
         exportWorker.close().catch(() => undefined),
         scanWorker.close().catch(() => undefined),
       ]);

@@ -8,19 +8,22 @@ import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
 export const dynamic = "force-dynamic";
 
 interface ConnectionsPageProps {
+  readonly searchParams?: Promise<{ tab?: string }>;
   readonly params: Promise<{ readonly workspaceSlug: string }>;
 }
 
 export default async function WorkspaceConnectionsPage({
   params,
+  searchParams,
 }: ConnectionsPageProps) {
+  const tab = (await searchParams)?.tab;
   const { workspaceSlug } = await params;
   const outcome = await loadWorkspaceChrome(workspaceSlug);
   if (outcome.kind === "unauthenticated")
     redirect(
       "/login?next=" +
         encodeURIComponent(
-          sanitizeReturnUrl("/w/" + workspaceSlug + "/connections"),
+          sanitizeReturnUrl("/w/" + workspaceSlug + "/connections?tab=" + tab),
         ),
     );
   if (outcome.kind === "not_found") notFound();
@@ -41,6 +44,7 @@ export default async function WorkspaceConnectionsPage({
   return (
     <ConnectionsAdminClient
       workspaceSlug={workspaceSlug}
+      initialTab={tab === "held" || tab === "deliveries" ? tab : "connections"}
       initialConnections={listed.data.connections}
     />
   );

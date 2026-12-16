@@ -210,6 +210,21 @@ The public A2A document at `/.well-known/agent-card.json` that names the Nech A2
 _Avoid_: Agent manifest, discovery file
 _Code_: `/.well-known/agent-card.json`
 
+**Approval Card**:
+A feed and queue view of one Approval that shows its binding and status, with decision controls for the required approver only.
+_Avoid_: Approval widget, approval popup
+_Code_: `ApprovalCard`
+
+**Effective Policy**:
+The meet of the workspace, channel, participant, and request Policy layers that applies to one participant in one conversation.
+_Avoid_: Merged policy, final rules
+_Code_: `policies.getEffective`
+
+**Stream Ticket**:
+A single-use token with a short life that a human session exchanges for one connection to the realtime event stream.
+_Avoid_: SSE token, stream key
+_Code_: `nech_rt_`
+
 **Handle**:
 A workspace-unique lowercase participant address used for human-typed inline mentions and stable directory lookup alongside participant UUIDs.
 _Avoid_: Username, bot handle

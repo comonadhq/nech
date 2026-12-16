@@ -1,4 +1,12 @@
 import type { RealtimeEvent } from "./realtime-client";
+const governanceIntents = [
+  "approvals",
+  "approval-detail",
+  "approval-cards",
+  "governance",
+  "effective-policy",
+  "held-wakes",
+] as const;
 const lists = [
   "shell",
   "requests",
@@ -14,8 +22,14 @@ const lists = [
   "invitations",
 ] as const;
 export type RefreshIntent =
-  (typeof lists)[number] | "thread" | "revisions" | "router";
+  | (typeof governanceIntents)[number]
+  | (typeof lists)[number]
+  | "thread"
+  | "revisions"
+  | "router";
 export interface RefreshContext {
+  readonly governance?: boolean;
+  readonly approvalId?: string | null;
   readonly conversationId?: string | null;
   readonly threadRootMessageId?: string | null;
   readonly messageId?: string | null;
@@ -29,6 +43,12 @@ export function planRefresh(
   ctx: RefreshContext,
 ): readonly RefreshIntent[] {
   switch (event.type) {
+    case "approval.updated":
+      return ctx.approvalId === event.approvalId
+        ? ["approvals", "approval-cards", "approval-detail"]
+        : ["approvals", "approval-cards"];
+    case "policy.updated":
+      return ["governance", "effective-policy", "held-wakes"];
     case "ready":
     case "revoked":
     case "shutdown":
@@ -37,6 +57,7 @@ export function planRefresh(
     case "conversation.updated":
     case "resync": {
       const intents: RefreshIntent[] = [...lists];
+      if (ctx.governance) intents.push(...governanceIntents);
       if (ctx.threadRootMessageId) intents.push("thread");
       if (ctx.messageId) intents.push("revisions");
       if (event.type !== "resync" || event.reason === "membership_changed")
@@ -96,6 +117,7 @@ export interface RefreshConsumer {
 }
 
 type ScopeBinding =
+  | { readonly kind: "approval-detail"; readonly id: string | null }
   | { readonly kind: "unscoped" }
   | { readonly kind: "thread"; readonly id: string | null }
   | { readonly kind: "revisions"; readonly id: string | null }
@@ -110,6 +132,8 @@ function bindingForIntent(
   ctx: RefreshContext,
 ): ScopeBinding {
   switch (intent) {
+    case "approval-detail":
+      return { kind: "approval-detail", id: ctx.approvalId ?? null };
     case "thread":
       return { kind: "thread", id: ctx.threadRootMessageId ?? null };
     case "revisions":
@@ -123,6 +147,11 @@ function bindingForIntent(
         return { kind: "memory-id", id: event.memoryId };
       }
       return { kind: "memory-primary", id: ctx.memoryId ?? null };
+    case "approvals":
+    case "approval-cards":
+    case "governance":
+    case "effective-policy":
+    case "held-wakes":
     case "shell":
     case "requests":
     case "artefacts":
@@ -144,6 +173,8 @@ function bindingMatchesContext(
   ctx: RefreshContext,
 ): boolean {
   switch (binding.kind) {
+    case "approval-detail":
+      return (ctx.approvalId ?? null) === binding.id;
     case "unscoped":
       return true;
     case "thread":
@@ -170,7 +201,10 @@ export function createRefreshConsumer(
   return {
     onEvent(event) {
       const target = readTarget();
-      for (const intent of planRefresh(event, target.context)) {
+      for (const intent of planRefresh(event, {
+        ...target.context,
+        governance: governanceIntents.some((i) => target.intents.includes(i)),
+      })) {
         if (!target.intents.includes(intent)) continue;
         const binding = bindingForIntent(intent, event, target.context);
         const existing = pending.get(intent);

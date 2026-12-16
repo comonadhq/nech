@@ -729,6 +729,9 @@ export function buildOpenApiDocument(
           security: [{ humanParticipantJwtAuth: [] }],
           parameters,
           "x-nech-access": "human",
+          ...(door.meta.secretResponse === true
+            ? { "x-nech-secret-response": true }
+            : {}),
           responses: {
             [String(door.meta.rest.status)]: {
               description: "Success",
@@ -884,4 +887,53 @@ export function buildOpenApiDocument(
     },
     paths,
   };
+}
+
+export function withPathParameters(
+  doc: OpenApiDocument,
+  doors: readonly ProjectedDoor[],
+): OpenApiDocument {
+  const openApiDoc = structuredClone(doc);
+  for (const door of doors) {
+    const { path, method } = door.meta.rest;
+    for (const [, name] of path.matchAll(/\{(\w+)\}/g)) {
+      const op = openApiDoc.paths[path]?.[method.toLowerCase()];
+      if (name === undefined || isRecord(op) === false) continue;
+      const params = Array.isArray(op.parameters)
+        ? op.parameters.filter((p) => isRecord(p) === false || p.name !== name)
+        : [];
+      Object.assign(op, {
+        parameters: [
+          ...params,
+          {
+            name,
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+      });
+      if (isRecord(op.requestBody) && isRecord(op.requestBody.content)) {
+        const media = op.requestBody.content["application/json"];
+        if (
+          isRecord(media) &&
+          isRecord(media.schema) &&
+          isRecord(media.schema.properties)
+        ) {
+          const properties = { ...media.schema.properties };
+          delete properties[name];
+          Object.assign(media, {
+            schema: {
+              ...media.schema,
+              properties,
+              required: Array.isArray(media.schema.required)
+                ? media.schema.required.filter((k) => k !== name)
+                : [],
+            },
+          });
+        }
+      }
+    }
+  }
+  return openApiDoc;
 }

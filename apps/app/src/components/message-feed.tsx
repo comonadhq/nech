@@ -1,4 +1,5 @@
 "use client";
+import { ApprovalCard } from "./approval-card";
 
 import type { TextBlockDto } from "@nech/contracts";
 import {
@@ -594,14 +595,41 @@ export function MessageCard({
                     : "mt-1 text-sm font-medium text-ink [&>p]:line-clamp-3"
                 }
               >
-                {message.blocks.map((block, index) =>
-                  renderMessageBlock(
-                    workspaceSlug,
-                    message.id,
-                    block,
-                    index,
-                    segments,
-                  ),
+                {message.kind === "approval_request" ||
+                message.kind === "approval_response" ? (
+                  <div className="space-y-2">
+                    {message.kind === "approval_response"
+                      ? message.blocks.map((block, index) =>
+                          renderMessageBlock(
+                            workspaceSlug,
+                            message.id,
+                            block,
+                            index,
+                            segments,
+                          ),
+                        )
+                      : null}
+                    {message.approvalId ? (
+                      <ApprovalCard
+                        key={message.approvalId}
+                        approvalId={message.approvalId}
+                        workspaceSlug={workspaceSlug}
+                        viewer={view.viewer.participantId}
+                      />
+                    ) : (
+                      <p>Approval details are not available.</p>
+                    )}
+                  </div>
+                ) : (
+                  message.blocks.map((block, index) =>
+                    renderMessageBlock(
+                      workspaceSlug,
+                      message.id,
+                      block,
+                      index,
+                      segments,
+                    ),
+                  )
                 )}
               </div>
               {chips.length > 0 ? (

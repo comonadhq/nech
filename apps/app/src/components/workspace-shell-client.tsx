@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import {
   Alert,
@@ -595,6 +596,24 @@ export function WorkspaceShellClient({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {activeChannel ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              render={
+                <Link
+                  href={
+                    "/w/" +
+                    workspaceSlug +
+                    "/governance?scope=channel&conversationId=" +
+                    activeChannel.conversationId
+                  }
+                />
+              }
+            >
+              Policy
+            </Button>
+          ) : null}
           <SearchDialog
             workspaceSlug={workspaceSlug}
             activeConversationId={activeConvId}

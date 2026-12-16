@@ -177,7 +177,34 @@ export function createSseParser(
   };
 }
 
+import { UUID_PATTERN } from "./return-url";
+function isFrameId(v: unknown): v is string {
+  return typeof v === "string" && UUID_PATTERN.test(v);
+}
 export type RealtimeEvent =
+  | {
+      readonly type: "approval.updated";
+      readonly workspaceId: string;
+      readonly conversationId: string;
+      readonly approvalId: string;
+    }
+  | {
+      readonly type: "policy.updated";
+      readonly workspaceId: string;
+      readonly scope: "workspace";
+    }
+  | {
+      readonly type: "policy.updated";
+      readonly workspaceId: string;
+      readonly scope: "participant";
+      readonly participantId: string;
+    }
+  | {
+      readonly type: "policy.updated";
+      readonly workspaceId: string;
+      readonly scope: "conversation";
+      readonly conversationId: string;
+    }
   | {
       readonly type: "ready";
       readonly workspaceId: string;
@@ -257,6 +284,25 @@ export function parseRealtimeEventFrame(
   if (!isRecord(parsed)) return undefined;
 
   switch (frame.event) {
+    case "approval.updated": {
+      const { workspaceId, conversationId, approvalId } = parsed;
+      return isFrameId(workspaceId) &&
+        isFrameId(conversationId) &&
+        isFrameId(approvalId)
+        ? { type: frame.event, workspaceId, conversationId, approvalId }
+        : undefined;
+    }
+    case "policy.updated": {
+      const { workspaceId, scope, participantId, conversationId } = parsed;
+      if (!isFrameId(workspaceId)) return undefined;
+      if (scope === "workspace")
+        return { type: frame.event, workspaceId, scope };
+      if (scope === "participant" && isFrameId(participantId))
+        return { type: frame.event, workspaceId, scope, participantId };
+      if (scope === "conversation" && isFrameId(conversationId))
+        return { type: frame.event, workspaceId, scope, conversationId };
+      return undefined;
+    }
     case "ready":
       if (
         typeof parsed.workspaceId === "string" &&

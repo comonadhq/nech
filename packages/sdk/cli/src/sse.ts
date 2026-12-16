@@ -1,3 +1,4 @@
+import { tokenKind, isObject } from "./config";
 import type { CliSession } from "./cli";
 import {
   headersFor,
@@ -123,38 +124,97 @@ export async function watchEvents(
   while (!signal.aborted) {
     let wait: number | null = null;
     try {
-      const res = await session.fetch(url, {
-        method: "GET",
-        headers: { ...headersFor(session), accept: "text/event-stream" },
-        redirect: "manual",
-        signal,
-      });
-      if (res.status === 429 || res.status === 503) {
-        const retry = retryAfter(res.headers);
-        if (retry !== null) wait = Math.min(60000, Math.max(1000, retry));
-        await res.body?.cancel();
-      } else if (!res.ok) {
-        const failure = parseCliFailure({
-          status: res.status,
-          body: await errorBody(res),
-        });
-        return reportFailure(session.io, session.json, failure);
-      } else {
-        if (res.body) {
-          for await (const frame of frames(res.body, session)) {
-            if (signal.aborted) return 0;
-            if (frame.event === "shutdown") break;
-            if (frame.event === "ready") backoff = 1000;
-            session.io.stdout(
-              JSON.stringify({
-                ...frame,
-                receivedAt: session.now().toISOString(),
-              }) + "\n",
+      let bearer = session.auth.token;
+      if (tokenKind(bearer) === "jwt") {
+        const response = await session.fetch(
+          new URL("/v1/realtime/tickets", session.auth.apiUrl),
+          {
+            method: "POST",
+            headers: {
+              ...headersFor(session),
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(
+              options.conversationId
+                ? { conversationId: options.conversationId }
+                : {},
+            ),
+            redirect: "manual",
+            signal,
+          },
+        );
+        if (response.status === 429 || response.status === 503) {
+          wait = Math.min(
+            60000,
+            Math.max(1000, retryAfter(response.headers) ?? 1000),
+          );
+          await response.body?.cancel();
+        } else {
+          const body = await errorBody(response);
+          if (response.status !== 201)
+            return reportFailure(
+              session.io,
+              session.json,
+              parseCliFailure({ status: response.status, body, token: bearer }),
             );
-            if (frame.event === "revoked") return 3;
-          }
+          if (
+            !isObject(body) ||
+            typeof body.ticket !== "string" ||
+            !/^nech_rt_[A-Za-z0-9_-]{32,128}$/.test(body.ticket) ||
+            typeof body.expiresAt !== "string" ||
+            typeof body.streamExpiresAt !== "string" ||
+            body.conversationId !== options.conversationId
+          )
+            return reportFailure(session.io, session.json, {
+              kind: "api",
+              status: 502,
+              error: {
+                code: "INVALID_TICKET",
+                message: "Invalid stream ticket response.",
+              },
+            });
+          bearer = body.ticket;
         }
-        if (options.once) return 0;
+      }
+      if (wait === null) {
+        const res = await session.fetch(url, {
+          method: "GET",
+          headers: {
+            ...headersFor(session),
+            authorization: "Bearer " + bearer,
+            accept: "text/event-stream",
+          },
+          redirect: "manual",
+          signal,
+        });
+        if (res.status === 429 || res.status === 503) {
+          const retry = retryAfter(res.headers);
+          if (retry !== null) wait = Math.min(60000, Math.max(1000, retry));
+          await res.body?.cancel();
+        } else if (!res.ok) {
+          const failure = parseCliFailure({
+            status: res.status,
+            token: bearer,
+            body: await errorBody(res),
+          });
+          return reportFailure(session.io, session.json, failure);
+        } else {
+          if (res.body) {
+            for await (const frame of frames(res.body, session)) {
+              if (signal.aborted) return 0;
+              if (frame.event === "shutdown") break;
+              if (frame.event === "ready") backoff = 1000;
+              session.io.stdout(
+                JSON.stringify({
+                  ...frame,
+                  receivedAt: session.now().toISOString(),
+                }).replaceAll(bearer, "[REDACTED]") + "\n",
+              );
+              if (frame.event === "revoked") return 3;
+            }
+          }
+          if (options.once) return 0;
+        }
       }
     } catch {
       if (signal.aborted) return 0;

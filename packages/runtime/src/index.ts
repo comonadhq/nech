@@ -15,6 +15,7 @@ export {
   setAdapterCredentialContract,
   listAdapterBindingsContract,
   revokeAdapterBindingContract,
+  listAvailableAdaptersContract,
   listMyAdapterBindingsContract,
   bindMyEmailAdapterContract,
   createMyAdapterLinkCodeContract,

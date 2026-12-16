@@ -676,6 +676,11 @@ function LiveWorkspace({
             <div className="border-t border-sidebar-border pt-3">
               {workspaceViews(view).map(({ name, icon: Icon, href }) => (
                 <React.Fragment key={href}>
+                  {name === "Approvals" ? (
+                    <p className="mt-4 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
+                      Governance and access
+                    </p>
+                  ) : null}
                   {name === "Requests" ? (
                     <p className="mt-4 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-muted">
                       Workflows

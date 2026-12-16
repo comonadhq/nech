@@ -76,13 +76,46 @@ export function listAdapters(tx: RlsTx) {
     .from(adapters)
     .orderBy(adapters.id);
 }
+export function listAvailableAdapters(tx: RlsTx) {
+  return tx
+    .select({
+      adapterId: adapters.id,
+      kind: adapters.kind,
+      displayName: adapters.displayName,
+      emailReplyDomain: adapters.emailReplyDomain,
+      telegramBotUsername: adapters.telegramBotUsername,
+    })
+    .from(adapters)
+    .where(eq(adapters.status, "active"))
+    .orderBy(adapters.id);
+}
+
 const bindingFields = {
   bindingId: adapterBindings.id,
   adapterId: adapterBindings.adapterId,
   participantId: adapterBindings.participantId,
   kind: adapterBindings.kind,
   status: adapterBindings.status,
+  emailAddress: adapterBindings.emailAddress,
+  telegramUserId: adapterBindings.telegramUserId,
+  verifiedAt: adapterBindings.verifiedAt,
+  revokedAt: adapterBindings.revokedAt,
 };
+
+export function toBindingSummary(
+  row: Awaited<ReturnType<typeof listAdapterBindings>>[number],
+) {
+  const telegramUserId =
+    row.telegramUserId === null ? null : Number(row.telegramUserId);
+  if (telegramUserId !== null && Number.isSafeInteger(telegramUserId) === false)
+    return undefined;
+  return {
+    ...row,
+    telegramUserId,
+    verifiedAt: row.verifiedAt.toISOString(),
+    revokedAt: row.revokedAt?.toISOString() ?? null,
+  };
+}
 export function listAdapterBindings(tx: RlsTx, id: string) {
   return tx
     .select(bindingFields)

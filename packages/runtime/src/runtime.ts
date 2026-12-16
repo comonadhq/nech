@@ -241,6 +241,7 @@ import {
   setAdapterCredentialContract,
   listAdapterBindingsContract,
   revokeAdapterBindingContract,
+  listAvailableAdaptersContract,
   listMyAdapterBindingsContract,
   bindMyEmailAdapterContract,
   createMyAdapterLinkCodeContract,
@@ -1007,6 +1008,10 @@ export interface NechProcessRuntime extends PublicConnectMethods {
   >;
   readonly runRevokeAdapterBinding: TenantOperation<
     typeof revokeAdapterBindingContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runListAvailableAdapters: TenantOperation<
+    typeof listAvailableAdaptersContract,
     AdapterFailure | InvalidInput | Unauthenticated
   >;
   readonly runListMyAdapterBindings: TenantOperation<
@@ -2068,6 +2073,20 @@ export function createProcessRuntime(
         contract.name + " failed",
         options,
       );
+  const outOfRange = new StorageUnavailable({
+    reason: "adapter binding id out of range",
+  });
+  function bindingReceipt(
+    rows: Awaited<ReturnType<typeof store.listAdapterBindings>>,
+  ) {
+    const bindings = [];
+    for (const row of rows) {
+      const summary = store.toBindingSummary(row);
+      if (summary === undefined) return outOfRange;
+      bindings.push(summary);
+    }
+    return { bindings };
+  }
   function adapterOperation<I, O>(
     contract: ContractBridge<I, O>,
     admin: boolean,
@@ -2105,6 +2124,8 @@ export function createProcessRuntime(
                     };
                 }
                 const data = await prepare(input)(tx, actor, cipher);
+                if (data === outOfRange)
+                  return { ok: false, error: outOfRange };
                 if ("outcome" in data && typeof data.outcome === "string") {
                   const error = adapterOutcome(data.outcome);
                   if (error) return { ok: false, error };
@@ -2137,7 +2158,9 @@ export function createProcessRuntime(
         if (result.ok === false)
           return yield* Effect.fail(
             result.error._tag === "StorageUnavailable"
-              ? new StorageUnavailable({ reason: "adapter storage failure" })
+              ? result.error === outOfRange
+                ? outOfRange
+                : new StorageUnavailable({ reason: "adapter storage failure" })
               : result.error,
           );
         return result.value;
@@ -2233,21 +2256,26 @@ export function createProcessRuntime(
     runListAdapterBindings: adapterOperation(
       listAdapterBindingsContract,
       true,
-      (input) => async (tx) => ({
-        bindings: await store.listAdapterBindings(tx, input.adapterId),
-      }),
+      (input) => async (tx) =>
+        bindingReceipt(await store.listAdapterBindings(tx, input.adapterId)),
     ),
     runRevokeAdapterBinding: adapterOperation(
       revokeAdapterBindingContract,
       true,
       (input) => async (tx) => store.revokeAdapterBinding(tx, input.bindingId),
     ),
+    runListAvailableAdapters: adapterOperation(
+      listAvailableAdaptersContract,
+      false,
+      () => async (tx) => ({ adapters: await store.listAvailableAdapters(tx) }),
+    ),
     runListMyAdapterBindings: adapterOperation(
       listMyAdapterBindingsContract,
       false,
-      () => async (tx, actor) => ({
-        bindings: await store.listMyAdapterBindings(tx, actor.participantId),
-      }),
+      () => async (tx, actor) =>
+        bindingReceipt(
+          await store.listMyAdapterBindings(tx, actor.participantId),
+        ),
     ),
     runBindMyEmailAdapter: adapterOperation(
       bindMyEmailAdapterContract,

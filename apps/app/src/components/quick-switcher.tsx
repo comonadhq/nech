@@ -2,6 +2,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  ShieldCheck,
+  SlidersHorizontal,
+  Mail,
   BookOpen,
   Brain,
   Users,
@@ -42,6 +45,9 @@ import { canOpenContactsView } from "../lib/contacts-model";
 import { SearchDialog } from "./search-dialog";
 export function workspaceViews(view: WorkspaceShellView) {
   const views = [
+    { name: "Approvals", icon: ShieldCheck },
+    { name: "Governance", icon: SlidersHorizontal },
+    { name: "Adapters", icon: Mail },
     { name: "Agents", icon: Users },
     { name: "Knowledge", icon: BookOpen },
     { name: "Memory", icon: Brain },

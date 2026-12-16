@@ -1006,7 +1006,25 @@ export function RequestsPanel({
             <Card>
               <CardHeader>
                 <CardTitle>
-                  {req !== null ? req.title : "Request details"}
+                  {req !== null ? req.title : "Request details"}{" "}
+                  {req ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      render={
+                        <Link
+                          href={
+                            "/w/" +
+                            workspaceSlug +
+                            "/governance?scope=request&requestId=" +
+                            req.id
+                          }
+                        />
+                      }
+                    >
+                      Policy
+                    </Button>
+                  ) : null}
                 </CardTitle>
                 {req !== null ? (
                   <CardDescription>

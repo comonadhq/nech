@@ -186,6 +186,8 @@ export {
   type ListAdapterBindingsResponseDto,
   type RevokeAdapterBindingInputDto,
   type RevokeAdapterBindingResponseDto,
+  type ListAvailableAdaptersInputDto,
+  type ListAvailableAdaptersResponseDto,
   type ListMyAdapterBindingsInputDto,
   type ListMyAdapterBindingsResponseDto,
   type BindMyEmailAdapterInputDto,

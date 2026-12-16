@@ -12,17 +12,61 @@ import {
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CliSession, CliIo } from "./cli";
-import { isObject } from "./config";
-import { CLI_OPERATIONS, type CliOperation } from "./operations";
+import { tokenKind, isObject } from "./config";
+import { pathFields, CLI_OPERATIONS, type CliOperation } from "./operations";
 
 export type Result<T, E> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E };
 
+export type PathFailure =
+  "missing" | "empty" | "traversal" | "control" | "length";
+export function interpolatePath(
+  op: CliOperation,
+  fields: Readonly<Record<string, unknown>>,
+): Result<
+  { readonly path: string; readonly rest: Readonly<Record<string, unknown>> },
+  PathFailure
+> {
+  let path: string = op.path;
+  const rest = { ...fields };
+  for (const name of pathFields(op)) {
+    const value = fields[name];
+    if (typeof value !== "string") return { ok: false, error: "missing" };
+    if (!value) return { ok: false, error: "empty" };
+    if (value === "." || value === "..")
+      return { ok: false, error: "traversal" };
+    if (
+      [...value].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
+      !value.isWellFormed()
+    )
+      return { ok: false, error: "control" };
+    if ([...value].length > 256) return { ok: false, error: "length" };
+    path = path.replaceAll("{" + name + "}", encodeURIComponent(value));
+    delete rest[name];
+  }
+  return { ok: true, value: { path, rest } };
+}
+function matchesPath(op: CliOperation, path: unknown) {
+  if (typeof path !== "string") return false;
+  const segments = path.split("/");
+  const fields: Record<string, string> = {};
+  try {
+    for (const name of pathFields(op))
+      fields[name] = decodeURIComponent(
+        segments[op.path.split("/").indexOf("{" + name + "}")] ?? "",
+      );
+  } catch {
+    return false;
+  }
+  const result = interpolatePath(op, fields);
+  return result.ok && result.value.path === path;
+}
 export type ExitCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 130;
 export interface HttpFailureObservation {
   readonly status: number;
   readonly body: unknown;
+  readonly token?: string;
 }
 export type CliFailure = {
   readonly pending?: {
@@ -89,7 +133,17 @@ export type RetryDecision =
 export function parseCliFailure({
   status,
   body,
+  token,
 }: HttpFailureObservation): CliFailure {
+  if (status === 401 && token && tokenKind(token) === "jwt")
+    return {
+      kind: "api",
+      status,
+      error: {
+        code: "UNAUTHORIZED",
+        message: "The session token expired. Run nech auth login again.",
+      },
+    };
   const error = isObject(body) ? body.error : undefined;
   if (status >= 300 && status < 400)
     return {
@@ -199,16 +253,17 @@ function failureInfo(failure: CliFailure): WireApiError {
 }
 export function diagnostic(text: string) {
   return text.replace(
-    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/gi,
+    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}|eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}|\bre_[A-Za-z0-9_]{8,}|\b\d{5,16}:[A-Za-z0-9_-]{30,}|\/start [A-Za-z0-9_-]{32}\b/gi,
     "[REDACTED]",
   );
 }
-function redactError(value: unknown): unknown {
-  if (typeof value === "string") return diagnostic(value);
-  if (Array.isArray(value)) return value.map(redactError);
+function redactError(value: unknown, io: CliIo): unknown {
+  const clean = (text: string) => diagnostic(io.redact?.(text) ?? text);
+  if (typeof value === "string") return clean(value);
+  if (Array.isArray(value)) return value.map((item) => redactError(item, io));
   if (!isObject(value)) return value;
   return Object.fromEntries(
-    Object.entries(value).map(([key, v]) => [diagnostic(key), redactError(v)]),
+    Object.entries(value).map(([key, v]) => [clean(key), redactError(v, io)]),
   );
 }
 export function reportFailure(
@@ -225,7 +280,9 @@ export function reportFailure(
       `Outcome unknown. Run nech replay ${failure.pending.idempotencyKey} to get the original result.\n`,
     );
   if (json)
-    io.stdout(JSON.stringify({ error: redactError(error), exitCode }) + "\n");
+    io.stdout(
+      JSON.stringify({ error: redactError(error, io), exitCode }) + "\n",
+    );
   return exitCode;
 }
 
@@ -390,6 +447,7 @@ interface ReceiptFile {
   readonly bytes: string;
 }
 async function createRecord(
+  resolvedPath: string,
   op: CliOperation,
   body: string,
   session: CliSession,
@@ -400,7 +458,7 @@ async function createRecord(
     recordId: crypto.randomUUID(),
     operationId: op.id,
     method: op.method,
-    path: op.path,
+    path: resolvedPath,
     ...path.identity,
     body,
   });
@@ -496,11 +554,12 @@ export async function replay(
     const op = CLI_OPERATIONS.find(
       (o) =>
         o.id === raw.operationId &&
-        o.path === raw.path &&
+        matchesPath(o, raw.path) &&
         o.method === raw.method &&
         o.idempotencyKey,
     );
-    if (!op) return replayFailure(path, "foreign");
+    if (!op || typeof raw.path !== "string")
+      return replayFailure(path, "foreign");
     if (drop) {
       if (session.signal.aborted) {
         return {
@@ -510,17 +569,20 @@ export async function replay(
       }
       unlinkSync(replayFile);
     }
-    return { ok: true, value: { bytes, op, body: raw.body } };
+    return {
+      ok: true,
+      value: { bytes, op, body: raw.body, resolvedPath: raw.path },
+    };
   });
   if (!saved.ok) return saved;
-  const { bytes, op, body } = saved.value;
+  const { bytes, op, body, resolvedPath } = saved.value;
   if (drop)
     return {
       ok: true,
       value: {
         operationId: op.id,
         method: op.method,
-        path: op.path,
+        path: resolvedPath,
         replayFile,
       },
     };
@@ -541,7 +603,7 @@ export async function replay(
   return request(
     op,
     session,
-    new URL(op.path, session.auth.apiUrl),
+    new URL(resolvedPath, session.auth.apiUrl),
     body,
     { path, bytes },
     true,
@@ -614,7 +676,11 @@ async function request(
         if (record) await removeOwn(record, session);
         return { ok: true, value };
       }
-      failure = parseCliFailure({ status, body: value });
+      failure = parseCliFailure({
+        status,
+        body: value,
+        token: session.auth.token,
+      });
       if (
         record &&
         ((!hadAmbiguousAttempt && [400, 404, 409].includes(status)) ||
@@ -675,7 +741,17 @@ export async function sendWithRetry(
   body: unknown,
   session: CliSession,
 ): Promise<Result<unknown, CliFailure>> {
-  const serialized = JSON.stringify(body);
+  const resolved = interpolatePath(op, isObject(body) ? body : {});
+  if (!resolved.ok)
+    return {
+      ok: false,
+      error: {
+        kind: "usage",
+        message: "Invalid path parameter " + pathFields(op)[0],
+      },
+    };
+  const { path: resolvedPath, rest } = resolved.value;
+  const serialized = JSON.stringify(isObject(body) ? rest : body);
   const field = findActiveSecret(
     session.auth.token,
     op.idempotencyKey ? session.idempotencyKey : "",
@@ -689,13 +765,13 @@ export async function sendWithRetry(
     };
   }
   const created = op.idempotencyKey
-    ? await createRecord(op, serialized, session)
+    ? await createRecord(resolvedPath, op, serialized, session)
     : undefined;
   if (created && !created.ok) return created;
   return request(
     op,
     session,
-    new URL(op.path, session.auth.apiUrl),
+    new URL(resolvedPath, session.auth.apiUrl),
     serialized,
     created?.value,
   );
@@ -705,12 +781,23 @@ function queryJson(
   query: Readonly<Record<string, string | readonly string[]>>,
   session: CliSession,
 ): Promise<Result<unknown, CliFailure>> {
-  const url = new URL(op.path, session.auth.apiUrl);
+  const resolved = interpolatePath(op, query);
+  if (!resolved.ok)
+    return Promise.resolve({
+      ok: false,
+      error: {
+        kind: "usage",
+        message: "Invalid path parameter " + pathFields(op)[0],
+      },
+    });
+  const resolvedPath = resolved.value.path;
+  const url = new URL(resolvedPath, session.auth.apiUrl);
   for (const [key, value] of Object.entries(query))
-    url.searchParams.set(
-      key,
-      typeof value === "string" ? value : value.join(","),
-    );
+    if (Object.hasOwn(resolved.value.rest, key))
+      url.searchParams.set(
+        key,
+        typeof value === "string" ? value : value.join(","),
+      );
   return request(op, session, url);
 }
 export { queryJson as getJson, queryJson as deleteJson };
