@@ -3,6 +3,7 @@ import {
   cpSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -61,8 +62,31 @@ describe("SQL and Drizzle schema:drift gate", () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
-      value: { sqlTables: 51, drizzleTables: 35, liveChecked: false },
+      value: { sqlTables: 58, drizzleTables: 38, liveChecked: false },
     });
+
+    const schema = stripSqlComments(
+      readdirSync(DEFAULT_SCHEMAS_DIR)
+        .filter((name) => name.endsWith(".sql"))
+        .sort()
+        .map((name) => readFileSync(join(DEFAULT_SCHEMAS_DIR, name), "utf8"))
+        .join("\n"),
+    );
+    const roles = new Set(
+      Array.from(
+        schema.matchAll(/create\s+role\s+(nech_\w+)/gi),
+        (match) => match[1],
+      ),
+    );
+    const owners = new Set(
+      [...extractFunctionSpecs(schema).values()]
+        .filter((fn) => fn.schema === "private" && fn.securityDefiner)
+        .map((fn) => fn.owner),
+    );
+    expect(roles.size).toBe(21);
+    expect(owners.size).toBe(16);
+    expect(roles.has("nech_adapter_writer")).toBe(true);
+    expect(owners.has("nech_adapter_writer")).toBe(true);
 
     const commentedForce = cloneSqlDirs();
     writeFileSync(

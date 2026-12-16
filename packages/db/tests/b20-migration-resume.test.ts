@@ -1,0 +1,198 @@
+import { randomUUID } from "node:crypto";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import postgres from "postgres";
+import { ADMIN_URL, SUPABASE_WORKDIR } from "./test-env";
+const admin = postgres(ADMIN_URL, { max: 1, prepare: false });
+const tempDbName = `nech_resume_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+const tempWorkdir = mkdtempSync(join(tmpdir(), "nech-supabase-resume-"));
+
+const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
+const tempAdmin = postgres(tempUrl, {
+  max: 1,
+  prepare: false,
+  onnotice: () => {},
+});
+
+beforeAll(async () => {
+  await admin.unsafe(`create database ${tempDbName}`);
+  await admin.unsafe(
+    `alter database ${tempDbName} set synchronous_commit = off`,
+  );
+
+  await tempAdmin.unsafe("create schema if not exists extensions");
+  cpSync(join(SUPABASE_WORKDIR, "supabase"), join(tempWorkdir, "supabase"), {
+    recursive: true,
+  });
+});
+test("[control:migration-resume-rollback] failed migration leaves no tables or versions", async () => {
+  const migrationPath = join(
+    tempWorkdir,
+    "supabase",
+    "migrations",
+    "20261202000100_m1_foundation.sql",
+  );
+  const originalSql = readFileSync(migrationPath, "utf8");
+  const splitIndex = originalSql.indexOf(
+    "create table if not exists public.messages",
+  );
+  expect(splitIndex).toBeGreaterThan(0);
+  writeFileSync(
+    migrationPath,
+    `${originalSql.slice(0, splitIndex)}\nselect 1 / 0;\n${originalSql.slice(splitIndex)}`,
+  );
+
+  const failedApply = Bun.spawnSync(
+    [
+      "supabase",
+      "migration",
+      "up",
+      `--remote=${tempUrl}`,
+      "--workdir",
+      tempWorkdir,
+      "--yes",
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect(failedApply.exitCode).not.toBe(0);
+
+  const partialTables = await tempAdmin<{ count: string }[]>`
+        select count(*)::text as count
+        from pg_tables
+        where schemaname = 'public'`;
+  expect(partialTables[0]?.count).toBe("0");
+
+  const recordedAfterFailure = await tempAdmin<{ version: string }[]>`
+        select version
+        from supabase_migrations.schema_migrations
+        order by version`;
+  expect(recordedAfterFailure.map((row) => row.version)).toEqual([]);
+
+  writeFileSync(migrationPath, originalSql);
+});
+test("[control:migration-resume-converges] resume and reapply record each migration once", async () => {
+  const resumedApply = Bun.spawnSync(
+    [
+      "supabase",
+      "migration",
+      "up",
+      `--remote=${tempUrl}`,
+      "--workdir",
+      tempWorkdir,
+      "--yes",
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect(resumedApply.exitCode).toBe(0);
+
+  const secondApply = Bun.spawnSync(
+    [
+      "supabase",
+      "migration",
+      "up",
+      `--remote=${tempUrl}`,
+      "--workdir",
+      tempWorkdir,
+      "--yes",
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect(secondApply.exitCode).toBe(0);
+
+  const recordedAfterResume = await tempAdmin<{ version: string }[]>`
+        select version
+        from supabase_migrations.schema_migrations
+        order by version`;
+  expect(recordedAfterResume.map((row) => row.version)).toEqual([
+    "20261202000100",
+    "20261203000100",
+    "20261206000100",
+    "20261206000200",
+    "20261207000100",
+    "20261207000200",
+    "20261208000100",
+    "20261209000100",
+    "20261210000100",
+    "20261211000100",
+    "20261212000100",
+    "20261213000100",
+    "20261214000100",
+    "20261215000100",
+    "20261216000100",
+    "20261217000100",
+    "20261218000100",
+  ]);
+
+  const roleAudit = await tempAdmin<
+    {
+      readonly rolname: string;
+      readonly rolcanlogin: boolean;
+      readonly rolinherit: boolean;
+      readonly rolbypassrls: boolean;
+      readonly runtime_member: boolean;
+      readonly worker_member: boolean;
+    }[]
+  >`
+        select
+          rolname,
+          rolcanlogin,
+          rolinherit,
+          rolbypassrls,
+          pg_has_role('nech_runtime', rolname, 'member') as runtime_member,
+          pg_has_role('nech_worker_runtime', rolname, 'member') as worker_member
+        from pg_roles
+        where rolname in (
+          'nech_runtime',
+          'nech_worker_runtime',
+          'nech_tenant',
+          'nech_worker',
+          'nech_audit_reader',
+          'nech_auth_helper',
+          'nech_audit_writer',
+          'nech_bootstrap_writer',
+          'nech_message_writer',
+          'nech_ticket_writer',
+          'nech_connection_writer',
+          'nech_delivery_writer',
+          'nech_oauth_writer',
+          'nech_request_writer',
+          'nech_artefact_writer',
+          'nech_handoff_writer',
+          'nech_knowledge_writer',
+          'nech_memory_writer',
+          'nech_connect_writer',
+          'nech_governance_writer','nech_adapter_writer'
+        )
+        order by rolname asc`;
+  expect(roleAudit.length).toBe(21);
+  for (const row of roleAudit) {
+    expect(row.rolinherit).toBe(false);
+    expect(row.rolbypassrls).toBe(false);
+    const isLoginRole =
+      row.rolname === "nech_runtime" || row.rolname === "nech_worker_runtime";
+    expect(row.rolcanlogin).toBe(isLoginRole);
+    if (row.rolname !== "nech_runtime" && row.rolname !== "nech_tenant") {
+      expect(row.runtime_member).toBe(false);
+    }
+    if (
+      row.rolname !== "nech_worker_runtime" &&
+      row.rolname !== "nech_worker"
+    ) {
+      expect(row.worker_member).toBe(false);
+    }
+  }
+});
+afterAll(async () => {
+  rmSync(tempWorkdir, { recursive: true, force: true });
+  await tempAdmin.end({ timeout: 5 });
+  await admin.unsafe(`drop database if exists ${tempDbName} with (force)`);
+  await admin.end();
+});

@@ -1,0 +1,1517 @@
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'nech_adapter_writer') then
+    create role nech_adapter_writer nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
+  end if;
+end $$;
+
+revoke nech_adapter_writer from nech_runtime;
+revoke nech_adapter_writer from nech_worker_runtime;
+grant nech_adapter_writer to postgres with inherit true, set true;
+grant usage on schema public, private, util to nech_adapter_writer;
+
+create table if not exists public.adapters (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  kind text not null,
+  status text not null default 'active',
+  display_name text not null,
+  email_from text,
+  email_reply_domain text,
+  telegram_bot_username text,
+  version integer not null default 1,
+  created_by_participant_id uuid not null,
+  updated_by_participant_id uuid not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  disabled_at timestamptz,
+  constraint adapters_workspace_id_id_key unique (workspace_id, id),
+  constraint adapters_workspace_fkey foreign key (workspace_id) references public.workspaces (id) on delete cascade,
+  constraint adapters_created_by_fkey foreign key (workspace_id, created_by_participant_id)
+    references public.participants (workspace_id, id) on delete restrict,
+  constraint adapters_updated_by_fkey foreign key (workspace_id, updated_by_participant_id)
+    references public.participants (workspace_id, id) on delete restrict,
+  constraint adapters_kind_check check (kind in ('email','telegram')),
+  constraint adapters_status_check check (status in ('active','disabled')),
+  constraint adapters_display_name_check check (char_length(display_name) between 1 and 80),
+  constraint adapters_version_check check (version >= 1),
+  constraint adapters_disabled_at_check check ((status = 'disabled') = (disabled_at is not null)),
+  constraint adapters_email_from_check check (email_from is null or email_from ~ '^[^@\s<>]{1,64}@[a-z0-9.-]{1,190}$'),
+  constraint adapters_email_reply_domain_check check (email_reply_domain is null or (char_length(email_reply_domain) <= 253
+    and email_reply_domain ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$')),
+  constraint adapters_telegram_bot_username_check check (telegram_bot_username is null
+    or telegram_bot_username ~ '^[A-Za-z][A-Za-z0-9_]{4,31}$'),
+  constraint adapters_kind_shape_check check (
+    (kind = 'email' and email_from is not null and email_reply_domain is not null and telegram_bot_username is null)
+    or (kind = 'telegram' and telegram_bot_username is not null and email_from is null and email_reply_domain is null)
+  )
+);
+
+create unique index if not exists adapters_active_kind_key on public.adapters (workspace_id, kind) where status = 'active';
+
+create table if not exists public.adapter_bindings (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  adapter_id uuid not null,
+  participant_id uuid not null,
+  kind text not null,
+  email_address text,
+  telegram_user_id bigint,
+  telegram_chat_id bigint,
+  notifications_enabled boolean not null default true,
+  status text not null default 'active',
+  revoked_at timestamptz,
+  revoked_by_participant_id uuid,
+  verified_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint adapter_bindings_workspace_id_id_key unique (workspace_id, id),
+  constraint adapter_bindings_adapter_fkey foreign key (workspace_id, adapter_id)
+    references public.adapters (workspace_id, id) on delete cascade,
+  constraint adapter_bindings_participant_fkey foreign key (workspace_id, participant_id)
+    references public.participants (workspace_id, id) on delete cascade,
+  constraint adapter_bindings_revoked_by_fkey foreign key (workspace_id, revoked_by_participant_id)
+    references public.participants (workspace_id, id) on delete restrict,
+  constraint adapter_bindings_kind_check check (kind in ('email','telegram')),
+  constraint adapter_bindings_status_check check (status in ('active','revoked')),
+  constraint adapter_bindings_revoked_at_check check ((status = 'revoked') = (revoked_at is not null)),
+  constraint adapter_bindings_email_address_check check (email_address is null
+    or (email_address = lower(email_address) and email_address ~ '^[^@\s<>]{1,64}@[a-z0-9.-]{1,190}$')),
+  constraint adapter_bindings_telegram_ids_check check ((telegram_user_id is null or telegram_user_id > 0)
+    and (telegram_chat_id is null or telegram_chat_id <> 0)),
+  constraint adapter_bindings_kind_shape_check check (
+    (kind = 'email' and email_address is not null and telegram_user_id is null and telegram_chat_id is null)
+    or (kind = 'telegram' and email_address is null and telegram_user_id is not null and telegram_chat_id is not null)
+  )
+);
+
+create unique index if not exists adapter_bindings_active_email_key on public.adapter_bindings (adapter_id, email_address)
+  where status = 'active';
+create unique index if not exists adapter_bindings_active_telegram_key on public.adapter_bindings (adapter_id, telegram_user_id)
+  where status = 'active';
+create unique index if not exists adapter_bindings_active_participant_key on public.adapter_bindings (adapter_id, participant_id)
+  where status = 'active';
+create index if not exists adapter_bindings_participant_idx on public.adapter_bindings (workspace_id, participant_id)
+  where status = 'active';
+
+create table if not exists private.adapter_credentials (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  adapter_id uuid not null,
+  purpose text not null,
+  version integer not null,
+  key_id text not null,
+  iv bytea not null,
+  ciphertext bytea not null,
+  auth_tag bytea not null,
+  revoked_at timestamptz,
+  created_by_participant_id uuid not null,
+  created_at timestamptz not null default clock_timestamp(),
+  constraint adapter_credentials_version_key unique (workspace_id, adapter_id, purpose, version),
+  constraint adapter_credentials_adapter_fkey foreign key (workspace_id, adapter_id)
+    references public.adapters (workspace_id, id) on delete cascade,
+  constraint adapter_credentials_created_by_fkey foreign key (workspace_id, created_by_participant_id)
+    references public.participants (workspace_id, id) on delete restrict,
+  constraint adapter_credentials_purpose_check check (purpose in
+    ('resend_api_key','resend_webhook_secret','telegram_bot_token','telegram_secret_token','reply_token_key')),
+  constraint adapter_credentials_version_check check (version >= 1),
+  constraint adapter_credentials_key_id_check check (key_id ~ '^[a-z0-9][a-z0-9_-]{0,31}$'),
+  constraint adapter_credentials_iv_check check (octet_length(iv) = 12),
+  constraint adapter_credentials_ciphertext_check check (octet_length(ciphertext) between 16 and 512),
+  constraint adapter_credentials_auth_tag_check check (octet_length(auth_tag) = 16)
+);
+
+create unique index if not exists adapter_credentials_current_key on private.adapter_credentials (adapter_id, purpose)
+  where revoked_at is null;
+
+create table if not exists private.adapter_link_codes (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  adapter_id uuid not null,
+  participant_id uuid not null,
+  code_sha256 text not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  consumed_binding_id uuid,
+  created_at timestamptz not null default clock_timestamp(),
+  constraint adapter_link_codes_code_key unique (code_sha256),
+  constraint adapter_link_codes_adapter_fkey foreign key (workspace_id, adapter_id)
+    references public.adapters (workspace_id, id) on delete cascade,
+  constraint adapter_link_codes_participant_fkey foreign key (workspace_id, participant_id)
+    references public.participants (workspace_id, id) on delete cascade,
+  constraint adapter_link_codes_binding_fkey foreign key (workspace_id, consumed_binding_id)
+    references public.adapter_bindings (workspace_id, id) on delete cascade,
+  constraint adapter_link_codes_code_check check (code_sha256 ~ '^[0-9a-f]{64}$'),
+  constraint adapter_link_codes_expiry_check check (expires_at > created_at and expires_at <= created_at + interval '10 minutes'),
+  constraint adapter_link_codes_consumed_check check ((consumed_at is null) = (consumed_binding_id is null))
+);
+
+create table if not exists private.adapter_replays (
+  workspace_id uuid not null,
+  adapter_id uuid not null,
+  event_id text not null,
+  received_at timestamptz not null default clock_timestamp(),
+  constraint adapter_replays_pkey primary key (workspace_id, adapter_id, event_id),
+  constraint adapter_replays_adapter_fkey foreign key (workspace_id, adapter_id)
+    references public.adapters (workspace_id, id) on delete cascade,
+  constraint adapter_replays_event_id_check check (char_length(event_id) between 1 and 240)
+);
+
+create table if not exists public.adapter_deliveries (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  adapter_id uuid not null,
+  binding_id uuid not null,
+  participant_id uuid not null,
+  conversation_id uuid not null,
+  message_id uuid not null,
+  outbox_id uuid not null,
+  approval_id uuid,
+  purpose text not null,
+  status text not null default 'pending',
+  attempt integer not null default 0,
+  lease_token bigint not null default 0,
+  lease_expires_at timestamptz,
+  next_attempt_at timestamptz not null,
+  expires_at timestamptz not null,
+  last_failure_code text,
+  dead_letter_reason text,
+  provider_message_id text,
+  provider_chat_id bigint,
+  sent_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint adapter_deliveries_workspace_id_id_key unique (workspace_id, id),
+  constraint adapter_deliveries_binding_message_key unique (workspace_id, binding_id, message_id),
+  constraint adapter_deliveries_adapter_fkey foreign key (workspace_id, adapter_id)
+    references public.adapters (workspace_id, id) on delete cascade,
+  constraint adapter_deliveries_binding_fkey foreign key (workspace_id, binding_id)
+    references public.adapter_bindings (workspace_id, id) on delete cascade,
+  constraint adapter_deliveries_participant_fkey foreign key (workspace_id, participant_id)
+    references public.participants (workspace_id, id) on delete cascade,
+  constraint adapter_deliveries_conversation_fkey foreign key (workspace_id, conversation_id)
+    references public.conversations (workspace_id, id) on delete cascade,
+  constraint adapter_deliveries_message_fkey foreign key (workspace_id, conversation_id, message_id)
+    references public.messages (workspace_id, conversation_id, id) on delete cascade,
+  constraint adapter_deliveries_outbox_fkey foreign key (workspace_id, outbox_id, message_id)
+    references public.outbox_events (workspace_id, id, message_id) on delete cascade,
+  constraint adapter_deliveries_approval_fkey foreign key (workspace_id, conversation_id, approval_id)
+    references public.approvals (workspace_id, conversation_id, id) on delete cascade,
+  constraint adapter_deliveries_purpose_check check (purpose in ('message','approval_request')),
+  constraint adapter_deliveries_purpose_approval_check check ((purpose = 'approval_request') = (approval_id is not null)),
+  constraint adapter_deliveries_status_check check (status in ('pending','leased','sent','dead_letter')),
+  constraint adapter_deliveries_attempt_check check (attempt between 0 and 8),
+  constraint adapter_deliveries_lease_token_check check (lease_token >= 0),
+  constraint adapter_deliveries_lease_check check ((status = 'leased') = (lease_expires_at is not null)),
+  constraint adapter_deliveries_dead_reason_check check ((status = 'dead_letter') = (dead_letter_reason is not null)),
+  constraint adapter_deliveries_sent_check check ((status = 'sent') = (sent_at is not null)),
+  constraint adapter_deliveries_provider_check check (
+    (provider_message_id is null or (status = 'sent' and char_length(provider_message_id) between 1 and 200))
+    and (provider_chat_id is null or provider_message_id is not null)
+  ),
+  constraint adapter_deliveries_failure_code_check check (last_failure_code is null or last_failure_code in (
+    'HTTP_408','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
+    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
+    'LEASE_EXPIRED')),
+  constraint adapter_deliveries_dead_reason_code_check check (dead_letter_reason is null or dead_letter_reason in (
+    'HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED',
+    'MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED'))
+);
+
+create unique index if not exists adapter_deliveries_provider_message_key
+  on public.adapter_deliveries (adapter_id, provider_chat_id, provider_message_id) where provider_message_id is not null;
+create index if not exists adapter_deliveries_due_idx on public.adapter_deliveries (next_attempt_at) where status = 'pending';
+create index if not exists adapter_deliveries_lease_idx on public.adapter_deliveries (lease_expires_at) where status = 'leased';
+
+create table if not exists private.adapter_delivery_attempts (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null,
+  adapter_delivery_id uuid not null,
+  lease_token bigint not null,
+  outcome text not null,
+  failure_code text,
+  http_status integer,
+  started_at timestamptz not null,
+  finished_at timestamptz not null default now(),
+  constraint adapter_delivery_attempts_lease_key unique (workspace_id, adapter_delivery_id, lease_token),
+  constraint adapter_delivery_attempts_delivery_fkey foreign key (workspace_id, adapter_delivery_id)
+    references public.adapter_deliveries (workspace_id, id) on delete cascade,
+  constraint adapter_delivery_attempts_lease_token_check check (lease_token >= 1),
+  constraint adapter_delivery_attempts_outcome_check check (outcome in ('sent','retry','dead_letter')),
+  constraint adapter_delivery_attempts_http_status_check check (http_status is null or http_status between 100 and 599),
+  constraint adapter_delivery_attempts_code_check check (failure_code is null or failure_code in (
+    'HTTP_408','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
+    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
+    'LEASE_EXPIRED'))
+);
+
+alter table public.adapters enable row level security;
+alter table public.adapters force row level security;
+alter table public.adapter_bindings enable row level security;
+alter table public.adapter_bindings force row level security;
+alter table public.adapter_deliveries enable row level security;
+alter table public.adapter_deliveries force row level security;
+alter table private.adapter_credentials enable row level security;
+alter table private.adapter_credentials force row level security;
+alter table private.adapter_link_codes enable row level security;
+alter table private.adapter_link_codes force row level security;
+alter table private.adapter_replays enable row level security;
+alter table private.adapter_replays force row level security;
+alter table private.adapter_delivery_attempts enable row level security;
+alter table private.adapter_delivery_attempts force row level security;
+
+create or replace function private.current_adapter_delivery_id()
+returns uuid language sql stable set search_path = '' as $$
+  select private.read_uuid_claim('nech.adapter_delivery_id')
+$$;
+
+create or replace function private.current_auth_mode()
+returns text language sql stable set search_path = '' as $$
+  select case when private.current_principal_kind() = 'human' then
+    case
+      when pg_catalog.current_setting('nech.auth_mode', true) = 'adapter' then 'adapter'
+      when coalesce(pg_catalog.current_setting('nech.auth_mode', true), '') in ('', 'supabase-jwt', 'human-jwt') then 'jwt'
+    end
+  end
+$$;
+
+revoke all on table public.adapters from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
+grant select on table public.adapters to nech_tenant;
+drop policy if exists adapters_select_member on public.adapters;
+create policy adapters_select_member on public.adapters for select to nech_tenant
+  using (workspace_id = private.current_workspace_id() and private.current_principal_kind() = 'human'
+    and private.is_active_principal());
+
+grant select, insert, update on table public.adapters to nech_adapter_writer;
+drop policy if exists adapters_select_adapter_writer on public.adapters;
+create policy adapters_select_adapter_writer on public.adapters for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
+
+drop policy if exists adapters_insert_adapter_writer on public.adapters;
+create policy adapters_insert_adapter_writer on public.adapters for insert to nech_adapter_writer
+  with check (workspace_id = private.current_workspace_id());
+
+drop policy if exists adapters_update_adapter_writer on public.adapters;
+create policy adapters_update_adapter_writer on public.adapters for update to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
+
+revoke all on table public.adapter_bindings from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
+grant select on table public.adapter_bindings to nech_tenant;
+drop policy if exists adapter_bindings_select_member on public.adapter_bindings;
+create policy adapter_bindings_select_member on public.adapter_bindings for select to nech_tenant
+  using (workspace_id = private.current_workspace_id() and private.is_active_principal()
+    and (participant_id = private.current_participant_id() or private.is_workspace_admin()));
+
+grant select, insert on table public.adapter_bindings to nech_adapter_writer;
+drop policy if exists adapter_bindings_select_adapter_writer on public.adapter_bindings;
+create policy adapter_bindings_select_adapter_writer on public.adapter_bindings for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
+
+drop policy if exists adapter_bindings_insert_adapter_writer on public.adapter_bindings;
+create policy adapter_bindings_insert_adapter_writer on public.adapter_bindings for insert to nech_adapter_writer
+  with check (workspace_id = private.current_workspace_id());
+
+grant update (status, revoked_at, revoked_by_participant_id, notifications_enabled, updated_at) on table public.adapter_bindings to nech_adapter_writer;
+drop policy if exists adapter_bindings_update_adapter_writer on public.adapter_bindings;
+create policy adapter_bindings_update_adapter_writer on public.adapter_bindings for update to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
+
+revoke all on table public.adapter_deliveries from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
+grant select on table public.adapter_deliveries to nech_tenant;
+drop policy if exists adapter_deliveries_select_member on public.adapter_deliveries;
+create policy adapter_deliveries_select_member on public.adapter_deliveries for select to nech_tenant
+  using (workspace_id = private.current_workspace_id() and private.is_workspace_admin());
+
+grant select on table public.adapter_deliveries to nech_worker;
+drop policy if exists adapter_deliveries_select_worker on public.adapter_deliveries;
+create policy adapter_deliveries_select_worker on public.adapter_deliveries for select to nech_worker
+  using (private.current_principal_kind() = 'worker' and workspace_id = private.current_workspace_id()
+    and id = private.current_adapter_delivery_id());
+
+grant select, insert on table public.adapter_deliveries to nech_adapter_writer;
+drop policy if exists adapter_deliveries_select_adapter_writer on public.adapter_deliveries;
+create policy adapter_deliveries_select_adapter_writer on public.adapter_deliveries for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
+
+drop policy if exists adapter_deliveries_insert_adapter_writer on public.adapter_deliveries;
+create policy adapter_deliveries_insert_adapter_writer on public.adapter_deliveries for insert to nech_adapter_writer
+  with check (workspace_id = private.current_workspace_id());
+
+grant update (status, attempt, lease_token, lease_expires_at, next_attempt_at, last_failure_code, dead_letter_reason, provider_message_id, provider_chat_id, sent_at, updated_at) on table public.adapter_deliveries to nech_adapter_writer;
+drop policy if exists adapter_deliveries_update_adapter_writer on public.adapter_deliveries;
+create policy adapter_deliveries_update_adapter_writer on public.adapter_deliveries for update to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
+
+revoke all on table private.adapter_credentials from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
+grant select, insert on table private.adapter_credentials to nech_adapter_writer;
+drop policy if exists adapter_credentials_select_adapter_writer on private.adapter_credentials;
+create policy adapter_credentials_select_adapter_writer on private.adapter_credentials for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
+
+drop policy if exists adapter_credentials_insert_adapter_writer on private.adapter_credentials;
+create policy adapter_credentials_insert_adapter_writer on private.adapter_credentials for insert to nech_adapter_writer
+  with check (workspace_id = private.current_workspace_id());
+
+grant update (revoked_at) on table private.adapter_credentials to nech_adapter_writer;
+drop policy if exists adapter_credentials_update_adapter_writer on private.adapter_credentials;
+create policy adapter_credentials_update_adapter_writer on private.adapter_credentials for update to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
+
+revoke all on table private.adapter_link_codes from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
+grant select, insert on table private.adapter_link_codes to nech_adapter_writer;
+drop policy if exists adapter_link_codes_select_adapter_writer on private.adapter_link_codes;
+create policy adapter_link_codes_select_adapter_writer on private.adapter_link_codes for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+drop policy if exists adapter_link_codes_insert_adapter_writer on private.adapter_link_codes;
+create policy adapter_link_codes_insert_adapter_writer on private.adapter_link_codes for insert to nech_adapter_writer
+  with check (workspace_id = private.current_workspace_id());
+
+grant update (consumed_at, consumed_binding_id) on table private.adapter_link_codes to nech_adapter_writer;
+drop policy if exists adapter_link_codes_update_adapter_writer on private.adapter_link_codes;
+create policy adapter_link_codes_update_adapter_writer on private.adapter_link_codes for update to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
+
+revoke all on table private.adapter_replays from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
+grant select, insert on table private.adapter_replays to nech_adapter_writer;
+drop policy if exists adapter_replays_select_adapter_writer on private.adapter_replays;
+create policy adapter_replays_select_adapter_writer on private.adapter_replays for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+drop policy if exists adapter_replays_insert_adapter_writer on private.adapter_replays;
+create policy adapter_replays_insert_adapter_writer on private.adapter_replays for insert to nech_adapter_writer
+  with check (workspace_id = private.current_workspace_id());
+
+revoke all on table private.adapter_delivery_attempts from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker;
+grant select, insert on table private.adapter_delivery_attempts to nech_adapter_writer;
+drop policy if exists adapter_delivery_attempts_select_adapter_writer on private.adapter_delivery_attempts;
+create policy adapter_delivery_attempts_select_adapter_writer on private.adapter_delivery_attempts for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+drop policy if exists adapter_delivery_attempts_insert_adapter_writer on private.adapter_delivery_attempts;
+create policy adapter_delivery_attempts_insert_adapter_writer on private.adapter_delivery_attempts for insert to nech_adapter_writer
+  with check (workspace_id = private.current_workspace_id());
+
+grant select (id, workspace_id, kind, role, user_id, display_name, revoked_at) on table public.participants to nech_adapter_writer;
+drop policy if exists participants_select_adapter_writer on public.participants;
+create policy participants_select_adapter_writer on public.participants for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
+
+grant select (workspace_id, conversation_id, participant_id, revoked_at) on table public.conversation_members to nech_adapter_writer;
+drop policy if exists conversation_members_select_adapter_writer on public.conversation_members;
+create policy conversation_members_select_adapter_writer on public.conversation_members for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+grant select (id, workspace_id, kind) on table public.conversations to nech_adapter_writer;
+drop policy if exists conversations_select_adapter_writer on public.conversations;
+create policy conversations_select_adapter_writer on public.conversations for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+grant select (workspace_id, conversation_id, slug, name) on table public.channels to nech_adapter_writer;
+drop policy if exists channels_select_adapter_writer on public.channels;
+create policy channels_select_adapter_writer on public.channels for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+grant select (id, workspace_id, conversation_id, sender_participant_id, sequence, blocks, kind, request_id, causation_id, thread_root_message_id, deleted_at, approval_id, policy_request_id) on table public.messages to nech_adapter_writer;
+drop policy if exists messages_select_adapter_writer on public.messages;
+create policy messages_select_adapter_writer on public.messages for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id() or private.current_workspace_id() is null);
+
+grant select (id, workspace_id, conversation_id, message_id, status, created_at, payload_mode_override) on table public.outbox_events to nech_adapter_writer;
+drop policy if exists outbox_events_select_adapter_writer on public.outbox_events;
+create policy outbox_events_select_adapter_writer on public.outbox_events for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+grant update (updated_at) on table public.outbox_events to nech_adapter_writer;
+drop policy if exists outbox_events_update_adapter_writer on public.outbox_events;
+create policy outbox_events_update_adapter_writer on public.outbox_events for update to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id()) with check (false);
+
+grant select (id, workspace_id, conversation_id, required_approver_participant_id, action, reason, status, expires_at) on table public.approvals to nech_adapter_writer;
+drop policy if exists approvals_select_adapter_writer on public.approvals;
+create policy approvals_select_adapter_writer on public.approvals for select to nech_adapter_writer
+  using (workspace_id = private.current_workspace_id());
+
+grant select (transport, provider) on table public.connections to nech_delivery_writer;
+
+create or replace function private.adapter_binding_is_active(p_ws uuid, p_participant uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select p_ws is not null and p_participant is not null and exists (
+    select 1 from public.adapter_bindings ab
+      join public.adapters a on a.workspace_id = ab.workspace_id and a.id = ab.adapter_id
+     where ab.workspace_id = p_ws and ab.participant_id = p_participant and ab.status = 'active' and ab.revoked_at is null
+       and a.status = 'active')
+$$;
+
+create or replace function private.is_active_principal()
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_participant_id uuid := private.current_participant_id();
+  v_kind text := private.current_principal_kind();
+  v_user_id uuid := private.current_user_id();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
+  v_contact_id uuid := private.current_contact_id();
+  v_participant_kind text;
+  v_participant_user_id uuid;
+begin
+  if v_workspace_id is null or v_participant_id is null or v_kind is null then
+    return false;
+  end if;
+
+  select p.kind, p.user_id
+    into v_participant_kind, v_participant_user_id
+    from public.participants p
+    where p.workspace_id = v_workspace_id
+      and p.id = v_participant_id
+      and p.revoked_at is null;
+
+  if not found then
+    return false;
+  end if;
+
+  if v_kind = 'human' then
+    return v_participant_kind = 'human'
+      and v_user_id is not null
+      and v_participant_user_id = v_user_id
+      and (private.current_auth_mode() is not distinct from 'jwt'
+        or (private.current_auth_mode() is not distinct from 'adapter'
+          and private.adapter_binding_is_active(v_workspace_id, v_participant_id)));
+  end if;
+
+  if v_kind = 'machine' then
+    if v_participant_kind not in ('agent', 'service')
+       or v_credential_id is null
+       or v_connection_id is null then
+      return false;
+    end if;
+    return exists (
+      select 1
+        from private.credentials c
+        join public.connections conn
+          on conn.workspace_id = c.workspace_id
+         and conn.id = c.connection_id
+         and conn.participant_id = c.participant_id
+       where c.workspace_id = v_workspace_id
+         and c.id = v_credential_id
+         and c.participant_id = v_participant_id
+         and c.connection_id = v_connection_id
+         and c.principal_kind = 'machine'
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+         and conn.status = 'active'
+         and conn.revoked_at is null
+    );
+  end if;
+
+  if v_kind = 'external-contact' then
+    if v_participant_kind <> 'external_contact' or v_contact_id is null or v_credential_id is null then
+      return false;
+    end if;
+    return exists (
+      select 1
+        from public.contacts ct
+        join private.credentials c
+          on c.workspace_id = ct.workspace_id
+         and c.contact_id = ct.id
+         and c.participant_id = ct.participant_id
+       where ct.workspace_id = v_workspace_id
+         and ct.id = v_contact_id
+         and ct.participant_id = v_participant_id
+         and ct.status = 'active' and ct.revoked_at is null
+         and c.id = v_credential_id
+         and c.principal_kind = 'external-contact'
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+    );
+  end if;
+
+  return false;
+end;
+$$;
+
+create or replace function private.has_scope(p_required_scope text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_participant_id uuid := private.current_participant_id();
+  v_kind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
+  v_contact_id uuid := private.current_contact_id();
+begin
+  if p_required_scope is null or not private.is_active_principal() then
+    return false;
+  end if;
+
+  if v_kind = 'human' then
+    return private.current_auth_mode() is not distinct from 'jwt'
+      or (private.current_auth_mode() is not distinct from 'adapter'
+        and p_required_scope = any(array['messages:read','messages:send','approvals:read','approvals:write']::text[]));
+  end if;
+
+  if v_kind = 'machine' then
+    return exists (
+      select 1
+        from private.credentials c
+        join public.connections conn
+          on conn.workspace_id = c.workspace_id
+         and conn.id = c.connection_id
+         and conn.participant_id = c.participant_id
+       where c.workspace_id = v_workspace_id
+         and c.id = v_credential_id
+         and c.participant_id = v_participant_id
+         and c.connection_id = v_connection_id
+         and c.principal_kind = 'machine'
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+         and conn.status = 'active'
+         and conn.revoked_at is null
+         and p_required_scope = any(c.scopes)
+    );
+  end if;
+
+  if v_kind = 'external-contact' then
+    return exists (
+      select 1
+        from public.contacts ct
+        join private.credentials c
+          on c.workspace_id = ct.workspace_id
+         and c.contact_id = ct.id
+         and c.participant_id = ct.participant_id
+       where ct.workspace_id = v_workspace_id
+         and ct.id = v_contact_id
+         and ct.participant_id = v_participant_id
+         and ct.status = 'active' and ct.revoked_at is null
+         and c.id = v_credential_id
+         and c.principal_kind = 'external-contact'
+         and c.revoked_at is null
+         and (c.expires_at is null or c.expires_at > pg_catalog.clock_timestamp())
+         and p_required_scope = any(ct.scopes)
+         and p_required_scope = any(c.scopes)
+    );
+  end if;
+
+  return false;
+end;
+$$;
+
+create or replace function private.is_workspace_admin()
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select private.current_principal_kind() = 'human'
+    and private.current_auth_mode() is not distinct from 'jwt'
+    and private.is_active_principal()
+    and exists (
+      select 1
+        from public.participants p
+       where p.workspace_id = private.current_workspace_id()
+         and p.id = private.current_participant_id()
+         and p.kind = 'human'
+         and p.role in ('owner', 'admin')
+         and p.revoked_at is null
+    )
+$$;
+
+create or replace function private.is_workspace_owner()
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select private.current_principal_kind() = 'human'
+    and private.current_auth_mode() is not distinct from 'jwt'
+    and private.is_active_principal()
+    and exists (
+      select 1
+        from public.participants p
+       where p.workspace_id = private.current_workspace_id()
+         and p.id = private.current_participant_id()
+         and p.kind = 'human'
+         and p.role = 'owner'
+         and p.revoked_at is null
+    )
+$$;
+
+create or replace function private.set_adapter_in_tx(p_adapter_id uuid, p_kind text, p_expected_version integer, p_settings jsonb)
+returns table (outcome text, adapter_id uuid, version integer)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  prior public.adapters%rowtype;
+  v_now timestamptz := clock_timestamp();
+  v_status text := p_settings->>'status';
+  v_display text := btrim(p_settings->>'displayName');
+  v_from text := lower(btrim(p_settings->>'emailFrom'));
+  v_domain text := lower(btrim(p_settings->>'emailReplyDomain'));
+  v_bot text := btrim(p_settings->>'telegramBotUsername');
+begin
+  if w is null or private.current_principal_kind() is distinct from 'human' or not private.is_workspace_admin() then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if p_kind is null or p_kind not in ('email','telegram') or p_expected_version is null or p_expected_version < 0
+     or jsonb_typeof(p_settings) is distinct from 'object'
+     or p_settings - array['displayName','status','emailFrom','emailReplyDomain','telegramBotUsername'] <> '{}'
+     or (v_status is not null and v_status not in ('active','disabled'))
+     or (p_kind = 'email' and v_bot is not null) or (p_kind = 'telegram' and (v_from is not null or v_domain is not null)) then
+    outcome := 'invalid_input'; return next; return;
+  end if;
+  if p_adapter_id is null then
+    if p_expected_version <> 0 then outcome := 'conflict'; return next; return; end if;
+    insert into public.adapters as a (workspace_id, kind, status, display_name, email_from, email_reply_domain,
+      telegram_bot_username, created_by_participant_id, updated_by_participant_id, created_at, updated_at, disabled_at)
+    values (w, p_kind, coalesce(v_status,'active'), v_display, v_from, v_domain, v_bot, actor, actor, v_now, v_now,
+      case when v_status = 'disabled' then v_now end)
+    returning a.id, a.version into adapter_id, version;
+    outcome := 'ok'; return next; return;
+  end if;
+  select * into prior from public.adapters a where a.workspace_id = w and a.id = p_adapter_id for no key update;
+  if not found then outcome := 'not_found'; return next; return; end if;
+  if prior.kind <> p_kind then outcome := 'invalid_input'; return next; return; end if;
+  if prior.version <> p_expected_version then outcome := 'conflict'; return next; return; end if;
+  update public.adapters a set version = prior.version + 1, updated_by_participant_id = actor, updated_at = v_now,
+    display_name = coalesce(v_display, prior.display_name),
+    email_from = coalesce(v_from, prior.email_from),
+    email_reply_domain = coalesce(v_domain, prior.email_reply_domain),
+    telegram_bot_username = coalesce(v_bot, prior.telegram_bot_username),
+    status = coalesce(v_status, prior.status),
+    disabled_at = case coalesce(v_status, prior.status) when 'disabled' then coalesce(prior.disabled_at, v_now) end
+    where a.workspace_id = w and a.id = prior.id
+    returning a.id, a.version into adapter_id, version;
+  outcome := 'ok'; return next;
+exception
+  when unique_violation then outcome := 'conflict'; adapter_id := null; version := null; return next;
+  when foreign_key_violation then outcome := 'not_found'; adapter_id := null; version := null; return next;
+  when check_violation or not_null_violation or invalid_text_representation then
+    outcome := 'invalid_input'; adapter_id := null; version := null; return next;
+end $$;
+
+create or replace function private.set_adapter_credential_in_tx(p_adapter_id uuid, p_purpose text, p_secret_id uuid,
+  p_key_id text, p_iv bytea, p_ciphertext bytea, p_auth_tag bytea)
+returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  v_kind text;
+  v_version integer;
+begin
+  if w is null or private.current_principal_kind() is distinct from 'human' or not private.is_workspace_admin() then
+    return 'forbidden';
+  end if;
+  if p_adapter_id is null or p_secret_id is null or p_purpose is null or p_key_id is null
+     or p_iv is null or p_ciphertext is null or p_auth_tag is null then
+    return 'invalid_input';
+  end if;
+  select a.kind into v_kind from public.adapters a where a.workspace_id = w and a.id = p_adapter_id;
+  if not found then return 'not_found'; end if;
+  if not ((v_kind = 'email' and p_purpose in ('resend_api_key','resend_webhook_secret','reply_token_key'))
+       or (v_kind = 'telegram' and p_purpose in ('telegram_bot_token','telegram_secret_token','reply_token_key'))) then
+    return 'invalid_input';
+  end if;
+  perform 1 from private.adapter_credentials c where c.workspace_id = w and c.adapter_id = p_adapter_id
+    and c.purpose = p_purpose order by c.version for update;
+  select coalesce(max(c.version),0) + 1 into v_version from private.adapter_credentials c
+    where c.workspace_id = w and c.adapter_id = p_adapter_id and c.purpose = p_purpose;
+  update private.adapter_credentials c set revoked_at = clock_timestamp()
+    where c.workspace_id = w and c.adapter_id = p_adapter_id and c.purpose = p_purpose and c.revoked_at is null;
+  insert into private.adapter_credentials (id, workspace_id, adapter_id, purpose, version, key_id, iv, ciphertext, auth_tag,
+    created_by_participant_id)
+  values (p_secret_id, w, p_adapter_id, p_purpose, v_version, p_key_id, p_iv, p_ciphertext, p_auth_tag, actor);
+  perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id for share;
+  if not found then
+    raise exception 'adapter vanished' using errcode = '23503';
+  end if;
+  return 'ok';
+exception
+  when unique_violation then return 'conflict';
+  when foreign_key_violation then return 'not_found';
+  when check_violation then return 'invalid_input';
+end $$;
+
+create or replace function private.revoke_adapter_binding_in_tx(p_binding_id uuid)
+returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  b public.adapter_bindings%rowtype;
+begin
+  if w is null or p_binding_id is null or private.current_principal_kind() is distinct from 'human' then
+    return 'forbidden';
+  end if;
+  select * into b from public.adapter_bindings ab where ab.workspace_id = w and ab.id = p_binding_id for no key update;
+  if not found then return 'not_found'; end if;
+  if not private.is_workspace_admin() and not (b.participant_id = actor and private.current_auth_mode() is not distinct from 'jwt'
+       and private.is_active_principal()) then
+    return 'forbidden';
+  end if;
+  if b.status = 'revoked' then return 'already_revoked'; end if;
+  update public.adapter_bindings ab set status = 'revoked', revoked_at = clock_timestamp(),
+    revoked_by_participant_id = actor, updated_at = clock_timestamp()
+    where ab.workspace_id = w and ab.id = b.id;
+  return 'ok';
+end $$;
+
+create or replace function private.bind_adapter_email_in_tx(p_adapter_id uuid, p_email text)
+returns table (outcome text, binding_id uuid)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  v_email text := lower(btrim(p_email));
+  prior public.adapter_bindings%rowtype;
+  v_now timestamptz := clock_timestamp();
+begin
+  if w is null or private.current_principal_kind() is distinct from 'human' or private.current_auth_mode() is distinct from 'jwt'
+     or not private.is_active_principal() then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if p_adapter_id is null or v_email is null or v_email !~ '^[^@\s<>]{1,64}@[a-z0-9.-]{1,190}$' then
+    outcome := 'invalid_input'; return next; return;
+  end if;
+  perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.kind = 'email'
+    and a.status = 'active' for share;
+  if not found then outcome := 'not_found'; return next; return; end if;
+  select * into prior from public.adapter_bindings ab where ab.workspace_id = w and ab.adapter_id = p_adapter_id
+    and ab.participant_id = actor and ab.status = 'active' for no key update;
+  if found and prior.email_address = v_email then
+    outcome := 'ok'; binding_id := prior.id; return next; return;
+  end if;
+  if found then
+    update public.adapter_bindings ab set status = 'revoked', revoked_at = v_now, revoked_by_participant_id = actor,
+      updated_at = v_now where ab.workspace_id = w and ab.id = prior.id;
+  end if;
+  insert into public.adapter_bindings as ab (workspace_id, adapter_id, participant_id, kind, email_address, verified_at,
+    created_at, updated_at)
+  values (w, p_adapter_id, actor, 'email', v_email, v_now, v_now, v_now)
+  returning ab.id into binding_id;
+  outcome := 'ok'; return next;
+exception
+  when unique_violation then outcome := 'conflict'; binding_id := null; return next;
+  when check_violation then outcome := 'invalid_input'; binding_id := null; return next;
+end $$;
+
+create or replace function private.create_adapter_link_code_in_tx(p_adapter_id uuid, p_code_sha256 text, p_ttl_seconds integer)
+returns table (outcome text, link_code_id uuid, expires_at timestamptz)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  v_now timestamptz := clock_timestamp();
+begin
+  if w is null or private.current_principal_kind() is distinct from 'human' or private.current_auth_mode() is distinct from 'jwt'
+     or not private.is_active_principal() then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if p_adapter_id is null or p_code_sha256 is null or p_code_sha256 !~ '^[0-9a-f]{64}$'
+     or p_ttl_seconds is null or p_ttl_seconds not between 60 and 600 then
+    outcome := 'invalid_input'; return next; return;
+  end if;
+  perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.kind = 'telegram'
+    and a.status = 'active' for share;
+  if not found then outcome := 'not_found'; return next; return; end if;
+  insert into private.adapter_link_codes as c (workspace_id, adapter_id, participant_id, code_sha256, expires_at, created_at)
+  values (w, p_adapter_id, actor, p_code_sha256, v_now + make_interval(secs => p_ttl_seconds), v_now)
+  returning c.id, c.expires_at into link_code_id, expires_at;
+  outcome := 'ok'; return next;
+exception
+  when unique_violation then outcome := 'conflict'; link_code_id := null; expires_at := null; return next;
+end $$;
+
+create or replace function private.lookup_adapter_intake(p_adapter_id uuid, p_kind text)
+returns table (workspace_id uuid, status text, purpose text, secret_id uuid, key_id text, iv bytea, ciphertext bytea, auth_tag bytea)
+language sql volatile security definer set search_path = '' as $$
+  select a.workspace_id, a.status, c.purpose, c.id, c.key_id, c.iv, c.ciphertext, c.auth_tag
+    from public.adapters a
+    join private.adapter_credentials c on c.workspace_id = a.workspace_id and c.adapter_id = a.id and c.revoked_at is null
+   where a.id = p_adapter_id and a.kind = p_kind and a.status = 'active'
+   order by c.purpose
+$$;
+
+create or replace function private.resolve_adapter_sender(p_adapter_id uuid, p_email text, p_telegram_user_id bigint)
+returns table (workspace_id uuid, binding_id uuid, participant_id uuid, user_id uuid)
+language sql volatile security definer set search_path = '' as $$
+  select b.workspace_id, b.id, p.id, p.user_id
+    from public.adapters a
+    join public.adapter_bindings b on b.workspace_id = a.workspace_id and b.adapter_id = a.id
+    join public.participants p on p.workspace_id = b.workspace_id and p.id = b.participant_id
+   where a.id = p_adapter_id and a.status = 'active'
+     and b.status = 'active' and b.revoked_at is null
+     and ((a.kind = 'email' and p_telegram_user_id is null and b.email_address = lower(btrim(p_email)))
+       or (a.kind = 'telegram' and p_email is null and b.telegram_user_id = p_telegram_user_id))
+     and p.kind = 'human' and p.revoked_at is null and p.user_id is not null
+$$;
+
+create or replace function private.consume_adapter_link_code(p_adapter_id uuid, p_code_sha256 text, p_telegram_user_id bigint,
+  p_telegram_chat_id bigint, p_event_id text)
+returns table (outcome text, binding_id uuid)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid;
+  code private.adapter_link_codes%rowtype;
+  v_now timestamptz;
+  v_constraint text;
+begin
+  if p_adapter_id is null or p_code_sha256 is null or p_code_sha256 !~ '^[0-9a-f]{64}$'
+     or p_telegram_user_id is null or p_telegram_user_id <= 0 or p_telegram_chat_id is null or p_telegram_chat_id = 0
+     or p_event_id is null or char_length(p_event_id) not between 1 and 240 then
+    outcome := 'invalid'; return next; return;
+  end if;
+  select a.workspace_id into w from public.adapters a where a.id = p_adapter_id and a.kind = 'telegram' and a.status = 'active';
+  if not found then outcome := 'invalid'; return next; return; end if;
+  perform pg_catalog.set_config('nech.workspace_id', w::text, true);
+  if exists (select 1 from private.adapter_replays r where r.workspace_id = w and r.adapter_id = p_adapter_id
+       and r.event_id = p_event_id) then
+    outcome := 'duplicate'; return next; return;
+  end if;
+  begin
+    select * into code from private.adapter_link_codes c where c.workspace_id = w and c.adapter_id = p_adapter_id
+      and c.code_sha256 = p_code_sha256 for update;
+    if not found then outcome := 'invalid'; return next; return; end if;
+    perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.kind = 'telegram'
+      and a.status = 'active' for share;
+    if not found then outcome := 'invalid'; return next; return; end if;
+    v_now := clock_timestamp();
+    if code.consumed_at is not null or code.expires_at <= v_now or not exists (
+        select 1 from public.participants p where p.workspace_id = w and p.id = code.participant_id
+          and p.kind = 'human' and p.revoked_at is null and p.user_id is not null) then
+      outcome := 'invalid'; return next; return;
+    end if;
+    update public.adapter_bindings b set status = 'revoked', revoked_at = v_now, revoked_by_participant_id = code.participant_id,
+      updated_at = v_now
+      where b.workspace_id = w and b.adapter_id = p_adapter_id and b.status = 'active'
+        and (b.telegram_user_id = p_telegram_user_id or b.participant_id = code.participant_id);
+    insert into public.adapter_bindings as b (workspace_id, adapter_id, participant_id, kind, telegram_user_id, telegram_chat_id,
+      verified_at, created_at, updated_at)
+    values (w, p_adapter_id, code.participant_id, 'telegram', p_telegram_user_id, p_telegram_chat_id, v_now, v_now, v_now)
+    returning b.id into binding_id;
+    update private.adapter_link_codes c set consumed_at = v_now, consumed_binding_id = binding_id
+      where c.workspace_id = w and c.id = code.id;
+    insert into private.adapter_replays (workspace_id, adapter_id, event_id) values (w, p_adapter_id, p_event_id);
+    outcome := 'ok'; return next;
+  exception
+    when unique_violation then
+      get stacked diagnostics v_constraint = constraint_name;
+      outcome := case when v_constraint = 'adapter_replays_pkey' then 'duplicate' else 'invalid' end;
+      binding_id := null; return next;
+  end;
+end $$;
+
+create or replace function private.lookup_adapter_reply_target(p_adapter_id uuid, p_delivery_id uuid, p_chat_id bigint,
+  p_provider_message_id text)
+returns table (workspace_id uuid, delivery_id uuid, binding_id uuid, participant_id uuid, conversation_id uuid, message_id uuid,
+  thread_root_message_id uuid, approval_id uuid, expires_at timestamptz, purpose text)
+language sql volatile security definer set search_path = '' as $$
+  select d.workspace_id, d.id, d.binding_id, d.participant_id, d.conversation_id, d.message_id,
+    coalesce(m.thread_root_message_id, m.id), d.approval_id, d.expires_at, d.purpose
+    from public.adapter_deliveries d
+    join public.adapters a on a.workspace_id = d.workspace_id and a.id = d.adapter_id
+    join public.messages m on m.workspace_id = d.workspace_id and m.conversation_id = d.conversation_id and m.id = d.message_id
+   where d.adapter_id = p_adapter_id and a.status = 'active' and d.status = 'sent'
+     and ((p_delivery_id is not null and p_chat_id is null and p_provider_message_id is null and d.id = p_delivery_id)
+       or (p_delivery_id is null and p_chat_id is not null and p_provider_message_id is not null
+         and d.provider_chat_id = p_chat_id and d.provider_message_id = p_provider_message_id))
+$$;
+
+create or replace function private.claim_adapter_replay_in_tx(p_adapter_id uuid, p_event_id text)
+returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  actor uuid := private.current_participant_id();
+  v_claimed integer;
+begin
+  if w is null or actor is null or p_adapter_id is null or p_event_id is null or char_length(p_event_id) not between 1 and 240
+     or private.current_principal_kind() is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'adapter' then
+    return 'forbidden';
+  end if;
+  perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.status = 'active' for share;
+  if not found then return 'forbidden'; end if;
+  perform 1 from public.adapter_bindings b where b.workspace_id = w and b.adapter_id = p_adapter_id and b.participant_id = actor
+    and b.status = 'active' and b.revoked_at is null for share;
+  if not found then return 'forbidden'; end if;
+  insert into private.adapter_replays (workspace_id, adapter_id, event_id) values (w, p_adapter_id, p_event_id)
+    on conflict do nothing;
+  get diagnostics v_claimed = row_count;
+  return case when v_claimed = 1 then 'claimed' else 'duplicate' end;
+end $$;
+
+drop function if exists private.expand_adapter_outbox_in_tx(uuid);
+
+create or replace function private.expand_adapter_outbox_in_tx(p_outbox_id uuid)
+returns table (outcome text, target_count integer, adapter_delivery_ids uuid[])
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  ob record;
+  msg record;
+  target record;
+  rules record;
+  request_ids uuid[];
+  v_now timestamptz;
+  v_due timestamptz;
+  v_purpose text;
+  v_approval uuid;
+  v_id uuid;
+  v_ids uuid[] := '{}'::uuid[];
+begin
+  if private.current_principal_kind() is distinct from 'worker' or w is null or p_outbox_id is null
+     or p_outbox_id is distinct from private.current_outbox_id() then
+    return query select 'forbidden'::text, 0, '{}'::uuid[]; return;
+  end if;
+  select oe.id, oe.conversation_id, oe.message_id, oe.status, oe.created_at, oe.payload_mode_override into ob
+    from public.outbox_events oe where oe.workspace_id = w and oe.id = p_outbox_id for share;
+  if not found then return query select 'not_found'::text, 0, '{}'::uuid[]; return; end if;
+  if ob.status <> 'pending' then return query select 'already_expanded'::text, 0, '{}'::uuid[]; return; end if;
+  if ob.payload_mode_override is not null then return query select 'skipped'::text, 0, '{}'::uuid[]; return; end if;
+  select m.sender_participant_id, m.kind, m.approval_id, m.causation_id, m.request_id, m.policy_request_id into msg
+    from public.messages m where m.workspace_id = w and m.conversation_id = ob.conversation_id and m.id = ob.message_id
+      and m.deleted_at is null;
+  if not found then return query select 'not_found'::text, 0, '{}'::uuid[]; return; end if;
+  request_ids := private.collect_chain_request_ids(w, ob.conversation_id, msg.causation_id, msg.request_id, msg.policy_request_id);
+  for target in
+    select b.id as binding_id, b.adapter_id, b.participant_id
+      from public.conversation_members cm
+      join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
+      join public.adapter_bindings b on b.workspace_id = p.workspace_id and b.participant_id = p.id
+      join public.adapters a on a.workspace_id = b.workspace_id and a.id = b.adapter_id
+     where cm.workspace_id = w and cm.conversation_id = ob.conversation_id and cm.revoked_at is null
+       and cm.participant_id <> msg.sender_participant_id
+       and p.kind = 'human' and p.revoked_at is null
+       and b.status = 'active' and b.revoked_at is null and b.notifications_enabled
+       and a.status = 'active'
+     order by b.id
+  loop
+    if not private.message_wakes_participant(w, ob.conversation_id, ob.message_id, target.participant_id) then
+      continue;
+    end if;
+    select * into strict rules from private.resolve_effective_policy(w, ob.conversation_id, target.participant_id, request_ids);
+    if rules.paused then
+      continue;
+    end if;
+    v_now := clock_timestamp();
+    select max((date_trunc('day', v_now at time zone 'UTC') + make_interval(mins => q."endMinute")
+      + case when q."endMinute" <= extract(hour from v_now at time zone 'UTC') * 60 + extract(minute from v_now at time zone 'UTC')
+          then interval '1 day' else interval '0' end) at time zone 'UTC')
+      into v_due from jsonb_to_recordset(rules.quiet_windows) as q("startMinute" integer, "endMinute" integer)
+      where private.in_quiet_window(q."startMinute", q."endMinute", v_now);
+    v_purpose := 'message';
+    v_approval := null;
+    if msg.kind = 'approval_request' and exists (select 1 from public.approvals ap where ap.workspace_id = w
+         and ap.id = msg.approval_id and ap.required_approver_participant_id = target.participant_id) then
+      v_purpose := 'approval_request';
+      v_approval := msg.approval_id;
+    end if;
+    insert into public.adapter_deliveries (workspace_id, adapter_id, binding_id, participant_id, conversation_id, message_id,
+      outbox_id, approval_id, purpose, next_attempt_at, expires_at, created_at, updated_at)
+    values (w, target.adapter_id, target.binding_id, target.participant_id, ob.conversation_id, ob.message_id, ob.id,
+      v_approval, v_purpose, coalesce(v_due, v_now), ob.created_at + interval '24 hours', v_now, v_now)
+    on conflict (workspace_id, binding_id, message_id) do nothing
+    returning id into v_id;
+    if found then
+      v_ids := v_ids || v_id;
+    end if;
+  end loop;
+  return query select 'expanded'::text, coalesce(array_length(v_ids, 1), 0), v_ids;
+end $$;
+
+create or replace function private.list_due_adapter_deliveries_for_worker(p_limit integer default 100)
+returns table (workspace_id uuid, adapter_delivery_id uuid)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  t timestamptz := clock_timestamp();
+begin
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'p_limit must be between 1 and 500' using errcode = '22023';
+  end if;
+  return query select d.workspace_id, d.id from public.adapter_deliveries d
+    where (d.status = 'pending' and d.next_attempt_at <= t) or (d.status = 'leased' and d.lease_expires_at <= t)
+    order by coalesce(d.lease_expires_at, d.next_attempt_at), d.id limit p_limit;
+end $$;
+
+create or replace function private.lookup_adapter_delivery_for_worker(p_workspace_id uuid, p_adapter_delivery_id uuid)
+returns table (workspace_id uuid, adapter_delivery_id uuid)
+language sql volatile security definer set search_path = '' as $$
+  select d.workspace_id, d.id from public.adapter_deliveries d where d.workspace_id = p_workspace_id and d.id = p_adapter_delivery_id
+$$;
+
+create or replace function private.claim_adapter_delivery_in_tx(p_id uuid)
+returns table (outcome text, lease_token bigint, attempt integer, dead_letter_reason text, adapter_id uuid, adapter_kind text,
+  purpose text, email_address text, telegram_chat_id bigint, conversation_id uuid, conversation_kind text, channel_name text,
+  message_id uuid, thread_root_message_id uuid, sender_display_name text, message_text text, approval_id uuid,
+  approval_action text, approval_reason text, approval_expires_at timestamptz, expires_at timestamptz)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  d public.adapter_deliveries%rowtype;
+  b public.adapter_bindings%rowtype;
+  v_kind text;
+  v_now timestamptz;
+  v_terminal text;
+  v_token bigint;
+begin
+  if private.current_principal_kind() is distinct from 'worker' or w is null or p_id is null
+     or p_id is distinct from private.current_adapter_delivery_id() then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  select * into d from public.adapter_deliveries ad where ad.workspace_id = w and ad.id = p_id for update skip locked;
+  if not found then
+    if exists (select 1 from public.adapter_deliveries ad where ad.workspace_id = w and ad.id = p_id) then
+      outcome := 'busy'; return next; return;
+    end if;
+    outcome := 'not_found'; return next; return;
+  end if;
+  select a.kind into v_kind from public.adapters a where a.workspace_id = w and a.id = d.adapter_id and a.status = 'active' for share;
+  select * into b from public.adapter_bindings ab where ab.workspace_id = w and ab.id = d.binding_id
+    and ab.status = 'active' and ab.revoked_at is null for share;
+  v_now := clock_timestamp();
+  if not ((d.status = 'pending' and d.next_attempt_at <= v_now) or (d.status = 'leased' and d.lease_expires_at <= v_now)) then
+    outcome := 'none'; return next; return;
+  end if;
+  if d.status = 'leased' then
+    insert into private.adapter_delivery_attempts (workspace_id, adapter_delivery_id, lease_token, outcome, failure_code,
+      started_at, finished_at)
+    values (w, d.id, d.lease_token, 'retry', 'LEASE_EXPIRED', d.updated_at, v_now);
+  end if;
+  if v_kind is null or b.id is null or not b.notifications_enabled or not exists (
+      select 1 from public.participants p join public.conversation_members cm on cm.workspace_id = p.workspace_id
+        and cm.participant_id = p.id and cm.conversation_id = d.conversation_id
+       where p.workspace_id = w and p.id = d.participant_id and p.revoked_at is null and cm.revoked_at is null) then
+    v_terminal := 'TARGET_REVOKED';
+  elsif exists (select 1 from public.messages m where m.workspace_id = w and m.conversation_id = d.conversation_id
+      and m.id = d.message_id and m.deleted_at is not null) then
+    v_terminal := 'MESSAGE_DELETED';
+  elsif d.expires_at <= v_now then
+    v_terminal := 'TTL_EXPIRED';
+  elsif d.attempt >= 8 then
+    v_terminal := 'MAX_ATTEMPTS';
+  end if;
+  v_token := d.lease_token + 1;
+  if v_terminal is not null then
+    update public.adapter_deliveries ad set status = 'dead_letter', lease_token = v_token, lease_expires_at = null,
+      last_failure_code = v_terminal, dead_letter_reason = v_terminal, updated_at = v_now
+      where ad.workspace_id = w and ad.id = d.id;
+    insert into private.adapter_delivery_attempts (workspace_id, adapter_delivery_id, lease_token, outcome, failure_code,
+      started_at, finished_at)
+    values (w, d.id, v_token, 'dead_letter', v_terminal, v_now, v_now);
+    outcome := 'dead_lettered'; lease_token := v_token; attempt := d.attempt; dead_letter_reason := v_terminal;
+    return next; return;
+  end if;
+  update public.adapter_deliveries ad set status = 'leased', lease_token = v_token, attempt = d.attempt + 1,
+    lease_expires_at = v_now + interval '90 seconds', updated_at = v_now
+    where ad.workspace_id = w and ad.id = d.id;
+  return query
+    select 'claimed'::text, v_token, d.attempt + 1, null::text, d.adapter_id, v_kind, d.purpose, b.email_address,
+      b.telegram_chat_id, d.conversation_id, c.kind, ch.name, d.message_id, coalesce(m.thread_root_message_id, m.id),
+      sp.display_name,
+      (select string_agg(e->>'text', E'\n' order by o) from jsonb_array_elements(m.blocks) with ordinality as x(e, o)
+        where e->>'type' = 'text'),
+      d.approval_id, ap.action, ap.reason, ap.expires_at, d.expires_at
+      from public.messages m
+      join public.conversations c on c.workspace_id = m.workspace_id and c.id = m.conversation_id
+      left join public.channels ch on ch.workspace_id = c.workspace_id and ch.conversation_id = c.id
+      left join public.participants sp on sp.workspace_id = m.workspace_id and sp.id = m.sender_participant_id
+      left join public.approvals ap on ap.workspace_id = m.workspace_id and ap.id = d.approval_id
+     where m.workspace_id = w and m.conversation_id = d.conversation_id and m.id = d.message_id;
+end $$;
+
+create or replace function private.complete_adapter_delivery_in_tx(p_id uuid, p_lease_token bigint, p_verdict text,
+  p_failure_code text, p_http_status integer, p_retry_delay_ms integer, p_started_at timestamptz,
+  p_provider_message_id text, p_provider_chat_id bigint)
+returns table (outcome text, status text)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  d public.adapter_deliveries%rowtype;
+  v_now timestamptz;
+  v_status text;
+  v_attempt_outcome text;
+  v_dead text;
+  v_failure text;
+  v_next timestamptz;
+begin
+  if private.current_principal_kind() is distinct from 'worker' or w is null or p_id is null
+     or p_id is distinct from private.current_adapter_delivery_id() then
+    return query select 'forbidden'::text, null::text; return;
+  end if;
+  if p_lease_token is null or p_lease_token < 1 or p_started_at is null or p_verdict is null
+     or p_verdict not in ('sent','transient','terminal')
+     or (p_http_status is not null and p_http_status not between 100 and 599)
+     or (p_verdict = 'sent' and (p_failure_code is not null or p_retry_delay_ms is not null or p_provider_message_id is null
+       or char_length(p_provider_message_id) not between 1 and 200))
+     or (p_verdict <> 'sent' and (p_provider_message_id is not null or p_provider_chat_id is not null))
+     or (p_verdict = 'transient' and (p_failure_code is null
+       or p_failure_code not in ('HTTP_408','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR')
+       or p_retry_delay_ms is null or p_retry_delay_ms not between 15000 and 900000))
+     or (p_verdict = 'terminal' and (p_failure_code is null
+       or p_failure_code not in ('HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED')
+       or p_retry_delay_ms is not null)) then
+    raise exception 'invalid complete_adapter_delivery_in_tx arguments' using errcode = '22023';
+  end if;
+  select * into d from public.adapter_deliveries ad where ad.workspace_id = w and ad.id = p_id for update;
+  if not found or d.lease_token <> p_lease_token or d.status <> 'leased' then
+    return query select 'stale_lease'::text, null::text; return;
+  end if;
+  v_now := clock_timestamp();
+  v_next := d.next_attempt_at;
+  if p_verdict = 'sent' then
+    v_status := 'sent'; v_attempt_outcome := 'sent';
+  elsif p_verdict = 'terminal' then
+    v_status := 'dead_letter'; v_attempt_outcome := 'dead_letter'; v_dead := p_failure_code; v_failure := p_failure_code;
+  else
+    v_failure := p_failure_code;
+    if d.attempt >= 8 then
+      v_status := 'dead_letter'; v_attempt_outcome := 'dead_letter'; v_dead := 'MAX_ATTEMPTS';
+    elsif d.expires_at <= v_now or v_now + (p_retry_delay_ms * interval '1 millisecond') > d.expires_at then
+      v_status := 'dead_letter'; v_attempt_outcome := 'dead_letter'; v_dead := 'TTL_EXPIRED';
+    else
+      v_status := 'pending'; v_attempt_outcome := 'retry'; v_next := v_now + (p_retry_delay_ms * interval '1 millisecond');
+    end if;
+  end if;
+  update public.adapter_deliveries ad set status = v_status, lease_expires_at = null, next_attempt_at = v_next,
+    last_failure_code = v_failure, dead_letter_reason = v_dead,
+    provider_message_id = case when v_status = 'sent' then p_provider_message_id end,
+    provider_chat_id = case when v_status = 'sent' then p_provider_chat_id end,
+    sent_at = case when v_status = 'sent' then v_now end, updated_at = v_now
+    where ad.workspace_id = w and ad.id = d.id and ad.lease_token = p_lease_token and ad.status = 'leased';
+  insert into private.adapter_delivery_attempts (workspace_id, adapter_delivery_id, lease_token, outcome, failure_code,
+    http_status, started_at, finished_at)
+  values (w, d.id, p_lease_token, v_attempt_outcome, coalesce(v_dead, v_failure), p_http_status, p_started_at, v_now);
+  return query select 'completed'::text, v_status;
+end $$;
+
+drop function if exists private.load_delivery_payload_in_tx(uuid, bigint);
+
+create or replace function private.load_delivery_payload_in_tx(
+  p_delivery_id uuid,
+  p_lease_token bigint
+)
+returns table (
+  delivery_id uuid,
+  connection_id uuid,
+  recipient_participant_id uuid,
+  destination_url text,
+  target_active boolean,
+  conversation_id uuid,
+  conversation_kind text,
+  channel_slug text,
+  channel_name text,
+  message_json jsonb,
+  reply_count integer,
+  latest_reply_at timestamptz,
+  mentions_json jsonb,
+  envelopes_json jsonb,
+  payload_mode text,
+  pointer_json jsonb,
+  transport text,
+  provider text
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_auth_outbox_id uuid := private.current_outbox_id();
+  v_del public.deliveries%rowtype;
+  v_outbox public.outbox_events%rowtype;
+  v_dest_url text;
+  v_mode text;
+  v_transport text;
+  v_provider text;
+  v_pointer jsonb;
+  v_target_active boolean := false;
+  v_conv_kind text;
+  v_channel_slug text;
+  v_channel_name text;
+  v_msg_json jsonb;
+  v_reply_count integer := 0;
+  v_latest_reply_at timestamptz;
+  v_mentions_json jsonb := '[]'::jsonb;
+  v_envelopes_json jsonb := '[]'::jsonb;
+begin
+  if private.current_principal_kind() is distinct from 'worker'
+     or v_workspace_id is null
+     or v_auth_outbox_id is null
+     or p_delivery_id is null
+     or p_lease_token is null then
+    return;
+  end if;
+
+  select *
+    into v_del
+    from public.deliveries d
+   where d.workspace_id = v_workspace_id
+     and d.outbox_id = v_auth_outbox_id
+     and d.id = p_delivery_id
+     and d.lease_token = p_lease_token
+     and d.status = 'leased'
+     and d.lease_expires_at > pg_catalog.clock_timestamp();
+
+  if not found then
+    return;
+  end if;
+
+  select *
+    into v_outbox
+    from public.outbox_events oe
+   where oe.workspace_id = v_workspace_id
+     and oe.id = v_del.outbox_id;
+
+  if not found then
+    return;
+  end if;
+
+  select coalesce(v_outbox.payload_mode_override,c.delivery_payload_mode), c.transport, c.provider
+    into v_mode, v_transport, v_provider
+    from public.connections c where c.workspace_id = v_workspace_id and c.id = v_del.connection_id;
+
+  select c.destination_url
+    into v_dest_url
+    from public.connections c
+    join public.participants p
+      on p.workspace_id = c.workspace_id
+     and p.id = c.participant_id
+    join public.conversation_members cm
+      on cm.workspace_id = p.workspace_id
+     and cm.conversation_id = v_outbox.conversation_id
+     and cm.participant_id = p.id
+   where c.workspace_id = v_workspace_id
+     and c.id = v_del.connection_id
+     and c.participant_id = v_del.recipient_participant_id
+     and c.status = 'active'
+     and c.revoked_at is null
+     and c.destination_url is not null
+     and p.revoked_at is null
+     and ((p.kind in ('agent', 'service') and c.contact_id is null)
+           or (p.kind = 'external_contact' and c.contact_id is not null
+             and private.contact_can_receive_wake(v_workspace_id, v_outbox.conversation_id, p.id, v_outbox.message_id)))
+     and cm.revoked_at is null;
+
+  v_target_active := found;
+
+  select coalesce(
+    pg_catalog.jsonb_agg(
+      pg_catalog.jsonb_build_object(
+        'secretId', e.secret_id,
+        'version', e.version,
+        'keyId', e.key_id,
+        'ivHex', pg_catalog.encode(e.iv, 'hex'),
+        'ciphertextHex', pg_catalog.encode(e.ciphertext, 'hex'),
+        'authTagHex', pg_catalog.encode(e.auth_tag, 'hex')
+      )
+      order by e.ord asc
+    ),
+    '[]'::jsonb
+  )
+    into v_envelopes_json
+    from private.read_outbound_sign_envelopes(v_workspace_id, v_del.connection_id) with ordinality as e(secret_id, version, key_id, iv, ciphertext, auth_tag, ord);
+
+  if v_mode = 'pointer' then
+    if v_target_active and v_del.message_id = v_outbox.message_id then
+      select ptr into v_pointer from private.load_pointer_wake_in_tx(
+        v_workspace_id, v_outbox.conversation_id, v_outbox.message_id) ptr;
+    end if;
+    return query select v_del.id, v_del.connection_id, v_del.recipient_participant_id,
+      v_dest_url, v_pointer is not null, v_outbox.conversation_id,
+      null::text, null::text, null::text, null::jsonb, null::integer, null::timestamptz,
+      null::jsonb, v_envelopes_json, v_mode, v_pointer, v_transport, v_provider;
+    return;
+  end if;
+
+  select
+    conv.kind,
+    ch.slug,
+    ch.name
+    into v_conv_kind, v_channel_slug, v_channel_name
+    from public.conversations conv
+    left join public.channels ch
+      on ch.workspace_id = conv.workspace_id
+     and ch.conversation_id = conv.id
+   where conv.workspace_id = v_workspace_id
+     and conv.id = v_outbox.conversation_id;
+
+  if v_conv_kind is null then
+    return;
+  end if;
+
+  select
+    pg_catalog.jsonb_build_object(
+      'id', m.id,
+      'conversationId', m.conversation_id,
+      'senderParticipantId', m.sender_participant_id,
+      'senderDisplayName', sp.display_name,
+      'sequence', m.sequence::text,
+      'kind', m.kind,
+      'requestId', m.request_id,
+      'handoffId', m.handoff_id,
+      'knowledgeRequestId', m.knowledge_request_id,
+      'correlationId', case when m.deleted_at is null then m.correlation_id end,
+      'causationId', case when m.deleted_at is null then m.causation_id end,
+      'blocks', m.blocks,
+      'postedAt', pg_catalog.to_char(m.posted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+      'threadRootMessageId', m.thread_root_message_id,
+      'broadcastToChannel', m.broadcast_to_channel,
+      'revisionCount', m.revision_count,
+      'editedAt', case when m.edited_at is null then null else pg_catalog.to_char(m.edited_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
+      'deletedAt', case when m.deleted_at is null then null else pg_catalog.to_char(m.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end
+    )
+    into v_msg_json
+    from public.messages m
+    left join public.participants sp
+      on sp.workspace_id = m.workspace_id
+     and sp.id = m.sender_participant_id
+   where m.workspace_id = v_workspace_id
+     and m.id = v_del.message_id;
+
+  if v_msg_json is null then
+    return;
+  end if;
+
+  select
+    count(*)::integer,
+    max(r.posted_at)
+    into v_reply_count, v_latest_reply_at
+    from public.messages r
+   where r.workspace_id = v_workspace_id
+     and r.conversation_id = v_outbox.conversation_id
+     and r.thread_root_message_id = v_del.message_id
+     and r.deleted_at is null;
+
+  select coalesce(
+    pg_catalog.jsonb_agg(
+      pg_catalog.jsonb_build_object(
+        'participantId', mm.mentioned_participant_id,
+        'displayName', mp.display_name,
+        'handle', mp.handle,
+        'source', mm.source
+      )
+      order by mm.mentioned_participant_id asc
+    ),
+    '[]'::jsonb
+  )
+    into v_mentions_json
+    from public.message_mentions mm
+    left join public.participants mp
+      on mp.workspace_id = mm.workspace_id
+     and mp.id = mm.mentioned_participant_id
+   where mm.workspace_id = v_workspace_id
+     and mm.message_id = v_del.message_id;
+
+  return query
+    select
+      v_del.id,
+      v_del.connection_id,
+      v_del.recipient_participant_id,
+      v_dest_url,
+      v_target_active,
+      v_outbox.conversation_id,
+      v_conv_kind,
+      v_channel_slug,
+      v_channel_name,
+      v_msg_json,
+      coalesce(v_reply_count, 0),
+      v_latest_reply_at,
+      v_mentions_json,
+      v_envelopes_json,
+      'full'::text,
+      null::jsonb,
+      v_transport,
+      v_provider;
+end;
+$$;
+
+grant create on schema private to nech_adapter_writer, nech_delivery_writer;
+
+alter function private.current_adapter_delivery_id() owner to postgres;
+alter function private.current_auth_mode() owner to postgres;
+alter function private.adapter_binding_is_active(uuid, uuid) owner to nech_adapter_writer;
+alter function private.set_adapter_in_tx(uuid, text, integer, jsonb) owner to nech_adapter_writer;
+alter function private.set_adapter_credential_in_tx(uuid, text, uuid, text, bytea, bytea, bytea) owner to nech_adapter_writer;
+alter function private.revoke_adapter_binding_in_tx(uuid) owner to nech_adapter_writer;
+alter function private.bind_adapter_email_in_tx(uuid, text) owner to nech_adapter_writer;
+alter function private.create_adapter_link_code_in_tx(uuid, text, integer) owner to nech_adapter_writer;
+alter function private.lookup_adapter_intake(uuid, text) owner to nech_adapter_writer;
+alter function private.resolve_adapter_sender(uuid, text, bigint) owner to nech_adapter_writer;
+alter function private.consume_adapter_link_code(uuid, text, bigint, bigint, text) owner to nech_adapter_writer;
+alter function private.lookup_adapter_reply_target(uuid, uuid, bigint, text) owner to nech_adapter_writer;
+alter function private.claim_adapter_replay_in_tx(uuid, text) owner to nech_adapter_writer;
+alter function private.expand_adapter_outbox_in_tx(uuid) owner to nech_adapter_writer;
+alter function private.list_due_adapter_deliveries_for_worker(integer) owner to nech_adapter_writer;
+alter function private.lookup_adapter_delivery_for_worker(uuid, uuid) owner to nech_adapter_writer;
+alter function private.claim_adapter_delivery_in_tx(uuid) owner to nech_adapter_writer;
+alter function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) owner to nech_adapter_writer;
+alter function private.load_delivery_payload_in_tx(uuid, bigint) owner to nech_delivery_writer;
+
+revoke create on schema private from nech_adapter_writer, nech_delivery_writer;
+
+revoke all on function private.current_adapter_delivery_id() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
+grant execute on function private.current_adapter_delivery_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_adapter_writer;
+revoke all on function private.current_auth_mode() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
+grant execute on function private.current_auth_mode() to nech_tenant, nech_worker, nech_auth_helper, nech_adapter_writer;
+revoke all on function private.adapter_binding_is_active(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.adapter_binding_is_active(uuid, uuid) to nech_auth_helper;
+revoke all on function private.set_adapter_in_tx(uuid, text, integer, jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.set_adapter_in_tx(uuid, text, integer, jsonb) to nech_tenant;
+revoke all on function private.set_adapter_credential_in_tx(uuid, text, uuid, text, bytea, bytea, bytea) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.set_adapter_credential_in_tx(uuid, text, uuid, text, bytea, bytea, bytea) to nech_tenant;
+revoke all on function private.revoke_adapter_binding_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.revoke_adapter_binding_in_tx(uuid) to nech_tenant;
+revoke all on function private.bind_adapter_email_in_tx(uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.bind_adapter_email_in_tx(uuid, text) to nech_tenant;
+revoke all on function private.create_adapter_link_code_in_tx(uuid, text, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.create_adapter_link_code_in_tx(uuid, text, integer) to nech_tenant;
+revoke all on function private.lookup_adapter_intake(uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.lookup_adapter_intake(uuid, text) to nech_runtime;
+revoke all on function private.resolve_adapter_sender(uuid, text, bigint) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.resolve_adapter_sender(uuid, text, bigint) to nech_runtime;
+revoke all on function private.consume_adapter_link_code(uuid, text, bigint, bigint, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.consume_adapter_link_code(uuid, text, bigint, bigint, text) to nech_runtime;
+revoke all on function private.lookup_adapter_reply_target(uuid, uuid, bigint, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.lookup_adapter_reply_target(uuid, uuid, bigint, text) to nech_runtime;
+revoke all on function private.claim_adapter_replay_in_tx(uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.claim_adapter_replay_in_tx(uuid, text) to nech_tenant;
+revoke all on function private.expand_adapter_outbox_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.expand_adapter_outbox_in_tx(uuid) to nech_worker;
+revoke all on function private.list_due_adapter_deliveries_for_worker(integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.list_due_adapter_deliveries_for_worker(integer) to nech_worker_runtime;
+revoke all on function private.lookup_adapter_delivery_for_worker(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.lookup_adapter_delivery_for_worker(uuid, uuid) to nech_worker_runtime;
+revoke all on function private.claim_adapter_delivery_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.claim_adapter_delivery_in_tx(uuid) to nech_worker;
+revoke all on function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) to nech_worker;
+revoke all on function private.load_delivery_payload_in_tx(uuid, bigint) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
+grant execute on function private.load_delivery_payload_in_tx(uuid, bigint) to nech_worker;
+
+grant execute on function private.read_uuid_claim(text) to nech_adapter_writer;
+grant execute on function private.current_workspace_id() to nech_adapter_writer;
+grant execute on function private.current_participant_id() to nech_adapter_writer;
+grant execute on function private.current_principal_kind() to nech_adapter_writer;
+grant execute on function private.current_outbox_id() to nech_adapter_writer;
+grant execute on function private.is_active_principal() to nech_adapter_writer;
+grant execute on function private.has_scope(text) to nech_adapter_writer;
+grant execute on function private.is_workspace_admin() to nech_adapter_writer;
+grant execute on function private.collect_chain_request_ids(uuid, uuid, uuid, uuid, uuid) to nech_adapter_writer;
+grant execute on function private.resolve_effective_policy(uuid, uuid, uuid, uuid[]) to nech_adapter_writer;
+grant execute on function private.in_quiet_window(integer, integer, timestamptz) to nech_adapter_writer;
+grant execute on function private.message_wakes_participant(uuid, uuid, uuid, uuid) to nech_adapter_writer;

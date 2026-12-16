@@ -2363,7 +2363,217 @@ export const approvalDecisions = pgTable(
   ],
 );
 
+export const adapters = pgTable(
+  "adapters",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    kind: text("kind").notNull(),
+    status: text("status").default("active").notNull(),
+    displayName: text("display_name").notNull(),
+    emailFrom: text("email_from"),
+    emailReplyDomain: text("email_reply_domain"),
+    telegramBotUsername: text("telegram_bot_username"),
+    version: integer("version").default(1).notNull(),
+    createdByParticipantId: uuid("created_by_participant_id").notNull(),
+    updatedByParticipantId: uuid("updated_by_participant_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("adapters_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "adapters_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapters_created_by_fkey",
+      columns: [table.workspaceId, table.createdByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "adapters_updated_by_fkey",
+      columns: [table.workspaceId, table.updatedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    uniqueIndex("adapters_active_kind_key")
+      .on(table.workspaceId, table.kind)
+      .where(sql`status = 'active'`),
+  ],
+);
+
+export const adapterBindings = pgTable(
+  "adapter_bindings",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    adapterId: uuid("adapter_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    kind: text("kind").notNull(),
+    emailAddress: text("email_address"),
+    telegramUserId: bigint("telegram_user_id", { mode: "bigint" }),
+    telegramChatId: bigint("telegram_chat_id", { mode: "bigint" }),
+    notificationsEnabled: boolean("notifications_enabled")
+      .default(true)
+      .notNull(),
+    status: text("status").default("active").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedByParticipantId: uuid("revoked_by_participant_id"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("adapter_bindings_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    foreignKey({
+      name: "adapter_bindings_adapter_fkey",
+      columns: [table.workspaceId, table.adapterId],
+      foreignColumns: [adapters.workspaceId, adapters.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_bindings_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_bindings_revoked_by_fkey",
+      columns: [table.workspaceId, table.revokedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    uniqueIndex("adapter_bindings_active_email_key")
+      .on(table.adapterId, table.emailAddress)
+      .where(sql`status = 'active'`),
+    uniqueIndex("adapter_bindings_active_telegram_key")
+      .on(table.adapterId, table.telegramUserId)
+      .where(sql`status = 'active'`),
+    uniqueIndex("adapter_bindings_active_participant_key")
+      .on(table.adapterId, table.participantId)
+      .where(sql`status = 'active'`),
+    index("adapter_bindings_participant_idx")
+      .on(table.workspaceId, table.participantId)
+      .where(sql`status = 'active'`),
+  ],
+);
+
+export const adapterDeliveries = pgTable(
+  "adapter_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    adapterId: uuid("adapter_id").notNull(),
+    bindingId: uuid("binding_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    outboxId: uuid("outbox_id").notNull(),
+    approvalId: uuid("approval_id"),
+    purpose: text("purpose").notNull(),
+    status: text("status").default("pending").notNull(),
+    attempt: integer("attempt").default(0).notNull(),
+    leaseToken: bigint("lease_token", { mode: "bigint" }).default(0n).notNull(),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", {
+      withTimezone: true,
+    }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastFailureCode: text("last_failure_code"),
+    deadLetterReason: text("dead_letter_reason"),
+    providerMessageId: text("provider_message_id"),
+    providerChatId: bigint("provider_chat_id", { mode: "bigint" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    unique("adapter_deliveries_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("adapter_deliveries_binding_message_key").on(
+      table.workspaceId,
+      table.bindingId,
+      table.messageId,
+    ),
+    foreignKey({
+      name: "adapter_deliveries_adapter_fkey",
+      columns: [table.workspaceId, table.adapterId],
+      foreignColumns: [adapters.workspaceId, adapters.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_deliveries_binding_fkey",
+      columns: [table.workspaceId, table.bindingId],
+      foreignColumns: [adapterBindings.workspaceId, adapterBindings.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_deliveries_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_deliveries_conversation_fkey",
+      columns: [table.workspaceId, table.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_deliveries_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_deliveries_outbox_fkey",
+      columns: [table.workspaceId, table.outboxId, table.messageId],
+      foreignColumns: [
+        outboxEvents.workspaceId,
+        outboxEvents.id,
+        outboxEvents.messageId,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "adapter_deliveries_approval_fkey",
+      columns: [table.workspaceId, table.conversationId, table.approvalId],
+      foreignColumns: [
+        approvals.workspaceId,
+        approvals.conversationId,
+        approvals.id,
+      ],
+    }).onDelete("cascade"),
+    uniqueIndex("adapter_deliveries_provider_message_key")
+      .on(table.adapterId, table.providerChatId, table.providerMessageId)
+      .where(sql`provider_message_id is not null`),
+    index("adapter_deliveries_due_idx")
+      .on(table.nextAttemptAt)
+      .where(sql`status = 'pending'`),
+    index("adapter_deliveries_lease_idx")
+      .on(table.leaseExpiresAt)
+      .where(sql`status = 'leased'`),
+  ],
+);
+
 export const publicSchema = {
+  adapters,
+  adapterBindings,
+  adapterDeliveries,
   policies,
   approvals,
   approvalDecisions,
@@ -2404,6 +2614,9 @@ export const publicSchema = {
 export type PolicyRow = typeof policies.$inferSelect;
 export type ApprovalRow = typeof approvals.$inferSelect;
 export type ApprovalDecisionRow = typeof approvalDecisions.$inferSelect;
+export type AdapterRow = typeof adapters.$inferSelect;
+export type AdapterBindingRow = typeof adapterBindings.$inferSelect;
+export type AdapterDeliveryRow = typeof adapterDeliveries.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type Participant = typeof participants.$inferSelect;
 export type Connection = typeof connections.$inferSelect;

@@ -1692,6 +1692,12 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         ),
       );
 
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261218000100_b20_adapters.sql"),
+          "utf8",
+        ),
+      );
       const backfilledHandles = await tempAdmin<{ readonly handle: string }[]>`
         select handle
         from public.participants
@@ -1746,7 +1752,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 51, drizzleTables: 35, liveChecked: true },
+        value: { sqlTables: 58, drizzleTables: 38, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });

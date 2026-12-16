@@ -52,12 +52,12 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 51,
-      roles: 20,
-      owners: 15,
-      migrations: 16,
+      tables: 58,
+      roles: 21,
+      owners: 16,
+      migrations: 17,
     });
-    expect(Object.keys(publicSchema)).toHaveLength(35);
+    expect(Object.keys(publicSchema)).toHaveLength(38);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
         key.getName(),
@@ -82,7 +82,7 @@ test("[control:b17-schema-counts] the additive migration and the live role and t
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(16);
+    ).toHaveLength(17);
     expect(
       readFileSync(join(root, "schemas/95_external_agent_connect.sql")),
     ).toEqual(
