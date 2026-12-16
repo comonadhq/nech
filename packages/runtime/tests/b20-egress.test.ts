@@ -118,3 +118,10 @@ if(Exit.isFailure(result))console.log(Cause.findFail(result.cause).success.error
     rmSync(dir, { recursive: true, force: true });
   }
 });
+import { adapterRetryDelay } from "../src/adapter-worker";
+test("adapter retry jitter respects both bounds", () => {
+  expect(
+    [1, 2, 6, 8].map((attempt) => adapterRetryDelay(attempt, () => 0)),
+  ).toEqual([15000, 24000, 384000, 900000]);
+  expect(adapterRetryDelay(2, () => 1)).toBe(36000);
+});

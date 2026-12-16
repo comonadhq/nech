@@ -87,6 +87,7 @@ interface AdapterRenderers {
   ) => string;
 }
 export interface AdapterWorkerOptions extends AdapterRenderers {
+  jitter?: () => number;
   cipher: SecretCipher;
   enqueue: EnqueueAdapterDelivery;
   providerSend?: ProviderSend;
@@ -94,10 +95,23 @@ export interface AdapterWorkerOptions extends AdapterRenderers {
   telegramOriginOverride?: string;
   ca?: ProviderSendOptions["ca"];
 }
+export function adapterRetryDelay(
+  attempt: number,
+  jitter: () => number = Math.random,
+) {
+  return Math.max(
+    15000,
+    Math.min(
+      900000,
+      Math.round(15000 * 2 ** (attempt - 1) * (0.8 + 0.4 * jitter())),
+    ),
+  );
+}
 export function adapterProviderResult(
   response: PinnedHttpResponse,
   attempt: number,
   chatId: number | null,
+  jitter?: () => number,
 ): AdapterVerdict {
   const status = response.status;
   let value: unknown;
@@ -149,7 +163,7 @@ export function adapterProviderResult(
       failure:
         status === 408 ? "HTTP_408" : status >= 500 ? "HTTP_5XX" : "HTTP_429",
       status,
-      delay: Math.min(900000, 15000 * 2 ** (attempt - 1)),
+      delay: adapterRetryDelay(attempt, jitter),
     };
   return {
     verdict: "terminal",
@@ -164,8 +178,9 @@ type Claim = Exclude<
 function mapEgressFailure(
   failure: EgressFailure,
   attempt: number,
+  jitter?: () => number,
 ): AdapterVerdict {
-  const delay = Math.min(900000, 15000 * 2 ** (attempt - 1));
+  const delay = adapterRetryDelay(attempt, jitter);
   switch (failure._tag) {
     case "ResponseBodyTooLarge":
       return {
@@ -288,13 +303,18 @@ async function deliver(
   if (options.providerSend !== undefined) {
     try {
       const response = await options.providerSend(origin, request, sendOptions);
-      return adapterProviderResult(response, claim.attempt, claim.chatId);
+      return adapterProviderResult(
+        response,
+        claim.attempt,
+        claim.chatId,
+        options.jitter,
+      );
     } catch {
       return {
         verdict: "transient",
         failure: "TRANSPORT_ERROR",
         status: null,
-        delay: Math.min(900000, 15000 * 2 ** (claim.attempt - 1)),
+        delay: adapterRetryDelay(claim.attempt, options.jitter),
       };
     }
   }
@@ -302,15 +322,20 @@ async function deliver(
     sendProviderRequest(origin, request, sendOptions),
   );
   if (Exit.isSuccess(exit))
-    return adapterProviderResult(exit.value, claim.attempt, claim.chatId);
+    return adapterProviderResult(
+      exit.value,
+      claim.attempt,
+      claim.chatId,
+      options.jitter,
+    );
   const failure = Cause.findErrorOption(exit.cause);
   if (failure._tag === "Some")
-    return mapEgressFailure(failure.value, claim.attempt);
+    return mapEgressFailure(failure.value, claim.attempt, options.jitter);
   return {
     verdict: "transient",
     failure: "TRANSPORT_ERROR",
     status: null,
-    delay: Math.min(900000, 15000 * 2 ** (claim.attempt - 1)),
+    delay: adapterRetryDelay(claim.attempt, options.jitter),
   };
 }
 export function createAdapterDeliveryRuntime(

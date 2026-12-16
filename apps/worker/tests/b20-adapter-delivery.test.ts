@@ -108,6 +108,7 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
       const queue: string[] = [];
       const options: Parameters<typeof createAdapterDeliveryRuntime>[1] = {
         cipher: secretCipher,
+        jitter: () => 0.5,
         ca: provider.cert,
         resendOriginOverride: provider.url,
         telegramOriginOverride: provider.url,

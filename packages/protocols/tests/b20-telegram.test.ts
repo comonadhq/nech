@@ -57,10 +57,11 @@ test("[control:b20-protocol-telegram] binds replies, callbacks and commands to p
       callback_query: { ...callback, data: "é".repeat(33) },
     }).ok,
   ).toBe(false);
-  expect(parseTelegramUpdate(update("x".repeat(4096))).ok).toBe(false);
+  expect(parseTelegramUpdate(update("x".repeat(4097))).ok).toBe(false);
+  expect(parseTelegramUpdate(update("x".repeat(4096))).ok).toBe(true);
   expect(
     JSON.parse(buildSendMessageBody({ chatId: 1, text: "a".repeat(4096) })),
-  ).toEqual({ chat_id: 1, text: "a".repeat(4095) });
+  ).toEqual({ chat_id: 1, text: "a".repeat(4096) });
   expect(JSON.parse(buildAnswerCallbackBody("q", "yes"))).toEqual({
     callback_query_id: "q",
     text: "yes",

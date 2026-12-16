@@ -100,7 +100,7 @@ export function parseTelegramUpdate(
   if (message.text === undefined) return ignore;
   if (
     typeof message.text !== "string" ||
-    Array.from(message.text).length >= 4096
+    Array.from(message.text).length > 4096
   )
     return invalid;
   const reply = message.reply_to_message;
@@ -230,7 +230,7 @@ export function buildSendMessageBody(input: TelegramNotice): string {
     throw new RangeError("Callback too large");
   return JSON.stringify({
     chat_id: input.chatId,
-    text: Array.from(input.text).slice(0, 4095).join(""),
+    text: Array.from(input.text).slice(0, 4096).join(""),
     reply_markup: buttons
       ? {
           inline_keyboard: [
