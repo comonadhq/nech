@@ -132,7 +132,7 @@ Laws: left identity, right identity, and associativity, in `tests/b21-category.t
 
 - Model: `formal/B21GovernanceSurface.tla` (SHA-256 `b039dd567cacecee454d8a82ef923621cc3d3595d570b9f7cfd84a62ab712b11`) and `formal/B21GovernanceSurface.cfg` (SHA-256 `245add9a4862855cddf1ce481cb09ed116ccfe6fa84077442478cb5f54fcc747`).
 - Receipt: TLC2 2.19 gives 1,336,840 generated states, 233,712 distinct states, depth 18, and 0 states left, twice with identical counts.
-- Proof matrix: `.astack/proof/b21-s1.json` with 69 negative controls, and the links matrix `.astack/b21-s1-links.json` with 22 criteria.
+- Proof matrix: `.astack/proof/b21-s1.json` with 70 negative controls, and the links matrix `.astack/b21-s1-links.json` with 22 criteria.
 - Controls: `b21-web-decision-key`, `b21-web-policy-model`, `b21-cli-secret-input`, and `b21-web-bff-governance`.
 
 ## Domain and effects

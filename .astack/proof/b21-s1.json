@@ -660,6 +660,13 @@
       {
         "concrete": {
           "path": "apps/app/src/lib/held-wakes-model.ts",
+          "symbol": "appendHeldWakesPage"
+        },
+        "modelAction": "LoadMore"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/held-wakes-model.ts",
           "symbol": "releaseHeldWake"
         },
         "modelAction": "Release"
@@ -1297,6 +1304,17 @@
       "expect": {
         "kind": "invariant",
         "name": "ReloadOnBanner"
+      }
+    },
+    {
+      "file": "formal/B21GovernanceSurface.tla",
+      "action": "LoadMore",
+      "original": "/\\ mode = \"list\" /\\ shownG # 0 /\\ shownG = latest\n  /\\ s \\subseteq srv\n  /\\ shown' = shown \\cup (s \\ mine)\n  /\\ inflight' = inflight",
+      "replacement": "/\\ mode = \"list\" /\\ shownG # 0\n  /\\ s \\subseteq srv\n  /\\ shown' = shown \\cup (s \\ mine)\n  /\\ inflight' = {}",
+      "defect": "N49: LoadMore cancels an in-flight refresh of a newer generation so stale rows remain shown",
+      "expect": {
+        "kind": "invariant",
+        "name": "ShownFromLatest"
       }
     },
     {

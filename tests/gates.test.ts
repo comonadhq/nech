@@ -204,7 +204,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] [control:b21-proof-execution] B21 spec-links matrix and ChangeProof reference existing files, all 22 plan criteria, 62 invariants, 69 negatives, and real exported symbols while B20 brief is retired", () => {
+  test("[control:spec-trace-valid] [control:b21-proof-execution] B21 spec-links matrix and ChangeProof reference existing files, all 22 plan criteria, 62 invariants, 70 negatives, and real exported symbols while B20 brief is retired", () => {
     const programme = "docs/plans/nech-release-one";
     const planPath = `${programme}/B21.md`;
     const linksPath = ".astack/b21-s1-links.json";
@@ -323,7 +323,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     expect(createHash("sha256").update(module).digest("hex")).toBe(
-      "b039dd567cacecee454d8a82ef923621cc3d3595d570b9f7cfd84a62ab712b11",
+      "d2e9270893d1a987cf1dd9d63e3de94c42320fcf2df3be285f0dcd0fa6eb9754",
     );
     expect(createHash("sha256").update(config).digest("hex")).toBe(
       "245add9a4862855cddf1ce481cb09ed116ccfe6fa84077442478cb5f54fcc747",
@@ -347,7 +347,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toEqual(safety);
 
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(69);
+    expect(negatives).toHaveLength(70);
     const defects = new Set<string>();
     const probes: string[] = [];
     for (const [index, item] of negatives.entries()) {
@@ -356,7 +356,7 @@ describe("PR CI workflow security and pin invariants", () => {
       expect(expected.kind).toBe("invariant");
       const name = textValue(expected.name);
       const probe = item.action === "Arm";
-      expect(probe).toBe(index >= 48);
+      expect(probe).toBe(index >= 49);
       if (probe) probes.push(name);
       else defects.add(name);
       const number = probe ? probes.length : index + 1;
@@ -450,7 +450,7 @@ describe("PR CI workflow security and pin invariants", () => {
     }
 
     const relation = rows(record(proof.abstraction).relation);
-    expect(relation).toHaveLength(34);
+    expect(relation).toHaveLength(35);
     const actions = new Set(
       [...module.matchAll(/^(\w+)(?:\([^)]*\))?\s*==/gm)].map((match) =>
         textValue(match[1]),

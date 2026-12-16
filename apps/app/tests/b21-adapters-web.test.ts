@@ -6,9 +6,11 @@ import {
 import {
   appendHeldWakesPage,
   applyHeldWakesPage,
+  canLoadMoreHeldWakes,
   heldWakeKey,
   releaseHeldWake,
 } from "../src/lib/held-wakes-model";
+import { createLatestRequestGuard } from "../src/lib/list-sync";
 test("[control:b21-web-adapters-model] credential states exclude secrets and old pages cannot restore released wakes", () => {
   expect(CREDENTIAL_PURPOSES).toEqual({
     email: ["resend_api_key", "resend_webhook_secret", "reply_token_key"],
@@ -64,10 +66,11 @@ test("[control:b21-web-adapters-model] credential states exclude secrets and old
   const pageTwo = appendHeldWakesPage(
     pageOne,
     { items: [wake, secondWake], nextCursor: null },
-    2,
-    2,
+    1,
+    1,
   );
   expect(pageTwo.items).toEqual([wake, secondWake]);
+  expect(pageTwo.loadedGen).toBe(1);
   expect(pageTwo.nextCursor).toBeNull();
   const afterRelease = releaseHeldWake(pageOne, heldWakeKey(wake), {
     outcome: "released",
@@ -77,16 +80,53 @@ test("[control:b21-web-adapters-model] credential states exclude secrets and old
     appendHeldWakesPage(
       afterRelease,
       { items: [wake, secondWake], nextCursor: null },
-      2,
-      2,
+      1,
+      1,
     ).items,
   ).toEqual([secondWake]);
   expect(
     appendHeldWakesPage(
       afterRelease,
       { items: [wake, secondWake], nextCursor: null },
+      1,
       2,
-      3,
     ),
   ).toBe(afterRelease);
+
+  const loadGuard = createLatestRequestGuard();
+  const moreGuard = createLatestRequestGuard();
+  const refreshTicket = loadGuard.begin();
+  const staleMoreTicket = moreGuard.begin();
+  expect(refreshTicket.signal.aborted).toBe(false);
+  expect(refreshTicket.isLatest()).toBe(true);
+  expect(staleMoreTicket.isLatest()).toBe(true);
+  expect(canLoadMoreHeldWakes(pageOne, 1)).toBe(true);
+  expect(canLoadMoreHeldWakes(pageOne, 2)).toBe(false);
+  expect(
+    appendHeldWakesPage(
+      pageOne,
+      { items: [secondWake], nextCursor: null },
+      3,
+      3,
+    ),
+  ).toBe(pageOne);
+  expect(
+    appendHeldWakesPage(
+      pageOne,
+      { items: [secondWake], nextCursor: null },
+      1,
+      2,
+    ),
+  ).toBe(pageOne);
+  moreGuard.cancel();
+  expect(staleMoreTicket.signal.aborted).toBe(true);
+  expect(refreshTicket.signal.aborted).toBe(false);
+  const refreshed = applyHeldWakesPage(
+    pageOne,
+    { items: [], nextCursor: null },
+    2,
+    2,
+  );
+  expect(refreshed.items).toEqual([]);
+  expect(refreshed.loadedGen).toBe(2);
 });

@@ -6,6 +6,7 @@ import {
   heldWakeKey,
   applyHeldWakesPage,
   appendHeldWakesPage,
+  canLoadMoreHeldWakes,
   releaseHeldWake,
   type HeldWakesView,
 } from "../lib/held-wakes-model";
@@ -14,6 +15,7 @@ import { ConfirmAction, useWorkspaceEvent } from "./workspace-chrome";
 import type { HeldWakeDto } from "@nech/contracts";
 export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
   const [guard] = useState(createLatestRequestGuard),
+    [moreGuard] = useState(createLatestRequestGuard),
     generation = useRef(0);
   const [view, setView] = useState<HeldWakesView>({
     items: [],
@@ -22,10 +24,14 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     nextCursor: null,
   });
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const load = useCallback(async () => {
+    moreGuard.cancel();
     const gen = ++generation.current,
       ticket = guard.begin();
+    setLoading(true);
     setLoadingMore(false);
     const { status, data } = await workspaceRequest(
       workspaceSlug,
@@ -34,15 +40,23 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       ticket.signal,
     );
     if (!ticket.isLatest()) return;
-    if (status === 200 && governanceResponses.listHeldWakes(data))
+    setLoading(false);
+    if (status === 200 && governanceResponses.listHeldWakes(data)) {
+      setLoadError("");
       setView((v) => applyHeldWakesPage(v, data, gen, generation.current));
-    else setNotice("Could not load held wakes.");
-  }, [guard, workspaceSlug]);
+    } else setLoadError("Could not load held wakes.");
+  }, [guard, moreGuard, workspaceSlug]);
   async function loadMore() {
     const cursor = view.nextCursor;
-    if (!cursor || loadingMore) return;
-    const gen = ++generation.current,
-      ticket = guard.begin();
+    if (
+      !cursor ||
+      loading ||
+      loadingMore ||
+      !canLoadMoreHeldWakes(view, generation.current)
+    )
+      return;
+    const baseGen = view.loadedGen,
+      ticket = moreGuard.begin();
     setLoadingMore(true);
     const { status, data } = await workspaceRequest(
       workspaceSlug,
@@ -52,14 +66,18 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     );
     if (!ticket.isLatest()) return;
     setLoadingMore(false);
-    if (status === 200 && governanceResponses.listHeldWakes(data))
-      setView((v) => appendHeldWakesPage(v, data, gen, generation.current));
-    else setNotice("Could not load more held wakes.");
+    if (status === 200 && governanceResponses.listHeldWakes(data)) {
+      setLoadError("");
+      setView((v) => appendHeldWakesPage(v, data, baseGen, generation.current));
+    } else setLoadError("Could not load more held wakes.");
   }
   useEffect(() => {
     void load();
-    return guard.cancel;
-  }, [guard, load]);
+    return () => {
+      guard.cancel();
+      moreGuard.cancel();
+    };
+  }, [guard, moreGuard, load]);
   useWorkspaceEvent(["held-wakes"], () => void load());
   async function release({ connectionId, conversationId }: HeldWakeDto) {
     const { status, data } = await workspaceRequest(
@@ -71,6 +89,7 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       setNotice("Release failed.");
       return;
     }
+    moreGuard.cancel();
     setView((v) =>
       releaseHeldWake(v, heldWakeKey({ connectionId, conversationId }), data),
     );
@@ -81,7 +100,7 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     <section className="space-y-4 py-6">
       <h2 className="text-lg font-semibold">Held wakes</h2>
       <Button onClick={() => void load()}>Refresh held wakes</Button>
-      <p aria-live="polite">{notice}</p>
+      <p aria-live="polite">{loadError || notice}</p>
       {view.loadedGen > 0 && !view.items.length ? <p>No held wakes.</p> : null}
       {view.items.map((w) => (
         <Card key={heldWakeKey(w)} className="space-y-2 p-4">
@@ -98,7 +117,7 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       {view.nextCursor ? (
         <Button
           variant="secondary"
-          disabled={loadingMore}
+          disabled={loading || loadingMore}
           onClick={() => void loadMore()}
         >
           {loadingMore ? "Loading more…" : "Load more held wakes"}

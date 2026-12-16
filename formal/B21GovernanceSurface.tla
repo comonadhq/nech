@@ -463,11 +463,19 @@ NewHeld(i) ==
   /\ srv' = srv \cup {i}
   /\ UNCHANGED <<filter, latest, inflight, shown, shownF, shownG, mine>>
 
+LoadMore(s) ==
+  /\ mode = "list" /\ shownG # 0 /\ shownG = latest
+  /\ s \subseteq srv
+  /\ shown' = shown \cup (s \ mine)
+  /\ inflight' = inflight
+  /\ UNCHANGED <<filter, latest, shownF, shownG, srv, mine>>
+
 LiAct ==
   /\ \/ \E f \in Filters : ChangeFilter(f)
      \/ ListRefetch
      \/ \E r \in inflight : ListArrive(r)
      \/ \E i \in Items : Release(i) \/ OtherRelease(i) \/ NewHeld(i)
+     \/ \E s \in SUBSET Items : LoadMore(s)
   /\ UNCHANGED <<mode, apVars, poVars, waVars, seVars>>
 
 Event(e) ==

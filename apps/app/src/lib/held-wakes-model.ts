@@ -30,13 +30,23 @@ export function applyHeldWakesPage(
       }
     : view;
 }
+export function canLoadMoreHeldWakes(
+  view: HeldWakesView,
+  latestGen: number,
+): boolean {
+  return (
+    Boolean(view.nextCursor) &&
+    view.loadedGen > 0 &&
+    view.loadedGen === latestGen
+  );
+}
 export function appendHeldWakesPage(
   view: HeldWakesView,
   page: ListHeldWakesResponseDto,
   gen: number,
   latestGen: number,
 ): HeldWakesView {
-  if (gen !== latestGen) return view;
+  if (gen !== latestGen || gen !== view.loadedGen) return view;
   const seen = new Set(view.items.map(heldWakeKey));
   const merged = [...view.items];
   for (const wake of page.items) {
@@ -48,7 +58,7 @@ export function appendHeldWakesPage(
   }
   return {
     items: merged,
-    loadedGen: gen,
+    loadedGen: view.loadedGen,
     released: view.released,
     nextCursor: page.nextCursor,
   };
