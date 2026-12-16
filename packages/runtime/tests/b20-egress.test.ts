@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Cause, Effect, Exit } from "effect";
 import {
+  MAX_PROVIDER_RESPONSE_BYTES,
   sendProviderRequest,
   type ProviderSendOptions,
   type ProviderOrigin,
@@ -78,6 +79,10 @@ test("[control:b20-provider-egress] pins provider hosts, rejects private DNS and
         const path = new URL(req.url).pathname;
         if (path === "/redirect")
           return Response.redirect("https://example.org");
+        if (path === "/max-provider")
+          return new Response("a".repeat(MAX_PROVIDER_RESPONSE_BYTES));
+        if (path === "/over-provider")
+          return new Response("a".repeat(MAX_PROVIDER_RESPONSE_BYTES + 1));
         return new Response("a".repeat(path === "/large" ? 65537 : 65536));
       },
     });
@@ -111,6 +116,27 @@ if(Exit.isFailure(result))console.log(Cause.findFail(result.cause).success.error
       expect(await outcome(telegram, "/large", options)).toBe(
         "ResponseBodyTooLarge",
       );
+      expect(
+        await outcome(resend, "/max-provider", {
+          ...options,
+          maxResponseBytes: MAX_PROVIDER_RESPONSE_BYTES,
+        }),
+      ).toBe(MAX_PROVIDER_RESPONSE_BYTES);
+      expect(
+        await outcome(resend, "/over-provider", {
+          ...options,
+          maxResponseBytes: MAX_PROVIDER_RESPONSE_BYTES,
+        }),
+      ).toBe("ResponseBodyTooLarge");
+      expect(
+        await outcome(resend, "/emails", { ...options, maxResponseBytes: 0 }),
+      ).toBe("EgressTransportError");
+      expect(
+        await outcome(resend, "/emails", {
+          ...options,
+          maxResponseBytes: MAX_PROVIDER_RESPONSE_BYTES + 1,
+        }),
+      ).toBe("EgressTransportError");
     } finally {
       server.stop(true);
     }

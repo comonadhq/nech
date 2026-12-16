@@ -188,3 +188,77 @@ test("Active unreadable email credentials return 503 and disabled or missing ada
       await runtime.dispose();
     }
   }));
+
+test("Resend inbound retrieval accepts replies up to 512 KiB and acknowledges permanently oversized emails", () =>
+  fixture(async (f) => {
+    const provider = await receiver();
+    const { app, runtime } = adapterApp(f, provider);
+    try {
+      const { adapterId, key, secret } = await provision(f, "email", runtime);
+      const { bindingId } = must(
+        await runtime.runBindMyEmailAdapter(f.human, {
+          adapterId,
+          email: "ada@example.org",
+        }),
+      );
+      const { delivery, root } = await notice(f, adapterId, bindingId);
+      const toAddress = buildReplyAddress(
+        delivery,
+        replyTokenMac(Buffer.from(key), delivery),
+        "example.org",
+      );
+      const body = JSON.stringify({
+        type: "email.received",
+        data: { email_id: "large-inbound" },
+      });
+      const send = async () => {
+        const eventId = randomUUID();
+        const timestamp = Math.floor(Date.now() / 1000);
+        const response = await app.request("/adapters/email/" + adapterId, {
+          method: "POST",
+          body,
+          headers: {
+            "svix-id": eventId,
+            "svix-timestamp": String(timestamp),
+            "svix-signature": signStandardWebhook(
+              secret,
+              eventId,
+              timestamp,
+              body,
+            ),
+          },
+        });
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        return response.status;
+      };
+      const replies = () =>
+        f.admin`select blocks from public.messages where thread_root_message_id=${root}`;
+      provider.reply.status = 200;
+      provider.reply.body = JSON.stringify({
+        authentication: { dmarc: "pass" },
+        text: "Large reply\n> history",
+        html: "<p>" + "x".repeat(90000) + "</p>",
+        to: [toAddress],
+        from: "ada@example.org",
+      });
+      expect(await send()).toBe(200);
+      expect([...(await replies())]).toEqual([
+        { blocks: [{ type: "text", text: "Large reply" }] },
+      ]);
+      provider.reply.body = JSON.stringify({
+        authentication: { dmarc: "pass" },
+        text: "Too large reply",
+        html: "y".repeat(530000),
+        to: [toAddress],
+        from: "ada@example.org",
+      });
+      expect(await send()).toBe(200);
+      expect(await replies()).toHaveLength(1);
+      provider.reply.status = 500;
+      provider.reply.body = "{}";
+      expect(await send()).toBe(503);
+    } finally {
+      await provider.close();
+      await runtime.dispose();
+    }
+  }));

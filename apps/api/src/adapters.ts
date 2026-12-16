@@ -30,8 +30,10 @@ import {
   type EmailCommand,
 } from "@nech/protocols";
 import {
+  MAX_PROVIDER_RESPONSE_BYTES,
   openAdapterSecrets,
   isRecord,
+  ResponseBodyTooLarge,
   sendAdapterRequest,
   type ProviderSend,
 } from "@nech/runtime";
@@ -288,19 +290,25 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
               !/^[\w-]{1,200}$/.test(event.data.email_id)
             )
               return done();
-            const response = await send(
-              "https://api.resend.com",
-              {
-                method: "GET",
-                path:
-                  "/emails/receiving/" +
-                  encodeURIComponent(event.data.email_id) +
-                  "?html_format=cid",
-                headers: { Authorization: "Bearer " + token },
-              },
-              config,
-            ).catch(() => undefined);
-            if (!response || response.status !== 200) return c.body(null, 503);
+            let response: Awaited<ReturnType<ProviderSend>>;
+            try {
+              response = await send(
+                "https://api.resend.com",
+                {
+                  method: "GET",
+                  path:
+                    "/emails/receiving/" +
+                    encodeURIComponent(event.data.email_id) +
+                    "?html_format=cid",
+                  headers: { Authorization: "Bearer " + token },
+                },
+                { ...config, maxResponseBytes: MAX_PROVIDER_RESPONSE_BYTES },
+              );
+            } catch (error) {
+              if (error instanceof ResponseBodyTooLarge) return done();
+              return c.body(null, 503);
+            }
+            if (response.status !== 200) return c.body(null, 503);
             const mail = parseReceivedEmail(json(response.body.toString()));
             if (mail.ok === false) return done();
             for (const address of mail.value.to) {

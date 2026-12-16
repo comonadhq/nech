@@ -1152,6 +1152,7 @@ export async function runConfiguredStorageRequest(
     }),
   };
 }
+export const MAX_PROVIDER_RESPONSE_BYTES = 524_288;
 export type ProviderOrigin =
   "https://api.resend.com" | "https://api.telegram.org";
 export interface ProviderHttpRequest extends PinnedHttpRequest {
@@ -1159,9 +1160,7 @@ export interface ProviderHttpRequest extends PinnedHttpRequest {
   readonly method: "GET" | "POST";
 }
 export interface ProviderSendOptions
-  extends
-    ResolveDestinationOptions,
-    Omit<SendPinnedOptions, "maxResponseBytes"> {
+  extends ResolveDestinationOptions, SendPinnedOptions {
   readonly originOverride?: string;
 }
 export function sendProviderRequest(
@@ -1172,6 +1171,16 @@ export function sendProviderRequest(
   return Effect.suspend(() => {
     const override = options?.originOverride;
     const base = override ?? origin;
+    const maxResponseBytes =
+      options?.maxResponseBytes ?? DEFAULT_MAX_EGRESS_RESPONSE_BYTES;
+    if (
+      !Number.isSafeInteger(maxResponseBytes) ||
+      maxResponseBytes < 1 ||
+      maxResponseBytes > MAX_PROVIDER_RESPONSE_BYTES
+    )
+      return Effect.fail(
+        new EgressTransportError({ reason: "Invalid provider response limit" }),
+      );
     if (
       (origin !== "https://api.resend.com" &&
         origin !== "https://api.telegram.org") ||
@@ -1201,7 +1210,7 @@ export function sendProviderRequest(
     return deliverToStoredDestination(targetUrl.href, request, {
       ...options,
       allowLoopback: override !== undefined,
-      maxResponseBytes: DEFAULT_MAX_EGRESS_RESPONSE_BYTES,
+      maxResponseBytes,
       ...(override === undefined
         ? {}
         : { lookup: async () => [{ address: "127.0.0.1", family: 4 }] }),

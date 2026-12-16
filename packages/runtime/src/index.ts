@@ -348,6 +348,7 @@ export {
   EgressTransportError,
   makeDestinationResolverLayer,
   MAX_DNS_ADDRESSES,
+  MAX_PROVIDER_RESPONSE_BYTES,
   parseConfiguredStorageOrigin,
   RedirectRefused,
   resolveDestination,
