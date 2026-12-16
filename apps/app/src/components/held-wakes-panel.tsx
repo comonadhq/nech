@@ -5,6 +5,7 @@ import { createLatestRequestGuard } from "../lib/list-sync";
 import {
   heldWakeKey,
   applyHeldWakesPage,
+  appendHeldWakesPage,
   releaseHeldWake,
   type HeldWakesView,
 } from "../lib/held-wakes-model";
@@ -18,11 +19,14 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     items: [],
     loadedGen: 0,
     released: new Set(),
+    nextCursor: null,
   });
   const [notice, setNotice] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
   const load = useCallback(async () => {
     const gen = ++generation.current,
       ticket = guard.begin();
+    setLoadingMore(false);
     const { status, data } = await workspaceRequest(
       workspaceSlug,
       "deliveries/held?limit=200",
@@ -34,6 +38,24 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       setView((v) => applyHeldWakesPage(v, data, gen, generation.current));
     else setNotice("Could not load held wakes.");
   }, [guard, workspaceSlug]);
+  async function loadMore() {
+    const cursor = view.nextCursor;
+    if (!cursor || loadingMore) return;
+    const gen = ++generation.current,
+      ticket = guard.begin();
+    setLoadingMore(true);
+    const { status, data } = await workspaceRequest(
+      workspaceSlug,
+      "deliveries/held?" + new URLSearchParams({ limit: "200", cursor }),
+      undefined,
+      ticket.signal,
+    );
+    if (!ticket.isLatest()) return;
+    setLoadingMore(false);
+    if (status === 200 && governanceResponses.listHeldWakes(data))
+      setView((v) => appendHeldWakesPage(v, data, gen, generation.current));
+    else setNotice("Could not load more held wakes.");
+  }
   useEffect(() => {
     void load();
     return guard.cancel;
@@ -73,6 +95,15 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
           <ConfirmAction label="Release" onConfirm={() => void release(w)} />
         </Card>
       ))}
+      {view.nextCursor ? (
+        <Button
+          variant="secondary"
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+        >
+          {loadingMore ? "Loading more…" : "Load more held wakes"}
+        </Button>
+      ) : null}
     </section>
   );
 }

@@ -7,6 +7,7 @@ export interface HeldWakesView {
   readonly items: readonly HeldWakeDto[];
   readonly loadedGen: number;
   readonly released: ReadonlySet<string>;
+  readonly nextCursor?: string | null;
 }
 
 export function heldWakeKey(
@@ -21,8 +22,36 @@ export function applyHeldWakesPage(
   latestGen: number,
 ): HeldWakesView {
   return gen === latestGen
-    ? { items: page.items, loadedGen: gen, released: new Set() }
+    ? {
+        items: page.items,
+        loadedGen: gen,
+        released: new Set(),
+        nextCursor: page.nextCursor,
+      }
     : view;
+}
+export function appendHeldWakesPage(
+  view: HeldWakesView,
+  page: ListHeldWakesResponseDto,
+  gen: number,
+  latestGen: number,
+): HeldWakesView {
+  if (gen !== latestGen) return view;
+  const seen = new Set(view.items.map(heldWakeKey));
+  const merged = [...view.items];
+  for (const wake of page.items) {
+    const key = heldWakeKey(wake);
+    if (!seen.has(key) && !view.released.has(key)) {
+      seen.add(key);
+      merged.push(wake);
+    }
+  }
+  return {
+    items: merged,
+    loadedGen: gen,
+    released: view.released,
+    nextCursor: page.nextCursor,
+  };
 }
 export function releaseHeldWake(
   view: HeldWakesView,

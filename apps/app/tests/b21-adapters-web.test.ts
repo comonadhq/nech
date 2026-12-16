@@ -4,6 +4,7 @@ import {
   type CredentialForm,
 } from "../src/lib/adapters-model";
 import {
+  appendHeldWakesPage,
   applyHeldWakesPage,
   heldWakeKey,
   releaseHeldWake,
@@ -51,4 +52,41 @@ test("[control:b21-web-adapters-model] credential states exclude secrets and old
   });
   expect(released.items).toEqual([]);
   expect(applyHeldWakesPage(released, page, 1, 2)).toBe(released);
+
+  const secondWake = { ...wake, heldWakeId: "w2", conversationId: "d2" };
+  const pageOne = applyHeldWakesPage(
+    { items: [], loadedGen: 0, released: new Set(), nextCursor: null },
+    { items: [wake], nextCursor: "cursor-2" },
+    1,
+    1,
+  );
+  expect(pageOne.nextCursor).toBe("cursor-2");
+  const pageTwo = appendHeldWakesPage(
+    pageOne,
+    { items: [wake, secondWake], nextCursor: null },
+    2,
+    2,
+  );
+  expect(pageTwo.items).toEqual([wake, secondWake]);
+  expect(pageTwo.nextCursor).toBeNull();
+  const afterRelease = releaseHeldWake(pageOne, heldWakeKey(wake), {
+    outcome: "released",
+    outboxId: "o",
+  });
+  expect(
+    appendHeldWakesPage(
+      afterRelease,
+      { items: [wake, secondWake], nextCursor: null },
+      2,
+      2,
+    ).items,
+  ).toEqual([secondWake]);
+  expect(
+    appendHeldWakesPage(
+      afterRelease,
+      { items: [wake, secondWake], nextCursor: null },
+      2,
+      3,
+    ),
+  ).toBe(afterRelease);
 });
