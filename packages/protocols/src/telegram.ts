@@ -81,8 +81,12 @@ export function parseTelegramUpdate(
   if (callback !== undefined) {
     if (
       typeof callback.id !== "string" ||
+      callback.id.includes("\0") ||
+      callback.id.isWellFormed() === false ||
       !callback.id ||
       typeof callback.data !== "string" ||
+      callback.data.includes("\0") ||
+      callback.data.isWellFormed() === false ||
       !callback.data ||
       Buffer.byteLength(callback.data) > 64
     )
@@ -100,6 +104,8 @@ export function parseTelegramUpdate(
   if (message.text === undefined) return ignore;
   if (
     typeof message.text !== "string" ||
+    message.text.includes("\0") ||
+    message.text.isWellFormed() === false ||
     Array.from(message.text).length > 4096
   )
     return invalid;

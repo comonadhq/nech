@@ -57,6 +57,12 @@ test("[control:b20-link-code] only a live single-use code links private replies 
       const binding = rows[0]?.bindingId;
       if (!binding) throw Error("binding missing");
       const { root } = await notice(f, adapterId, binding, 33);
+      for (const bad of ["\0", "\ud800"]) {
+        expect(await send(message("Reply" + bad))).toBe(200);
+        expect(
+          await f.admin`select id from public.messages where thread_root_message_id=${root}`,
+        ).toHaveLength(0);
+      }
       expect(await send(message("Ignore", -1))).toBe(200);
       for (const mode of ["auth", "db", "storage"] as const) {
         fault.mode = mode;

@@ -49,11 +49,15 @@ export function parseReceivedEmail(
     raw === null ||
     !("from" in raw) ||
     typeof raw.from !== "string" ||
+    raw.from.includes("\0") ||
+    raw.from.isWellFormed() === false ||
     !("to" in raw) ||
     !Array.isArray(raw.to) ||
     raw.to.length === 0 ||
     !("text" in raw) ||
     typeof raw.text !== "string" ||
+    raw.text.includes("\0") ||
+    raw.text.isWellFormed() === false ||
     !("authentication" in raw) ||
     typeof raw.authentication !== "object" ||
     raw.authentication === null ||
@@ -65,7 +69,12 @@ export function parseReceivedEmail(
   if (from === null) return invalid("Invalid sender");
   const to: string[] = [];
   for (const recipient of raw.to) {
-    if (typeof recipient !== "string") return invalid("Invalid recipient");
+    if (
+      typeof recipient !== "string" ||
+      recipient.includes("\0") ||
+      recipient.isWellFormed() === false
+    )
+      return invalid("Invalid recipient");
     const normalized = extractAddress(recipient);
     if (normalized === null) return invalid("Invalid recipient");
     to.push(normalized);

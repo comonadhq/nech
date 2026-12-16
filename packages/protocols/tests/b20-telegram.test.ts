@@ -46,6 +46,16 @@ test("[control:b20-protocol-telegram] binds replies, callbacks and commands to p
     }),
   ).toEqual({ kind: "reply", text: "Hi", replyTo: 8 });
   const callback = { id: "q", data: "a", message, from: { id: 3 } };
+  for (const bad of ["\0", "\ud800"]) {
+    expect(parseTelegramUpdate(update("Hi" + bad)).ok).toBe(false);
+    for (const fields of [{ id: "q" + bad }, { data: "a" + bad }])
+      expect(
+        parseTelegramUpdate({
+          update_id: 3,
+          callback_query: { ...callback, ...fields },
+        }).ok,
+      ).toBe(false);
+  }
   expect(command({ update_id: 3, callback_query: callback })).toEqual({
     kind: "callback",
     callbackQueryId: "q",

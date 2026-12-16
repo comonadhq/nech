@@ -84,6 +84,11 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
       };
       const replies = () =>
         f.admin`select blocks from public.messages where thread_root_message_id=${root}`;
+      for (const bad of ["\0", "\ud800"]) {
+        inbox("pass", address(delivery), "Reply" + bad);
+        expect(await send()).toBe(200);
+        expect(await replies()).toHaveLength(0);
+      }
       for (const verdict of ["fail", null]) {
         inbox(verdict);
         expect(await send()).toBe(200);

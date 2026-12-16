@@ -26,6 +26,20 @@ test("[control:b20-protocol-email] verifies raw Svix bytes, sender proof and unq
     to: ["reply@example.org"],
     text: "Hi",
   };
+  for (const bad of ["\0", "\ud800"]) {
+    for (const fields of [
+      { text: "Hi" + bad },
+      { from: bad + mail.from },
+      { to: [bad + " <reply@example.org>"] },
+    ])
+      expect(
+        parseReceivedEmail({
+          ...mail,
+          ...fields,
+          authentication: { dmarc: "pass" },
+        }).ok,
+      ).toBe(false);
+  }
   expect(
     parseReceivedEmail({
       ...mail,
