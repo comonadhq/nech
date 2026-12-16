@@ -242,14 +242,17 @@ export function renderAdapterApproval(
     heading + fit(consequences, left) + separator + fit(reason, budget - left)
   );
 }
+type FreezeEmailOutcome =
+  | { outcome: "ok"; body: string }
+  | { outcome: "stale" }
+  | { outcome: "payload_too_large" }
+  | { outcome: "forbidden" };
 async function deliver(
   options: AdapterWorkerOptions,
   workspaceId: WorkspaceId,
   id: string,
   claim: Claim,
-  freezeEmail: (
-    body: string,
-  ) => Promise<{ outcome: "ok"; body: string } | { outcome: "stale" }>,
+  freezeEmail: (body: string) => Promise<FreezeEmailOutcome>,
 ): Promise<AdapterVerdict | "stale"> {
   const parsedAdapter = parseAdapterId(claim.adapterId);
   if (parsedAdapter.ok === false)
@@ -313,8 +316,29 @@ async function deliver(
           : message,
       });
       const frozen = await freezeEmail(draftBody);
-      if (frozen.outcome !== "ok") return "stale";
-      body = frozen.body;
+      switch (frozen.outcome) {
+        case "ok":
+          body = frozen.body;
+          break;
+        case "stale":
+          return "stale";
+        case "payload_too_large":
+          return {
+            verdict: "terminal",
+            failure: "PAYLOAD_TOO_LARGE",
+            status: null,
+          };
+        case "forbidden":
+          return {
+            verdict: "terminal",
+            failure: "TARGET_REVOKED",
+            status: null,
+          };
+        default: {
+          const unreachable: never = frozen;
+          return unreachable;
+        }
+      }
     }
 
     request = {
@@ -436,10 +460,16 @@ export function createAdapterDeliveryRuntime(
             }),
           );
           if (frozen.ok === false) throw Error("Adapter payload freeze failed");
-          return frozen.value.outcome === "ok" &&
+          if (
+            frozen.value.outcome === "ok" &&
             typeof frozen.value.body === "string"
-            ? { outcome: "ok", body: frozen.value.body }
-            : { outcome: "stale" };
+          )
+            return { outcome: "ok", body: frozen.value.body };
+          if (frozen.value.outcome === "payload_too_large")
+            return { outcome: "payload_too_large" };
+          if (frozen.value.outcome === "forbidden")
+            return { outcome: "forbidden" };
+          return { outcome: "stale" };
         },
       );
       if (verdict === "stale") return { outcome: "stale_lease", status: null };

@@ -95,3 +95,25 @@ test("[control:b20-protocol-email] verifies raw Svix bytes, sender proof and unq
     text: NECH_REPLY_MARKER + "\nbody",
   });
 });
+
+test("buildResendEmailBody bounds oversized ASCII, emoji and escaped payloads within 524288 UTF-8 bytes", () => {
+  for (const text of [
+    "a".repeat(34 * 16000),
+    "😀".repeat(200000),
+    '\n"'.repeat(300000),
+  ]) {
+    const body = buildResendEmailBody({
+      from: "noreply@example.org",
+      to: "ada@example.org",
+      replyTo: "reply+token@example.org",
+      subject: "New message",
+      text,
+    });
+    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(524288);
+    const parsed = JSON.parse(body);
+    expect(typeof parsed.text).toBe("string");
+    expect(parsed.text.isWellFormed()).toBe(true);
+    expect(parsed.text.startsWith(NECH_REPLY_MARKER + "\n")).toBe(true);
+    expect(parsed.text.endsWith("...")).toBe(true);
+  }
+});

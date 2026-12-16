@@ -210,8 +210,8 @@ create table if not exists public.adapter_deliveries (
     and (provider_chat_id is null or provider_message_id is not null)
   ),
   constraint adapter_deliveries_dead_reason_code_check check (dead_letter_reason is null or dead_letter_reason in (
-    'HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED',
-    'MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED'))
+    'HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','PAYLOAD_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE',
+    'TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED'))
 );
 
 create unique index if not exists adapter_deliveries_provider_message_key
@@ -242,17 +242,23 @@ alter table public.adapter_deliveries drop constraint if exists adapter_deliveri
 alter table public.adapter_deliveries add constraint adapter_deliveries_frozen_body_check check (
   frozen_email_body is null or (status in ('pending','leased') and octet_length(frozen_email_body) between 2 and 524288));
 
+alter table public.adapter_deliveries drop constraint if exists adapter_deliveries_dead_reason_code_check;
+alter table public.adapter_deliveries add constraint adapter_deliveries_dead_reason_code_check check (
+  dead_letter_reason is null or dead_letter_reason in (
+    'HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','PAYLOAD_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE',
+    'TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED'));
+
 alter table public.adapter_deliveries drop constraint if exists adapter_deliveries_failure_code_check;
 alter table public.adapter_deliveries add constraint adapter_deliveries_failure_code_check check (last_failure_code is null or last_failure_code in (
     'HTTP_408','HTTP_409','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
-    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
-    'LEASE_EXPIRED'));
+    'RESPONSE_TOO_LARGE','PAYLOAD_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED',
+    'MAX_ATTEMPTS','TTL_EXPIRED','LEASE_EXPIRED'));
 
 alter table private.adapter_delivery_attempts drop constraint if exists adapter_delivery_attempts_code_check;
 alter table private.adapter_delivery_attempts add constraint adapter_delivery_attempts_code_check check (failure_code is null or failure_code in (
     'HTTP_408','HTTP_409','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR','HTTP_4XX','HTTP_UNEXPECTED_STATUS',
-    'RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED','MAX_ATTEMPTS','TTL_EXPIRED',
-    'LEASE_EXPIRED'));
+    'RESPONSE_TOO_LARGE','PAYLOAD_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED','MESSAGE_DELETED',
+    'MAX_ATTEMPTS','TTL_EXPIRED','LEASE_EXPIRED'));
 
 alter table public.adapters enable row level security;
 alter table public.adapters force row level security;
@@ -1337,8 +1343,7 @@ declare
 begin
   if private.current_principal_kind() is distinct from 'worker' or w is null or p_id is null
      or p_id is distinct from private.current_adapter_delivery_id()
-     or p_lease_token is null or p_lease_token < 1
-     or p_body is null or octet_length(p_body) not between 2 and 524288 then
+     or p_lease_token is null or p_lease_token < 1 then
     outcome := 'forbidden'; return next; return;
   end if;
   select * into d from public.adapter_deliveries ad where ad.workspace_id = w and ad.id = p_id for update;
@@ -1348,6 +1353,9 @@ begin
   select a.kind into v_kind from public.adapters a where a.workspace_id = w and a.id = d.adapter_id;
   if v_kind is distinct from 'email' then
     outcome := 'forbidden'; return next; return;
+  end if;
+  if p_body is null or octet_length(p_body) not between 2 and 524288 then
+    outcome := 'payload_too_large'; return next; return;
   end if;
   if d.frozen_email_body is null then
     update public.adapter_deliveries ad
@@ -1387,7 +1395,7 @@ begin
        or p_failure_code not in ('HTTP_408','HTTP_409','HTTP_429','HTTP_5XX','DNS_FAILURE','TIMEOUT','TRANSPORT_ERROR')
        or p_retry_delay_ms is null or p_retry_delay_ms not between 15000 and 900000))
      or (p_verdict = 'terminal' and (p_failure_code is null
-       or p_failure_code not in ('HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED')
+       or p_failure_code not in ('HTTP_4XX','HTTP_UNEXPECTED_STATUS','RESPONSE_TOO_LARGE','PAYLOAD_TOO_LARGE','MISSING_SECRET','SECRET_UNREADABLE','TARGET_REVOKED')
        or p_retry_delay_ms is not null)) then
     raise exception 'invalid complete_adapter_delivery_in_tx arguments' using errcode = '22023';
   end if;

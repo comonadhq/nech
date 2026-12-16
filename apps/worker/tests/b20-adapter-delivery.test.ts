@@ -642,3 +642,131 @@ test("Email delivery freezes its rendered request before the first attempt so re
       await db.close();
     }
   }));
+
+test("Large multi-block emails deliver bounded payloads and rejected freezes dead-letter as PAYLOAD_TOO_LARGE", () =>
+  fixture(async (f) => {
+    const { db, secretCipher } = await setup(f, "email");
+    const sentBodies: string[] = [];
+    const worker = createAdapterDeliveryRuntime(db, {
+      cipher: secretCipher,
+      buildResendEmailBody,
+      buildSendMessageBody,
+      replyTokenMac,
+      callbackMac,
+      buildReplyAddress,
+      buildCallbackData,
+      enqueue: async () => {},
+      providerSend: async (_origin, request) => {
+        sentBodies.push(
+          typeof request.body === "string"
+            ? request.body
+            : (request.body?.toString("utf8") ?? ""),
+        );
+        return {
+          status: 200,
+          headers: {},
+          body: Buffer.from(JSON.stringify({ id: "em_large_1" })),
+        };
+      },
+    });
+    const oversizedCalls: string[] = [];
+    const oversizedWorker = createAdapterDeliveryRuntime(db, {
+      cipher: secretCipher,
+      buildResendEmailBody: () => JSON.stringify({ text: "x".repeat(530000) }),
+      buildSendMessageBody,
+      replyTokenMac,
+      callbackMac,
+      buildReplyAddress,
+      buildCallbackData,
+      enqueue: async () => {},
+      providerSend: async (_origin, request) => {
+        oversizedCalls.push(String(request.path));
+        return {
+          status: 200,
+          headers: {},
+          body: Buffer.from(JSON.stringify({ id: "em_never" })),
+        };
+      },
+    });
+    try {
+      const { principal } = await f.joinContact();
+      const blocks = JSON.stringify(
+        Array.from({ length: 34 }, () => ({
+          type: "text",
+          text: "word ".repeat(3200),
+        })),
+      );
+      const largeKey = randomUUID();
+      const [largeRow] = await f.tenant<
+        { outbox_id: string; outcome: string }[]
+      >(
+        (tx) =>
+          tx`select outbox_id,outcome from private.append_message_in_tx(${f.conv},${largeKey},${createHash("sha256").update(largeKey).digest("hex")},${blocks}::text::jsonb,null,false,null,null,null,null,'{}'::uuid[])`,
+        principal,
+      );
+      expect(largeRow?.outcome).toBe("ok");
+      const largeOutbox = must(
+        await authorizeWorkerOutbox(
+          createPgCredentialLookupStore(db),
+          f.ws,
+          must(parseOutboxId(largeRow?.outbox_id ?? "")),
+        ),
+      );
+      const [largeId] = must(await expandAdapterOutbox(db, largeOutbox));
+      if (!largeId) throw Error("Missing large email delivery");
+      expect(
+        await worker.runAdapterDelivery({
+          workspaceId: f.ws,
+          adapterDeliveryId: largeId,
+        }),
+      ).toEqual({ outcome: "completed", status: "sent" });
+      expect(sentBodies).toHaveLength(1);
+      expect(Buffer.byteLength(sentBodies[0] ?? "")).toBeLessThanOrEqual(
+        524288,
+      );
+      const parsedSent = JSON.parse(sentBodies[0] ?? "{}");
+      expect(String(parsedSent.text).endsWith("...")).toBe(true);
+      expect(
+        (
+          await f.admin`select status,attempt,provider_message_id,frozen_email_body from public.adapter_deliveries where id=${largeId}`
+        )[0],
+      ).toEqual({
+        status: "sent",
+        attempt: 1,
+        provider_message_id: "em_large_1",
+        frozen_email_body: null,
+      });
+
+      const small = await f.post(undefined, f.conv, [], principal);
+      const smallOutbox = must(
+        await authorizeWorkerOutbox(
+          createPgCredentialLookupStore(db),
+          f.ws,
+          must(parseOutboxId(small.outbox)),
+        ),
+      );
+      const [smallId] = must(await expandAdapterOutbox(db, smallOutbox));
+      if (!smallId) throw Error("Missing oversized email delivery");
+      expect(
+        await oversizedWorker.runAdapterDelivery({
+          workspaceId: f.ws,
+          adapterDeliveryId: smallId,
+        }),
+      ).toEqual({ outcome: "completed", status: "dead_letter" });
+      expect(oversizedCalls).toHaveLength(0);
+      expect(
+        (
+          await f.admin`select status,attempt,last_failure_code,dead_letter_reason,frozen_email_body from public.adapter_deliveries where id=${smallId}`
+        )[0],
+      ).toEqual({
+        status: "dead_letter",
+        attempt: 1,
+        last_failure_code: "PAYLOAD_TOO_LARGE",
+        dead_letter_reason: "PAYLOAD_TOO_LARGE",
+        frozen_email_body: null,
+      });
+    } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
+      await db.close();
+    }
+  }));

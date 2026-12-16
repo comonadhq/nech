@@ -216,12 +216,40 @@ export interface EmailNotice {
   readonly subject: string;
   readonly text: string;
 }
-export function buildResendEmailBody(input: EmailNotice): string {
+export const MAX_RESEND_EMAIL_BODY_BYTES = 524_288;
+function serializeResendEmail(input: EmailNotice, text: string): string {
   return JSON.stringify({
     from: input.from,
     to: [input.to],
     reply_to: input.replyTo,
     subject: input.subject,
-    text: NECH_REPLY_MARKER + "\n" + input.text,
+    text: NECH_REPLY_MARKER + "\n" + text,
   });
+}
+function safePrefixEnd(text: string, index: number): number {
+  if (index <= 0 || index >= text.length) return index;
+  const code = text.charCodeAt(index - 1);
+  return code >= 0xd800 && code <= 0xdbff ? index - 1 : index;
+}
+export function buildResendEmailBody(input: EmailNotice): string {
+  const full = serializeResendEmail(input, input.text);
+  if (Buffer.byteLength(full) <= MAX_RESEND_EMAIL_BODY_BYTES) return full;
+  let low = 0;
+  let high = input.text.length;
+  let best = serializeResendEmail(input, "");
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const cut = safePrefixEnd(input.text, mid);
+    const candidate = serializeResendEmail(
+      input,
+      input.text.slice(0, cut) + "...",
+    );
+    if (Buffer.byteLength(candidate) <= MAX_RESEND_EMAIL_BODY_BYTES) {
+      best = candidate;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return best;
 }
