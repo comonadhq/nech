@@ -121,7 +121,9 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
         blocks: [{ type: "text", text: "Long event" }],
       });
       expect(await replies()).toHaveLength(2);
-      expect(provider.requests[0]?.path).toBe("/emails/receiving/inbound");
+      expect(provider.requests[0]?.path).toBe(
+        "/emails/receiving/inbound?html_format=cid",
+      );
       const { principal } = await f.joinContact();
       for (const [verb, status] of Object.entries({
         APPROVE: "approved",

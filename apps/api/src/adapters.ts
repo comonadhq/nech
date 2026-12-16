@@ -269,7 +269,9 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
             {
               method: "GET",
               path:
-                "/emails/receiving/" + encodeURIComponent(event.data.email_id),
+                "/emails/receiving/" +
+                encodeURIComponent(event.data.email_id) +
+                "?html_format=cid",
               headers: { Authorization: "Bearer " + token },
             },
             config,
