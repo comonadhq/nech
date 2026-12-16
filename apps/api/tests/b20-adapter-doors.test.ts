@@ -707,6 +707,69 @@ test("One IP limits unauthenticated probes to 240 per minute without starving va
               (await post(i % 2 === 0 ? "email" : "telegram")).status,
             ).toBe(404);
           expect((await post("email")).status).toBe(429);
+          let decrypts = 0;
+          const countedApp = createApiApp({
+            runtime,
+            adapterDb: a.db,
+            secretCipher: {
+              ...secretCipher,
+              openAdapter(envelope, aad) {
+                decrypts += 1;
+                return secretCipher.openAdapter(envelope, aad);
+              },
+            },
+            lookupStore: createPgCredentialLookupStore(a.db),
+            jwtVerifier: createTestHumanJwtVerifier(),
+          });
+          const verifiedProbeIp = { remoteAddress: "203.0.113.90" };
+          expect(
+            (
+              await countedApp.request(
+                "/adapters/telegram/" + adapterA.adapterId,
+                {
+                  method: "POST",
+                  headers: {
+                    "x-telegram-bot-api-secret-token": adapterA.secret,
+                    "content-type": "application/json",
+                  },
+                  body: JSON.stringify({ update_id: updateId++ }),
+                },
+                verifiedProbeIp,
+              )
+            ).status,
+          ).toBe(200);
+          const secretsPerLookup = decrypts;
+          expect(secretsPerLookup).toBeGreaterThan(0);
+          decrypts = 0;
+          for (let i = 0; i < 120; i++)
+            expect(
+              (
+                await countedApp.request(
+                  "/adapters/telegram/" + adapterA.adapterId,
+                  {
+                    method: "POST",
+                    headers: { "x-telegram-bot-api-secret-token": "wrong" },
+                    body: "{}",
+                  },
+                  verifiedProbeIp,
+                )
+              ).status,
+            ).toBe(404);
+          expect(decrypts).toBe(120 * secretsPerLookup);
+          for (let i = 0; i < 30; i++) {
+            const denied = await countedApp.request(
+              "/adapters/telegram/" + adapterA.adapterId,
+              {
+                method: "POST",
+                headers: { "x-telegram-bot-api-secret-token": "wrong" },
+                body: "{}",
+              },
+              verifiedProbeIp,
+            );
+            expect(denied.status).toBe(429);
+            expect(denied.headers.get("retry-after")).toBeTruthy();
+          }
+          expect(decrypts).toBe(120 * secretsPerLookup);
         } finally {
           await Promise.all([
             runtime.dispose(),

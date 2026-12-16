@@ -154,20 +154,16 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
       const adapterKey =
         (c.req.param("adapterId") ?? "").toLowerCase() + ":" + ip;
       const verifiedKey = kind + ":" + adapterKey;
-      const verifiedRetry = verifiedLimit(adapterKey, now, false);
-      if (verifiedRetry) {
-        c.header("Retry-After", String(verifiedRetry));
-        return c.body(null, 429);
-      }
+      const verifiedAt = knownVerified.get(verifiedKey);
       const isKnownVerified =
-        (knownVerified.get(verifiedKey) ?? 0) > now - 600000;
-      if (!isKnownVerified) {
-        const preRetry =
-          limitIp(ip, now, false) || probeLimit(adapterKey, now, false);
-        if (preRetry) {
-          c.header("Retry-After", String(preRetry));
-          return c.body(null, 429);
-        }
+        verifiedAt !== undefined && verifiedAt > now - 600000;
+      const preRetry =
+        verifiedLimit(adapterKey, now, false) ||
+        probeLimit(adapterKey, now, false) ||
+        (isKnownVerified ? 0 : limitIp(ip, now, false));
+      if (preRetry) {
+        c.header("Retry-After", String(preRetry));
+        return c.body(null, 429);
       }
       const reject = () => {
         const ipRetry = limitIp(ip, now);
