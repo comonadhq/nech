@@ -1,6 +1,6 @@
 begin;
 
-select plan(760);
+select plan(762);
 
 select is(
   (
@@ -7838,6 +7838,8 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.lookup_adapter_delivery_for_worker(uuid,uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker_runtime}'::text[]),
     ('private.lookup_adapter_intake(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.lookup_adapter_reply_target(uuid,uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
+    ('private.read_adapter_credential_for_reseal(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.reseal_adapter_credential_in_tx(uuid,text,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.resolve_adapter_sender(uuid,text,bigint)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.revoke_adapter_binding_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.set_adapter_credential_in_tx(uuid,text,uuid,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),

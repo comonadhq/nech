@@ -1,3 +1,10 @@
+import {
+  parseAdapterId,
+  parseCredentialId,
+  type ParticipantPrincipal,
+  type SecretCipher,
+  type Result,
+} from "@nech/auth";
 import type {
   AdapterId,
   AdapterSecretPurpose,
@@ -8,6 +15,7 @@ import { sql, eq, and } from "drizzle-orm";
 import { adapters, adapterBindings } from "./schema/workspaces";
 import {
   getInternalRlsClient,
+  parseBytea,
   withRlsTransaction,
   type RlsDb,
   type RlsTx,
@@ -129,6 +137,111 @@ export async function setAdapterCredential(
     sql`select private.set_adapter_credential_in_tx(${id},${purpose},${secretId},${e.keyId},${e.iv},${e.ciphertext},${e.authTag}) as outcome`,
   );
   return { outcome: text(row?.outcome) };
+}
+type ResealFailure = {
+  readonly _tag:
+    | "Forbidden"
+    | "InvalidInput"
+    | "SecretUnavailable"
+    | "Conflict"
+    | "SecretCipherUnavailable"
+    | "StorageUnavailable";
+  readonly reason: string;
+};
+interface ResealAdapterInput {
+  readonly secretId: string;
+}
+function resealFailure(outcome: unknown): ResealFailure {
+  switch (outcome) {
+    case "forbidden":
+      return { _tag: "Forbidden", reason: "Workspace administrator required" };
+    case "invalid_input":
+      return { _tag: "InvalidInput", reason: "Invalid adapter credential" };
+    case "secret_unavailable":
+      return {
+        _tag: "SecretUnavailable",
+        reason: "Adapter credential unavailable",
+      };
+    case "conflict":
+      return { _tag: "Conflict", reason: "Adapter credential key changed" };
+    default:
+      return {
+        _tag: "StorageUnavailable",
+        reason: "Unexpected adapter credential result",
+      };
+  }
+}
+export async function resealAdapterCredentialInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  cipher: SecretCipher,
+  input: ResealAdapterInput,
+): Promise<
+  Result<{ readonly secretId: string; readonly keyId: string }, ResealFailure>
+> {
+  const secretId = parseCredentialId(input.secretId);
+  if (!secretId.ok) return { ok: false, error: resealFailure("invalid_input") };
+  const [row] = await tx.execute(
+    sql`select * from private.read_adapter_credential_for_reseal(${secretId.value})`,
+  );
+  if (row?.outcome !== "ok")
+    return { ok: false, error: resealFailure(row?.outcome) };
+  const adapterId = parseAdapterId(text(row.adapter_id));
+  const iv = parseBytea(row.iv),
+    ciphertext = parseBytea(row.ciphertext),
+    authTag = parseBytea(row.auth_tag);
+  if (
+    row.workspace_id !== principal.workspaceId ||
+    row.secret_id !== secretId.value ||
+    !adapterId.ok ||
+    !iv.ok ||
+    !ciphertext.ok ||
+    !authTag.ok
+  )
+    return { ok: false, error: resealFailure("invalid_row") };
+  const keyId = text(row.key_id);
+  if (keyId === cipher.activeKeyId)
+    return { ok: false, error: resealFailure("conflict") };
+  const resealed = cipher.resealAdapter(
+    {
+      keyId,
+      iv: iv.value,
+      ciphertext: ciphertext.value,
+      authTag: authTag.value,
+    },
+    {
+      workspaceId: principal.workspaceId,
+      adapterId: adapterId.value,
+      secretId: secretId.value,
+      purpose: purpose(row.purpose),
+    },
+  );
+  if (!resealed.ok)
+    return {
+      ok: false,
+      error: { _tag: "SecretCipherUnavailable", reason: resealed.error.reason },
+    };
+  const next = resealed.value;
+  const [updated] = await tx.execute(
+    sql`select * from private.reseal_adapter_credential_in_tx(${secretId.value},${keyId},${next.keyId},${next.iv},${next.ciphertext},${next.authTag})`,
+  );
+  if (
+    updated?.outcome !== "ok" ||
+    updated.secret_id !== secretId.value ||
+    updated.key_id !== next.keyId
+  )
+    return { ok: false, error: resealFailure(updated?.outcome) };
+  return { ok: true, value: { secretId: secretId.value, keyId: next.keyId } };
+}
+export function resealAdapterCredential(
+  db: RlsDb,
+  principal: ParticipantPrincipal,
+  cipher: SecretCipher,
+  input: ResealAdapterInput,
+) {
+  return withRlsTransaction(db, principal, (tx) =>
+    resealAdapterCredentialInTx(tx, principal, cipher, input),
+  );
 }
 export async function revokeAdapterBinding(tx: RlsTx, id: string) {
   const [row] = await tx.execute(

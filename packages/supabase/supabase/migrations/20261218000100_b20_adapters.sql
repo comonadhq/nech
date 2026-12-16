@@ -351,7 +351,7 @@ drop policy if exists adapter_credentials_insert_adapter_writer on private.adapt
 create policy adapter_credentials_insert_adapter_writer on private.adapter_credentials for insert to nech_adapter_writer
   with check (workspace_id = private.current_workspace_id());
 
-grant update (revoked_at) on table private.adapter_credentials to nech_adapter_writer;
+grant update (revoked_at, key_id, iv, ciphertext, auth_tag) on table private.adapter_credentials to nech_adapter_writer;
 drop policy if exists adapter_credentials_update_adapter_writer on private.adapter_credentials;
 create policy adapter_credentials_update_adapter_writer on private.adapter_credentials for update to nech_adapter_writer
   using (workspace_id = private.current_workspace_id()) with check (workspace_id = private.current_workspace_id());
@@ -700,6 +700,57 @@ exception
   when foreign_key_violation then outcome := 'not_found'; adapter_id := null; version := null; return next;
   when check_violation or not_null_violation or invalid_text_representation then
     outcome := 'invalid_input'; adapter_id := null; version := null; return next;
+end $$;
+
+create or replace function private.read_adapter_credential_for_reseal(p_secret_id uuid)
+returns table (outcome text, secret_id uuid, workspace_id uuid, adapter_id uuid, purpose text, version integer,
+  key_id text, iv bytea, ciphertext bytea, auth_tag bytea)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+begin
+  if w is null or private.is_workspace_admin() is not true then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if p_secret_id is null then outcome := 'invalid_input'; return next; return; end if;
+  return query select 'ok'::text, c.id, c.workspace_id, c.adapter_id, c.purpose, c.version,
+      c.key_id, c.iv, c.ciphertext, c.auth_tag
+    from private.adapter_credentials c
+   where c.workspace_id = w and c.id = p_secret_id and c.revoked_at is null;
+  if not found then outcome := 'secret_unavailable'; return next; end if;
+end $$;
+
+create or replace function private.reseal_adapter_credential_in_tx(p_secret_id uuid, p_expected_key_id text,
+  p_new_key_id text, p_new_iv bytea, p_new_ciphertext bytea, p_new_auth_tag bytea)
+returns table (outcome text, secret_id uuid, key_id text)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  w uuid := private.current_workspace_id();
+  credential private.adapter_credentials%rowtype;
+begin
+  if w is null or private.is_workspace_admin() is not true then
+    outcome := 'forbidden'; return next; return;
+  end if;
+  if p_secret_id is null or p_expected_key_id is null or p_new_key_id is null
+     or p_expected_key_id !~ '^[a-z0-9][a-z0-9_-]{0,31}$' or p_new_key_id !~ '^[a-z0-9][a-z0-9_-]{0,31}$'
+     or p_new_iv is null or octet_length(p_new_iv) <> 12
+     or p_new_ciphertext is null or octet_length(p_new_ciphertext) not between 16 and 512
+     or p_new_auth_tag is null or octet_length(p_new_auth_tag) <> 16 then
+    outcome := 'invalid_input'; return next; return;
+  end if;
+  select * into credential from private.adapter_credentials c
+    where c.workspace_id = w and c.id = p_secret_id for update;
+  if not found or credential.revoked_at is not null then outcome := 'secret_unavailable'; return next; return; end if;
+  perform 1 from public.adapters a where a.workspace_id = w and a.id = credential.adapter_id for share;
+  if not found then outcome := 'secret_unavailable'; return next; return; end if;
+  if credential.key_id <> p_expected_key_id or credential.key_id = p_new_key_id then
+    outcome := 'conflict'; return next; return;
+  end if;
+  update private.adapter_credentials c set key_id = p_new_key_id, iv = p_new_iv,
+    ciphertext = p_new_ciphertext, auth_tag = p_new_auth_tag
+    where c.workspace_id = w and c.id = p_secret_id
+    returning c.id, c.key_id into secret_id, key_id;
+  outcome := 'ok'; return next;
 end $$;
 
 create or replace function private.set_adapter_credential_in_tx(p_adapter_id uuid, p_purpose text, p_secret_id uuid,
@@ -1559,6 +1610,8 @@ alter function private.current_adapter_delivery_id() owner to postgres;
 alter function private.current_auth_mode() owner to postgres;
 alter function private.adapter_binding_is_active(uuid, uuid) owner to nech_adapter_writer;
 alter function private.set_adapter_in_tx(uuid, text, integer, jsonb) owner to nech_adapter_writer;
+alter function private.read_adapter_credential_for_reseal(uuid) owner to nech_adapter_writer;
+alter function private.reseal_adapter_credential_in_tx(uuid, text, text, bytea, bytea, bytea) owner to nech_adapter_writer;
 alter function private.set_adapter_credential_in_tx(uuid, text, uuid, text, bytea, bytea, bytea) owner to nech_adapter_writer;
 alter function private.revoke_adapter_binding_in_tx(uuid) owner to nech_adapter_writer;
 alter function private.bind_adapter_email_in_tx(uuid, text) owner to nech_adapter_writer;
@@ -1585,7 +1638,11 @@ revoke all on function private.adapter_binding_is_active(uuid, uuid) from public
 grant execute on function private.adapter_binding_is_active(uuid, uuid) to nech_auth_helper;
 revoke all on function private.set_adapter_in_tx(uuid, text, integer, jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.set_adapter_in_tx(uuid, text, integer, jsonb) to nech_tenant;
+revoke all on function private.read_adapter_credential_for_reseal(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+revoke all on function private.reseal_adapter_credential_in_tx(uuid, text, text, bytea, bytea, bytea) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 revoke all on function private.set_adapter_credential_in_tx(uuid, text, uuid, text, bytea, bytea, bytea) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.read_adapter_credential_for_reseal(uuid) to nech_tenant;
+grant execute on function private.reseal_adapter_credential_in_tx(uuid, text, text, bytea, bytea, bytea) to nech_tenant;
 grant execute on function private.set_adapter_credential_in_tx(uuid, text, uuid, text, bytea, bytea, bytea) to nech_tenant;
 revoke all on function private.revoke_adapter_binding_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.revoke_adapter_binding_in_tx(uuid) to nech_tenant;
