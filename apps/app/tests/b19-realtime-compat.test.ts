@@ -1,3 +1,4 @@
+import { planRefresh } from "../src/lib/realtime-refresh";
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { watchEvents } from "../../../packages/sdk/cli/src/sse";
@@ -6,7 +7,7 @@ import {
   parseRealtimeEventFrame,
 } from "../src/lib/realtime-client";
 
-test("[control:b19-web-skips-frames] web skips governance updates and the CLI prints each JSON line", async () => {
+test("[control:b21-web-governance-frames] web reads governance updates and the CLI prints each JSON line", async () => {
   const workspaceId = randomUUID(),
     conversationId = randomUUID();
   const frames = [
@@ -24,7 +25,7 @@ test("[control:b19-web-skips-frames] web skips governance updates and the CLI pr
       data: { workspaceId, scope: "conversation", conversationId },
     },
     { event: "resync", data: { reason: "connected" } },
-  ];
+  ] as const;
   const wire = frames
     .map(
       ({ event, data }) =>
@@ -34,12 +35,35 @@ test("[control:b19-web-skips-frames] web skips governance updates and the CLI pr
   const parser = createSseParser();
   const parsed = parser.feed(new TextEncoder().encode(wire));
   expect(parsed.map(parseRealtimeEventFrame)).toEqual([
-    undefined,
-    undefined,
-    undefined,
-    undefined,
+    { type: "approval.updated", ...frames[0].data },
+    { type: "policy.updated", ...frames[1].data },
+    { type: "policy.updated", ...frames[2].data },
+    { type: "policy.updated", ...frames[3].data },
     { type: "resync", reason: "connected" },
   ]);
+  for (const frame of parsed) {
+    const event = parseRealtimeEventFrame(frame);
+    if (!event) throw Error("Missing event");
+    if (event.type === "approval.updated")
+      expect(planRefresh(event, event)).toEqual([
+        "approvals",
+        "approval-cards",
+        "approval-detail",
+      ]);
+    if (event.type === "policy.updated")
+      expect(planRefresh(event, {})).toEqual([
+        "governance",
+        "effective-policy",
+        "held-wakes",
+      ]);
+    if (event.type !== "resync")
+      expect(
+        parseRealtimeEventFrame({
+          ...frame,
+          data: frame.data.replace(workspaceId, "bad"),
+        }),
+      ).toBeUndefined();
+  }
   const signal = new AbortController().signal;
   const stdout: string[] = [],
     stderr: string[] = [];

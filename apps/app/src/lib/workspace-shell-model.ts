@@ -63,6 +63,7 @@ export type WebConversationMessage =
       readonly requestId: string | null;
       readonly handoffId: string | null;
       readonly knowledgeRequestId: string | null;
+      readonly approvalId?: string | null;
       readonly correlationId: string | null;
       readonly causationId: string | null;
       readonly blocks: readonly [WebStoredBlock, ...WebStoredBlock[]];
@@ -89,6 +90,7 @@ export type WebConversationMessage =
       readonly requestId: null;
       readonly handoffId: null;
       readonly knowledgeRequestId: null;
+      readonly approvalId: null;
       readonly correlationId: null;
       readonly causationId: null;
       readonly blocks: readonly [];
@@ -320,6 +322,8 @@ function isKnowledgeOutcomeOrNull(
 function parseMessageKind(value: unknown): WebMessageKind | undefined {
   if (typeof value !== "string" || value.length === 0) return undefined;
   if (
+    value === "approval_request" ||
+    value === "approval_response" ||
     value === "message" ||
     value === "request" ||
     value === "response" ||
@@ -761,6 +765,11 @@ export function parseConversationMessage(
   const latestReply = value.latestReply;
 
   const kind = parseMessageKind(value.kind);
+  const correlationId =
+    value.correlationId === undefined &&
+    (kind === "approval_request" || kind === "approval_response")
+      ? null
+      : value.correlationId;
   const rawHandoffId = value.handoffId === undefined ? null : value.handoffId;
   const rawKnowledgeRequestId =
     value.knowledgeRequestId === undefined ? null : value.knowledgeRequestId;
@@ -769,7 +778,7 @@ export function parseConversationMessage(
     !isNullableString(value.requestId) ||
     !isNullableString(rawHandoffId) ||
     !isNullableString(rawKnowledgeRequestId) ||
-    !isNullableString(value.correlationId) ||
+    !isNullableString(correlationId) ||
     !isNullableString(value.causationId)
   ) {
     return undefined;
@@ -804,7 +813,15 @@ export function parseConversationMessage(
       requestId: value.requestId,
       handoffId: rawHandoffId,
       knowledgeRequestId: rawKnowledgeRequestId,
-      correlationId: value.correlationId,
+      ...(kind === "message"
+        ? {}
+        : {
+            approvalId:
+              kind === "approval_request" || kind === "approval_response"
+                ? correlationId
+                : null,
+          }),
+      correlationId,
       causationId: value.causationId,
       blocks,
       mentions,
@@ -848,6 +865,7 @@ export function parseConversationMessage(
       requestId: null,
       handoffId: null,
       knowledgeRequestId: null,
+      approvalId: null,
       correlationId: null,
       causationId: null,
       blocks: [],

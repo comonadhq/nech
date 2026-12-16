@@ -2761,3 +2761,361 @@ export function setConnectLimits(
     malformedMessage: "Invalid Connect limits.",
   });
 }
+import type * as Contract from "@nech/contracts";
+import { governanceInputs, governanceResponses } from "./governance-model";
+export { governanceInputs };
+export type WorkspaceRouteContext = WorkspaceCall;
+type GovernanceCall<T> = {
+  readonly ctx: WorkspaceRouteContext;
+  readonly input: T;
+  readonly signal: AbortSignal;
+};
+
+export function listApprovals(
+  call: GovernanceCall<Contract.ListApprovalsInputDto>,
+): Promise<ApiCallResult<Contract.ListApprovalsResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ListApprovalsResponseDto>({
+    method: "GET",
+    path: `/v1/approvals`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) => (governanceResponses.listApprovals(raw) ? raw : undefined),
+    malformedMessage: "Invalid ListApprovals response",
+  });
+}
+
+export function getApproval(
+  call: GovernanceCall<Contract.GetApprovalInputDto>,
+): Promise<ApiCallResult<Contract.GetApprovalResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.GetApprovalResponseDto>({
+    method: "GET",
+    path: `/v1/approvals/get`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) => (governanceResponses.getApproval(raw) ? raw : undefined),
+    malformedMessage: "Invalid GetApproval response",
+  });
+}
+export type DecideApprovalCall =
+  GovernanceCall<Contract.DecideApprovalInputDto>;
+export function decideApproval(
+  call: DecideApprovalCall,
+): Promise<ApiCallResult<Contract.DecideApprovalResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.DecideApprovalResponseDto>({
+    method: "POST",
+    path: `/v1/approvals/decide`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: (raw) => (governanceResponses.decideApproval(raw) ? raw : undefined),
+    malformedMessage: "Invalid DecideApproval response",
+  });
+}
+
+export function cancelApproval(
+  call: GovernanceCall<Contract.CancelApprovalInputDto>,
+): Promise<ApiCallResult<Contract.CancelApprovalResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.CancelApprovalResponseDto>({
+    method: "POST",
+    path: `/v1/approvals/cancel`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: (raw) => (governanceResponses.cancelApproval(raw) ? raw : undefined),
+    malformedMessage: "Invalid CancelApproval response",
+  });
+}
+
+export function listPolicies(
+  call: GovernanceCall<Contract.ListPoliciesInputDto>,
+): Promise<ApiCallResult<Contract.ListPoliciesResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ListPoliciesResponseDto>({
+    method: "GET",
+    path: `/v1/policies`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) => (governanceResponses.listPolicies(raw) ? raw : undefined),
+    malformedMessage: "Invalid ListPolicies response",
+  });
+}
+
+export function setPolicy(
+  call: GovernanceCall<Contract.SetPolicyInputDto>,
+): Promise<ApiCallResult<Contract.SetPolicyResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.SetPolicyResponseDto>({
+    method: "POST",
+    path: `/v1/policies`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: (raw) => (governanceResponses.setPolicy(raw) ? raw : undefined),
+    malformedMessage: "Invalid SetPolicy response",
+  });
+}
+
+export function getEffectivePolicy(
+  call: GovernanceCall<Contract.GetEffectivePolicyInputDto>,
+): Promise<ApiCallResult<Contract.GetEffectivePolicyResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.GetEffectivePolicyResponseDto>({
+    method: "GET",
+    path: `/v1/policies/effective`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) =>
+      governanceResponses.getEffectivePolicy(raw) ? raw : undefined,
+    malformedMessage: "Invalid GetEffectivePolicy response",
+  });
+}
+
+export function listHeldWakes(
+  call: GovernanceCall<Contract.ListHeldWakesInputDto>,
+): Promise<ApiCallResult<Contract.ListHeldWakesResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ListHeldWakesResponseDto>({
+    method: "GET",
+    path: `/v1/deliveries/held`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) => (governanceResponses.listHeldWakes(raw) ? raw : undefined),
+    malformedMessage: "Invalid ListHeldWakes response",
+  });
+}
+
+export function releaseHeldWake(
+  call: GovernanceCall<Contract.ReleaseHeldWakeInputDto>,
+): Promise<ApiCallResult<Contract.ReleaseHeldWakeResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ReleaseHeldWakeResponseDto>({
+    method: "POST",
+    path: `/v1/deliveries/release-held`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: (raw) =>
+      governanceResponses.releaseHeldWake(raw) ? raw : undefined,
+    malformedMessage: "Invalid ReleaseHeldWake response",
+  });
+}
+
+export function listAdapters(
+  call: GovernanceCall<Contract.ListAdaptersInputDto>,
+): Promise<ApiCallResult<Contract.ListAdaptersResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ListAdaptersResponseDto>({
+    method: "GET",
+    path: `/v1/adapters`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input ?? {}).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) => (governanceResponses.listAdapters(raw) ? raw : undefined),
+    malformedMessage: "Invalid ListAdapters response",
+  });
+}
+
+export function setAdapter(
+  call: GovernanceCall<Contract.SetAdapterInputDto>,
+): Promise<ApiCallResult<Contract.SetAdapterResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.SetAdapterResponseDto>({
+    method: "POST",
+    path: `/v1/adapters`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: input,
+    parse: (raw) => (governanceResponses.setAdapter(raw) ? raw : undefined),
+    malformedMessage: "Invalid SetAdapter response",
+  });
+}
+
+export function setAdapterCredential(
+  call: GovernanceCall<Contract.SetAdapterCredentialInputDto>,
+): Promise<ApiCallResult<Contract.SetAdapterCredentialResponseDto>> {
+  const { ctx, signal, input } = call;
+  const { adapterId: _, ...body } = input;
+  return callApi<Contract.SetAdapterCredentialResponseDto>({
+    method: "POST",
+    path: `/v1/adapters/${input.adapterId}/credentials`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body,
+    parse: (raw) =>
+      governanceResponses.setAdapterCredential(raw) ? raw : undefined,
+    malformedMessage: "Invalid SetAdapterCredential response",
+  });
+}
+
+export function listAdapterBindings(
+  call: GovernanceCall<Contract.ListAdapterBindingsInputDto>,
+): Promise<ApiCallResult<Contract.ListAdapterBindingsResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ListAdapterBindingsResponseDto>({
+    method: "GET",
+    path: `/v1/adapters/${input.adapterId}/bindings`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    parse: (raw) =>
+      governanceResponses.listAdapterBindings(raw) ? raw : undefined,
+    malformedMessage: "Invalid ListAdapterBindings response",
+  });
+}
+
+export function revokeAdapterBinding(
+  call: GovernanceCall<Contract.RevokeAdapterBindingInputDto>,
+): Promise<ApiCallResult<Contract.RevokeAdapterBindingResponseDto>> {
+  const { ctx, signal, input } = call;
+  const { bindingId: _, ...body } = input;
+  return callApi<Contract.RevokeAdapterBindingResponseDto>({
+    method: "POST",
+    path: `/v1/adapter-bindings/${input.bindingId}/revoke`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body,
+    parse: (raw) =>
+      governanceResponses.revokeAdapterBinding(raw) ? raw : undefined,
+    malformedMessage: "Invalid RevokeAdapterBinding response",
+  });
+}
+
+export function listAvailableAdapters(
+  call: GovernanceCall<Contract.ListAvailableAdaptersInputDto>,
+): Promise<ApiCallResult<Contract.ListAvailableAdaptersResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ListAvailableAdaptersResponseDto>({
+    method: "GET",
+    path: `/v1/me/adapters`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input ?? {}).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) =>
+      governanceResponses.listAvailableAdapters(raw) ? raw : undefined,
+    malformedMessage: "Invalid ListAvailableAdapters response",
+  });
+}
+
+export function listMyAdapterBindings(
+  call: GovernanceCall<Contract.ListMyAdapterBindingsInputDto>,
+): Promise<ApiCallResult<Contract.ListMyAdapterBindingsResponseDto>> {
+  const { ctx, signal, input } = call;
+
+  return callApi<Contract.ListMyAdapterBindingsResponseDto>({
+    method: "GET",
+    path: `/v1/me/adapter-bindings`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: Object.fromEntries(
+      Object.entries(input ?? {}).map(([k, v]) => [k, String(v)]),
+    ),
+    parse: (raw) =>
+      governanceResponses.listMyAdapterBindings(raw) ? raw : undefined,
+    malformedMessage: "Invalid ListMyAdapterBindings response",
+  });
+}
+
+export function bindMyEmailAdapter(
+  call: GovernanceCall<Contract.BindMyEmailAdapterInputDto>,
+): Promise<ApiCallResult<Contract.BindMyEmailAdapterResponseDto>> {
+  const { ctx, signal, input } = call;
+  const { adapterId: _, ...body } = input;
+  return callApi<Contract.BindMyEmailAdapterResponseDto>({
+    method: "POST",
+    path: `/v1/me/adapters/${input.adapterId}/email-binding`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body,
+    parse: (raw) =>
+      governanceResponses.bindMyEmailAdapter(raw) ? raw : undefined,
+    malformedMessage: "Invalid BindMyEmailAdapter response",
+  });
+}
+
+export function createMyAdapterLinkCode(
+  call: GovernanceCall<Contract.CreateMyAdapterLinkCodeInputDto>,
+): Promise<ApiCallResult<Contract.CreateMyAdapterLinkCodeResponseDto>> {
+  const { ctx, signal, input } = call;
+  const { adapterId: _, ...body } = input;
+  return callApi<Contract.CreateMyAdapterLinkCodeResponseDto>({
+    method: "POST",
+    path: `/v1/me/adapters/${input.adapterId}/link-code`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body,
+    parse: (raw) =>
+      governanceResponses.createMyAdapterLinkCode(raw) ? raw : undefined,
+    malformedMessage: "Invalid CreateMyAdapterLinkCode response",
+  });
+}
+
+export function revokeMyAdapterBinding(
+  call: GovernanceCall<Contract.RevokeMyAdapterBindingInputDto>,
+): Promise<ApiCallResult<Contract.RevokeMyAdapterBindingResponseDto>> {
+  const { ctx, signal, input } = call;
+  const { bindingId: _, ...body } = input;
+  return callApi<Contract.RevokeMyAdapterBindingResponseDto>({
+    method: "POST",
+    path: `/v1/me/adapter-bindings/${input.bindingId}/revoke`,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body,
+    parse: (raw) =>
+      governanceResponses.revokeMyAdapterBinding(raw) ? raw : undefined,
+    malformedMessage: "Invalid RevokeMyAdapterBinding response",
+  });
+}

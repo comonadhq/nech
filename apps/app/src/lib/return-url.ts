@@ -1,3 +1,4 @@
+import { statuses } from "./approvals-model";
 export const DEFAULT_AUTH_RETURN_PATH = "/onboarding";
 
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
@@ -8,9 +9,12 @@ export const UUID_PATTERN =
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
 const WORKSPACE_CONTACTS_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/contacts$/;
-const WORKSPACE_CONNECTIONS_PATH_PATTERN =
-  /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/connections$/;
+
 const detailFields = {
+  approvals: "approvalId",
+  governance: "",
+  adapters: "",
+  connections: "",
   requests: "requestId",
   artefacts: "artefactId",
   handoffs: "handoffId",
@@ -90,10 +94,7 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     return "/oauth/continue";
   }
 
-  if (
-    WORKSPACE_CONNECTIONS_PATH_PATTERN.test(parsed.pathname) ||
-    WORKSPACE_CONTACTS_PATH_PATTERN.test(parsed.pathname)
-  ) {
+  if (WORKSPACE_CONTACTS_PATH_PATTERN.test(parsed.pathname)) {
     return parsed.pathname;
   }
 
@@ -118,7 +119,20 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     ) {
       if (view === "memory")
         keepEnum("scope", ["personal", "conversation", "workspace"]);
-      keepId(key);
+      if (key) keepId(key);
+      if (view === "approvals") {
+        keepId("conversationId");
+        keepEnum("tab", ["awaiting", "requested", "all"]);
+        keepEnum("status", statuses);
+      }
+      if (view === "governance") {
+        keepEnum("scope", ["workspace", "channel", "participant", "request"]);
+        keepId("conversationId");
+        keepId("requestId");
+        keepId("participantId");
+      }
+      if (view === "connections")
+        keepEnum("tab", ["connections", "deliveries", "held"]);
       return target(parsed.pathname);
     }
   }

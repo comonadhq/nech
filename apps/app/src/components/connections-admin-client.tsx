@@ -1,4 +1,6 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { HeldWakesPanel } from "./held-wakes-panel";
 import { formatUtcDateTime, readJsonSafe } from "../lib/shared";
 
 import type {
@@ -74,6 +76,7 @@ import { isRecord, readApiError } from "../lib/shared";
 
 interface ConnectionsAdminClientProps {
   readonly workspaceSlug: string;
+  readonly initialTab?: "connections" | "deliveries" | "held";
   readonly initialConnections: readonly ConnectionSummaryDto[];
 }
 
@@ -152,10 +155,12 @@ function deliveryBadgeTone(
 export function ConnectionsAdminClient({
   workspaceSlug,
   initialConnections,
+  initialTab = "connections",
 }: ConnectionsAdminClientProps): React.JSX.Element {
+  const router = useRouter();
   const [activeTab, setActiveTab] = React.useState<
-    "connections" | "deliveries"
-  >("connections");
+    "connections" | "deliveries" | "held"
+  >(initialTab);
   const [connections, setConnections] =
     React.useState<readonly ConnectionSummaryDto[]>(initialConnections);
   const [selectedConnectionId, setSelectedConnectionId] = React.useState<
@@ -247,8 +252,10 @@ export function ConnectionsAdminClient({
   );
   const [redrivingKey, setRedrivingKey] = React.useState<string | null>(null);
 
-  const activeTabRef = React.useRef<"connections" | "deliveries">(activeTab);
-  activeTabRef.current = activeTab;
+  const activeTabRef = React.useRef<"connections" | "deliveries">(
+    activeTab === "deliveries" ? activeTab : "connections",
+  );
+  activeTabRef.current = activeTab === "deliveries" ? activeTab : "connections";
   const deliveryFiltersRef = React.useRef<DeliveryFilterState>({
     status: deliveryStatusFilter,
     connectionId: deliveryConnectionFilter,
@@ -575,8 +582,14 @@ export function ConnectionsAdminClient({
   }
 
   function handleTabChange(nextTab: string | null): void {
-    if (nextTab !== "connections" && nextTab !== "deliveries") return;
-    activeTabRef.current = nextTab;
+    if (
+      nextTab !== "connections" &&
+      nextTab !== "deliveries" &&
+      nextTab !== "held"
+    )
+      return;
+    router.replace("/w/" + encodedSlug + "/connections?tab=" + nextTab);
+    activeTabRef.current = nextTab === "deliveries" ? nextTab : "connections";
     setActiveTab(nextTab);
   }
 
@@ -1382,7 +1395,11 @@ export function ConnectionsAdminClient({
               Connections ({connections.length})
             </TabsTab>
             <TabsTab value="deliveries">Dead-Letter &amp; Deliveries</TabsTab>
+            <TabsTab value="held">Held wakes</TabsTab>
           </TabsList>
+          <TabsPanel value="held">
+            <HeldWakesPanel workspaceSlug={workspaceSlug} />
+          </TabsPanel>
 
           <TabsPanel value="connections" className="mt-6 space-y-6">
             {connectionsError !== null ? (
