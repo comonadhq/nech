@@ -33,6 +33,55 @@ test("[control:b21-e2e-held-wakes] release removes a held mention even after a l
   );
   await expect(row).toBeVisible();
   await scan(page, "held mention");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.route(
+    "**/deliveries/held?*",
+    async (route) => {
+      const response = await route.fetch();
+      const body: unknown = await response.json();
+      await route.fulfill({
+        response,
+        json:
+          typeof body === "object" && body !== null
+            ? { ...body, nextCursor: "cursor-2" }
+            : body,
+      });
+    },
+    { times: 1 },
+  );
+  await click("Refresh held wakes");
+  const loadMore = page.getByRole("button", {
+    name: "Load more held wakes",
+    exact: true,
+  });
+  await expect(loadMore).toBeEnabled();
+  await page.route(
+    "**/deliveries/held?*",
+    async (route) => {
+      await route.fulfill({
+        status: 500,
+        json: { error: { code: "INTERNAL", message: "boom" } },
+      });
+    },
+    { times: 1 },
+  );
+  await click("Refresh held wakes");
+  await expect(page.getByText("Could not load held wakes.")).toBeVisible();
+  await expect(loadMore).toBeDisabled();
+  await page.route(
+    "**/deliveries/held/release",
+    async (route) => {
+      await route.fulfill({
+        status: 500,
+        json: { error: { code: "INTERNAL", message: "boom" } },
+      });
+    },
+    { times: 1 },
+  );
+  await click("Release");
+  await click("Confirm release");
+  await expect(page.getByText("Release failed.")).toBeVisible();
   const captured = Promise.withResolvers<void>(),
     resume = Promise.withResolvers<void>(),
     finished = Promise.withResolvers<void>();
@@ -47,8 +96,6 @@ test("[control:b21-e2e-held-wakes] release removes a held mention even after a l
     },
     { times: 1 },
   );
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
   await click("Refresh held wakes");
   await captured.promise;
   await click("Release");

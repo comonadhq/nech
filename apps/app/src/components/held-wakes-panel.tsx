@@ -26,12 +26,14 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
     nextCursor: null,
   });
   const [notice, setNotice] = useState<HeldWakesNotice>({ kind: "none" });
+  const [latestGen, setLatestGen] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const load = useCallback(async () => {
     moreGuard.cancel();
     const gen = ++generation.current,
       ticket = guard.begin();
+    setLatestGen(gen);
     setLoading(true);
     setLoadingMore(false);
     const { status, data } = await workspaceRequest(
@@ -137,7 +139,9 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       {view.nextCursor ? (
         <Button
           variant="secondary"
-          disabled={loading || loadingMore}
+          disabled={
+            loading || loadingMore || !canLoadMoreHeldWakes(view, latestGen)
+          }
           onClick={() => void loadMore()}
         >
           {loadingMore ? "Loading more…" : "Load more held wakes"}
