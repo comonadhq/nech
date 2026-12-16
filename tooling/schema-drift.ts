@@ -2066,7 +2066,7 @@ async function checkLiveDatabase(
     const accountGrant =
       "private.confirmed_account_email|nech_adapter_writer|select";
     const accountDefinition =
-      "SELECT lower(btrim(email::text)) AS email FROM auth.users u WHERE id = private.current_user_id() AND deleted_at IS NULL AND email_confirmed_at IS NOT NULL;";
+      "SELECT id AS user_id, lower(btrim(email::text)) AS email, email_confirmed_at IS NOT NULL AND (is_sso_user OR confirmation_sent_at IS NOT NULL AND email_confirmed_at >= confirmation_sent_at OR invited_at IS NOT NULL AND email_confirmed_at >= invited_at OR email_change_sent_at IS NOT NULL AND email_confirmed_at >= email_change_sent_at) AS email_confirmed FROM auth.users u WHERE deleted_at IS NULL AND (banned_until IS NULL OR banned_until <= clock_timestamp());";
     const verifiedView =
       accountView?.required === true &&
       accountView.secure &&

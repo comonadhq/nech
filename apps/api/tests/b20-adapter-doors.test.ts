@@ -442,11 +442,8 @@ test("SQL and HTTP require a confirmed account address", () =>
     try {
       const { adapterId } = await provision(f, "email", runtime);
       await f.admin`update auth.users set email_confirmed_at=null where id=${f.user}`;
-      const results = [];
-      for (const email of [
-        "ceo-victim@other-company.test",
-        "ada@example.org",
-      ]) {
+      const results: [unknown, number][] = [];
+      const bind = async (email = "ada@example.org") => {
         const sql = await f.tenant(
           async (tx) =>
             tx`select outcome from private.bind_adapter_email_in_tx(${adapterId},${email})`,
@@ -465,10 +462,24 @@ test("SQL and HTTP require a confirmed account address", () =>
           },
         );
         results.push([sql[0]?.outcome, response.status]);
-      }
+      };
+      await bind("ceo-victim@other-company.test");
+      await bind();
+      await f.admin`update auth.users set email_confirmed_at=now(),confirmation_sent_at=null, invited_at=null,email_change_sent_at=null,is_sso_user=false where id=${f.user}`;
+      await bind();
+      await f.admin`update auth.users set confirmation_sent_at=email_confirmed_at,banned_until=now()+interval '1 hour' where id=${f.user}`;
+      await bind();
+      await f.admin`update auth.users set banned_until=null,deleted_at=now() where id=${f.user}`;
+      await bind();
+      await f.admin`update auth.users set deleted_at=null where id=${f.user}`;
+      await bind();
       expect(results).toEqual([
         ["forbidden", 403],
         ["forbidden", 403],
+        ["forbidden", 403],
+        ["forbidden", 403],
+        ["forbidden", 403],
+        ["ok", 200],
       ]);
     } finally {
       await runtime.dispose();

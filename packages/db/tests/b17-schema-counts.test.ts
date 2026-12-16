@@ -305,11 +305,10 @@ export async function fixture(
 ) {
   const f = await createFixture(email);
   try {
-    if (email)
-      await f.admin`insert into auth.users(id,email,email_confirmed_at) values(${f.user},${email},now())`;
+    await f.admin`insert into auth.users(id,email,email_confirmed_at,confirmation_sent_at) values(${f.user},${email ?? "fixture-" + f.user + "@nech.test"},now(),now())`;
     await fn(f);
   } finally {
-    if (email) await f.admin`delete from auth.users where id=${f.user}`;
+    await f.admin`delete from auth.users where id=${f.user}`;
     await Promise.all([
       f.admin.end(),
       f.runtime.end(),

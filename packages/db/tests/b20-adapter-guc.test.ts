@@ -38,6 +38,7 @@ test("[control:b20-adapter-guc] resolves bound senders and deliveries and resets
     outbox = randomUUID();
   try {
     await admin.begin(async (tx) => {
+      await tx`insert into auth.users(id,email,email_confirmed_at,confirmation_sent_at) values(${user},'ada@example.org',now(),now())`;
       await tx`insert into public.workspaces(id,slug,name) values (${ws},${"w2-" + ws.slice(0, 8)},'W2')`;
       await tx`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${participant},${ws},'human','owner',${user},'Ada')`;
       await tx`insert into public.adapters(id,workspace_id,kind,display_name,email_from,email_reply_domain,created_by_participant_id,updated_by_participant_id) values (${adapter},${ws},'email','Inbox','notify@example.org','example.org',${participant},${participant})`;
@@ -88,6 +89,7 @@ test("[control:b20-adapter-guc] resolves bound senders and deliveries and resets
       expect(Object.values(idle.claims)).toEqual(Array(16).fill(null));
     }
   } finally {
+    await admin`delete from auth.users where id=${user}`;
     await Promise.all([tenant.close(), worker.close(), admin.end()]);
   }
 });

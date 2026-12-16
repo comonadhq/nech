@@ -771,9 +771,17 @@ end $$;
 
 do $$ begin
   if to_regclass('auth.users') is not null then
-    execute 'create or replace view private.confirmed_account_email with (security_barrier = true) as
-      select lower(btrim(u.email)) as email from auth.users u
-      where u.id = private.current_user_id() and u.deleted_at is null and u.email_confirmed_at is not null';
+    drop view if exists private.confirmed_account_email;
+    create view private.confirmed_account_email with (security_barrier = true) as
+      select u.id as user_id, lower(btrim(u.email)) as email,
+        (u.email_confirmed_at is not null
+          and (u.is_sso_user
+            or (u.confirmation_sent_at is not null and u.email_confirmed_at >= u.confirmation_sent_at)
+            or (u.invited_at is not null and u.email_confirmed_at >= u.invited_at)
+            or (u.email_change_sent_at is not null and u.email_confirmed_at >= u.email_change_sent_at))) as email_confirmed
+        from auth.users u
+       where u.deleted_at is null
+         and (u.banned_until is null or u.banned_until <= clock_timestamp());
     revoke all on private.confirmed_account_email from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
     grant select on private.confirmed_account_email to nech_adapter_writer;
   end if;
@@ -801,7 +809,7 @@ begin
   if to_regclass('private.confirmed_account_email') is null then
     outcome := 'forbidden'; return next; return;
   end if;
-  execute 'select exists (select 1 from private.confirmed_account_email where email = $1)' into v_verified using v_email;
+  execute 'select exists (select 1 from private.confirmed_account_email where user_id = private.current_user_id() and email_confirmed and email = $1)' into v_verified using v_email;
   if v_verified is not true then outcome := 'forbidden'; return next; return; end if;
   perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.kind = 'email'
     and a.status = 'active' for share;
