@@ -12,7 +12,11 @@ import {
   must,
   type Fixture,
 } from "./b17-schema-counts.test";
-import { requestApproval } from "./b19-approvals-sql.test";
+import {
+  createRequest,
+  parameterHash,
+  requestApproval,
+} from "./b19-approvals-sql.test";
 import {
   setAdapter,
   bindMyEmailAdapter,
@@ -295,5 +299,119 @@ test("Only one admin can rotate an active adapter credential to a new key", () =
     expect(await rotate()).toMatchObject({
       ok: false,
       error: { _tag: "SecretUnavailable" },
+    });
+  }));
+
+test("Adapter decisions work on linked request, handoff, and artefact approvals without granting read scopes", () =>
+  fixture(async (f) => {
+    const { adapterId, actor } = await boundAdapter(f);
+    const { principal } = await f.joinContact();
+    const req = await createRequest(f, principal);
+    if (!req.request_id) throw Error(req.outcome);
+    const handoff = await f.tenant(
+      async (tx) =>
+        (
+          await tx<
+            { outcome: string; handoff_id: string | null }[]
+          >`select outcome,handoff_id from private.create_handoff_in_tx(${f.conv},${f.owner},null,'Title','Plan','Summary','Result','[]','[]','[]','[]','[]'::jsonb,${randomUUID()})`
+        )[0],
+      principal,
+    );
+    if (!handoff?.handoff_id) throw Error(handoff?.outcome ?? "no handoff");
+    const artefactHash = "a".repeat(64);
+    const publish = async () => {
+      const row = await f.tenant(
+        async (tx) =>
+          (
+            await tx<
+              {
+                outcome: string;
+                artefact_id: string | null;
+                version_id: string | null;
+              }[]
+            >`select outcome,artefact_id,version_id from private.publish_artefact_version_in_tx(${randomUUID()},${randomUUID()},true,${f.conv},null,null,'Report',null,'report.txt','text/plain','text/plain',1,${artefactHash},${randomUUID()})`
+          )[0],
+        principal,
+      );
+      if (!row?.artefact_id || !row.version_id)
+        throw Error(row?.outcome ?? "no artefact");
+      await f.admin`update public.artefact_versions set scan_status='clean',scanned_at=now(),detected_mime_type='text/plain' where id=${row.version_id}`;
+      return { artefactId: row.artefact_id, versionId: row.version_id };
+    };
+    const visibleArtefact = await publish();
+    const askLinked = (
+      artefactVersionId: string | null,
+      artefactSha256: string | null,
+      requestId: string | null,
+      handoffId: string | null,
+    ) =>
+      f.tenant(async (tx) => {
+        const [row] = await tx<
+          { outcome: string; approval_id: string | null }[]
+        >`select outcome,approval_id from private.request_approval_in_tx(
+          ${f.conv},${f.owner},'publish','{}',${parameterHash},'Review','Publish',${randomUUID()},${artefactVersionId},${artefactSha256},${requestId},${handoffId},null)`;
+        if (!row?.approval_id) throw Error(row?.outcome ?? "no approval");
+        return row.approval_id;
+      }, principal);
+    const reqApproval = await askLinked(null, null, req.request_id, null);
+    const handoffApproval = await askLinked(
+      null,
+      null,
+      null,
+      handoff.handoff_id,
+    );
+    const visibleArtefactApproval = await askLinked(
+      visibleArtefact.versionId,
+      artefactHash,
+      null,
+      null,
+    );
+    const decideLinked = (approvalId: string, eventId: string) =>
+      withApprovalTransaction(f.db, actor, (tx) =>
+        decideApprovalInTx(tx, {
+          approvalId,
+          decision: "approve",
+          idempotencyKey: randomUUID(),
+          adapterEvent: {
+            adapterId,
+            bindingId: actor.bindingId,
+            eventId,
+          },
+        }),
+      );
+    const [r1, r2, r3] = await Promise.all([
+      decideLinked(reqApproval, "linked-req"),
+      decideLinked(handoffApproval, "linked-handoff"),
+      decideLinked(visibleArtefactApproval, "linked-artefact"),
+    ]);
+    expect([r1.ok, r2.ok, r3.ok]).toEqual([true, true, true]);
+    const scopesAndReads = await f.tenant(async (tx) => {
+      await tx`select set_config('nech.auth_mode','adapter',true)`;
+      return (
+        await tx<
+          {
+            req_scope: boolean;
+            ho_scope: boolean;
+            art_scope: boolean;
+            reqs: number;
+            hos: number;
+            arts: number;
+          }[]
+        >`select
+            private.has_scope('requests:read') as req_scope,
+            private.has_scope('handoffs:read') as ho_scope,
+            private.has_scope('artefacts:read') as art_scope,
+            (select count(*)::int from public.requests) as reqs,
+            (select count(*)::int from public.handoffs) as hos,
+            (select count(*)::int from public.artefacts) as arts`
+      )[0];
+    });
+    expect(scopesAndReads).toEqual({
+      req_scope: false,
+      ho_scope: false,
+      art_scope: false,
+      reqs: 0,
+      hos: 0,
+      arts: 0,
     });
   }));

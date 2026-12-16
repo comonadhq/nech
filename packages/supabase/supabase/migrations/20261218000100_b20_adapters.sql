@@ -3290,3 +3290,26 @@ $$;
 alter function private.admin_update_participant_profile_in_tx(uuid, boolean, text, boolean, text, boolean, text[], boolean, text[], integer) owner to nech_knowledge_writer;
 revoke all on function private.admin_update_participant_profile_in_tx(uuid, boolean, text, boolean, text, boolean, text[], boolean, text[], integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer;
 grant execute on function private.admin_update_participant_profile_in_tx(uuid, boolean, text, boolean, text, boolean, text[], boolean, text[], integer) to nech_tenant;
+
+create or replace function private.is_approval_visible_to_principal(p_workspace_id uuid, p_approval_id uuid)
+returns boolean language sql volatile security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.approvals a
+     where a.workspace_id = p_workspace_id and a.id = p_approval_id
+       and private.is_conversation_member(a.workspace_id,a.conversation_id)
+       and private.has_scope('approvals:read')
+       and (a.request_id is null or private.has_scope('requests:read')
+         or (private.current_principal_kind() = 'human' and private.current_auth_mode() = 'adapter'))
+       and (a.handoff_id is null or private.has_scope('handoffs:read')
+         or (private.current_principal_kind() = 'human' and private.current_auth_mode() = 'adapter'))
+       and (a.artefact_version_id is null or ((private.has_scope('artefacts:read')
+         or (private.current_principal_kind() = 'human' and private.current_auth_mode() = 'adapter')) and exists (
+         select 1 from public.artefact_versions v join public.artefacts ar on ar.workspace_id = v.workspace_id and ar.id = v.artefact_id
+          where v.workspace_id = a.workspace_id and v.id = a.artefact_version_id and ar.conversation_id = a.conversation_id
+            and (ar.restricted_to_participant_id is null or ar.restricted_to_participant_id = private.current_participant_id()))))
+       and (private.current_principal_kind() is distinct from 'external-contact'
+         or private.is_approval_in_member_window(a.workspace_id, private.current_participant_id(), a.id)))
+$$;
+alter function private.is_approval_visible_to_principal(uuid, uuid) owner to nech_governance_writer;
+revoke all on function private.is_approval_visible_to_principal(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_adapter_writer;
+grant execute on function private.is_approval_visible_to_principal(uuid, uuid) to nech_tenant;
