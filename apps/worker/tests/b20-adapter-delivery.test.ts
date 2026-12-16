@@ -405,12 +405,26 @@ test("Adapter expansion and deferred claims follow the effective wake mode", () 
       const minute = Math.floor(Date.now() / 60000) % 1440;
       await f.admin`update public.policies set quiet_start_minute=${(minute + 1430) % 1440},quiet_end_minute=${(minute + 30) % 1440} where workspace_id=${f.ws}`;
       const [id] = await (await post(false)).expand();
-      if (!id) throw Error("Missing deferred channel message");
+      const [untargetedId] = await (await post(false)).expand();
+      const [targetedId] = await (await post(true)).expand();
+      if (!id || !untargetedId || !targetedId)
+        throw Error("Missing deferred channel message");
       await mode("manual");
       await f.admin`update public.adapter_deliveries set next_attempt_at=now() where id=${id}`;
       expect(await claimDelivery(f, id)).toEqual({
         outcome: "dead_lettered",
         dead_letter_reason: "TARGET_REVOKED",
+      });
+      await mode("mentions_and_requests");
+      await f.admin`update public.policies set quiet_start_minute=null,quiet_end_minute=null where workspace_id=${f.ws}`;
+      await f.admin`update public.adapter_deliveries set next_attempt_at=now() where id in (${untargetedId},${targetedId})`;
+      expect(await claimDelivery(f, untargetedId)).toEqual({
+        outcome: "dead_lettered",
+        dead_letter_reason: "TARGET_REVOKED",
+      });
+      expect(await claimDelivery(f, targetedId)).toEqual({
+        outcome: "claimed",
+        dead_letter_reason: null,
       });
     } finally {
       await f.admin`delete from public.adapters where workspace_id=${f.ws}`;

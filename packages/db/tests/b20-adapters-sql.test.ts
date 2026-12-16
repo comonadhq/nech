@@ -67,11 +67,12 @@ values(${binding},${f.ws},${adapter},${f.owner},'telegram',123,123,now())`;
   return { adapter, binding };
 }
 export async function delivery(f: Fixture, adapter: string, binding: string) {
-  const post = await f.post();
+  const { principal } = await f.joinContact();
+  const post = await f.post((await f.post()).id, f.conv, [], principal);
   const id = randomUUID();
   await f.admin`insert into public.adapter_deliveries(id,workspace_id,adapter_id,binding_id,participant_id,conversation_id,message_id,outbox_id,purpose,next_attempt_at,expires_at)
 values(${id},${f.ws},${adapter},${binding},${f.owner},${f.conv},${post.id},${post.outbox},'message',now(),now()+interval '1 hour')`;
-  return { post, id };
+  return { post, id, author: principal };
 }
 export async function claimDelivery(tx: postgres.TransactionSql, id: string) {
   await tx`select set_config('nech.adapter_delivery_id',${id},true)`;
@@ -83,13 +84,14 @@ export async function claimDelivery(tx: postgres.TransactionSql, id: string) {
 test("a deleted message dead letters without text and adapter deletion removes the attempt", () =>
   fixture(async (f) => {
     const { adapter, binding } = await telegram(f);
-    const { id, post } = await delivery(f, adapter, binding);
+    const { id, post, author } = await delivery(f, adapter, binding);
     expect(
       await f.tenant(
         async (tx) =>
           first(
             await tx`select outcome from private.delete_message_in_tx(${f.conv},${post.id})`,
           ).outcome,
+        author,
       ),
     ).toBe("ok");
     expect(await f.worker(post.outbox, (tx) => claimDelivery(tx, id))).toEqual({

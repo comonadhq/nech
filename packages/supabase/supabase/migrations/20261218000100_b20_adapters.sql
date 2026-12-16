@@ -1265,7 +1265,9 @@ begin
       where m.workspace_id = w and m.conversation_id = d.conversation_id and m.id = d.message_id;
     select * into strict rules from private.resolve_effective_policy(w, d.conversation_id, d.participant_id, v_requests);
     v_next := private.adapter_next_open(rules.quiet_windows, v_now);
-    if rules.paused or rules.wake_mode = 'manual' then
+    if rules.paused or rules.wake_mode = 'manual'
+       or (rules.wake_mode = 'mentions_and_requests'
+         and not private.message_wakes_participant(w, d.conversation_id, d.message_id, d.participant_id)) then
       v_terminal := 'TARGET_REVOKED';
     elsif v_next is null or v_next >= d.expires_at then
       v_terminal := 'TTL_EXPIRED';
