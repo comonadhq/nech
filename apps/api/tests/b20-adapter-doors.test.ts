@@ -485,3 +485,22 @@ test("SQL and HTTP require a confirmed account address", () =>
       await runtime.dispose();
     }
   }));
+
+test("One IP can send at most 240 requests across adapter IDs and routes per minute", () =>
+  fixture(async (f) => {
+    const { app, runtime } = adapterApp(f);
+    try {
+      const post = (kind: string) =>
+        app.request("/adapters/" + kind + "/" + randomUUID(), {
+          method: "POST",
+          body: "{}",
+        });
+      for (let i = 0; i < 240; i++)
+        expect((await post(i % 2 === 0 ? "email" : "telegram")).status).toBe(
+          404,
+        );
+      expect((await post("email")).status).toBe(429);
+    } finally {
+      await runtime.dispose();
+    }
+  }));

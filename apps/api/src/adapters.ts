@@ -118,6 +118,10 @@ async function applyCommand(
   return result.ok ? "applied" : commandFailure(result.error);
 }
 export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
+  const limitIp = createBoundedSlidingWindowLimiter({
+    maxRequests: 240,
+    windowMs: 60000,
+  });
   for (const kind of ["email", "telegram"] as const) {
     const limit = createBoundedSlidingWindowLimiter({
       maxRequests: 120,
@@ -126,12 +130,10 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
     app.post("/adapters/" + kind + "/:adapterId", async (c) => {
       c.header("Cache-Control", "no-store");
       const now = (deps.now?.() ?? new Date()).getTime();
-      const retry = limit(
-        c.req.param("adapterId")?.toLowerCase() +
-          ":" +
-          resolveClientIp(c, deps.trustProxy ?? false),
-        now,
-      );
+      const ip = resolveClientIp(c, deps.trustProxy ?? false);
+      const retry =
+        limitIp(ip, now) ||
+        limit(c.req.param("adapterId")?.toLowerCase() + ":" + ip, now);
       if (retry) {
         c.header("Retry-After", String(retry));
         return c.body(null, 429);
