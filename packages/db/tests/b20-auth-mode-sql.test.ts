@@ -160,3 +160,22 @@ test("Adapter sessions refuse seven restricted operations", () =>
       ]);
     });
   }));
+
+test("Adapter owners cannot change an agent profile", () =>
+  fixture(async (f) => {
+    await telegram(f);
+    const target = randomUUID();
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,display_name,handle) values(${target},${f.ws},'agent','member','Reviewer','reviewer')`;
+    const outcome = await f.tenant(async (tx) => {
+      await tx`select set_config('nech.auth_mode','adapter',true)`;
+      return first(
+        await tx`select outcome from private.admin_update_participant_profile_in_tx(${target},true,'changed',false,null,false,null,false,null,null)`,
+      ).outcome;
+    });
+    expect([
+      outcome,
+      first(
+        await f.admin`select handle from public.participants where id=${target}`,
+      ).handle,
+    ]).toEqual(["forbidden_admin", "reviewer"]);
+  }));

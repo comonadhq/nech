@@ -1580,7 +1580,7 @@ revoke create on schema private from nech_adapter_writer, nech_delivery_writer;
 revoke all on function private.current_adapter_delivery_id() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
 grant execute on function private.current_adapter_delivery_id() to nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_adapter_writer;
 revoke all on function private.current_auth_mode() from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer;
-grant execute on function private.current_auth_mode() to nech_ticket_writer, nech_message_writer, nech_governance_writer, nech_tenant, nech_worker, nech_auth_helper, nech_adapter_writer;
+grant execute on function private.current_auth_mode() to nech_ticket_writer, nech_message_writer, nech_governance_writer, nech_tenant, nech_worker, nech_auth_helper, nech_adapter_writer, nech_knowledge_writer;
 revoke all on function private.adapter_binding_is_active(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.adapter_binding_is_active(uuid, uuid) to nech_auth_helper;
 revoke all on function private.set_adapter_in_tx(uuid, text, integer, jsonb) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
@@ -2962,3 +2962,252 @@ begin
   end if;
   return next;
 end $$;
+
+create or replace function private.admin_update_participant_profile_in_tx(
+  p_target_participant_id uuid,
+  p_set_handle boolean,
+  p_handle text,
+  p_set_description boolean,
+  p_description text,
+  p_set_capabilities boolean,
+  p_capabilities text[],
+  p_set_knowledge_domains boolean,
+  p_knowledge_domains text[],
+  p_expected_revision integer default null
+)
+returns table (
+  outcome text,
+  participant_id uuid,
+  handle text,
+  display_name text,
+  kind text,
+  role text,
+  description text,
+  capabilities text[],
+  knowledge_domains text[],
+  profile_revision integer,
+  active boolean
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_caller_id uuid := private.current_participant_id();
+  v_principal_kind text := private.current_principal_kind();
+  v_lock_ids uuid[];
+  v_pid uuid;
+  v_caller public.participants%rowtype;
+  v_target public.participants%rowtype;
+  v_target_found boolean := false;
+  v_caller_found boolean := false;
+  v_next_handle text;
+  v_next_description text;
+  v_next_caps text[];
+  v_next_domains text[];
+  v_tag text;
+  v_now timestamptz;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    return query select 'forbidden_admin'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+    return;
+  end if;
+
+  if v_principal_kind is distinct from 'human' then
+    return query select 'forbidden_admin'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+    return;
+  end if;
+
+  if v_workspace_id is null
+     or v_caller_id is null
+     or p_target_participant_id is null
+     or p_set_handle is null
+     or p_set_description is null
+     or p_set_capabilities is null
+     or p_set_knowledge_domains is null
+     or (not p_set_handle and not p_set_description and not p_set_capabilities and not p_set_knowledge_domains)
+     or (p_expected_revision is not null and p_expected_revision < 0) then
+    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+    return;
+  end if;
+
+  if p_set_handle then
+    if p_handle is null then
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+      return;
+    end if;
+    v_next_handle := pg_catalog.lower(pg_catalog.btrim(p_handle, E' \t\r\n'));
+    if pg_catalog.left(v_next_handle, 1) = '@' then
+      v_next_handle := pg_catalog.substr(v_next_handle, 2);
+    end if;
+    if pg_catalog.char_length(v_next_handle) < 2
+       or pg_catalog.char_length(v_next_handle) > 32
+       or v_next_handle !~ '^[a-z0-9]([a-z0-9_-]{0,30}[a-z0-9])?$'
+       or v_next_handle in ('all', 'channel', 'everyone', 'here', 'nech', 'system') then
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+      return;
+    end if;
+  end if;
+
+  if p_set_description then
+    if p_description is null then
+      v_next_description := null;
+    else
+      v_next_description := pg_catalog.btrim(p_description, E' \t\r\n');
+      if pg_catalog.char_length(v_next_description) < 1 or pg_catalog.char_length(v_next_description) > 2000 then
+        return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+        return;
+      end if;
+    end if;
+  end if;
+
+  if p_set_capabilities then
+    if p_capabilities is null or pg_catalog.array_position(p_capabilities, null::text) is not null then
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+      return;
+    end if;
+    foreach v_tag in array p_capabilities
+    loop
+      v_tag := pg_catalog.lower(pg_catalog.btrim(v_tag, E' \t\r\n'));
+      if v_tag !~ '^[a-z0-9]([a-z0-9._:-]{0,62}[a-z0-9])?$' then
+        return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+        return;
+      end if;
+    end loop;
+    select coalesce(pg_catalog.array_agg(distinct c collate "C" order by c collate "C" asc), '{}'::text[])
+      into v_next_caps
+      from (
+        select pg_catalog.lower(pg_catalog.btrim(raw_c, E' \t\r\n')) as c
+          from pg_catalog.unnest(p_capabilities) as raw_c
+      ) norm;
+    if pg_catalog.cardinality(v_next_caps) > 32 then
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+      return;
+    end if;
+  end if;
+
+  if p_set_knowledge_domains then
+    if p_knowledge_domains is null or pg_catalog.array_position(p_knowledge_domains, null::text) is not null then
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+      return;
+    end if;
+    foreach v_tag in array p_knowledge_domains
+    loop
+      v_tag := pg_catalog.lower(pg_catalog.btrim(v_tag, E' \t\r\n'));
+      if v_tag !~ '^[a-z0-9]([a-z0-9._:-]{0,62}[a-z0-9])?$' then
+        return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+        return;
+      end if;
+    end loop;
+    select coalesce(pg_catalog.array_agg(distinct c collate "C" order by c collate "C" asc), '{}'::text[])
+      into v_next_domains
+      from (
+        select pg_catalog.lower(pg_catalog.btrim(raw_c, E' \t\r\n')) as c
+          from pg_catalog.unnest(p_knowledge_domains) as raw_c
+      ) norm;
+    if pg_catalog.cardinality(v_next_domains) > 32 then
+      return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+      return;
+    end if;
+  end if;
+
+  select pg_catalog.array_agg(distinct pid order by pid asc)
+    into v_lock_ids
+    from pg_catalog.unnest(array[v_caller_id, p_target_participant_id]) as pid
+   where pid is not null;
+
+  foreach v_pid in array v_lock_ids
+  loop
+    if v_pid = p_target_participant_id then
+      select *
+        into v_target
+        from public.participants p
+       where p.workspace_id = v_workspace_id
+         and p.id = v_pid
+       for no key update;
+      v_target_found := found;
+      if v_pid = v_caller_id then
+        v_caller := v_target;
+        v_caller_found := v_target_found;
+      end if;
+    else
+      select *
+        into v_caller
+        from public.participants p
+       where p.workspace_id = v_workspace_id
+         and p.id = v_pid
+       for share;
+      v_caller_found := found;
+    end if;
+  end loop;
+
+  if not v_caller_found
+     or v_caller.kind <> 'human'
+     or v_caller.role not in ('owner', 'admin')
+     or v_caller.revoked_at is not null then
+    return query select 'forbidden_admin'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+    return;
+  end if;
+
+  if not v_target_found or v_target.revoked_at is not null then
+    return query select 'participant_unavailable'::text, null::uuid, null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::text[], 0, false;
+    return;
+  end if;
+
+  if v_target.kind not in ('agent', 'service') then
+    return query select 'forbidden_target'::text, v_target.id, v_target.handle, v_target.display_name, v_target.kind, v_target.role, v_target.description, v_target.capabilities, v_target.knowledge_domains, v_target.profile_revision, true;
+    return;
+  end if;
+
+  if p_expected_revision is not null and v_target.profile_revision <> p_expected_revision then
+    return query select 'stale_revision'::text, v_target.id, v_target.handle, v_target.display_name, v_target.kind, v_target.role, v_target.description, v_target.capabilities, v_target.knowledge_domains, v_target.profile_revision, true;
+    return;
+  end if;
+
+  if p_set_handle and v_next_handle is distinct from v_target.handle then
+    perform pg_catalog.pg_advisory_xact_lock(9092, pg_catalog.hashtext(v_workspace_id::text));
+    if exists (
+      select 1
+        from public.participants p
+       where p.workspace_id = v_workspace_id
+         and p.handle = v_next_handle
+         and p.id <> v_target.id
+    ) then
+      return query select 'handle_taken'::text, v_target.id, v_target.handle, v_target.display_name, v_target.kind, v_target.role, v_target.description, v_target.capabilities, v_target.knowledge_domains, v_target.profile_revision, true;
+      return;
+    end if;
+  end if;
+
+  v_now := pg_catalog.clock_timestamp();
+
+  update public.participants p
+     set handle = case when p_set_handle then v_next_handle else p.handle end,
+         description = case when p_set_description then v_next_description else p.description end,
+         capabilities = case when p_set_capabilities then v_next_caps else p.capabilities end,
+         knowledge_domains = case when p_set_knowledge_domains then v_next_domains else p.knowledge_domains end,
+         profile_revision = p.profile_revision + 1,
+         updated_at = v_now
+   where p.workspace_id = v_workspace_id
+     and p.id = v_target.id
+  returning * into v_target;
+
+  return query
+    select
+      'ok'::text,
+      v_target.id,
+      v_target.handle,
+      v_target.display_name,
+      v_target.kind,
+      v_target.role,
+      v_target.description,
+      v_target.capabilities,
+      v_target.knowledge_domains,
+      v_target.profile_revision,
+      v_target.revoked_at is null;
+end;
+$$;
+alter function private.admin_update_participant_profile_in_tx(uuid, boolean, text, boolean, text, boolean, text[], boolean, text[], integer) owner to nech_knowledge_writer;
+revoke all on function private.admin_update_participant_profile_in_tx(uuid, boolean, text, boolean, text, boolean, text[], boolean, text[], integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer;
+grant execute on function private.admin_update_participant_profile_in_tx(uuid, boolean, text, boolean, text, boolean, text[], boolean, text[], integer) to nech_tenant;
