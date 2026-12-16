@@ -7827,7 +7827,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.adapter_binding_is_active(uuid,uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_auth_helper}'::text[]),
     ('private.bind_adapter_email_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.claim_adapter_delivery_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
-    ('private.claim_adapter_replay_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.claim_adapter_replay_in_tx(uuid,uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.complete_adapter_delivery_in_tx(uuid,bigint,text,text,integer,integer,timestamp with time zone,text,bigint)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),

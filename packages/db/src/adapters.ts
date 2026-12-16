@@ -6,6 +6,7 @@ import {
   type Result,
 } from "@nech/auth";
 import type {
+  AdapterBindingId,
   AdapterId,
   AdapterSecretPurpose,
   SecretEnvelope,
@@ -23,14 +24,15 @@ import {
 
 export interface AdapterEvent {
   readonly adapterId: AdapterId;
+  readonly bindingId: AdapterBindingId;
   readonly eventId: string;
 }
 export async function claimAdapterReplayInTx(
   tx: RlsTx,
-  { adapterId, eventId }: AdapterEvent,
+  { adapterId, bindingId, eventId }: AdapterEvent,
 ) {
   const [row] = await tx.execute(
-    sql`select private.claim_adapter_replay_in_tx(${adapterId},${eventId}) as outcome`,
+    sql`select private.claim_adapter_replay_in_tx(${adapterId},${bindingId},${eventId}) as outcome`,
   );
   const outcome = row?.outcome;
   if (

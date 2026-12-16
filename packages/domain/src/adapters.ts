@@ -1,4 +1,4 @@
-import type { AdapterId } from "@nech/auth";
+import type { AdapterBindingId, AdapterId } from "@nech/auth";
 import type { RequestStatus } from "./messaging";
 export type AdapterKind = "email" | "telegram";
 export type AdapterBindingState = "active" | "revoked";
@@ -14,6 +14,7 @@ export type A2aTaskState =
   | "rejected";
 export interface AdapterEventClaim {
   readonly adapterId: AdapterId;
+  readonly bindingId: AdapterBindingId;
   readonly eventId: string;
 }
 export interface A2aTaskStatus {

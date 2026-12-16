@@ -1,4 +1,4 @@
-import { parseAdapterId } from "@nech/auth";
+import { parseAdapterBindingId, parseAdapterId } from "@nech/auth";
 import { test, expect } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
@@ -67,6 +67,7 @@ test("[control:b20-m7-adapter-acceptance] the same workspace accepts A2A and pro
           expect(raw).not.toContain(value);
         const event = {
           adapterId: must(parseAdapterId(adapterId)),
+          bindingId: must(parseAdapterBindingId(randomUUID())),
           eventId: randomUUID(),
         };
         const result = await runtime.runPostMessage(

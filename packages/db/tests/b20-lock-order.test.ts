@@ -66,7 +66,7 @@ test("[control:b20-lock-order] revoke serializes with intake, consume and claim 
       async function replay(tx: postgres.TransactionSql) {
         await tx`select set_config('nech.auth_mode','adapter',true)`;
         return first(
-          await tx`select private.claim_adapter_replay_in_tx(${adapter},'one') outcome`,
+          await tx`select private.claim_adapter_replay_in_tx(${adapter},${binding},'one') outcome`,
         ).outcome;
       }
       if (action === "duplicate code") {

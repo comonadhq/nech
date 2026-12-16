@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import * as database from "../src";
 import { createSecretCipher } from "@nech/auth";
-import { randomUUID, randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
 import {
   authenticateAdapterSender,
   parseAdapterId,
@@ -60,7 +60,11 @@ test("A duplicate adapter event rolls back both canonical commands", () =>
   fixture(async (f) => {
     const setup = await boundAdapter(f);
     const { actor } = setup;
-    const adapterEvent = { adapterId: setup.adapterId, eventId: randomUUID() };
+    const adapterEvent = {
+      adapterId: setup.adapterId,
+      bindingId: actor.bindingId,
+      eventId: randomUUID(),
+    };
     expect(
       must(
         await withRlsTransaction(f.db, actor, async (tx) => ({
@@ -134,6 +138,93 @@ test("A duplicate adapter event rolls back both canonical commands", () =>
     ).toEqual({ outcome: "ok" });
     for (const run of [post, decide]) expect((await run()).ok).toBe(false);
     expect(await snapshot()).toEqual(before);
+  }));
+
+test("Relinking an adapter binding rejects an in-flight command from the revoked binding", () =>
+  fixture(async (f) => {
+    const adapter = must(
+      await withRlsTransaction(f.db, f.human, async (tx) => {
+        const a = await setAdapter(tx, {
+          adapterId: null,
+          kind: "telegram",
+          expectedVersion: 0,
+          settings: {
+            displayName: "Notify",
+            telegramBotUsername: "notify_bot",
+          },
+        });
+        if (!a.adapterId) throw Error(a.outcome);
+        return { ok: true, value: must(parseAdapterId(a.adapterId)) };
+      }),
+    );
+    const link = async (telegramUserId: number, eventId: string) => {
+      const codeHash = createHash("sha256").update(randomUUID()).digest("hex");
+      const created = must(
+        await withRlsTransaction(f.db, f.human, async (tx) => ({
+          ok: true,
+          value: await database.createMyAdapterLinkCode(tx, adapter, codeHash),
+        })),
+      );
+      if (created.outcome !== "ok") throw Error(created.outcome);
+      const consumed = await database.consumeAdapterLinkCode(
+        f.db,
+        adapter,
+        codeHash,
+        telegramUserId,
+        telegramUserId,
+        eventId,
+      );
+      if (consumed.outcome !== "ok" || !consumed.bindingId)
+        throw Error(consumed.outcome);
+      return consumed.bindingId;
+    };
+    const oldBinding = await link(101, "link-1");
+    const staleActor = must(
+      await authenticateAdapterSender(
+        createPgAdapterLookupStore(f.db),
+        adapter,
+        { kind: "telegram", telegramUserId: 101 },
+      ),
+    );
+    expect(String(staleActor.bindingId)).toBe(oldBinding);
+    const newBinding = await link(202, "link-2");
+    expect(newBinding).not.toBe(oldBinding);
+    const { principal } = await f.joinContact();
+    const ask = await f.tenant(
+      (tx) => requestApproval(tx, f, randomUUID()),
+      principal,
+    );
+    const post = await appendMessage(f.db, staleActor, {
+      conversationId: f.conv,
+      blocks: [{ type: "text", text: "From revoked Telegram" }],
+      idempotencyKey: must(parseIdempotencyKey(randomUUID())),
+      adapterEvent: {
+        adapterId: adapter,
+        bindingId: staleActor.bindingId,
+        eventId: "msg-from-old-binding",
+      },
+    });
+    const decision = await withApprovalTransaction(f.db, staleActor, (tx) =>
+      decideApprovalInTx(tx, {
+        approvalId: ask.approval_id,
+        decision: "approve",
+        idempotencyKey: randomUUID(),
+        adapterEvent: {
+          adapterId: adapter,
+          bindingId: staleActor.bindingId,
+          eventId: "decide-from-old-binding",
+        },
+      }),
+    );
+    expect([post.ok, decision.ok]).toEqual([false, false]);
+    expect(
+      await f.admin`select id from public.messages where workspace_id=${f.ws} and blocks::text like '%From revoked Telegram%'`,
+    ).toHaveLength(0);
+    expect(
+      (
+        await f.admin`select status from public.approvals where id=${ask.approval_id}`
+      )[0]?.status,
+    ).toBe("pending");
   }));
 
 test("Only one admin can rotate an active adapter credential to a new key", () =>

@@ -1028,7 +1028,10 @@ language sql volatile security definer set search_path = '' as $$
          and d.provider_chat_id = p_chat_id and d.provider_message_id = p_provider_message_id))
 $$;
 
-create or replace function private.claim_adapter_replay_in_tx(p_adapter_id uuid, p_event_id text)
+drop function if exists private.claim_adapter_replay_in_tx(uuid, text);
+drop function if exists private.claim_adapter_replay_in_tx(uuid, uuid, text);
+
+create or replace function private.claim_adapter_replay_in_tx(p_adapter_id uuid, p_binding_id uuid, p_event_id text)
 returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -1036,14 +1039,16 @@ declare
   actor uuid := private.current_participant_id();
   v_claimed integer;
 begin
-  if w is null or actor is null or p_adapter_id is null or p_event_id is null or char_length(p_event_id) not between 1 and 240
+  if w is null or actor is null or p_adapter_id is null or p_binding_id is null or p_event_id is null
+     or char_length(p_event_id) not between 1 and 240
      or private.current_principal_kind() is distinct from 'human'
      or private.current_auth_mode() is distinct from 'adapter' then
     return 'forbidden';
   end if;
   perform 1 from public.adapters a where a.workspace_id = w and a.id = p_adapter_id and a.status = 'active' for share;
   if not found then return 'forbidden'; end if;
-  perform 1 from public.adapter_bindings b where b.workspace_id = w and b.adapter_id = p_adapter_id and b.participant_id = actor
+  perform 1 from public.adapter_bindings b where b.workspace_id = w and b.id = p_binding_id
+    and b.adapter_id = p_adapter_id and b.participant_id = actor
     and b.status = 'active' and b.revoked_at is null
     and private.adapter_account_valid(private.current_user_id(), b.kind, b.email_address) for share;
   if not found then return 'forbidden'; end if;
@@ -1637,7 +1642,7 @@ alter function private.lookup_adapter_intake(uuid, text) owner to nech_adapter_w
 alter function private.resolve_adapter_sender(uuid, text, bigint) owner to nech_adapter_writer;
 alter function private.consume_adapter_link_code(uuid, text, bigint, bigint, text) owner to nech_adapter_writer;
 alter function private.lookup_adapter_reply_target(uuid, uuid, bigint, text) owner to nech_adapter_writer;
-alter function private.claim_adapter_replay_in_tx(uuid, text) owner to nech_adapter_writer;
+alter function private.claim_adapter_replay_in_tx(uuid, uuid, text) owner to nech_adapter_writer;
 alter function private.expand_adapter_outbox_in_tx(uuid) owner to nech_adapter_writer;
 alter function private.list_due_adapter_deliveries_for_worker(timestamptz, uuid, integer) owner to nech_adapter_writer;
 alter function private.lookup_adapter_delivery_for_worker(uuid, uuid) owner to nech_adapter_writer;
@@ -1675,8 +1680,8 @@ revoke all on function private.consume_adapter_link_code(uuid, text, bigint, big
 grant execute on function private.consume_adapter_link_code(uuid, text, bigint, bigint, text) to nech_runtime;
 revoke all on function private.lookup_adapter_reply_target(uuid, uuid, bigint, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.lookup_adapter_reply_target(uuid, uuid, bigint, text) to nech_runtime;
-revoke all on function private.claim_adapter_replay_in_tx(uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
-grant execute on function private.claim_adapter_replay_in_tx(uuid, text) to nech_tenant;
+revoke all on function private.claim_adapter_replay_in_tx(uuid, uuid, text) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.claim_adapter_replay_in_tx(uuid, uuid, text) to nech_tenant;
 revoke all on function private.expand_adapter_outbox_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.expand_adapter_outbox_in_tx(uuid) to nech_worker;
 revoke all on function private.list_due_adapter_deliveries_for_worker(timestamptz, uuid, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;

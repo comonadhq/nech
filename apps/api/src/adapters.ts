@@ -99,7 +99,9 @@ async function applyCommand(
   )
     return "rejected";
   const eventId = boundedEventId(rawEventId);
-  const options = { adapterEvent: { adapterId: id, eventId } };
+  const options = {
+    adapterEvent: { adapterId: id, bindingId: actor.bindingId, eventId },
+  };
   const idempotencyKey = "adapter:" + sender.kind + ":" + id + ":" + eventId;
   if (command.kind === "decide") {
     if (target.approvalId === null || target.purpose !== "approval_request")

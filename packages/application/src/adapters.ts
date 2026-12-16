@@ -51,13 +51,14 @@ export function createAdapterCode() {
 }
 export function mayClaimAdapterEvent(
   principal: ParticipantPrincipal,
-  event?: { adapterId: string },
+  event?: { adapterId: string; bindingId: string },
 ) {
   return (
     event === undefined ||
     (principal.kind === "human" &&
       principal.authMode === "adapter" &&
-      principal.adapterId === event.adapterId)
+      principal.adapterId === event.adapterId &&
+      principal.bindingId === event.bindingId)
   );
 }
 export interface AdapterDeliveryJob {
