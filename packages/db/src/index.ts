@@ -353,6 +353,7 @@ export {
   DEFAULT_REQUEST_LIST_LIMIT,
   expireRequest,
   expireRequestInTx,
+  getRequestOriginMessageIdInTx,
   getRequestStatus,
   getRequestStatusInTx,
   listDueRequestLeasesForWorker,

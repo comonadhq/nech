@@ -196,8 +196,17 @@ export function mountA2aRoutes(
           if (!found.ok) return failure(found.error, "taskNotFound");
           request = found.value.request;
           causationId =
-            found.value.transitions.findLast((t) => t.messageId !== null)
-              ?.messageId ?? undefined;
+            found.value.transitions.find(
+              (t) => t.seq === 0 && t.messageId !== null,
+            )?.messageId ?? undefined;
+          if (causationId === undefined && found.value.historyTruncated) {
+            const origin = await runtime.runGetRequestOriginMessageId(
+              principal,
+              { requestId: request.id },
+            );
+            if (!origin.ok) return failure(origin.error, "taskNotFound");
+            causationId = origin.value ?? undefined;
+          }
           if (
             message.contextId !== undefined &&
             message.contextId !== request.conversationId

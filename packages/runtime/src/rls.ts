@@ -161,6 +161,7 @@ import {
   getMemoryInTx,
   getParticipantInTx,
   getSelfProfileInTx,
+  getRequestOriginMessageIdInTx,
   getRequestStatusInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
@@ -1635,6 +1636,12 @@ function createRequestRepositoryScope(
     getRequestStatus: (query) =>
       runDbCall(
         () => getRequestStatusInTx(rlsTx, principal, query.requestId),
+        mapRequestQueryFailure,
+      ),
+
+    getRequestOriginMessageId: (query) =>
+      runDbCall(
+        () => getRequestOriginMessageIdInTx(rlsTx, principal, query.requestId),
         mapRequestQueryFailure,
       ),
 

@@ -1393,6 +1393,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<GetRequestStatusResponse, RequestOperationFailure>>;
+  readonly runGetRequestOriginMessageId: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<string | null, RequestOperationFailure>>;
   readonly runAcceptRequest: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3336,6 +3341,24 @@ export function createProcessRuntime(
         principal,
         program,
         "request status load interrupted or failed",
+        options,
+      );
+    },
+
+    runGetRequestOriginMessageId: (principal, rawInput, options) => {
+      const program = decodeGetRequestStatusInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const requests = yield* RequestService;
+            return yield* requests.originMessageId(query);
+          }),
+        ),
+        Effect.map((id) => (id === null ? null : String(id))),
+      );
+      return runTenant(
+        principal,
+        program,
+        "request origin message load interrupted or failed",
         options,
       );
     },

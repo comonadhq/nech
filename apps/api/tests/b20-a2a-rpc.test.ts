@@ -222,13 +222,12 @@ test("[control:b20-a2a-rpc] task state, history, cancellation and isolation foll
         must(await runtime.runGetRequestStatus(f.human, { requestId: id }))
           .request.status,
       ).toBe("accepted");
-      expect(
-        await send({
-          taskId: id,
-          metadata: { "nech.ai/idempotencyKey": randomUUID() },
-          parts: [{ kind: "text", text: "More context" }],
-        }),
-      ).toMatchObject({ id });
+      const contextMessage = {
+        taskId: id,
+        metadata: { "nech.ai/idempotencyKey": randomUUID() },
+        parts: [{ kind: "text", text: "More context" }],
+      };
+      expect(await send(contextMessage)).toMatchObject({ id });
       expect(await count()).toBe(before + 1);
       for (let i = 0; i < 106; i++) await f.post();
       const history = await rpc("tasks/get", { id, historyLength: 100 });
@@ -263,6 +262,19 @@ test("[control:b20-a2a-rpc] task state, history, cancellation and isolation foll
         id,
         status: { state: "canceled" },
       });
+      const afterCancel = await count();
+      expect(await send(contextMessage)).toMatchObject({
+        id,
+        status: { state: "canceled" },
+      });
+      expect(await count()).toBe(afterCancel);
+      expect(
+        await send({
+          ...contextMessage,
+          parts: [{ kind: "text", text: "Changed context" }],
+        }),
+      ).toMatchObject({ code: -32602 });
+      expect(await count()).toBe(afterCancel);
       expect(await rpc("tasks/cancel", { id })).toMatchObject({ code: -32002 });
       expect((await post("é".repeat(32769))).status).toBe(413);
       const card = JSON.stringify({
