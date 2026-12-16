@@ -64,3 +64,4 @@ export {
   type ApprovalSweepProcessRuntime,
   type CreateApprovalSweepRuntimeOptions,
 } from "./approvals";
+export { deliverAdapterTask, sweepAdapterDeliveriesTask } from "./adapters";

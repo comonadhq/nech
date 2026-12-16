@@ -7,6 +7,10 @@ import type {
   WorkspaceId,
 } from "@nech/auth";
 import {
+  enqueueAdapterDeliveries,
+  type EnqueueAdapterDelivery,
+} from "./adapters";
+import {
   classifyAttemptOutcome,
   computeRetryDelayMs,
   DELIVERY_CLAIM_CUTOFF_MS,
@@ -22,7 +26,7 @@ import {
   type DeliveryStatus,
   type DeliveryStopReason,
   type DeliverySweepResult,
-  type StorageUnavailable,
+  StorageUnavailable,
 } from "@nech/domain";
 import { Context, Effect, Layer } from "effect";
 
@@ -90,6 +94,10 @@ export interface WorkerUnitOfWorkService {
     workspaceId: WorkspaceId,
     outboxId: OutboxId,
   ) => Effect.Effect<DeliveryWorkerPrincipal, Forbidden | StorageUnavailable>;
+  readonly expandAdapterOutbox: (
+    principal: DeliveryWorkerPrincipal,
+  ) => Effect.Effect<readonly string[], StorageUnavailable>;
+  readonly enqueueAdapterDelivery?: EnqueueAdapterDelivery;
   readonly expandOutbox: (
     principal: DeliveryWorkerPrincipal,
   ) => Effect.Effect<ExpandOutboxOutcome, StorageUnavailable>;
@@ -196,7 +204,22 @@ export function executeDeliveryJob(
       command.outboxId,
     );
 
+    const ids = yield* workerUow.expandAdapterOutbox(principal);
     const expanded = yield* workerUow.expandOutbox(principal);
+    const enqueue = workerUow.enqueueAdapterDelivery;
+    if (ids.length > 0 && enqueue)
+      yield* Effect.tryPromise({
+        try: () =>
+          enqueueAdapterDeliveries(
+            ids.map((adapterDeliveryId) => ({
+              workspaceId: command.workspaceId,
+              adapterDeliveryId,
+            })),
+            enqueue,
+          ),
+        catch: () =>
+          new StorageUnavailable({ reason: "adapter enqueue failed" }),
+      });
     let targets: number;
     switch (expanded.kind) {
       case "forbidden":

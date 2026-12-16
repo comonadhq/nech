@@ -703,3 +703,7 @@ export {
   createPgApprovalLookupStore,
   listDueApprovals,
 } from "./approvals";
+
+export * from "./adapters";
+
+export { createPgAdapterLookupStore } from "./rls";

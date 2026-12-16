@@ -1,3 +1,4 @@
+import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import {
   parseApprovalId,
   parseOutboxId,
@@ -22,6 +23,11 @@ import {
 } from "./rls";
 
 export type ApprovalDbFailure =
+  | {
+      readonly _tag: "IdempotencyConflict";
+      readonly reason: "duplicate";
+      readonly replayed: true;
+    }
   | StorageFailure
   | PolicyBudgetDbFailure
   | {
@@ -202,6 +208,7 @@ export async function decideApprovalInTx(
   tx: RlsTx,
   input: {
     readonly approvalId: string;
+    readonly adapterEvent?: AdapterEvent;
     readonly decision: string;
     readonly note?: string;
     readonly idempotencyKey: string;
@@ -223,7 +230,17 @@ export async function decideApprovalInTx(
         reason: `approval cannot transition from ${row.reason}`,
       },
     };
-  return receipt(row, input.approvalId);
+  const result = receipt(row, input.approvalId);
+  if (
+    input.adapterEvent &&
+    (result.ok ||
+      (result.error._tag === "ApprovalStale" &&
+        result.error.reason === "expired"))
+  ) {
+    const denied = await finishAdapterEvent(tx, input.adapterEvent);
+    if (denied) return denied;
+  }
+  return result;
 }
 export async function consumeApprovalInTx(
   tx: RlsTx,

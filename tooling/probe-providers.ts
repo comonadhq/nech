@@ -65,6 +65,7 @@ export interface ProviderProbeReport {
   readonly ok: boolean;
   readonly executedAt: string;
   readonly leakedSentinels: readonly string[];
+  readonly adapters: Readonly<Record<"email" | "telegram" | "a2a", boolean>>;
   readonly providers: readonly ProviderProbeResult[];
 }
 
@@ -174,6 +175,8 @@ export async function runProviderProbes(options?: {
     );
 
     const app = createApiApp({
+      adapterDb: runtimeDb,
+      secretCipher,
       runtime,
       lookupStore,
       jwtVerifier: createJoseJwtVerifier({
@@ -391,15 +394,38 @@ export async function runProviderProbes(options?: {
       });
     }
 
+    const adapters = { email: false, telegram: false, a2a: false };
+    for (const kind of ["email", "telegram", "a2a"] as const) {
+      const sentinel = randomBytes(24).toString("hex");
+      sentinels.push(sentinel);
+      const path =
+        kind === "a2a" ? "/a2a" : "/adapters/" + kind + "/" + randomUUID();
+      const res = await app.request(path, {
+        method: "POST",
+        headers: {
+          "svix-signature": sentinel,
+          "X-Telegram-Bot-Api-Secret-Token": sentinel,
+          Authorization: "Bearer " + sentinel,
+        },
+        body: JSON.stringify({ sentinel }),
+      });
+      rawTexts.push(await res.text(), JSON.stringify([...res.headers]));
+      adapters[kind] =
+        res.status === (kind === "a2a" ? 401 : 404) &&
+        res.headers.get("cache-control") === "no-store";
+    }
     const preliminaryReport: ProviderProbeReport = {
-      ok: results.every(
-        (item) =>
-          item.fixtureRoundTripOk &&
-          item.invalidSignatureRejected &&
-          item.staleTimestampRejected &&
-          item.duplicateReplayRejected &&
-          item.committedRows === 1,
-      ),
+      adapters,
+      ok:
+        Object.values(adapters).every(Boolean) &&
+        results.every(
+          (item) =>
+            item.fixtureRoundTripOk &&
+            item.invalidSignatureRejected &&
+            item.staleTimestampRejected &&
+            item.duplicateReplayRejected &&
+            item.committedRows === 1,
+        ),
       executedAt: new Date().toISOString(),
       leakedSentinels: [],
       providers: results,

@@ -1,0 +1,322 @@
+import { createHash } from "node:crypto";
+import {
+  authenticateAdapterSender,
+  parseAdapterId,
+  type AdapterLookupStore,
+  type SecretCipher,
+  type AdapterId,
+  type AdapterSender,
+} from "@nech/auth";
+import {
+  createPgAdapterLookupStore,
+  consumeAdapterLinkCode,
+  lookupAdapterDeliveryForIntake,
+  lookupAdapterDeliveryByTelegramMessage,
+  type RlsDb,
+} from "@nech/db";
+import {
+  verifyResendWebhook,
+  parseReceivedEmail,
+  parseReplyAddress,
+  replyTokenMatches,
+  parseEmailCommand,
+  stripQuotedReply,
+  secretTokenMatches,
+  parseTelegramUpdate,
+  parseTelegramCommand,
+  parseCallbackData,
+  callbackMatches,
+  buildAnswerCallbackBody,
+  type EmailCommand,
+} from "@nech/protocols";
+import {
+  openAdapterSecrets,
+  isRecord,
+  sendAdapterRequest,
+  type ProviderSend,
+} from "@nech/runtime";
+import type { Hono } from "hono";
+import { readBoundedRequestBody } from "./artefacts";
+import { createBoundedSlidingWindowLimiter, resolveClientIp } from "./ip-limit";
+import type { ApiAppDeps } from "./main";
+export interface AdapterRouteDeps {
+  adapterDb?: RlsDb;
+  adapterLookupStore?: AdapterLookupStore;
+  secretCipher?: SecretCipher;
+  providerSend?: ProviderSend;
+  resendOriginOverride?: string;
+  telegramOriginOverride?: string;
+  providerCa?: Buffer;
+}
+function json(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+type Target = NonNullable<
+  Awaited<ReturnType<typeof lookupAdapterDeliveryForIntake>>
+>;
+async function applyCommand(
+  deps: ApiAppDeps,
+  db: RlsDb,
+  id: AdapterId,
+  eventId: string,
+  sender: AdapterSender,
+  target: Target,
+  command: EmailCommand,
+) {
+  const auth = await authenticateAdapterSender(
+    deps.adapterLookupStore ?? createPgAdapterLookupStore(db),
+    id,
+    sender,
+  );
+  if (auth.ok === false) return false;
+  const actor = auth.value;
+  if (
+    actor.bindingId !== target.bindingId ||
+    actor.workspaceId !== target.workspaceId ||
+    actor.participantId !== target.participantId ||
+    !(target.expiresAt.getTime() > (deps.now?.() ?? new Date()).getTime())
+  )
+    return false;
+  const options = { adapterEvent: { adapterId: id, eventId } };
+  const idempotencyKey = "adapter:" + sender.kind + ":" + eventId;
+  if (command.kind === "decide") {
+    if (target.approvalId === null || target.purpose !== "approval_request")
+      return false;
+    const result = await deps.runtime.runDecideApproval(
+      actor,
+      {
+        approvalId: target.approvalId,
+        decision: command.decision,
+        ...(command.note ? { note: command.note } : {}),
+        idempotencyKey,
+      },
+      options,
+    );
+    return result.ok;
+  }
+  if (!command.text) return false;
+  const result = await deps.runtime.runPostMessage(
+    actor,
+    {
+      conversationId: target.conversationId,
+      threadRootMessageId: target.threadRootMessageId,
+      blocks: [{ type: "text", text: command.text }],
+      idempotencyKey,
+    },
+    options,
+  );
+  return result.ok;
+}
+export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
+  for (const kind of ["email", "telegram"] as const) {
+    const limit = createBoundedSlidingWindowLimiter({
+      maxRequests: 120,
+      windowMs: 60000,
+    });
+    app.post("/adapters/" + kind + "/:adapterId", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const now = (deps.now?.() ?? new Date()).getTime();
+      const retry = limit(resolveClientIp(c, deps.trustProxy ?? false), now);
+      if (retry) {
+        c.header("Retry-After", String(retry));
+        return c.body(null, 429);
+      }
+      const body = await readBoundedRequestBody(c.req.raw, 65536);
+      if (body.ok === false)
+        return c.body(null, body.kind === "too_large" ? 413 : 400);
+      let raw: string;
+      try {
+        raw = new TextDecoder("utf-8", { fatal: true }).decode(body.bytes);
+      } catch {
+        return c.body(null, 400);
+      }
+      const unavailable = () =>
+        c.json(
+          {
+            error: {
+              code: "ADAPTER_UNAVAILABLE",
+              message: "adapter unavailable",
+            },
+          },
+          404,
+        );
+      const done = () => c.json({ ok: true }, 200);
+      const parsed = parseAdapterId(c.req.param("adapterId") ?? "");
+      const { adapterDb: db, secretCipher: cipher } = deps;
+      if (parsed.ok === false || !db || !cipher) return unavailable();
+      const id = parsed.value;
+      const { secrets, emailReplyDomain } = await openAdapterSecrets(
+        db,
+        cipher,
+        id,
+        kind,
+      );
+      const key = secrets.get("reply_token_key");
+      const token = secrets
+        .get(kind === "email" ? "resend_api_key" : "telegram_bot_token")
+        ?.toString();
+      const secret = secrets
+        .get(
+          kind === "email" ? "resend_webhook_secret" : "telegram_secret_token",
+        )
+        ?.toString();
+      if (!key || !token || !secret || (kind === "email" && !emailReplyDomain))
+        return unavailable();
+      const send = deps.providerSend ?? sendAdapterRequest;
+      const override =
+        kind === "email"
+          ? deps.resendOriginOverride
+          : deps.telegramOriginOverride;
+      const config = {
+        ca: deps.providerCa,
+        ...(override ? { originOverride: override, allowLoopback: true } : {}),
+      };
+      if (kind === "email") {
+        const verified = verifyResendWebhook(
+          c.req.raw.headers,
+          raw,
+          secret,
+          now,
+        );
+        if (verified.ok === false) return c.body(null, 401);
+        const event = json(raw);
+        if (
+          !isRecord(event) ||
+          event.type !== "email.received" ||
+          !isRecord(event.data) ||
+          typeof event.data.email_id !== "string" ||
+          !/^[\w-]{1,200}$/.test(event.data.email_id)
+        )
+          return done();
+        const response = await send(
+          "https://api.resend.com",
+          {
+            method: "GET",
+            path:
+              "/emails/receiving/" + encodeURIComponent(event.data.email_id),
+            headers: { Authorization: "Bearer " + token },
+          },
+          config,
+        ).catch(() => undefined);
+        if (!response || response.status !== 200) return c.body(null, 503);
+        const mail = parseReceivedEmail(json(response.body.toString()));
+        if (mail.ok === false) return done();
+        for (const address of mail.value.to) {
+          if (!emailReplyDomain) break;
+          const reply = parseReplyAddress(address, emailReplyDomain);
+          if (
+            reply.ok === false ||
+            !replyTokenMatches(key, reply.value.deliveryId, reply.value.mac10)
+          )
+            continue;
+          const target = await lookupAdapterDeliveryForIntake(
+            db,
+            id,
+            reply.value.deliveryId,
+          );
+          if (!target) continue;
+          await applyCommand(
+            deps,
+            db,
+            id,
+            verified.value.webhookId,
+            { kind: "email", email: mail.value.from },
+            target,
+            parseEmailCommand(
+              stripQuotedReply(mail.value.text),
+              target.approvalId ? "approval" : "thread",
+            ),
+          );
+          break;
+        }
+        return done();
+      }
+      if (
+        !secretTokenMatches(
+          c.req.raw.headers.get("X-Telegram-Bot-Api-Secret-Token"),
+          secret,
+        )
+      )
+        return c.body(null, 401);
+      const update = parseTelegramUpdate(json(raw));
+      if (update.ok === false || update.value.kind === "ignore") return done();
+      const source = update.value;
+      const command = parseTelegramCommand(source);
+      const eventId = String(source.updateId);
+      const sender = {
+        kind: "telegram",
+        telegramUserId: source.userId,
+      } as const;
+      switch (command.kind) {
+        case "ignore":
+          break;
+        case "start":
+          await consumeAdapterLinkCode(
+            db,
+            id,
+            createHash("sha256").update(command.code).digest("hex"),
+            source.userId,
+            source.chatId,
+            eventId,
+          );
+          break;
+        case "callback": {
+          const callback = parseCallbackData(command.data);
+          if (callback.ok === false || !callbackMatches(key, callback.value))
+            break;
+          const target = await lookupAdapterDeliveryByTelegramMessage(
+            db,
+            id,
+            source.chatId,
+            String(source.messageId),
+          );
+          if (!target || target.deliveryId !== callback.value.deliveryId) break;
+          const decision = (
+            { a: "approve", d: "decline", c: "request_clarification" } as const
+          )[callback.value.decision];
+          const ok = await applyCommand(deps, db, id, eventId, sender, target, {
+            kind: "decide",
+            decision,
+            note: "",
+          });
+          const answer = await send(
+            "https://api.telegram.org",
+            {
+              method: "POST",
+              path: "/bot" + token + "/answerCallbackQuery",
+              headers: { "Content-Type": "application/json" },
+              body: buildAnswerCallbackBody(
+                command.callbackQueryId,
+                ok ? "Decision recorded" : "Decision unavailable",
+              ),
+            },
+            config,
+          ).catch(() => undefined);
+          if (!answer || answer.status !== 200) return done();
+          break;
+        }
+        case "reply":
+        case "decide": {
+          const target = await lookupAdapterDeliveryByTelegramMessage(
+            db,
+            id,
+            source.chatId,
+            String(command.replyTo),
+          );
+          if (target)
+            await applyCommand(deps, db, id, eventId, sender, target, command);
+          break;
+        }
+        default: {
+          const unreachable: never = command;
+          return unreachable;
+        }
+      }
+      return done();
+    });
+  }
+}

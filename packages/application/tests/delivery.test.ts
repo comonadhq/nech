@@ -82,13 +82,25 @@ describe("packages/application delivery drain and sweep orchestration", () => {
     let claimCount = 0;
     const sleeps: number[] = [];
 
+    const effects: unknown[] = [];
+    const adapterDeliveryId = randomUUID();
     const skewUow: WorkerUnitOfWorkService = {
       authorizeWorker: (w, o) => makeWorker(w, o),
-      expandOutbox: () =>
+      expandAdapterOutbox: () =>
+        Effect.sync(() => {
+          effects.push("adapter");
+          return [adapterDeliveryId];
+        }),
+      enqueueAdapterDelivery: async (job, options) => {
+        effects.push({ job, options });
+      },
+      expandOutbox: () => (
+        effects.push("outbox"),
         Effect.succeed<ExpandOutboxOutcome>({
           kind: "expanded",
           targetCount: 1,
-        }),
+        })
+      ),
       claimAndLoadDelivery: () =>
         Effect.sync((): ClaimedDeliveryWork => {
           claimCount += 1;
@@ -129,6 +141,17 @@ describe("packages/application delivery drain and sweep orchestration", () => {
         Effect.provide(skewLayer),
       ),
     );
+    expect(effects).toEqual([
+      "adapter",
+      "outbox",
+      {
+        job: { workspaceId: wsId, adapterDeliveryId },
+        options: {
+          idempotencyKey: "adapter:" + adapterDeliveryId,
+          retry: { maxAttempts: 1 },
+        },
+      },
+    ]);
     expect(skewResult.stoppedBy).toBe("busy");
     expect(claimCount).toBeLessThanOrEqual(6);
     expect(sleeps.length).toBeGreaterThanOrEqual(1);
@@ -163,6 +186,7 @@ describe("packages/application delivery drain and sweep orchestration", () => {
     const retrySleeps: number[] = [];
     const retryUow: WorkerUnitOfWorkService = {
       authorizeWorker: (w, o) => makeWorker(w, o),
+      expandAdapterOutbox: () => Effect.succeed([]),
       expandOutbox: () =>
         Effect.succeed<ExpandOutboxOutcome>({
           kind: "expanded",
@@ -271,6 +295,7 @@ describe("packages/application delivery drain and sweep orchestration", () => {
 
     const sweepUow: WorkerUnitOfWorkService = {
       authorizeWorker: (w, o) => makeWorker(w, o),
+      expandAdapterOutbox: () => Effect.succeed([]),
       expandOutbox: (principal) =>
         principal.outboxId === obFail
           ? Effect.fail(
@@ -383,6 +408,7 @@ describe("packages/application delivery drain and sweep orchestration", () => {
 
     const uow: WorkerUnitOfWorkService = {
       authorizeWorker: (w, o) => makeWorker(w, o),
+      expandAdapterOutbox: () => Effect.succeed([]),
       expandOutbox: () =>
         Effect.succeed<ExpandOutboxOutcome>({
           kind: "expanded",
@@ -479,6 +505,7 @@ describe("packages/application delivery drain and sweep orchestration", () => {
 
     const slowClaimUow: WorkerUnitOfWorkService = {
       authorizeWorker: (w, o) => makeWorker(w, o),
+      expandAdapterOutbox: () => Effect.succeed([]),
       expandOutbox: () =>
         Effect.sync((): ExpandOutboxOutcome => {
           expandCalls += 1;
@@ -556,6 +583,7 @@ describe("packages/application delivery drain and sweep orchestration", () => {
     const layer2 = Layer.mergeAll(
       Layer.succeed(WorkerUnitOfWork, {
         ...slowClaimUow,
+        expandAdapterOutbox: () => Effect.succeed([]),
         expandOutbox: () =>
           Effect.sync((): ExpandOutboxOutcome => {
             now2 = 34_999;

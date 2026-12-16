@@ -1,0 +1,371 @@
+import { Cause, Effect, Exit } from "effect";
+import {
+  authorizeWorkerAdapterDelivery,
+  parseAdapterId,
+  parseAdapterDeliveryId,
+  parseWorkspaceId,
+  type SecretCipher,
+  type AdapterSecretPurpose,
+  type AdapterId,
+  type WorkspaceId,
+} from "@nech/auth";
+import {
+  enqueueAdapterDeliveries,
+  type AdapterDeliveryJob,
+  type EnqueueAdapterDelivery,
+} from "@nech/application";
+import {
+  claimAdapterDeliveryInTx,
+  completeAdapterDeliveryInTx,
+  createPgAdapterLookupStore,
+  loadAdapterIntakeConfig,
+  sweepDueAdapterDeliveriesInTx,
+  withRlsTransaction,
+  type RlsDb,
+  type AdapterVerdict,
+} from "@nech/db";
+import {
+  sendProviderRequest,
+  type EgressFailure,
+  type ProviderHttpRequest,
+  type ProviderOrigin,
+  type ProviderSendOptions,
+  type PinnedHttpResponse,
+} from "./egress";
+
+export type ProviderSend = (
+  origin: ProviderOrigin,
+  request: ProviderHttpRequest,
+  options?: ProviderSendOptions,
+) => Promise<PinnedHttpResponse>;
+export const sendAdapterRequest: ProviderSend = (origin, request, options) =>
+  Effect.runPromise(sendProviderRequest(origin, request, options));
+export async function openAdapterSecrets(
+  db: RlsDb,
+  cipher: SecretCipher,
+  adapterId: AdapterId,
+  kind: "email" | "telegram",
+) {
+  const rows = await loadAdapterIntakeConfig(db, adapterId, kind);
+  const secrets = new Map<AdapterSecretPurpose, Buffer>();
+  let emailReplyDomain: string | null = null;
+  for (const row of rows) {
+    emailReplyDomain = row.emailReplyDomain;
+    const workspace = parseWorkspaceId(row.workspaceId);
+    if (workspace.ok === false) throw Error("Invalid adapter workspace");
+    const opened = cipher.openAdapter(row.envelope, {
+      workspaceId: workspace.value,
+      adapterId,
+      purpose: row.purpose,
+      secretId: row.secretId,
+    });
+    if (opened.ok) secrets.set(row.purpose, opened.value);
+  }
+  return { secrets, emailReplyDomain };
+}
+type Decision = "a" | "d" | "c";
+interface AdapterRenderers {
+  buildResendEmailBody: (notice: {
+    from: string;
+    to: string;
+    replyTo: string;
+    subject: string;
+    text: string;
+  }) => string;
+  buildSendMessageBody: (notice: {
+    chatId: number;
+    text: string;
+    callbacks?: Record<Decision, string>;
+  }) => string;
+  replyTokenMac: (key: Uint8Array, id: string) => Uint8Array;
+  callbackMac: (key: Uint8Array, id: string, decision: Decision) => Uint8Array;
+  buildReplyAddress: (id: string, mac: Uint8Array, domain: string) => string;
+  buildCallbackData: (
+    decision: Decision,
+    id: string,
+    mac: Uint8Array,
+  ) => string;
+}
+export interface AdapterWorkerOptions extends AdapterRenderers {
+  cipher: SecretCipher;
+  enqueue: EnqueueAdapterDelivery;
+  providerSend?: ProviderSend;
+  resendOriginOverride?: string;
+  telegramOriginOverride?: string;
+  ca?: ProviderSendOptions["ca"];
+}
+export function adapterProviderResult(
+  response: PinnedHttpResponse,
+  attempt: number,
+  chatId: number | null,
+): AdapterVerdict {
+  const status = response.status;
+  let value: unknown;
+  try {
+    value = JSON.parse(response.body.toString());
+  } catch {
+    value = null;
+  }
+  const data = typeof value === "object" && value !== null ? value : {};
+  if (status >= 200 && status < 300) {
+    if (
+      chatId === null &&
+      "id" in data &&
+      typeof data.id === "string" &&
+      data.id.length > 0 &&
+      data.id.length <= 200
+    )
+      return { verdict: "sent", messageId: data.id, status, chatId };
+    if (
+      chatId !== null &&
+      "ok" in data &&
+      data.ok === true &&
+      "result" in data &&
+      typeof data.result === "object" &&
+      data.result !== null &&
+      "message_id" in data.result &&
+      typeof data.result.message_id === "number" &&
+      Number.isSafeInteger(data.result.message_id) &&
+      data.result.message_id > 0
+    )
+      return {
+        verdict: "sent",
+        messageId: String(data.result.message_id),
+        status,
+        chatId,
+      };
+  }
+  if (
+    status === 408 ||
+    status === 429 ||
+    status >= 500 ||
+    (status === 409 &&
+      chatId === null &&
+      "name" in data &&
+      data.name === "concurrent_idempotent_requests")
+  )
+    return {
+      verdict: "transient",
+      failure:
+        status === 408 ? "HTTP_408" : status >= 500 ? "HTTP_5XX" : "HTTP_429",
+      status,
+      delay: Math.min(900000, 15000 * 2 ** (attempt - 1)),
+    };
+  return {
+    verdict: "terminal",
+    failure: status >= 400 ? "HTTP_4XX" : "HTTP_UNEXPECTED_STATUS",
+    status,
+  };
+}
+type Claim = Exclude<
+  Awaited<ReturnType<typeof claimAdapterDeliveryInTx>>,
+  { kind: "skipped" }
+>;
+function mapEgressFailure(
+  failure: EgressFailure,
+  attempt: number,
+): AdapterVerdict {
+  const delay = Math.min(900000, 15000 * 2 ** (attempt - 1));
+  switch (failure._tag) {
+    case "ResponseBodyTooLarge":
+      return {
+        verdict: "terminal",
+        failure: "RESPONSE_TOO_LARGE",
+        status: null,
+      };
+    case "EgressDnsError":
+      return {
+        verdict: "transient",
+        failure: "DNS_FAILURE",
+        status: null,
+        delay,
+      };
+    case "EgressTimeout":
+      return { verdict: "transient", failure: "TIMEOUT", status: null, delay };
+    case "DestinationRejected":
+    case "RedirectRefused":
+    case "EgressTransportError":
+      return {
+        verdict: "transient",
+        failure: "TRANSPORT_ERROR",
+        status: null,
+        delay,
+      };
+    default: {
+      const unreachable: never = failure;
+      return unreachable;
+    }
+  }
+}
+async function deliver(
+  options: AdapterWorkerOptions,
+  workspaceId: WorkspaceId,
+  id: string,
+  claim: Claim,
+): Promise<AdapterVerdict> {
+  const parsedAdapter = parseAdapterId(claim.adapterId);
+  if (parsedAdapter.ok === false)
+    return { verdict: "terminal", failure: "TARGET_REVOKED", status: null };
+  const requiredTokenPurpose: AdapterSecretPurpose =
+    claim.kind === "email" ? "resend_api_key" : "telegram_bot_token";
+  const secrets = new Map<AdapterSecretPurpose, Buffer>();
+  let unreadable = false;
+  for (const row of claim.envelopes) {
+    const opened = options.cipher.openAdapter(row.envelope, {
+      workspaceId,
+      adapterId: parsedAdapter.value,
+      purpose: row.purpose,
+      secretId: row.secretId,
+    });
+    if (opened.ok) secrets.set(row.purpose, opened.value);
+    else if (
+      row.purpose === "reply_token_key" ||
+      row.purpose === requiredTokenPurpose
+    )
+      unreadable = true;
+  }
+  const key = secrets.get("reply_token_key");
+  const token = secrets.get(requiredTokenPurpose)?.toString();
+  if (unreadable && (key === undefined || !token))
+    return { verdict: "terminal", failure: "SECRET_UNREADABLE", status: null };
+  if (key === undefined || !token)
+    return { verdict: "terminal", failure: "MISSING_SECRET", status: null };
+  const headers = {
+    "Content-Type": "application/json",
+    "Idempotency-Key": "adapter-delivery/" + id,
+  };
+  let request: ProviderHttpRequest;
+  if (claim.kind === "email") {
+    if (!claim.emailFrom || !claim.emailReplyDomain || !claim.email)
+      return { verdict: "terminal", failure: "TARGET_REVOKED", status: null };
+
+    request = {
+      method: "POST",
+      path: "/emails",
+      headers: { ...headers, Authorization: "Bearer " + token },
+      body: options.buildResendEmailBody({
+        from: claim.emailFrom,
+        to: claim.email,
+        replyTo: options.buildReplyAddress(
+          id,
+          options.replyTokenMac(key, id),
+          claim.emailReplyDomain,
+        ),
+        subject: claim.approval ? "Approval requested" : "New message",
+        text: claim.message,
+      }),
+    };
+  } else {
+    if (claim.chatId === null)
+      return { verdict: "terminal", failure: "TARGET_REVOKED", status: null };
+    const button = (d: Decision) =>
+      options.buildCallbackData(d, id, options.callbackMac(key, id, d));
+    request = {
+      method: "POST",
+      path: "/bot" + token + "/sendMessage",
+      headers,
+      body: options.buildSendMessageBody({
+        chatId: claim.chatId,
+        text: claim.message,
+        ...(claim.approval
+          ? { callbacks: { a: button("a"), d: button("d"), c: button("c") } }
+          : {}),
+      }),
+    };
+  }
+  const origin: ProviderOrigin =
+    claim.kind === "email"
+      ? "https://api.resend.com"
+      : "https://api.telegram.org";
+  const originOverride =
+    claim.kind === "email"
+      ? options.resendOriginOverride
+      : options.telegramOriginOverride;
+  const sendOptions: ProviderSendOptions = {
+    ca: options.ca,
+    ...(originOverride ? { originOverride, allowLoopback: true } : {}),
+  };
+  if (options.providerSend !== undefined) {
+    try {
+      const response = await options.providerSend(origin, request, sendOptions);
+      return adapterProviderResult(response, claim.attempt, claim.chatId);
+    } catch {
+      return {
+        verdict: "transient",
+        failure: "TRANSPORT_ERROR",
+        status: null,
+        delay: Math.min(900000, 15000 * 2 ** (claim.attempt - 1)),
+      };
+    }
+  }
+  const exit = await Effect.runPromiseExit(
+    sendProviderRequest(origin, request, sendOptions),
+  );
+  if (Exit.isSuccess(exit))
+    return adapterProviderResult(exit.value, claim.attempt, claim.chatId);
+  const failure = Cause.findErrorOption(exit.cause);
+  if (failure._tag === "Some")
+    return mapEgressFailure(failure.value, claim.attempt);
+  return {
+    verdict: "transient",
+    failure: "TRANSPORT_ERROR",
+    status: null,
+    delay: Math.min(900000, 15000 * 2 ** (claim.attempt - 1)),
+  };
+}
+export function createAdapterDeliveryRuntime(
+  db: RlsDb,
+  options: AdapterWorkerOptions,
+) {
+  const lookup = createPgAdapterLookupStore(db);
+  return {
+    async runAdapterDelivery(job: AdapterDeliveryJob) {
+      const workspace = parseWorkspaceId(job.workspaceId),
+        id = parseAdapterDeliveryId(job.adapterDeliveryId);
+      if (workspace.ok === false || id.ok === false)
+        throw Error("Invalid adapter job");
+      const actor = await authorizeWorkerAdapterDelivery(
+        lookup,
+        workspace.value,
+        id.value,
+      );
+      if (actor.ok === false) throw Error("Adapter delivery unavailable");
+      const started = new Date();
+      const result = await withRlsTransaction(db, actor.value, async (tx) => ({
+        ok: true,
+        value: await claimAdapterDeliveryInTx(tx, id.value),
+      }));
+      if (result.ok === false) throw Error("Adapter claim failed");
+      const claim = result.value;
+      if (claim.kind === "skipped") return claim;
+      const verdict = await deliver(options, workspace.value, id.value, claim);
+      const completed = await withRlsTransaction(
+        db,
+        actor.value,
+        async (tx) => ({
+          ok: true,
+          value: await completeAdapterDeliveryInTx(
+            tx,
+            id.value,
+            claim.leaseToken,
+            started,
+            verdict,
+          ),
+        }),
+      );
+      if (completed.ok === false) throw Error("Adapter completion failed");
+      return completed.value;
+    },
+    async sweepAdapterDeliveries() {
+      const due = await sweepDueAdapterDeliveriesInTx(db);
+      const minute = Math.floor(Date.now() / 60000);
+      await enqueueAdapterDeliveries(due, (job, trigger) =>
+        options.enqueue(job, {
+          ...trigger,
+          idempotencyKey: trigger.idempotencyKey + ":sweep:" + minute,
+        }),
+      );
+      return { queued: due.length };
+    },
+  };
+}

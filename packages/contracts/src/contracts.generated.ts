@@ -250,6 +250,109 @@ export interface SetPolicyResponseDto {
   readonly version: number;
 }
 
+export type ListAdaptersInputDto = unknown;
+
+export interface ListAdaptersResponseDto {
+  readonly adapters: readonly ({
+    readonly adapterId: string;
+    readonly displayName: string;
+    readonly emailFrom: string | null;
+    readonly emailReplyDomain: string | null;
+    readonly kind: string;
+    readonly status: string;
+    readonly telegramBotUsername: string | null;
+    readonly version: number;
+  })[];
+}
+
+export interface SetAdapterInputDto {
+  readonly adapterId: string | null;
+  readonly expectedVersion: number;
+  readonly kind: "email" | "telegram";
+  readonly settings: {
+    readonly displayName: string;
+    readonly emailFrom?: string;
+    readonly emailReplyDomain?: string;
+    readonly status?: "active" | "disabled";
+    readonly telegramBotUsername?: string;
+  };
+}
+
+export interface SetAdapterResponseDto {
+  readonly adapterId: string;
+  readonly version: number;
+}
+
+export interface SetAdapterCredentialInputDto {
+  readonly adapterId: string;
+  readonly purpose: "resend_api_key" | "resend_webhook_secret" | "telegram_bot_token" | "telegram_secret_token" | "reply_token_key";
+  readonly secret: string;
+}
+
+export interface SetAdapterCredentialResponseDto {
+  readonly outcome: string;
+}
+
+export interface ListAdapterBindingsInputDto {
+  readonly adapterId: string;
+}
+
+export interface ListAdapterBindingsResponseDto {
+  readonly bindings: readonly ({
+    readonly adapterId: string;
+    readonly bindingId: string;
+    readonly kind: string;
+    readonly participantId: string;
+    readonly status: string;
+  })[];
+}
+
+export interface RevokeAdapterBindingInputDto {
+  readonly bindingId: string;
+}
+
+export interface RevokeAdapterBindingResponseDto {
+  readonly outcome: string;
+}
+
+export type ListMyAdapterBindingsInputDto = unknown;
+
+export interface ListMyAdapterBindingsResponseDto {
+  readonly bindings: readonly ({
+    readonly adapterId: string;
+    readonly bindingId: string;
+    readonly kind: string;
+    readonly participantId: string;
+    readonly status: string;
+  })[];
+}
+
+export interface BindMyEmailAdapterInputDto {
+  readonly adapterId: string;
+  readonly email: string;
+}
+
+export interface BindMyEmailAdapterResponseDto {
+  readonly bindingId: string;
+}
+
+export interface CreateMyAdapterLinkCodeInputDto {
+  readonly adapterId: string;
+}
+
+export interface CreateMyAdapterLinkCodeResponseDto {
+  readonly code: string;
+  readonly expiresAt: string;
+}
+
+export interface RevokeMyAdapterBindingInputDto {
+  readonly bindingId: string;
+}
+
+export interface RevokeMyAdapterBindingResponseDto {
+  readonly outcome: string;
+}
+
 export interface ListPoliciesInputDto {
   readonly conversationId?: string;
   readonly cursor?: string;
@@ -5946,6 +6049,7 @@ export const API_ERROR_CODES = [
   "PAYLOAD_TOO_LARGE",
   "POLICY_BUDGET_EXCEEDED",
   "APPROVAL_STALE",
+  "ADAPTER_UNAVAILABLE",
   "APPROVAL_UNAVAILABLE",
   "CONFLICT",
   "INVALID_TRANSITION",

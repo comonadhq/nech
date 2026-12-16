@@ -323,3 +323,5 @@ export {
   listApprovals,
   sweepExpiredApprovals,
 } from "./approvals";
+
+export * from "./adapters";

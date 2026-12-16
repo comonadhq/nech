@@ -916,6 +916,7 @@ export interface SendMessage {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly adapterEvent?: import("./adapters").AdapterEventClaim;
   readonly webhookEvent?: WebhookEventClaim | undefined;
 }
 

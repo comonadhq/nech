@@ -1,3 +1,4 @@
+import { createSecretCipher } from "@nech/auth";
 import { randomUUID } from "node:crypto";
 import {
   createApiApp,
@@ -30,6 +31,12 @@ async function main(): Promise<number> {
   const runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 6 });
   const runtime = createProcessRuntime(
     createRlsProcessLayer(runtimeDb, {
+      secretCipher: createSecretCipher({
+        activeKeyId: "parity",
+        keys: new Map([
+          ["parity", Buffer.from(crypto.getRandomValues(new Uint8Array(32)))],
+        ]),
+      }),
       artefactObjectStore: createMemoryArtefactObjectStore(),
     }),
   );
@@ -296,9 +303,9 @@ async function main(): Promise<number> {
     const toolCount = doors.filter((d) => "mcp" in d.meta).length;
     if (
       !report.ok ||
-      doors.length !== 126 ||
+      doors.length !== 135 ||
       toolCount !== 89 ||
-      report.cases.length !== 134
+      report.cases.length !== 143
     ) {
       console.error(
         `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, b17=${String(report.openApiHasB17Paths)}, doors=${doors.length}, tools=${toolCount}, cases=${report.cases.length}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,

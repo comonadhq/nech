@@ -1,0 +1,366 @@
+import { expect, test } from "bun:test";
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  createSecretCipher,
+  authenticateAdapterSender,
+  parseAdapterId,
+} from "@nech/auth";
+import {
+  createPgAdapterLookupStore,
+  createPgCredentialLookupStore,
+} from "@nech/db";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  isRecord,
+} from "@nech/runtime";
+import {
+  fixture,
+  must,
+  type Fixture,
+} from "../../../packages/db/tests/b17-schema-counts.test";
+import {
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "../../../packages/db/tests/test-env";
+import { createApiApp } from "../src/main";
+import { createAppRouter, listProjectedDoors } from "../src/router";
+import { extractApiErrorSpec } from "../src/errors";
+export function adapterApp(
+  f: Fixture,
+  provider?: { url: string; cert: string },
+) {
+  const secretCipher = createSecretCipher({
+    activeKeyId: "test",
+    keys: new Map([["test", randomBytes(32)]]),
+  });
+  const runtime = createProcessRuntime(
+    createRlsProcessLayer(f.db, { secretCipher }),
+  );
+  const app = createApiApp({
+    runtime,
+    adapterDb: f.db,
+    secretCipher,
+    lookupStore: createPgCredentialLookupStore(f.db),
+    jwtVerifier: createTestHumanJwtVerifier(),
+    ...(provider
+      ? {
+          resendOriginOverride: provider.url,
+          telegramOriginOverride: provider.url,
+          providerCa: Buffer.from(provider.cert),
+        }
+      : {}),
+  });
+  return { app, runtime, secretCipher };
+}
+export async function provision(
+  f: Fixture,
+  kind: "email" | "telegram",
+  runtime: ReturnType<typeof createProcessRuntime>,
+) {
+  const settings =
+    kind === "email"
+      ? { emailFrom: "team@example.org", emailReplyDomain: "example.org" }
+      : { telegramBotUsername: "team_bot" };
+  const { adapterId } = must(
+    await runtime.runSetAdapter(f.human, {
+      adapterId: null,
+      kind,
+      expectedVersion: 0,
+      settings: { displayName: "Team", ...settings },
+    }),
+  );
+  const key = randomUUID(),
+    token = randomUUID(),
+    secret =
+      kind === "email"
+        ? "whsec_" + randomBytes(32).toString("base64")
+        : randomUUID();
+  for (const [purpose, value] of [
+    ["reply_token_key", key],
+    [kind === "email" ? "resend_api_key" : "telegram_bot_token", token],
+    [
+      kind === "email" ? "resend_webhook_secret" : "telegram_secret_token",
+      secret,
+    ],
+  ]) {
+    expect(
+      must(
+        await runtime.runSetAdapterCredential(f.human, {
+          adapterId,
+          purpose,
+          secret: value,
+        }),
+      ),
+    ).toEqual({ outcome: "ok" });
+  }
+  return { adapterId, key, token, secret };
+}
+export async function notice(
+  f: Fixture,
+  id: string,
+  binding: string,
+  chat: number | null = null,
+  approval?: { approval_id: string; message_id: string; outbox_id: string },
+) {
+  const message = approval
+    ? { id: approval.message_id, outbox: approval.outbox_id }
+    : await f.post();
+  const delivery = randomUUID();
+  await f.admin`insert into public.adapter_deliveries(id,workspace_id,adapter_id,binding_id,participant_id,conversation_id,message_id,outbox_id,purpose,approval_id,next_attempt_at,expires_at,status,sent_at,provider_message_id,provider_chat_id) values (${delivery},${f.ws},${id},${binding},${f.owner},${f.conv},${message.id},${message.outbox},${approval ? "approval_request" : "message"},${approval?.approval_id ?? null},now(),now()+interval '1 hour','sent',now(),${approval ? "44" : "43"},${chat})`;
+  return { delivery, root: message.id };
+}
+test("[control:b20-adapter-doors] JWT owners manage adapters and linked humans cannot use privileged doors", () =>
+  fixture(async (f) => {
+    const { app, runtime } = adapterApp(f);
+    try {
+      const member = randomUUID();
+      await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${randomUUID()},${f.ws},'human','member',${member},'Member')`;
+      const request = (path: string, body?: object, user = f.user) =>
+        app.request(path, {
+          headers: {
+            authorization: "Bearer " + signHumanTestJwt(user),
+            "X-Nech-Workspace-Id": f.ws,
+            "content-type": "application/json",
+          },
+          ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+        });
+      expect((await request("/v1/adapters", undefined, member)).status).toBe(
+        403,
+      );
+      for (const trpc of [false, true]) {
+        const call = async (
+          name: string,
+          path: string,
+          body?: object,
+          ids: Record<string, string> = {},
+        ) => {
+          const input = trpc ? { ...body, ...ids } : body;
+          const response = await request(
+            trpc
+              ? "/trpc/adapters." +
+                  name +
+                  (body
+                    ? ""
+                    : "?input=" + encodeURIComponent(JSON.stringify(input)))
+              : "/v1/" + path,
+            body ? input : undefined,
+          );
+          const raw: unknown = await response.json();
+          expect(response.status, JSON.stringify(raw)).toBe(200);
+          if (name === "createLinkCode")
+            expect(response.headers.get("cache-control")).toContain("no-store");
+          const value =
+            trpc && isRecord(raw) && isRecord(raw.result)
+              ? raw.result.data
+              : raw;
+          if (!isRecord(value)) throw Error(name);
+          return value;
+        };
+        const settings = {
+          displayName: "Email",
+          emailFrom: "team@example.org",
+          emailReplyDomain: "example.org",
+        };
+        const { adapterId } = await call("set", "adapters", {
+          adapterId: null,
+          kind: "email",
+          expectedVersion: 0,
+          settings,
+        });
+        if (typeof adapterId !== "string") throw Error("adapter missing");
+        expect((await call("list", "adapters")).adapters).toBeArray();
+        await call(
+          "setCredential",
+          "adapters/" + adapterId + "/credentials",
+          { purpose: "reply_token_key", secret: randomUUID() },
+          { adapterId },
+        );
+        const bind = () =>
+          call(
+            "bindEmail",
+            "me/adapters/" + adapterId + "/email-binding",
+            { email: "ada@example.org" },
+            { adapterId },
+          );
+        const { bindingId } = await bind();
+        if (typeof bindingId !== "string") throw Error("binding missing");
+        expect(
+          (
+            await call(
+              "listBindings",
+              "adapters/" + adapterId + "/bindings",
+              undefined,
+              { adapterId },
+            )
+          ).bindings,
+        ).toHaveLength(1);
+        expect(
+          (await call("listMine", "me/adapter-bindings")).bindings,
+        ).toBeArray();
+        const actor = must(
+          await authenticateAdapterSender(
+            createPgAdapterLookupStore(f.db),
+            must(parseAdapterId(adapterId)),
+            { kind: "email", email: "ada@example.org" },
+          ),
+        );
+        for (const door of listProjectedDoors(createAppRouter())) {
+          if (door.procedurePath.startsWith("adapters."))
+            expect("mcp" in door.meta).toBe(false);
+          if (
+            door.meta.access !== "workspace-admin" &&
+            door.meta.access !== "human"
+          )
+            continue;
+          const status = await door
+            .invoke(
+              { auth: { authenticated: true, principal: actor }, runtime },
+              {},
+            )
+            .then(
+              () => 200,
+              (error) => extractApiErrorSpec(error).httpStatus,
+            );
+          expect(status, door.procedurePath).toBe(403);
+        }
+        await call(
+          "revokeMine",
+          "me/adapter-bindings/" + bindingId + "/revoke",
+          {},
+          { bindingId },
+        );
+        const second = await bind();
+        if (typeof second.bindingId !== "string")
+          throw Error("binding missing");
+        await call(
+          "revokeBinding",
+          "adapter-bindings/" + second.bindingId + "/revoke",
+          {},
+          { bindingId: second.bindingId },
+        );
+        const tg = await provision(f, "telegram", runtime);
+        expect(
+          (
+            await call(
+              "createLinkCode",
+              "me/adapters/" + tg.adapterId + "/link-code",
+              {},
+              { adapterId: tg.adapterId },
+            )
+          ).code,
+        ).toBeString();
+        await call("set", "adapters", {
+          adapterId,
+          kind: "email",
+          expectedVersion: 1,
+          settings: { ...settings, status: "disabled" },
+        });
+        await call("set", "adapters", {
+          adapterId: tg.adapterId,
+          kind: "telegram",
+          expectedVersion: 1,
+          settings: {
+            displayName: "Team",
+            telegramBotUsername: "team_bot",
+            status: "disabled",
+          },
+        });
+      }
+    } finally {
+      await runtime.dispose();
+    }
+  }));
+
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+export async function receiver() {
+  const dir = mkdtempSync(join(tmpdir(), "nech-b20-tls-"));
+  const keyPath = join(dir, "key.pem");
+  const certPath = join(dir, "cert.pem");
+  let key: string;
+  let cert: string;
+  try {
+    const pem = Bun.spawnSync(
+      [
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:prime256v1",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=localhost",
+        "-addext",
+        "subjectAltName=DNS:localhost",
+        "-keyout",
+        keyPath,
+        "-out",
+        certPath,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    if (pem.exitCode !== 0) throw Error(pem.stderr.toString());
+    key = readFileSync(keyPath, "utf8");
+    cert = readFileSync(certPath, "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const bodies: string[] = [];
+  const requests: { path: string; key: string | undefined }[] = [];
+  const reply = { status: 200, body: JSON.stringify({ ok: true }) };
+  const server = createServer({ key, cert }, (req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      bodies.push(Buffer.concat(chunks).toString());
+      requests.push({
+        path: req.url ?? "",
+        key: req.headers["idempotency-key"]?.toString(),
+      });
+      res.writeHead(reply.status);
+      res.end(reply.body);
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw Error("no receiver port");
+  return {
+    cert,
+    bodies,
+    requests,
+    reply,
+    url: "https://localhost:" + addr.port,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+export async function limits(f: Fixture, kind: "email" | "telegram") {
+  const { app, runtime } = adapterApp(f);
+  try {
+    const path = "/adapters/" + kind + "/";
+    const send = (id: string, body: string) =>
+      app.request(path + id, { method: "POST", body });
+    const id = randomUUID();
+    expect((await send(id, "é".repeat(32769))).status).toBe(413);
+    const missing = await send(id, "é".repeat(32768));
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("cache-control")).toBe("no-store");
+    const unknown = await missing.text();
+    expect(unknown).toContain("ADAPTER_UNAVAILABLE");
+    for (let i = 2; i < 120; i++)
+      expect(await (await send(randomUUID(), "{}")).text()).toBe(unknown);
+    expect((await send(id, "{}")).status).toBe(429);
+  } finally {
+    await runtime.dispose();
+  }
+}

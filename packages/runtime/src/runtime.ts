@@ -1,3 +1,14 @@
+import { randomUUID } from "node:crypto";
+import {
+  adapterActor,
+  adapterOutcome,
+  createAdapterCode,
+  mayClaimAdapterEvent,
+  type AdapterFailure,
+} from "@nech/application";
+import { Forbidden, type AdapterEventClaim } from "@nech/domain";
+import { parseAdapterId, type JwtHumanPrincipal } from "@nech/auth";
+import * as store from "@nech/db";
 import {
   ApprovalStore,
   type ApprovalFailure,
@@ -225,6 +236,15 @@ import {
   cancelApprovalContract,
   decideApprovalContract,
   setPolicyContract,
+  listAdaptersContract,
+  setAdapterContract,
+  setAdapterCredentialContract,
+  listAdapterBindingsContract,
+  revokeAdapterBindingContract,
+  listMyAdapterBindingsContract,
+  bindMyEmailAdapterContract,
+  createMyAdapterLinkCodeContract,
+  revokeMyAdapterBindingContract,
   listPoliciesContract,
   getEffectivePolicyContract,
   listHeldWakesContract,
@@ -474,7 +494,12 @@ class PublicConnect extends Context.Service<
   PublicConnect,
   PublicConnectMethods
 >()("@nech/runtime/PublicConnect") {}
+class AdapterStore extends Context.Service<
+  AdapterStore,
+  { db?: RlsDb; cipher?: SecretCipher | undefined }
+>()("AdapterStore") {}
 export type ProcessRuntimeServices =
+  | AdapterStore
   | ApprovalStore
   | GovernanceStore
   | PublicConnect
@@ -793,6 +818,7 @@ export function createProcessLayer(
   },
   governanceStore: Layer.Layer<GovernanceStore> = unavailableGovernanceStore,
   approvalStore: Layer.Layer<ApprovalStore> = unavailableApprovalStore,
+  adapterStore: Layer.Layer<AdapterStore> = Layer.succeed(AdapterStore, {}),
 ): Layer.Layer<ProcessRuntimeServices> {
   const connectServices = Layer.provide(
     Layer.mergeAll(
@@ -855,6 +881,7 @@ export function createProcessLayer(
     connectServices,
     governanceStore,
     approvalStore,
+    adapterStore,
     Layer.succeed(PublicConnect, publicMethods),
     connectionServices,
     oauthServices,
@@ -903,6 +930,7 @@ export function createRlsProcessLayer(
     },
     makeGovernanceStoreLayer(rlsDb),
     makeApprovalStoreLayer(rlsDb),
+    Layer.succeed(AdapterStore, { db: rlsDb, cipher: options?.secretCipher }),
   );
 }
 
@@ -911,6 +939,7 @@ export interface RunInvocationOptions {
 }
 
 export interface RunPostMessageOptions extends RunInvocationOptions {
+  readonly adapterEvent?: AdapterEventClaim;
   readonly webhookEvent?: WebhookEventClaim | undefined;
 }
 
@@ -949,13 +978,52 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     typeof cancelApprovalContract,
     ApprovalFailure
   >;
-  readonly runDecideApproval: TenantOperation<
-    typeof decideApprovalContract,
-    ApprovalFailure
+  readonly runDecideApproval: (
+    principal: ParticipantPrincipal,
+    input: unknown,
+    options?: RunInvocationOptions & { adapterEvent?: AdapterEventClaim },
+  ) => ReturnType<
+    TenantOperation<typeof decideApprovalContract, ApprovalFailure>
   >;
   readonly runSetPolicy: TenantOperation<
     typeof setPolicyContract,
     GovernanceFailure
+  >;
+  readonly runListAdapters: TenantOperation<
+    typeof listAdaptersContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runSetAdapter: TenantOperation<
+    typeof setAdapterContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runSetAdapterCredential: TenantOperation<
+    typeof setAdapterCredentialContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runListAdapterBindings: TenantOperation<
+    typeof listAdapterBindingsContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runRevokeAdapterBinding: TenantOperation<
+    typeof revokeAdapterBindingContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runListMyAdapterBindings: TenantOperation<
+    typeof listMyAdapterBindingsContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runBindMyEmailAdapter: TenantOperation<
+    typeof bindMyEmailAdapterContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runCreateMyAdapterLinkCode: TenantOperation<
+    typeof createMyAdapterLinkCodeContract,
+    AdapterFailure | InvalidInput | Unauthenticated
+  >;
+  readonly runRevokeMyAdapterBinding: TenantOperation<
+    typeof revokeMyAdapterBindingContract,
+    AdapterFailure | InvalidInput | Unauthenticated
   >;
   readonly runListPolicies: TenantOperation<
     typeof listPoliciesContract,
@@ -1982,6 +2050,82 @@ export function createProcessRuntime(
         contract.name + " failed",
         options,
       );
+  function adapterOperation<I, O>(
+    contract: ContractBridge<I, O>,
+    admin: boolean,
+    prepare: (
+      input: I,
+    ) => (
+      tx: store.RlsTx,
+      actor: JwtHumanPrincipal,
+      cipher: SecretCipher | undefined,
+    ) => Promise<object>,
+  ) {
+    return operation(contract, (input) =>
+      Effect.gen(function* () {
+        const actor = yield* adapterActor();
+        const { db, cipher } = yield* AdapterStore;
+        if (db === undefined)
+          return yield* Effect.fail(
+            new StorageUnavailable({ reason: "adapter storage unavailable" }),
+          );
+        const result = yield* Effect.tryPromise({
+          try: () =>
+            store.withRlsTransaction<O, AdapterFailure>(
+              db,
+              actor,
+              async (tx) => {
+                if (admin) {
+                  const check = await store.isWorkspaceAdminInTx(tx);
+                  if (check.ok === false) throw Error("Admin lookup failed");
+                  if (check.value === false)
+                    return {
+                      ok: false,
+                      error: new Forbidden({
+                        reason: "workspace administrator required",
+                      }),
+                    };
+                }
+                const data = await prepare(input)(tx, actor, cipher);
+                if ("outcome" in data && typeof data.outcome === "string") {
+                  const error = adapterOutcome(data.outcome);
+                  if (error) return { ok: false, error };
+                }
+                const output =
+                  "outcome" in data && Object.keys(data).length > 1
+                    ? Object.fromEntries(
+                        Object.entries(data).filter(
+                          ([key]) => key !== "outcome",
+                        ),
+                      )
+                    : data;
+                const parsed =
+                  await contract.outputStandardSchema["~standard"].validate(
+                    output,
+                  );
+                if (parsed.issues)
+                  return {
+                    ok: false,
+                    error: new StorageUnavailable({
+                      reason: "invalid adapter receipt",
+                    }),
+                  };
+                return { ok: true, value: parsed.value };
+              },
+            ),
+          catch: () =>
+            new StorageUnavailable({ reason: "adapter storage failure" }),
+        });
+        if (result.ok === false)
+          return yield* Effect.fail(
+            result.error._tag === "StorageUnavailable"
+              ? new StorageUnavailable({ reason: "adapter storage failure" })
+              : result.error,
+          );
+        return result.value;
+      }),
+    );
+  }
   const notifyApproval = <T>(
     workspaceId: WorkspaceId,
     { outboxId, response }: ApprovalMessage<T>,
@@ -2016,7 +2160,15 @@ export function createProcessRuntime(
       runTenant(
         principal,
         decideApprovalContract.decodeInput(input).pipe(
-          Effect.flatMap(decideApproval),
+          Effect.flatMap((input) =>
+            mayClaimAdapterEvent(principal, options?.adapterEvent)
+              ? decideApproval(
+                  options?.adapterEvent
+                    ? { ...input, adapterEvent: options.adapterEvent }
+                    : input,
+                )
+              : Effect.fail(new Forbidden({ reason: "invalid adapter claim" })),
+          ),
           Effect.flatMap((message) =>
             notifyApproval(principal.workspaceId, message),
           ),
@@ -2026,6 +2178,82 @@ export function createProcessRuntime(
         options,
       ),
     runSetPolicy: operation(setPolicyContract, setPolicy),
+    runListAdapters: adapterOperation(
+      listAdaptersContract,
+      true,
+      () => async (tx) => ({ adapters: await store.listAdapters(tx) }),
+    ),
+    runSetAdapter: adapterOperation(
+      setAdapterContract,
+      true,
+      (input) => async (tx) => store.setAdapter(tx, input),
+    ),
+    runSetAdapterCredential: adapterOperation(
+      setAdapterCredentialContract,
+      true,
+      (input) => async (tx, actor, cipher) => {
+        const id = parseAdapterId(input.adapterId);
+        if (id.ok === false || cipher === undefined)
+          throw Error("Adapter cipher unavailable");
+        const secretId = randomUUID();
+        const sealed = cipher.sealAdapter(Buffer.from(input.secret), {
+          workspaceId: actor.workspaceId,
+          adapterId: id.value,
+          purpose: input.purpose,
+          secretId,
+        });
+        if (sealed.ok === false) throw Error("Adapter seal failed");
+        return store.setAdapterCredential(
+          tx,
+          id.value,
+          input.purpose,
+          secretId,
+          sealed.value,
+        );
+      },
+    ),
+    runListAdapterBindings: adapterOperation(
+      listAdapterBindingsContract,
+      true,
+      (input) => async (tx) => ({
+        bindings: await store.listAdapterBindings(tx, input.adapterId),
+      }),
+    ),
+    runRevokeAdapterBinding: adapterOperation(
+      revokeAdapterBindingContract,
+      true,
+      (input) => async (tx) => store.revokeAdapterBinding(tx, input.bindingId),
+    ),
+    runListMyAdapterBindings: adapterOperation(
+      listMyAdapterBindingsContract,
+      false,
+      () => async (tx, actor) => ({
+        bindings: await store.listMyAdapterBindings(tx, actor.participantId),
+      }),
+    ),
+    runBindMyEmailAdapter: adapterOperation(
+      bindMyEmailAdapterContract,
+      false,
+      (input) => async (tx) =>
+        store.bindMyEmailAdapter(tx, input.adapterId, input.email),
+    ),
+    runCreateMyAdapterLinkCode: adapterOperation(
+      createMyAdapterLinkCodeContract,
+      false,
+      (input) => async (tx) => {
+        const { code, hash } = createAdapterCode();
+        return {
+          ...(await store.createMyAdapterLinkCode(tx, input.adapterId, hash)),
+          code,
+        };
+      },
+    ),
+    runRevokeMyAdapterBinding: adapterOperation(
+      revokeMyAdapterBindingContract,
+      false,
+      (input) => async (tx, actor) =>
+        store.revokeMyAdapterBinding(tx, input.bindingId, actor.participantId),
+    ),
     runListPolicies: operation(listPoliciesContract, listPolicies),
     runGetEffectivePolicy: operation(
       getEffectivePolicyContract,
@@ -2186,8 +2414,17 @@ export function createProcessRuntime(
       const webhookEvent = options?.webhookEvent;
       const program = decodeSend(rawInput).pipe(
         Effect.flatMap((command) => {
-          const sendCommand: SendMessage =
-            webhookEvent === undefined ? command : { ...command, webhookEvent };
+          if (mayClaimAdapterEvent(principal, options?.adapterEvent) === false)
+            return Effect.fail(
+              new Forbidden({ reason: "invalid adapter claim" }),
+            );
+          const sendCommand: SendMessage = {
+            ...command,
+            webhookEvent,
+            ...(options?.adapterEvent
+              ? { adapterEvent: options.adapterEvent }
+              : {}),
+          };
           return Effect.gen(function* () {
             const messaging = yield* MessagingService;
             return yield* messaging.send(sendCommand);

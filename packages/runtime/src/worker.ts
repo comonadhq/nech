@@ -91,6 +91,7 @@ import {
   createPgRequestSweepLookupStore,
   createRlsDb,
   expandOutbox,
+  expandAdapterOutbox,
   expireKnowledgeRequest,
   expireRequest,
   listDueArtefactWorkForWorker,
@@ -233,6 +234,12 @@ export function decodeDeliveryJob(
   );
 }
 
+let enqueueAdapter: WorkerUnitOfWorkService["enqueueAdapterDelivery"];
+export function registerAdapterQueue(
+  enqueue: NonNullable<WorkerUnitOfWorkService["enqueueAdapterDelivery"]>,
+) {
+  enqueueAdapter = enqueue;
+}
 export function makeWorkerUnitOfWorkService(
   workerDb: RlsDb,
   loadPayload = loadDeliveryPayloadInTx,
@@ -256,6 +263,17 @@ export function makeWorkerUnitOfWorkService(
         ),
       ),
 
+    ...(enqueueAdapter ? { enqueueAdapterDelivery: enqueueAdapter } : {}),
+    expandAdapterOutbox: (principal) =>
+      Effect.tryPromise({
+        try: async () => {
+          const result = await expandAdapterOutbox(workerDb, principal);
+          if (result.ok === false) throw Error("adapter expansion failed");
+          return result.value;
+        },
+        catch: () =>
+          new StorageUnavailable({ reason: "adapter expansion failed" }),
+      }),
     expandOutbox: (principal) => {
       if (!isVerifiedPrincipal(principal)) {
         return Effect.fail(

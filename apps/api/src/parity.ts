@@ -7879,6 +7879,75 @@ export async function runDoorParitySuite(
       .join(" | "),
   });
 
+  for (const door of listProjectedDoors(createAppRouter()).filter((item) =>
+    item.procedurePath.startsWith("adapters."),
+  )) {
+    const { path, method } = door.meta.rest;
+    const id = randomUUID();
+    const name = door.procedurePath;
+    const params = path.includes("{bindingId}")
+      ? { bindingId: id }
+      : path.includes("{adapterId}")
+        ? { adapterId: id }
+        : {};
+    const body =
+      name === "adapters.set"
+        ? {
+            adapterId: id,
+            kind: "telegram",
+            expectedVersion: 1,
+            settings: {
+              displayName: "Parity",
+              telegramBotUsername: "parity_bot",
+            },
+          }
+        : name === "adapters.bindEmail"
+          ? { email: "test@example.org" }
+          : name === "adapters.setCredential"
+            ? { purpose: "telegram_bot_token", secret: randomUUID() }
+            : {};
+    const input = { ...params, ...body };
+    const rest = await callGenericRestDoor(
+      app,
+      method,
+      path.replace(/\{\w+\}/, id),
+      humanHeaders,
+      body,
+    );
+    const trpc = await callGenericTrpcDoor(
+      app,
+      method === "GET" ? "query" : "mutation",
+      name,
+      humanHeaders,
+      input,
+    );
+    const mcp = await callGenericMcpDoor(
+      app,
+      name.replace(".", "_"),
+      humanHeaders,
+      input,
+    );
+    rawTexts.push(rest.rawText, trpc.rawText, mcp.rawText);
+    const entry = openApiPaths?.[path];
+    const op = isRecord(entry) ? entry[method.toLowerCase()] : undefined;
+    const matched =
+      isRecord(op) &&
+      op.operationId === name &&
+      !mcp.ok &&
+      mcp.message === "unknown tool" &&
+      (rest.ok && trpc.ok
+        ? sameJsonValue(rest.body, trpc.body)
+        : !rest.ok &&
+          !trpc.ok &&
+          rest.code === trpc.code &&
+          rest.code === "ADAPTER_UNAVAILABLE");
+    cases.push({
+      name: "b20-" + name,
+      matched,
+      outcomes: { rest, trpc, mcp },
+      detail: matched ? "Adapter access agrees" : "Adapter projections differ",
+    });
+  }
   const openApiHasB17Paths = hasConnectPaths(openApiPaths);
   cases.push(...(await approvalParity(app, fixture, rawTexts)));
   cases.push(...(await connectParity(app, fixture, rawTexts, allSentinels)));

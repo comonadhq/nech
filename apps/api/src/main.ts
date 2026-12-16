@@ -1,3 +1,6 @@
+import { mountA2aRoutes } from "./a2a";
+import { mountAdapterRoutes, type AdapterRouteDeps } from "./adapters";
+import { createPgAdapterLookupStore } from "@nech/db";
 import {
   createSecretCipher,
   parseSecretKeyRing,
@@ -122,7 +125,7 @@ export interface WorkspaceCreateRateLimitConfig {
   readonly windowMs: number;
 }
 
-export interface ApiAppDeps {
+export interface ApiAppDeps extends AdapterRouteDeps {
   readonly runtime: NechProcessRuntime;
   readonly lookupStore: CredentialLookupStore;
   readonly jwtVerifier: HumanJwtVerifier;
@@ -305,6 +308,46 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       .map((door) => door.procedurePath),
   );
   const openApiDoc = buildOpenApiDocument(doors);
+  for (const door of doors) {
+    const { path, method } = door.meta.rest;
+    const name = /\{(\w+)\}/.exec(path)?.[1];
+    const op = openApiDoc.paths[path]?.[method.toLowerCase()];
+    if (!name || !isRecord(op)) continue;
+    const params = Array.isArray(op.parameters)
+      ? op.parameters.filter((p) => !isRecord(p) || p.name !== name)
+      : [];
+    Object.assign(op, {
+      parameters: [
+        ...params,
+        {
+          name,
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+      ],
+    });
+    if (isRecord(op.requestBody) && isRecord(op.requestBody.content)) {
+      const media = op.requestBody.content["application/json"];
+      if (
+        isRecord(media) &&
+        isRecord(media.schema) &&
+        isRecord(media.schema.properties)
+      ) {
+        const properties = { ...media.schema.properties };
+        delete properties[name];
+        Object.assign(media, {
+          schema: {
+            ...media.schema,
+            properties,
+            required: Array.isArray(media.schema.required)
+              ? media.schema.required.filter((k) => k !== name)
+              : [],
+          },
+        });
+      }
+    }
+  }
   const workspaceLimiter = createSlidingWindowLimiter(
     deps.workspaceCreateRateLimit ?? DEFAULT_WORKSPACE_CREATE_RATE_LIMIT,
   );
@@ -349,6 +392,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     registerRateLimit: deps.oauthRegisterRateLimit,
   });
 
+  mountA2aRoutes(app, { ...deps, publicApiOrigin });
+  mountAdapterRoutes(app, deps);
   mountConnectRoutes(app, { ...deps, publicApiOrigin });
   mountArtefactRoutes(app, deps);
 
@@ -743,7 +788,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   });
 
   for (const door of doors) {
-    app.on(door.meta.rest.method, door.meta.rest.path, async (c) => {
+    const route = door.meta.rest.path.replace(/\{(\w+)\}/g, ":$1");
+    app.on(door.meta.rest.method, route, async (c) => {
       c.header("Cache-Control", "no-store");
       if ("secretResponse" in door.meta && door.meta.secretResponse === true) {
         c.header("Referrer-Policy", "no-referrer");
@@ -821,6 +867,21 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       }
 
       try {
+        if (route !== door.meta.rest.path && isRecord(rawBody)) {
+          for (const [key, value] of Object.entries(c.req.param())) {
+            if (key in rawBody && rawBody[key] !== value)
+              return c.json(
+                {
+                  error: {
+                    code: "INVALID_INPUT",
+                    message: "path identifier mismatch",
+                  },
+                },
+                400,
+              );
+            Object.assign(rawBody, { [key]: value });
+          }
+        }
         const result = await door.invoke(ctx, rawBody);
         return c.json(result, door.meta.rest.status);
       } catch (error) {
@@ -1143,6 +1204,9 @@ export function createApiServerFromEnv(env: ApiServerEnv): ApiServerHandle {
     now: () => new Date(),
   });
   const app = createApiApp({
+    adapterDb: rlsDb,
+    adapterLookupStore: createPgAdapterLookupStore(rlsDb),
+    secretCipher,
     router,
     mcpSessions,
     runtime,

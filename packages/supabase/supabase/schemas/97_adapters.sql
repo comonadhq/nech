@@ -835,10 +835,12 @@ exception
   when unique_violation then outcome := 'conflict'; link_code_id := null; expires_at := null; return next;
 end $$;
 
+drop function if exists private.lookup_adapter_intake(uuid, text);
+
 create or replace function private.lookup_adapter_intake(p_adapter_id uuid, p_kind text)
-returns table (workspace_id uuid, status text, purpose text, secret_id uuid, key_id text, iv bytea, ciphertext bytea, auth_tag bytea)
+returns table (workspace_id uuid, status text, email_reply_domain text, purpose text, secret_id uuid, key_id text, iv bytea, ciphertext bytea, auth_tag bytea)
 language sql volatile security definer set search_path = '' as $$
-  select a.workspace_id, a.status, c.purpose, c.id, c.key_id, c.iv, c.ciphertext, c.auth_tag
+  select a.workspace_id, a.status, a.email_reply_domain, c.purpose, c.id, c.key_id, c.iv, c.ciphertext, c.auth_tag
     from public.adapters a
     join private.adapter_credentials c on c.workspace_id = a.workspace_id and c.adapter_id = a.id and c.revoked_at is null
    where a.id = p_adapter_id and a.kind = p_kind and a.status = 'active'
@@ -1053,17 +1055,23 @@ language sql volatile security definer set search_path = '' as $$
   select d.workspace_id, d.id from public.adapter_deliveries d where d.workspace_id = p_workspace_id and d.id = p_adapter_delivery_id
 $$;
 
+drop function if exists private.claim_adapter_delivery_in_tx(uuid);
+
 create or replace function private.claim_adapter_delivery_in_tx(p_id uuid)
 returns table (outcome text, lease_token bigint, attempt integer, dead_letter_reason text, adapter_id uuid, adapter_kind text,
   purpose text, email_address text, telegram_chat_id bigint, conversation_id uuid, conversation_kind text, channel_name text,
   message_id uuid, thread_root_message_id uuid, sender_display_name text, message_text text, approval_id uuid,
-  approval_action text, approval_reason text, approval_expires_at timestamptz, expires_at timestamptz)
+  approval_action text, approval_reason text, approval_expires_at timestamptz, expires_at timestamptz,
+  email_from text, email_reply_domain text, envelopes_json jsonb)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   w uuid := private.current_workspace_id();
   d public.adapter_deliveries%rowtype;
   b public.adapter_bindings%rowtype;
   v_kind text;
+  v_email_from text;
+  v_email_reply_domain text;
+  v_envelopes_json jsonb := '[]'::jsonb;
   v_now timestamptz;
   v_terminal text;
   v_token bigint;
@@ -1079,7 +1087,8 @@ begin
     end if;
     outcome := 'not_found'; return next; return;
   end if;
-  select a.kind into v_kind from public.adapters a where a.workspace_id = w and a.id = d.adapter_id and a.status = 'active' for share;
+  select a.kind, a.email_from, a.email_reply_domain into v_kind, v_email_from, v_email_reply_domain
+    from public.adapters a where a.workspace_id = w and a.id = d.adapter_id and a.status = 'active' for share;
   select * into b from public.adapter_bindings ab where ab.workspace_id = w and ab.id = d.binding_id
     and ab.status = 'active' and ab.revoked_at is null for share;
   v_now := clock_timestamp();
@@ -1118,13 +1127,34 @@ begin
   update public.adapter_deliveries ad set status = 'leased', lease_token = v_token, attempt = d.attempt + 1,
     lease_expires_at = v_now + interval '90 seconds', updated_at = v_now
     where ad.workspace_id = w and ad.id = d.id;
+  select coalesce(
+    pg_catalog.jsonb_agg(
+      pg_catalog.jsonb_build_object(
+        'secretId', c.id,
+        'purpose', c.purpose,
+        'keyId', c.key_id,
+        'iv', pg_catalog.encode(c.iv, 'base64'),
+        'ciphertext', pg_catalog.encode(c.ciphertext, 'base64'),
+        'authTag', pg_catalog.encode(c.auth_tag, 'base64')
+      )
+      order by c.purpose asc
+    ),
+    '[]'::jsonb
+  )
+    into v_envelopes_json
+    from private.adapter_credentials c
+   where c.workspace_id = w
+     and c.adapter_id = d.adapter_id
+     and c.revoked_at is null
+     and c.purpose in ('resend_api_key', 'telegram_bot_token', 'reply_token_key');
   return query
     select 'claimed'::text, v_token, d.attempt + 1, null::text, d.adapter_id, v_kind, d.purpose, b.email_address,
       b.telegram_chat_id, d.conversation_id, c.kind, ch.name, d.message_id, coalesce(m.thread_root_message_id, m.id),
       sp.display_name,
       (select string_agg(e->>'text', E'\n' order by o) from jsonb_array_elements(m.blocks) with ordinality as x(e, o)
         where e->>'type' = 'text'),
-      d.approval_id, ap.action, ap.reason, ap.expires_at, d.expires_at
+      d.approval_id, ap.action, ap.reason, ap.expires_at, d.expires_at,
+      v_email_from, v_email_reply_domain, v_envelopes_json
       from public.messages m
       join public.conversations c on c.workspace_id = m.workspace_id and c.id = m.conversation_id
       left join public.channels ch on ch.workspace_id = c.workspace_id and ch.conversation_id = c.id

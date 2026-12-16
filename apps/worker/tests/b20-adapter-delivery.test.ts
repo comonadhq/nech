@@ -1,0 +1,243 @@
+import { test, expect } from "bun:test";
+import { createHash } from "node:crypto";
+import { authorizeWorkerOutbox, parseOutboxId } from "@nech/auth";
+import {
+  consumeAdapterLinkCode,
+  createPgCredentialLookupStore,
+  expandAdapterOutbox,
+} from "@nech/db";
+import {
+  buildResendEmailBody,
+  buildSendMessageBody,
+  replyTokenMac,
+  callbackMac,
+  buildReplyAddress,
+  buildCallbackData,
+} from "@nech/protocols";
+import { createWorkerDb, createAdapterDeliveryRuntime } from "@nech/runtime";
+import {
+  fixture,
+  must,
+  type Fixture,
+} from "../../../packages/db/tests/b17-schema-counts.test";
+import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
+import {
+  adapterApp,
+  provision,
+  receiver,
+} from "../../api/tests/b20-adapter-doors.test";
+async function setup(f: Fixture, kind: "email" | "telegram") {
+  const { runtime, secretCipher } = adapterApp(f);
+  try {
+    const { adapterId } = await provision(f, kind, runtime);
+    if (kind === "email")
+      must(
+        await runtime.runBindMyEmailAdapter(f.human, {
+          adapterId,
+          email: "ada@example.org",
+        }),
+      );
+    else {
+      const { code } = must(
+        await runtime.runCreateMyAdapterLinkCode(f.human, { adapterId }),
+      );
+      expect(
+        (
+          await consumeAdapterLinkCode(
+            f.db,
+            adapterId,
+            createHash("sha256").update(code).digest("hex"),
+            33,
+            33,
+            "1",
+          )
+        ).outcome,
+      ).toBe("ok");
+    }
+    const { principal } = await f.joinContact();
+    await f.enableAllMessages();
+    const db = createWorkerDb(WORKER_RUNTIME_URL, 2);
+    const post = async () => {
+      const message = await f.post((await f.post()).id, f.conv, [], principal);
+      const actor = must(
+        await authorizeWorkerOutbox(
+          createPgCredentialLookupStore(db),
+          f.ws,
+          must(parseOutboxId(message.outbox)),
+        ),
+      );
+      const expand = async () => must(await expandAdapterOutbox(db, actor));
+      return { expand, outbox: message.outbox };
+    };
+    return { post, db, secretCipher, adapterId };
+  } finally {
+    await runtime.dispose();
+  }
+}
+test("[control:b20-adapter-fanout] expansion respects pause, quiet windows and a second expansion", () =>
+  fixture(async (f) => {
+    const { db, post } = await setup(f, "email");
+    try {
+      await f.admin`update public.policies set paused=true where workspace_id=${f.ws}`;
+      expect(await (await post()).expand()).toEqual([]);
+      const minute = Math.floor(Date.now() / 60000) % 1440;
+      const end = (minute + 30) % 1440;
+      await f.admin`update public.policies set paused=false,quiet_start_minute=${(minute + 1430) % 1440},quiet_end_minute=${end} where workspace_id=${f.ws}`;
+      const job = await post();
+      const ids = await job.expand();
+      expect(ids).toHaveLength(1);
+      expect(await job.expand()).toEqual([]);
+      expect(
+        (
+          await f.admin`select (extract(epoch from next_attempt_at)::bigint/60)%1440 as minute from public.adapter_deliveries where workspace_id=${f.ws}`
+        )[0]?.minute,
+      ).toBe(String(end));
+      await f.worker(job.outbox, async (tx) => {
+        await tx`select * from private.expand_outbox_in_tx(${job.outbox})`;
+      });
+      expect(await job.expand()).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  }));
+test("[control:b20-adapter-lease] retries, expired leases, stale completion and terminal outcomes use provider receipts", async () => {
+  for (const kind of ["email", "telegram"] as const)
+    await fixture(async (f) => {
+      const { db, post, secretCipher } = await setup(f, kind);
+      const provider = await receiver();
+      const queue: string[] = [];
+      const options: Parameters<typeof createAdapterDeliveryRuntime>[1] = {
+        cipher: secretCipher,
+        ca: provider.cert,
+        resendOriginOverride: provider.url,
+        telegramOriginOverride: provider.url,
+        buildResendEmailBody,
+        buildSendMessageBody,
+        replyTokenMac,
+        callbackMac,
+        buildReplyAddress,
+        buildCallbackData,
+        enqueue: async (job) => {
+          queue.push(job.adapterDeliveryId);
+        },
+      };
+      const worker = createAdapterDeliveryRuntime(db, options);
+      try {
+        const makeJob = async () => {
+          const [adapterDeliveryId] = await (await post()).expand();
+          if (!adapterDeliveryId) throw Error("No adapter delivery");
+          return { workspaceId: f.ws, adapterDeliveryId };
+        };
+        const job = await makeJob();
+        const id = job.adapterDeliveryId;
+        if (kind === "email") {
+          const missingJob = await makeJob();
+          await f.admin`update private.adapter_credentials set revoked_at=now() where workspace_id=${f.ws} and purpose='resend_api_key'`;
+          expect(await worker.runAdapterDelivery(missingJob)).toEqual({
+            outcome: "completed",
+            status: "dead_letter",
+          });
+          expect(
+            (
+              await f.admin`select dead_letter_reason from public.adapter_deliveries where id=${missingJob.adapterDeliveryId}`
+            )[0]?.dead_letter_reason,
+          ).toBe("MISSING_SECRET");
+          await f.admin`update private.adapter_credentials set revoked_at=null where workspace_id=${f.ws} and purpose='resend_api_key'`;
+          const unreadableJob = await makeJob();
+          const wrongCipher = createAdapterDeliveryRuntime(db, {
+            ...options,
+            cipher: {
+              ...secretCipher,
+              openAdapter: () => ({
+                ok: false,
+                error: {
+                  _tag: "SecretOpenFailed",
+                  keyId: "k1",
+                  reason: "bad key",
+                },
+              }),
+            },
+          });
+          expect(await wrongCipher.runAdapterDelivery(unreadableJob)).toEqual({
+            outcome: "completed",
+            status: "dead_letter",
+          });
+          expect(
+            (
+              await f.admin`select dead_letter_reason from public.adapter_deliveries where id=${unreadableJob.adapterDeliveryId}`
+            )[0]?.dead_letter_reason,
+          ).toBe("SECRET_UNREADABLE");
+          expect(provider.requests).toHaveLength(0);
+        }
+        if (kind === "email") {
+          provider.reply.status = 409;
+          provider.reply.body = JSON.stringify({
+            name: "concurrent_idempotent_requests",
+          });
+          expect(await worker.runAdapterDelivery(job)).toEqual({
+            outcome: "completed",
+            status: "pending",
+          });
+          expect(
+            (
+              await f.admin`select next_attempt_at-updated_at=interval '15 seconds' delayed from public.adapter_deliveries where id=${id}`
+            )[0]?.delayed,
+          ).toBe(true);
+          await f.admin`update public.adapter_deliveries set next_attempt_at=now() where id=${id}`;
+          await worker.sweepAdapterDeliveries();
+          expect(queue).toContain(id);
+          queue.length = 0;
+          await f.admin`update public.adapter_deliveries set status='leased',lease_expires_at=now()-interval '1 second',lease_token=2,attempt=2 where id=${id}`;
+          await worker.sweepAdapterDeliveries();
+          expect(queue).toContain(id);
+        }
+        provider.reply.status = 200;
+        provider.reply.body = JSON.stringify(
+          kind === "email"
+            ? { id: "receipt" }
+            : { ok: true, result: { message_id: 43 } },
+        );
+        expect(await worker.runAdapterDelivery(job)).toEqual({
+          outcome: "completed",
+          status: "sent",
+        });
+        expect(provider.requests.at(-1)?.key).toBe("adapter-delivery/" + id);
+        expect(
+          (
+            await f.admin`select provider_message_id,provider_chat_id from public.adapter_deliveries where id=${id}`
+          )[0],
+        ).toEqual({
+          provider_message_id: kind === "email" ? "receipt" : "43",
+          provider_chat_id: kind === "email" ? null : "33",
+        });
+        if (kind === "email") {
+          const stale = await f.workerDb.begin(async (tx) => {
+            await tx`select set_config('nech.workspace_id',${f.ws},true),set_config('nech.principal_kind','worker',true),set_config('nech.adapter_delivery_id',${id},true)`;
+            await tx`set local role nech_worker`;
+            return (
+              await tx`select outcome from private.complete_adapter_delivery_in_tx(${id},2,'sent',null,200,null,now(),'stale',null)`
+            )[0]?.outcome;
+          });
+          expect(stale).toBe("stale_lease");
+          for (const code of [400, 503]) {
+            const next = await makeJob();
+            if (code === 503)
+              await f.admin`update public.adapter_deliveries set attempt=7,lease_token=7 where id=${next.adapterDeliveryId}`;
+            provider.reply.status = code;
+            expect(await worker.runAdapterDelivery(next)).toEqual({
+              outcome: "completed",
+              status: "dead_letter",
+            });
+            expect(
+              (
+                await f.admin`select dead_letter_reason from public.adapter_deliveries where id=${next.adapterDeliveryId}`
+              )[0]?.dead_letter_reason,
+            ).toBe(code === 400 ? "HTTP_4XX" : "MAX_ATTEMPTS");
+          }
+        }
+      } finally {
+        await provider.close();
+        await db.close();
+      }
+    });
+});

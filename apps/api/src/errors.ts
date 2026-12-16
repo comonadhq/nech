@@ -108,6 +108,7 @@ function contactRateLimit(ms: number): ApiErrorSpec {
 }
 export function mapDomainFailureToApiError(
   error:
+    | { readonly _tag: "AdapterUnavailable" }
     | ApprovalFailure
     | QuotaExceeded
     | PostMessageFailure
@@ -313,6 +314,13 @@ export function mapDomainFailureToApiError(
         message: error.reason,
         httpStatus: 409,
         trpcCode: "CONFLICT",
+      };
+    case "AdapterUnavailable":
+      return {
+        code: "ADAPTER_UNAVAILABLE",
+        message: "adapter unavailable",
+        httpStatus: 404,
+        trpcCode: "NOT_FOUND",
       };
     case "ApprovalUnavailable":
       return {
