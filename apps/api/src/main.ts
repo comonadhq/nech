@@ -77,7 +77,7 @@ import {
   resolvePublicConnectOrigin,
   type OAuthRegisterRateLimitConfig,
 } from "./oauth";
-import { buildOpenApiDocument } from "./openapi";
+import { buildOpenApiDocument, withPathParameters } from "./openapi";
 import {
   createRealtimeBroker,
   DEFAULT_REALTIME_ALLOWED_ORIGINS,
@@ -307,47 +307,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       )
       .map((door) => door.procedurePath),
   );
-  const openApiDoc = buildOpenApiDocument(doors);
-  for (const door of doors) {
-    const { path, method } = door.meta.rest;
-    const name = /\{(\w+)\}/.exec(path)?.[1];
-    const op = openApiDoc.paths[path]?.[method.toLowerCase()];
-    if (!name || !isRecord(op)) continue;
-    const params = Array.isArray(op.parameters)
-      ? op.parameters.filter((p) => !isRecord(p) || p.name !== name)
-      : [];
-    Object.assign(op, {
-      parameters: [
-        ...params,
-        {
-          name,
-          in: "path",
-          required: true,
-          schema: { type: "string", format: "uuid" },
-        },
-      ],
-    });
-    if (isRecord(op.requestBody) && isRecord(op.requestBody.content)) {
-      const media = op.requestBody.content["application/json"];
-      if (
-        isRecord(media) &&
-        isRecord(media.schema) &&
-        isRecord(media.schema.properties)
-      ) {
-        const properties = { ...media.schema.properties };
-        delete properties[name];
-        Object.assign(media, {
-          schema: {
-            ...media.schema,
-            properties,
-            required: Array.isArray(media.schema.required)
-              ? media.schema.required.filter((k) => k !== name)
-              : [],
-          },
-        });
-      }
-    }
-  }
+  const openApiDoc = withPathParameters(buildOpenApiDocument(doors), doors);
   const workspaceLimiter = createSlidingWindowLimiter(
     deps.workspaceCreateRateLimit ?? DEFAULT_WORKSPACE_CREATE_RATE_LIMIT,
   );

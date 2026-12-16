@@ -301,9 +301,13 @@ export interface ListAdapterBindingsResponseDto {
   readonly bindings: readonly ({
     readonly adapterId: string;
     readonly bindingId: string;
+    readonly emailAddress: string | null;
     readonly kind: string;
     readonly participantId: string;
+    readonly revokedAt: string | null;
     readonly status: string;
+    readonly telegramUserId: number | null;
+    readonly verifiedAt: string;
   })[];
 }
 
@@ -315,15 +319,31 @@ export interface RevokeAdapterBindingResponseDto {
   readonly outcome: string;
 }
 
+export type ListAvailableAdaptersInputDto = unknown;
+
+export interface ListAvailableAdaptersResponseDto {
+  readonly adapters: readonly ({
+    readonly adapterId: string;
+    readonly displayName: string;
+    readonly emailReplyDomain: string | null;
+    readonly kind: "email" | "telegram";
+    readonly telegramBotUsername: string | null;
+  })[];
+}
+
 export type ListMyAdapterBindingsInputDto = unknown;
 
 export interface ListMyAdapterBindingsResponseDto {
   readonly bindings: readonly ({
     readonly adapterId: string;
     readonly bindingId: string;
+    readonly emailAddress: string | null;
     readonly kind: string;
     readonly participantId: string;
+    readonly revokedAt: string | null;
     readonly status: string;
+    readonly telegramUserId: number | null;
+    readonly verifiedAt: string;
   })[];
 }
 

@@ -20,6 +20,7 @@ import {
   setAdapterCredentialContract,
   listAdapterBindingsContract,
   revokeAdapterBindingContract,
+  listAvailableAdaptersContract,
   listMyAdapterBindingsContract,
   bindMyEmailAdapterContract,
   createMyAdapterLinkCodeContract,
@@ -1947,6 +1948,25 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runRevokeAdapterBinding(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      listAvailable: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/me/adapters", status: 200 },
+          description: "ListAvailableAdapters",
+          contract: {
+            inputJsonSchema: listAvailableAdaptersContract.inputJsonSchema,
+            outputJsonSchema: listAvailableAdaptersContract.outputJsonSchema,
+          },
+        })
+        .input(listAvailableAdaptersContract.inputStandardSchema)
+        .output(listAvailableAdaptersContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListAvailableAdapters(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

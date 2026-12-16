@@ -1071,13 +1071,34 @@ const adapterSummary = Schema.Struct({
   emailReplyDomain: Schema.NullOr(Schema.String),
   telegramBotUsername: Schema.NullOr(Schema.String),
 });
+const availableAdapter = Schema.Struct({
+  adapterId: UuidStringSchema,
+  kind: Schema.Literals(["email", "telegram"]),
+  displayName: Schema.String,
+  emailReplyDomain: Schema.NullOr(Schema.String),
+  telegramBotUsername: Schema.NullOr(Schema.String),
+});
+export const listAvailableAdaptersContract = createContractBridge(
+  "adapters.listAvailable",
+  Schema.Struct({}),
+  Schema.Struct({ adapters: Schema.Array(availableAdapter) }),
+  {
+    input: "ListAvailableAdaptersInput",
+    output: "ListAvailableAdaptersResponse",
+  },
+);
 const bindingSummary = Schema.Struct({
   bindingId: UuidStringSchema,
   adapterId: UuidStringSchema,
   participantId: UuidStringSchema,
   kind: Schema.String,
   status: Schema.String,
+  emailAddress: Schema.NullOr(Schema.String),
+  telegramUserId: Schema.NullOr(Schema.Int),
+  verifiedAt: IsoUtcTimestampSchema,
+  revokedAt: Schema.NullOr(IsoUtcTimestampSchema),
 });
+
 export const listAdaptersContract = createContractBridge(
   "adapters.list",
   Schema.Struct({}),
@@ -1224,6 +1245,7 @@ const namedContracts = [
   ["SetAdapterCredential", setAdapterCredentialContract],
   ["ListAdapterBindings", listAdapterBindingsContract],
   ["RevokeAdapterBinding", revokeAdapterBindingContract],
+  ["ListAvailableAdapters", listAvailableAdaptersContract],
   ["ListMyAdapterBindings", listMyAdapterBindingsContract],
   ["BindMyEmailAdapter", bindMyEmailAdapterContract],
   ["CreateMyAdapterLinkCode", createMyAdapterLinkCodeContract],
