@@ -63,7 +63,7 @@ export function mountA2aRoutes(
     let id: JsonRpcId = null;
     function fail(
       key: keyof typeof A2A_ERRORS,
-      status: 200 | 400 | 401 | 413 | 429 = 200,
+      status: 200 | 400 | 401 | 413 | 429 | 503 = 200,
     ) {
       return c.json(
         { jsonrpc: "2.0", id, error: { code: A2A_ERRORS[key], message: key } },
@@ -79,10 +79,7 @@ export function mountA2aRoutes(
         error._tag === "OutputEncodingFailure"
       )
         return fail("internal");
-      if (
-        error._tag === "PolicyBudgetExceeded" ||
-        error._tag === "ContactRateLimited"
-      )
+      if (error._tag === "PolicyBudgetExceeded" || error._tag === "RateLimited")
         return fail("unsupported");
       return fail(fallback);
     }
@@ -96,7 +93,18 @@ export function mountA2aRoutes(
       return fail("invalidRequest", 429);
     }
     const auth = await authenticateHttpRequest(c.req.raw.headers, deps);
-    if (!auth.ok || !allowsA2a(auth.value)) return fail("invalidRequest", 401);
+    if (auth.ok === false) {
+      if (auth.error._tag === "RateLimited") {
+        c.header(
+          "Retry-After",
+          String(Math.max(1, Math.ceil(auth.error.retryAfterMs / 1000))),
+        );
+        return fail("invalidRequest", 429);
+      }
+      if (auth.error._tag === "AuthUnavailable") return fail("internal", 503);
+      return fail("invalidRequest", 401);
+    }
+    if (!allowsA2a(auth.value)) return fail("invalidRequest", 401);
     const principal = auth.value;
     const body = await readBoundedRequestBody(c.req.raw, 65536);
     if (!body.ok)

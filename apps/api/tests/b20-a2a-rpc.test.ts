@@ -235,3 +235,78 @@ test("[control:b20-a2a-rpc] task state, history, cancellation and isolation foll
       await runtime.dispose();
     }
   }));
+import { ContactRateLimited } from "@nech/domain";
+test("A2A preserves retry information", () =>
+  fixture(async (f) => {
+    const runtime = createProcessRuntime(createRlsProcessLayer(f.db));
+    const store = createPgCredentialLookupStore(f.db);
+    try {
+      const results = [];
+      for (const mode of ["limit", "offline", "runtime"]) {
+        const app = new Hono();
+        mountA2aRoutes(app, {
+          publicApiOrigin: "https://api.example.org",
+          jwtVerifier: createTestHumanJwtVerifier(),
+          lookupStore: {
+            ...store,
+            async lookupHumanParticipant(user, ws) {
+              if (mode === "limit")
+                return {
+                  ok: false,
+                  error: { _tag: "RateLimited", retryAfterMs: 1100 },
+                };
+              if (mode === "offline")
+                return {
+                  ok: false,
+                  error: { _tag: "AuthUnavailable", reason: "offline" },
+                };
+              return store.lookupHumanParticipant(user, ws);
+            },
+          },
+          runtime: {
+            ...runtime,
+            async runPostMessage() {
+              return {
+                ok: false,
+                error: new ContactRateLimited({ retryAfterMs: 1100 }),
+              };
+            },
+          },
+        });
+        const res = await app.request("/a2a", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + signHumanTestJwt(f.user),
+            "x-nech-workspace-id": f.ws,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 4,
+            method: "message/send",
+            params: {
+              message: {
+                kind: "message",
+                role: "user",
+                messageId: randomUUID(),
+                contextId: f.conv,
+                parts: [{ kind: "text", text: "hello" }],
+              },
+            },
+          }),
+        });
+        const data: unknown = await res.json();
+        results.push([
+          res.status,
+          res.headers.get("retry-after"),
+          isRecord(data) && isRecord(data.error) ? data.error.code : null,
+        ]);
+      }
+      expect(results).toEqual([
+        [429, "2", -32600],
+        [503, null, -32603],
+        [200, null, -32004],
+      ]);
+    } finally {
+      await runtime.dispose();
+    }
+  }));
