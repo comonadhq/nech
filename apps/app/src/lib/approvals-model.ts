@@ -2,6 +2,7 @@ import type {
   GetApprovalResponseDto,
   DecideApprovalInputDto,
   DecideApprovalResponseDto,
+  ListApprovalsResponseDto,
 } from "@nech/contracts";
 import { isRecord } from "./shared";
 export type ApprovalStatus = GetApprovalResponseDto["status"];
@@ -237,4 +238,64 @@ export function approvalsForTab(
         ? c.requesterParticipantId === viewer
         : approvalControls(c, viewer).approve),
   );
+}
+export function mergeApprovalCards(
+  existing: readonly ApprovalCardState[],
+  incoming: readonly ApprovalCardState[],
+): readonly ApprovalCardState[] {
+  const seen = new Map<string, number>();
+  const merged = existing.map((card, index) => {
+    seen.set(card.approvalId, index);
+    return card;
+  });
+  for (const card of incoming) {
+    const index = seen.get(card.approvalId);
+    if (index === undefined) {
+      seen.set(card.approvalId, merged.length);
+      merged.push(card);
+    } else if (card.loadedSeq >= (merged[index]?.loadedSeq ?? 0)) {
+      merged[index] = card;
+    }
+  }
+  return merged;
+}
+export async function collectPaginatedApprovals<E>(
+  fetchPage: (
+    cursor: string | undefined,
+  ) => Promise<
+    | { readonly ok: true; readonly data: ListApprovalsResponseDto }
+    | { readonly ok: false; readonly error: E }
+  >,
+  maxPages = 20,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly items: readonly GetApprovalResponseDto[];
+      readonly nextCursor: string | null;
+    }
+  | { readonly ok: false; readonly error: E }
+> {
+  const items: GetApprovalResponseDto[] = [];
+  const seenIds = new Set<string>();
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  let nextCursor: string | null = null;
+  for (let page = 0; page < maxPages; page++) {
+    const result = await fetchPage(cursor);
+    if (!result.ok) return result;
+    for (const row of result.data.items) {
+      if (!seenIds.has(row.approvalId)) {
+        seenIds.add(row.approvalId);
+        items.push(row);
+      }
+    }
+    nextCursor = result.data.nextCursor;
+    if (nextCursor === null || seenCursors.has(nextCursor)) {
+      if (nextCursor !== null) nextCursor = null;
+      break;
+    }
+    seenCursors.add(nextCursor);
+    cursor = nextCursor;
+  }
+  return { ok: true, items, nextCursor };
 }

@@ -4,7 +4,11 @@ import { WorkspaceUnavailable } from "../../../../components/workspace-unavailab
 import { workspaceTarget } from "../../../../lib/return-url";
 import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
 import { listApprovals } from "../../../../lib/api-client";
-import { statuses, toApprovalCard } from "../../../../lib/approvals-model";
+import {
+  collectPaginatedApprovals,
+  statuses,
+  toApprovalCard,
+} from "../../../../lib/approvals-model";
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -30,23 +34,34 @@ export default async function Page({
   const query = new URL(path, "http://nech.local").searchParams;
   const status = statuses.find((s) => s === query.get("status")),
     conversationId = query.get("conversationId");
-  const result = await listApprovals({
-    ctx,
-    signal,
-    input: {
-      limit: 50,
-      ...(status ? { status } : {}),
-      ...(conversationId ? { conversationId } : {}),
-    },
+  const result = await collectPaginatedApprovals(async (cursor) => {
+    const page = await listApprovals({
+      ctx,
+      signal,
+      input: {
+        limit: 50,
+        ...(status ? { status } : {}),
+        ...(conversationId ? { conversationId } : {}),
+        ...(cursor ? { cursor } : {}),
+      },
+    });
+    return page.ok
+      ? { ok: true, data: page.data }
+      : { ok: false, error: { status: page.status, message: page.message } };
   });
-  if (!result.ok) return <WorkspaceUnavailable message={result.message} />;
+  if (!result.ok) {
+    if (result.error.status === 401)
+      redirect("/login?next=" + encodeURIComponent(path));
+    return <WorkspaceUnavailable message={result.error.message} />;
+  }
   return (
     <ApprovalsClient
       workspaceSlug={workspaceSlug}
       query={query.toString()}
       viewer={view.viewer.participantId}
       channels={view.channels}
-      items={result.data.items.map((row) => toApprovalCard(row, 0))}
+      items={result.items.map((row) => toApprovalCard(row, 0))}
+      initialNextCursor={result.nextCursor}
     />
   );
 }

@@ -265,3 +265,71 @@ test("approval_response renders decision note blocks alongside the Approval Card
   expect(html).toContain("Attach staging SHA-256 before deploy.");
   expect(html).toContain("Loading approval");
 });
+
+test("collectPaginatedApprovals drains subsequent pages before tab filtering and preserves residual cursors", async () => {
+  const pageOne = Array.from({ length: 50 }, () => ({
+    ...dto,
+    approvalId: crypto.randomUUID(),
+    status: "pending" as const,
+    requiredApproverParticipantId: "other-approver",
+  }));
+  const awaitingId = crypto.randomUUID();
+  const pageTwo = [
+    {
+      ...dto,
+      approvalId: awaitingId,
+      status: "pending" as const,
+      requiredApproverParticipantId: "reviewer",
+    },
+  ];
+  const cursors: (string | undefined)[] = [];
+  const drained = await model.collectPaginatedApprovals(async (cursor) => {
+    cursors.push(cursor);
+    if (cursor === undefined)
+      return { ok: true, data: { items: pageOne, nextCursor: "cursor-2" } };
+    return { ok: true, data: { items: pageTwo, nextCursor: null } };
+  });
+  expect(cursors).toEqual([undefined, "cursor-2"]);
+  if (!drained.ok) throw Error("Expected paginated approvals");
+  expect(drained.nextCursor).toBeNull();
+  const cards = drained.items.map((row) => model.toApprovalCard(row, 0));
+  expect(
+    model
+      .approvalsForTab(cards, "awaiting", "reviewer")
+      .map((c) => c.approvalId),
+  ).toEqual([awaitingId]);
+
+  const capped = await model.collectPaginatedApprovals(
+    async (cursor) => ({
+      ok: true,
+      data: {
+        items: [{ ...dto, approvalId: crypto.randomUUID(), status: "pending" }],
+        nextCursor: cursor === undefined ? "c2" : "c3",
+      },
+    }),
+    1,
+  );
+  if (!capped.ok) throw Error("Expected capped page");
+  expect(capped.nextCursor).toBe("c2");
+
+  const merged = model.mergeApprovalCards(
+    [
+      model.toApprovalCard(
+        { ...dto, approvalId: awaitingId, status: "pending" },
+        1,
+      ),
+    ],
+    [
+      model.toApprovalCard(
+        { ...dto, approvalId: awaitingId, status: "approved" },
+        2,
+      ),
+      model.toApprovalCard(
+        { ...dto, approvalId: crypto.randomUUID(), status: "pending" },
+        1,
+      ),
+    ],
+  );
+  expect(merged).toHaveLength(2);
+  expect(merged[0]?.status).toBe("approved");
+});
