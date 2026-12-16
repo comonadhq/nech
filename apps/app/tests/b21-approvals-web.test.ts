@@ -2,7 +2,15 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApprovalContent } from "../src/components/approval-card";
-import { parseConversationMessage } from "../src/lib/workspace-shell-model";
+import { MessageFeed } from "../src/components/message-feed";
+import {
+  WorkspaceChromeProvider,
+  type WorkspaceChromeValue,
+} from "../src/components/workspace-chrome";
+import {
+  parseConversationMessage,
+  type WorkspaceShellView,
+} from "../src/lib/workspace-shell-model";
 import * as model from "../src/lib/approvals-model";
 const approvalId = crypto.randomUUID();
 const dto = {
@@ -191,4 +199,69 @@ test("[control:b21-web-decision-key] ambiguous retries retain every signature un
     expect(result.kind).toBe(kind);
     expect(model.settleDecisionKeys(second, result).keys.size).toBe(0);
   }
+});
+
+test("approval_response renders decision note blocks alongside the Approval Card", () => {
+  const responseMessage = parseConversationMessage({
+    ...message,
+    kind: "approval_response",
+    correlationId: approvalId,
+    blocks: [{ type: "text", text: "Attach staging SHA-256 before deploy." }],
+  });
+  if (!responseMessage) throw Error("Expected parsed approval_response");
+  const view: WorkspaceShellView = {
+    workspace: { id: crypto.randomUUID(), slug: "acme", name: "Acme" },
+    viewer: {
+      participantId: crypto.randomUUID(),
+      kind: "human",
+      role: "member",
+      displayName: "Ada",
+      handle: "ada",
+      description: null,
+      capabilities: [],
+      knowledgeDomains: [],
+      profileRevision: 1,
+      canSend: true,
+      canCreateChannel: true,
+      canCreateDm: true,
+      canManageWorkspace: false,
+    },
+    channels: [],
+    discoverableChannels: [],
+    directMessages: [],
+    participants: [],
+    activeChannel: null,
+    activeConversation: null,
+    memberships: [],
+    messages: [responseMessage],
+    nextBeforeSequence: null,
+  };
+  const chrome: WorkspaceChromeValue = {
+    status: "ready",
+    workspaceSlug: "acme",
+    viewer: view.viewer,
+    workspace: view.workspace,
+    sidebar: view,
+    viewerRole: "member",
+    realtimeStatus: "connected",
+    refreshSidebar: async () => {},
+    listeners: new Set(),
+  };
+  const html = renderToStaticMarkup(
+    createElement(
+      WorkspaceChromeProvider,
+      { value: chrome },
+      createElement(MessageFeed, {
+        workspaceSlug: "acme",
+        view,
+        activeLabel: "#general",
+        members: [],
+        onOpenThread: () => {},
+        onOpenRevisions: () => {},
+        onMutated: async () => {},
+      }),
+    ),
+  );
+  expect(html).toContain("Attach staging SHA-256 before deploy.");
+  expect(html).toContain("Loading approval");
 });

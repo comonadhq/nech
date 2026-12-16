@@ -597,16 +597,29 @@ export function MessageCard({
               >
                 {message.kind === "approval_request" ||
                 message.kind === "approval_response" ? (
-                  message.approvalId ? (
-                    <ApprovalCard
-                      key={message.approvalId}
-                      approvalId={message.approvalId}
-                      workspaceSlug={workspaceSlug}
-                      viewer={view.viewer.participantId}
-                    />
-                  ) : (
-                    "Approval details are not available."
-                  )
+                  <div className="space-y-2">
+                    {message.kind === "approval_response"
+                      ? message.blocks.map((block, index) =>
+                          renderMessageBlock(
+                            workspaceSlug,
+                            message.id,
+                            block,
+                            index,
+                            segments,
+                          ),
+                        )
+                      : null}
+                    {message.approvalId ? (
+                      <ApprovalCard
+                        key={message.approvalId}
+                        approvalId={message.approvalId}
+                        workspaceSlug={workspaceSlug}
+                        viewer={view.viewer.participantId}
+                      />
+                    ) : (
+                      <p>Approval details are not available.</p>
+                    )}
+                  </div>
                 ) : (
                   message.blocks.map((block, index) =>
                     renderMessageBlock(
