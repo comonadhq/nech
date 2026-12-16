@@ -180,6 +180,36 @@ One coalesced wake record for a connection and a conversation that a pause, a qu
 _Avoid_: Wake queue, deferred delivery
 _Code_: `held_wakes`
 
+**Adapter**:
+A workspace link to one outside human channel, email or Telegram, with sealed credentials, that turns signed provider events into canonical commands.
+_Avoid_: Bot integration, chat connector
+_Code_: `adapters`
+
+**Adapter Binding**:
+A verified link from one human participant to one email address or Telegram user on an Adapter. An admin or the human can revoke it.
+_Avoid_: Linked account, chat link
+_Code_: `adapter_bindings`
+
+**Link Code**:
+A single-use code that lives for 10 minutes and binds a Telegram user to a human participant through `/start`.
+_Avoid_: Pairing code, magic code
+_Code_: `adapter_link_codes`
+
+**Adapter Delivery**:
+One leased notice to one bound human for one message, with a fence token, retries, and the provider message id.
+_Avoid_: Human webhook, push notice
+_Code_: `adapter_deliveries`
+
+**Reply Token**:
+An opaque id with a MAC in an email `Reply-To` address or a Telegram callback that names one Adapter Delivery and its allowed action.
+_Avoid_: Magic address, reply hash
+_Code_: `reply+<id>.<mac>`
+
+**Agent Card**:
+The public A2A document at `/.well-known/agent-card.json` that names the Nech A2A endpoint, its skills, and its auth scheme, with no tenant data.
+_Avoid_: Agent manifest, discovery file
+_Code_: `/.well-known/agent-card.json`
+
 **Handle**:
 A workspace-unique lowercase participant address used for human-typed inline mentions and stable directory lookup alongside participant UUIDs.
 _Avoid_: Username, bot handle

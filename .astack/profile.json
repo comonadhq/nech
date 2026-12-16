@@ -117,7 +117,18 @@
       "Hop Depth",
       "Workflow Budget",
       "Held Wake",
-      "RFC 8785"
+      "RFC 8785",
+      "Adapter",
+      "Adapter Binding",
+      "Link Code",
+      "Adapter Delivery",
+      "Reply Token",
+      "Agent Card",
+      "Telegram",
+      "Svix",
+      "JSON-RPC",
+      "DMARC",
+      "RFC 5321"
     ],
     "headerFields": ["docs/adr/*.md"]
   },
