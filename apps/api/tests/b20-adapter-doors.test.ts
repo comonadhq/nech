@@ -525,6 +525,67 @@ test("One IP limits unauthenticated probes to 240 per minute without starving va
           for (let i = 0; i < 120; i++)
             expect((await sendSigned(adapterC)).status).toBe(200);
           expect((await sendSigned(adapterB)).status).toBe(200);
+          const sharedPoisonedIp = { remoteAddress: "149.154.167.221" };
+          const unknownA = randomUUID(),
+            unknownB = randomUUID();
+          for (let i = 0; i < 120; i++)
+            expect(
+              (
+                await app.request(
+                  "/adapters/telegram/" + unknownA,
+                  { method: "POST", body: "{}" },
+                  sharedPoisonedIp,
+                )
+              ).status,
+            ).toBe(404);
+          for (let i = 0; i < 120; i++)
+            expect(
+              (
+                await app.request(
+                  "/adapters/telegram/" + unknownB,
+                  { method: "POST", body: "{}" },
+                  sharedPoisonedIp,
+                )
+              ).status,
+            ).toBe(404);
+          expect(
+            (
+              await app.request(
+                "/adapters/telegram/" + randomUUID(),
+                { method: "POST", body: "{}" },
+                sharedPoisonedIp,
+              )
+            ).status,
+          ).toBe(429);
+          expect(
+            (
+              await app.request(
+                "/adapters/telegram/" + adapterB.adapterId,
+                {
+                  method: "POST",
+                  headers: { "x-telegram-bot-api-secret-token": "wrong" },
+                  body: "{}",
+                },
+                sharedPoisonedIp,
+              )
+            ).status,
+          ).toBe(429);
+          expect(
+            (
+              await app.request(
+                "/adapters/telegram/" + adapterB.adapterId,
+                {
+                  method: "POST",
+                  headers: {
+                    "x-telegram-bot-api-secret-token": adapterB.secret,
+                    "content-type": "application/json",
+                  },
+                  body: JSON.stringify({ update_id: updateId++ }),
+                },
+                sharedPoisonedIp,
+              )
+            ).status,
+          ).toBe(200);
           const probeIp = { remoteAddress: "198.51.100.7" };
           const post = (kind: string) =>
             app.request(

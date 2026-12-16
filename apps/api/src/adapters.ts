@@ -144,28 +144,34 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
       c.header("Cache-Control", "no-store");
       const now = (deps.now?.() ?? new Date()).getTime();
       const ip = resolveClientIp(c, deps.trustProxy ?? false);
-      const retry =
-        limitIp(ip, now, false) ||
-        limit(c.req.param("adapterId")?.toLowerCase() + ":" + ip, now);
+      const retry = limit(
+        c.req.param("adapterId")?.toLowerCase() + ":" + ip,
+        now,
+      );
       if (retry) {
         c.header("Retry-After", String(retry));
         return c.body(null, 429);
       }
+      const rejectIp = () => {
+        const ipRetry = limitIp(ip, now);
+        if (!ipRetry) return;
+        c.header("Retry-After", String(ipRetry));
+        return c.body(null, 429);
+      };
       const body = await readBoundedRequestBody(c.req.raw, 65536);
-      if (body.ok === false) {
-        limitIp(ip, now);
-        return c.body(null, body.kind === "too_large" ? 413 : 400);
-      }
+      if (body.ok === false)
+        return (
+          rejectIp() ?? c.body(null, body.kind === "too_large" ? 413 : 400)
+        );
       let raw: string;
       try {
         raw = new TextDecoder("utf-8", { fatal: true }).decode(body.bytes);
       } catch {
-        limitIp(ip, now);
-        return c.body(null, 400);
+        return rejectIp() ?? c.body(null, 400);
       }
-      const unavailable = () => {
-        limitIp(ip, now);
-        return c.json(
+      const unavailable = () =>
+        rejectIp() ??
+        c.json(
           {
             error: {
               code: "ADAPTER_UNAVAILABLE",
@@ -174,7 +180,6 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
           },
           404,
         );
-      };
       const done = () => c.json({ ok: true }, 200);
       const parsed = parseAdapterId(c.req.param("adapterId") ?? "");
       const { adapterDb: db, secretCipher: cipher } = deps;
