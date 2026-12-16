@@ -1,0 +1,1418 @@
+{
+  "version": 1,
+  "change": "b20-s1",
+  "base": "68666d223a1de8e8b5337ce0570026aecca3c844",
+  "scope": [
+    {
+      "path": ".astack/**",
+      "obligation": "B20-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "docs/**",
+      "obligation": "B20-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "B20-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "formal/**",
+      "obligation": "B20-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "tests/**",
+      "obligation": "B20-PROOF-EXECUTION-01"
+    },
+    {
+      "path": "packages/supabase/**",
+      "obligation": "B20-SCHEMA-01"
+    },
+    {
+      "path": "packages/db/**",
+      "obligation": "B20-SCHEMA-01"
+    },
+    {
+      "path": "tooling/**",
+      "obligation": "B20-SCHEMA-01"
+    },
+    {
+      "path": "packages/auth/**",
+      "obligation": "B20-ADAPTER-AUTH-01"
+    },
+    {
+      "path": "packages/protocols/**",
+      "obligation": "B20-PROTOCOLS-01"
+    },
+    {
+      "path": "packages/domain/**",
+      "obligation": "B20-PROTOCOLS-01"
+    },
+    {
+      "path": "packages/runtime/**",
+      "obligation": "B20-EGRESS-01"
+    },
+    {
+      "path": "packages/application/**",
+      "obligation": "B20-ADAPTER-DOORS-01"
+    },
+    {
+      "path": "packages/contracts/**",
+      "obligation": "B20-ADAPTER-DOORS-01"
+    },
+    {
+      "path": "apps/api/**",
+      "obligation": "B20-ADAPTER-DOORS-01"
+    },
+    {
+      "path": "apps/worker/**",
+      "obligation": "B20-ADAPTER-DELIVERY-01"
+    }
+  ],
+  "domain": {
+    "context": "Nech",
+    "glossary": "CONTEXT.md",
+    "aggregate": {
+      "path": "packages/domain/src/adapters.ts",
+      "symbol": "AdapterDeliveryState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Mention",
+      "Delivery",
+      "Request",
+      "Approval",
+      "Policy",
+      "Pointer Wake",
+      "Adapter",
+      "Adapter Binding",
+      "Link Code",
+      "Adapter Delivery",
+      "Reply Token",
+      "Agent Card"
+    ],
+    "invariants": [
+      {
+        "name": "No forged webhook or unsigned /start writes a message, decision, or binding",
+        "modelRef": "NoUnsignedWrite"
+      },
+      {
+        "name": "Each provider event id writes at most once across retries",
+        "modelRef": "ReplayOnce"
+      },
+      {
+        "name": "A refused event never claims a replay row, so a later duplicate implies a prior write",
+        "modelRef": "DupImpliesWritten"
+      },
+      {
+        "name": "An adapter principal never executes an admin command",
+        "modelRef": "AdminNeverViaAdapter"
+      },
+      {
+        "name": "An adapter write passes only while the sender binding on that channel stays active at write time",
+        "modelRef": "BoundOnlyWrites"
+      },
+      {
+        "name": "A binding revoked between resolve and write never commits a write",
+        "modelRef": "RevokedSilent"
+      },
+      {
+        "name": "One Link Code binds at most one Telegram user",
+        "modelRef": "CodeSingleUse"
+      },
+      {
+        "name": "An expired Link Code never binds",
+        "modelRef": "NoExpiredBind"
+      },
+      {
+        "name": "A tampered callback never records a different Approval decision",
+        "modelRef": "CallbackBindsDecision"
+      },
+      {
+        "name": "Only the required human approver decides an Approval through an adapter",
+        "modelRef": "DecideOnlyApprover"
+      },
+      {
+        "name": "Repeated adapter fan-out adds at most one delivery row per binding and message",
+        "modelRef": "FanOutOnce"
+      },
+      {
+        "name": "Fan-out excludes paused policies, muted notifications, and inactive bindings",
+        "modelRef": "FanOutEligibleOnly"
+      },
+      {
+        "name": "Adapter fan-out never inserts rows after the outbox is expanded",
+        "modelRef": "NoFanOutAfterOutboxDone"
+      },
+      {
+        "name": "Only the worker holding the current lease token completes a leased delivery",
+        "modelRef": "FencedComplete"
+      },
+      {
+        "name": "A sent or dead-lettered adapter delivery never changes status again",
+        "modelRef": "TerminalIsFinal"
+      },
+      {
+        "name": "At most one provider message id is stored and only on a sent delivery",
+        "modelRef": "ProviderIdOnce"
+      },
+      {
+        "name": "A stale completion never alters status, token, attempts, or provider id",
+        "modelRef": "StaleCompleteNoEffect"
+      },
+      {
+        "name": "Adapter delivery attempts never exceed MaxAtt",
+        "modelRef": "AttemptsBounded"
+      },
+      {
+        "name": "A lease token expiry exists if and only if the delivery is leased",
+        "modelRef": "LeaseHeldOnlyWhenLeased"
+      },
+      {
+        "name": "Every sent notice came from a claim that verified an active binding under lock",
+        "modelRef": "ClaimSawActiveBinding"
+      },
+      {
+        "name": "Outbox expansion finishes only after adapter fan-out ran",
+        "modelRef": "ExpandBeforeOutboxDone"
+      },
+      {
+        "name": "Every sent adapter delivery records a provider message id",
+        "modelRef": "SentHasProviderId"
+      },
+      {
+        "name": "A fenced terminal provider error dead-letters the delivery with reason terminal",
+        "modelRef": "TerminalVerdictDeadLetters"
+      },
+      {
+        "name": "A fenced transient error at the final attempt dead-letters the delivery with reason max",
+        "modelRef": "FinalRetryDeadLetters"
+      },
+      {
+        "name": "A fenced transient error before the final attempt returns pending with backoff",
+        "modelRef": "RetryBacksOff"
+      },
+      {
+        "name": "Each claim increments attempts by one and dead rows are never claimed again",
+        "modelRef": "OneAttemptPerClaim"
+      },
+      {
+        "name": "tasks/get reports the exact A2A state mapped from the underlying Request status",
+        "modelRef": "TaskMirrorsRequest"
+      },
+      {
+        "name": "tasks/get returns a task only for a visible Request id",
+        "modelRef": "TaskIsRequest"
+      },
+      {
+        "name": "tasks/cancel reports success only for the requester",
+        "modelRef": "CancelOnlyRequester"
+      },
+      {
+        "name": "Only the requester moves an open Request to cancelled through tasks/cancel",
+        "modelRef": "CancelEffectByRequester"
+      },
+      {
+        "name": "tasks/cancel never cancels a terminal Request",
+        "modelRef": "CancelOnlyOpen"
+      },
+      {
+        "name": "A terminal Request status never transitions again",
+        "modelRef": "TerminalStaysFinal"
+      },
+      {
+        "name": "Every Request creation and transition follows the allowed Request lifecycle",
+        "modelRef": "StepsFollowLifecycle"
+      },
+      {
+        "name": "A requester follow-up on needs_input moves the Request back to accepted",
+        "modelRef": "FollowUpResumes"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+        "decision": "D7"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/b20-s1-links.json",
+      "criteria": [
+        "B20-SCHEMA-01",
+        "B20-AUTH-MODE-SQL-01",
+        "B20-LOCK-ORDER-01",
+        "B20-MIGRATION-RESUME-01",
+        "B20-ADAPTER-AUTH-01",
+        "B20-PROTOCOLS-01",
+        "B20-REPLY-TOKEN-01",
+        "B20-EGRESS-01",
+        "B20-REDACTION-01",
+        "B20-A2A-CARD-01",
+        "B20-A2A-RPC-01",
+        "B20-A2A-OUTBOUND-01",
+        "B20-EMAIL-INBOUND-01",
+        "B20-TELEGRAM-INBOUND-01",
+        "B20-ADAPTER-DOORS-01",
+        "B20-ADAPTER-DELIVERY-01",
+        "B20-PROBES-01",
+        "B20-M7-ADAPTER-ACCEPTANCE-01",
+        "B20-PROOF-EXECUTION-01"
+      ]
+    }
+  },
+  "category": {
+    "carrier": {
+      "kind": "pure"
+    },
+    "objects": [
+      {
+        "name": "EmailBodyText",
+        "link": {
+          "path": "tests/b20-category.test-d.ts",
+          "symbol": "EmailBodyText"
+        }
+      },
+      {
+        "name": "ReplyText",
+        "link": {
+          "path": "tests/b20-category.test-d.ts",
+          "symbol": "ReplyText"
+        }
+      },
+      {
+        "name": "EmailCommand",
+        "link": {
+          "path": "packages/protocols/src/email.ts",
+          "symbol": "EmailCommand"
+        }
+      },
+      {
+        "name": "RequestStatus",
+        "link": {
+          "path": "packages/domain/src/messaging.ts",
+          "symbol": "RequestStatus"
+        }
+      },
+      {
+        "name": "A2aTaskState",
+        "link": {
+          "path": "packages/domain/src/adapters.ts",
+          "symbol": "A2aTaskState"
+        }
+      },
+      {
+        "name": "A2aTaskStatus",
+        "link": {
+          "path": "packages/domain/src/adapters.ts",
+          "symbol": "A2aTaskStatus"
+        }
+      }
+    ],
+    "arrows": [
+      {
+        "name": "stripQuotedReply",
+        "link": {
+          "path": "packages/protocols/src/email.ts",
+          "symbol": "stripQuotedReply"
+        },
+        "effects": [],
+        "from": "EmailBodyText",
+        "to": "ReplyText"
+      },
+      {
+        "name": "parseEmailCommand",
+        "link": {
+          "path": "packages/protocols/src/email.ts",
+          "symbol": "parseEmailCommand"
+        },
+        "effects": [],
+        "from": "ReplyText",
+        "to": "EmailCommand"
+      },
+      {
+        "name": "toA2aTaskState",
+        "link": {
+          "path": "packages/domain/src/adapters.ts",
+          "symbol": "toA2aTaskState"
+        },
+        "effects": [],
+        "from": "RequestStatus",
+        "to": "A2aTaskState"
+      },
+      {
+        "name": "toA2aTaskStatus",
+        "link": {
+          "path": "packages/domain/src/adapters.ts",
+          "symbol": "toA2aTaskStatus"
+        },
+        "effects": [],
+        "from": "A2aTaskState",
+        "to": "A2aTaskStatus"
+      }
+    ],
+    "composites": [
+      {
+        "arrows": ["parseEmailCommand", "stripQuotedReply"],
+        "op": "o"
+      },
+      {
+        "arrows": ["toA2aTaskStatus", "toA2aTaskState"],
+        "op": "o"
+      }
+    ],
+    "equality": "Two runs of a pure arrow or composite are equal when deeply equal inputs give deeply equal outputs under `toEqual`.",
+    "laws": [
+      {
+        "law": "id-left",
+        "status": "witnessed",
+        "witness": "control:b20-category-id-left"
+      },
+      {
+        "law": "id-right",
+        "status": "witnessed",
+        "witness": "control:b20-category-id-right"
+      },
+      {
+        "law": "assoc",
+        "status": "witnessed",
+        "witness": "control:b20-category-assoc"
+      }
+    ],
+    "typedWitness": "tests/b20-category.test-d.ts"
+  },
+  "abstraction": {
+    "hides": "SQL auth-mode helper chokepoints, base32 Reply Token and Telegram callback MAC formats, and the leased delivery retry protocol live inside dedicated modules rather than callers.",
+    "callersKnow": [
+      "An adapter principal never gains admin authority and can only run messages.send and approvals.decide under an active binding.",
+      "Each Link Code binds at most once before expiry, and each provider event id writes at most once via atomic replay claim.",
+      "Adapter fan-out runs before outbox expansion, and only the current lease token completes a delivery with one provider receipt.",
+      "Each A2A task maps 1:1 to a canonical Request, requester follow-up resumes needs_input to accepted, and only the requester cancels an open task."
+    ],
+    "deletionTest": "Deleting toA2aTaskState, stripQuotedReply, or claimAdapterReplayInTx duplicates task mapping, quote stripping, or atomic replay fencing across every adapter route and worker.",
+    "alternatives": [
+      {
+        "name": "adapters as connections",
+        "rejectedBecause": "leaks human endpoints into agent delivery and breaks the ADR 0008 nech_connection_writer pin"
+      },
+      {
+        "name": "API-only auth mode check",
+        "rejectedBecause": "one missed door or direct SQL path grants admin authority to an adapter human"
+      },
+      {
+        "name": "stateless email token with five UUIDs",
+        "rejectedBecause": "exceeds the RFC 5321 64-character local-part limit"
+      },
+      {
+        "name": "A2A 1.0 method names",
+        "rejectedBecause": "does not match the ratified 0.3 methods selected in R26"
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "consumeAdapterLinkCode"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/adapters.ts",
+          "symbol": "mountAdapterRoutes"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/adapters.ts",
+          "symbol": "mountAdapterRoutes"
+        },
+        "modelAction": "Resolve"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "loadAdapterIntakeConfig"
+        },
+        "modelAction": "Resolve"
+      },
+      {
+        "concrete": {
+          "path": "packages/auth/src/principal.ts",
+          "symbol": "authenticateAdapterSender"
+        },
+        "modelAction": "Resolve"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "claimAdapterReplayInTx"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendMessageInTx"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/approvals.ts",
+          "symbol": "decideApprovalInTx"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/email.ts",
+          "symbol": "replyTokenMac"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/telegram.ts",
+          "symbol": "callbackMac"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "revokeAdapterBinding"
+        },
+        "modelAction": "RevokeBinding"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "revokeAdapterBinding"
+        },
+        "modelAction": "RevokeTarget"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "setAdapter"
+        },
+        "modelAction": "RevokeTarget"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "bindMyEmailAdapter"
+        },
+        "modelAction": "Rebind"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "consumeAdapterLinkCode"
+        },
+        "modelAction": "Rebind"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "expandAdapterOutboxInTx"
+        },
+        "modelAction": "ExpandAdapters"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/delivery.ts",
+          "symbol": "executeDeliveryJob"
+        },
+        "modelAction": "ExpandOutbox"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "claimAdapterDeliveryInTx"
+        },
+        "modelAction": "Claim"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "sweepDueAdapterDeliveriesInTx"
+        },
+        "modelAction": "Claim"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/adapter-worker.ts",
+          "symbol": "createAdapterDeliveryRuntime"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "completeAdapterDeliveryInTx"
+        },
+        "modelAction": "Complete"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/a2a.ts",
+          "symbol": "mountA2aRoutes"
+        },
+        "modelAction": "Create"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/a2a.ts",
+          "symbol": "mountA2aRoutes"
+        },
+        "modelAction": "FollowUp"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/a2a.ts",
+          "symbol": "mountA2aRoutes"
+        },
+        "modelAction": "Get"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/adapters.ts",
+          "symbol": "toA2aTaskState"
+        },
+        "modelAction": "Get"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/a2a.ts",
+          "symbol": "mountA2aRoutes"
+        },
+        "modelAction": "Cancel"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "transitionRequestInTx"
+        },
+        "modelAction": "Move"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "expireRequestInTx"
+        },
+        "modelAction": "Sweep"
+      }
+    ],
+    "omitted": [
+      "CodeTick represents wall-clock passage across adapter_link_codes.expires_at",
+      "ExpireLease represents the 90-second adapter delivery lease expiry",
+      "DueTick represents next_attempt_at retry backoff elapsing",
+      "ReqTick represents Request expiry time passing before the sweep",
+      "Arm enables one reachability witness probe per negative run",
+      "Idle prevents finite-bound deadlock once bounds are saturated"
+    ]
+  },
+  "model": {
+    "module": "formal/B20Adapters.tla",
+    "config": "formal/B20Adapters.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Init selects inbound (MaxLog = 2, 2 event ids, 2 channels, 3 senders), outbound (4 bindings, 2 workers, MaxAtt = 4), or a2a (9 Request states, 6 transitions, 3 callers)."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NoUnsignedWrite",
+      "ReplayOnce",
+      "DupImpliesWritten",
+      "AdminNeverViaAdapter",
+      "BoundOnlyWrites",
+      "RevokedSilent",
+      "CodeSingleUse",
+      "NoExpiredBind",
+      "CallbackBindsDecision",
+      "DecideOnlyApprover",
+      "FanOutOnce",
+      "FanOutEligibleOnly",
+      "NoFanOutAfterOutboxDone",
+      "FencedComplete",
+      "TerminalIsFinal",
+      "ProviderIdOnce",
+      "StaleCompleteNoEffect",
+      "AttemptsBounded",
+      "LeaseHeldOnlyWhenLeased",
+      "ClaimSawActiveBinding",
+      "ExpandBeforeOutboxDone",
+      "SentHasProviderId",
+      "TerminalVerdictDeadLetters",
+      "FinalRetryDeadLetters",
+      "RetryBacksOff",
+      "OneAttemptPerClaim",
+      "TaskMirrorsRequest",
+      "TaskIsRequest",
+      "CancelOnlyRequester",
+      "CancelEffectByRequester",
+      "CancelOnlyOpen",
+      "TerminalStaysFinal",
+      "StepsFollowLifecycle",
+      "FollowUpResumes",
+      "WitnessUnsignedRefused",
+      "WitnessReplayRefused",
+      "WitnessAdminRefused",
+      "WitnessCodeBound",
+      "WitnessCodeExpired",
+      "WitnessRevokedRefused",
+      "WitnessTamperedRefused",
+      "WitnessAdapterDecided",
+      "WitnessRaceRefused",
+      "WitnessStaleComplete",
+      "WitnessDeadRevoked",
+      "WitnessMaxAttempts",
+      "WitnessSentOnce",
+      "WitnessReclaimed",
+      "WitnessTerminalVerdict",
+      "WitnessReboundFanOut",
+      "WitnessFinalRetry",
+      "WitnessRetryBackoff",
+      "WitnessCancelRefused",
+      "WitnessCanceled",
+      "WitnessInputRequired",
+      "WitnessFollowUpResumed"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Resolve",
+      "original": "ok    == sig /\\ bound",
+      "replacement": "ok    == bound",
+      "defect": "N01: an inbound event with a bad signature still resolves and writes a log record",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoUnsignedWrite"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Start",
+      "original": "LET ok  == sig /\\ e \\notin replays",
+      "replacement": "LET ok  == e \\notin replays",
+      "defect": "N02: an unsigned Telegram /start still consumes the link code and binds",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoUnsignedWrite"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "go    == live /\\ ~dup /\\ allow",
+      "replacement": "go    == live /\\ allow",
+      "defect": "N03: a replayed event id writes a second log record",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayOnce"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "/\\ replays' = IF go THEN replays \\cup {e} ELSE replays",
+      "replacement": "/\\ replays' = replays",
+      "defect": "N04: the replay row is never claimed, so a provider retry writes twice",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReplayOnce"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "/\\ replays' = IF go THEN replays \\cup {e} ELSE replays",
+      "replacement": "/\\ replays' = IF live THEN replays \\cup {e} ELSE replays",
+      "defect": "N05: a refused write keeps its replay claim, so a retry gets dup with no write",
+      "expect": {
+        "kind": "invariant",
+        "name": "DupImpliesWritten"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "auth  == \"adapter\"",
+      "replacement": "auth  == \"jwt\"",
+      "defect": "N06: an adapter human runs with the jwt auth mode and passes an admin RPC",
+      "expect": {
+        "kind": "invariant",
+        "name": "AdminNeverViaAdapter"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "live  == bind[<<s, ch>>] = \"active\"",
+      "replacement": "live  == TRUE",
+      "defect": "N07: the write skips the binding recheck under lock and a revoke between resolve and write is lost",
+      "expect": {
+        "kind": "invariant",
+        "name": "BoundOnlyWrites"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "live  == bind[<<s, ch>>] = \"active\"",
+      "replacement": "live  == \\E c \\in Channels : bind[<<s, c>>] = \"active\"",
+      "defect": "N08: the write rechecks any binding of the sender, not the binding of the event channel",
+      "expect": {
+        "kind": "invariant",
+        "name": "BoundOnlyWrites"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "RevokeBinding",
+      "original": "/\\ bind' = [bind EXCEPT ![<<s, ch>>] = \"revoked\"]",
+      "replacement": "/\\ bind' = bind",
+      "defect": "N09: revoke records the revocation but leaves the binding active",
+      "expect": {
+        "kind": "invariant",
+        "name": "RevokedSilent"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Start",
+      "original": "code = \"fresh\"",
+      "replacement": "code # \"expired\"",
+      "defect": "N10: a consumed link code binds a second time",
+      "expect": {
+        "kind": "invariant",
+        "name": "CodeSingleUse"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Start",
+      "original": "code = \"fresh\"",
+      "replacement": "code # \"consumed\"",
+      "defect": "N11: an expired link code still binds",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoExpiredBind"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "/\\ appr = \"pending\" /\\ ~t",
+      "replacement": "/\\ appr = \"pending\"",
+      "defect": "N12: a callback whose decision fails the MAC check still decides",
+      "expect": {
+        "kind": "invariant",
+        "name": "CallbackBindsDecision"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "/\\ dec' = IF go /\\ a = \"decide\" THEN <<s, d>> ELSE dec",
+      "replacement": "/\\ dec' = dec",
+      "defect": "N13: an adapter decision changes the approval without a decision record",
+      "expect": {
+        "kind": "invariant",
+        "name": "CallbackBindsDecision"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Write",
+      "original": "-> s = Approver /\\ appr",
+      "replacement": "-> appr",
+      "defect": "N14: a bound human who is not the required approver decides through the adapter",
+      "expect": {
+        "kind": "invariant",
+        "name": "DecideOnlyApprover"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "ExpandAdapters",
+      "original": "new == {b \\in tg : nrow[b] = 0}",
+      "replacement": "new == tg",
+      "defect": "N15: a second expand inserts a second row for the same binding and message",
+      "expect": {
+        "kind": "invariant",
+        "name": "FanOutOnce"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "ExpandAdapters",
+      "original": "tg  == {b \\in Bindings : bst[b] = \"active\" /\\ Notify[b] /\\ ~Paused[b]}",
+      "replacement": "tg  == {b \\in Bindings : bst[b] = \"active\"}",
+      "defect": "N16: expand targets a binding with notifications off or a paused policy",
+      "expect": {
+        "kind": "invariant",
+        "name": "FanOutEligibleOnly"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "ExpandAdapters",
+      "original": "tg  == {b \\in Bindings : bst[b] = \"active\" /\\ Notify[b] /\\ ~Paused[b]}",
+      "replacement": "tg  == {b \\in Bindings : Notify[b] /\\ ~Paused[b]}",
+      "defect": "N17: expand targets a revoked or not yet active binding",
+      "expect": {
+        "kind": "invariant",
+        "name": "FanOutEligibleOnly"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "ExpandAdapters",
+      "original": "/\\ ~oxDone",
+      "replacement": "/\\ TRUE",
+      "defect": "N18: expand skips the outbox status check and fans out to a new binding after the outbox is done",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoFanOutAfterOutboxDone"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "ok   == dst = \"leased\" /\\ tok = mine",
+      "replacement": "ok   == dst = \"leased\"",
+      "defect": "N19: complete skips the lease_token compare and a stale worker overwrites the row",
+      "expect": {
+        "kind": "invariant",
+        "name": "FencedComplete"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Claim",
+      "original": "\\/ (dst = \"leased\" /\\ lease = \"stale\")",
+      "replacement": "\\/ (dst = \"sent\")",
+      "defect": "N20: claim takes a row that is already sent and leases it again",
+      "expect": {
+        "kind": "invariant",
+        "name": "TerminalIsFinal"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Claim",
+      "original": "/\\ (dst = \"pending\" /\\ due)",
+      "replacement": "/\\ (dst \\in {\"pending\", \"dead\"} /\\ due)",
+      "defect": "N21: claim takes a dead-lettered row again and moves its lease token",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneAttemptPerClaim"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "/\\ pidN' = IF ok /\\ v = \"sent\" THEN pidN + 1 ELSE pidN",
+      "replacement": "/\\ pidN' = IF v = \"sent\" THEN pidN + 1 ELSE pidN",
+      "defect": "N22: a stale completion records a provider message id",
+      "expect": {
+        "kind": "invariant",
+        "name": "ProviderIdOnce"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "nd   == IF ~ok THEN dst ELSE",
+      "replacement": "nd   == IF ~ok /\\ dst # \"leased\" THEN dst ELSE",
+      "defect": "N23: a stale completion still moves the status of a row that another worker leased",
+      "expect": {
+        "kind": "invariant",
+        "name": "StaleCompleteNoEffect"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Claim",
+      "original": "full == att >= MaxAtt",
+      "replacement": "full == att > MaxAtt",
+      "defect": "N24: claim leases a row that already used the maximum attempts",
+      "expect": {
+        "kind": "invariant",
+        "name": "AttemptsBounded"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "/\\ lease' = IF ok THEN \"none\" ELSE lease",
+      "replacement": "/\\ lease' = lease",
+      "defect": "N25: complete keeps lease_expires_at on a row that left leased",
+      "expect": {
+        "kind": "invariant",
+        "name": "LeaseHeldOnlyWhenLeased"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "/\\ lease' = IF ok THEN \"none\" ELSE lease",
+      "replacement": "/\\ lease' = IF ok /\\ v # \"terminal\" THEN \"none\" ELSE lease",
+      "defect": "N26: a terminal verdict dead-letters the row but keeps its lease",
+      "expect": {
+        "kind": "invariant",
+        "name": "LeaseHeldOnlyWhenLeased"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Claim",
+      "original": "live == bst[\"b1\"] = \"active\"",
+      "replacement": "live == TRUE",
+      "defect": "N27: claim skips the binding re-check and a revoked target is sent",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClaimSawActiveBinding"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "ExpandOutbox",
+      "original": "/\\ axDone /\\ ~oxDone",
+      "replacement": "/\\ ~oxDone",
+      "defect": "N28: the outbox is marked expanded before its adapter rows exist",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExpandBeforeOutboxDone"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Get",
+      "original": "IF found THEN A2AState(rs) ELSE None",
+      "replacement": "IF found THEN A2AState(\"accepted\") ELSE None",
+      "defect": "N29: tasks/get returns a state that does not map from the request state",
+      "expect": {
+        "kind": "invariant",
+        "name": "TaskMirrorsRequest"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Get",
+      "original": "found == c \\in Parties /\\ id = \"q1\" /\\ rs # \"none\"",
+      "replacement": "found == c \\in Parties /\\ rs # \"none\"",
+      "defect": "N30: tasks/get returns a task for an id that names no request",
+      "expect": {
+        "kind": "invariant",
+        "name": "TaskIsRequest"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Cancel",
+      "original": "LET ok == c = \"r\" /\\ rs \\in OpenReq",
+      "replacement": "LET ok == rs \\in OpenReq",
+      "defect": "N31: the assignee or a stranger cancels the task",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelOnlyRequester"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Cancel",
+      "original": "/\\ rs' = IF ok THEN \"cancelled\" ELSE rs",
+      "replacement": "/\\ rs' = IF rs \\in OpenReq THEN \"cancelled\" ELSE rs",
+      "defect": "N32: a cancel by a non-requester reports refused but still cancels the request",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelEffectByRequester"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Cancel",
+      "original": "LET ok == c = \"r\" /\\ rs \\in OpenReq",
+      "replacement": "LET ok == c = \"r\"",
+      "defect": "N33: tasks/cancel cancels a terminal request",
+      "expect": {
+        "kind": "invariant",
+        "name": "CancelOnlyOpen"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Sweep",
+      "original": "/\\ late /\\ rs \\in OpenReq",
+      "replacement": "/\\ late",
+      "defect": "N34: the sweeper expires a request that is already terminal",
+      "expect": {
+        "kind": "invariant",
+        "name": "TerminalStaysFinal"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "/\\ pidN' = IF ok /\\ v = \"sent\" THEN pidN + 1 ELSE pidN",
+      "replacement": "/\\ pidN' = pidN",
+      "defect": "N35: complete marks the row sent but stores no provider message id",
+      "expect": {
+        "kind": "invariant",
+        "name": "SentHasProviderId"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "THEN \"dead\" ELSE \"pending\"",
+      "replacement": "THEN \"pending\" ELSE \"pending\"",
+      "defect": "N36: an accepted terminal verdict or last retry leaves the row pending",
+      "expect": {
+        "kind": "invariant",
+        "name": "TerminalVerdictDeadLetters"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "IF v = \"terminal\" \\/ last THEN",
+      "replacement": "IF v = \"terminal\" THEN",
+      "defect": "N37: an accepted retry at the last attempt leaves the row pending",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinalRetryDeadLetters"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Complete",
+      "original": "/\\ due' = IF ok /\\ v = \"retry\" THEN FALSE ELSE due",
+      "replacement": "/\\ due' = due",
+      "defect": "N38: an accepted transient retry is due again at once with no backoff",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetryBacksOff"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Claim",
+      "original": "/\\ tok' = tok + 1 /\\ att' = att + 1",
+      "replacement": "/\\ tok' = tok + 1 /\\ att' = att + 2",
+      "defect": "N39: claim adds two attempts for one lease",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneAttemptPerClaim"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Create",
+      "original": "/\\ rs' = \"requested\"",
+      "replacement": "/\\ rs' = \"accepted\"",
+      "defect": "N40: message/send creates a request that is already accepted",
+      "expect": {
+        "kind": "invariant",
+        "name": "StepsFollowLifecycle"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "FollowUp",
+      "original": "/\\ rs' = IF c = \"r\" /\\ rs = \"needs_input\" THEN \"accepted\" ELSE rs",
+      "replacement": "/\\ rs' = rs",
+      "defect": "N41: a requester follow-up leaves the request in needs_input",
+      "expect": {
+        "kind": "invariant",
+        "name": "FollowUpResumes"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"unsignedRefused\"}",
+      "defect": "W01: an event with a bad signature gets the uniform refusal",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessUnsignedRefused"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"replayRefused\"}",
+      "defect": "W02: a replayed event id gets the duplicate outcome",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReplayRefused"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"adminRefused\"}",
+      "defect": "W03: an admin action through the adapter is forbidden",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAdminRefused"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"codeBound\"}",
+      "defect": "W04: a fresh signed link code creates a binding",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCodeBound"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"codeExpired\"}",
+      "defect": "W05: an expired link code gets the invalid outcome",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCodeExpired"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"revokedRefused\"}",
+      "defect": "W06: a sender after revoke gets the unbound outcome",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRevokedRefused"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"tamperedRefused\"}",
+      "defect": "W07: a callback with a tampered decision is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTamperedRefused"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"adapterDecided\"}",
+      "defect": "W08: the required approver decides through the adapter",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessAdapterDecided"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"raceRefused\"}",
+      "defect": "W09: a revoke between resolve and write makes the write refuse with unbound",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRaceRefused"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"staleComplete\"}",
+      "defect": "W10: a completion with an old lease token is a stale no-op",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessStaleComplete"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"deadRevoked\"}",
+      "defect": "W11: claim dead-letters a row whose binding is revoked",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessDeadRevoked"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"maxAttempts\"}",
+      "defect": "W12: a row dead-letters at the maximum attempts",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessMaxAttempts"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"sentOnce\"}",
+      "defect": "W13: a row is sent with one provider message id",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessSentOnce"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"reclaimed\"}",
+      "defect": "W14: a second worker reclaims an expired lease while the first holds an old token",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReclaimed"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"terminalVerdict\"}",
+      "defect": "W15: a fenced terminal verdict dead-letters the row at once with reason terminal",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessTerminalVerdict"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"reboundFanOut\"}",
+      "defect": "W16: a fresh binding that replaces a revoked one gets a row before the outbox is done",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessReboundFanOut"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"cancelRefused\"}",
+      "defect": "W17: the requester cancel of a terminal task is refused",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCancelRefused"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"canceled\"}",
+      "defect": "W18: the requester cancels an open task",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessCanceled"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"inputRequired\"}",
+      "defect": "W19: tasks/get returns input-required for needs_input",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessInputRequired"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"finalRetry\"}",
+      "defect": "W20: an accepted retry at the last attempt dead-letters the row with reason max",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFinalRetry"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"retryBackoff\"}",
+      "defect": "W21: an accepted transient retry leaves the row pending and not due",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessRetryBackoff"
+      }
+    },
+    {
+      "file": "formal/B20Adapters.tla",
+      "action": "Arm",
+      "original": "/\\ w \\in {}",
+      "replacement": "/\\ w \\in {\"followUpResumed\"}",
+      "defect": "W22: a requester follow-up moves needs_input back to accepted",
+      "expect": {
+        "kind": "invariant",
+        "name": "WitnessFollowUpResumed"
+      }
+    }
+  ],
+  "limits": [
+    "The three modes run apart, so the model does not mix intake, lease, and A2A steps in one behavior.",
+    "One adapter, one Approval, and one delivery row (b1) carry the lease model; b2, b3, and b4 verify fan-out eligibility.",
+    "TTL_EXPIRED, MESSAGE_DELETED, quiet-window deferral, and retry jitter stay in PostgreSQL tests; DueTick models next_attempt_at.",
+    "A revoke that commits after a claim can let that one notice go out; ClaimSawActiveBinding states the claim-time guarantee.",
+    "The revoke of an older binding inside consume_adapter_link_code is omitted, and a revoked intake binding never binds again.",
+    "lastCmp, step, and lastFol record only the last completion, last Request step, and last follow-up.",
+    "The model has no PROPERTIES, so it claims no liveness, and Idle prevents finite-bound deadlock."
+  ]
+}
