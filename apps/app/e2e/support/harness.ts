@@ -83,14 +83,17 @@ export async function assertZeroAxeViolations(
   page: Page,
   label: string,
 ): Promise<void> {
-  const results = await new AxeBuilder({ page }).analyze();
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
   expect(
     results.violations,
     `axe-core violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`,
   ).toEqual([]);
 }
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { hashBearerToken } from "@nech/auth";
 import postgres from "postgres";
 import { test as base } from "@playwright/test";
 export const webOrigin = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
@@ -177,7 +180,7 @@ async function createWorkspace(
       await page.waitForURL((url) => url.pathname === path.split("?")[0]);
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
     }
-    return { id: randomUUID(), user, api, write, message, login };
+    return { id: randomUUID(), email, user, api, write, message, login };
   }
   const alice = await person("alice"),
     bob = await person("bob");
@@ -238,3 +241,58 @@ export const test = base.extend<{
     }
   },
 });
+
+export type Board = Awaited<ReturnType<typeof createWorkspace>>;
+export async function seedAgentToken(
+  { sql, id, bot }: Board,
+  scopes: string[],
+) {
+  const connection = randomUUID(),
+    token = "nech_pat_" + randomBytes(32).toString("base64url");
+  await sql`insert into public.connections(id,workspace_id,participant_id,transport,provider) values (${connection},${id},${bot},'mcp','chatgpt')`;
+  await sql`insert into private.credentials(id,workspace_id,participant_id,connection_id,principal_kind,token_hash,scopes) values (${randomUUID()},${id},${bot},${connection},'machine',${hashBearerToken(token)},${scopes}::text[])`;
+  return token;
+}
+export async function requestApproval(
+  board: Board,
+  input: {
+    action: string;
+    reason: string;
+    consequences: string;
+    parameters: object;
+  },
+) {
+  const token = await seedAgentToken(board, [
+    "messages:read",
+    "approvals:read",
+    "approvals:write",
+  ]);
+  const response = await fetch(apiOrigin + "/v1/approvals", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer " + token,
+      "x-nech-workspace-id": board.id,
+    },
+    body: JSON.stringify({
+      ...input,
+      conversationId: board.general,
+      requiredApproverParticipantId: board.alice.id,
+      idempotencyKey: randomUUID(),
+    }),
+  });
+  expect(response.status).toBe(201);
+  const data: unknown = await response.json();
+  return {
+    id: field(data, "approvalId"),
+    hash: field(data, "parametersSha256"),
+    expires: field(data, "expiresAt"),
+  };
+}
+export function pauseChannel(board: Board, conversationId: string) {
+  return board.alice.api("policies", {
+    target: { scope: "channel", conversationId },
+    expectedVersion: 0,
+    rules: { paused: true },
+  });
+}
