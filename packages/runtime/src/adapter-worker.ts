@@ -417,15 +417,33 @@ export function createAdapterDeliveryRuntime(
       return completed.value;
     },
     async sweepAdapterDeliveries() {
-      const due = await sweepDueAdapterDeliveriesInTx(db);
+      const pageSize = 100;
+      const deadline = Date.now() + 45000;
       const minute = Math.floor(Date.now() / 60000);
-      await enqueueAdapterDeliveries(due, (job, trigger) =>
-        options.enqueue(job, {
-          ...trigger,
-          idempotencyKey: trigger.idempotencyKey + ":sweep:" + minute,
-        }),
-      );
-      return { queued: due.length };
+      let afterDueAt: string | null = null;
+      let afterId: string | null = null;
+      let queued = 0;
+      while (Date.now() < deadline) {
+        const due = await sweepDueAdapterDeliveriesInTx(db, {
+          afterDueAt,
+          afterId,
+          limit: pageSize,
+        });
+        if (due.length === 0) break;
+        await enqueueAdapterDeliveries(due, (job, trigger) =>
+          options.enqueue(job, {
+            ...trigger,
+            idempotencyKey: trigger.idempotencyKey + ":sweep:" + minute,
+          }),
+        );
+        queued += due.length;
+        if (due.length < pageSize) break;
+        const last = due.at(-1);
+        if (!last) break;
+        afterDueAt = last.dueAt;
+        afterId = last.adapterDeliveryId;
+      }
+      return { queued };
     },
   };
 }

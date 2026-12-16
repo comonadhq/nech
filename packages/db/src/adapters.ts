@@ -433,13 +433,28 @@ export function expandAdapterOutbox(
     value: await expandAdapterOutboxInTx(tx, principal.outboxId),
   }));
 }
-export async function sweepDueAdapterDeliveriesInTx(db: RlsDb, limit = 100) {
+export async function sweepDueAdapterDeliveriesInTx(
+  db: RlsDb,
+  options:
+    | number
+    | {
+        readonly afterDueAt?: Date | string | null;
+        readonly afterId?: string | null;
+        readonly limit?: number;
+      } = 100,
+) {
+  const limit = typeof options === "number" ? options : (options.limit ?? 100);
+  const afterDueAt =
+    typeof options === "number" ? null : (options.afterDueAt ?? null);
+  const afterId =
+    typeof options === "number" ? null : (options.afterId ?? null);
   const rows = await client(
     db,
-  )`select * from private.list_due_adapter_deliveries_for_worker(${limit})`;
+  )`select workspace_id, adapter_delivery_id, due_at::text as due_at from private.list_due_adapter_deliveries_for_worker(${afterDueAt}::timestamptz, ${afterId}::uuid, ${limit})`;
   return rows.map((row) => ({
     workspaceId: text(row.workspace_id),
     adapterDeliveryId: text(row.adapter_delivery_id),
+    dueAt: text(row.due_at),
   }));
 }
 export async function claimAdapterDeliveryInTx(tx: RlsTx, id: string) {

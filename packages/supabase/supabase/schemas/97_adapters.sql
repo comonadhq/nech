@@ -1148,18 +1148,31 @@ begin
   return query select 'expanded'::text, coalesce(array_length(v_ids, 1), 0), v_ids;
 end $$;
 
-create or replace function private.list_due_adapter_deliveries_for_worker(p_limit integer default 100)
-returns table (workspace_id uuid, adapter_delivery_id uuid)
+drop function if exists private.list_due_adapter_deliveries_for_worker(integer);
+drop function if exists private.list_due_adapter_deliveries_for_worker(timestamptz, uuid, integer);
+
+create or replace function private.list_due_adapter_deliveries_for_worker(
+  p_after_due_at timestamptz default null,
+  p_after_id uuid default null,
+  p_limit integer default 100
+)
+returns table (workspace_id uuid, adapter_delivery_id uuid, due_at timestamptz)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   t timestamptz := clock_timestamp();
 begin
-  if p_limit is null or p_limit not between 1 and 500 then
-    raise exception 'p_limit must be between 1 and 500' using errcode = '22023';
+  if p_limit is null or p_limit not between 1 and 500 or ((p_after_due_at is null) <> (p_after_id is null)) then
+    raise exception 'invalid due adapter delivery cursor or limit' using errcode = '22023';
   end if;
-  return query select d.workspace_id, d.id from public.adapter_deliveries d
-    where (d.status = 'pending' and d.next_attempt_at <= t) or (d.status = 'leased' and d.lease_expires_at <= t)
-    order by coalesce(d.lease_expires_at, d.next_attempt_at), d.id limit p_limit;
+  return query
+    select d.workspace_id, d.id, coalesce(d.lease_expires_at, d.next_attempt_at) as due_at
+      from public.adapter_deliveries d
+     where ((d.status = 'pending' and d.next_attempt_at <= t)
+         or (d.status = 'leased' and d.lease_expires_at <= t))
+       and (p_after_due_at is null
+         or (coalesce(d.lease_expires_at, d.next_attempt_at), d.id) > (p_after_due_at, p_after_id))
+     order by coalesce(d.lease_expires_at, d.next_attempt_at) asc, d.id asc
+     limit p_limit;
 end $$;
 
 create or replace function private.lookup_adapter_delivery_for_worker(p_workspace_id uuid, p_adapter_delivery_id uuid)
@@ -1626,7 +1639,7 @@ alter function private.consume_adapter_link_code(uuid, text, bigint, bigint, tex
 alter function private.lookup_adapter_reply_target(uuid, uuid, bigint, text) owner to nech_adapter_writer;
 alter function private.claim_adapter_replay_in_tx(uuid, text) owner to nech_adapter_writer;
 alter function private.expand_adapter_outbox_in_tx(uuid) owner to nech_adapter_writer;
-alter function private.list_due_adapter_deliveries_for_worker(integer) owner to nech_adapter_writer;
+alter function private.list_due_adapter_deliveries_for_worker(timestamptz, uuid, integer) owner to nech_adapter_writer;
 alter function private.lookup_adapter_delivery_for_worker(uuid, uuid) owner to nech_adapter_writer;
 alter function private.claim_adapter_delivery_in_tx(uuid) owner to nech_adapter_writer;
 alter function private.complete_adapter_delivery_in_tx(uuid, bigint, text, text, integer, integer, timestamptz, text, bigint) owner to nech_adapter_writer;
@@ -1666,8 +1679,8 @@ revoke all on function private.claim_adapter_replay_in_tx(uuid, text) from publi
 grant execute on function private.claim_adapter_replay_in_tx(uuid, text) to nech_tenant;
 revoke all on function private.expand_adapter_outbox_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.expand_adapter_outbox_in_tx(uuid) to nech_worker;
-revoke all on function private.list_due_adapter_deliveries_for_worker(integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
-grant execute on function private.list_due_adapter_deliveries_for_worker(integer) to nech_worker_runtime;
+revoke all on function private.list_due_adapter_deliveries_for_worker(timestamptz, uuid, integer) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
+grant execute on function private.list_due_adapter_deliveries_for_worker(timestamptz, uuid, integer) to nech_worker_runtime;
 revoke all on function private.lookup_adapter_delivery_for_worker(uuid, uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;
 grant execute on function private.lookup_adapter_delivery_for_worker(uuid, uuid) to nech_worker_runtime;
 revoke all on function private.claim_adapter_delivery_in_tx(uuid) from public, anon, authenticated, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer;

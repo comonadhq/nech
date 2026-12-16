@@ -111,6 +111,7 @@ test("[control:b20-adapter-fanout] expansion respects pause, quiet windows and a
       });
       expect(await job.expand()).toEqual([]);
     } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
       await db.close();
     }
   }));
@@ -343,6 +344,7 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
           }
         }
       } finally {
+        await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
         await provider.close();
         await db.close();
       }
@@ -374,6 +376,7 @@ test("Expansion and claim follow adjacent quiet windows and respect a new pause"
         [1, 2].map(() => ({ status: "pending", attempt: 0, due: minute + 50 })),
       ]);
     } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
       await db.close();
     }
   }));
@@ -410,6 +413,7 @@ test("Adapter expansion and deferred claims follow the effective wake mode", () 
         dead_letter_reason: "TARGET_REVOKED",
       });
     } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
       await db.close();
     }
   }));
@@ -429,6 +433,7 @@ test("An email change stops expansion and cancels a queued notice", () =>
         { outcome: "dead_lettered", dead_letter_reason: "TARGET_REVOKED" },
       ]);
     } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
       await db.close();
     }
   }));
@@ -482,3 +487,45 @@ test("Telegram keeps all five approval fields when both descriptions contain 250
     /^Action: publish\nParameter Hash: a{64}\nExpiry: 2026-01-01T00:00:00Z\nConsequences: 🟠+\.\.\.\nReason: r+\.\.\.$/u,
   );
 });
+
+test("Adapter delivery sweep paginates past one hundred due deliveries", () =>
+  fixture(async (f) => {
+    const { db, secretCipher, adapterId } = await setup(f, "email");
+    const queue: string[] = [];
+    const worker = createAdapterDeliveryRuntime(db, {
+      cipher: secretCipher,
+      buildResendEmailBody,
+      buildSendMessageBody,
+      replyTokenMac,
+      callbackMac,
+      buildReplyAddress,
+      buildCallbackData,
+      enqueue: async (job) => {
+        queue.push(job.adapterDeliveryId);
+      },
+    });
+    try {
+      const [binding] = await f.admin<
+        { id: string }[]
+      >`select id from public.adapter_bindings where workspace_id=${f.ws} and adapter_id=${adapterId} limit 1`;
+      if (!binding) throw Error("Missing binding");
+      const ids: string[] = [];
+      for (let i = 0; i < 105; i++) {
+        const msgId = randomUUID(),
+          outboxId = randomUUID(),
+          deliveryId = randomUUID();
+        ids.push(deliveryId);
+        await f.admin`insert into public.messages(id,workspace_id,conversation_id,sender_participant_id,sequence,idempotency_key,payload_hash,blocks)
+          values(${msgId},${f.ws},${f.conv},${f.owner},${i + 100},${"sweep-msg-" + i},${"a".repeat(64)},'[{"type":"text","text":"due"}]')`;
+        await f.admin`insert into public.outbox_events(id,workspace_id,event_type,conversation_id,message_id,status)
+          values(${outboxId},${f.ws},'message.appended',${f.conv},${msgId},'dead_letter')`;
+        await f.admin`insert into public.adapter_deliveries(id,workspace_id,adapter_id,binding_id,participant_id,conversation_id,message_id,outbox_id,purpose,next_attempt_at,expires_at)
+          values(${deliveryId},${f.ws},${adapterId},${binding.id},${f.owner},${f.conv},${msgId},${outboxId},'message',now()-make_interval(secs => ${200 - i}),now()+interval '1 hour')`;
+      }
+      await worker.sweepAdapterDeliveries();
+      for (const deliveryId of ids) expect(queue).toContain(deliveryId);
+    } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
+      await db.close();
+    }
+  }));
