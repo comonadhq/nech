@@ -347,7 +347,19 @@ export async function claimAdapterDeliveryInTx(tx: RlsTx, id: string) {
     chatId:
       row.telegram_chat_id === null ? null : integer(row.telegram_chat_id),
     message: text(row.message_text ?? row.approval_reason ?? "New message"),
-    approval: row.purpose === "approval_request",
+    approval:
+      row.purpose === "approval_request"
+        ? {
+            action: text(row.approval_action),
+            reason: text(row.approval_reason),
+            consequences: text(row.approval_consequences),
+            parameterHash: text(row.approval_parameters_sha256),
+            expiresAt: (row.approval_expires_at instanceof Date
+              ? row.approval_expires_at
+              : new Date(text(row.approval_expires_at))
+            ).toISOString(),
+          }
+        : null,
     emailFrom: row.email_from === null ? null : text(row.email_from),
     emailReplyDomain:
       row.email_reply_domain === null ? null : text(row.email_reply_domain),

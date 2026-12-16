@@ -249,6 +249,16 @@ async function deliver(
     "Content-Type": "application/json",
     "Idempotency-Key": "adapter-delivery/" + id,
   };
+  const approval = claim.approval;
+  const message = approval
+    ? [
+        "Action: " + approval.action,
+        "Parameter Hash: " + approval.parameterHash,
+        "Expiry: " + approval.expiresAt,
+        "Consequences: " + approval.consequences,
+        "Reason: " + approval.reason,
+      ].join("\n")
+    : claim.message;
   let request: ProviderHttpRequest;
   if (claim.kind === "email") {
     if (!claim.emailFrom || !claim.emailReplyDomain || !claim.email)
@@ -267,7 +277,9 @@ async function deliver(
           claim.emailReplyDomain,
         ),
         subject: claim.approval ? "Approval requested" : "New message",
-        text: claim.message,
+        text: approval
+          ? message + "\nReply with APPROVE, DECLINE or CLARIFY."
+          : message,
       }),
     };
   } else {
@@ -281,7 +293,7 @@ async function deliver(
       headers,
       body: options.buildSendMessageBody({
         chatId: claim.chatId,
-        text: claim.message,
+        text: message,
         ...(claim.approval
           ? { callbacks: { a: button("a"), d: button("d"), c: button("c") } }
           : {}),

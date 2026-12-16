@@ -1,5 +1,9 @@
 import { test, expect } from "bun:test";
-import { createHash } from "node:crypto";
+import {
+  requestApproval,
+  decide,
+} from "../../../packages/db/tests/b19-approvals-sql.test";
+import { createHash, randomUUID } from "node:crypto";
 import { authorizeWorkerOutbox, parseOutboxId } from "@nech/auth";
 import {
   consumeAdapterLinkCode,
@@ -211,6 +215,61 @@ test("[control:b20-adapter-lease] retries, expired leases, stale completion and 
           provider_message_id: kind === "email" ? "receipt" : "43",
           provider_chat_id: kind === "email" ? null : "33",
         });
+        const { principal } = await f.joinContact();
+        const approvalJob = async () => {
+          const a = await f.tenant(
+            (tx) => requestApproval(tx, f, randomUUID()),
+            principal,
+          );
+          expect(a.outcome).toBe("ok");
+          const actor = must(
+            await authorizeWorkerOutbox(
+              createPgCredentialLookupStore(db),
+              f.ws,
+              must(parseOutboxId(a.outbox_id)),
+            ),
+          );
+          const [adapterDeliveryId] = must(
+            await expandAdapterOutbox(db, actor),
+          );
+          if (!adapterDeliveryId) throw Error("No approval notice");
+          return { a, job: { workspaceId: f.ws, adapterDeliveryId } };
+        };
+        const live = await approvalJob();
+        provider.reply.body = JSON.stringify(
+          kind === "email"
+            ? { id: "approval" }
+            : { ok: true, result: { message_id: 44 } },
+        );
+        expect(await worker.runAdapterDelivery(live.job)).toMatchObject({
+          status: "sent",
+        });
+        const [details] =
+          await f.admin`select action,consequences,reason,parameters_sha256,expires_at from public.approvals where id=${live.a.approval_id}`;
+        if (!details) throw Error("Missing approval");
+        const body = provider.bodies.at(-1);
+
+        const staleJob = await approvalJob();
+        expect(
+          (await f.tenant((tx) => decide(tx, staleJob.a.approval_id))).outcome,
+        ).toBe("ok");
+        const count = provider.bodies.length;
+        const result = await worker.runAdapterDelivery(staleJob.job);
+        expect([
+          result.outcome,
+          provider.bodies.length - count,
+          (
+            await f.admin`select dead_letter_reason from public.adapter_deliveries where id=${staleJob.job.adapterDeliveryId}`
+          )[0]?.dead_letter_reason,
+        ]).toEqual(["dead_lettered", 0, "TARGET_REVOKED"]);
+        for (const value of [
+          details.action,
+          details.consequences,
+          details.reason,
+          details.parameters_sha256,
+          details.expires_at.toISOString(),
+        ])
+          expect(body).toContain(value);
         if (kind === "email") {
           const stale = await f.workerDb.begin(async (tx) => {
             await tx`select set_config('nech.workspace_id',${f.ws},true),set_config('nech.principal_kind','worker',true),set_config('nech.adapter_delivery_id',${id},true)`;

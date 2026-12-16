@@ -426,7 +426,7 @@ drop policy if exists outbox_events_update_adapter_writer on public.outbox_event
 create policy outbox_events_update_adapter_writer on public.outbox_events for update to nech_adapter_writer
   using (workspace_id = private.current_workspace_id()) with check (false);
 
-grant select (id, workspace_id, conversation_id, required_approver_participant_id, action, reason, status, expires_at) on table public.approvals to nech_adapter_writer;
+grant select (id, workspace_id, conversation_id, required_approver_participant_id, action, reason, consequences, parameters_sha256, status, expires_at) on table public.approvals to nech_adapter_writer;
 drop policy if exists approvals_select_adapter_writer on public.approvals;
 create policy approvals_select_adapter_writer on public.approvals for select to nech_adapter_writer
   using (workspace_id = private.current_workspace_id());
@@ -1079,7 +1079,7 @@ create or replace function private.claim_adapter_delivery_in_tx(p_id uuid)
 returns table (outcome text, lease_token bigint, attempt integer, dead_letter_reason text, adapter_id uuid, adapter_kind text,
   purpose text, email_address text, telegram_chat_id bigint, conversation_id uuid, conversation_kind text, channel_name text,
   message_id uuid, thread_root_message_id uuid, sender_display_name text, message_text text, approval_id uuid,
-  approval_action text, approval_reason text, approval_expires_at timestamptz, expires_at timestamptz,
+  approval_action text, approval_reason text, approval_consequences text, approval_parameters_sha256 text, approval_expires_at timestamptz, expires_at timestamptz,
   email_from text, email_reply_domain text, envelopes_json jsonb)
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -1126,7 +1126,12 @@ begin
   elsif exists (select 1 from public.messages m where m.workspace_id = w and m.conversation_id = d.conversation_id
       and m.id = d.message_id and m.deleted_at is not null) then
     v_terminal := 'MESSAGE_DELETED';
-  elsif d.expires_at <= v_now then
+  elsif d.approval_id is not null and not exists (
+    select 1 from public.approvals ap where ap.workspace_id = w and ap.id = d.approval_id
+      and ap.status in ('pending', 'clarification_requested')) then
+    v_terminal := 'TARGET_REVOKED';
+  elsif d.expires_at <= v_now or exists (
+    select 1 from public.approvals ap where ap.workspace_id = w and ap.id = d.approval_id and ap.expires_at <= v_now) then
     v_terminal := 'TTL_EXPIRED';
   elsif d.attempt >= 8 then
     v_terminal := 'MAX_ATTEMPTS';
@@ -1171,7 +1176,7 @@ begin
       sp.display_name,
       (select string_agg(e->>'text', E'\n' order by o) from jsonb_array_elements(m.blocks) with ordinality as x(e, o)
         where e->>'type' = 'text'),
-      d.approval_id, ap.action, ap.reason, ap.expires_at, d.expires_at,
+      d.approval_id, ap.action, ap.reason, ap.consequences, ap.parameters_sha256, ap.expires_at, d.expires_at,
       v_email_from, v_email_reply_domain, v_envelopes_json
       from public.messages m
       join public.conversations c on c.workspace_id = m.workspace_id and c.id = m.conversation_id
