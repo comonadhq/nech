@@ -89,3 +89,39 @@ test("[control:b21-cli-watch-ticket] a disconnect consumes the ticket and a deni
   expect(result.exit).toBe(3);
   expect(result.stdout + result.stderr).not.toContain("nech_rt_");
 });
+
+test("stream 401 after a minted ticket preserves the server error message", async () => {
+  const s = setup();
+  const ticket = "nech_rt_" + "c".repeat(32);
+  const time = "2026-12-16T12:00:00Z";
+  const result = await s.run(["watch"], undefined, {
+    env: { NECH_TOKEN: jwt },
+    deps: {
+      fetch: async (_url, init) => {
+        if (init.method === "POST")
+          return Response.json(
+            {
+              ticket,
+              expiresAt: time,
+              streamExpiresAt: time,
+              conversationId: null,
+            },
+            { status: 201 },
+          );
+        return Response.json(
+          {
+            error: {
+              code: "UNAUTHENTICATED",
+              message: "Stream ticket rejected.",
+            },
+          },
+          { status: 401 },
+        );
+      },
+    },
+  });
+  expect(result.exit).toBe(3);
+  expect(result.stderr).toContain("Stream ticket rejected.");
+  expect(result.stderr).not.toContain("The session token expired.");
+  expect(result.stdout + result.stderr).not.toContain(ticket);
+});

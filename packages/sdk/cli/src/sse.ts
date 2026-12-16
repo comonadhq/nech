@@ -194,7 +194,7 @@ export async function watchEvents(
         } else if (!res.ok) {
           const failure = parseCliFailure({
             status: res.status,
-            token: session.auth.token,
+            token: bearer,
             body: await errorBody(res),
           });
           return reportFailure(session.io, session.json, failure);
