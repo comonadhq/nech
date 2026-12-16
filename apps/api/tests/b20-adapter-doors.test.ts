@@ -17,6 +17,7 @@ import {
 } from "@nech/runtime";
 import {
   emailFixture as fixture,
+  fixture as workspaceFixture,
   must,
   type Fixture,
 } from "../../../packages/db/tests/b17-schema-counts.test";
@@ -486,21 +487,63 @@ test("SQL and HTTP require a confirmed account address", () =>
     }
   }));
 
-test("One IP can send at most 240 requests across adapter IDs and routes per minute", () =>
-  fixture(async (f) => {
-    const { app, runtime } = adapterApp(f);
-    try {
-      const post = (kind: string) =>
-        app.request("/adapters/" + kind + "/" + randomUUID(), {
-          method: "POST",
-          body: "{}",
-        });
-      for (let i = 0; i < 240; i++)
-        expect((await post(i % 2 === 0 ? "email" : "telegram")).status).toBe(
-          404,
+test("One IP limits unauthenticated probes to 240 per minute without starving valid multi-tenant webhooks", () =>
+  workspaceFixture((a) =>
+    workspaceFixture((b) =>
+      workspaceFixture(async (c) => {
+        const { app, runtime, secretCipher } = adapterApp(a);
+        const runtimeB = createProcessRuntime(
+          createRlsProcessLayer(b.db, { secretCipher }),
         );
-      expect((await post("email")).status).toBe(429);
-    } finally {
-      await runtime.dispose();
-    }
-  }));
+        const runtimeC = createProcessRuntime(
+          createRlsProcessLayer(c.db, { secretCipher }),
+        );
+        try {
+          const [adapterA, adapterB, adapterC] = await Promise.all([
+            provision(a, "telegram", runtime),
+            provision(b, "telegram", runtimeB),
+            provision(c, "telegram", runtimeC),
+          ]);
+          const sharedIp = { remoteAddress: "149.154.167.220" };
+          let updateId = 1;
+          const sendSigned = (adapter: { adapterId: string; secret: string }) =>
+            app.request(
+              "/adapters/telegram/" + adapter.adapterId,
+              {
+                method: "POST",
+                headers: {
+                  "x-telegram-bot-api-secret-token": adapter.secret,
+                  "content-type": "application/json",
+                },
+                body: JSON.stringify({ update_id: updateId++ }),
+              },
+              sharedIp,
+            );
+          expect((await sendSigned(adapterB)).status).toBe(200);
+          for (let i = 0; i < 119; i++)
+            expect((await sendSigned(adapterA)).status).toBe(200);
+          for (let i = 0; i < 120; i++)
+            expect((await sendSigned(adapterC)).status).toBe(200);
+          expect((await sendSigned(adapterB)).status).toBe(200);
+          const probeIp = { remoteAddress: "198.51.100.7" };
+          const post = (kind: string) =>
+            app.request(
+              "/adapters/" + kind + "/" + randomUUID(),
+              { method: "POST", body: "{}" },
+              probeIp,
+            );
+          for (let i = 0; i < 240; i++)
+            expect(
+              (await post(i % 2 === 0 ? "email" : "telegram")).status,
+            ).toBe(404);
+          expect((await post("email")).status).toBe(429);
+        } finally {
+          await Promise.all([
+            runtime.dispose(),
+            runtimeB.dispose(),
+            runtimeC.dispose(),
+          ]);
+        }
+      }),
+    ),
+  ));
